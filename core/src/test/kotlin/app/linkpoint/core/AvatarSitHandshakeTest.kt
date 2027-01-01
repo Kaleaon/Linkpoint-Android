@@ -4123,6 +4123,104 @@ class AvatarSitHandshakeTest {
         }
     }
 
+    @Test
+    fun sittpBlocksUnloadedSitOnAndDirectSitResponseWhileAllowingForcedSit() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = liveIoTestScope()
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "SitTP MissingPos", "pw", deviceId = "sittp-missing-pos"),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val notices = session.notices.recordIn(scope)
+                session.connect(login)
+                val _ = session.scene.awaitObject(40L)
+                val _ = session.agentPosition.awaitState(what = "agent position initialized") { it != null }
+                val benchObj = session.scene.awaitObject(1L)
+                val benchId = UUID(0x1234, 1L)
+                val unloadedId = UUID(0x9999, 77L)
+                assertNull("Unloaded target must not be present in scene", session.scene.findByFullId(unloadedId))
+
+                session.setRlvaEnabled(true)
+                val collarId = UUID.randomUUID()
+                grid.sendOwnerSay(collarId, "Collar", "@sittp=n")
+                val _ = session.rlvaRestrictions.awaitState(what = "@sittp=n active") {
+                    session.rlva.maxSitDistanceMeters() != null
+                }
+
+                // 1. Manual sitOn() on an unloaded target under @sittp must fail closed without sending AgentRequestSit.
+                assertFalse("Manual sitOn on unloaded target must be blocked under @sittp", session.sitOn(unloadedId))
+                val sitOnNotice = notices.awaitStateValue(what = "unloaded sitOn emits RlvaSittingRestricted") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().firstOrNull {
+                        it.typedReason == SessionNoticeReason.RlvaSittingRestricted
+                    }
+                }
+                assertEquals(SessionNoticeReason.RlvaSittingRestricted, sitOnNotice.typedReason)
+                assertEquals("AgentRequestSit must not be sent for unloaded target under @sittp", 0, grid.sitRequestsReceived.size)
+                assertEquals(0, grid.agentSitCount.get())
+
+                // 2. Direct AvatarSitResponse(autoPilot = false) for a pending non-forced sit must also fail closed
+                //    if the target disappears from SceneStore before confirmation.
+                val (benchPos, _) = session.scene.worldTransform(benchObj)!!
+                moveOwnAvatarForTest(session, Vec3(benchPos.x + 0.5f, benchPos.y, benchPos.z))
+                grid.sitResponseProvider = { _, _ -> null }
+                assertTrue("Nearby loaded bench must allow initial sitOn under @sittp", session.sitOn(benchId))
+                val _ = grid.awaitState(what = "initial AgentRequestSit received for loaded bench") {
+                    it.sitRequestsReceived.firstOrNull { req -> req.first == benchId }
+                }
+                assertTrue(session.hasPendingSitRequestForTest())
+                assertTrue("Remove bench from SceneStore before direct AvatarSitResponse", session.scene.removeObjectLocal(1L))
+                assertNull(session.scene.findByFullId(benchId))
+
+                session.onAvatarSitResponseForTest(
+                    Incoming.AvatarSitResponse(
+                        targetId = benchId,
+                        autoPilot = false,
+                        sitPosition = Vec3(0f, 0f, 0.5f),
+                        sitRotation = Quat.IDENTITY,
+                        cameraEyeOffset = Vec3.ZERO,
+                        cameraAtOffset = Vec3.ZERO,
+                        forceMouselook = false,
+                    ),
+                )
+                val directNotices = notices.awaitStateValue(what = "direct AvatarSitResponse on unloaded target emits RlvaSittingRestricted") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().filter {
+                        it.typedReason == SessionNoticeReason.RlvaSittingRestricted
+                    }.takeIf { it.size >= 2 }
+                }
+                assertEquals(2, directNotices.size)
+                assertFalse("Rejected direct sit response must clear pendingSitRequest", session.hasPendingSitRequestForTest())
+                assertEquals("AgentSit must not be sent when direct AvatarSitResponse target is unloaded", 0, grid.agentSitCount.get())
+
+                // 3. Script-forced @sit:<uuid>=force must bypass queryRlvaSitReach and confirm even for an unloaded target.
+                grid.sitResponseProvider = { id, _ ->
+                    Incoming.AvatarSitResponse(
+                        targetId = id,
+                        autoPilot = false,
+                        sitPosition = Vec3(0f, 0f, 0.5f),
+                        sitRotation = Quat.IDENTITY,
+                        cameraEyeOffset = Vec3.ZERO,
+                        cameraAtOffset = Vec3.ZERO,
+                        forceMouselook = false,
+                    )
+                }
+                grid.sendOwnerSay(collarId, "Collar", "@sit:$unloadedId=force")
+                val _ = grid.awaitState(what = "forced sit sends AgentRequestSit for unloaded target") {
+                    it.sitRequestsReceived.firstOrNull { req -> req.first == unloadedId }
+                }
+                grid.awaitCondition(what = "forced sit confirms AgentSit for unloaded target") {
+                    it.agentSitCount.get() == 1
+                }
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
     /**
      * Moves both the own-avatar `SceneStore` entry (localId 40) and `ViewerSession._agentPosition`.
      * Updating only `_agentPosition` races with `agentUpdateLoop()` -> `followOwnAvatar()`, which
