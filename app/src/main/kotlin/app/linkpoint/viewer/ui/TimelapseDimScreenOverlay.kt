@@ -42,8 +42,7 @@ import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.VideoRecordingSnapshot
@@ -128,10 +127,8 @@ fun TimelapseDimScreenOverlay(
                 .fillMaxSize()
                 .worldHudOverlayInsetPadding(shellOverlayInsets),
         ) {
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
+            ThemedViewportOverlay(
                 shape = look.cardShape,
-                containerColor = cs.surfaceContainerLowest,
                 modifier = Modifier
                     .padding(density.sectionSpacing)
                     .testTag("timelapse_dim_overlay_card"),
