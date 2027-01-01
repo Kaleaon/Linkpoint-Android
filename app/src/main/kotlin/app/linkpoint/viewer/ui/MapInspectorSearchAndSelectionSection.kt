@@ -296,7 +296,7 @@ internal fun MapInspectorSearchAndSelectionSection(
                     .testTag("map_selected_teleport_button"),
             ) {
                 Icon(LinkpointIcons.World.TeleportZap, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(R.string.world_map_teleport_to, sel.regionName))
             }
             val regionTrackerState by host.regionTrackerController.state.collectAsStateWithLifecycle()
@@ -426,7 +426,7 @@ internal fun MapCoordinateJumpSuggestionRow(
         }
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between suggestion title and region subtitle
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
         ) {
             Text(
                 text = stringResource(

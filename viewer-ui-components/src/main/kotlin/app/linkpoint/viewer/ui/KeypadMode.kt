@@ -25,11 +25,12 @@ data class KeypadModeState(
 ) {
     /**
      * True when Android hardware configuration reports a non-touch or 12-key keypad handset,
-     * or a D-pad navigation device without a finger touchscreen.
+     * or a D-pad navigation device without a finger or stylus touchscreen.
      *
-     * Touchscreens (`Configuration.TOUCHSCREEN_FINGER`) that also advertise `NAVIGATION_DPAD`
-     * with `KEYBOARD_NOKEYS` or `KEYBOARD_QWERTY` (such as standard Android emulators and
-     * gaming/handheld touch devices) do not activate keypad mode automatically.
+     * Touchscreens (`Configuration.TOUCHSCREEN_FINGER` or `Configuration.TOUCHSCREEN_STYLUS`)
+     * that also advertise `NAVIGATION_DPAD` with `KEYBOARD_NOKEYS` or `KEYBOARD_QWERTY`
+     * (such as standard Android emulators and gaming/handheld touch devices) do not activate
+     * keypad mode automatically.
      */
     val hardwareDetected: Boolean
         get() = hasNoTouchscreen || has12KeyKeyboard || (hasDpadNavigation && !hasTouchscreen)
@@ -59,13 +60,17 @@ fun detectKeypadHardware(
     navigation: Int,
     keyboard: Int,
     developerOverride: KeypadModeOverride = KeypadModeOverride.AUTO,
-): KeypadModeState = KeypadModeState(
-    hasNoTouchscreen = touchscreen == Configuration.TOUCHSCREEN_NOTOUCH,
-    hasDpadNavigation = navigation == Configuration.NAVIGATION_DPAD,
-    has12KeyKeyboard = keyboard == Configuration.KEYBOARD_12KEY,
-    hasTouchscreen = touchscreen == Configuration.TOUCHSCREEN_FINGER,
-    developerOverride = developerOverride,
-)
+): KeypadModeState {
+    @Suppress("DEPRECATION") // Stylus touchscreens still report Configuration.TOUCHSCREEN_STYLUS on Android devices.
+    val isStylusTouchscreen = touchscreen == Configuration.TOUCHSCREEN_STYLUS
+    return KeypadModeState(
+        hasNoTouchscreen = touchscreen == Configuration.TOUCHSCREEN_NOTOUCH,
+        hasDpadNavigation = navigation == Configuration.NAVIGATION_DPAD,
+        has12KeyKeyboard = keyboard == Configuration.KEYBOARD_12KEY,
+        hasTouchscreen = touchscreen == Configuration.TOUCHSCREEN_FINGER || isStylusTouchscreen,
+        developerOverride = developerOverride,
+    )
+}
 
 /** Classifies an Android [Configuration] into a [KeypadModeState]. */
 fun detectKeypadHardware(
