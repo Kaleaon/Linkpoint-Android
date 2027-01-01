@@ -318,11 +318,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         }
         val regionHandleForFrame = session.region.value?.handle ?: 0L
         val _ = regionFirstFrameGate.onRegionHandleObserved(regionHandleForFrame)
-        if (regionHandleForFrame != lastLightRegionHandle && lastLightRegionHandle != 0L) {
-            terrain.onRegionChanged()
-            neighborTrimCooldown.clear()
-            forceSync = true
-        }
+        val _ = onRegionChangedBeforeSync(regionHandleForFrame)
         val effectiveLodFov = effectiveLodFovDegrees()
         if (fovLodSyncDebouncer.shouldTriggerSync(effectiveLodFov, now)) {
             forceSync = true

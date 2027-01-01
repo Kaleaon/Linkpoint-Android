@@ -698,6 +698,11 @@ android {
             }
         }
         if (hasAndroidTestSources) {
+            // Isolate every instrumentation @Test in its own AndroidJUnitRunner process so a
+            // native or OOM crash (e.g. SwiftShader status -1) fails only that test instead of
+            // aborting the remaining suite. Intentionally omit clearPackageData so
+            // additionalTestOutputDir report files remain intact across isolated test processes.
+            execution = "ANDROIDX_TEST_ORCHESTRATOR"
             managedDevices {
                 localDevices {
                     create("pixel6Api34Atd") {
@@ -994,6 +999,7 @@ dependencies {
         androidTestImplementation(libs.androidx.test.ext.junit)
         androidTestImplementation(libs.androidx.test.runner)
         androidTestImplementation(libs.androidx.test.rules)
+        androidTestUtil(libs.androidx.test.orchestrator)
         androidTestImplementation(libs.compose.ui.test.junit4)
         androidTestImplementation(libs.filament.android)
         androidTestImplementation(libs.stream.webrtc.android)
