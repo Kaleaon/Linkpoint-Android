@@ -736,6 +736,7 @@
     <string name="settings_controls_scan_controllers_cd">컨트롤러 검색</string>
     <string name="settings_controls_sensitivity_axes_title">감도 및 축</string>
     <string name="settings_controls_settings_bind_esc">Bind 에스크</string>
+    <string name="settings_controls_settings_bind_shift_esc">Shift+Esc 지정</string>
     <string name="settings_controls_settings_bind_tab">Bind 탭</string>
     <string name="settings_controls_settings_binding_conflict">묶는 Conflict</string>
     <string name="settings_controls_settings_camera_look_sensitivity">카메라 시점 감도: %1$s</string>

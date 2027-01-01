@@ -736,6 +736,7 @@
     <string name="settings_controls_scan_controllers_cd">扫描手柄</string>
     <string name="settings_controls_sensitivity_axes_title">灵敏度与摇杆轴</string>
     <string name="settings_controls_settings_bind_esc">绑定 Esc</string>
+    <string name="settings_controls_settings_bind_shift_esc">绑定 Shift+Esc</string>
     <string name="settings_controls_settings_bind_tab">绑定标签</string>
     <string name="settings_controls_settings_binding_conflict">具有约束力的冲突</string>
     <string name="settings_controls_settings_camera_look_sensitivity">相机外观灵敏度: %1$s</string>

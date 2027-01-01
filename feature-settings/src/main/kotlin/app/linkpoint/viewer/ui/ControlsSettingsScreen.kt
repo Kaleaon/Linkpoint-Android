@@ -885,6 +885,20 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             variant = ThemedButtonVariant.OUTLINED,
                         ) { Text(stringResource(FeatureSettingsR.string.settings_controls_settings_bind_esc)) }
                         ThemedButton(
+                            onClick = {
+                                applyCapturedKeyboardChord(
+                                    activeCapture,
+                                    KeyChord(KeyEvent.KEYCODE_ESCAPE, shift = true),
+                                )
+                            },
+                            modifier =
+                            Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .onFocusChanged { trackButtonFocus("bind_shift_esc", it.isFocused) }
+                                .testTag("controls_capture_bind_shift_esc"),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) { Text(stringResource(FeatureSettingsR.string.settings_controls_settings_bind_shift_esc)) }
+                        ThemedButton(
                             onClick = { applyCapturedKeyboardChord(activeCapture, KeyChord(KeyEvent.KEYCODE_TAB)) },
                             modifier =
                             Modifier

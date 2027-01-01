@@ -740,6 +740,7 @@
     <string name="settings_controls_scan_controllers_cd">Scan for controllers</string>
     <string name="settings_controls_sensitivity_axes_title">Sensitivity &amp; Axes</string>
     <string name="settings_controls_settings_bind_esc">Bind Esc</string>
+    <string name="settings_controls_settings_bind_shift_esc">Bind Shift+Esc</string>
     <string name="settings_controls_settings_bind_tab">Bind Tab</string>
     <string name="settings_controls_settings_binding_conflict">Binding Conflict</string>
     <string name="settings_controls_settings_camera_look_sensitivity">Camera Look Sensitivity: %1$s</string>

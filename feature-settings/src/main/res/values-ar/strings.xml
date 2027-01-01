@@ -736,6 +736,7 @@
     <string name="settings_controls_scan_controllers_cd">البحث عن وحدات التحكم</string>
     <string name="settings_controls_sensitivity_axes_title">الحساسية والمحاور</string>
     <string name="settings_controls_settings_bind_esc">تعيين Esc</string>
+    <string name="settings_controls_settings_bind_shift_esc">تعيين Shift+Esc</string>
     <string name="settings_controls_settings_bind_tab">البند تاب</string>
     <string name="settings_controls_settings_binding_conflict">النزاع الملزم</string>
     <string name="settings_controls_settings_camera_look_sensitivity">حساسية حركة الكاميرا: %1$s</string>

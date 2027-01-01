@@ -736,6 +736,7 @@
     <string name="settings_controls_scan_controllers_cd">Buscar mandos</string>
     <string name="settings_controls_sensitivity_axes_title">Sensibilidad y ejes</string>
     <string name="settings_controls_settings_bind_esc">Asignar Esc</string>
+    <string name="settings_controls_settings_bind_shift_esc">Asignar Shift+Esc</string>
     <string name="settings_controls_settings_bind_tab">Asignar Tab</string>
     <string name="settings_controls_settings_binding_conflict">Conflicto vinculante</string>
     <string name="settings_controls_settings_camera_look_sensitivity">Sensibilidad de la cámara: %1$s</string>
