@@ -87,6 +87,7 @@ import app.linkpoint.viewer.QuickRoutineStartResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -898,6 +899,7 @@ internal fun CommandPaletteSheetContent(
         movableContentOf { latestRoutinesGroupContent() }
     }
 
+    val resultsListState = rememberLazyListState()
     if (unifiedScroll) {
         Column(
             modifier = modifier
@@ -906,38 +908,37 @@ internal fun CommandPaletteSheetContent(
                 .testTag("command_palette_content"),
         ) {
             movableHeaderContent(this)
-            if (matches.isEmpty()) {
-                movableEmptyResultsContent()
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = density.sectionSpacing)
-                        .testTag("command_palette_results_list"),
-                    verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
-                ) {
-                    if (bestMatch != null) {
-                        key("best_match_${bestMatch.entry.id}") {
-                            movableBestMatchSectionContent(bestMatch)
-                        }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = density.sectionSpacing)
+                    .testTag("command_palette_results_list"),
+                verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+            ) {
+                if (matches.isEmpty()) {
+                    movableEmptyResultsContent()
+                }
+                if (bestMatch != null) {
+                    key("best_match_${bestMatch.entry.id}") {
+                        movableBestMatchSectionContent(bestMatch)
                     }
-                    if (recentMatches.isNotEmpty()) {
-                        movableRecentSectionContent()
-                    }
-                    if (routineMatches.isNotEmpty()) {
-                        SectionHeading(
-                            text = stringResource(R.string.world_command_palette_section_quick_routines),
-                        )
-                        movableRoutinesGroupContent()
-                    }
-                    if (actionMatches.isNotEmpty()) {
-                        SectionHeading(
-                            text = stringResource(R.string.world_command_palette_section_more_actions),
-                        )
-                        for (match in actionMatches) {
-                            key("action_${match.entry.id}") {
-                                actionCardContent(match)
-                            }
+                }
+                if (recentMatches.isNotEmpty()) {
+                    movableRecentSectionContent()
+                }
+                if (routineMatches.isNotEmpty()) {
+                    SectionHeading(
+                        text = stringResource(R.string.world_command_palette_section_quick_routines),
+                    )
+                    movableRoutinesGroupContent()
+                }
+                if (actionMatches.isNotEmpty()) {
+                    SectionHeading(
+                        text = stringResource(R.string.world_command_palette_section_more_actions),
+                    )
+                    for (match in actionMatches) {
+                        key("action_${match.entry.id}") {
+                            actionCardContent(match)
                         }
                     }
                 }
@@ -951,52 +952,52 @@ internal fun CommandPaletteSheetContent(
             header = { movableHeaderContent(this) },
             body = { listModifier ->
                 // Scrollable Command Results
-                if (matches.isEmpty()) {
-                    movableEmptyResultsContent()
-                } else {
-                    val listState = rememberLazyListState()
-                    val bestMatchEntryId = bestMatch?.entry?.id
-                    LaunchedEffect(query, selectedCategory, bestMatchEntryId) {
-                        listState.scrollToItem(0)
+                val bestMatchEntryId = bestMatch?.entry?.id
+                LaunchedEffect(query, selectedCategory, bestMatchEntryId) {
+                    resultsListState.scrollToItem(0)
+                }
+                LazyColumn(
+                    state = resultsListState,
+                    modifier = listModifier.testTag("command_palette_results_list"),
+                    contentPadding = PaddingValues(bottom = density.sectionSpacing),
+                    verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+                ) {
+                    if (matches.isEmpty()) {
+                        item(key = "empty_results") {
+                            movableEmptyResultsContent()
+                        }
                     }
-                    LazyColumn(
-                        state = listState,
-                        modifier = listModifier.testTag("command_palette_results_list"),
-                        contentPadding = PaddingValues(bottom = density.sectionSpacing),
-                        verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
-                    ) {
-                        if (bestMatch != null) {
-                            item(key = "best_match_${bestMatch.entry.id}") {
-                                movableBestMatchSectionContent(bestMatch)
-                            }
+                    if (bestMatch != null) {
+                        item(key = "best_match_${bestMatch.entry.id}") {
+                            movableBestMatchSectionContent(bestMatch)
                         }
-                        if (recentMatches.isNotEmpty()) {
-                            item(key = "recent_section") {
-                                movableRecentSectionContent()
-                            }
+                    }
+                    if (recentMatches.isNotEmpty()) {
+                        item(key = "recent_section") {
+                            movableRecentSectionContent()
                         }
-                        if (routineMatches.isNotEmpty()) {
-                            item(key = "routines_heading") {
-                                SectionHeading(
-                                    text = stringResource(R.string.world_command_palette_section_quick_routines),
-                                )
-                            }
-                            item(key = "routines_group") {
-                                movableRoutinesGroupContent()
-                            }
+                    }
+                    if (routineMatches.isNotEmpty()) {
+                        item(key = "routines_heading") {
+                            SectionHeading(
+                                text = stringResource(R.string.world_command_palette_section_quick_routines),
+                            )
                         }
-                        if (actionMatches.isNotEmpty()) {
-                            item(key = "actions_heading") {
-                                SectionHeading(
-                                    text = stringResource(R.string.world_command_palette_section_more_actions),
-                                )
-                            }
-                            items(
-                                items = actionMatches,
-                                key = { "action_${it.entry.id}" },
-                            ) { match ->
-                                actionCardContent(match)
-                            }
+                        item(key = "routines_group") {
+                            movableRoutinesGroupContent()
+                        }
+                    }
+                    if (actionMatches.isNotEmpty()) {
+                        item(key = "actions_heading") {
+                            SectionHeading(
+                                text = stringResource(R.string.world_command_palette_section_more_actions),
+                            )
+                        }
+                        items(
+                            items = actionMatches,
+                            key = { "action_${it.entry.id}" },
+                        ) { match ->
+                            actionCardContent(match)
                         }
                     }
                 }
@@ -1040,7 +1041,8 @@ private fun CommandPaletteSearchBar(
     }
 
     val motion = rememberEffectiveLinkpointMotion()
-    val pulseScale = if (isListening && !motion.isMotionCollapsed) {
+    val allowVoiceHalo = look.chromeProfile != ChromeProfile.BRUTALIST && !look.highContrast
+    val pulseScale = if (isListening && allowVoiceHalo && !motion.isMotionCollapsed) {
         val transition = rememberInfiniteTransition(label = "micPulse")
         val animated by transition.animateFloat(
             initialValue = 0.96f,
@@ -1128,7 +1130,7 @@ private fun CommandPaletteSearchBar(
                         }
                         .testTag("command_palette_voice_button"),
                 ) {
-                    if (isListening) {
+                    if (isListening && look.chromeProfile != ChromeProfile.BRUTALIST && !look.highContrast) {
                         Box(
                             modifier = Modifier
                                 .size(38.dp)
@@ -1138,19 +1140,21 @@ private fun CommandPaletteSearchBar(
                                 .background(cs.primaryContainer),
                         )
                     }
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(look.buttonShape)
-                            .background(if (isListening) cs.error else cs.primaryContainer),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        shape = look.buttonShape,
+                        containerColor = if (isListening) cs.error else cs.primaryContainer,
+                        contentColor = if (isListening) cs.onError else cs.onPrimaryContainer,
+                        modifier = Modifier.size(38.dp),
                     ) {
-                        Icon(
-                            imageVector = if (isListening) LinkpointIcons.Action.Close else LinkpointIcons.Media.VoiceMic,
-                            contentDescription = null,
-                            tint = if (isListening) cs.onError else cs.onPrimaryContainer,
-                            modifier = Modifier.size(20.dp),
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isListening) LinkpointIcons.Action.Close else LinkpointIcons.Media.VoiceMic,
+                                contentDescription = null,
+                                tint = if (isListening) cs.onError else cs.onPrimaryContainer,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
                 }
             }

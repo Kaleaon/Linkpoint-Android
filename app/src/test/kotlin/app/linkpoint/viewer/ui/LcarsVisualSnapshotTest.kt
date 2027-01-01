@@ -137,6 +137,17 @@ object LcarsVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     override val expectedSnapshotFileNames: List<String>
         get() = REQUIRED_SNAPSHOTS
 
+    override val strictDesktopSnapshotFileNames: Set<String> = linkedSetOf(
+        SNAPSHOT_TABLET_TNG_DESKTOP_WORKSPACE,
+        SNAPSHOT_TABLET_TNG_DESKTOP_WORKSPACE_RTL_SCALED,
+        SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER,
+        SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER_FONT_SCALE_150,
+        SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER_FONT_SCALE_200,
+        SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER_RTL,
+        SNAPSHOT_TABLET_TNG_DESKTOP_CAMERA_HUD,
+        SNAPSHOT_TABLET_TNG_DESKTOP_CAMERA_HUD_HIGH_CONTRAST,
+    )
+
     override fun ownsSnapshotFile(fileName: String): Boolean = fileName.startsWith("lcars_")
 }
 
@@ -228,7 +239,8 @@ class LcarsVisualSnapshotTest {
             fontScale = fontScale,
             postureKind = postureKind,
             layoutDirection = layoutDirection,
-            roborazziOptions = roborazziOptions,
+            roborazziOptions = roborazziOptions
+                ?: LcarsVisualSnapshotSpec.strictDesktopRoborazziOptionsOrNull(fileName),
         )
     }
 
@@ -772,7 +784,7 @@ class LcarsVisualSnapshotTest {
         val host = seedOnlineHost()
         val bookPosture = WindowPostureState(
             kind = DevicePostureKind.BOOK,
-            hingeBoundsPx = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900),
+            hingeBoundsPx = HingeBoundsPx(left = 348, top = 0, right = 372, bottom = 900),
             isSeparating = true,
             occlusionType = FoldingFeature.OcclusionType.FULL,
             foldState = FoldingFeature.State.HALF_OPENED,
@@ -808,7 +820,7 @@ class LcarsVisualSnapshotTest {
         val host = seedOnlineHost()
         val tabletopPosture = WindowPostureState(
             kind = DevicePostureKind.TABLETOP,
-            hingeBoundsPx = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460),
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 438, right = 720, bottom = 462),
             isSeparating = true,
         )
         composeRule.mainClock.autoAdvance = false

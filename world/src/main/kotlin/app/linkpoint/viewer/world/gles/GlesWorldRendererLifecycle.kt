@@ -7,6 +7,7 @@ import android.view.SurfaceHolder
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.image.TextureCompressionProfile
 import app.linkpoint.core.scene.ClassicVertexMorphWeights
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.PlanarUvCacheKey
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.RenderTierPolicy
@@ -25,10 +26,6 @@ import app.linkpoint.viewer.world.resizeAndSweepGpuGeometryCaches
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SplitAvatarBodyOwnership
-import app.linkpoint.viewer.world.shared.SplitClearcoatPackCache
-import app.linkpoint.viewer.world.shared.SplitSheenPackCache
-import app.linkpoint.viewer.world.shared.SplitSpecularPackCache
-import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessPackCache
 import app.linkpoint.viewer.world.shared.SyntheticPbrPackCompressionConfig
 import app.linkpoint.viewer.world.shouldRunHeadlessBackgroundWarmup
 import app.linkpoint.viewer.world.trimParcelOverlayResources
@@ -81,7 +78,10 @@ internal data class MeshCacheKey(
 )
 
 internal fun GlesWorldRenderer.resolveActiveRenderResolutionProfile(): RenderResolutionProfile = WorldRenderOptimization.resolveRenderResolutionProfile(
-    dynamicResolutionEnabled = dynamicResolutionEnabled,
+    dynamicResolutionEnabled = FilamentRenderPolicy.resolveDynamicResolutionEnabled(
+        userEnabled = dynamicResolutionEnabled,
+        filter = renderDebugFilter,
+    ),
     drawDistanceMeters = drawDistanceMeters,
     maxDrawnObjects = maxDrawnObjects,
     batterySaverEnabled = effectiveBatterySaver,
@@ -91,6 +91,9 @@ internal fun GlesWorldRenderer.resolveActiveRenderResolutionProfile(): RenderRes
     governorMinScale = currentBudget.dynamicResMinScale,
     deviceTier = deviceTier,
     gameMode = displayPowerMonitor.telemetry.value.powerState.gameMode,
+    dynamicResolutionSupported = useEs3Pipeline &&
+        (postBloomPass?.isFboBroken != true) &&
+        softwareRendererCaps.allowOffscreenPostProcessing,
 )
 
 internal fun GlesWorldRenderer.syncAppliedRenderScaleStats(
@@ -197,25 +200,13 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
             it.initFallbacks()
             syncAnisotropy(it)
         }
-    splitSpecularGpuCache.resize(
-        newMaxEntries = lastResolvedBudget.gpuSplitSpecularCacheEntries,
-        newMaxBytes = lastResolvedBudget.gpuSplitSpecularCacheBytes,
-    )
-    splitTransmissionThicknessGpuCache.resize(
-        newMaxEntries = lastResolvedBudget.gpuSplitTransmissionThicknessCacheEntries,
-        newMaxBytes = lastResolvedBudget.gpuSplitTransmissionThicknessCacheBytes,
-    )
-    splitClearcoatGpuCache.resize(
-        newMaxEntries = lastResolvedBudget.gpuSplitSpecularCacheEntries,
-        newMaxBytes = lastResolvedBudget.gpuSplitSpecularCacheBytes,
-    )
-    splitSheenGpuCache.resize(
-        newMaxEntries = lastResolvedBudget.gpuSplitSpecularCacheEntries,
-        newMaxBytes = lastResolvedBudget.gpuSplitSpecularCacheBytes,
-    )
-    diffuseTransmissionGpuCache.resize(
-        newMaxEntries = lastResolvedBudget.gpuSplitSpecularCacheEntries,
-        newMaxBytes = lastResolvedBudget.gpuSplitSpecularCacheBytes,
+    resizeGlesSplitMaterialGpuCaches(
+        budget = lastResolvedBudget,
+        splitSpecularGpuCache = splitSpecularGpuCache,
+        splitTransmissionThicknessGpuCache = splitTransmissionThicknessGpuCache,
+        splitClearcoatGpuCache = splitClearcoatGpuCache,
+        splitSheenGpuCache = splitSheenGpuCache,
+        diffuseTransmissionGpuCache = diffuseTransmissionGpuCache,
     )
     val lib = GlesShaderLibrary(
         preferEs3 = es3Pipeline,
@@ -1372,25 +1363,13 @@ internal fun evaluateGlesRefractionMapTransition(
 internal fun GlesWorldRenderer.applyResolvedBudgetOnGlThread(budget: MemoryBudgetProfile) {
     lastResolvedBudget = budget
     textures?.applyBudgetBytes(budget.gpuTextureBudgetBytes)
-    splitSpecularGpuCache.resize(
-        newMaxEntries = budget.gpuSplitSpecularCacheEntries,
-        newMaxBytes = budget.gpuSplitSpecularCacheBytes,
-    )
-    splitTransmissionThicknessGpuCache.resize(
-        newMaxEntries = budget.gpuSplitTransmissionThicknessCacheEntries,
-        newMaxBytes = budget.gpuSplitTransmissionThicknessCacheBytes,
-    )
-    splitClearcoatGpuCache.resize(
-        newMaxEntries = budget.gpuSplitSpecularCacheEntries,
-        newMaxBytes = budget.gpuSplitSpecularCacheBytes,
-    )
-    splitSheenGpuCache.resize(
-        newMaxEntries = budget.gpuSplitSpecularCacheEntries,
-        newMaxBytes = budget.gpuSplitSpecularCacheBytes,
-    )
-    diffuseTransmissionGpuCache.resize(
-        newMaxEntries = budget.gpuSplitSpecularCacheEntries,
-        newMaxBytes = budget.gpuSplitSpecularCacheBytes,
+    resizeGlesSplitMaterialGpuCaches(
+        budget = budget,
+        splitSpecularGpuCache = splitSpecularGpuCache,
+        splitTransmissionThicknessGpuCache = splitTransmissionThicknessGpuCache,
+        splitClearcoatGpuCache = splitClearcoatGpuCache,
+        splitSheenGpuCache = splitSheenGpuCache,
+        diffuseTransmissionGpuCache = diffuseTransmissionGpuCache,
     )
     val activeBuffers = collectActiveMeshBuffers()
     resizeAndSweepGpuGeometryCaches(
@@ -1402,69 +1381,6 @@ internal fun GlesWorldRenderer.applyResolvedBudgetOnGlThread(budget: MemoryBudge
         sculptCache = sculptCache,
         activeEntries = activeBuffers,
     ) { it.destroy() }
-}
-
-internal fun evictGlesSplitMaterialCachesBySourceTextureId(
-    sourceId: UUID,
-    splitSpecularGpuCache: GlesSplitSpecularCache,
-    splitSpecularPackCache: SplitSpecularPackCache,
-    splitClearcoatGpuCache: GlesSplitClearcoatCache,
-    splitClearcoatPackCache: SplitClearcoatPackCache,
-    splitSheenGpuCache: GlesSplitSheenCache,
-    splitSheenPackCache: SplitSheenPackCache,
-    splitTransmissionThicknessGpuCache: GlesSplitTransmissionThicknessCache,
-    splitTransmissionThicknessPackCache: SplitTransmissionThicknessPackCache,
-): Int = splitSpecularGpuCache.evictBySourceTextureId(sourceId) +
-    splitSpecularPackCache.evictBySourceTextureId(sourceId) +
-    splitClearcoatGpuCache.evictBySourceTextureId(sourceId) +
-    splitClearcoatPackCache.evictBySourceTextureId(sourceId) +
-    splitSheenGpuCache.evictBySourceTextureId(sourceId) +
-    splitSheenPackCache.evictBySourceTextureId(sourceId) +
-    splitTransmissionThicknessGpuCache.evictBySourceTextureId(sourceId) +
-    splitTransmissionThicknessPackCache.evictBySourceTextureId(sourceId)
-
-internal fun evictGlesSplitMaterialLocalTextures(
-    splitSpecularGpuCache: GlesSplitSpecularCache,
-    splitSpecularPackCache: SplitSpecularPackCache,
-    splitClearcoatGpuCache: GlesSplitClearcoatCache,
-    splitClearcoatPackCache: SplitClearcoatPackCache,
-    splitSheenGpuCache: GlesSplitSheenCache,
-    splitSheenPackCache: SplitSheenPackCache,
-    splitTransmissionThicknessGpuCache: GlesSplitTransmissionThicknessCache,
-    splitTransmissionThicknessPackCache: SplitTransmissionThicknessPackCache,
-): Int = splitSpecularGpuCache.evictLocalTextures() +
-    splitSpecularPackCache.evictLocalTextures() +
-    splitClearcoatGpuCache.evictLocalTextures() +
-    splitClearcoatPackCache.evictLocalTextures() +
-    splitSheenGpuCache.evictLocalTextures() +
-    splitSheenPackCache.evictLocalTextures() +
-    splitTransmissionThicknessGpuCache.evictLocalTextures() +
-    splitTransmissionThicknessPackCache.evictLocalTextures()
-
-internal fun evictGlesSplitMaterialCachesOnTextureDestroy(
-    textureId: UUID,
-    replacementGlId: Int?,
-    splitSpecularGpuCache: GlesSplitSpecularCache,
-    splitSpecularPackCache: SplitSpecularPackCache,
-    splitClearcoatGpuCache: GlesSplitClearcoatCache,
-    splitClearcoatPackCache: SplitClearcoatPackCache,
-    splitSheenGpuCache: GlesSplitSheenCache,
-    splitSheenPackCache: SplitSheenPackCache,
-    splitTransmissionThicknessGpuCache: GlesSplitTransmissionThicknessCache,
-    splitTransmissionThicknessPackCache: SplitTransmissionThicknessPackCache,
-): Int {
-    if (replacementGlId != null && replacementGlId != 0) return 0
-    return evictGlesSplitMaterialCachesBySourceTextureId(
-        sourceId = textureId,
-        splitSpecularGpuCache = splitSpecularGpuCache,
-        splitSpecularPackCache = splitSpecularPackCache,
-        splitClearcoatGpuCache = splitClearcoatGpuCache,
-        splitClearcoatPackCache = splitClearcoatPackCache,
-        splitSheenGpuCache = splitSheenGpuCache,
-        splitSheenPackCache = splitSheenPackCache,
-        splitTransmissionThicknessGpuCache = splitTransmissionThicknessGpuCache,
-        splitTransmissionThicknessPackCache = splitTransmissionThicknessPackCache,
-    )
 }
 
 internal fun GlesWorldRenderer.drainPendingGpuCacheFlush() {
@@ -1957,32 +1873,4 @@ internal fun GlesWorldRenderer.destroyImpl() {
     lastDiffuseTransmissionReadyGeneration = -1L
     GlesGeometryBuilder.releaseScratchBuffers()
     glContext.destroy()
-}
-
-internal fun GlesWorldRenderer.syncSplitMaterialPackGenerations() {
-    val currentSplitSpecularReadyGeneration = splitSpecularPackCache.readyGeneration
-    if (currentSplitSpecularReadyGeneration != lastSplitSpecularReadyGeneration) {
-        lastSplitSpecularReadyGeneration = currentSplitSpecularReadyGeneration
-        retainedDrawCache.invalidate()
-    }
-    val currentSplitTransThickReadyGen = splitTransmissionThicknessPackCache.readyGeneration
-    if (currentSplitTransThickReadyGen != lastSplitTransmissionThicknessReadyGeneration) {
-        lastSplitTransmissionThicknessReadyGeneration = currentSplitTransThickReadyGen
-        retainedDrawCache.invalidate()
-    }
-    val currentSplitClearcoatReadyGeneration = splitClearcoatPackCache.readyGeneration
-    if (currentSplitClearcoatReadyGeneration != lastSplitClearcoatReadyGeneration) {
-        lastSplitClearcoatReadyGeneration = currentSplitClearcoatReadyGeneration
-        retainedDrawCache.invalidate()
-    }
-    val currentSplitSheenReadyGeneration = splitSheenPackCache.readyGeneration
-    if (currentSplitSheenReadyGeneration != lastSplitSheenReadyGeneration) {
-        lastSplitSheenReadyGeneration = currentSplitSheenReadyGeneration
-        retainedDrawCache.invalidate()
-    }
-    val currentDiffuseTransmissionReadyGeneration = diffuseTransmissionPackCache.readyGeneration
-    if (currentDiffuseTransmissionReadyGeneration != lastDiffuseTransmissionReadyGeneration) {
-        lastDiffuseTransmissionReadyGeneration = currentDiffuseTransmissionReadyGeneration
-        retainedDrawCache.invalidate()
-    }
 }

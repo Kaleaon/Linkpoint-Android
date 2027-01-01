@@ -218,6 +218,9 @@ internal class WorldScreenState(
     var selectedTimelapseOutputFps by selectedTimelapseOutputFpsState
     var dimScreenDuringTimelapse by dimScreenDuringTimelapseState
     var timelapseDimScreenDismissed by mutableStateOf(false)
+    var isTimelapseRecordingActive by mutableStateOf(false)
+    val timelapseDimScreenActive: Boolean
+        get() = dimScreenDuringTimelapse && !timelapseDimScreenDismissed && isTimelapseRecordingActive
     var skyHyperlapseStartPreset by skyHyperlapseStartPresetState
     var skyHyperlapseEndPreset by skyHyperlapseEndPresetState
     var skyHyperlapseDurationSeconds by skyHyperlapseDurationSecondsState
@@ -595,7 +598,7 @@ internal class WorldScreenState(
     var mcpStatus by mutableStateOf(host.mcpStatus.value)
     var mcpPendingApprovals by mutableStateOf(host.mcpPendingApprovals.value)
     var mcpKillSwitchEngaged by mutableStateOf(host.mcpKillSwitchEngaged.value)
-    var vramBudgetMb by mutableIntStateOf(host.vramBudgetMb.value)
+    var effectiveVramBudgetMb by mutableIntStateOf(host.effectiveVramBudgetMb.value)
     var stereoEnabled by mutableStateOf(host.stereoPreviewEnabled.value)
     var batterySaver by mutableStateOf(host.batterySaverEnabled.value)
     var effectiveBatterySaver by mutableStateOf(
@@ -769,6 +772,7 @@ internal class WorldScreenState(
         cameraPassthroughState.active ||
         showSnapshotPreview ||
         showContactSheetStudio ||
+        timelapseDimScreenActive ||
         capturing360 ||
         capturingTurnaround ||
         pendingMacroDraftHit != null ||

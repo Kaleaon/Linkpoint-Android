@@ -384,6 +384,11 @@ class CatalogScreenMatrixCompletenessTest {
         )
         val unmodeledCatalogIds = catalog.androidUnmodeledScreens.map { it.id }
         assertEquals(
+            "Expected screen-catalog.json to declare all 10 androidUnmodeledScreens entries",
+            10,
+            unmodeledCatalogIds.size,
+        )
+        assertEquals(
             "Duplicate Android-only screen IDs found in screen-catalog.json",
             unmodeledCatalogIds.size,
             unmodeledCatalogIds.toSet().size,
@@ -752,13 +757,9 @@ class CatalogScreenMatrixCompletenessTest {
         )
 
         private val CANONICAL_OVERLAY_SOURCE_ALIASES: Map<String, String> = mapOf(
-            "NotecardViewerSheet.kt" to "NotecardReaderSheet.kt",
-            "TexturePreviewSheet.kt" to "InventoryMediaPreviewSheet.kt",
-            "LandmarkDetailSheet.kt" to "InventoryLandmarkInspectorSheet.kt",
-            "ScriptOutputSheet.kt" to "ScriptDebugConsoleSheet.kt",
-            "ObjectInspectSheet.kt" to "ObjectInspectorCards.kt",
-            "GroupNoticeReaderSheet.kt" to "GroupNoticeCard.kt",
-            "ParcelInfoSheet.kt" to "UriParcelInspectorDialog.kt",
+            "InventoryTexturePreviewDialog.kt" to "InventoryMediaPreviewSheet.kt",
+            "ObjectsDetailInspector.kt" to "ObjectInspectorCards.kt",
+            "ParcelBudgetInspectorSheet.kt" to "UriParcelInspectorDialog.kt",
         )
     }
 }

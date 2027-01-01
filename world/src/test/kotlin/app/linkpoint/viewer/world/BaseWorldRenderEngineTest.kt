@@ -60,7 +60,7 @@ import org.junit.Test
 import java.util.UUID
 
 class BaseWorldRenderEngineTest {
-    private val stubHttp = object : Http {
+    internal val stubHttp = object : Http {
         override suspend fun get(
             url: String,
             headers: Map<String, String>,
@@ -78,7 +78,7 @@ class BaseWorldRenderEngineTest {
         ) = HttpResponse(404, ByteArray(0), emptyMap())
     }
 
-    private class TestWorldRenderEngine(
+    internal class TestWorldRenderEngine(
         session: ViewerSession,
         meshes: MeshFetcher,
         sculpts: SculptFetcher,
@@ -407,7 +407,7 @@ class BaseWorldRenderEngineTest {
         }
     }
 
-    private fun withEngine(block: (TestWorldRenderEngine, ViewerSession) -> Unit) {
+    internal fun withEngine(block: (TestWorldRenderEngine, ViewerSession) -> Unit) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val session = ViewerSession(stubHttp, scope)
         val meshes = MeshFetcher(stubHttp, scope, { null })

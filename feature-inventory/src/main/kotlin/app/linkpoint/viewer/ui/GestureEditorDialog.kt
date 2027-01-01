@@ -1217,6 +1217,7 @@ private fun GestureEditorPreviewControls(
             role = ThemedSurfaceRole.CARD,
             shape = LocalLinkpointLook.current.tileShape,
             containerColor = cs.surfaceContainerHigh,
+            enabled = enabled,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("gesture_editor_local_preview_output"),
@@ -1272,6 +1273,7 @@ private fun GestureStepRow(
     )
     ThemedSurface(
         shape = LocalLinkpointLook.current.tileShape,
+        enabled = enabled,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("gesture_editor_step_$index"),

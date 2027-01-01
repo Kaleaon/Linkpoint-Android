@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="account_identity_accent_color_label">Акцентный цвет</string>
+    <string name="account_identity_customize_cd">Настроить профиль для %1$s</string>
+    <string name="account_identity_distinct_group_summary">Создать отдельную группу уведомлений Android для этого аккаунта</string>
+    <string name="account_identity_distinct_group_title">Отдельная группа уведомлений</string>
+    <string name="account_identity_role_tag_label">Тег роли</string>
+    <string name="account_identity_role_tag_placeholder">напр., Основной, Магазин, RP</string>
+    <string name="account_identity_tone_choose">Выбрать звук</string>
+    <string name="account_identity_tone_default">По умолчанию</string>
+    <string name="account_identity_tone_label">Звук уведомлений</string>
+    <string name="account_identity_tone_picker_title">Звук уведомлений для %1$s</string>
+    <string name="account_identity_tone_silent">Без звука</string>
     <string name="avatar_render_settings_add_resident">+ Добавить резидента</string>
     <string name="avatar_render_settings_add_resident_dialog_title">Добавить исключение отрисовки аватара</string>
     <string name="avatar_render_settings_clear_all">Очистить все</string>
@@ -840,9 +851,11 @@
     <string name="settings_gamepad_rumble_title">Вибрация геймпада</string>
     <string name="settings_graphics_adaptive_exposure_title">Адаптивная экспозиция</string>
     <string name="settings_graphics_atmospheric_sky">Атмосферное / динамическое освещение неба</string>
+    <string name="settings_graphics_avatar_differs_from_saved_preset">Настройки аватаров отличаются от профиля %1$s.</string>
     <string name="settings_graphics_avatar_differs_from_tier">Настройки аватаров отличаются от уровня %1$s.</string>
     <string name="settings_graphics_avatar_physics_label">Физика аватара</string>
     <string name="settings_graphics_avatar_physics_summary">Симуляция упругости и покачивания в реальном времени для физики аватара (грудь, живот, ягодицы).</string>
+    <string name="settings_graphics_avatar_physics_summary_constrained">Отключено (0%) на устройствах с ограниченными ресурсами для защиты памяти и частоты кадров.</string>
     <string name="settings_graphics_avatar_physics_summary_off">Отключено (0%) — статичные объёмы столкновений.</string>
     <string name="settings_graphics_avatar_physics_summary_scaled">Активно — автоматически снижается при энергосбережении или перегреве.</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">Светящийся 3D-контур с плавным проявлением снизу вверх после загрузки</string>

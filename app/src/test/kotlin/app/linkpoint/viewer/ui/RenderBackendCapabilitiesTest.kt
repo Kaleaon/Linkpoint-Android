@@ -65,7 +65,6 @@ class RenderBackendCapabilitiesTest {
         assertTrue(cap.projectorsEnabled)
         assertTrue(cap.dynamicResolutionEnabled)
         assertTrue(cap.dynamicSkyIblEnabled)
-        assertTrue(cap.auroraWeatherEnabled)
         assertTrue(cap.cinematicLookEnabled)
 
         assertNull(cap.sunMoonBadge)
@@ -74,7 +73,6 @@ class RenderBackendCapabilitiesTest {
         assertNull(cap.dynamicResolutionUnsupportedSummary)
         assertNull(cap.dynamicSkyIblBadge)
         assertNull(cap.dynamicSkyIblUnsupportedSummary)
-        assertNull(cap.auroraWeatherBadge)
         assertNull(cap.cinematicLookBadge)
         assertNull(cap.phototoolsGlesNotice)
         assertNull(cap.statusLine)
@@ -98,19 +96,17 @@ class RenderBackendCapabilitiesTest {
         assertTrue(cap.projectorsEnabled)
         assertTrue(cap.dynamicResolutionEnabled)
         assertTrue(cap.dynamicSkyIblEnabled)
-        assertTrue(cap.auroraWeatherEnabled)
         assertTrue(cap.cinematicLookEnabled)
 
         assertNull(cap.sunMoonBadge)
         assertNull(cap.projectorsBadge)
         assertNull(cap.dynamicResolutionBadge)
         assertNull(cap.dynamicSkyIblBadge)
-        assertNull(cap.auroraWeatherBadge)
         assertNull(cap.cinematicLookBadge)
         assertNull(cap.dynamicResolutionUnsupportedSummary)
         assertNull(cap.dynamicSkyIblUnsupportedSummary)
         assertEquals(
-            "OpenGL ES active · Anti-aliasing requires Filament PBR",
+            "OpenGL ES active · FXAA and 4x MSAA available; TAA requires Filament PBR",
             cap.phototoolsGlesNotice,
         )
         assertEquals(2, cap.effectiveSelectedDetail(2))
@@ -133,7 +129,6 @@ class RenderBackendCapabilitiesTest {
         assertFalse(cap.projectorsEnabled)
         assertFalse(cap.dynamicResolutionEnabled)
         assertFalse(cap.dynamicSkyIblEnabled)
-        assertTrue(cap.auroraWeatherEnabled)
         assertFalse(cap.cinematicLookEnabled)
         assertEquals("ES 3.0+", cap.sunMoonBadge)
         assertEquals("ES 3.0+", cap.projectorsBadge)
@@ -141,10 +136,9 @@ class RenderBackendCapabilitiesTest {
         assertNotNull(cap.dynamicResolutionUnsupportedSummary)
         assertEquals("ES 3.0+", cap.dynamicSkyIblBadge)
         assertNotNull(cap.dynamicSkyIblUnsupportedSummary)
-        assertNull(cap.auroraWeatherBadge)
         assertEquals("ES 3.0+", cap.cinematicLookBadge)
         assertEquals(
-            "OpenGL ES 2.0 active · Dynamic resolution, spot projectors, Sky IBL, and post-FX require ES 3.0+; anti-aliasing requires Filament PBR",
+            "OpenGL ES 2.0 active · Dynamic resolution, spot projectors, Sky IBL, FXAA, and post-FX require ES 3.0+; 4x MSAA remains available",
             cap.phototoolsGlesNotice,
         )
         assertEquals(0, cap.effectiveSelectedDetail(2))
@@ -345,8 +339,13 @@ class RenderBackendCapabilitiesTest {
         assertFalse(gles2Cap.effectiveDynamicResolutionChecked(true))
         assertEquals(GraphicsCapabilityBadgeKey.ES_3_0_PLUS, gles2Cap.dynamicResolutionBadgeKey)
         assertEquals(DynamicResolutionSummaryKey.UNSUPPORTED_ES2, gles2Cap.dynamicResolutionSummaryKey(true))
-        assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles2Cap.antiAliasingBadgeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, gles2Cap.antiAliasingBadgeKey)
+        assertEquals(AntiAliasingSummaryKey.BATTERY_SAVER, gles2Cap.antiAliasingSummaryKey)
+        assertTrue(gles2Cap.isAntiAliasingModeEnabled(AntiAliasingMode.NONE))
         assertFalse(gles2Cap.isAntiAliasingModeEnabled(AntiAliasingMode.FXAA))
+        assertFalse(gles2Cap.isAntiAliasingModeEnabled(AntiAliasingMode.TAA))
+        assertFalse(gles2Cap.isAntiAliasingModeEnabled(AntiAliasingMode.MSAA_4X))
+        assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles2Cap.volumetricCloudsBadgeKey)
         assertFalse(gles2Cap.postProcessingQualityEnabled)
         assertEquals(GraphicsCapabilityBadgeKey.ES_3_0_PLUS, gles2Cap.filamentBloomOptionsBadgeKey)
         assertFalse(gles2Cap.isFilamentBloomOptionsEnabled(rawGlowOn = true))
@@ -529,7 +528,7 @@ class RenderBackendCapabilitiesTest {
         assertEquals(ProjectorsShadowSummaryKey.BATTERY_SAVER, filamentBatteryConstrained.projectorsShadowSummaryKey)
         assertEquals(0, filamentBatteryConstrained.effectiveShadowDetail(2))
 
-        // OpenGL ES 3.0 STANDARD without Battery Saver: preload, Sun / Moon, Projectors, bloom options, SSAO, and SSR enabled; AA stays Filament-only.
+        // OpenGL ES 3.0 STANDARD without Battery Saver: preload, Sun / Moon, Projectors, bloom options, SSAO, SSR, and FXAA/MSAA 4x enabled; TAA falls back to FXAA and Volumetric Clouds stays Filament-only.
         val gles3Standard = resolveGraphicsControlCapabilities(
             status = gles3Status,
             deviceTier = DeviceTier.STANDARD,
@@ -560,12 +559,34 @@ class RenderBackendCapabilitiesTest {
         assertEquals(SsrSummaryKey.ENABLED, gles3Standard.ssrSummaryKey(rawSsrEnabled = true, dynamicSkyIbl = true))
         assertEquals(SsrSummaryKey.NEEDS_IBL, gles3Standard.ssrSummaryKey(rawSsrEnabled = true, dynamicSkyIbl = false))
         assertEquals(PhototoolsQualityNoteKey.GLES, gles3Standard.phototoolsQualityNoteKey)
-        for (mode in AntiAliasingMode.entries) {
-            assertFalse(gles3Standard.isAntiAliasingModeEnabled(mode))
-            assertEquals(AntiAliasingMode.NONE, gles3Standard.effectiveAntiAliasingMode(mode))
-        }
-        assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles3Standard.antiAliasingBadgeKey)
+        assertTrue(gles3Standard.isAntiAliasingModeEnabled(AntiAliasingMode.NONE))
+        assertTrue(gles3Standard.isAntiAliasingModeEnabled(AntiAliasingMode.FXAA))
+        assertTrue(gles3Standard.isAntiAliasingModeEnabled(AntiAliasingMode.MSAA_4X))
+        assertFalse(gles3Standard.isAntiAliasingModeEnabled(AntiAliasingMode.TAA))
+        assertEquals(AntiAliasingMode.NONE, gles3Standard.effectiveAntiAliasingMode(AntiAliasingMode.NONE))
+        assertEquals(AntiAliasingMode.FXAA, gles3Standard.effectiveAntiAliasingMode(AntiAliasingMode.FXAA))
+        assertEquals(AntiAliasingMode.MSAA_4X, gles3Standard.effectiveAntiAliasingMode(AntiAliasingMode.MSAA_4X))
+        assertEquals(AntiAliasingMode.FXAA, gles3Standard.effectiveAntiAliasingMode(AntiAliasingMode.TAA))
+        assertNull(gles3Standard.antiAliasingBadgeKey)
         assertEquals(AntiAliasingSummaryKey.GLES, gles3Standard.antiAliasingSummaryKey)
+        assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles3Standard.volumetricCloudsBadgeKey)
+
+        // OpenGL ES 2.0 STANDARD without Battery Saver: NONE and MSAA_4X enabled; FXAA and TAA disabled -> NONE.
+        val gles2Standard = resolveGraphicsControlCapabilities(
+            status = gles2Status,
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled = false,
+        )
+        assertTrue(gles2Standard.isAntiAliasingModeEnabled(AntiAliasingMode.NONE))
+        assertFalse(gles2Standard.isAntiAliasingModeEnabled(AntiAliasingMode.FXAA))
+        assertFalse(gles2Standard.isAntiAliasingModeEnabled(AntiAliasingMode.TAA))
+        assertTrue(gles2Standard.isAntiAliasingModeEnabled(AntiAliasingMode.MSAA_4X))
+        assertEquals(AntiAliasingMode.NONE, gles2Standard.effectiveAntiAliasingMode(AntiAliasingMode.FXAA))
+        assertEquals(AntiAliasingMode.NONE, gles2Standard.effectiveAntiAliasingMode(AntiAliasingMode.TAA))
+        assertEquals(AntiAliasingMode.MSAA_4X, gles2Standard.effectiveAntiAliasingMode(AntiAliasingMode.MSAA_4X))
+        assertNull(gles2Standard.antiAliasingBadgeKey)
+        assertEquals(AntiAliasingSummaryKey.GLES, gles2Standard.antiAliasingSummaryKey)
+        assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles2Standard.volumetricCloudsBadgeKey)
 
         // OpenGL ES 3.0 CONSTRAINED without Battery Saver: Sun / Moon and Projectors disabled with CONSTRAINED_TIER.
         val gles3Constrained = resolveGraphicsControlCapabilities(
@@ -939,11 +960,13 @@ class RenderBackendCapabilitiesTest {
         assertEquals(ProjectorsShadowSummaryKey.THERMAL_THROTTLING, gles3Thermal.projectorsShadowSummaryKey)
         assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, gles3Thermal.ssaoBadgeKey)
         assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, gles3Thermal.ssrBadgeKey)
-        assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles3Thermal.antiAliasingBadgeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, gles3Thermal.antiAliasingBadgeKey)
+        assertEquals(AntiAliasingSummaryKey.THERMAL_THROTTLING, gles3Thermal.antiAliasingSummaryKey)
+        assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles3Thermal.volumetricCloudsBadgeKey)
         assertEquals(PhototoolsQualityNoteKey.THERMAL_THROTTLING, gles3Thermal.phototoolsQualityNoteKey)
         assertEquals(0, gles3Thermal.effectiveShadowDetail(2))
 
-        // GLES 2.0 + thermalProtectionActive: ES_3_0_PLUS > THERMAL_THROTTLING on dynamic res, shadows, and post-processing.
+        // GLES 2.0 + thermalProtectionActive: ES_3_0_PLUS > THERMAL_THROTTLING on dynamic res, shadows, and post-processing; AA uses THERMAL_THROTTLING and Volumetric Clouds stays FILAMENT_ONLY.
         val gles2Thermal = resolveGraphicsControlCapabilities(
             status = gles2Status,
             deviceTier = DeviceTier.STANDARD,
@@ -958,7 +981,9 @@ class RenderBackendCapabilitiesTest {
         assertEquals(ProjectorsShadowSummaryKey.UNSUPPORTED_ES2, gles2Thermal.projectorsShadowSummaryKey)
         assertEquals(GraphicsCapabilityBadgeKey.ES_3_0_PLUS, gles2Thermal.ssaoBadgeKey)
         assertEquals(GraphicsCapabilityBadgeKey.ES_3_0_PLUS, gles2Thermal.ssrBadgeKey)
-        assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles2Thermal.antiAliasingBadgeKey)
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, gles2Thermal.antiAliasingBadgeKey)
+        assertEquals(AntiAliasingSummaryKey.THERMAL_THROTTLING, gles2Thermal.antiAliasingSummaryKey)
+        assertEquals(GraphicsCapabilityBadgeKey.FILAMENT_ONLY, gles2Thermal.volumetricCloudsBadgeKey)
     }
 
     @Test
