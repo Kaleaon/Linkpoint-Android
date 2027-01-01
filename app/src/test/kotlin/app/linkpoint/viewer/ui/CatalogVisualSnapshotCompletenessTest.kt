@@ -122,6 +122,143 @@ class CatalogVisualSnapshotCompletenessTest {
     }
 
     @Test
+    fun sub1440dpDesktopSnapshotSuitesEnforceStrictDesktopThreshold() {
+        assertSame(
+            "1440dp desktop viewports must default to DESKTOP_COMPARE_OPTIONS",
+            VisualSnapshotTestSupport.DESKTOP_COMPARE_OPTIONS,
+            VisualSnapshotTestSupport.defaultCompareOptionsForViewport(1440f),
+        )
+        assertSame(
+            "Sub-1440dp non-desktop viewports must default to DEFAULT_COMPARE_OPTIONS",
+            VisualSnapshotTestSupport.DEFAULT_COMPARE_OPTIONS,
+            VisualSnapshotTestSupport.defaultCompareOptionsForViewport(1280f),
+        )
+
+        val expectedLayoutPackDesktopSnapshots = LayoutPacks.ALL.map { pack ->
+            LayoutPackVisualSnapshotSpec.snapshotFileName(
+                packKey = pack.key,
+                bucket = LayoutPackVisualSnapshotSpec.BUCKET_DESKTOP_1280DP_CHAT,
+            )
+        }
+        assertEquals(21, expectedLayoutPackDesktopSnapshots.size)
+        for (fileName in expectedLayoutPackDesktopSnapshots) {
+            assertSame(
+                "LayoutPackVisualSnapshotSpec.$fileName must resolve to DESKTOP_COMPARE_OPTIONS at 1280dp",
+                VisualSnapshotTestSupport.DESKTOP_COMPARE_OPTIONS,
+                LayoutPackVisualSnapshotSpec.compareOptionsForSnapshot(fileName, viewportWidthDp = 1280f),
+            )
+        }
+        val phoneLayoutPackFile = LayoutPackVisualSnapshotSpec.snapshotFileName(
+            packKey = LayoutPacks.ALL.first().key,
+            bucket = LayoutPackVisualSnapshotSpec.BUCKET_PHONE_360DP,
+        )
+        assertSame(
+            "Non-desktop layout-pack snapshot $phoneLayoutPackFile must keep DEFAULT_COMPARE_OPTIONS",
+            VisualSnapshotTestSupport.DEFAULT_COMPARE_OPTIONS,
+            LayoutPackVisualSnapshotSpec.compareOptionsForSnapshot(phoneLayoutPackFile, viewportWidthDp = 360f),
+        )
+
+        val overlayDesktopSnapshots = listOf(
+            OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_DESKTOP_DARK,
+            OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_DESKTOP_LIGHT,
+            OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_DESKTOP_MAC_AQUA_LIGHT,
+            OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_DESKTOP_MAC_AQUA_DARK,
+            OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_DESKTOP_STARGATE,
+        )
+        for (fileName in overlayDesktopSnapshots) {
+            assertSame(
+                "OverlayAndDesktopVisualSnapshotSpec.$fileName must resolve to DESKTOP_COMPARE_OPTIONS at 1024dp",
+                VisualSnapshotTestSupport.DESKTOP_COMPARE_OPTIONS,
+                OverlayAndDesktopVisualSnapshotSpec.compareOptionsForSnapshot(fileName, viewportWidthDp = 1024f),
+            )
+        }
+
+        val lcarsDesktopSnapshots = listOf(
+            LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_WORKSPACE,
+            LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_WORKSPACE_RTL_SCALED,
+            LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER,
+            LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER_FONT_SCALE_150,
+            LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER_FONT_SCALE_200,
+            LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER_RTL,
+            LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_CAMERA_HUD,
+            LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_CAMERA_HUD_HIGH_CONTRAST,
+        )
+        for (fileName in lcarsDesktopSnapshots) {
+            assertSame(
+                "LcarsVisualSnapshotSpec.$fileName must resolve to DESKTOP_COMPARE_OPTIONS at 1024dp",
+                VisualSnapshotTestSupport.DESKTOP_COMPARE_OPTIONS,
+                LcarsVisualSnapshotSpec.compareOptionsForSnapshot(fileName, viewportWidthDp = 1024f),
+            )
+        }
+
+        val m3DesktopSnapshots = listOf(
+            M3ExpressiveVisualSnapshotSpec.SNAPSHOT_TABLET_MATERIAL_DARK_DESKTOP_WORKSPACE,
+            M3ExpressiveVisualSnapshotSpec.SNAPSHOT_TABLET_MATERIAL_DARK_HIGH_CONTRAST_DESKTOP_WORKSPACE,
+            M3ExpressiveVisualSnapshotSpec.SNAPSHOT_TABLET_MATERIAL_LIGHT_DESKTOP_WORKSPACE,
+        )
+        for (fileName in m3DesktopSnapshots) {
+            assertSame(
+                "M3ExpressiveVisualSnapshotSpec.$fileName must resolve to DESKTOP_COMPARE_OPTIONS at 1024dp",
+                VisualSnapshotTestSupport.DESKTOP_COMPARE_OPTIONS,
+                M3ExpressiveVisualSnapshotSpec.compareOptionsForSnapshot(fileName, viewportWidthDp = 1024f),
+            )
+        }
+
+        for (suite in VisualSnapshotSuiteRegistry.ALL_SUITES) {
+            val expectedSet = suite.expectedSnapshotFileNames.toSet()
+            val invalidStrictEntries = suite.strictDesktopSnapshotFileNames.filter { it !in expectedSet }
+            assertTrue(
+                "Suite '${suite.suiteClassName}' declared unknown strictDesktopSnapshotFileNames: $invalidStrictEntries",
+                invalidStrictEntries.isEmpty(),
+            )
+        }
+    }
+
+    @Test
+    fun desktop1440dpSuiteCoversRtlAndScaledFontAccessibilityVariants() {
+        val snapshotsDir = resolveSnapshotsDirectory()
+        val expectedVariantFiles = DesktopFloaterChromeMatrixVisualSnapshotSpec.ACCESSIBILITY_VARIANT_SNAPSHOT_FILES
+        assertEquals(
+            "Expected 6 committed 1440x900 desktop accessibility variant goldens (2 packs x 3 variants)",
+            6,
+            expectedVariantFiles.size,
+        )
+        assertTrue(
+            "DesktopFloaterChromeMatrixVisualSnapshotSpec must include RTL 1440x900 goldens",
+            expectedVariantFiles.any { it.endsWith("_rtl.png") },
+        )
+        assertTrue(
+            "DesktopFloaterChromeMatrixVisualSnapshotSpec must include 1.5x font-scale 1440x900 goldens",
+            expectedVariantFiles.any { it.endsWith("_font_scale_150.png") },
+        )
+        assertTrue(
+            "DesktopFloaterChromeMatrixVisualSnapshotSpec must include 2.0x font-scale 1440x900 goldens",
+            expectedVariantFiles.any { it.endsWith("_font_scale_200.png") },
+        )
+
+        val labeled = expectedVariantFiles.map { fileName ->
+            "desktop1440dp_accessibility=$fileName" to fileName
+        }
+        val missing = findMissingOrInvalidFiles(snapshotsDir = snapshotsDir, labeledFiles = labeled)
+        assertTrue(
+            "Missing or invalid 1440x900 desktop accessibility golden PNGs (${missing.size}):\n" +
+                missing.joinToString("\n") +
+                "\nRecord missing goldens with: " +
+                "./gradlew :app:recordRoborazziDebug --tests \"*DesktopFloaterChromeMatrixVisualSnapshotTest.desktop1440dpFloaterAccessibilityVariantsSnapshotsAndInvariants\" --dependency-verification=strict",
+            missing.isEmpty(),
+        )
+
+        val hashes = expectedVariantFiles.associateWith { fileName ->
+            sha256Hex(File(snapshotsDir, fileName))
+        }
+        assertEquals(
+            "Each 1440x900 desktop accessibility variant golden must produce a distinct PNG hash",
+            expectedVariantFiles.size,
+            hashes.values.toSet().size,
+        )
+    }
+
+    @Test
     fun allRegisteredVisualSnapshotSuitesHaveCommittedValidGoldenPngs() {
         val snapshotsDir = resolveSnapshotsDirectory()
         val missing = mutableListOf<String>()

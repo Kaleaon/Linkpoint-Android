@@ -4,9 +4,9 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -53,12 +53,15 @@ import app.linkpoint.core.env.Env
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import java.util.UUID
 import kotlin.math.abs
@@ -133,12 +136,12 @@ internal fun EepTrackSelectorStrip(
 ) {
     val trackScroll = rememberScrollState()
     val density = LocalLinkpointDensity.current
-    Row(
+    LinkpointHorizontalScrollStrip(
         modifier = modifier
             .fillMaxWidth()
-            .horizontalScroll(trackScroll)
             .selectableGroup()
             .testTag("eep_track_selector"),
+        scrollState = trackScroll,
         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -387,16 +390,30 @@ internal fun EepDayCycleTimelineCard(
             }
 
             // Time axis labels
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                listOf("00:00", "06:00", "12:00", "18:00", "24:00").forEach { tick ->
-                    Text(
-                        text = tick,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                    )
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val isCompact = isCompactActionBarSpace(
+                    maxWidth = maxWidth,
+                    fontScale = currentEffectiveFontScale(),
+                )
+                val ticks = if (isCompact) {
+                    listOf("00:00", "12:00", "24:00")
+                } else {
+                    listOf("00:00", "06:00", "12:00", "18:00", "24:00")
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    ticks.forEach { tick ->
+                        Text(
+                            text = tick,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
 

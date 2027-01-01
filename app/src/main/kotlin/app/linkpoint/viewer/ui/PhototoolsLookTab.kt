@@ -59,8 +59,12 @@ import app.linkpoint.viewer.world.CameraPassthroughPolicy
 import app.linkpoint.viewer.world.CameraPassthroughState
 import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.SsaoQuality
+import app.linkpoint.viewer.world.WorldRenderOptimization
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.BudgetTier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
@@ -69,6 +73,10 @@ internal fun PhototoolsLookTabContent(
     controlCap: GraphicsControlCapabilities,
     backendCapability: PhototoolsBackendCapability,
     offscreenPostEnabled: Boolean,
+    governorBudget: AdaptiveFrameGovernor.BudgetSnapshot = AdaptiveFrameGovernor.previewBudgetSnapshot(
+        tier = controlCap.governorBudgetTier ?: BudgetTier.FULL,
+        deviceTier = controlCap.tierPolicy.tier,
+    ),
     envLockedByRlva: Boolean = false,
     liveSplitAvailability: LiveSplitWipeAvailability,
     lookPresetName: String,
@@ -97,6 +105,8 @@ internal fun PhototoolsLookTabContent(
     val dynamicSkyIbl by host.dynamicSkyIbl.collectAsStateWithLifecycle()
     val renderAttachedLights by host.renderAttachedLights.collectAsStateWithLifecycle()
     val maxLocalLights by host.maxLocalLights.collectAsStateWithLifecycle()
+    val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
+    val lodFactor by host.lodFactor.collectAsStateWithLifecycle()
     val antiAliasingMode by host.antiAliasingMode.collectAsStateWithLifecycle()
     val ssaoQuality by host.ssaoQuality.collectAsStateWithLifecycle()
     val ssrEnabled by host.ssrEnabled.collectAsStateWithLifecycle()
@@ -148,7 +158,18 @@ internal fun PhototoolsLookTabContent(
                     stringResource(R.string.phototools_offscreen_disabled_thermal)
                 }
 
-                else -> {
+                PhototoolsCapabilityMode.THERMAL_PRE_THROTTLE -> {
+                    stringResource(R.string.phototools_offscreen_disabled_thermal_pre_throttle)
+                }
+
+                PhototoolsCapabilityMode.CONSTRAINED_TIER -> {
+                    stringResource(R.string.phototools_offscreen_disabled_constrained)
+                }
+
+                PhototoolsCapabilityMode.GLES2_DIRECT,
+                PhototoolsCapabilityMode.FILAMENT_FULL,
+                PhototoolsCapabilityMode.GLES3_FULL,
+                -> {
                     stringResource(R.string.phototools_offscreen_disabled_es2)
                 }
             }
@@ -392,9 +413,9 @@ internal fun PhototoolsLookTabContent(
                 ThemedChip(
                     label = preset.name,
                     selected = cinematicLook == preset.settings,
-                    enabled = !envLockedByRlva,
+                    enabled = lookControlsEnabled,
                     onClick = {
-                        if (!envLockedByRlva) {
+                        if (lookControlsEnabled) {
                             host.auroraWeather.applySavedLookPreset(preset)
                         }
                     },
@@ -655,12 +676,24 @@ internal fun PhototoolsLookTabContent(
             )
         }
     }
+    val clampedDrawDistance = drawDistanceMeters.coerceIn(
+        RenderSettingBounds.MIN_DRAW_DISTANCE_METERS,
+        RenderSettingBounds.MAX_DRAW_DISTANCE_METERS,
+    )
+    val clampedLodFactor = lodFactor.coerceIn(
+        RenderSettingBounds.MIN_LOD_FACTOR,
+        RenderSettingBounds.MAX_LOD_FACTOR,
+    )
+    val drawDistanceOverridden = abs(clampedDrawDistance - RenderSettingBounds.DEFAULT_DRAW_DISTANCE_METERS) > 0.5f
+    val lodFactorOverridden = abs(clampedLodFactor - RenderSettingBounds.DEFAULT_LOD_FACTOR) > 0.01f
     ThemedAccordionSection(
         title = stringResource(R.string.world_phototools_quality_overrides),
         expanded = "look_quality" in expandedAccordions,
         onToggle = { onToggleAccordion("look_quality") },
         hasActiveOverride =
-        antiAliasingMode != AntiAliasingMode.DEFAULT ||
+        drawDistanceOverridden ||
+            lodFactorOverridden ||
+            antiAliasingMode != AntiAliasingMode.DEFAULT ||
             ssaoQuality != SsaoQuality.DEFAULT ||
             ssrEnabled,
         activeBadgeTestTag = "phototools_accordion_active_look_quality",
@@ -670,6 +703,94 @@ internal fun PhototoolsLookTabContent(
         },
         modifier = Modifier.testTag("phototools_accordion_look_quality"),
     ) {
+        val resetLabel = stringResource(R.string.world_quick_prefs_edit_reset)
+        val effectiveDrawDistance = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
+            userDrawDistanceMeters = clampedDrawDistance,
+            drawDistanceScale = governorBudget.drawDistanceScale,
+        )
+        val drawDistanceScaledDown = effectiveDrawDistance < clampedDrawDistance - 0.5f
+        val drawDistanceBadgeLabel = controlCap.sliderGovernorBadgeKey(drawDistanceScaledDown)?.localizedLabel()
+        ThemedLabeledSlider(
+            label = stringResource(R.string.settings_graphics_draw_distance_label),
+            value = clampedDrawDistance,
+            onValueChange = { raw ->
+                val snapped = (
+                    (raw / PHOTOTOOLS_DRAW_DISTANCE_STEP_METERS).roundToInt() *
+                        PHOTOTOOLS_DRAW_DISTANCE_STEP_METERS
+                    )
+                    .coerceIn(
+                        RenderSettingBounds.MIN_DRAW_DISTANCE_METERS,
+                        RenderSettingBounds.MAX_DRAW_DISTANCE_METERS,
+                    )
+                host.setDrawDistanceMeters(snapped)
+            },
+            valueRange = RenderSettingBounds.MIN_DRAW_DISTANCE_METERS..RenderSettingBounds.MAX_DRAW_DISTANCE_METERS,
+            steps = PHOTOTOOLS_DRAW_DISTANCE_STEPS,
+            unit = SliderValueUnit.METERS,
+            valueFormatter = { v -> "${LocaleFormatters.formatInteger(v.roundToInt())} m" },
+            titleAccessory = {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    drawDistanceBadgeLabel?.let { badgeLabel ->
+                        BackendCapabilityBadge(
+                            label = badgeLabel,
+                            mergeSemantics = true,
+                            modifier = Modifier.testTag("phototools_draw_distance_governor_badge"),
+                        )
+                    }
+                    ThemedChip(
+                        selected = false,
+                        onClick = { host.setDrawDistanceMeters(RenderSettingBounds.DEFAULT_DRAW_DISTANCE_METERS) },
+                        label = { Text(resetLabel) },
+                        modifier = Modifier.testTag("phototools_draw_distance_reset"),
+                    )
+                }
+            },
+            sliderModifier = Modifier.testTag("phototools_draw_distance_slider"),
+        )
+        val effectiveLodFactor = WorldRenderOptimization.resolveEffectiveLodFactor(
+            userLodFactor = clampedLodFactor,
+            lodScaleMultiplier = governorBudget.lodScaleMultiplier,
+        )
+        val lodScaledDown = effectiveLodFactor < clampedLodFactor - 0.01f
+        val lodBadgeLabel = controlCap.sliderGovernorBadgeKey(lodScaledDown)?.localizedLabel()
+        ThemedLabeledSlider(
+            label = stringResource(R.string.world_quick_prefs_catalog_item_mesh_lod_factor),
+            value = clampedLodFactor,
+            onValueChange = { raw ->
+                val snapped = ((raw / PHOTOTOOLS_LOD_FACTOR_STEP).roundToInt() * PHOTOTOOLS_LOD_FACTOR_STEP)
+                    .coerceIn(RenderSettingBounds.MIN_LOD_FACTOR, RenderSettingBounds.MAX_LOD_FACTOR)
+                host.setLodFactor(snapped)
+            },
+            valueRange = RenderSettingBounds.MIN_LOD_FACTOR..RenderSettingBounds.MAX_LOD_FACTOR,
+            steps = PHOTOTOOLS_LOD_FACTOR_STEPS,
+            unit = SliderValueUnit.MULTIPLIER,
+            valueFormatter = { v -> LocaleFormatters.formatMultiplier(v) },
+            titleAccessory = {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    lodBadgeLabel?.let { badgeLabel ->
+                        BackendCapabilityBadge(
+                            label = badgeLabel,
+                            mergeSemantics = true,
+                            modifier = Modifier.testTag("phototools_lod_factor_governor_badge"),
+                        )
+                    }
+                    ThemedChip(
+                        selected = false,
+                        onClick = { host.setLodFactor(RenderSettingBounds.DEFAULT_LOD_FACTOR) },
+                        label = { Text(resetLabel) },
+                        modifier = Modifier.testTag("phototools_lod_factor_reset"),
+                    )
+                }
+            },
+            sliderModifier = Modifier.testTag("phototools_lod_factor_slider"),
+        )
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         controlCap.phototoolsQualityNoteKey?.let { noteKey ->
             Text(
                 text = stringResource(
@@ -759,6 +880,19 @@ internal fun PhototoolsLookTabContent(
         }
     }
 }
+
+private const val PHOTOTOOLS_DRAW_DISTANCE_STEP_METERS: Float = 8f
+private val PHOTOTOOLS_DRAW_DISTANCE_STEPS: Int =
+    (
+        (RenderSettingBounds.MAX_DRAW_DISTANCE_METERS - RenderSettingBounds.MIN_DRAW_DISTANCE_METERS) /
+            PHOTOTOOLS_DRAW_DISTANCE_STEP_METERS
+        ).roundToInt() - 1
+private const val PHOTOTOOLS_LOD_FACTOR_STEP: Float = 0.25f
+private val PHOTOTOOLS_LOD_FACTOR_STEPS: Int =
+    (
+        (RenderSettingBounds.MAX_LOD_FACTOR - RenderSettingBounds.MIN_LOD_FACTOR) /
+            PHOTOTOOLS_LOD_FACTOR_STEP
+        ).roundToInt() - 1
 
 @Composable
 internal fun PhototoolsLensVignetteControls(

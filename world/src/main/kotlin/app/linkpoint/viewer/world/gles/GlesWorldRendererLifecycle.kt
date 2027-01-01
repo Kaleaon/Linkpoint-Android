@@ -4,8 +4,10 @@ import android.opengl.GLES20
 import android.os.Build
 import android.view.Surface
 import android.view.SurfaceHolder
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.image.TextureCompressionProfile
 import app.linkpoint.core.scene.ClassicVertexMorphWeights
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.PlanarUvCacheKey
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.RenderTierPolicy
@@ -28,6 +30,7 @@ import app.linkpoint.viewer.world.shared.SplitClearcoatPackCache
 import app.linkpoint.viewer.world.shared.SplitSheenPackCache
 import app.linkpoint.viewer.world.shared.SplitSpecularPackCache
 import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessPackCache
+import app.linkpoint.viewer.world.shared.SyntheticPbrPackCompressionConfig
 import app.linkpoint.viewer.world.shouldRunHeadlessBackgroundWarmup
 import app.linkpoint.viewer.world.trimParcelOverlayResources
 import java.util.Collections
@@ -79,7 +82,10 @@ internal data class MeshCacheKey(
 )
 
 internal fun GlesWorldRenderer.resolveActiveRenderResolutionProfile(): RenderResolutionProfile = WorldRenderOptimization.resolveRenderResolutionProfile(
-    dynamicResolutionEnabled = dynamicResolutionEnabled,
+    dynamicResolutionEnabled = FilamentRenderPolicy.resolveDynamicResolutionEnabled(
+        userEnabled = dynamicResolutionEnabled,
+        filter = renderDebugFilter,
+    ),
     drawDistanceMeters = drawDistanceMeters,
     maxDrawnObjects = maxDrawnObjects,
     batterySaverEnabled = effectiveBatterySaver,
@@ -89,6 +95,9 @@ internal fun GlesWorldRenderer.resolveActiveRenderResolutionProfile(): RenderRes
     governorMinScale = currentBudget.dynamicResMinScale,
     deviceTier = deviceTier,
     gameMode = displayPowerMonitor.telemetry.value.powerState.gameMode,
+    dynamicResolutionSupported = useEs3Pipeline &&
+        (postBloomPass?.isFboBroken != true) &&
+        softwareRendererCaps.allowOffscreenPostProcessing,
 )
 
 internal fun GlesWorldRenderer.syncAppliedRenderScaleStats(
@@ -175,6 +184,9 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
         isEs3 = es3Pipeline,
         maxHardwareAnisotropy = glContext.maxTextureAnisotropy,
     )
+    // OpenGL ES synthetic PBR GPU caches upload uncompressed RGBA8/RG8 textures; reset and
+    // invalidate any Filament-compressed CPU repack entries across backend swaps.
+    sharedPool.configureSyntheticPbrCompression(SyntheticPbrPackCompressionConfig.UNCOMPRESSED)
     val texCache =
         GlesTextureCache(
             fetcher = textureFetcher,
@@ -186,30 +198,19 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
             deviceTier = deviceTier,
             maxTextureAnisotropy = glContext.maxTextureAnisotropy,
             allowGpuMipmapGeneration = caps.allowGpuMipmapGeneration,
+            compressedSrgbCaps = if (es3Pipeline) glContext.compressedSrgbCaps else GlesCompressedSrgbCaps.NONE,
         ).also {
             it.budgetBytes = lastResolvedBudget.gpuTextureBudgetBytes
             it.initFallbacks()
             syncAnisotropy(it)
         }
-    splitSpecularGpuCache.resize(
-        newMaxEntries = lastResolvedBudget.gpuSplitSpecularCacheEntries,
-        newMaxBytes = lastResolvedBudget.gpuSplitSpecularCacheBytes,
-    )
-    splitTransmissionThicknessGpuCache.resize(
-        newMaxEntries = lastResolvedBudget.gpuSplitTransmissionThicknessCacheEntries,
-        newMaxBytes = lastResolvedBudget.gpuSplitTransmissionThicknessCacheBytes,
-    )
-    splitClearcoatGpuCache.resize(
-        newMaxEntries = lastResolvedBudget.gpuSplitSpecularCacheEntries,
-        newMaxBytes = lastResolvedBudget.gpuSplitSpecularCacheBytes,
-    )
-    splitSheenGpuCache.resize(
-        newMaxEntries = lastResolvedBudget.gpuSplitSpecularCacheEntries,
-        newMaxBytes = lastResolvedBudget.gpuSplitSpecularCacheBytes,
-    )
-    diffuseTransmissionGpuCache.resize(
-        newMaxEntries = lastResolvedBudget.gpuSplitSpecularCacheEntries,
-        newMaxBytes = lastResolvedBudget.gpuSplitSpecularCacheBytes,
+    resizeGlesSplitMaterialGpuCaches(
+        budget = lastResolvedBudget,
+        splitSpecularGpuCache = splitSpecularGpuCache,
+        splitTransmissionThicknessGpuCache = splitTransmissionThicknessGpuCache,
+        splitClearcoatGpuCache = splitClearcoatGpuCache,
+        splitSheenGpuCache = splitSheenGpuCache,
+        diffuseTransmissionGpuCache = diffuseTransmissionGpuCache,
     )
     val lib = GlesShaderLibrary(
         preferEs3 = es3Pipeline,
@@ -461,7 +462,12 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     waterReflectionPass?.resetAfterContextLoss()
     waterReflectionPass = null
     reflectionCulling.reset()
+    offscreenPassCoordinator.reset()
+    lastMonoRenderWidth = 0
+    lastMonoRenderHeight = 0
+    lastMonoLinearSceneOutput = false
     lastRetainMouselookHeadForReflections = false
+    lastGlesRefractionMapsAllowed = false
     envPasses = null
     textures?.resetAfterContextLoss()
     textures = null
@@ -1334,9 +1340,38 @@ internal fun GlesWorldRenderer.releaseOffscreenPostTargets() {
     resetLocalProbeBindingState()
 }
 
-internal fun GlesWorldRenderer.applyResolvedBudgetOnGlThread(budget: MemoryBudgetProfile) {
-    lastResolvedBudget = budget
-    textures?.applyBudgetBytes(budget.gpuTextureBudgetBytes)
+internal inline fun flushGlesDisabledPbrCachesForTier(
+    tier: DeviceTier,
+    clearPackedPbrCaches: () -> Unit,
+) {
+    if (tier == DeviceTier.CONSTRAINED) {
+        clearPackedPbrCaches()
+    }
+}
+
+internal enum class GlesRefractionMapTransition {
+    UNCHANGED,
+    DISABLED,
+    ENABLED,
+}
+
+internal fun evaluateGlesRefractionMapTransition(
+    previousAllowed: Boolean,
+    currentAllowed: Boolean,
+): GlesRefractionMapTransition = when {
+    previousAllowed == currentAllowed -> GlesRefractionMapTransition.UNCHANGED
+    !currentAllowed -> GlesRefractionMapTransition.DISABLED
+    else -> GlesRefractionMapTransition.ENABLED
+}
+
+internal fun resizeGlesSplitMaterialGpuCaches(
+    budget: MemoryBudgetProfile,
+    splitSpecularGpuCache: GlesSplitSpecularCache,
+    splitTransmissionThicknessGpuCache: GlesSplitTransmissionThicknessCache,
+    splitClearcoatGpuCache: GlesSplitClearcoatCache,
+    splitSheenGpuCache: GlesSplitSheenCache,
+    diffuseTransmissionGpuCache: GlesDiffuseTransmissionCache,
+) {
     splitSpecularGpuCache.resize(
         newMaxEntries = budget.gpuSplitSpecularCacheEntries,
         newMaxBytes = budget.gpuSplitSpecularCacheBytes,
@@ -1346,16 +1381,29 @@ internal fun GlesWorldRenderer.applyResolvedBudgetOnGlThread(budget: MemoryBudge
         newMaxBytes = budget.gpuSplitTransmissionThicknessCacheBytes,
     )
     splitClearcoatGpuCache.resize(
-        newMaxEntries = budget.gpuSplitSpecularCacheEntries,
-        newMaxBytes = budget.gpuSplitSpecularCacheBytes,
+        newMaxEntries = budget.gpuSplitClearcoatCacheEntries,
+        newMaxBytes = budget.gpuSplitClearcoatCacheBytes,
     )
     splitSheenGpuCache.resize(
-        newMaxEntries = budget.gpuSplitSpecularCacheEntries,
-        newMaxBytes = budget.gpuSplitSpecularCacheBytes,
+        newMaxEntries = budget.gpuSplitSheenCacheEntries,
+        newMaxBytes = budget.gpuSplitSheenCacheBytes,
     )
     diffuseTransmissionGpuCache.resize(
         newMaxEntries = budget.gpuSplitSpecularCacheEntries,
         newMaxBytes = budget.gpuSplitSpecularCacheBytes,
+    )
+}
+
+internal fun GlesWorldRenderer.applyResolvedBudgetOnGlThread(budget: MemoryBudgetProfile) {
+    lastResolvedBudget = budget
+    textures?.applyBudgetBytes(budget.gpuTextureBudgetBytes)
+    resizeGlesSplitMaterialGpuCaches(
+        budget = budget,
+        splitSpecularGpuCache = splitSpecularGpuCache,
+        splitTransmissionThicknessGpuCache = splitTransmissionThicknessGpuCache,
+        splitClearcoatGpuCache = splitClearcoatGpuCache,
+        splitSheenGpuCache = splitSheenGpuCache,
+        diffuseTransmissionGpuCache = diffuseTransmissionGpuCache,
     )
     val activeBuffers = collectActiveMeshBuffers()
     resizeAndSweepGpuGeometryCaches(
@@ -1868,6 +1916,10 @@ internal fun GlesWorldRenderer.destroyImpl() {
         activeLocalProbeTexId = 0
         activeLocalProbeUniforms = null
         localProbeCrossFade.reset()
+        offscreenPassCoordinator.reset()
+        lastMonoRenderWidth = 0
+        lastMonoRenderHeight = 0
+        lastMonoLinearSceneOutput = false
         textures?.collectActiveTextureIds = null
         textures?.onBeforeDestroyTexture = null
         textures?.onAssetTextureUploaded = null

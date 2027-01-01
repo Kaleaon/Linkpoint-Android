@@ -20,18 +20,127 @@ class SwissSheetStripAndFooterRuleTest {
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
-    fun footerDividerStyleResolvesToSingleOnlyForSwissGrid() {
+    fun footerDividerStyleResolvesToSingleForSwissGridAndDoubleEditorialForPress() {
+        assertEquals(
+            ThemedDividerStyle.DOUBLE_EDITORIAL,
+            resolveToolChromeFooterDividerStyle(NavChrome.BOTTOM_EDITORIAL),
+        )
         assertEquals(
             ThemedDividerStyle.SINGLE,
             resolveToolChromeFooterDividerStyle(NavChrome.SWISS_GRID),
         )
-        for (navChrome in NavChrome.entries.filter { it != NavChrome.SWISS_GRID }) {
+        for (navChrome in NavChrome.entries.filter { it != NavChrome.SWISS_GRID && it != NavChrome.BOTTOM_EDITORIAL }) {
             assertEquals(
                 "Expected SUBTLE footer divider for $navChrome",
                 ThemedDividerStyle.SUBTLE,
                 resolveToolChromeFooterDividerStyle(navChrome),
             )
         }
+    }
+
+    @Test
+    fun toolPanelFooterDividerHonorsNoneForM3ExpressiveAndPreservesOtherPacks() {
+        val palette = Palettes.ALL.first()
+
+        fun resolvePanelDividerFor(pack: app.linkpoint.viewer.theme.LayoutPack): ToolChromeFooterDivider {
+            val cs = buildLinkpointColorScheme(palette, pack, highContrast = false)
+            val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = false)
+            val look = LookResolver.resolve(pack, cs, extra, highContrast = false)
+            val style = panelChromeStyle(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = androidx.compose.material3.Typography(),
+                extra = extra,
+                resolvedLook = look,
+            )
+            return resolveToolPanelFooterDivider(
+                dividerStyle = style.divider,
+                navChrome = pack.navChrome,
+            )
+        }
+
+        assertEquals(ToolChromeFooterDivider.None, resolvePanelDividerFor(LayoutPacks.M3_EXPRESSIVE))
+        assertEquals(
+            ToolChromeFooterDivider.Horizontal(ThemedDividerStyle.SINGLE),
+            resolvePanelDividerFor(LayoutPacks.SWISS),
+        )
+        assertEquals(
+            ToolChromeFooterDivider.ArtDecoRule,
+            resolvePanelDividerFor(LayoutPacks.RULE_RAIL),
+        )
+        assertEquals(
+            ToolChromeFooterDivider.Horizontal(ThemedDividerStyle.DOUBLE_EDITORIAL),
+            resolvePanelDividerFor(LayoutPacks.PRESS),
+        )
+        assertEquals(
+            ToolChromeFooterDivider.Horizontal(ThemedDividerStyle.SUBTLE),
+            resolvePanelDividerFor(LayoutPacks.TERMINAL),
+        )
+        assertEquals(
+            ToolChromeFooterDivider.Horizontal(ThemedDividerStyle.SUBTLE),
+            resolvePanelDividerFor(LayoutPacks.PIP_BOY),
+        )
+        assertEquals(
+            ToolChromeFooterDivider.Horizontal(ThemedDividerStyle.SUBTLE),
+            resolvePanelDividerFor(LayoutPacks.BRUTALIST),
+        )
+        assertEquals(
+            ToolChromeFooterDivider.Horizontal(ThemedDividerStyle.SUBTLE),
+            resolvePanelDividerFor(LayoutPacks.CYBERPUNK),
+        )
+        assertEquals(
+            ToolChromeFooterDivider.Horizontal(ThemedDividerStyle.SUBTLE),
+            resolvePanelDividerFor(LayoutPacks.STARGATE),
+        )
+    }
+
+    @Test
+    fun untitledBottomSheetFooterDividerHonorsNoneForM3ExpressiveAndPreservesTerminalAndStyledPacks() {
+        val palette = Palettes.ALL.first()
+
+        fun resolveSheetDividerFor(pack: app.linkpoint.viewer.theme.LayoutPack): ToolChromeFooterDivider {
+            val look = resolveLookFor(pack, palette)
+            return resolveUntitledBottomSheetFooterDivider(
+                dividerKind = look.dialogFooterChrome.dividerKind,
+                chromeProfile = look.chromeProfile,
+                navChrome = pack.navChrome,
+            )
+        }
+
+        assertEquals(ToolChromeFooterDivider.None, resolveSheetDividerFor(LayoutPacks.M3_EXPRESSIVE))
+        assertEquals(
+            ToolChromeFooterDivider.Horizontal(ThemedDividerStyle.SINGLE),
+            resolveSheetDividerFor(LayoutPacks.SWISS),
+        )
+        assertEquals(
+            ToolChromeFooterDivider.ArtDecoRule,
+            resolveSheetDividerFor(LayoutPacks.RULE_RAIL),
+        )
+        assertEquals(
+            ToolChromeFooterDivider.Horizontal(ThemedDividerStyle.DOUBLE_EDITORIAL),
+            resolveSheetDividerFor(LayoutPacks.PRESS),
+        )
+        assertEquals(
+            ToolChromeFooterDivider.Horizontal(ThemedDividerStyle.SUBTLE),
+            resolveSheetDividerFor(LayoutPacks.TERMINAL),
+        )
+        assertEquals(
+            ToolChromeFooterDivider.Horizontal(ThemedDividerStyle.SUBTLE),
+            resolveSheetDividerFor(LayoutPacks.PIP_BOY),
+        )
+        assertEquals(
+            ToolChromeFooterDivider.Horizontal(ThemedDividerStyle.SUBTLE),
+            resolveSheetDividerFor(LayoutPacks.BRUTALIST),
+        )
+        assertEquals(
+            ToolChromeFooterDivider.Horizontal(ThemedDividerStyle.SUBTLE),
+            resolveSheetDividerFor(LayoutPacks.CYBERPUNK),
+        )
+        assertEquals(
+            ToolChromeFooterDivider.Horizontal(ThemedDividerStyle.SUBTLE),
+            resolveSheetDividerFor(LayoutPacks.STARGATE),
+        )
     }
 
     @Test

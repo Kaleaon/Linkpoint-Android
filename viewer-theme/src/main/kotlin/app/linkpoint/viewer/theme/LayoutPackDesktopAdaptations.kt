@@ -109,7 +109,7 @@ internal val COMPACT_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
         titleBarHeight = 24.dp,
         headerStyle = DesktopHeaderStyle.STANDARD,
         cornerStyle = DesktopCornerStyle.ROUNDED,
-        panelRadius = 10.dp,
+        panelRadius = 4.dp,
         controlRadius = 6.dp,
         borderWidth = 1.dp,
         shadow = DesktopAdaptation.DEFAULT.windowChrome.shadow,
@@ -134,7 +134,7 @@ internal val COMPACT_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
         shadow = DesktopAdaptation.DEFAULT.cameraHud.shadow,
     ),
     sweep = DesktopAdaptation.DEFAULT.sweep.copy(
-        titleCapRadius = 10.dp,
+        titleCapRadius = 4.dp,
         showElbowBar = false,
     ),
 )
@@ -144,8 +144,8 @@ internal val WINAMP_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
         titleBarHeight = 28.dp,
         headerStyle = DesktopHeaderStyle.STANDARD,
         cornerStyle = DesktopCornerStyle.SHARP,
-        panelRadius = 0.dp,
-        controlRadius = 0.dp,
+        panelRadius = 2.dp,
+        controlRadius = 2.dp,
         borderWidth = 2.dp,
         shadow = DesktopShadowSpec(
             enabled = true,
@@ -200,8 +200,8 @@ internal val PSP_XMB_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
         headerStyle = DesktopHeaderStyle.STANDARD,
         cornerStyle = DesktopCornerStyle.ROUNDED,
         panelRadius = 12.dp,
-        controlRadius = 8.dp,
-        borderWidth = 0.dp,
+        controlRadius = 999.dp,
+        borderWidth = 1.dp,
         shadow = DesktopAdaptation.DEFAULT.windowChrome.shadow,
     ),
     menuBar = DesktopMenuBarTokens(

@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,6 +61,7 @@ import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -74,6 +76,7 @@ import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
+import app.linkpoint.viewer.ui.components.PanelDividerRule
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
@@ -88,6 +91,7 @@ import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
+import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberThemedChromeSurfaceDecoration
 import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
@@ -135,6 +139,12 @@ internal fun shouldShowNonWorldDetailSummaryDivider(
 
 internal fun resolveNonWorldSplitHingeChevronIndex(destination: NavDestination): Int = StargateChevronSector.forDestination(destination).chevronIndex
 
+internal fun resolvePersistentRadarMapChevronIndex(mode: PersistentSidePaneMode): Int = when (mode) {
+    PersistentSidePaneMode.BOTH -> 0
+    PersistentSidePaneMode.RADAR -> 1
+    PersistentSidePaneMode.MAP -> 2
+}
+
 internal fun resolveNonWorldSplitToggleFrameStyle(navChrome: NavChrome): ChamferedContainerFrameStyle = resolveChamferedContainerFrameStyle(
     navChrome = navChrome,
     role = ChamferedContainerFrameRole.NON_WORLD_SPLIT_TOGGLE,
@@ -181,22 +191,49 @@ internal fun resolveNonWorldSplitArtDecoStyle(
 }
 
 /**
- * Resolves live primary/secondary pane weights for [NonWorldSplitHost] by delegating to the
- * shared [resolveSplitPaneWeights] resolver.
+ * Resolves live primary/secondary pane weights for [NonWorldSplitHost], delegating
+ * `WIDE_HORIZONTAL` splits with a positive [containerWidthDp] to [resolveWideHorizontalSplitGeometry]
+ * and delegating all other postures to [resolveSplitPaneWeights].
  */
 internal fun resolveNonWorldSplitWeights(
     splitMode: SplitCockpitMode,
     imeVisible: Boolean,
     primaryFocused: Boolean,
     secondaryFocused: Boolean,
-): SplitPaneWeights = resolveSplitPaneWeights(
-    splitMode = splitMode,
-    imeVisible = imeVisible,
-    primaryFocused = primaryFocused,
-    secondaryFocused = secondaryFocused,
-    defaultPrimaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
-    defaultSecondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
-)
+    containerWidthDp: Float = Float.NaN,
+    dividerWidthDp: Float = 0f,
+    trailingRailWidthDp: Float = 0f,
+): SplitPaneWeights {
+    if (splitMode == SplitCockpitMode.WIDE_HORIZONTAL && containerWidthDp.isFinite() && containerWidthDp > 0f) {
+        val geometry = resolveWideHorizontalSplitGeometry(
+            containerWidthDp = containerWidthDp,
+            dividerWidthDp = dividerWidthDp,
+            trailingRailWidthDp = trailingRailWidthDp,
+        )
+        return SplitPaneWeights(
+            primaryWeight = geometry.primaryWeight,
+            secondaryWeight = geometry.secondaryWeight,
+        )
+    }
+    return resolveSplitPaneWeights(
+        splitMode = splitMode,
+        imeVisible = imeVisible,
+        primaryFocused = primaryFocused,
+        secondaryFocused = secondaryFocused,
+        defaultPrimaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
+        defaultSecondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
+    )
+}
+
+private fun resolveNonWorldSecondarySafeAreaEdges(
+    isVerticalSplit: Boolean,
+    imeVisible: Boolean,
+): WindowInsetsSides = when {
+    isVerticalSplit && imeVisible -> WindowInsetsSides.Start + WindowInsetsSides.End
+    isVerticalSplit -> WindowInsetsSides.Start + WindowInsetsSides.End + WindowInsetsSides.Bottom
+    imeVisible -> WindowInsetsSides.Top + WindowInsetsSides.End
+    else -> WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.End
+}
 
 /** Display mode for the persistent Radar and Map side pane on non-detail destinations. */
 enum class PersistentSidePaneMode {
@@ -567,27 +604,22 @@ internal fun NonWorldSplitHost(
     val isPortraitStackedMode = splitMode == SplitCockpitMode.PORTRAIT_STACKED
     val isVerticalSplit = isTabletopMode || isPortraitStackedMode
     val useCompactSplitChrome = isBookMode || isTabletopMode || isPortraitStackedMode
-    val useHeaderCollapse =
-        isBookMode || isTabletopMode || isPortraitStackedMode || splitMode == SplitCockpitMode.WIDE_HORIZONTAL
-    val headerCollapseAction: (() -> Unit)? =
-        if (useHeaderCollapse && sidePaneVisible) onToggleSidePaneVisible else null
+    val useHeaderCollapse = useCompactSplitChrome || splitMode == SplitCockpitMode.WIDE_HORIZONTAL
+    val headerCollapseAction = if (useHeaderCollapse && sidePaneVisible) onToggleSidePaneVisible else null
     val headerCollapseIcon: ImageVector =
         if (isVerticalSplit) LinkpointIcons.Nav.ChevronDown else LinkpointIcons.Nav.ChevronRight
     val imeVisible = rememberImeVisible()
     val isPortraitStackedImeActive = isPortraitStackedMode && imeVisible
-    val secondarySafeAreaEdges = when {
-        isVerticalSplit && imeVisible -> WindowInsetsSides.Start + WindowInsetsSides.End
-        isVerticalSplit -> WindowInsetsSides.Start + WindowInsetsSides.End + WindowInsetsSides.Bottom
-        imeVisible -> WindowInsetsSides.Top + WindowInsetsSides.End
-        else -> WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.End
-    }
+    val secondarySafeAreaEdges = resolveNonWorldSecondarySafeAreaEdges(isVerticalSplit, imeVisible)
     var primaryPaneHasFocus by remember { mutableStateOf(false) }
     var secondaryPaneHasFocus by remember { mutableStateOf(false) }
-    val splitWeights = resolveNonWorldSplitWeights(
-        splitMode = splitMode,
-        imeVisible = imeVisible,
-        primaryFocused = primaryPaneHasFocus,
-        secondaryFocused = secondaryPaneHasFocus,
+    val splitSizing = rememberNonWorldSplitSizing(
+        splitMode,
+        containerWidthPx,
+        imeVisible,
+        primaryPaneHasFocus,
+        secondaryPaneHasFocus,
+        sidePaneVisible,
     )
     val isSecondaryPaneVisible = splitMode != SplitCockpitMode.NONE && sidePaneVisible
     val isSplitDetailActive = isSecondaryPaneVisible &&
@@ -619,12 +651,13 @@ internal fun NonWorldSplitHost(
         glassEnabled = glassEnabled,
         highContrast = look.highContrast,
     )
+    val effectiveHighContrast = LocalHighContrastEnabled.current || look.highContrast
     val stargateColors = if (isStargate) {
         stargateTacticalColors(
             colorScheme = cs,
             accentColor = cs.primary,
             surfaceBackground = look.panelSurface,
-            highContrast = look.highContrast,
+            highContrast = effectiveHighContrast,
         )
     } else {
         null
@@ -713,6 +746,7 @@ internal fun NonWorldSplitHost(
                 chevronColor = stargateColors.chevronActive,
                 chamferSize = toggleFrameStyle.chamferSize,
                 showChevronNotches = false,
+                highContrast = effectiveHighContrast,
             )
 
             isCyberpunk -> Modifier.cyberpunkTacticalFrameForSurface(
@@ -826,6 +860,7 @@ internal fun NonWorldSplitHost(
                 chevronColor = stargateColors.chevronActive,
                 chamferSize = toggleFrameStyle.chamferSize,
                 showChevronNotches = false,
+                highContrast = effectiveHighContrast,
             )
 
             isCyberpunk -> Modifier.cyberpunkTacticalFrameForSurface(
@@ -921,6 +956,7 @@ internal fun NonWorldSplitHost(
             chevronColor = stargateColors.chevronActive,
             chamferSize = 4.dp,
             showChevronNotches = false,
+            highContrast = effectiveHighContrast,
         )
 
         isCyberpunk -> Modifier.cyberpunkTacticalFrameForSurface(
@@ -962,14 +998,15 @@ internal fun NonWorldSplitHost(
         containerHeightPx = containerHeightPx,
         modifier = modifier.testTag("non_world_split_host"),
         showSecondary = sidePaneVisible,
-        primaryWeight = splitWeights.primaryWeight,
-        secondaryWeight = splitWeights.secondaryWeight,
-        structuralPrimaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
-        structuralSecondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
+        primaryWeight = splitSizing.primaryWeight,
+        secondaryWeight = splitSizing.secondaryWeight,
+        structuralPrimaryWeight = splitSizing.structuralPrimaryWeight,
+        structuralSecondaryWeight = splitSizing.structuralSecondaryWeight,
         tabletopFallbackPrimaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
         tabletopFallbackSecondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
         bookFallbackPrimaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
         bookFallbackSecondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
+        wideHorizontalSecondaryWidthDp = splitSizing.wideHorizontalSecondaryWidthDp,
         horizontalHingeDividerColor = horizontalHingeDividerColor,
         verticalHingeDividerColor = verticalBorderColor,
         verticalDividerColor = verticalBorderColor,
@@ -1594,20 +1631,44 @@ internal fun PersistentRadarMapPane(
     }
     val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
+    val effectiveHighContrast = LocalHighContrastEnabled.current || look.highContrast
+    val lp = LocalLinkpoint.current
+    val typography = MaterialTheme.typography
     val glassEnabled = LocalGlassEffectsEnabled.current
     val useFrostedHeader = resolveFrostedSplitChrome(
         pack = pack,
         glassEnabled = glassEnabled,
-        highContrast = look.highContrast,
+        highContrast = effectiveHighContrast,
     )
+    val panelStyle = remember(pack, cs, typography, lp, look, glassEnabled) {
+        panelChromeStyle(
+            pack = pack,
+            accentColor = cs.primary,
+            colorScheme = cs,
+            typography = typography,
+            extra = lp,
+            resolvedLook = look,
+            glassEnabled = glassEnabled,
+        )
+    }
+    val stargateColors = if (pack.navChrome == NavChrome.STARGATE_COMMAND && !useFrostedHeader) {
+        stargateTacticalColors(
+            colorScheme = cs,
+            accentColor = cs.primary,
+            surfaceBackground = look.panelSurface,
+            highContrast = effectiveHighContrast,
+        )
+    } else {
+        null
+    }
     val bothChipLabel = "$radarLabel · $mapLabel"
     val paneBackground = if (pack.navChrome == NavChrome.PSP_XMB) {
         Color.Transparent
     } else {
         cs.surfaceContainerLow
     }
-    val headerSurfaceModifier = if (useFrostedHeader) {
-        Modifier.rememberThemedChromeSurfaceDecoration(
+    val headerSurfaceModifier = when {
+        useFrostedHeader -> Modifier.rememberThemedChromeSurfaceDecoration(
             pack = pack,
             accentColor = cs.primary,
             colorScheme = cs,
@@ -1618,8 +1679,19 @@ internal fun PersistentRadarMapPane(
             glassEnabled = true,
             cornerRadii = SurfaceCornerRadii.Zero,
         )
-    } else {
-        Modifier.background(cs.surfaceContainer)
+
+        stargateColors != null ->
+            Modifier
+                .background(look.panelSurface)
+                .stargateTacticalFrame(
+                    borderColor = stargateColors.border,
+                    chevronColor = stargateColors.chevronActive,
+                    chamferSize = 6.dp,
+                    showChevronNotches = false,
+                    highContrast = effectiveHighContrast,
+                )
+
+        else -> Modifier.background(cs.surfaceContainer)
     }
 
     BoxWithConstraints(
@@ -1641,11 +1713,24 @@ internal fun PersistentRadarMapPane(
                 modifier = titleModifier,
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing / 2),
             ) {
+                if (stargateColors != null) {
+                    StargateChevronTelemetryAccent(
+                        activeIndex = resolvePersistentRadarMapChevronIndex(effectiveMode),
+                        chevronCount = 3,
+                        accentColor = headerCs.primary,
+                        surfaceBackground = look.panelSurface,
+                        modifier = Modifier
+                            .width(42.dp)
+                            .height(4.dp)
+                            .testTag("persistent_radar_map_stargate_chevron_accent")
+                            .clearAndSetSemantics {},
+                    )
+                }
                 Text(
                     text = headerTitle,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = headerCs.onSurface,
+                    color = stargateColors?.labelColor ?: headerCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("persistent_pane_header_title"),
@@ -1772,7 +1857,7 @@ internal fun PersistentRadarMapPane(
                     }
                 }
             }
-            ThemedHorizontalDivider()
+            PanelDividerRule(panelStyle)
             Box(
                 modifier = Modifier
                     .weight(1f)

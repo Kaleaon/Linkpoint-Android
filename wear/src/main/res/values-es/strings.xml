@@ -2,7 +2,6 @@
 <resources>
     <string name="wear_action_accept">Aceptar</string>
     <string name="wear_action_away">Ausente</string>
-    <string name="wear_action_back">Atrás</string>
     <string name="wear_action_busy">Ocupado</string>
     <string name="wear_action_cancel">Cancelar</string>
     <string name="wear_action_confirm_tp">Teletransportar</string>
@@ -63,6 +62,19 @@
     <string name="wear_complication_offline_cd">Linkpoint sin conexión</string>
     <string name="wear_complication_offline_long">Linkpoint sin conexión</string>
     <string name="wear_complication_offline_short">Desc.</string>
+    <string name="wear_emote_clap">Aplaudir</string>
+    <string name="wear_emote_dance">Bailar</string>
+    <string name="wear_emote_laugh">Reír</string>
+    <string name="wear_emote_wave">Saludar</string>
+    <string name="wear_emotes_kind_gesture">Gesto</string>
+    <string name="wear_emotes_no_gestures">Sin gestos cargados</string>
+    <string name="wear_emotes_title">Expresiones</string>
+    <string name="wear_freshness_age_days">%1$d d</string>
+    <string name="wear_freshness_age_hours">%1$d h</string>
+    <string name="wear_freshness_age_minutes">%1$d min</string>
+    <string name="wear_freshness_aging">Actualizado hace %1$s</string>
+    <string name="wear_freshness_fresh">Actualizado ahora mismo</string>
+    <string name="wear_freshness_stale">Desactualizado · Hace %1$s</string>
     <plurals name="wear_friends_count">
         <item quantity="one">%1$d amigo</item>
         <item quantity="many">%1$d amigos</item>
@@ -77,12 +89,34 @@
     <string name="wear_im_reply_dictate">Dictar respuesta</string>
     <string name="wear_im_reply_prompt">Responder a %1$s</string>
     <string name="wear_im_title">IMs sin leer</string>
+    <string name="wear_local_chat_dictate">Dictar</string>
+    <string name="wear_local_chat_dictate_prompt_say">Decir en el chat local</string>
+    <string name="wear_local_chat_dictate_prompt_whisper">Susurrar en el chat local</string>
+    <string name="wear_local_chat_empty">Sin chat local reciente</string>
+    <string name="wear_local_chat_mode_say">Modo: Decir</string>
+    <string name="wear_local_chat_mode_whisper">Modo: Susurrar</string>
+    <string name="wear_local_chat_quick_great_set">¡Gran sesión!</string>
+    <string name="wear_local_chat_quick_hi">¡Hola a todos!</string>
+    <string name="wear_local_chat_title">Chat local</string>
+    <string name="wear_local_chat_whisper_badge">Susurro</string>
     <string name="wear_nav_camera">Cámara</string>
+    <string name="wear_nav_emotes">Expresiones</string>
+    <plurals name="wear_nav_emotes_count_summary">
+        <item quantity="one">%1$d gesto</item>
+        <item quantity="many">%1$d gestos</item>
+        <item quantity="other">%1$d gestos</item>
+    </plurals>
     <string name="wear_nav_im_reply">IMs</string>
     <plurals name="wear_nav_im_unread_summary">
         <item quantity="one">%1$d sin leer</item>
         <item quantity="many">%1$d sin leer</item>
         <item quantity="other">%1$d sin leer</item>
+    </plurals>
+    <string name="wear_nav_local_chat">Chat local</string>
+    <plurals name="wear_nav_local_chat_count_summary">
+        <item quantity="one">%1$d mensaje</item>
+        <item quantity="many">%1$d mensajes</item>
+        <item quantity="other">%1$d mensajes</item>
     </plurals>
     <string name="wear_nav_offers">Ofertas</string>
     <plurals name="wear_nav_offers_count_summary">
@@ -108,6 +142,12 @@
         <item quantity="many">%1$d disponibles</item>
         <item quantity="other">%1$d disponibles</item>
     </plurals>
+    <string name="wear_off_wrist_away_no_sensor_hint">Sin sensor de muñeca</string>
+    <string name="wear_off_wrist_away_off">Ausente auto. · Desactivado</string>
+    <string name="wear_off_wrist_away_on">Ausente auto. · Al quitarlo</string>
+    <string name="wear_off_wrist_away_tap_to_disable">Toca para desactivar</string>
+    <string name="wear_off_wrist_away_tap_to_enable">Ausente al quitar el reloj</string>
+    <string name="wear_off_wrist_away_unavailable">Ausente auto. no disponible</string>
     <string name="wear_offer_accept_cd">Aceptar %1$s de %2$s</string>
     <string name="wear_offer_confirm_group_fee_body">¿Unirse a %1$s por L$%2$d?</string>
     <string name="wear_offer_confirm_group_fee_title">¿Unirse a grupo de pago?</string>
@@ -127,6 +167,8 @@
     <string name="wear_outfits_empty">Sin atuendos guardados</string>
     <string name="wear_outfits_title">Atuendos guardados</string>
     <string name="wear_outfits_wearing_hint">Atuendo actual</string>
+    <string name="wear_overview_empty_body">Conecta tu teléfono para sincronizar la región, la presencia y las acciones rápidas.</string>
+    <string name="wear_overview_empty_headline">Aún no hay estado del mundo</string>
     <string name="wear_presence_away">Ausente</string>
     <string name="wear_presence_busy">Ocupado</string>
     <string name="wear_presence_offline">Sin conexión</string>
@@ -140,10 +182,16 @@
     <string name="wear_routines_failed">Error en la rutina</string>
     <string name="wear_routines_running">Ejecutando %1$d/%2$d</string>
     <string name="wear_routines_title">Rutinas rápidas</string>
-    <string name="wear_status_disconnected_hint">Conéctate en el teléfono para controlar la sesión</string>
+<string name="wear_section_companion">Compañero</string>
+<string name="wear_section_presence_voice">Presencia y voz</string>
+<string name="wear_section_safety_watch">Seguridad y reloj</string>
+    <string name="wear_status_disconnected_hint">Teléfono desconectado — controles pausados hasta reconectar</string>
     <string name="wear_teleport_confirm_body">¿Salir de la región actual y teletransportarte a casa?</string>
     <string name="wear_teleport_confirm_title">¿Teletransportar a casa?</string>
+    <string name="wear_tile_action_open_companion">Abrir acompañante</string>
     <string name="wear_tile_description">Supervisa el estado de Second Life y cambia el silencio de voz o Ausente.</string>
+    <string name="wear_tile_empty_body">Abre Linkpoint en el teléfono</string>
+    <string name="wear_tile_empty_headline">Sincronización pendiente</string>
     <string name="wear_tile_label">Presencia de Linkpoint</string>
     <plurals name="wear_tile_offers_count">
         <item quantity="one">%1$d oferta</item>

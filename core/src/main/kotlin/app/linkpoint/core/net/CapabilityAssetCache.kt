@@ -961,6 +961,7 @@ internal class CapabilityAssetCache<T>(
         val cap = capability()?.takeIf { it.isNotBlank() }
         if (cap == null && diskCache?.enabled != true) return null
         val reqGen = generation.get()
+        val expectedDirGen = diskCache?.dirGeneration()
         val activeGate = if (highPriority) priorityGate else gate
         lateinit var job: Deferred<Result<T>>
         job = scope.async(dispatcher, start = CoroutineStart.LAZY) {
@@ -969,7 +970,7 @@ internal class CapabilityAssetCache<T>(
             }
             runCatching {
                 refreshBarrier?.await()
-                suspend fun downloadBody(): Pair<ByteArray, Long?> {
+                suspend fun downloadBody(): ByteArray {
                     telemetry.recordMiss()
                     if (generation.get() != reqGen) {
                         throw CancellationException("CapabilityAssetCache reset for grid switch")
@@ -983,12 +984,10 @@ internal class CapabilityAssetCache<T>(
                         val _ = cache.remove(id, job)
                         throw NoCapabilityException("No capability for $label $id")
                     }
-                    var expectedDirGen: Long? = null
                     val downloaded = activeGate.withPermit {
                         if (generation.get() != reqGen) {
                             throw CancellationException("CapabilityAssetCache reset for grid switch")
                         }
-                        expectedDirGen = diskCache?.dirGeneration()
                         val responseLimit = maxResponseBytes
                         telemetry.beginHttpRequest()
                         val httpStartNs = System.nanoTime()
@@ -1029,7 +1028,7 @@ internal class CapabilityAssetCache<T>(
                     if (generation.get() != reqGen) {
                         throw CancellationException("CapabilityAssetCache reset for grid switch")
                     }
-                    return downloaded to expectedDirGen
+                    return downloaded
                 }
 
                 fun decodeBody(body: ByteArray): T {
@@ -1041,10 +1040,12 @@ internal class CapabilityAssetCache<T>(
                     return decoded
                 }
 
-                var readDirGen: Long? = null
                 val diskBytes = diskCache?.takeIf { it.enabled && refreshBarrier == null }?.let { dc ->
-                    readDirGen = dc.dirGeneration()
-                    withContext(ioDispatcher) { dc.get(cacheKey) }
+                    if (expectedDirGen == null || dc.dirGeneration() == expectedDirGen) {
+                        withContext(ioDispatcher) { dc.get(cacheKey) }
+                    } else {
+                        null
+                    }
                 }
                 val decoded = if (diskBytes != null) {
                     telemetry.recordDiskHit()
@@ -1061,7 +1062,7 @@ internal class CapabilityAssetCache<T>(
                                 withContext(ioDispatcher) {
                                     val _ = dc.removeKeys(
                                         listOf(cacheKey),
-                                        expectedDirGeneration = readDirGen,
+                                        expectedDirGeneration = expectedDirGen,
                                     )
                                 }
                             }
@@ -1070,20 +1071,22 @@ internal class CapabilityAssetCache<T>(
                             throw CancellationException("CapabilityAssetCache reset for grid switch")
                         }
                         if (cap == null && capability().isNullOrBlank()) throw decodeError
-                        val (downloaded, expectedDirGen) = downloadBody()
+                        val downloaded = downloadBody()
                         val fresh = decodeBody(downloaded)
                         if (generation.get() != reqGen) {
                             throw CancellationException("CapabilityAssetCache reset for grid switch")
                         }
                         diskCache.takeIf { it.enabled }?.let { dc ->
-                            withContext(ioDispatcher) {
-                                dc.put(cacheKey, downloaded, expectedDirGeneration = expectedDirGen)
+                            if (expectedDirGen == null || dc.dirGeneration() == expectedDirGen) {
+                                withContext(ioDispatcher) {
+                                    dc.put(cacheKey, downloaded, expectedDirGeneration = expectedDirGen)
+                                }
                             }
                         }
                         fresh
                     }
                 } else {
-                    val (downloaded, expectedDirGen) = downloadBody()
+                    val downloaded = downloadBody()
                     // Decode BEFORE persisting: raw bytes that fail to decode
                     // must never reach the disk cache (cache poisoning).
                     val fresh = decodeBody(downloaded)
@@ -1091,8 +1094,10 @@ internal class CapabilityAssetCache<T>(
                         throw CancellationException("CapabilityAssetCache reset for grid switch")
                     }
                     diskCache?.takeIf { it.enabled }?.let { dc ->
-                        withContext(ioDispatcher) {
-                            dc.put(cacheKey, downloaded, expectedDirGeneration = expectedDirGen)
+                        if (expectedDirGen == null || dc.dirGeneration() == expectedDirGen) {
+                            withContext(ioDispatcher) {
+                                dc.put(cacheKey, downloaded, expectedDirGeneration = expectedDirGen)
+                            }
                         }
                     }
                     fresh

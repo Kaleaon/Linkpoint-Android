@@ -721,7 +721,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
             } else {
                 chatBarMinHeight
             }
-            val reportedWorldSnackbarBottomClearanceDp = if (showChatBarContent && !imeVisible) {
+            val reportedWorldSnackbarBottomClearanceDp = if (showChatBarContent) {
                 chatBarBottomSpacingDp + extraHudPadBottom + measuredChatBarHeightDp
             } else {
                 0.dp

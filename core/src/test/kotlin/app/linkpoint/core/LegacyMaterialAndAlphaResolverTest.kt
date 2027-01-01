@@ -1443,4 +1443,75 @@ class LegacyMaterialAndAlphaResolverTest {
         assertNull("Stale evicted in-flight batch must not record failure cooldown for idInFlight", fetcher.failure(idInFlight))
         assertEquals("Stale evicted in-flight batch must not cache idInFlight", 2, fetcher.cachedCount)
     }
+
+    @Test
+    fun `LegacyMaterialFetcher put and invalidate honor matching and stale expectedGeneration tokens`() = kotlinx.coroutines.test.runTest {
+        val idA = UUID.fromString("aaaaaaaa-1111-2222-3333-000000000001")
+        val idB = UUID.fromString("aaaaaaaa-1111-2222-3333-000000000002")
+        val idFailed = UUID.fromString("aaaaaaaa-1111-2222-3333-000000000003")
+        val matGen0 = LegacyMaterial(LegacyAlphaMode.MASK, 64)
+        val matGen1 = LegacyMaterial(LegacyAlphaMode.BLEND, 192)
+        val matUnconditional = LegacyMaterial(LegacyAlphaMode.EMISSIVE, 255)
+
+        val http = FakeHttp { _, _ -> HttpResponse(503, ByteArray(0)) }
+        val fetcher = LegacyMaterialFetcher(
+            http = http,
+            scope = this,
+            capability = { "https://sim.example/cap/render_materials" },
+            batchDelayMs = 0L,
+        )
+
+        val gen0 = fetcher.currentGeneration()
+        assertEquals(0L, gen0)
+
+        // Matching generation puts and invalidates normally and advances completionVersion.
+        val verBeforePut = fetcher.completionVersion
+        fetcher.put(idA, matGen0, expectedGeneration = gen0)
+        assertEquals(matGen0, fetcher.peek(idA))
+        assertEquals(verBeforePut + 1L, fetcher.completionVersion)
+
+        val verBeforeInvalidate = fetcher.completionVersion
+        fetcher.invalidate(idA, expectedGeneration = gen0)
+        assertNull(fetcher.peek(idA))
+        assertEquals(verBeforeInvalidate + 1L, fetcher.completionVersion)
+
+        // clear() bumps generation atomically.
+        fetcher.clear()
+        val gen1 = fetcher.currentGeneration()
+        assertEquals(gen0 + 1L, gen1)
+
+        // Populate gen1 state: one cached entry and one transient failure record.
+        fetcher.put(idA, matGen1, expectedGeneration = gen1)
+        fetcher.request(idFailed)
+        testScheduler.advanceUntilIdle()
+        assertNotNull(fetcher.failure(idFailed))
+
+        val verAfterGen1Setup = fetcher.completionVersion
+
+        // Stale gen0 put() must not overwrite gen1 cache, insert new entries, clear gen1 failures, or bump completionVersion.
+        fetcher.put(idA, matGen0, expectedGeneration = gen0)
+        fetcher.put(idB, matGen0, expectedGeneration = gen0)
+        fetcher.put(idFailed, matGen0, expectedGeneration = gen0)
+        assertEquals(matGen1, fetcher.peek(idA))
+        assertNull(fetcher.peek(idB))
+        assertNull(fetcher.peek(idFailed))
+        assertNotNull(fetcher.failure(idFailed))
+        assertEquals(verAfterGen1Setup, fetcher.completionVersion)
+
+        // Stale gen0 invalidate() must not evict gen1 cache or failure records or bump completionVersion.
+        fetcher.invalidate(idA, expectedGeneration = gen0)
+        fetcher.invalidate(idFailed, expectedGeneration = gen0)
+        assertEquals(matGen1, fetcher.peek(idA))
+        assertNotNull(fetcher.failure(idFailed))
+        assertEquals(verAfterGen1Setup, fetcher.completionVersion)
+
+        // Default expectedGeneration = null retains unconditional synchronous mutation behavior.
+        fetcher.put(idB, matUnconditional)
+        assertEquals(matUnconditional, fetcher.peek(idB))
+        assertEquals(verAfterGen1Setup + 1L, fetcher.completionVersion)
+
+        fetcher.invalidate(idB)
+        assertNull(fetcher.peek(idB))
+        assertEquals(verAfterGen1Setup + 2L, fetcher.completionVersion)
+    }
 }

@@ -156,6 +156,7 @@ interface ViewerHostGraphicsCameraDomain {
     fun requestCameraPreset(presetKey: String)
     fun consumeCameraPreset(requestId: Long)
     fun setAuroraSkyForcePreview(preview: Boolean)
+    fun setAuroraCloudsPaused(paused: Boolean)
     fun setAuroraFogDensityMultiplier(multiplier: Float)
     fun setAuroraAvatarLoadingSilhouetteMode(mode: app.linkpoint.core.env.AvatarLoadingSilhouetteMode)
     fun setLocalHoverHeight(zMeters: Float, syncImmediately: Boolean = false)
@@ -785,6 +786,13 @@ internal class ViewerHostGraphicsCameraDomainImpl(
         with(host) {
             if (rlvaEnabled.value && !session.rlva.canSetEnvironment()) return
             auroraSettings.update { it.copy(skyAuroraForcePreview = preview).normalized() }
+        }
+    }
+
+    override fun setAuroraCloudsPaused(paused: Boolean) {
+        with(host) {
+            if (rlvaEnabled.value && !session.rlva.canSetEnvironment()) return
+            auroraSettings.update { it.copy(cloudsPaused = paused).normalized() }
         }
     }
 

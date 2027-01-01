@@ -1236,4 +1236,122 @@ class TextureFetcherConcurrencyTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun inFlightRangeFetchDropsResponseAndAvoidsTargetPartialWhenDiskDirectorySwitchesBeforeClear() = runBlocking {
+        val gridADir = File(tempRoot, "tex-range-grid-a").apply { val _ = mkdirs() }
+        val gridBDir = File(tempRoot, "tex-range-grid-b").apply { val _ = mkdirs() }
+        val disk = DiskByteCache(gridADir, 8L * 1024L * 1024L)
+        val blockerId = UUID.randomUUID()
+        val sharedId = UUID.randomUUID()
+        val inFlightId = UUID.randomUUID()
+
+        val blockerHttpStarted = CompletableDeferred<Unit>()
+        val releaseBlockerHttp = CompletableDeferred<Unit>()
+        val inFlightHttpStarted = CompletableDeferred<Unit>()
+        val releaseInFlightHttp = CompletableDeferred<Unit>()
+        val sharedRangeHeader = AtomicReference<String?>(null)
+
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when {
+                url.contains(blockerId.toString()) -> {
+                    val _ = blockerHttpStarted.complete(Unit)
+                    releaseBlockerHttp.await()
+                    HttpResponse(200, checker128Bytes)
+                }
+
+                url.contains(sharedId.toString()) -> {
+                    sharedRangeHeader.set(headers["Range"])
+                    HttpResponse(200, checker128Bytes)
+                }
+
+                url.contains(inFlightId.toString()) -> {
+                    val _ = inFlightHttpStarted.complete(Unit)
+                    releaseInFlightHttp.await()
+                    HttpResponse(200, checker128Bytes)
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val fetcher = TextureFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://grid-a.example/GetTexture" },
+                maxHttpConcurrent = 1,
+                diskCache = disk,
+            )
+
+            // 1. Occupy the single HTTP permit with blockerId, then queue sharedId on Grid A.
+            assertTrue(fetcher.request(blockerId))
+            withTimeout(5_000L) { blockerHttpStarted.await() }
+
+            val sharedSettled = CompletableDeferred<Unit>()
+            assertTrue(
+                fetcher.observeFullAsync(
+                    id = sharedId,
+                    targetMaxDimension = 512,
+                    onReady = { val _ = sharedSettled.complete(Unit) },
+                    onFailed = { val _ = sharedSettled.complete(Unit) },
+                ),
+            )
+
+            // 2. Switch disk directory to Grid B WITHOUT calling fetcher.clear() and seed a Grid B partial entry.
+            disk.switchDirectory(gridBDir, clearPreviousDir = false)
+            val targetPartialKey = "tex_partial_$sharedId"
+            val targetPartialBytes = byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8)
+            disk.putImmediate(targetPartialKey, targetPartialBytes)
+
+            val _ = releaseBlockerHttp.complete(Unit)
+            withTimeout(5_000L) { sharedSettled.await() }
+            val rangeHeader = sharedRangeHeader.get()
+            assertFalse(
+                "Stale Grid A fetch must not build a Range continuation from Grid B's partial entry (Range=$rangeHeader)",
+                rangeHeader != null && !rangeHeader.startsWith("bytes=0-"),
+            )
+            assertNull("Grid B must not receive raw bytes from stale Grid A request", disk.get("tex_$sharedId"))
+            assertTrue(
+                "Grid B partial entry must remain untouched",
+                disk.get(targetPartialKey)?.contentEquals(targetPartialBytes) == true,
+            )
+
+            // 3. Start a request on Grid B that enters HTTP, then switch back to Grid A mid-HTTP without fetcher.clear().
+            val inFlightSettled = CompletableDeferred<Unit>()
+            assertTrue(
+                fetcher.observeFullAsync(
+                    id = inFlightId,
+                    targetMaxDimension = 512,
+                    onReady = { val _ = inFlightSettled.complete(Unit) },
+                    onFailed = { val _ = inFlightSettled.complete(Unit) },
+                ),
+            )
+            withTimeout(5_000L) { inFlightHttpStarted.await() }
+            disk.switchDirectory(gridADir, clearPreviousDir = false)
+            val _ = releaseInFlightHttp.complete(Unit)
+
+            withTimeout(5_000L) { inFlightSettled.await() }
+            assertNull("Target Grid A directory must not persist bytes from mid-HTTP stale fetch", disk.get("tex_$inFlightId"))
+        } finally {
+            val _ = releaseBlockerHttp.complete(Unit)
+            val _ = releaseInFlightHttp.complete(Unit)
+            scope.cancel()
+        }
+    }
 }

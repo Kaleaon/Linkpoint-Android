@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -38,6 +39,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.MeasurePolicy
@@ -62,6 +64,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -82,6 +85,56 @@ import app.linkpoint.viewer.ui.rememberCompactNavBarAvailableWidthDp
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
 import kotlinx.coroutines.launch
 import java.util.Locale
+
+@Composable
+private fun rememberSegmentedFillColors(
+    animate: Boolean,
+    selected: Boolean,
+    enabled: Boolean,
+    activeContainer: Color,
+    inactiveContainer: Color,
+    activeContent: Color,
+    inactiveContent: Color,
+    frostedPillStyle: FrostedSegmentedPillStyle?,
+    macAquaContentColor: Color?,
+    stateTokens: ThemedControlStateTokens,
+): Pair<Color, Color> {
+    val targetBg = if (selected) {
+        if (enabled) activeContainer else stateTokens.chipDisabledSelectedContainerColor
+    } else {
+        inactiveContainer
+    }
+    val baseFg = if (selected) {
+        frostedPillStyle?.activeContent ?: activeContent
+    } else {
+        frostedPillStyle?.inactiveContent ?: inactiveContent
+    }
+    val targetFg = macAquaContentColor ?: if (enabled) {
+        baseFg
+    } else if (selected) {
+        stateTokens.chipDisabledSelectedContentColor
+    } else {
+        stateTokens.chipDisabledContentColor
+    }
+    if (!animate) return targetBg to targetFg
+    val motion = rememberEffectiveLinkpointMotion()
+    val toggleColorSpec = remember(motion) { motion.toggleSlideSpec<Color>() }
+    val animatedBg by animateColorAsState(
+        targetValue = targetBg,
+        animationSpec = toggleColorSpec,
+        label = "segmented_fill_bg",
+    )
+    val animatedFg by animateColorAsState(
+        targetValue = targetFg,
+        animationSpec = toggleColorSpec,
+        label = "segmented_fill_fg",
+    )
+    return if (motion.isMotionCollapsed) {
+        targetBg to targetFg
+    } else {
+        animatedBg to animatedFg
+    }
+}
 
 /**
  * Reusable theme-driven segmented selector backing [ThemedSegmentedSubViewBar] and inline
@@ -170,6 +223,7 @@ fun <T> ThemedSegmentedSelector(
         segStyle == SegStyle.PIVOT -> densityTokens.controlVerticalPadding / 3
         else -> 0.dp
     }
+    val effectiveHighContrast = LocalHighContrastEnabled.current || look.highContrast
     val bottomHairlineColor = tokens.bottomHairlineColor
     val containerModifier = modifier
         .then(if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier)
@@ -186,7 +240,7 @@ fun <T> ThemedSegmentedSelector(
                     colorScheme = cs,
                     chamferSize = layout.cornerSmall.coerceAtLeast(4.dp),
                     showChevronNotches = false,
-                    highContrast = look.highContrast,
+                    highContrast = effectiveHighContrast,
                 )
 
                 isCyberpunk -> Modifier.cyberpunkTacticalFrameForSurface(
@@ -252,6 +306,8 @@ fun <T> ThemedSegmentedSelector(
         applySurfaceTreatment = applyContainerSurfaceTreatment,
         bevelRaised = false,
     ) {
+        val animateFillSegmentMotion = segStyle == SegStyle.FILL &&
+            !isPipBoy && !isRetroBevel && !isSkeuomorphBevel && !isMacAquaFill && look.navChrome != NavChrome.FRUTIGER_AERO
         val contentCs = MaterialTheme.colorScheme
         val innerPadding = when {
             isPipBoy -> 0.dp
@@ -520,24 +576,18 @@ fun <T> ThemedSegmentedSelector(
                         } else {
                             null
                         }
-                        val segBg = if (selected) {
-                            if (enabled) activeContainer else stateTokens.chipDisabledSelectedContainerColor
-                        } else {
-                            inactiveContainer
-                        }
-                        val baseFg = if (selected) {
-                            frostedPillStyle?.activeContent ?: activeContent
-                        } else {
-                            frostedPillStyle?.inactiveContent ?: inactiveContent
-                        }
-                        val segFg = macAquaTabGel?.contentColor
-                            ?: if (enabled) {
-                                baseFg
-                            } else if (selected) {
-                                stateTokens.chipDisabledSelectedContentColor
-                            } else {
-                                stateTokens.chipDisabledContentColor
-                            }
+                        val (segBg, segFg) = rememberSegmentedFillColors(
+                            animate = animateFillSegmentMotion,
+                            selected = selected,
+                            enabled = enabled,
+                            activeContainer = activeContainer,
+                            inactiveContainer = inactiveContainer,
+                            activeContent = activeContent,
+                            inactiveContent = inactiveContent,
+                            frostedPillStyle = frostedPillStyle,
+                            macAquaContentColor = macAquaTabGel?.contentColor,
+                            stateTokens = stateTokens,
+                        )
                         val underlineColor = if (enabled) activeContent else stateTokens.chipDisabledSelectedBorderColor
                         val minTouchHeight = segmentedTabMinTouchHeight(
                             densityTokens.minTouchTarget,

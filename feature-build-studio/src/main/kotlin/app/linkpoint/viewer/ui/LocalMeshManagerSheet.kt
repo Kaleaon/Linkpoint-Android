@@ -26,7 +26,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -89,12 +88,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import app.linkpoint.feature.buildstudio.R as BuildStudioR
-
-/** Target category for applying a client-only Local Mesh override. */
-enum class LocalMeshTargetMode {
-    SELECTED_PRIM,
-    WORN_ATTACHMENT,
-}
 
 /** Display descriptor for a prim or worn attachment target in [LocalMeshManagerSheet]. */
 data class LocalMeshTargetOption(
@@ -707,14 +700,13 @@ fun LocalMeshManagerSheet(
         }
     }
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val sheetTitle = stringResource(BuildStudioR.string.world_local_mesh_title)
     val density = LocalLinkpointLook.current.densityTokens
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         paneTitleText = sheetTitle,
-        sheetState = sheetState,
+        canDismiss = !isBusy,
         accentColor = cs.primary,
         scrollableBody = false,
         compactHeightScrollAdaptive = true,
@@ -781,6 +773,7 @@ fun LocalMeshManagerSheet(
 
                 ThemedButton(
                     onClick = onDismiss,
+                    enabled = !isBusy,
                     variant = ThemedButtonVariant.TEXT,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)

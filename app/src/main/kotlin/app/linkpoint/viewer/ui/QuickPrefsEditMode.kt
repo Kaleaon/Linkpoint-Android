@@ -26,7 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -321,10 +320,10 @@ private fun QuickPrefsEditSectionRow(
 ) {
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
+        containerColor = if (isHidden) MaterialTheme.colorScheme.surfaceContainerLow else null,
         contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 2.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .alpha(if (isHidden) 0.55f else 1f)
             .testTag("quick_prefs_edit_section_row_$sectionId"),
     ) {
         val contentCs = MaterialTheme.colorScheme
@@ -419,7 +418,7 @@ internal fun QuickPrefsEditPinnedDialog(
 
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.world_quick_prefs_edit_rename_dialog_title)) },
+        title = stringResource(R.string.world_quick_prefs_edit_rename_dialog_title),
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -534,7 +533,7 @@ internal fun QuickPrefsResetLayoutDialog(
 ) {
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.world_quick_prefs_edit_reset_confirm_title)) },
+        title = stringResource(R.string.world_quick_prefs_edit_reset_confirm_title),
         text = { Text(stringResource(R.string.world_quick_prefs_edit_reset_confirm_body)) },
         confirmButton = {
             ThemedButton(

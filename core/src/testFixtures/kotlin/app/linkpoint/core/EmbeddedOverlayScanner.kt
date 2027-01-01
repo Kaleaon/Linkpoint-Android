@@ -10,7 +10,8 @@ import java.io.File
  * Detects every top-level `@Composable` function inside a scanned file that either:
  * 1. Has a name ending in `Sheet`, `Dialog`, `Modal`, or `Drawer`, or
  * 2. Invokes `ThemedBottomSheet`, `ThemedDialog`, `ModalBottomSheet`,
- *    `ThemedCommerceConfirmationDialog`, or `ConfirmDestructiveDialog` in its body.
+ *    `ThemedCommerceConfirmationDialog`, `ConfirmDestructiveDialog`, `ThemedAlertDialog`,
+ *    `AlertDialog`, `ThemedModalDialog`, `Dialog`, or `BasicAlertDialog` in its body.
  *
  * Uses [KotlinSourceMasking] so comments and string literals cannot cause false positives.
  */
@@ -46,7 +47,7 @@ object EmbeddedOverlayScanner {
         """^(?:(?:private|internal|public|inline)\s+)*fun\s+(?:<[^>]+>\s+)?(?:[A-Za-z0-9_<>, ?.*]+\.)?([A-Za-z0-9_]+)\s*\(""",
     )
     private val MODAL_SHELL_INVOCATION_REGEX = Regex(
-        """(?<![A-Za-z0-9_])(ThemedBottomSheet|ThemedDialog|ModalBottomSheet|ThemedCommerceConfirmationDialog|ConfirmDestructiveDialog|ThemedAlertDialog|AlertDialog)\s*\(""",
+        """(?<![A-Za-z0-9_])(ThemedBottomSheet|ThemedDialog|ModalBottomSheet|ThemedCommerceConfirmationDialog|ConfirmDestructiveDialog|ThemedAlertDialog|AlertDialog|ThemedModalDialog|Dialog|BasicAlertDialog)\s*\(""",
     )
     private val COMPOSABLE_ANNOTATION_REGEX = Regex("""(?<![A-Za-z0-9_])@Composable(?![A-Za-z0-9_])""")
 

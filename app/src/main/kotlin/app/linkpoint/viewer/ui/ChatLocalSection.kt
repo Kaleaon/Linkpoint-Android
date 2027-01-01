@@ -28,9 +28,11 @@ import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.RlvaNearbyFilter
 import app.linkpoint.viewer.RlvaPrivacyRedactor
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
+import app.linkpoint.viewer.clipChatMessageToEvidenceLocker
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -39,6 +41,8 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.InlineTranscriptSearchBar
 import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.TranscriptSearchState
@@ -70,10 +74,18 @@ internal fun LocalChat(
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
     val localTypingPeers by host.session.localTypingPeers.collectAsStateWithLifecycle()
+    val nearby by host.session.nearby.collectAsStateWithLifecycle()
     val privacyPolicy = remember(rlvaEnabled, rlvaRestrictions) {
         RlvaPrivacyRedactor.resolve(rlvaEnabled = rlvaEnabled, rlva = host.session.rlva)
     }
     val hideNearbyNames = privacyPolicy.hideNames
+    val canShowNearby = remember(rlvaEnabled, rlvaRestrictions) {
+        RlvaNearbyFilter.canShowNearby(rlvaEnabled = rlvaEnabled, rlva = host.session.rlva)
+    }
+    val rlvaAllowsCameraLookup = !hideNearbyNames && !privacyShield.isActive && canShowNearby
+    val nearbyResidentIds = remember(nearby) {
+        nearby.mapTo(HashSet(nearby.size)) { it.id }
+    }
     val canShowLocalName: (UUID?) -> Boolean = remember(privacyPolicy, privacyShield.isActive) {
         { avatarId -> !privacyShield.isActive && privacyPolicy.canShowNameFor(avatarId) }
     }
@@ -99,6 +111,29 @@ internal fun LocalChat(
     var slashStatusAnnouncement by remember { mutableStateOf("") }
     var slashErrorAnnouncement by remember { mutableStateOf("") }
     var commandError by remember { mutableStateOf<String?>(null) }
+    var lookAtNotice by remember { mutableStateOf<String?>(null) }
+    var lookAtNoticeIsError by remember { mutableStateOf(false) }
+    val localContext = LocalContext.current
+    val handleLookAtResult: (LookAtLastChatterResult) -> Unit = { result ->
+        when (result) {
+            is LookAtLastChatterResult.RlvaRestricted -> {
+                slashErrorAnnouncement = result.message
+                slashStatusAnnouncement = ""
+                lookAtNotice = result.message
+                lookAtNoticeIsError = true
+            }
+
+            is LookAtLastChatterResult.Focused,
+            is LookAtLastChatterResult.NoRecentChatter,
+            is LookAtLastChatterResult.SpeakerNotNearby,
+            -> {
+                slashErrorAnnouncement = ""
+                slashStatusAnnouncement = result.message
+                lookAtNotice = result.message
+                lookAtNoticeIsError = false
+            }
+        }
+    }
     val defaultReplyLanguageCode = detectedLanguages[ChatTranslationController.LOCAL_CONVERSATION_ID]
         ?: if (targetLang == "es") "en" else "es"
     LaunchedEffect(localAuto, lines, targetLang) {
@@ -253,6 +288,19 @@ internal fun LocalChat(
             showSearchOlderLogs = chatLogsEnabled,
             onSearchOlderLogs = { onSearchOlderLogs(searchState.query) },
         )
+        LocalChatLookAtActionRow(
+            enabled = !privacyShield.isActive,
+            notice = lookAtNotice,
+            noticeIsError = lookAtNoticeIsError,
+            onLookAtLastChatter = {
+                handleLookAtResult(
+                    focusCameraOnLastLocalChatter(
+                        host = host,
+                        context = localContext,
+                    ),
+                )
+            },
+        )
         TranscriptList(
             messages = transcriptMessages,
             emptyMessage = stringResource(R.string.social_chat_transcript_empty),
@@ -294,6 +342,29 @@ internal fun LocalChat(
             },
             onOpenProfile = { id, name -> host.openProfile(id, name) },
             onSendIm = { id, name -> openDirectImThread(host, id, name, residentFallback = localResidentFallback) },
+            onClipToEvidenceLocker = { target ->
+                val _ = host.clipChatMessageToEvidenceLocker(
+                    messageId = target.messageId,
+                    senderId = target.senderId,
+                    senderName = target.senderName,
+                    bodyText = target.bodyText,
+                    timestampMs = target.timestampMs,
+                    isObject = target.isObject,
+                    channelLabel = target.channelLabel,
+                )
+            },
+            onFocusCamera = { id, name ->
+                handleLookAtResult(
+                    focusCameraOnNearbyResident(
+                        host = host,
+                        residentId = id,
+                        fallbackName = name,
+                        context = localContext,
+                    ),
+                )
+            },
+            nearbyResidentIds = nearbyResidentIds,
+            rlvaAllowsCameraLookup = rlvaAllowsCameraLookup,
             onTeleportLandmark = { dest ->
                 host.teleportToLocation(dest.region, dest.x.toFloat(), dest.y.toFloat(), dest.z.toFloat())
             },
@@ -357,6 +428,82 @@ internal fun LocalChat(
             onSlashStatusAnnouncement = { slashStatusAnnouncement = it },
             onSlashErrorAnnouncement = { slashErrorAnnouncement = it },
         )
+    }
+}
+
+@Composable
+private fun LocalChatLookAtActionRow(
+    enabled: Boolean,
+    notice: String?,
+    noticeIsError: Boolean,
+    onLookAtLastChatter: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
+    val look = LocalLinkpointLook.current
+    val label = stringResource(app.linkpoint.feature.social.R.string.social_chat_look_at_last_chatter)
+    ResponsiveReadingChromeContainer {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = density.sectionSpacing, vertical = density.microSpacing),
+            verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ThemedSurface(
+                    onClick = onLookAtLastChatter,
+                    enabled = enabled,
+                    role = ThemedSurfaceRole.BADGE,
+                    containerColor = cs.surfaceContainerHigh,
+                    contentColor = cs.secondary,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clip(look.badgeShape)
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = label
+                        }
+                        .testTag("local_chat_look_at_last_chatter_button"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(
+                            horizontal = density.listSpacing,
+                            vertical = density.rowVerticalPadding,
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.World.FocusCamera,
+                            contentDescription = null,
+                            tint = if (enabled) cs.secondary else cs.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (enabled) cs.secondary else cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            if (!notice.isNullOrBlank()) {
+                ThemedInlineStatusBanner(
+                    message = notice,
+                    tone = if (noticeIsError) StatusBadgeTone.ERROR else StatusBadgeTone.NEUTRAL,
+                    icon = if (noticeIsError) LinkpointIcons.Status.BadgeAlert else LinkpointIcons.World.FocusCamera,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("local_chat_look_at_notice"),
+                )
+            }
+        }
     }
 }
 

@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
@@ -79,8 +80,10 @@ import app.linkpoint.viewer.ui.components.LiquidGlassBackdropBlurHost
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.LocalTelemetryPauseController
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.LocalWorldInputController
+import app.linkpoint.viewer.ui.components.TelemetryPauseController
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -92,6 +95,7 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveEffectiveTelemetryPaused
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
 import app.linkpoint.viewer.ui.update.UpdateGate
@@ -148,6 +152,25 @@ fun LinkpointApp(
     val layoutKey by host.layout.collectAsStateWithLifecycle()
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsStateWithLifecycle()
     val reduceMotionEnabled by host.reduceMotionEnabled.collectAsStateWithLifecycle()
+    val telemetryPausedOverride by host.telemetryPausedOverride.collectAsStateWithLifecycle()
+    val systemReducedMotion = rememberReducedMotionEnabled()
+    val effectiveReducedMotion = reduceMotionEnabled || systemReducedMotion
+    val effectiveTelemetryPaused = resolveEffectiveTelemetryPaused(
+        override = telemetryPausedOverride,
+        reducedMotionEnabled = effectiveReducedMotion,
+    )
+    val telemetryPauseController = remember(
+        effectiveTelemetryPaused,
+        telemetryPausedOverride,
+        effectiveReducedMotion,
+        host,
+    ) {
+        TelemetryPauseController(
+            isPaused = effectiveTelemetryPaused,
+            isPausedByReducedMotionDefault = telemetryPausedOverride == null && effectiveReducedMotion,
+            onSetPaused = { paused -> host.setTelemetryPausedOverride(paused) },
+        )
+    }
     val crtEffectsEnabled by host.crtEffectsEnabled.collectAsStateWithLifecycle()
     val uiEffects by host.uiEffectsState.collectAsStateWithLifecycle()
     val largeTypeEnabled by host.largeTypeEnabled.collectAsStateWithLifecycle()
@@ -198,6 +221,7 @@ fun LinkpointApp(
         LocalHapticsEnabled provides hapticsEnabled,
         LocalUiAudioFeedback provides uiAudioFeedback,
         LocalReduceMotionPreference provides reduceMotionEnabled,
+        LocalTelemetryPauseController provides telemetryPauseController,
         LocalLayoutDirection provides resolvedLayoutDirection,
         LocalWindowPosture provides windowPosture,
         LocalLinkpointWindowClass provides windowClass,
@@ -781,6 +805,14 @@ internal fun Main(
 
     val performUiAudio = rememberUiAudioPerformer()
     val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
+    val openDockedPane: (SplitCockpitPane) -> Unit = { pane ->
+        val sound = resolveOpenDockedPaneSound(zenMode, splitCockpitEnabled, splitPaneTab, pane)
+        zenMode = false
+        splitCockpitEnabled = true
+        splitPaneTab = pane
+        splitCockpitFocusNonce++
+        currentPerformUiAudio(sound)
+    }
 
     // movableContentOf moves the live WorldScreen (and its active 3D WorldRenderEngine) seamlessly
     // across all 12 destination swaps, split-cockpit toggles, layout packs, and rotations!
@@ -835,19 +867,7 @@ internal fun Main(
                         isDesktopFloatersActive = isDesktopFloatersActive,
                         desktopFloaterFocused = desktopFloaterFocused && isDesktopFloatersActive,
                         desktopModalOverlayOpen = desktopModalOverlayOpen && isDesktopFloatersActive,
-                        onOpenDockedPane = { pane ->
-                            val sound = resolveOpenDockedPaneSound(
-                                wasZenMode = zenMode,
-                                wasSplitCockpitEnabled = splitCockpitEnabled,
-                                currentPane = splitPaneTab,
-                                targetPane = pane,
-                            )
-                            zenMode = false
-                            splitCockpitEnabled = true
-                            splitPaneTab = pane
-                            splitCockpitFocusNonce++
-                            currentPerformUiAudio(sound)
-                        },
+                        onOpenDockedPane = openDockedPane,
                         onOpenDesktopFloater = openDesktopFloater,
                         onToggleDesktopFloater = { floaterId ->
                             if (desktopMoreModalOpen) {
@@ -1045,7 +1065,6 @@ internal fun Main(
     }
 
     var dismissedTopOverlayRestartId by rememberSaveable { mutableStateOf<String?>(null) }
-
     val handleShellPreviewKeyEvent: (KeyEvent) -> Boolean = { keyEvent ->
         val persistentRadarMapVisible = isPersistentRadarMapPaneVisible(destination, activePostRailSplitState)
         val currentPrivacyShield = host.privacyShieldState.value
@@ -1060,6 +1079,7 @@ internal fun Main(
             isCtrlPressed = keyEvent.isCtrlPressed,
             isShiftPressed = keyEvent.isShiftPressed,
             isAltPressed = keyEvent.isAltPressed,
+            isMetaPressed = keyEvent.isMetaPressed,
             textInputFocused = host.worldInput.textInputFocused,
             hasOpenModal = hasOpenModalState.value,
             hasOpenWorldOverlay = host.worldInput.overlayOpen,
@@ -1144,6 +1164,7 @@ internal fun Main(
                     onDismissDesktopMoreModal = dismissDesktopMoreModal,
                     onReturnFocusToViewport = returnFocusToViewport,
                     onSelectSplitPaneTab = { splitPaneTab = it },
+                    onOpenDockedPane = openDockedPane,
                     onSetSplitCockpitEnabled = { splitCockpitEnabled = it },
                     onSetDestination = { destination = it },
                     onSetReturnDestination = { returnDestination = it },

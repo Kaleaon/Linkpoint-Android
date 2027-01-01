@@ -2,7 +2,6 @@
 <resources>
     <string name="wear_action_accept">Принять</string>
     <string name="wear_action_away">Отошёл</string>
-    <string name="wear_action_back">Назад</string>
     <string name="wear_action_busy">Занят</string>
     <string name="wear_action_cancel">Отмена</string>
     <string name="wear_action_confirm_tp">Телепорт</string>
@@ -68,6 +67,19 @@
     <string name="wear_complication_offline_cd">Linkpoint не в сети</string>
     <string name="wear_complication_offline_long">Linkpoint не в сети</string>
     <string name="wear_complication_offline_short">Выкл</string>
+    <string name="wear_emote_clap">Хлопать</string>
+    <string name="wear_emote_dance">Танцевать</string>
+    <string name="wear_emote_laugh">Смеяться</string>
+    <string name="wear_emote_wave">Помахать</string>
+    <string name="wear_emotes_kind_gesture">Жест</string>
+    <string name="wear_emotes_no_gestures">Жесты не загружены</string>
+    <string name="wear_emotes_title">Эмоции</string>
+    <string name="wear_freshness_age_days">%1$d дн.</string>
+    <string name="wear_freshness_age_hours">%1$d ч</string>
+    <string name="wear_freshness_age_minutes">%1$d мин</string>
+    <string name="wear_freshness_aging">Обновлено %1$s назад</string>
+    <string name="wear_freshness_fresh">Обновлено только что</string>
+    <string name="wear_freshness_stale">Устарело · %1$s назад</string>
     <plurals name="wear_friends_count">
         <item quantity="one">%1$d друг</item>
         <item quantity="few">%1$d друга</item>
@@ -83,13 +95,37 @@
     <string name="wear_im_reply_dictate">Надиктовать ответ</string>
     <string name="wear_im_reply_prompt">Ответить %1$s</string>
     <string name="wear_im_title">Непрочитанные IM</string>
+    <string name="wear_local_chat_dictate">Диктовать</string>
+    <string name="wear_local_chat_dictate_prompt_say">Сказать в локальном чате</string>
+    <string name="wear_local_chat_dictate_prompt_whisper">Прошептать в локальном чате</string>
+    <string name="wear_local_chat_empty">Нет недавних сообщений</string>
+    <string name="wear_local_chat_mode_say">Режим: Сказать</string>
+    <string name="wear_local_chat_mode_whisper">Режим: Шёпот</string>
+    <string name="wear_local_chat_quick_great_set">Отличный сет!</string>
+    <string name="wear_local_chat_quick_hi">Всем привет!</string>
+    <string name="wear_local_chat_title">Локальный чат</string>
+    <string name="wear_local_chat_whisper_badge">Шёпот</string>
     <string name="wear_nav_camera">Камера</string>
+    <string name="wear_nav_emotes">Эмоции</string>
+    <plurals name="wear_nav_emotes_count_summary">
+        <item quantity="one">%1$d жест</item>
+        <item quantity="few">%1$d жеста</item>
+        <item quantity="many">%1$d жестов</item>
+        <item quantity="other">%1$d жеста</item>
+    </plurals>
     <string name="wear_nav_im_reply">IM</string>
     <plurals name="wear_nav_im_unread_summary">
         <item quantity="one">Непрочитано: %1$d</item>
         <item quantity="few">Непрочитано: %1$d</item>
         <item quantity="many">Непрочитано: %1$d</item>
         <item quantity="other">Непрочитано: %1$d</item>
+    </plurals>
+    <string name="wear_nav_local_chat">Локальный чат</string>
+    <plurals name="wear_nav_local_chat_count_summary">
+        <item quantity="one">%1$d сообщение</item>
+        <item quantity="few">%1$d сообщения</item>
+        <item quantity="many">%1$d сообщений</item>
+        <item quantity="other">%1$d сообщения</item>
     </plurals>
     <string name="wear_nav_offers">Предложения</string>
     <plurals name="wear_nav_offers_count_summary">
@@ -119,6 +155,12 @@
         <item quantity="many">Доступно: %1$d</item>
         <item quantity="other">Доступно: %1$d</item>
     </plurals>
+    <string name="wear_off_wrist_away_no_sensor_hint">Нет датчика снятия</string>
+    <string name="wear_off_wrist_away_off">Авто-отсутствие · Выкл.</string>
+    <string name="wear_off_wrist_away_on">Авто-отсутствие · При снятии</string>
+    <string name="wear_off_wrist_away_tap_to_disable">Нажмите, чтобы отключить</string>
+    <string name="wear_off_wrist_away_tap_to_enable">Отсутствие при снятии часов</string>
+    <string name="wear_off_wrist_away_unavailable">Авто-отсутствие недоступно</string>
     <string name="wear_offer_accept_cd">Принять «%1$s» от %2$s</string>
     <string name="wear_offer_confirm_group_fee_body">Вступить в %1$s за L$%2$d?</string>
     <string name="wear_offer_confirm_group_fee_title">Вступить в платную группу?</string>
@@ -138,6 +180,8 @@
     <string name="wear_outfits_empty">Нет сохранённых нарядов</string>
     <string name="wear_outfits_title">Сохранённые наряды</string>
     <string name="wear_outfits_wearing_hint">Текущий наряд</string>
+    <string name="wear_overview_empty_body">Подключите телефон для синхронизации региона, статуса и быстрых действий.</string>
+    <string name="wear_overview_empty_headline">Снимка мира ещё нет</string>
     <string name="wear_presence_away">Отошёл</string>
     <string name="wear_presence_busy">Занят</string>
     <string name="wear_presence_offline">Не в сети</string>
@@ -151,10 +195,16 @@
     <string name="wear_routines_failed">Ошибка сценария</string>
     <string name="wear_routines_running">Выполнение %1$d/%2$d</string>
     <string name="wear_routines_title">Быстрые сценарии</string>
-    <string name="wear_status_disconnected_hint">Подключитесь на телефоне для управления сеансом</string>
+<string name="wear_section_companion">Компаньон</string>
+<string name="wear_section_presence_voice">Статус и голос</string>
+<string name="wear_section_safety_watch">Безопасность и часы</string>
+    <string name="wear_status_disconnected_hint">Телефон отключён — управление приостановлено до переподключения</string>
     <string name="wear_teleport_confirm_body">Покинуть текущий регион и телепортироваться домой?</string>
     <string name="wear_teleport_confirm_title">Телепорт домой?</string>
+    <string name="wear_tile_action_open_companion">Открыть компаньон</string>
     <string name="wear_tile_description">Отслеживайте статус Second Life и переключайте микрофон или режим «Отошёл».</string>
+    <string name="wear_tile_empty_body">Откройте Linkpoint на телефоне</string>
+    <string name="wear_tile_empty_headline">Ожидание синхронизации</string>
     <string name="wear_tile_label">Статус Linkpoint</string>
     <plurals name="wear_tile_offers_count">
         <item quantity="one">%1$d предл.</item>

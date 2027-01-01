@@ -167,6 +167,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
                     selfLocalId = ownLocalId,
                     ownAvatarId = me,
                 ),
+                worldDrawDistanceMeters = drawDist,
             )
         }
         val keep = HashSet<Long>()
@@ -248,6 +249,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
         var drawnCount = 0
         val effectiveLodFactor = effectiveWorldLodFactor(lodFactor, budget.lodScaleMultiplier, deviceTier)
         val lodFovDegrees = effectiveLodFovDegrees()
+        val maxFovZoomMultiplier = resolveFovZoomPolicy().maxZoomMultiplier
         val eyeForAlpha = cullingParams.camPos
         val pendingStaticInstances = ArrayList<Pair<StaticInstanceBatchKey, PendingStaticInstance>>()
         visibleStaticCandidateIds.clear()
@@ -263,6 +265,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
             staticInstancePool.destroyAll()
             for (d in drawn.values) destroyDrawn(d)
             drawn.clear()
+            destroyAllNeighborObjects()
             ownedDrawnGeometryTracker.clear()
             animatedDrawnIds.clear()
             flexDrawnIds.clear()
@@ -298,6 +301,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
                     objectLodFactor,
                     currentLod = currentMeshLod,
                     fovDegrees = lodFovDegrees,
+                    maxFovZoomMultiplier = maxFovZoomMultiplier,
                 )
             } else {
                 null

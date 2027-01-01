@@ -2,8 +2,6 @@
 <resources>
     <string name="commerce_area_search_bulk_status_purchased">Comprado %1$s por %2$s</string>
     <string name="commerce_area_search_buy_price">Comprar %1$s</string>
-    <string name="commerce_area_search_confirm_buy_message">Comprar \"%1$s\" (%2$s) por %3$s?</string>
-    <string name="commerce_area_search_confirm_buy_title">Comprar %1$s?</string>
     <string name="commerce_area_search_filter_max_price">Máx. L$</string>
     <string name="commerce_area_search_filter_min_price">Mín. L$</string>
     <string name="commerce_area_search_filter_sale_header">Venda</string>
@@ -59,12 +57,15 @@
     <string name="commerce_grid_search_traffic">Tráfego: %1$s</string>
     <string name="commerce_guardrail_ack_label">Revisei este aviso e quero continuar</string>
     <string name="commerce_guardrail_adjust_button">Ajustar limites de gasto</string>
+    <string name="commerce_guardrail_category_cap_exceeded">Este pagamento eleva o gasto em %1$s para %2$s, excedendo o limite mensal da categoria de %3$s.</string>
     <string name="commerce_guardrail_daily_cap_exceeded">Este pagamento eleva o gasto de hoje para L$ %1$d, excedendo seu limite diário de L$ %2$d.</string>
     <string name="commerce_guardrail_duplicate_detected">Possível pagamento duplicado: você já enviou L$ %1$d para %2$s às %3$s.</string>
     <string name="commerce_guardrail_hard_block_hint">Aumente ou flexibilize seu limite de gasto em Transações para enviar este pagamento.</string>
     <string name="commerce_guardrail_hard_block_title">Bloqueado pelo limite de gasto</string>
+    <string name="commerce_guardrail_monthly_cap_exceeded">Este pagamento eleva o gasto deste mês para %1$s, excedendo seu limite mensal de %2$s.</string>
     <string name="commerce_guardrail_single_limit_exceeded">Este pagamento (L$ %1$d) atinge ou excede seu limite único de L$ %2$d.</string>
     <string name="commerce_guardrail_warning_title">Aviso de limite de gasto</string>
+    <string name="commerce_guardrail_weekly_cap_exceeded">Este pagamento eleva o gasto desta semana para %1$s, excedendo seu limite semanal de %2$s.</string>
     <string name="commerce_inv_dismiss_unpack_cd">Dispensar status de desempacotamento</string>
     <string name="commerce_inv_grid_sent_no_inventory">A grade não enviou nenhum inventário.</string>
     <string name="commerce_inv_share_tab_friends">Amigos</string>
@@ -302,17 +303,17 @@
     <string name="transactions_action_view_receipt">Ver recibo</string>
     <string name="transactions_all_inflow">Entradas totais</string>
     <string name="transactions_all_outflow">Saídas totais</string>
-    <string name="transactions_approx_usd_format">≈ US$ %1$s (aprox.)</string>
     <string name="transactions_budget_over_pill">Limite excedido +%1$s</string>
-    <string name="transactions_buy_linden_custom_caption">Abrir teclado para digitar qualquer valor em L$</string>
-    <string name="transactions_buy_linden_custom_option">Valor personalizado em L$</string>
-    <string name="transactions_buy_linden_handoff_note">O checkout abre no navegador na página oficial LindeX do Second Life.</string>
-    <string name="transactions_buy_linden_keypad_subtitle">Digite um valor personalizado em L$ para o checkout LindeX</string>
-    <string name="transactions_buy_linden_open_lindex">Abrir LindeX</string>
-    <string name="transactions_buy_linden_package_caption">Pacote rápido LindeX</string>
-    <string name="transactions_buy_linden_subtitle">Escolha um pacote LindeX ou digite um valor personalizado em L$ antes de abrir o checkout web.</string>
-    <string name="transactions_buy_linden_title">Comprar Linden Dollars</string>
-    <string name="transactions_buy_lindex_launched">Abrindo checkout LindeX para %1$s</string>
+    <string name="transactions_buy_portal_error">Não foi possível abrir o portal de moeda da grade.</string>
+    <string name="transactions_buy_portal_launched">Abrindo o portal de moeda de %1$s.</string>
+    <string name="transactions_category_events_tips">Eventos e gorjetas</string>
+    <string name="transactions_category_filter_active">Categoria: %1$s</string>
+    <string name="transactions_category_filter_clear">Limpar</string>
+    <string name="transactions_category_gifts_transfers">Presentes e transferências</string>
+    <string name="transactions_category_other">Outros</string>
+    <string name="transactions_category_rent_land">Aluguel e terrenos</string>
+    <string name="transactions_category_shopping_fashion">Compras e moda</string>
+    <string name="transactions_category_uploads_fees">Uploads e taxas</string>
     <string name="transactions_clear_history">Limpar histórico</string>
     <string name="transactions_clear_history_confirm">Limpar</string>
     <string name="transactions_clear_history_done">Registro local de L$ limpo.</string>
@@ -338,6 +339,7 @@
     <string name="transactions_filtered_count">Registros</string>
     <string name="transactions_filtered_label_format">%1$s (Filtrado)</string>
     <string name="transactions_guardrails_button">Limites de gasto</string>
+    <string name="transactions_guardrails_category_caps_title">Limites mensais por categoria (opcional, 0 = desativado)</string>
     <string name="transactions_guardrails_daily_cap_label">Limite diário (L$, 0 = desativado)</string>
     <string name="transactions_guardrails_duplicate_window_label">Janela de pagamento duplicado (segundos, 0 = desativado)</string>
     <plurals name="transactions_guardrails_duplicate_window_range_error">
@@ -349,16 +351,52 @@
     <string name="transactions_guardrails_mode_hard">Bloqueio rígido</string>
     <string name="transactions_guardrails_mode_label">Aplicação do limite</string>
     <string name="transactions_guardrails_mode_soft">Aviso leve</string>
+    <string name="transactions_guardrails_monthly_cap_label">Limite mensal de gastos (L$, 0 = desativado)</string>
+    <string name="transactions_guardrails_reset_day_label">Dia de reinício do orçamento mensal (1–28)</string>
+    <string name="transactions_guardrails_reset_day_range_error">Digite um dia entre 1 e 28.</string>
     <string name="transactions_guardrails_save">Salvar</string>
     <string name="transactions_guardrails_saved">Limites de gasto salvos.</string>
     <string name="transactions_guardrails_single_limit_label">Alerta de pagamento único (L$, 0 = desativado)</string>
     <string name="transactions_guardrails_title">Limites de gasto L$</string>
-    <string name="transactions_hero_approx_usd_format">≈ US$ %1$s (aprox., ~%2$s L$/USD)</string>
+    <string name="transactions_guardrails_weekly_cap_label">Limite semanal de gastos (L$, 0 = desativado)</string>
     <string name="transactions_insights_mode_inflow">Entradas</string>
     <string name="transactions_insights_mode_net">Fluxo líquido</string>
     <string name="transactions_insights_mode_outflow">Saídas</string>
     <string name="transactions_insights_title">Análises e limites</string>
+    <string name="transactions_monthly_budget_over">Limite mensal atingido (+%1$s acima)</string>
+    <string name="transactions_monthly_budget_progress">%1$s / %2$s neste ciclo</string>
+    <string name="transactions_monthly_budget_resets">Reinicia em %1$s</string>
+    <string name="transactions_monthly_budget_title">Orçamento mensal de L$</string>
     <string name="transactions_net_flow">Fluxo líquido</string>
+    <string name="transactions_portal_disclosure_available">Compras e extratos abrem no portal web da grade.</string>
+    <string name="transactions_portal_disclosure_unavailable">Portais web de moeda estão indisponíveis nesta grade.</string>
+    <string name="transactions_receipt_category_auto">Automático</string>
+    <string name="transactions_receipt_category_override_hint">Toque para alterar a categoria</string>
+    <string name="transactions_receipt_category_reset">Categoria redefinida para automático (%1$s).</string>
+    <string name="transactions_receipt_category_updated">Categoria atualizada para %1$s.</string>
+    <string name="transactions_receipt_label_category">Categoria</string>
+    <string name="transactions_runway_burn_detail">Consumo médio %1$s/dia (30 d) · Est. zero %2$s</string>
+    <string name="transactions_runway_burn_detail_no_date">Consumo médio %1$s/dia (30 d)</string>
+    <plurals name="transactions_runway_days_remaining">
+        <item quantity="one">Resta %1$d dia</item>
+        <item quantity="many">Restam %1$d dias</item>
+        <item quantity="other">Restam %1$d dias</item>
+    </plurals>
+    <string name="transactions_runway_net_positive">Saldo líquido positivo (30 d)</string>
+    <string name="transactions_runway_net_positive_detail">O fluxo líquido de 30 dias está positivo ou estável.</string>
+    <string name="transactions_runway_no_burn">Sem gasto líquido (30 d)</string>
+    <string name="transactions_runway_title">Autonomia do saldo</string>
+    <string name="transactions_runway_unavailable">Saldo indisponível</string>
+    <plurals name="transactions_runway_wishlist_impact">
+        <item quantity="one">Itens de compra na lista (-%1$s) reduzem a autonomia em %2$d dia</item>
+        <item quantity="many">Itens de compra na lista (-%1$s) reduzem a autonomia em %2$d dias</item>
+        <item quantity="other">Itens de compra na lista (-%1$s) reduzem a autonomia em %2$d dias</item>
+    </plurals>
+    <string name="transactions_runway_zero_balance">Saldo esgotado</string>
+    <string name="transactions_spend_by_category_filtered_hint">Filtrado por: %1$s (toque novamente para limpar)</string>
+    <string name="transactions_spend_by_category_hint">Toque em uma categoria para filtrar o extrato</string>
+    <string name="transactions_spend_by_category_row_amount">%1$s (%2$d%%)</string>
+    <string name="transactions_spend_by_category_title">Gastos por categoria (30 d)</string>
     <string name="transactions_summary_copied">Resumo copiado para a área de transferência</string>
     <string name="transactions_summary_export_30d">30 dias: Entradas %1$s | Saídas %2$s | Líquido %3$s</string>
     <string name="transactions_summary_export_7d">7 dias: Entradas %1$s | Saídas %2$s | Líquido %3$s</string>
@@ -371,6 +409,12 @@
     <string name="transactions_today_outflow">Saídas hoje</string>
     <string name="transactions_top_payers_title">Principais pagadores</string>
     <string name="transactions_top_recipients_title">Principais destinatários</string>
+    <string name="transactions_web_history">Histórico web</string>
+    <string name="transactions_web_history_error">Não foi possível abrir o histórico de transações da grade.</string>
+    <string name="transactions_web_history_launched">Abrindo o histórico de transações de %1$s.</string>
+    <string name="transactions_weekly_budget_over">Limite semanal atingido (+%1$s acima)</string>
+    <string name="transactions_weekly_budget_progress">%1$s / %2$s esta semana</string>
+    <string name="transactions_weekly_budget_title">Orçamento semanal de L$</string>
     <string name="transactions_window_30d">30 dias</string>
     <string name="transactions_window_7d">7 dias</string>
     <string name="transactions_window_all">Tudo</string>
@@ -433,4 +477,19 @@
     <string name="upload_perm_modify">Modificar</string>
     <string name="upload_perm_transfer">Transferência</string>
     <string name="upload_section_details">3. Detalhes do inventário e Permissões</string>
+    <plurals name="upload_sound_studio_chunks_queued_notice">
+        <item quantity="one">%1$d parte de som enfileirada para cotação detalhada de taxas.</item>
+        <item quantity="many">%1$d partes de som enfileiradas para cotação detalhada de taxas.</item>
+        <item quantity="other">%1$d partes de som enfileiradas para cotação detalhada de taxas.</item>
+    </plurals>
+    <string name="upload_sound_studio_lsl_banner_summary">%1$d de %2$d UUIDs de partes vinculados. Envie as partes primeiro ou salve o script com os nomes das partes.</string>
+    <string name="upload_sound_studio_lsl_banner_title">Reprodutor LSL complementar · %1$s</string>
+    <string name="upload_sound_studio_lsl_copied_notice">Script LSL %1$s copiado para a área de transferência.</string>
+    <string name="upload_sound_studio_lsl_save_failed">Não foi possível salvar o script LSL no inventário.</string>
+    <string name="upload_sound_studio_lsl_save_no_folder">Nenhuma pasta de destino do inventário está disponível ainda.</string>
+    <string name="upload_sound_studio_lsl_save_to_inventory">Salvar script no inventário</string>
+    <string name="upload_sound_studio_lsl_saved_notice">%1$s salvo no inventário.</string>
+    <string name="upload_sound_studio_lsl_saving">Salvando script…</string>
+    <string name="upload_sound_studio_lsl_script_description">Reprodutor sequencial de som LSL para %1$s</string>
+    <string name="upload_sound_studio_opened_long_wav">WAV de %1$.1f s aberto no Estúdio de Som para recorte ou divisão automática.</string>
 </resources>

@@ -16,6 +16,7 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.WaterPrimRender
 import app.linkpoint.core.terrain.Heightmap
+import app.linkpoint.viewer.world.CloudShadingTier
 import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.RegionWaterMeshTierState
 import app.linkpoint.viewer.world.WaterLodGrid
@@ -580,6 +581,7 @@ internal fun GlesEnvironmentPasses.updateEnvironmentImpl(
     camera: FloatArray,
     lighting: Lighting,
     timeSeconds: Float = Float.NaN,
+    cloudsPaused: Boolean = false,
 ) {
     val sky = sample.sky
     val st = sample.state
@@ -623,6 +625,7 @@ internal fun GlesEnvironmentPasses.updateEnvironmentImpl(
             tex?.takeIf { it.glId != 0 }?.let { GlesResolvedSkyTexture(it.glId, it.isSrgb, it.isTopDown) }
         },
         onTouchReleasedTexture = { textures.touch(it) },
+        cloudsPaused = cloudsPaused,
     )
 
     val w = sample.water
@@ -677,10 +680,12 @@ internal fun GlesEnvironmentPasses.drawSkyImpl(
     allowAurora: Boolean = true,
     counters: GlesFrameCounters? = null,
     cloudsProgram: GlesProgram? = null,
+    cloudsPaused: Boolean = false,
+    cloudShadingTier: CloudShadingTier = CloudShadingTier.LEGACY_SINGLE_TAP,
 ) {
     if (program == null || skyVbo == 0 || skyIbo == 0) return
     val eep = eepSkyState
-    eep.stepCloudScroll(timeSeconds)
+    eep.stepCloudScroll(timeSeconds, cloudsPaused = cloudsPaused)
     val fallbackTex = textures.whiteTextureId
 
     GLES20.glDepthMask(false)
@@ -787,6 +792,7 @@ internal fun GlesEnvironmentPasses.drawSkyImpl(
             viewRotProj = viewRotProj,
             directToneMap = directToneMap,
             counters = counters,
+            cloudShadingTier = cloudShadingTier,
         )
     }
 }
@@ -796,6 +802,7 @@ internal fun GlesEnvironmentPasses.drawSkyCloudsImpl(
     viewRotProj: FloatArray,
     directToneMap: Boolean = true,
     counters: GlesFrameCounters? = null,
+    cloudShadingTier: CloudShadingTier = CloudShadingTier.LEGACY_SINGLE_TAP,
 ) {
     val eep = eepSkyState
     if (program == null || !eep.shouldDrawClouds || skyVbo == 0 || skyIbo == 0) return
@@ -848,6 +855,10 @@ internal fun GlesEnvironmentPasses.drawSkyCloudsImpl(
     val linearOutLoc = program.uniform("uLinearOutput")
     if (linearOutLoc >= 0) {
         GLES20.glUniform1f(linearOutLoc, GlesEepSkyState.resolveLinearOutputFlag(isEs3, directToneMap))
+    }
+    val cloudQualityLoc = program.uniform("uCloudQuality")
+    if (cloudQualityLoc >= 0) {
+        GLES20.glUniform1f(cloudQualityLoc, cloudShadingTier.shaderParamValue)
     }
 
     val locPos = program.attrib("aPosition")

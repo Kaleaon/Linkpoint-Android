@@ -177,6 +177,10 @@
     <string name="commerce_grid_search_classified_expires">Expires %1$s</string>
     <string name="commerce_grid_search_clear_action">Clear</string>
     <string name="commerce_grid_search_destination_coords_unavailable">Destination coordinates unavailable for %1$s</string>
+    <string name="commerce_grid_search_empty_friends">No friends in your list yet.</string>
+    <string name="commerce_grid_search_empty_friends_filtered">No friends matched your filter.</string>
+    <string name="commerce_grid_search_empty_nearby">No nearby residents detected.</string>
+    <string name="commerce_grid_search_empty_nearby_filtered">No nearby residents matched your filter.</string>
     <string name="commerce_grid_search_event_date_mode_by_date">By Date</string>
     <string name="commerce_grid_search_event_date_mode_upcoming">Upcoming</string>
     <string name="commerce_grid_search_event_date_slt" translatable="false">%1$s (SLT)</string>
@@ -200,8 +204,14 @@
     <string name="commerce_grid_search_maturity_moderate">Moderate (M)</string>
     <string name="commerce_grid_search_max_price">Max Price (L$)</string>
     <string name="commerce_grid_search_min_area">Min Area (m²)</string>
+    <string name="commerce_grid_search_nearby_distance_status" translatable="false">%1$s · %2$s m</string>
     <string name="commerce_grid_search_next_page">Next</string>
     <string name="commerce_grid_search_parcel_details_unavailable">Parcel details unavailable for %1$s</string>
+    <string name="commerce_grid_search_people_filter_friends">Filter Friends</string>
+    <string name="commerce_grid_search_people_filter_nearby">Filter Nearby</string>
+    <string name="commerce_grid_search_people_scope_friends">Friends</string>
+    <string name="commerce_grid_search_people_scope_grid">Grid</string>
+    <string name="commerce_grid_search_people_scope_nearby">Nearby</string>
     <string name="commerce_grid_search_previous_page">Previous</string>
     <string name="commerce_grid_search_region_apply">Apply</string>
     <string name="commerce_grid_search_region_dialog_subtitle">Limit Places search results to a specific simulator region</string>
@@ -213,6 +223,10 @@
     </plurals>
     <string name="commerce_grid_search_scheduled_event_number">Scheduled event #%1$s</string>
     <string name="commerce_grid_search_sort">Sort</string>
+    <string name="commerce_grid_search_sort_chip">Sort: %1$s</string>
+    <string name="commerce_grid_search_sort_listing_fee_desc">Listing L$ ↓</string>
+    <string name="commerce_grid_search_sort_members_desc">Members ↓</string>
+    <string name="commerce_grid_search_sort_soonest">Soonest</string>
     <string name="commerce_grid_search_status_offline_hidden">Offline / Hidden</string>
     <string name="commerce_ledger_projected_balance_on_sale">Projected Balance on Sale</string>
     <string name="commerce_mesh_pipeline_step_collada" translatable="false">Collada .dae</string>
@@ -357,6 +371,44 @@
     <string name="crowd_diet_shed_row_metrics">%1$s · ARC %2$s · %3$s KB</string>
     <string name="crowd_diet_shed_row_metrics_no_point">ARC %1$s · %2$s KB</string>
     <string name="crowd_diet_start_button">Start Crowd Diet</string>
+    <string name="eep_admin_action_customize_eep">Customize in EEP Editor</string>
+    <string name="eep_admin_action_use_default">Use Default</string>
+    <string name="eep_admin_action_use_inventory">Use Inventory</string>
+    <string name="eep_admin_action_use_region_env">Use Region Environment</string>
+    <string name="eep_admin_active_environment_title">Active Environment</string>
+    <string name="eep_admin_allow_parcel_override_label">Allow parcel owners to override</string>
+    <string name="eep_admin_allow_parcel_override_subtitle">Let landowners apply their own parcel sky and water.</string>
+    <string name="eep_admin_apply_environment_title">Apply Environment</string>
+    <string name="eep_admin_confirm_reset_parcel_body">Clear this parcel\'s custom EEP environment and inherit the region environment for all visitors?</string>
+    <string name="eep_admin_confirm_reset_parcel_title">Use Region Environment?</string>
+    <string name="eep_admin_confirm_reset_region_body">Clear the region\'s custom EEP environment and restore the simulator default for all residents?</string>
+    <string name="eep_admin_confirm_reset_region_title">Reset Region Environment?</string>
+    <string name="eep_admin_default_name">Default Environment</string>
+    <string name="eep_admin_disabled_disconnected">Connect to a region to manage shared EEP environments.</string>
+    <string name="eep_admin_disabled_no_capability">This simulator does not advertise the ExtEnvironment capability.</string>
+    <string name="eep_admin_disabled_parcel_permission">You do not have permission to change this parcel\'s environment.</string>
+    <string name="eep_admin_disabled_region_disallows_override">This region does not allow parcel owners to override the region environment.</string>
+    <string name="eep_admin_disabled_rlva">Environment changes are restricted by RLVa.</string>
+    <string name="eep_admin_error_apply_failed">Failed to apply environment asset.</string>
+    <string name="eep_admin_error_override_failed">Failed to update parcel override setting.</string>
+    <string name="eep_admin_error_reset_failed">Failed to reset shared environment.</string>
+    <string name="eep_admin_meta_day_length_ext">Day Length: %1$s · Source: ExtEnvironment</string>
+    <string name="eep_admin_meta_default_source">Source: Simulator Default</string>
+    <string name="eep_admin_meta_local_override_note">Local personal sky override is currently active.</string>
+    <string name="eep_admin_parcel_name_fallback">Custom Parcel Environment</string>
+    <string name="eep_admin_parcel_overrides_title">Parcel Overrides</string>
+    <string name="eep_admin_region_name_fallback">Custom Region Environment</string>
+    <string name="eep_admin_reset_parcel_caption">Clears custom parcel EEP settings back to the region environment.</string>
+    <string name="eep_admin_reset_region_caption">Clears custom region EEP settings back to simulator default.</string>
+    <string name="eep_admin_status_applied_inventory_parcel">Applied \"%1$s\" to parcel environment.</string>
+    <string name="eep_admin_status_applied_inventory_region">Applied \"%1$s\" to region environment.</string>
+    <string name="eep_admin_status_default">Simulator Default</string>
+    <string name="eep_admin_status_override_disabled">Parcel environment overrides disabled.</string>
+    <string name="eep_admin_status_override_enabled">Parcel environment overrides enabled.</string>
+    <string name="eep_admin_status_parcel_override">Parcel Override</string>
+    <string name="eep_admin_status_region_custom">Region Custom Day Cycle</string>
+    <string name="eep_admin_status_reset_parcel">Parcel environment reset to region environment.</string>
+    <string name="eep_admin_status_reset_region">Region environment reset to simulator default.</string>
     <string name="enum_eep_tab_day_cycle">Day Cycle</string>
     <string name="enum_eep_tab_sky">Sky</string>
     <string name="enum_eep_tab_water">Water</string>
@@ -985,6 +1037,7 @@
     <string name="settings_estate_admin_search_placeholder">Search or enter resident name / UUID</string>
     <string name="settings_estate_admin_tab_covenant">Covenant</string>
     <string name="settings_estate_admin_tab_debug">Debug</string>
+    <string name="settings_estate_admin_tab_environment">Environment</string>
     <string name="settings_estate_admin_tab_experiences">Experiences</string>
     <string name="settings_estate_admin_tab_pathfinding">Pathfinding</string>
     <string name="settings_estate_admin_tab_region">Region</string>
@@ -1455,6 +1508,34 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="upload_mic_status_recording">Recording</string>
     <string name="upload_mic_stop">Stop</string>
     <string name="upload_mic_stop_play">Stop Preview</string>
+    <plurals name="upload_mic_studio_autosplit_summary">
+        <item quantity="one">%1$d chunk (%2$.1fs) · Total upload fee L$%3$d</item>
+        <item quantity="other">%1$d chunks (%2$.1fs each) · Total upload fee L$%3$d</item>
+    </plurals>
+    <string name="upload_mic_studio_autosplit_title">Auto-Split for Second Life</string>
+    <string name="upload_mic_studio_chunk_label">Chunk %1$d · %2$.1fs</string>
+    <string name="upload_mic_studio_copy_lsl">Copy LSL</string>
+    <string name="upload_mic_studio_elapsed_max">%1$.1fs / %2$.0fs</string>
+    <string name="upload_mic_studio_fade_in">Fade In</string>
+    <string name="upload_mic_studio_fade_out">Fade Out</string>
+    <string name="upload_mic_studio_loop">Loop</string>
+    <string name="upload_mic_studio_lsl_done">Done</string>
+    <string name="upload_mic_studio_lsl_preview_title">LSL Sequential Player</string>
+    <string name="upload_mic_studio_lsl_toggle_label">Generate LSL Sequential Player Script</string>
+    <string name="upload_mic_studio_normalize">Normalize</string>
+    <string name="upload_mic_studio_preview_lsl">Preview LSL</string>
+    <plurals name="upload_mic_studio_queue_chunks">
+        <item quantity="one">Queue %1$d Chunk</item>
+        <item quantity="other">Queue %1$d Chunks</item>
+    </plurals>
+    <plurals name="upload_mic_studio_queue_chunks_lsl">
+        <item quantity="one">Queue %1$d Chunk + LSL</item>
+        <item quantity="other">Queue %1$d Chunks + LSL</item>
+    </plurals>
+    <string name="upload_mic_studio_selected_duration">%1$.1fs selected</string>
+    <string name="upload_mic_studio_subtitle">44.1 kHz mono PCM · Second Life / OpenSim</string>
+    <string name="upload_mic_studio_trim_end_a11y">End trim handle</string>
+    <string name="upload_mic_studio_trim_start_a11y">Start trim handle</string>
     <string name="upload_mic_use_clip">Use Recording</string>
     <string name="upload_pbr_apply_after_upload">Apply to previewed face after upload</string>
     <string name="upload_pbr_error_incomplete_texture_set">Incomplete confirmed texture set</string>
@@ -2095,6 +2176,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_script_editor_symbol_insert_cd">Insert %1$s</string>
     <string name="world_lsl_script_editor_target_selector_cd">Compiler target: %1$s</string>
     <string name="world_lsl_script_editor_upload_anyway">Upload anyway</string>
+    <string name="world_map_legend_layer_active_route">Active Route</string>
     <string name="world_map_legend_layer_adult_events">Adult Events</string>
     <string name="world_map_legend_layer_general_events">General Events</string>
     <string name="world_map_legend_layer_infohubs">Infohubs &amp; Telehubs</string>
@@ -2102,6 +2184,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_map_legend_layer_moderate_events">Moderate Events</string>
     <string name="world_map_legend_layer_people">People</string>
     <string name="world_map_legend_layer_photo_memories">Photo Memories</string>
+    <string name="world_map_legend_layer_visited_regions">Visited Regions</string>
     <string name="world_media_filter_action_add">Add</string>
     <string name="world_media_filter_action_allow_once">Allow Once</string>
     <string name="world_media_filter_action_always_allow">Always Allow Domain</string>

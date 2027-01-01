@@ -11,6 +11,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -131,7 +132,11 @@ class ParcelAdminTrafficComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val expected = app.getString(R.string.parcel_traffic_loading)
+        composeRule.onNodeWithTag("parcel_traffic_value").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_prim_capacity_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_traffic_value")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertTextEquals(expected)
     }
@@ -150,7 +155,11 @@ class ParcelAdminTrafficComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val expected = app.getString(R.string.parcel_traffic_label, LocaleFormatters.formatInteger(1482))
+        composeRule.onNodeWithTag("parcel_traffic_value").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_prim_capacity_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_traffic_value")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertTextEquals(expected)
     }
@@ -169,7 +178,11 @@ class ParcelAdminTrafficComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val expected = app.getString(R.string.parcel_traffic_label, LocaleFormatters.formatInteger(0))
+        composeRule.onNodeWithTag("parcel_traffic_value").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_prim_capacity_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_traffic_value")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertTextEquals(expected)
     }
@@ -188,7 +201,11 @@ class ParcelAdminTrafficComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val expected = app.getString(R.string.parcel_traffic_loading)
+        composeRule.onNodeWithTag("parcel_traffic_value").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_prim_capacity_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_traffic_value")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertTextEquals(expected)
     }
@@ -213,6 +230,9 @@ class ParcelAdminTrafficComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("parcel_prim_remaining").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_prim_capacity_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val primCardBounds = composeRule.onNodeWithTag("parcel_prim_usage_card").performScrollTo().getUnclippedBoundsInRoot()
         val primUsageLabel = app.getString(R.string.parcel_prim_usage_label, "412", "1500")
         val areaLabel = app.getString(R.string.parcel_area_sqm_label, "4096")
@@ -298,6 +318,9 @@ class ParcelAdminTrafficComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("parcel_prim_usage_meter").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_prim_capacity_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val expectedRatio = 412f / 1500f
         val overviewMeter = composeRule.onNodeWithTag("parcel_prim_usage_meter")
         val _ = overviewMeter.assertIsDisplayed()

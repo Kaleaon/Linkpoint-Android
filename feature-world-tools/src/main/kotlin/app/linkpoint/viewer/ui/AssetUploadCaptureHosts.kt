@@ -205,7 +205,7 @@ fun BuildStudioPbrScannerCard(
     }
 
     if (showPbrScannerDialog) {
-        CameraTextureCaptureDialog(
+        FeatureWorldToolsHostBridge.modals.CameraTextureCaptureDialog(
             mode = CameraCaptureMode.PBR_MATERIAL,
             maxDimension = session.localTextures.maxDimension,
             memoryTrimEvents = host.creativeToolTrimEvent,
@@ -262,6 +262,9 @@ fun AssetUploadCaptureDialogs(
     onDismissCamera: () -> Unit,
     onMicRecorded: (ByteArray, String) -> Unit,
     onDismissMic: () -> Unit,
+    onMicMultiChunkExport: ((SoundStudioMultiChunkExport) -> Unit)? = null,
+    initialMicPcm: ShortArray? = null,
+    initialMicClipName: String? = null,
     initialCameraBitmap: Bitmap? = null,
     pngEncoder: (Bitmap) -> ByteArray = LocalTextureBitmapHelper::encodeBitmapToPngBytes,
     cameraSessionBinderFactory: ((maxDimension: Int) -> CameraSessionBinder)? = null,
@@ -271,7 +274,7 @@ fun AssetUploadCaptureDialogs(
     val cameraMaxDimension = host?.session?.localTextures?.maxDimension ?: LocalTextureRegistry.MAX_DIMENSION
 
     if (showCameraCaptureDialog) {
-        CameraTextureCaptureDialog(
+        FeatureWorldToolsHostBridge.modals.CameraTextureCaptureDialog(
             isConfirmBusy = isEncodingCameraPng,
             maxDimension = cameraMaxDimension,
             memoryTrimEvents = host?.creativeToolTrimEvent,
@@ -312,7 +315,10 @@ fun AssetUploadCaptureDialogs(
     if (showMicRecordDialog) {
         MicSoundRecorderDialog(
             host = host,
+            initialRecordedPcm = initialMicPcm,
+            initialClipName = initialMicClipName,
             onRecorded = onMicRecorded,
+            onMultiChunkExport = onMicMultiChunkExport,
             onDismiss = onDismissMic,
             audioFocusCoordinator = audioFocusCoordinator ?: host?.audioFocusCoordinator,
         )

@@ -43,6 +43,7 @@ internal class EnvironmentFrameAnimationState {
         timeSeconds: Float,
         onUpdateCloudScroll: (x: Float, y: Float, z: Float) -> Unit,
         effectiveFogDensity: Float = WaterFog.modifiedWaterFogDensity(waterFogDensity, waterFogMod, eyeUnderwater).toFloat(),
+        cloudsPaused: Boolean = false,
     ) {
         hasSample = true
         if (cloudScrollRate.size >= 2) {
@@ -61,7 +62,7 @@ internal class EnvironmentFrameAnimationState {
         this.lastEyeUnderwater = eyeUnderwater
         this.lastEffectiveFogDensity = effectiveFogDensity
 
-        advanceCloudScrollInPlace(timeSeconds)
+        advanceCloudScrollInPlace(timeSeconds, cloudsPaused)
         onUpdateCloudScroll(
             (cloudPosDensity1X - cloudScrollDelta[0]).toFloat(),
             (cloudPosDensity1Y + cloudScrollDelta[1]).toFloat(),
@@ -80,9 +81,10 @@ internal class EnvironmentFrameAnimationState {
         onUpdateWater: (waterHeight: Float, eyeUnderwater: Boolean) -> Unit,
         onFogChanged: (modifiedFogDensity: Float, waterHeight: Float) -> Unit,
         onMeniscusChanged: (meniscusFactor: Float) -> Unit = {},
+        cloudsPaused: Boolean = false,
     ): Boolean {
         if (!hasSample) return false
-        advanceCloudScrollInPlace(timeSeconds)
+        advanceCloudScrollInPlace(timeSeconds, cloudsPaused)
         if (cloudInScene) {
             onUpdateCloudScroll(
                 (cloudPosDensity1X - cloudScrollDelta[0]).toFloat(),
@@ -123,12 +125,14 @@ internal class EnvironmentFrameAnimationState {
 
     /**
      * In-place equivalent of [Env.accumulateCloudScroll] so per-frame cloud
-     * scrolling never allocates a `DoubleArray`.
+     * scrolling never allocates a `DoubleArray`. When [cloudsPaused] is true,
+     * [lastCloudTimeSeconds] still tracks [timeSeconds] so unpausing resumes
+     * smoothly without jumping forward across elapsed wall-clock time.
      */
-    private fun advanceCloudScrollInPlace(timeSeconds: Float) {
+    private fun advanceCloudScrollInPlace(timeSeconds: Float, cloudsPaused: Boolean = false) {
         val dt = if (lastCloudTimeSeconds.isNaN()) 0.0 else (timeSeconds - lastCloudTimeSeconds).toDouble()
         lastCloudTimeSeconds = timeSeconds
-        if (!hasCloudScrollRate) return
+        if (cloudsPaused || !hasCloudScrollRate) return
         if (cloudScrollRateX == 0.0 && cloudScrollRateY == 0.0) {
             cloudScrollDelta[0] = 0.0
             cloudScrollDelta[1] = 0.0

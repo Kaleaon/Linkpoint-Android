@@ -36,7 +36,7 @@ class CatalogOverlaySnapshotSpecTest {
     }
 
     @Test
-    fun primaryTierPolicyPromotesHighRiskArchetypesAndNonProductionShellsAndCoreUsesEightBuckets() {
+    fun primaryTierPolicyPromotesHighRiskArchetypesAndNonProductionShellsAndCoreUsesNineBuckets() {
         val spec = CatalogOverlayVisualSnapshotSpec
         val primaryIds = spec.PRIMARY_SNAPSHOT_SURFACE_IDS.toSet()
         for (entry in OverlayRegistry.CONCRETE_ENTRIES) {
@@ -52,6 +52,7 @@ class CatalogOverlaySnapshotSpecTest {
             listOf(
                 spec.BUCKET_PHONE_360DP,
                 spec.BUCKET_PHONE_360DP_LIGHT,
+                spec.BUCKET_PHONE_360DP_IME_OPEN,
                 spec.BUCKET_TABLET_768DP,
                 spec.BUCKET_RTL_360DP,
                 spec.BUCKET_FONT_SCALE_1_5X,

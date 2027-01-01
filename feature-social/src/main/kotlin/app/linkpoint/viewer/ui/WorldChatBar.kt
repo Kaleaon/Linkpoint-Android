@@ -542,7 +542,7 @@ fun WorldChatBar(
     }
 
     if (showReplyLanguagePicker) {
-        TranslationTargetLanguageSheet(
+        FeatureSocialHostBridge.modals.TranslationTargetLanguageSheet(
             selectedCode = effectiveReplyLanguage,
             onSelect = { code ->
                 selectedReplyLanguage = code
@@ -801,11 +801,12 @@ fun WorldChatBar(
                             )
 
                     WorldChatBarChromeStyle.STARGATE_FRAME -> {
+                        val effectiveHighContrast = highContrast || look.highContrast
                         val tactical = stargateTacticalColors(
                             colorScheme = cs,
                             accentColor = if (inputFocused) cs.primary else cs.secondary,
                             surfaceBackground = chatBarSurfaceConfig.containerColor,
-                            highContrast = highContrast || look.highContrast,
+                            highContrast = effectiveHighContrast,
                         )
                         Modifier
                             .fillMaxWidth()
@@ -813,6 +814,8 @@ fun WorldChatBar(
                                 borderColor = tactical.border,
                                 chevronColor = tactical.chevronActive,
                                 chamferSize = pack.cornerSmall.coerceAtLeast(4.dp),
+                                sideChevronColor = tactical.chevronSide,
+                                highContrast = effectiveHighContrast,
                             )
                     }
 

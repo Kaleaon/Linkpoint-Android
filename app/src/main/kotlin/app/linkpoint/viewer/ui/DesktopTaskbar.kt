@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -10,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -23,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
@@ -44,15 +40,12 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,15 +80,11 @@ import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.LcarsPillCap
 import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
-import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
 import app.linkpoint.viewer.ui.components.resolveDesktopBarForegroundColors
 import app.linkpoint.viewer.ui.components.resolveSharpBevelFrameInset
-import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
-import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 
@@ -395,11 +384,19 @@ internal fun DesktopTaskbar(
                         lcarsLeadingCapWidth = lcarsLeadingCapWidth,
                         hasWin95StartBadge = state.badgeCount(NavDestination.MORE) > 0,
                     )
+                    val win95TrayUnreadCount = if (isWin95Classic) resolveWin95TrayUnreadCount(state) else 0
+                    val trailingControlReserve = resolveDesktopTaskbarTrailingControlReserve(
+                        isWin95Classic = isWin95Classic,
+                        fontScale = fontScale,
+                        itemSpacing = density.listSpacing,
+                        hasUnreadCue = win95TrayUnreadCount > 0,
+                    )
                     val widthCaps = resolveDesktopTaskbarWidthCaps(
                         taskbarWidth = maxWidth,
                         fontScale = fontScale,
                         extraHorizontalInset = extraCapsuleHorizontalInset,
                         leadingControlReserve = leadingControlReserve,
+                        trailingControlReserve = trailingControlReserve,
                     )
                     Row(
                         modifier = Modifier
@@ -439,51 +436,7 @@ internal fun DesktopTaskbar(
                                 minRimRatio = state.look.chromeFloor,
                             )
                         } else if (isWin95Classic) {
-                            val startSelected = if (state.isWide) state.isWideDestinationActive(NavDestination.MORE) else state.navLayout.compactSelectionFor(state.selectedDestination) == NavDestination.MORE
-                            val startInteractionSource = remember { MutableInteractionSource() }
-                            val startBevelPolarity = rememberRetroBevelPolarity(
-                                look = state.look,
-                                interactionSource = startInteractionSource,
-                                selectedOrChecked = startSelected,
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .clip(RectangleShape)
-                                    .background(contentCs.surface)
-                                    .shellTabFocusRing(startInteractionSource, RectangleShape)
-                                    .retroBevelChrome(state.look, startBevelPolarity)
-                                    .semantics { selected = startSelected }
-                                    .themedInteractiveState(
-                                        interactionSource = startInteractionSource,
-                                        enabled = true,
-                                        shape = RectangleShape,
-                                        pointerIcon = PointerIcon.Hand,
-                                        drawBorder = false,
-                                    )
-                                    .audioClickable(
-                                        interactionSource = startInteractionSource,
-                                        indication = ripple(),
-                                        role = Role.Button,
-                                        sound = null,
-                                        onClick = { state.onSelectDestination(NavDestination.MORE) },
-                                    )
-                                    .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = LocalLinkpointDensity.current.microSpacing)
-                                    .testTag("win95_start_button"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.hudChipIconGap),
-                            ) {
-                                Icon(LinkpointIcons.Nav.TilesGrid, null, Modifier.size(14.dp), tint = contentCs.primary)
-                                Text(
-                                    text = stringResource(R.string.shell_classic_start),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = contentCs.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                ShellTabBadge(count = state.badgeCount(NavDestination.MORE), destination = NavDestination.MORE, active = startSelected)
-                            }
+                            Win95StartButtonWithMenu(state = state)
                         } else if (lcarsSweepColors != null && lcarsLeadingCapWidth > 0.dp) {
                             LcarsPillCap(
                                 color = lcarsSweepColors.capColor,
@@ -667,6 +620,15 @@ internal fun DesktopTaskbar(
                                     )
                                 }
                             }
+                        }
+
+                        // 5. Recessed Windows 95 system tray clock well
+                        if (isWin95Classic) {
+                            Win95TaskbarClockTray(
+                                clockText = desktop.clockText,
+                                unreadCount = win95TrayUnreadCount,
+                                look = state.look,
+                            )
                         }
                     }
                 }

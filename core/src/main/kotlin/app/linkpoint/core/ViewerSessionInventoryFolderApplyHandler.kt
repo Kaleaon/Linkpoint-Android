@@ -10,6 +10,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.HttpStatusException
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.util.LocaleCollation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
@@ -54,9 +55,6 @@ internal data class ApplyFolderBatchResult(
     val preApplySkeletonVersion: Long = 0L,
     val postApplySkeletonVersion: Long = 0L,
 )
-
-private val itemNameCaseInsensitiveComparator: Comparator<InventoryItem> =
-    Comparator { a, b -> String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name) }
 
 internal suspend fun ViewerSession.fetchAndParseInventoryFolderBatch(
     cap: String,
@@ -377,7 +375,7 @@ internal suspend fun ViewerSession.fetchAndParseInventoryFolderBatch(
                     recordDisposition(RecordDisposition.REPAIRED_ITEM_NIL_PARENT)
                 }
                 parsed
-            }.sortedWith(itemNameCaseInsensitiveComparator)
+            }.sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
             newItems[fid] = parsedItems
             fetchedFolderMeta[fid] = FetchedFolderMeta(
                 version = (fm["version"] as? Number)?.toInt(),
@@ -482,7 +480,9 @@ internal suspend fun ViewerSession.fetchInventoryFolderViaUdp(folderId: UUID) {
         val udpResult = withTimeoutOrNull(udpFolderFetchTimeoutMs) { activeFetch.deferred.await() }
             ?: throw java.io.IOException("Timed out waiting for UDP InventoryDescendents for folder $folderId")
         val validFolders = udpResult.folders.filter { it.parentId == folderId }
-        val validItems = udpResult.items.filter { it.parentId == folderId }.sortedBy { it.name.lowercase() }
+        val validItems = udpResult.items
+            .filter { it.parentId == folderId }
+            .sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
         val fetchedVersions = udpResult.version?.let { mapOf(folderId to it) } ?: emptyMap()
         val fetchedMeta = mapOf(
             folderId to FetchedFolderMeta(
@@ -977,11 +977,12 @@ internal fun ViewerSession.mergeLiveInventoryUpdate(
             touchedFolders += item.parentId
         }
         val updatedFolders = if (stagedFolders.isNotEmpty()) {
+            val nameComparator = LocaleCollation.stringComparator()
             LinkedHashMap<UUID, List<InventoryItem>>(stagedFolders.size).also { out ->
                 for ((folderId, stagedMap) in stagedFolders) {
                     val list = ArrayList(stagedMap.values)
                     if (folderId in foldersToSort) {
-                        list.sortBy { it.name.lowercase() }
+                        list.sortWith(compareBy(nameComparator) { it.name })
                     }
                     out[folderId] = list
                 }

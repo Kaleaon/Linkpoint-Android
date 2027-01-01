@@ -107,6 +107,7 @@ fun OutfitsWornSubView(
     var sortWornByArc by rememberSaveable { mutableStateOf(false) }
     var attachmentsViewMode by rememberSaveable { mutableStateOf(WornAttachmentsViewMode.LIST) }
     var diagnosticsExpanded by rememberSaveable { mutableStateOf(false) }
+    var manualSectionOverrides by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
     var actionSheetAttachmentKey by remember { mutableStateOf<String?>(null) }
     var attachPickerItem by remember { mutableStateOf<InventoryItem?>(null) }
     var attachPickerInitialFilter by remember { mutableStateOf(AttachmentPointFilter.ALL) }
@@ -401,10 +402,21 @@ fun OutfitsWornSubView(
             }
 
             item(key = "worn_group_body_shape", span = { GridItemSpan(maxLineSpan) }) {
+                val bodyExpanded = AppearanceEditorsDeclutterLogic.isAppearanceSectionExpanded(
+                    sectionId = AppearanceEditorsDeclutterLogic.SECTION_WORN_BODY,
+                    hasMatchingSearchResults = wornGroups.bodyAndShape.isNotEmpty(),
+                    searchQuery = searchQuery,
+                    manualOverrides = manualSectionOverrides,
+                )
                 WornGroupPanel(
                     title = stringResource(FeatureInventoryR.string.settings_outfits_group_body_shape),
                     count = wornGroups.bodyAndShape.size,
                     testTag = "worn_group_body_shape",
+                    expanded = bodyExpanded,
+                    onToggle = {
+                        manualSectionOverrides =
+                            manualSectionOverrides + (AppearanceEditorsDeclutterLogic.SECTION_WORN_BODY to !bodyExpanded)
+                    },
                 ) {
                     wornGroups.bodyAndShape.forEach { worn ->
                         val label = worn.name.ifBlank { stringResource(worn.wearableType.labelRes()) }
@@ -439,10 +451,21 @@ fun OutfitsWornSubView(
             }
 
             item(key = "worn_group_clothing_layers", span = { GridItemSpan(maxLineSpan) }) {
+                val clothingExpanded = AppearanceEditorsDeclutterLogic.isAppearanceSectionExpanded(
+                    sectionId = AppearanceEditorsDeclutterLogic.SECTION_WORN_CLOTHING,
+                    hasMatchingSearchResults = wornGroups.clothingAndLayers.isNotEmpty(),
+                    searchQuery = searchQuery,
+                    manualOverrides = manualSectionOverrides,
+                )
                 WornGroupPanel(
                     title = stringResource(FeatureInventoryR.string.settings_outfits_group_clothing_layers),
                     count = wornGroups.clothingAndLayers.size,
                     testTag = "worn_group_clothing_layers",
+                    expanded = clothingExpanded,
+                    onToggle = {
+                        manualSectionOverrides =
+                            manualSectionOverrides + (AppearanceEditorsDeclutterLogic.SECTION_WORN_CLOTHING to !clothingExpanded)
+                    },
                 ) {
                     wornGroups.clothingAndLayers.forEach { worn ->
                         val label = worn.name.ifBlank { stringResource(worn.wearableType.labelRes()) }
@@ -477,15 +500,30 @@ fun OutfitsWornSubView(
             }
 
             item(key = "worn_group_attachments_huds", span = { GridItemSpan(maxLineSpan) }) {
+                val attachmentsExpanded = AppearanceEditorsDeclutterLogic.isAppearanceSectionExpanded(
+                    sectionId = AppearanceEditorsDeclutterLogic.SECTION_WORN_ATTACHMENTS,
+                    hasMatchingSearchResults = wornGroups.attachmentsAndHuds.isNotEmpty(),
+                    searchQuery = searchQuery,
+                    manualOverrides = manualSectionOverrides,
+                )
                 WornGroupPanel(
                     title = stringResource(FeatureInventoryR.string.settings_outfits_group_attachments_huds),
                     count = wornGroups.attachmentsAndHuds.size,
                     testTag = "worn_group_attachments_huds",
-                    headerTrailing = {
-                        WornAttachmentsModeToggle(
-                            selectedMode = attachmentsViewMode,
-                            onSelectMode = { attachmentsViewMode = it },
-                        )
+                    expanded = attachmentsExpanded,
+                    onToggle = {
+                        manualSectionOverrides =
+                            manualSectionOverrides + (AppearanceEditorsDeclutterLogic.SECTION_WORN_ATTACHMENTS to !attachmentsExpanded)
+                    },
+                    headerTrailing = if (attachmentsExpanded) {
+                        {
+                            WornAttachmentsModeToggle(
+                                selectedMode = attachmentsViewMode,
+                                onSelectMode = { attachmentsViewMode = it },
+                            )
+                        }
+                    } else {
+                        null
                     },
                 ) {
                     if (attachmentsViewMode == WornAttachmentsViewMode.SLOTS) {

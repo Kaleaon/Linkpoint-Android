@@ -1,6 +1,7 @@
 package app.linkpoint.wear.ui
 
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -8,19 +9,29 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.wear.data.WearCommandSender
+import app.linkpoint.wear.data.WearOffWristAwayMonitor
 import app.linkpoint.wear.data.WearPresenceStore
 import app.linkpoint.wear.locale.WearLocaleHelper
+import java.util.Locale
 
 /**
  * Main Wear OS companion launcher activity hosting [WearCompanionScreen].
  */
 class WearMainActivity : ComponentActivity() {
+    internal var currentRouteDestination by mutableStateOf(WearDestination.OVERVIEW)
+        private set
+
+    private var externalRouteRequestSeq by mutableIntStateOf(0)
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(WearLocaleHelper.wrapContext(newBase))
     }
@@ -34,27 +45,48 @@ class WearMainActivity : ComponentActivity() {
         WearCommandSender.sendAsync(this, WearCommand.RequestSync) { }
 
         val audioPolicyGate = WearAudioPolicyGate(applicationContext)
-        val initialDestination = intent?.getStringExtra(EXTRA_DESTINATION)
-            ?.let { raw -> runCatching { WearDestination.valueOf(raw) }.getOrNull() }
-            ?: WearDestination.OVERVIEW
+        val offWristAwayMonitor = WearOffWristAwayMonitor(
+            context = applicationContext,
+            onSendPresenceCommand = { command ->
+                WearCommandSender.sendAsync(applicationContext, command) { }
+            },
+        )
+        currentRouteDestination = resolveWearDestination(intent)
 
         setContent {
             val snapshot by WearPresenceStore.snapshot.collectAsStateWithLifecycle()
             val localUiAudioMuted by WearPresenceStore.localUiAudioMuted.collectAsStateWithLifecycle()
+            val offWristAwayEnabled by WearPresenceStore.offWristAwayEnabled.collectAsStateWithLifecycle()
             val unreadIms by WearPresenceStore.unreadIms.collectAsStateWithLifecycle()
             val nearbyRadar by WearPresenceStore.nearbyRadar.collectAsStateWithLifecycle()
             val routines by WearPresenceStore.routines.collectAsStateWithLifecycle()
             val cameraStatus by WearPresenceStore.cameraStatus.collectAsStateWithLifecycle()
             val pendingOffers by WearPresenceStore.pendingOffers.collectAsStateWithLifecycle()
             val savedOutfits by WearPresenceStore.savedOutfits.collectAsStateWithLifecycle()
+            val localChat by WearPresenceStore.localChat.collectAsStateWithLifecycle()
+            val activeGestures by WearPresenceStore.activeGestures.collectAsStateWithLifecycle()
 
             val lifecycleOwner = LocalLifecycleOwner.current
-            DisposableEffect(lifecycleOwner, audioPolicyGate) {
+            DisposableEffect(lifecycleOwner, audioPolicyGate, offWristAwayMonitor) {
                 val observer = LifecycleEventObserver { _, event ->
                     when (event) {
-                        Lifecycle.Event.ON_START -> audioPolicyGate.startObserving()
+                        Lifecycle.Event.ON_START -> {
+                            audioPolicyGate.startObserving()
+                            val currentSnap = WearPresenceStore.snapshot.value
+                            offWristAwayMonitor.updateState(
+                                enabled = WearPresenceStore.offWristAwayEnabled.value,
+                                sessionConnected = currentSnap.connected,
+                                presenceStatus = currentSnap.presenceStatus,
+                            )
+                        }
+
                         Lifecycle.Event.ON_RESUME -> audioPolicyGate.refreshAsync()
-                        Lifecycle.Event.ON_STOP -> audioPolicyGate.stopObserving()
+
+                        Lifecycle.Event.ON_STOP -> {
+                            audioPolicyGate.stopObserving()
+                            offWristAwayMonitor.stop()
+                        }
+
                         else -> Unit
                     }
                 }
@@ -65,7 +97,16 @@ class WearMainActivity : ComponentActivity() {
                 onDispose {
                     lifecycleOwner.lifecycle.removeObserver(observer)
                     audioPolicyGate.stopObserving()
+                    offWristAwayMonitor.stop()
                 }
+            }
+
+            LaunchedEffect(offWristAwayEnabled, snapshot.connected, snapshot.presenceStatus) {
+                offWristAwayMonitor.updateState(
+                    enabled = offWristAwayEnabled,
+                    sessionConnected = snapshot.connected,
+                    presenceStatus = snapshot.presenceStatus,
+                )
             }
 
             LaunchedEffect(snapshot.appLanguageTag) {
@@ -89,18 +130,50 @@ class WearMainActivity : ComponentActivity() {
                     cameraStatus = cameraStatus,
                     pendingOffers = pendingOffers,
                     savedOutfits = savedOutfits,
+                    localChat = localChat,
+                    activeGestures = activeGestures,
                     localUiAudioMuted = localUiAudioMuted,
                     onToggleLocalUiAudioMuted = { muted ->
                         WearPresenceStore.setLocalUiAudioMuted(this, muted)
                     },
-                    initialDestination = initialDestination,
+                    offWristAwayEnabled = offWristAwayEnabled,
+                    offWristSensorAvailable = offWristAwayMonitor.isSensorAvailable,
+                    onToggleOffWristAway = { enabled ->
+                        WearPresenceStore.setOffWristAwayEnabled(this, enabled)
+                    },
+                    initialDestination = currentRouteDestination,
+                    externalRouteRequestSeq = externalRouteRequestSeq,
                     onCommand = { command -> WearCommandSender.send(this, command) },
                 )
             }
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        resolveExplicitWearDestination(intent)?.let { destination ->
+            currentRouteDestination = destination
+            externalRouteRequestSeq += 1
+        }
+    }
+
     companion object {
+        const val EXTRA_WEAR_ROUTE = "linkpoint_wear_route"
         const val EXTRA_DESTINATION = "app.linkpoint.wear.extra.DESTINATION"
+
+        internal fun resolveExplicitWearDestination(intent: Intent?): WearDestination? {
+            if (intent == null) return null
+            val routeExtra = parseDestination(intent.getStringExtra(EXTRA_WEAR_ROUTE))
+            if (routeExtra != null) return routeExtra
+            return parseDestination(intent.getStringExtra(EXTRA_DESTINATION))
+        }
+
+        internal fun resolveWearDestination(intent: Intent?): WearDestination = resolveExplicitWearDestination(intent) ?: WearDestination.OVERVIEW
+
+        private fun parseDestination(raw: String?): WearDestination? {
+            val normalized = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            return runCatching { WearDestination.valueOf(normalized.uppercase(Locale.ROOT)) }.getOrNull()
+        }
     }
 }

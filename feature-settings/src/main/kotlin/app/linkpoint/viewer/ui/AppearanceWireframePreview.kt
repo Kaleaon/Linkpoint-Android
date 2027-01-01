@@ -48,8 +48,9 @@ fun wireframeOuterCornerRadius(
 
     NavChrome.M3_EXPRESSIVE,
     NavChrome.SKEUOMORPH,
-    NavChrome.MAC_AQUA,
-    -> CornerRadius(9f, 9f)
+    -> (9f * density.coerceAtLeast(0f)).let { CornerRadius(it, it) }
+
+    NavChrome.MAC_AQUA -> CornerRadius(9f, 9f)
 
     NavChrome.LCARS_SPLIT_FRAME,
     NavChrome.FRUTIGER_AERO,
@@ -916,6 +917,163 @@ fun computePspXmbWireframeGeometry(
     )
 }
 
+data class SkeuomorphWireframeColors(
+    val header: Color,
+    val contentSurface: Color,
+    val dock: Color,
+    val activeSegment: Color,
+    val inactiveSegment: Color,
+    val bevelHighlight: Color,
+    val bevelShadow: Color,
+)
+
+fun skeuomorphWireframeColors(
+    colorScheme: ColorScheme,
+    selected: Boolean,
+    frameBg: Color = colorScheme.background,
+    highContrast: Boolean = false,
+): SkeuomorphWireframeColors {
+    val rawAccent = if (selected) colorScheme.primary else colorScheme.secondary
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val opaqueFrameBg = frameBg.copy(alpha = 1f)
+    val headerTint = ColorContrast.blend(opaqueFrameBg, colorScheme.outlineVariant.copy(alpha = 1f), 0.70f)
+    val dockTint = ColorContrast.blend(opaqueFrameBg, colorScheme.outlineVariant.copy(alpha = 1f), 0.55f)
+    val resolvedHeader = ColorContrast.ensureMinContrast(headerTint, frameBg, chromeFloor)
+    val resolvedContent = ColorContrast.ensureMinContrast(colorScheme.surfaceVariant, frameBg, chromeFloor)
+    val resolvedDock = ColorContrast.ensureMinContrast(dockTint, frameBg, chromeFloor)
+    val resolvedActiveSeg = ColorContrast.ensureMinContrast(rawAccent, resolvedDock, chromeFloor)
+    val resolvedInactiveSeg = ColorContrast.ensureMinContrast(colorScheme.surfaceVariant, resolvedDock, chromeFloor)
+    val resolvedHighlight = ColorContrast.ensureMinContrast(colorScheme.surfaceBright, resolvedHeader, chromeFloor)
+    val resolvedShadow = ColorContrast.ensureMinContrast(colorScheme.scrim, resolvedDock, chromeFloor)
+    return SkeuomorphWireframeColors(
+        header = resolvedHeader,
+        contentSurface = resolvedContent,
+        dock = resolvedDock,
+        activeSegment = resolvedActiveSeg,
+        inactiveSegment = resolvedInactiveSeg,
+        bevelHighlight = resolvedHighlight,
+        bevelShadow = resolvedShadow,
+    )
+}
+
+data class SkeuomorphWireframeGeometry(
+    val headerTopLeft: Offset,
+    val headerSize: Size,
+    val headerCornerRadius: CornerRadius,
+    val contentTopLeft: Offset,
+    val contentSize: Size,
+    val contentCornerRadius: CornerRadius,
+    val dockTopLeft: Offset,
+    val dockSize: Size,
+    val dockCornerRadius: CornerRadius,
+    val segmentStartX: Float,
+    val segmentTop: Float,
+    val segmentWidth: Float,
+    val segmentHeight: Float,
+    val segmentGap: Float,
+    val segmentCornerRadius: CornerRadius,
+    val activeSegmentIndex: Int,
+    val bevelStrokeWidth: Float,
+) {
+    fun segmentTopLeft(index: Int): Offset = Offset(
+        x = segmentStartX + index * (segmentWidth + segmentGap),
+        y = segmentTop,
+    )
+}
+
+/**
+ * Computes density-scaled, RTL-aware wireframe geometry for [NavChrome.SKEUOMORPH].
+ */
+fun computeSkeuomorphWireframeGeometry(
+    widthPx: Float,
+    heightPx: Float,
+    density: Float = 1f,
+    isRtl: Boolean = false,
+    highContrast: Boolean = false,
+): SkeuomorphWireframeGeometry {
+    val safeWidth = widthPx.coerceAtLeast(0f)
+    val safeHeight = heightPx.coerceAtLeast(0f)
+    val safeDensity = density.coerceAtLeast(0f)
+
+    val chromeInsetX = (3f * safeDensity).coerceAtMost(safeWidth * 0.5f)
+    val chromeWidth = (safeWidth - chromeInsetX * 2f).coerceAtLeast(0f)
+
+    val headerTop = (2.5f * safeDensity).coerceAtMost(safeHeight)
+    val headerHeight = (5f * safeDensity).coerceAtMost((safeHeight - headerTop).coerceAtLeast(0f))
+    val headerBottom = headerTop + headerHeight
+    val headerCorner = (4f * safeDensity).let { CornerRadius(it, it) }
+
+    val dockBottomInset = (2f * safeDensity).coerceAtMost(safeHeight)
+    val dockMaxBottom = (safeHeight - dockBottomInset).coerceAtLeast(headerBottom)
+    val remainingAfterHeader = (dockMaxBottom - headerBottom).coerceAtLeast(0f)
+    val dockHeight = (5.5f * safeDensity).coerceAtMost(remainingAfterHeader)
+    val dockTop = (dockMaxBottom - dockHeight).coerceAtLeast(headerBottom)
+    val dockCorner = (4f * safeDensity).let { CornerRadius(it, it) }
+
+    val spaceBetween = (dockTop - headerBottom).coerceAtLeast(0f)
+    val verticalGap = (2f * safeDensity).coerceAtMost(spaceBetween * 0.5f)
+    val contentTop = headerBottom + verticalGap
+    val contentHeight = (dockTop - verticalGap - contentTop).coerceAtLeast(0f)
+    val contentCorner = (5f * safeDensity).let { CornerRadius(it, it) }
+
+    val segInsetX = (1.5f * safeDensity).coerceAtMost(chromeWidth * 0.5f)
+    val segInsetY = (1f * safeDensity).coerceAtMost(dockHeight * 0.5f)
+    val segInnerW = (chromeWidth - segInsetX * 2f).coerceAtLeast(0f)
+    val segGap = (1.5f * safeDensity).coerceAtMost(segInnerW * 0.5f)
+    val segStartX = chromeInsetX + segInsetX
+    val segWidth = ((segInnerW - segGap * 2f).coerceAtLeast(0f)) / 3f
+    val segTop = dockTop + segInsetY
+    val segHeight = (dockHeight - segInsetY * 2f).coerceAtLeast(0f)
+    val segCorner = (2f * safeDensity).let { CornerRadius(it, it) }
+    val bevelStroke = (if (highContrast) 1.25f else 0.75f) * safeDensity
+
+    return SkeuomorphWireframeGeometry(
+        headerTopLeft = Offset(chromeInsetX, headerTop),
+        headerSize = Size(chromeWidth, headerHeight),
+        headerCornerRadius = headerCorner,
+        contentTopLeft = Offset(chromeInsetX, contentTop),
+        contentSize = Size(chromeWidth, contentHeight),
+        contentCornerRadius = contentCorner,
+        dockTopLeft = Offset(chromeInsetX, dockTop),
+        dockSize = Size(chromeWidth, dockHeight),
+        dockCornerRadius = dockCorner,
+        segmentStartX = segStartX,
+        segmentTop = segTop,
+        segmentWidth = segWidth,
+        segmentHeight = segHeight,
+        segmentGap = segGap,
+        segmentCornerRadius = segCorner,
+        activeSegmentIndex = if (isRtl) 2 else 0,
+        bevelStrokeWidth = bevelStroke,
+    )
+}
+
+private fun DrawScope.drawSkeuomorphBevelAccents(
+    highlightColor: Color,
+    shadowColor: Color,
+    topLeft: Offset,
+    barSize: Size,
+    cornerRadius: CornerRadius,
+    bevelStrokeWidth: Float,
+) {
+    if (bevelStrokeWidth <= 0f || barSize.width <= 0f || barSize.height < bevelStrokeWidth * 2f) return
+    val insetX = cornerRadius.x.coerceAtMost(barSize.width * 0.5f)
+    if (barSize.width <= insetX * 2f) return
+    val halfStroke = bevelStrokeWidth * 0.5f
+    drawLine(
+        color = highlightColor,
+        start = Offset(topLeft.x + insetX, topLeft.y + halfStroke),
+        end = Offset(topLeft.x + barSize.width - insetX, topLeft.y + halfStroke),
+        strokeWidth = bevelStrokeWidth,
+    )
+    drawLine(
+        color = shadowColor,
+        start = Offset(topLeft.x + insetX, topLeft.y + barSize.height - halfStroke),
+        end = Offset(topLeft.x + barSize.width - insetX, topLeft.y + barSize.height - halfStroke),
+        strokeWidth = bevelStrokeWidth,
+    )
+}
+
 /** Miniature schematic showing where navigation & chrome live for each layout pack. */
 @Composable
 fun LayoutWireframePreview(
@@ -1374,10 +1532,10 @@ fun LayoutWireframePreview(
             }
 
             NavChrome.M3_EXPRESSIVE -> {
-                // Sculpted rounded viewport + bold oversized pill indicator inside bottom NavigationBar
-                drawRoundRect(color = surface, topLeft = Offset(2f, 3f), size = Size(w - 4f, h - 11f), cornerRadius = CornerRadius(6f, 6f))
-                drawRect(color = muted.copy(alpha = 0.5f), topLeft = Offset(2f, h - 7f), size = Size(w - 4f, 5f))
-                drawRoundRect(color = accent, topLeft = Offset(w * 0.16f, h - 6f), size = Size(w * 0.28f, 3.5f), cornerRadius = CornerRadius(4f, 4f))
+                val (layout, colors) = m3ExpressiveWireframeSpec(w, h, density, layoutDirection == LayoutDirection.Rtl, cs, selected, frameBg, highContrast)
+                if (layout.viewportSize.width > 0f && layout.viewportSize.height > 0f) drawRoundRect(color = colors.viewport, topLeft = layout.viewportTopLeft, size = layout.viewportSize, cornerRadius = layout.viewportCornerRadius)
+                if (layout.bottomBarSize.width > 0f && layout.bottomBarSize.height > 0f) drawRect(color = colors.bottomBar, topLeft = layout.bottomBarTopLeft, size = layout.bottomBarSize)
+                if (layout.activePillSize.width > 0f && layout.activePillSize.height > 0f) drawRoundRect(color = colors.activePill, topLeft = layout.activePillTopLeft, size = layout.activePillSize, cornerRadius = layout.activePillCornerRadius)
             }
 
             NavChrome.WINAMP_CLASSIC -> {
@@ -1557,33 +1715,79 @@ fun LayoutWireframePreview(
             }
 
             NavChrome.SKEUOMORPH -> {
-                // Tactile rounded top header + rounded content surface + filled segmented bottom dock
-                val skeuoChromeBars = listOf(
-                    Triple(muted.copy(alpha = 0.7f), Offset(3f, 2.5f), Size(w - 6f, 5f)),
-                    Triple(muted.copy(alpha = 0.55f), Offset(3f, h - 7.5f), Size(w - 6f, 5.5f)),
+                // Tactile beveled rounded top header + content surface + rounded filled segmented bottom dock
+                val isRtl = layoutDirection == LayoutDirection.Rtl
+                val layout = computeSkeuomorphWireframeGeometry(
+                    widthPx = w,
+                    heightPx = h,
+                    density = density,
+                    isRtl = isRtl,
+                    highContrast = highContrast,
                 )
-                for ((barColor, topLeft, barSize) in skeuoChromeBars) {
+                val colors = skeuomorphWireframeColors(
+                    colorScheme = cs,
+                    selected = selected,
+                    frameBg = frameBg,
+                    highContrast = highContrast,
+                )
+                if (layout.headerSize.width > 0f && layout.headerSize.height > 0f) {
                     drawRoundRect(
-                        color = barColor,
-                        topLeft = topLeft,
-                        size = barSize,
-                        cornerRadius = CornerRadius(4f, 4f),
+                        color = colors.header,
+                        topLeft = layout.headerTopLeft,
+                        size = layout.headerSize,
+                        cornerRadius = layout.headerCornerRadius,
+                    )
+                    drawSkeuomorphBevelAccents(
+                        highlightColor = colors.bevelHighlight,
+                        shadowColor = colors.bevelShadow,
+                        topLeft = layout.headerTopLeft,
+                        barSize = layout.headerSize,
+                        cornerRadius = layout.headerCornerRadius,
+                        bevelStrokeWidth = layout.bevelStrokeWidth,
                     )
                 }
-                drawRoundRect(
-                    color = surface,
-                    topLeft = Offset(3f, 9.5f),
-                    size = Size(w - 6f, (h - 19f).coerceAtLeast(0f)),
-                    cornerRadius = CornerRadius(5f, 5f),
-                )
-                val segGap = 1.5f
-                val segW = ((w - 9f - segGap * 2f) / 3f).coerceAtLeast(0f)
-                for (i in 0..2) {
+                if (layout.contentSize.width > 0f && layout.contentSize.height > 0f) {
                     drawRoundRect(
-                        color = if (i == 0) accent else surface,
-                        topLeft = Offset(4.5f + i * (segW + segGap), h - 6.5f),
-                        size = Size(segW, 3.5f),
+                        color = colors.contentSurface,
+                        topLeft = layout.contentTopLeft,
+                        size = layout.contentSize,
+                        cornerRadius = layout.contentCornerRadius,
                     )
+                    drawSkeuomorphBevelAccents(
+                        highlightColor = colors.bevelHighlight,
+                        shadowColor = colors.bevelShadow,
+                        topLeft = layout.contentTopLeft,
+                        barSize = layout.contentSize,
+                        cornerRadius = layout.contentCornerRadius,
+                        bevelStrokeWidth = layout.bevelStrokeWidth,
+                    )
+                }
+                if (layout.dockSize.width > 0f && layout.dockSize.height > 0f) {
+                    drawRoundRect(
+                        color = colors.dock,
+                        topLeft = layout.dockTopLeft,
+                        size = layout.dockSize,
+                        cornerRadius = layout.dockCornerRadius,
+                    )
+                    drawSkeuomorphBevelAccents(
+                        highlightColor = colors.bevelHighlight,
+                        shadowColor = colors.bevelShadow,
+                        topLeft = layout.dockTopLeft,
+                        barSize = layout.dockSize,
+                        cornerRadius = layout.dockCornerRadius,
+                        bevelStrokeWidth = layout.bevelStrokeWidth,
+                    )
+                }
+                if (layout.segmentWidth > 0f && layout.segmentHeight > 0f) {
+                    val segSize = Size(layout.segmentWidth, layout.segmentHeight)
+                    for (i in 0..2) {
+                        drawRoundRect(
+                            color = if (i == layout.activeSegmentIndex) colors.activeSegment else colors.inactiveSegment,
+                            topLeft = layout.segmentTopLeft(i),
+                            size = segSize,
+                            cornerRadius = layout.segmentCornerRadius,
+                        )
+                    }
                 }
             }
 

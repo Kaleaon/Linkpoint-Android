@@ -212,7 +212,7 @@ fun OfflineStudioOutboxQueueDialog(
                             selected = conflictResolution == policy,
                             onClick = { conflictResolution = policy },
                             enabled = !isQueueing,
-                            label = { Text(stringResource(policy.offlineOutboxLabelRes())) },
+                            label = { Text(policy.offlineOutboxLabel()) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("offline_studio_outbox_conflict_${policy.name.lowercase()}"),
@@ -240,10 +240,4 @@ fun OfflineStudioOutboxQueueDialog(
             }
         }
     }
-}
-
-fun StudioBuildConflictResolution.offlineOutboxLabelRes(): Int = when (this) {
-    StudioBuildConflictResolution.PAUSE_ON_CONFLICT -> BuildStudioR.string.offline_build_outbox_conflict_pause
-    StudioBuildConflictResolution.SKIP_CONFLICTS -> BuildStudioR.string.offline_build_outbox_conflict_skip
-    StudioBuildConflictResolution.OVERWRITE_REMOTE -> BuildStudioR.string.offline_build_outbox_conflict_overwrite
 }

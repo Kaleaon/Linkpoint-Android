@@ -105,14 +105,20 @@ fun GraphicsSettingsPanel(
         ),
     )
 
-    val exactPreset = remember(snapshot, backendCap.isGlesActive) {
-        WorldRenderOptimization.matchingPreset(snapshot, excludeAntiAliasing = backendCap.isGlesActive)
+    val maxAllowedTextureDimension = controlCap.maxAllowedTextureDimension
+    val exactPreset = remember(snapshot, backendCap.isGlesActive, maxAllowedTextureDimension) {
+        WorldRenderOptimization.matchingPreset(
+            snapshot,
+            excludeAntiAliasing = backendCap.isGlesActive,
+            maxAllowedTextureDimension = maxAllowedTextureDimension,
+        )
     }
-    val worldPreset = remember(snapshot, backendCap.isGlesActive) {
+    val worldPreset = remember(snapshot, backendCap.isGlesActive, maxAllowedTextureDimension) {
         WorldRenderOptimization.matchingPreset(
             snapshot,
             scope = GraphicsPresetApplyScope.WORLD_ONLY,
             excludeAntiAliasing = backendCap.isGlesActive,
+            maxAllowedTextureDimension = maxAllowedTextureDimension,
         )
     }
     val presetApplyScope = if (state.preserveAvatarSettings) {
@@ -120,17 +126,34 @@ fun GraphicsSettingsPanel(
     } else {
         GraphicsPresetApplyScope.ALL
     }
-    val sliderLevel = remember(snapshot, presetApplyScope, backendCap.isGlesActive) {
+    val sliderLevel = remember(snapshot, presetApplyScope, backendCap.isGlesActive, maxAllowedTextureDimension) {
         WorldRenderOptimization.nearestPresetLevel(
             snapshot,
             scope = presetApplyScope,
             excludeAntiAliasing = backendCap.isGlesActive,
+            maxAllowedTextureDimension = maxAllowedTextureDimension,
         )
     }
-    val activeSavedPreset = remember(snapshot, savedPresets, backendCap.isGlesActive) {
+    val activeSavedPreset = remember(
+        snapshot,
+        savedPresets,
+        presetApplyScope,
+        backendCap.isGlesActive,
+        maxAllowedTextureDimension,
+    ) {
         savedPresets.firstOrNull {
-            it.snapshot.approxEquals(snapshot, excludeAntiAliasing = backendCap.isGlesActive)
+            it.snapshot.approxEquals(
+                snapshot,
+                scope = presetApplyScope,
+                excludeAntiAliasing = backendCap.isGlesActive,
+                maxAllowedTextureDimension = maxAllowedTextureDimension,
+            )
         }
+    }
+    val savedPresetAvatarDiffers = remember(snapshot, activeSavedPreset, presetApplyScope) {
+        presetApplyScope == GraphicsPresetApplyScope.WORLD_ONLY &&
+            activeSavedPreset != null &&
+            !activeSavedPreset.snapshot.approxEqualsAvatar(snapshot)
     }
     val statusLabel = when {
         activeSavedPreset != null -> stringResource(FeatureSettingsR.string.settings_graphics_status_preset, activeSavedPreset.name)
@@ -198,6 +221,7 @@ fun GraphicsSettingsPanel(
             worldPreset = worldPreset,
             sliderLevel = sliderLevel,
             presetApplyScope = presetApplyScope,
+            maxAllowedTextureDimension = maxAllowedTextureDimension,
         )
 
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -207,6 +231,8 @@ fun GraphicsSettingsPanel(
             state = state,
             savedPresets = savedPresets,
             activeSavedPreset = activeSavedPreset,
+            presetApplyScope = presetApplyScope,
+            savedPresetAvatarDiffers = savedPresetAvatarDiffers,
             panelAccent = panelAccent,
         )
 

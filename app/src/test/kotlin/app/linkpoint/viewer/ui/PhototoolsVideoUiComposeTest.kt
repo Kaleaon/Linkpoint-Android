@@ -1,18 +1,27 @@
 package app.linkpoint.viewer.ui
 
 import android.net.Uri
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.env.SkyHyperlapsePreset
@@ -24,7 +33,12 @@ import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.TimelapseConfig
 import app.linkpoint.core.scene.VideoCaptureMode
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.SavedVideoClip
 import app.linkpoint.viewer.world.VideoAudioMode
@@ -37,8 +51,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PhototoolsVideoUiComposeTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -614,6 +631,161 @@ class PhototoolsVideoUiComposeTest {
 
         composeRule.onNodeWithTag("timelapse_dim_overlay_stop").performClick()
         composeRule.waitForIdle()
+        assertEquals(1, stopClicks)
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land", fontScale = 2.0f)
+    fun timelapseDimScreenOverlayHonorsLocalShellOverlayInsetsAndKeepsButtonsClickableAt640x360dp2x() {
+        var wakeClicks = 0
+        var stopClicks = 0
+        val insetStart = 28.dp
+        val insetTop = 24.dp
+        val insetEnd = 28.dp
+        val insetBottom = 32.dp
+        val recordingSnapshot = VideoRecordingSnapshot(
+            state = VideoRecordingState.RECORDING,
+            elapsedMs = 125_000L,
+            encodedFrames = 60,
+            timelapseTargetFrames = 120,
+            captureMode = VideoCaptureMode.SKY_HYPERLAPSE,
+            timelapseIntervalMs = 2_000L,
+            timelapseOutputFps = 30,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(
+                    LocalShellOverlayInsets provides PaddingValues(
+                        start = insetStart,
+                        top = insetTop,
+                        end = insetEnd,
+                        bottom = insetBottom,
+                    ),
+                ) {
+                    TimelapseDimScreenOverlay(
+                        videoRecordingState = recordingSnapshot,
+                        onWakeScreen = { wakeClicks++ },
+                        onStopCapture = { stopClicks++ },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onNodeWithTag("timelapse_dim_screen_overlay")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val cardBounds = composeRule.onNodeWithTag("timelapse_dim_overlay_card")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected card left (${cardBounds.left}) >= root left + insetStart (${rootBounds.left + insetStart})",
+            cardBounds.left >= rootBounds.left + insetStart - 1.dp,
+        )
+        assertTrue(
+            "Expected card top (${cardBounds.top}) >= root top + insetTop (${rootBounds.top + insetTop})",
+            cardBounds.top >= rootBounds.top + insetTop - 1.dp,
+        )
+        assertTrue(
+            "Expected card right (${cardBounds.right}) <= root right - insetEnd (${rootBounds.right - insetEnd})",
+            cardBounds.right <= rootBounds.right - insetEnd + 1.dp,
+        )
+        assertTrue(
+            "Expected card bottom (${cardBounds.bottom}) <= root bottom - insetBottom (${rootBounds.bottom - insetBottom})",
+            cardBounds.bottom <= rootBounds.bottom - insetBottom + 1.dp,
+        )
+
+        val wakeNode = composeRule.onNodeWithTag("timelapse_dim_overlay_wake")
+        wakeNode.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        val stopNode = composeRule.onNodeWithTag("timelapse_dim_overlay_stop")
+        stopNode.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, wakeClicks)
+        assertEquals(1, stopClicks)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp", fontScale = 2.0f)
+    fun timelapseDimScreenOverlayClearsPolishedBottomDockAtCompactHeight2x() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        val polishedPack = LayoutPacks.ALL.first { it.navChrome == NavChrome.BOTTOM_DOCK }
+        var wakeClicks = 0
+        var stopClicks = 0
+        val recordingSnapshot = VideoRecordingSnapshot(
+            state = VideoRecordingState.RECORDING,
+            elapsedMs = 125_000L,
+            encodedFrames = 60,
+            timelapseTargetFrames = 120,
+            captureMode = VideoCaptureMode.SKY_HYPERLAPSE,
+            timelapseIntervalMs = 2_000L,
+            timelapseOutputFps = 30,
+        )
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                LinkpointNavChromeShell(
+                    navChrome = NavChrome.BOTTOM_DOCK,
+                    state = ShellChromeState(
+                        title = "World",
+                        subtitle = "Ahern · 128,128",
+                        balance = "L$1,250",
+                        isWide = false,
+                        viewportWidthDp = 320.dp,
+                        snack = snack,
+                        host = host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = LocalLinkpointLayout.current,
+                        look = LocalLinkpointLook.current,
+                        packGeometry = LpLayoutModel.geometryFor(polishedPack.key),
+                    ),
+                ) {
+                    TimelapseDimScreenOverlay(
+                        videoRecordingState = recordingSnapshot,
+                        onWakeScreen = { wakeClicks++ },
+                        onStopCapture = { stopClicks++ },
+                        shellOverlayInsets = LocalShellOverlayInsets.current,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dockBounds = composeRule.onNodeWithTag("shell_polished_dock")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        val wakeNode = composeRule.onNodeWithTag("timelapse_dim_overlay_wake")
+        val wakeBounds = wakeNode.performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Wake button bottom (${wakeBounds.bottom}) <= polished dock top (${dockBounds.top})",
+            wakeBounds.bottom <= dockBounds.top + 1.dp,
+        )
+        wakeNode.performClick()
+
+        val stopNode = composeRule.onNodeWithTag("timelapse_dim_overlay_stop")
+        val stopBounds = stopNode.performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Stop button bottom (${stopBounds.bottom}) <= polished dock top (${dockBounds.top})",
+            stopBounds.bottom <= dockBounds.top + 1.dp,
+        )
+        stopNode.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, wakeClicks)
         assertEquals(1, stopClicks)
     }
 }

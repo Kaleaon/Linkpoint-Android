@@ -122,7 +122,12 @@ class WearableColorTintComposeRobolectricTest {
 
             composeRule.setContent {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
-                    AppearanceEditorTab(host = host)
+                    AppearanceEditorTab(
+                        host = host,
+                        fetchWornWearableAction = { slot, itemId ->
+                            host.appearanceDraft.state.value.activeWearableFor(slot, itemId)
+                        },
+                    )
                 }
             }
             composeRule.waitForIdle()
@@ -133,6 +138,12 @@ class WearableColorTintComposeRobolectricTest {
                 val _ = composeRule.onNodeWithTag(chipTag).performClick()
                 composeRule.waitForIdle()
 
+                val _ = composeRule.onNodeWithTag("appearance_editor_list")
+                    .performScrollToNode(hasTestTag("appearance_tint_accordion"))
+                if (composeRule.onAllNodes(hasTestTag("appearance_tint_card")).fetchSemanticsNodes().isEmpty()) {
+                    val _ = composeRule.onNodeWithTag("appearance_tint_accordion").performClick()
+                    composeRule.waitForIdle()
+                }
                 val _ = composeRule.onNodeWithTag("appearance_editor_list")
                     .performScrollToNode(hasTestTag("appearance_tint_card"))
                 val _ = composeRule.onNodeWithTag("appearance_tint_card").assertIsDisplayed()
@@ -212,7 +223,12 @@ class WearableColorTintComposeRobolectricTest {
 
             composeRule.setContent {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
-                    AppearanceEditorTab(host = host)
+                    AppearanceEditorTab(
+                        host = host,
+                        fetchWornWearableAction = { slot, itemId ->
+                            if (slot == WearableType.TATTOO) tattooWearable else host.appearanceDraft.state.value.activeWearableFor(slot, itemId)
+                        },
+                    )
                 }
             }
             composeRule.waitForIdle()
@@ -221,6 +237,10 @@ class WearableColorTintComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("appearance_slot_chips")
                 .performScrollToNode(hasTestTag("appearance_slot_tattoo"))
             val _ = composeRule.onNodeWithTag("appearance_slot_tattoo").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("appearance_editor_list")
+                .performScrollToNode(hasTestTag("appearance_tint_accordion"))
+            val _ = composeRule.onNodeWithTag("appearance_tint_accordion").performClick()
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("appearance_editor_list")
                 .performScrollToNode(hasTestTag("appearance_tint_pick_button"))

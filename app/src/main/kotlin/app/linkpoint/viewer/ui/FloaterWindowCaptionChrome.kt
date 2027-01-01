@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -633,7 +634,9 @@ internal fun FloaterCaptionButton(
     val isPressed by interactionSource.collectIsPressedAsState()
     val minTouchTarget = look.densityTokens.minTouchTarget
     val useSharpBevel = chrome.actionButtonUseBevel || chrome.actionButtonStyle == FloaterActionButtonStyle.BEVEL
-    val useRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !useSharpBevel
+    val useRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL &&
+        !useSharpBevel &&
+        !chrome.isWinampClassicChrome
     val buttonBackground = chrome.actionButtonBackground
     val buttonForeground = chrome.actionButtonForeground
     val buttonAlpha = if (enabled) chrome.actionButtonAlpha else stateTokens.disabledAlpha
@@ -736,6 +739,25 @@ internal fun FloaterCaptionButton(
                                 drawRim = visualBorder == null,
                                 enabled = enabled,
                             )
+
+                            chrome.isWinampClassicChrome && !look.highContrast -> Modifier.drawBehind {
+                                val stroke = 1.dp.toPx()
+                                val borderInset = chrome.actionButtonBorderWidth.toPx()
+                                val startX = borderInset
+                                val endX = (size.width - borderInset).coerceAtLeast(startX)
+                                drawLine(
+                                    color = ColorContrast.WHITE.copy(alpha = 0.22f),
+                                    start = Offset(startX, borderInset + stroke / 2f),
+                                    end = Offset(endX, borderInset + stroke / 2f),
+                                    strokeWidth = stroke,
+                                )
+                                drawLine(
+                                    color = ColorContrast.BLACK.copy(alpha = 0.60f),
+                                    start = Offset(startX, size.height - borderInset - stroke / 2f),
+                                    end = Offset(endX, size.height - borderInset - stroke / 2f),
+                                    strokeWidth = stroke,
+                                )
+                            }
 
                             else -> Modifier
                         },
