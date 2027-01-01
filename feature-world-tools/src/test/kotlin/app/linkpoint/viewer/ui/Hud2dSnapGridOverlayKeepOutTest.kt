@@ -77,6 +77,40 @@ class Hud2dSnapGridOverlayKeepOutTest {
     }
 
     @Test
+    fun keepOutBandsMirrorStartAndEndClearancesInRtl() {
+        val vpW = 412f
+        val vpH = 915f
+        val startClearance = 88f
+        val endClearance = 64f
+        val safeArea = WorldHudSlotLayout.compute2dSafeArea(
+            viewportWidthDp = vpW,
+            viewportHeightDp = vpH,
+            layoutSettings = HudOverlayLayoutSettings.DEFAULT,
+            sideToolbarStartClearanceDp = startClearance,
+            sideToolbarEndClearanceDp = endClearance,
+            isRtl = true,
+        )
+        val bands = resolveHud2dKeepOutBands(
+            viewportWidthDp = vpW,
+            viewportHeightDp = vpH,
+            safeAreaDp = safeArea,
+            sideToolbarStartClearanceDp = startClearance,
+            sideToolbarEndClearanceDp = endClearance,
+            isRtl = true,
+        )
+        val physicalLeftBand = requireNotNull(bands.leftBandDp)
+        val physicalRightBand = requireNotNull(bands.rightBandDp)
+
+        assertEquals(0f, physicalLeftBand.left, 0.01f)
+        assertEquals(endClearance, physicalLeftBand.right, 0.01f)
+        assertFalse("RTL physical left band must not overlap safe area", physicalLeftBand.overlaps(safeArea))
+
+        assertEquals(vpW - startClearance, physicalRightBand.left, 0.01f)
+        assertEquals(vpW, physicalRightBand.right, 0.01f)
+        assertFalse("RTL physical right band must not overlap safe area", physicalRightBand.overlaps(safeArea))
+    }
+
+    @Test
     fun keepOutBandContrastTokensRespectStandardAndHighContrastFloors() {
         val layout = LayoutPacks.CYBERPUNK
         for (palette in Palettes.ALL) {

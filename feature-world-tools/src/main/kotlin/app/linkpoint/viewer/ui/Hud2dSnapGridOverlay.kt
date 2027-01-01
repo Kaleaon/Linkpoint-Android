@@ -34,11 +34,13 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dClusterPosition
@@ -251,6 +253,7 @@ fun resolveHud2dKeepOutBands(
     sideToolbarEndClearanceDp: Float = 0f,
     leftToolbarKeepOutBoundsDp: HudRect? = null,
     rightToolbarKeepOutBoundsDp: HudRect? = null,
+    isRtl: Boolean = false,
 ): Hud2dKeepOutBands {
     val safeW = viewportWidthDp.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: 1f
     val safeH = viewportHeightDp.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: 1f
@@ -262,12 +265,16 @@ fun resolveHud2dKeepOutBands(
 
     val sanitizedStart = sideToolbarStartClearanceDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
     val sanitizedEnd = sideToolbarEndClearanceDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+    val physicalLeftClearance = if (isRtl) sanitizedEnd else sanitizedStart
+    val physicalRightClearance = if (isRtl) sanitizedStart else sanitizedEnd
+    val physicalLeftBounds = if (isRtl) rightToolbarKeepOutBoundsDp else leftToolbarKeepOutBoundsDp
+    val physicalRightBounds = if (isRtl) leftToolbarKeepOutBoundsDp else rightToolbarKeepOutBoundsDp
 
-    val leftBand = if (sanitizedStart > 0f || leftToolbarKeepOutBoundsDp != null) {
-        val rawRight = if (sanitizedStart > 0f) {
-            sanitizedStart
+    val leftBand = if (physicalLeftClearance > 0f || physicalLeftBounds != null) {
+        val rawRight = if (physicalLeftClearance > 0f) {
+            physicalLeftClearance
         } else {
-            leftToolbarKeepOutBoundsDp?.right ?: 0f
+            physicalLeftBounds?.right ?: 0f
         }
         val bandRight = rawRight.coerceIn(0f, safeAreaDp.left.coerceIn(0f, safeW))
         if (bandRight > 0f) {
@@ -279,11 +286,11 @@ fun resolveHud2dKeepOutBands(
         null
     }
 
-    val rightBand = if (sanitizedEnd > 0f || rightToolbarKeepOutBoundsDp != null) {
-        val rawWidth = if (sanitizedEnd > 0f) {
-            sanitizedEnd
+    val rightBand = if (physicalRightClearance > 0f || physicalRightBounds != null) {
+        val rawWidth = if (physicalRightClearance > 0f) {
+            physicalRightClearance
         } else {
-            rightToolbarKeepOutBoundsDp?.let { (safeW - it.left).coerceAtLeast(0f) } ?: 0f
+            physicalRightBounds?.let { (safeW - it.left).coerceAtLeast(0f) } ?: 0f
         }
         val bandLeft = (safeW - rawWidth).coerceIn(safeAreaDp.right.coerceIn(0f, safeW), safeW)
         if (bandLeft < safeW) {
@@ -421,6 +428,7 @@ fun Hud2dSnapGridOverlay(
     val extra = LocalLinkpoint.current
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val gridStyle = remember(layout, look) { resolveHud2dSnapGridStyle(layout, look) }
     val colors = remember(cs, extra, look.highContrast) {
         resolveHud2dSnapGridContrastColors(cs, extra, highContrast = look.highContrast)
@@ -444,6 +452,7 @@ fun Hud2dSnapGridOverlay(
             imeBottomInsetDp = imeBottomInsetDp.value,
             sideToolbarStartClearanceDp = sideToolbarStartClearanceDp.value,
             sideToolbarEndClearanceDp = sideToolbarEndClearanceDp.value,
+            isRtl = isRtl,
         )
         val left = (safeAreaDp.left * density.density).coerceIn(0f, size.width)
         val top = (safeAreaDp.top * density.density).coerceIn(0f, size.height)
@@ -464,12 +473,13 @@ fun Hud2dSnapGridOverlay(
             sideToolbarEndClearanceDp = sideToolbarEndClearanceDp.value,
             leftToolbarKeepOutBoundsDp = leftToolbarKeepOutBoundsDp,
             rightToolbarKeepOutBoundsDp = rightToolbarKeepOutBoundsDp,
+            isRtl = isRtl,
         )
         val keepOutStrokePx = resolveHighContrastHairlineWidth(look.highContrast, baseWidth = 1.dp).toPx()
         val keepOutDash = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
         drawSideToolbarKeepOutBand(
             bandDp = keepOutBands.leftBandDp,
-            railBoundsDp = leftToolbarKeepOutBoundsDp,
+            railBoundsDp = if (isRtl) rightToolbarKeepOutBoundsDp else leftToolbarKeepOutBoundsDp,
             isLeft = true,
             densityScale = density.density,
             colors = colors,
@@ -481,7 +491,7 @@ fun Hud2dSnapGridOverlay(
         )
         drawSideToolbarKeepOutBand(
             bandDp = keepOutBands.rightBandDp,
-            railBoundsDp = rightToolbarKeepOutBoundsDp,
+            railBoundsDp = if (isRtl) leftToolbarKeepOutBoundsDp else rightToolbarKeepOutBoundsDp,
             isLeft = false,
             densityScale = density.density,
             colors = colors,

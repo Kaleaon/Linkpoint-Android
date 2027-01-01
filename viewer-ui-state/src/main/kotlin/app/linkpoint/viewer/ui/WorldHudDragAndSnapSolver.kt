@@ -38,6 +38,7 @@ internal fun computeHud2dDefaultClusterBounds(
     voiceCaptionsBottomLayout: VoiceCaptionsBottomLayout? = null,
     sideToolbarStartClearanceDp: Float = 0f,
     sideToolbarEndClearanceDp: Float = 0f,
+    isRtl: Boolean = false,
 ): HudRect {
     val safeW = viewportWidthDp.coerceAtLeast(1f)
     val safeH = viewportHeightDp.coerceAtLeast(1f)
@@ -67,14 +68,25 @@ internal fun computeHud2dDefaultClusterBounds(
         horizontalMode: Int, // 0 = Start, 1 = Center, 2 = End
         alignBottom: Boolean,
     ): HudRect {
-        val availW = (safeW - startPad - endPad).coerceAtLeast(0f)
+        val leftPad = if (isRtl) endPad else startPad
+        val rightPad = if (isRtl) startPad else endPad
+        val physicalMode = if (isRtl) {
+            when (horizontalMode) {
+                0 -> 2
+                2 -> 0
+                else -> 1
+            }
+        } else {
+            horizontalMode
+        }
+        val availW = (safeW - leftPad - rightPad).coerceAtLeast(0f)
         val availH = (safeH - topPad - bottomPad).coerceAtLeast(0f)
         val effectiveW = clusterWidthDp.takeIf { it.isFinite() }?.coerceIn(0f, availW) ?: 0f
         val effectiveH = clusterHeightDp.takeIf { it.isFinite() }?.coerceIn(0f, availH) ?: 0f
-        val left = when (horizontalMode) {
-            2 -> ((safeW - endPad).coerceAtLeast(startPad) - effectiveW).coerceAtLeast(startPad)
-            1 -> startPad + ((availW - effectiveW) * 0.5f)
-            else -> startPad.coerceAtMost(safeW)
+        val left = when (physicalMode) {
+            2 -> ((safeW - rightPad).coerceAtLeast(leftPad) - effectiveW).coerceAtLeast(leftPad)
+            1 -> leftPad + ((availW - effectiveW) * 0.5f)
+            else -> leftPad.coerceAtMost(safeW)
         }
         val top = if (alignBottom) {
             ((safeH - bottomPad).coerceAtLeast(topPad) - effectiveH).coerceAtLeast(topPad)
@@ -177,6 +189,7 @@ internal fun computeHud2dDefaultClusterBounds(
             clusterWidthDp,
             clusterHeightDp,
             voiceCaptionsBottomLayout,
+            isRtl = isRtl,
         )
 
         Hud2dClusterId.HOP_ITINERARY -> {
@@ -192,12 +205,13 @@ internal fun computeHud2dDefaultClusterBounds(
             val startPad = maxOf(baseStartPad, bannerStartPad)
             val bannerEndPad = topBannerLayout?.endPaddingDp?.value?.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
             val endPad = maxOf(baseStartPad, bannerEndPad, trailingClearance)
+            val leftPad = if (isRtl) endPad else startPad
             val availW = (safeW - startPad - endPad).coerceAtLeast(0f)
             val availH = (safeH - hopTopPad - safeBottomClearance).coerceAtLeast(0f)
             val maxBannerW = topBannerLayout?.maxWidthDp?.value?.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: availW
             val effectiveW = clusterWidthDp.takeIf { it.isFinite() }?.coerceIn(0f, minOf(availW, maxBannerW)) ?: 0f
             val effectiveH = clusterHeightDp.takeIf { it.isFinite() }?.coerceIn(0f, availH) ?: 0f
-            val left = startPad + ((availW - effectiveW) * 0.5f)
+            val left = leftPad + ((availW - effectiveW) * 0.5f)
             val top = hopTopPad.coerceAtMost(safeH)
             HudRect(
                 left = left,
@@ -308,6 +322,7 @@ internal fun solveHud2dClusterLayout(
     fixedObstacles: List<HudRect> = emptyList(),
     sideToolbarStartClearanceDp: Float = 0f,
     sideToolbarEndClearanceDp: Float = 0f,
+    isRtl: Boolean = false,
 ): Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement> {
     val safeArea = WorldHudSlotLayout.compute2dSafeArea(
         viewportWidthDp = viewportWidthDp,
@@ -317,6 +332,7 @@ internal fun solveHud2dClusterLayout(
         imeBottomInsetDp = imeBottomInsetDp,
         sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
         sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
+        isRtl = isRtl,
     )
     val resolved = LinkedHashMap<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement>(clusters.size)
     val placedRects = ArrayList<HudRect>(clusters.size + fixedObstacles.size)
@@ -562,6 +578,7 @@ internal fun resolveHud2dDragPreview(
                 fixedObstacles = context.fixedObstacles,
                 sideToolbarStartClearanceDp = context.sideToolbarStartClearanceDp,
                 sideToolbarEndClearanceDp = context.sideToolbarEndClearanceDp,
+                isRtl = context.isRtl,
             )
             solved[clusterId]?.let { fallbackPlacement ->
                 rect = fallbackPlacement.bounds
@@ -606,6 +623,7 @@ internal fun resolveHud2dDragPreview(
     fixedObstacles: List<HudRect> = emptyList(),
     sideToolbarStartClearanceDp: Float = 0f,
     sideToolbarEndClearanceDp: Float = 0f,
+    isRtl: Boolean = false,
 ): WorldHudSlotLayout.Hud2dDragPreviewResult {
     val safeArea = WorldHudSlotLayout.compute2dSafeArea(
         viewportWidthDp = viewportWidthDp,
@@ -615,6 +633,7 @@ internal fun resolveHud2dDragPreview(
         imeBottomInsetDp = imeBottomInsetDp,
         sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
         sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
+        isRtl = isRtl,
     )
     val currentPlacements = solveHud2dClusterLayout(
         viewportWidthDp = viewportWidthDp,
@@ -629,6 +648,7 @@ internal fun resolveHud2dDragPreview(
         fixedObstacles = fixedObstacles,
         sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
         sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
+        isRtl = isRtl,
     )
     val context = WorldHudSlotLayout.Hud2dDragPreviewContext(
         viewportWidthDp = viewportWidthDp,
@@ -645,6 +665,7 @@ internal fun resolveHud2dDragPreview(
         fixedObstacles = fixedObstacles,
         sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
         sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
+        isRtl = isRtl,
     )
     return resolveHud2dDragPreview(
         clusterId = clusterId,

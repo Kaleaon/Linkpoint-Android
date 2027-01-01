@@ -2,7 +2,9 @@ package app.linkpoint.buildlogic
 
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -181,6 +183,17 @@ class DesignTokenCodegenTest {
             "CanonicalLayoutPacks must keep emitting DEFAULT_DESKTOP_ADAPTATION",
             layoutPacksKt.contains("val DEFAULT_DESKTOP_ADAPTATION = DesktopAdaptation("),
         )
+        assertFalse(
+            "All 21 canonical layout packs must emit explicit DesktopAdaptation blocks without falling back to DEFAULT_DESKTOP_ADAPTATION",
+            layoutPacksKt.contains("desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,"),
+        )
+        val inlineDesktopAdaptationCount =
+            Regex("""desktopAdaptation = DesktopAdaptation\(""").findAll(layoutPacksKt).count()
+        assertEquals(
+            "Expected all 21 canonical layout packs to emit inline DesktopAdaptation blocks",
+            21,
+            inlineDesktopAdaptationCount,
+        )
 
         val parsed = JsonSlurper().parse(snapshot) as MutableMap<String, Any?>
         val layouts = parsed["layouts"] as List<MutableMap<String, Any?>>
@@ -189,13 +202,16 @@ class DesignTokenCodegenTest {
                 layout.remove("desktopAdaptation")
             }
         }
-        val tempFile = Files.createTempFile("canonical-tokens-default-desktop-", ".json").toFile()
+        val tempFile = Files.createTempFile("canonical-tokens-missing-desktop-", ".json").toFile()
         try {
             tempFile.writeText(JsonOutput.toJson(parsed))
-            val fallbackLayoutPacksKt = requireNotNull(DesignTokenCodegen.render(tempFile)["GeneratedCanonicalLayoutPacks.kt"])
+            val error =
+                assertThrows(IllegalArgumentException::class.java) {
+                    DesignTokenCodegen.render(tempFile)
+                }
             assertTrue(
-                "Layout packs without per-layout desktopAdaptation must remain backward-compatible with DEFAULT_DESKTOP_ADAPTATION",
-                fallbackLayoutPacksKt.contains("desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,"),
+                "Expected missing layout desktopAdaptation to fail fast, got: ${error.message}",
+                error.message.orEmpty().contains("desktopAdaptation must be defined in canonical-tokens.json"),
             )
         } finally {
             tempFile.delete()

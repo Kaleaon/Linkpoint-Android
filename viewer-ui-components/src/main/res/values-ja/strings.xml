@@ -2428,7 +2428,7 @@
     <string name="settings_graphics_aa_summary">FilamentのFXAA、気道TAA、または4x MSAAを使用して、ジェイドエッジをスムース</string>
     <string name="settings_graphics_aa_summary_battery_saver">バッテリーセーバー有効時は TAA と MSAA を一時停止します</string>
     <string name="settings_graphics_aa_summary_constrained">制約端末では TAA と 4x MSAA は無効です。なし と FXAA は引き続き選択できます</string>
-    <string name="settings_graphics_aa_summary_gles">アンチエイリアシングモードはFilament PBRエンジンを必要とします</string>
+    <string name="settings_graphics_aa_summary_gles">OpenGL ES は FXAA と 4x MSAA に対応しています（ES 2.0 は 4x MSAA のみ）。TAA には Filament PBR が必要です</string>
     <string name="settings_graphics_aa_summary_thermal">熱保護が有効な間、TAA と MSAA は一時停止します</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">バッテリーセーバー有効中は電池保護のため一時停止されます</string>
     <string name="settings_graphics_adaptive_exposure_summary_constrained">制約のある端末では任意のポストエフェクトが制限されている間無効になります</string>
@@ -2448,8 +2448,8 @@
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">現在、デバイス性能帯、温度保護、またはバッテリーセーバーによってアバターの補助 PBR マップが無効になっています。</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">動的解像度スケーリングには OpenGL ES 3.0+ が必要です（OpenGL ES 2.0 では利用不可）</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">動的スカイ画像ベースライティング（IBL）には OpenGL ES 3.0+ が必要です（OpenGL ES 2.0 では利用不可）</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 が有効 · 動的解像度、スポットプロジェクター、Sky IBL、ポストエフェクトには ES 3.0+ が必要です。アンチエイリアスには Filament PBR が必要です</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES が有効 · アンチエイリアスには Filament PBR が必要です</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 が有効 · 動的解像度、スポットプロジェクター、Sky IBL、FXAA、ポストエフェクトには ES 3.0+ が必要です。4x MSAA は引き続き利用できます</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES が有効 · FXAA と 4x MSAA を利用できます。TAA には Filament PBR が必要です</string>
     <string name="settings_graphics_backend_projectors_summary_filament">指向性 CSM + コンタクトシャドウ + スポットプロジェクター</string>
     <string name="settings_graphics_backend_projectors_summary_gles">OpenGL ES 3.0 でのシングルマップ PCF 指向性およびスポットプロジェクターシャドウ</string>
     <string name="settings_graphics_backend_status_line">検出 GPU: %1$s · 有効: %2$s · %3$s</string>
