@@ -452,12 +452,20 @@ class CyberpunkRoleDefaultsComposeRobolectricTest {
             assertEquals(expectedCardColor, gridBorders.single().color)
             assertTrue(gridBorders.single().shape is CutCornerShape)
 
-            val unselectedGridChipBorders = extractNodeBorders(
+            val unselectedGridChipShapes = extractNodeShapes(
                 composeRule.onNodeWithTag("contact_sheet_grid_vendor_6").fetchSemanticsNode().layoutInfo,
             )
-            assertEquals(1, unselectedGridChipBorders.size)
-            assertEquals(expectedCardColor, unselectedGridChipBorders.single().color)
-            assertTrue(unselectedGridChipBorders.single().shape is CutCornerShape)
+            assertTrue(
+                "Contact Sheet grid selector segment should use CutCornerShape in Cyberpunk mode, got $unselectedGridChipShapes",
+                unselectedGridChipShapes.any { it is CutCornerShape },
+            )
+            val gridSelectorShapes = extractNodeShapes(
+                composeRule.onNodeWithTag("contact_sheet_grid_selector").fetchSemanticsNode().layoutInfo,
+            )
+            assertTrue(
+                "Contact Sheet grid selector container should use CutCornerShape tactical frame in Cyberpunk mode, got $gridSelectorShapes",
+                gridSelectorShapes.any { it is CutCornerShape },
+            )
 
             // Wishlist card inherits primary cardBorder and decision button uses CutCornerShape.
             val wishlistCardBorders = extractNodeBorders(

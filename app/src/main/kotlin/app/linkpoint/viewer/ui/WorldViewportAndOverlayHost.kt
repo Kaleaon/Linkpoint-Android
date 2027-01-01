@@ -436,6 +436,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
             WorldRadialAndCaptureOverlays(
                 boxScope = this,
                 shellOverlayInsets = shellOverlayInsets,
+                dockedTrailingDrawerActive = dockedTrailingDrawerActive,
             )
         }
         WorldTheaterAndSnapshotOverlays()

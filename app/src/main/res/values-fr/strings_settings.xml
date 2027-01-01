@@ -1133,7 +1133,7 @@
     <string name="settings_parcel_admin_highlight_owner_label">Propriétaire</string>
     <string name="settings_parcel_admin_highlight_selected">Mettre en évidence (%1$d)</string>
     <plurals name="settings_parcel_admin_highlight_selected_label">
-        <item quantity="one">%1$d propriétaires</item>
+        <item quantity="one">%1$d propriétaire</item>
         <item quantity="many">%1$d propriétaires</item>
         <item quantity="other">%1$d propriétaires</item>
     </plurals>

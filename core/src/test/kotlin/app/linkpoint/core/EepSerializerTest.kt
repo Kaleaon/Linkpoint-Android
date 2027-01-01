@@ -121,11 +121,13 @@ class EepSerializerTest {
                 blueHorizon = doubleArrayOf(0.4, 0.6, 0.9),
                 starBrightness = 75.0,
             )
-            session.applyEnvironmentToGrid(
-                sky = tunedSky,
-                water = Env.DEFAULT_WATER,
-                parcelLocalId = 7,
-                dayLength = 21600.0,
+            assertTrue(
+                session.applyEnvironmentToGrid(
+                    sky = tunedSky,
+                    water = Env.DEFAULT_WATER,
+                    parcelLocalId = 7,
+                    dayLength = 21600.0,
+                ),
             )
 
             assertEquals("https://sim.example/cap/ExtEnvironment?parcelid=7", putUrl)
@@ -164,7 +166,7 @@ class EepSerializerTest {
             caps.value = mapOf("ExtEnvironment" to "http://sim.example/cap/ExtEnvironment")
             var rejected = false
             try {
-                session.applyEnvironmentToGrid(sky = Env.DEFAULT_SKY, water = Env.DEFAULT_WATER)
+                val _ = session.applyEnvironmentToGrid(sky = Env.DEFAULT_SKY, water = Env.DEFAULT_WATER)
             } catch (e: IllegalArgumentException) {
                 rejected = true
             }
@@ -172,7 +174,7 @@ class EepSerializerTest {
             assertEquals(0, putCount)
 
             caps.value = mapOf("ExtEnvironment" to "http://127.0.0.1:9000/cap/ExtEnvironment")
-            session.applyEnvironmentToGrid(sky = Env.DEFAULT_SKY, water = Env.DEFAULT_WATER)
+            assertTrue(session.applyEnvironmentToGrid(sky = Env.DEFAULT_SKY, water = Env.DEFAULT_WATER))
             assertEquals(1, putCount)
         } finally {
             scope.cancel()
@@ -186,7 +188,7 @@ class EepSerializerTest {
             val cycle = EnvironmentSerializer.presetFourPointDayCycle(Env.DEFAULT_SKY, Env.DEFAULT_WATER)
             session.setPreviewDayCycle(cycle, dayLength = 14400.0, scrubFraction = 0.75)
             assertTrue(session.environment.value.isFixed)
-            session.clearFixedEnvironment()
+            assertTrue(session.clearFixedEnvironment())
             assertFalse(session.environment.value.isFixed)
         } finally {
             scope.cancel()
@@ -279,12 +281,14 @@ class EepSerializerTest {
                 mapOf("ExtEnvironment" to "https://sim.example/cap/ExtEnvironment")
 
             val customAltitudes = listOf(1200.0, 2200.0, 3200.0)
-            session.applyEnvironmentToGrid(
-                sky = Env.DEFAULT_SKY,
-                water = Env.DEFAULT_WATER,
-                dayLength = 21600.0,
-                dayOffset = 5400.0,
-                trackAltitudes = customAltitudes,
+            assertTrue(
+                session.applyEnvironmentToGrid(
+                    sky = Env.DEFAULT_SKY,
+                    water = Env.DEFAULT_WATER,
+                    dayLength = 21600.0,
+                    dayOffset = 5400.0,
+                    trackAltitudes = customAltitudes,
+                ),
             )
 
             val parsedPayload = Llsd.parseXml(String(putBody!!, Charsets.UTF_8)).asLlsdMap()

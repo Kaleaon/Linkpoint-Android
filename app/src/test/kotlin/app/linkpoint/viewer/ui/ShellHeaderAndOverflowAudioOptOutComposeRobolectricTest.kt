@@ -128,7 +128,6 @@ class ShellHeaderAndOverflowAudioOptOutComposeRobolectricTest {
         val captured = mutableListOf<UiInteractionSound>()
         var balanceOpened = 0
         var appearanceOpened = 0
-        var altMonitorOpened = 0
         var showNotifications by mutableStateOf(false)
 
         composeRule.setContent {
@@ -144,11 +143,6 @@ class ShellHeaderAndOverflowAudioOptOutComposeRobolectricTest {
                                 onLogout = {},
                                 host = host,
                                 forceCollapseSecondary = false,
-                            )
-                            CompanionAltMonitorBadge(
-                                activeCount = 1,
-                                unreadCount = 2,
-                                onOpen = { altMonitorOpened++ },
                             )
                             NotificationBellButton(
                                 host = host,
@@ -180,13 +174,6 @@ class ShellHeaderAndOverflowAudioOptOutComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("account_hub_balance_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(1, balanceOpened)
-        assertEquals(emptyList<UiInteractionSound>(), captured)
-
-        // topbar_alt_monitor_badge suppresses BUTTON_TAP.
-        captured.clear()
-        val _ = composeRule.onNodeWithTag("topbar_alt_monitor_badge").performClick()
-        composeRule.waitForIdle()
-        assertEquals(1, altMonitorOpened)
         assertEquals(emptyList<UiInteractionSound>(), captured)
 
         // Account Hub appearance entry suppresses BUTTON_TAP.

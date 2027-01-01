@@ -13,6 +13,7 @@ import java.util.UUID
 internal data class GlesResolvedSkyTexture(
     val glId: Int,
     val isSrgb: Boolean,
+    val isTopDown: Boolean = false,
 )
 
 /**
@@ -64,16 +65,22 @@ internal class GlesEepSkyState {
     var sunTextureGlId: Int = 0
         private set
     private var sunTextureIsSrgb: Boolean = false
+    var sunTextureFlipY: Boolean = false
+        private set
 
     var sunTextureNextId: UUID? = null
         private set
     var sunTextureNextGlId: Int = 0
         private set
     private var sunTextureNextIsSrgb: Boolean = false
+    var sunTextureNextFlipY: Boolean = false
+        private set
 
     var sunBlend: Float = 0f
         private set
     var useSunTexture: Float = 0f
+        private set
+    var useSunTextureNext: Float = 0f
         private set
 
     var moonTextureId: UUID? = null
@@ -81,6 +88,8 @@ internal class GlesEepSkyState {
     var moonTextureGlId: Int = 0
         private set
     private var moonTextureIsSrgb: Boolean = false
+    var moonTextureFlipY: Boolean = false
+        private set
     var useMoonTexture: Float = 0f
         private set
 
@@ -89,6 +98,8 @@ internal class GlesEepSkyState {
     var rainbowTextureGlId: Int = 0
         private set
     private var rainbowTextureIsSrgb: Boolean = false
+    var rainbowTextureFlipY: Boolean = false
+        private set
     var useRainbowTexture: Float = 0f
         private set
     var moistureLevel: Float = 0f
@@ -101,6 +112,8 @@ internal class GlesEepSkyState {
     var haloTextureGlId: Int = 0
         private set
     private var haloTextureIsSrgb: Boolean = false
+    var haloTextureFlipY: Boolean = false
+        private set
     var useHaloTexture: Float = 0f
         private set
     var iceLevel: Float = 0f
@@ -121,10 +134,14 @@ internal class GlesEepSkyState {
         private set
     var cloudNoiseGlId: Int = 0
         private set
+    var cloudNoiseFlipY: Boolean = false
+        private set
 
     var cloudNoiseNextId: UUID? = null
         private set
     var cloudNoiseNextGlId: Int = 0
+        private set
+    var cloudNoiseNextFlipY: Boolean = false
         private set
 
     var cloudBindActive: Boolean = false
@@ -234,6 +251,7 @@ internal class GlesEepSkyState {
         oldGlId: Int,
         replacementGlId: Int?,
         replacementIsSrgb: Boolean = false,
+        replacementFlipY: Boolean = false,
     ) {
         if (oldGlId == 0) return
         val validReplacement = replacementGlId?.takeIf { it != 0 }
@@ -242,6 +260,7 @@ internal class GlesEepSkyState {
             if (validReplacement != null) {
                 sunTextureGlId = validReplacement
                 sunTextureIsSrgb = replacementIsSrgb
+                sunTextureFlipY = replacementFlipY
             } else {
                 clearSunBindings()
             }
@@ -250,23 +269,27 @@ internal class GlesEepSkyState {
             if (validReplacement != null) {
                 sunTextureNextGlId = validReplacement
                 sunTextureNextIsSrgb = replacementIsSrgb
+                sunTextureNextFlipY = replacementFlipY
             } else if (sunTextureGlId != 0) {
                 sunTextureNextId = sunTextureId
                 sunTextureNextGlId = sunTextureGlId
                 sunTextureNextIsSrgb = sunTextureIsSrgb
+                sunTextureNextFlipY = sunTextureFlipY
                 sunBlend = 0f
             } else {
                 clearSunBindings()
             }
         }
         if (sunTextureGlId != 0 && sunTextureNextGlId != 0) {
-            useSunTexture = resolveColorUseFlag(sunTextureIsSrgb && sunTextureNextIsSrgb)
+            useSunTexture = resolveColorUseFlag(sunTextureIsSrgb)
+            useSunTextureNext = resolveColorUseFlag(sunTextureNextIsSrgb)
         }
 
         if (moonTextureGlId == oldGlId) {
             if (validReplacement != null) {
                 moonTextureGlId = validReplacement
                 moonTextureIsSrgb = replacementIsSrgb
+                moonTextureFlipY = replacementFlipY
                 useMoonTexture = resolveColorUseFlag(moonTextureIsSrgb)
             } else {
                 clearMoonBindings()
@@ -277,6 +300,7 @@ internal class GlesEepSkyState {
             if (validReplacement != null) {
                 rainbowTextureGlId = validReplacement
                 rainbowTextureIsSrgb = replacementIsSrgb
+                rainbowTextureFlipY = replacementFlipY
                 useRainbowTexture = resolveColorUseFlag(rainbowTextureIsSrgb)
             } else {
                 clearRainbowBindings()
@@ -287,6 +311,7 @@ internal class GlesEepSkyState {
             if (validReplacement != null) {
                 haloTextureGlId = validReplacement
                 haloTextureIsSrgb = replacementIsSrgb
+                haloTextureFlipY = replacementFlipY
                 useHaloTexture = resolveColorUseFlag(haloTextureIsSrgb)
             } else {
                 clearHaloBindings()
@@ -296,6 +321,7 @@ internal class GlesEepSkyState {
         if (cloudNoiseGlId == oldGlId) {
             if (validReplacement != null) {
                 cloudNoiseGlId = validReplacement
+                cloudNoiseFlipY = replacementFlipY
             } else {
                 clearCloudBindings()
             }
@@ -303,9 +329,11 @@ internal class GlesEepSkyState {
         if (cloudNoiseNextGlId == oldGlId) {
             if (validReplacement != null) {
                 cloudNoiseNextGlId = validReplacement
+                cloudNoiseNextFlipY = replacementFlipY
             } else if (cloudNoiseGlId != 0) {
                 cloudNoiseNextId = cloudNoiseId
                 cloudNoiseNextGlId = cloudNoiseGlId
+                cloudNoiseNextFlipY = cloudNoiseFlipY
                 cloudBlendFactor = 0f
             } else {
                 clearCloudBindings()
@@ -381,11 +409,14 @@ internal class GlesEepSkyState {
                 sunTextureId = bind.sunCurrentId
                 sunTextureGlId = cur.glId
                 sunTextureIsSrgb = cur.isSrgb
+                sunTextureFlipY = cur.isTopDown
                 sunTextureNextId = bind.sunNextId
                 sunTextureNextGlId = nxt.glId
                 sunTextureNextIsSrgb = nxt.isSrgb
+                sunTextureNextFlipY = nxt.isTopDown
                 sunBlend = bind.sunBlend.toFloat()
-                useSunTexture = resolveColorUseFlag(cur.isSrgb && nxt.isSrgb)
+                useSunTexture = resolveColorUseFlag(cur.isSrgb)
+                useSunTextureNext = resolveColorUseFlag(nxt.isSrgb)
             } else {
                 clearSunBindings()
             }
@@ -397,6 +428,7 @@ internal class GlesEepSkyState {
             moonTextureId = bind.moonCurrentId
             moonTextureGlId = moonCurTex.glId
             moonTextureIsSrgb = moonCurTex.isSrgb
+            moonTextureFlipY = moonCurTex.isTopDown
             useMoonTexture = resolveColorUseFlag(moonCurTex.isSrgb)
         } else {
             clearMoonBindings()
@@ -443,6 +475,7 @@ internal class GlesEepSkyState {
             rainbowTextureId = bind.rainbowId
             rainbowTextureGlId = rainbowTex.glId
             rainbowTextureIsSrgb = rainbowTex.isSrgb
+            rainbowTextureFlipY = rainbowTex.isTopDown
             useRainbowTexture = resolveColorUseFlag(rainbowTex.isSrgb)
         } else {
             clearRainbowBindings()
@@ -452,6 +485,7 @@ internal class GlesEepSkyState {
             haloTextureId = bind.haloId
             haloTextureGlId = haloTex.glId
             haloTextureIsSrgb = haloTex.isSrgb
+            haloTextureFlipY = haloTex.isTopDown
             useHaloTexture = resolveColorUseFlag(haloTex.isSrgb)
         } else {
             clearHaloBindings()
@@ -525,8 +559,10 @@ internal class GlesEepSkyState {
             cloudBindActive = true
             cloudNoiseId = bind.currentId
             cloudNoiseGlId = cur.glId
+            cloudNoiseFlipY = cur.isTopDown
             cloudNoiseNextId = bind.nextId
             cloudNoiseNextGlId = resolvedNext.glId
+            cloudNoiseNextFlipY = resolvedNext.isTopDown
             cloudBlendFactor = bind.blendFactor.toFloat()
         } else {
             clearCloudBindings()
@@ -542,17 +578,21 @@ internal class GlesEepSkyState {
         sunTextureId = null
         sunTextureGlId = 0
         sunTextureIsSrgb = false
+        sunTextureFlipY = false
         sunTextureNextId = null
         sunTextureNextGlId = 0
         sunTextureNextIsSrgb = false
+        sunTextureNextFlipY = false
         sunBlend = 0f
         useSunTexture = 0f
+        useSunTextureNext = 0f
     }
 
     private fun clearMoonBindings() {
         moonTextureId = null
         moonTextureGlId = 0
         moonTextureIsSrgb = false
+        moonTextureFlipY = false
         useMoonTexture = 0f
     }
 
@@ -560,6 +600,7 @@ internal class GlesEepSkyState {
         rainbowTextureId = null
         rainbowTextureGlId = 0
         rainbowTextureIsSrgb = false
+        rainbowTextureFlipY = false
         useRainbowTexture = 0f
     }
 
@@ -567,6 +608,7 @@ internal class GlesEepSkyState {
         haloTextureId = null
         haloTextureGlId = 0
         haloTextureIsSrgb = false
+        haloTextureFlipY = false
         useHaloTexture = 0f
     }
 
@@ -574,8 +616,10 @@ internal class GlesEepSkyState {
         cloudBindActive = false
         cloudNoiseId = null
         cloudNoiseGlId = 0
+        cloudNoiseFlipY = false
         cloudNoiseNextId = null
         cloudNoiseNextGlId = 0
+        cloudNoiseNextFlipY = false
         cloudBlendFactor = 0f
     }
 

@@ -16,6 +16,7 @@ import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.ProceduralArrayGhostPreview
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.PfsBundledAsset
+import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.viewer.BuildShapeClipboard
 import app.linkpoint.viewer.BuildTransformClipboard
 import app.linkpoint.viewer.world.ArSpatialInspectorSubject
@@ -56,6 +57,7 @@ internal class OfflineBuildStudioScreenState(
     copiedTransformState: MutableState<BuildTransformClipboard>,
     pendingPfsOverwriteActionState: MutableState<PendingPfsOverwriteAction?>,
     showOutboxQueueDialogState: MutableState<Boolean>,
+    pendingOutboxProjectState: MutableState<PrimforgeProject?>,
     isQueueingToOutboxState: MutableState<Boolean>,
     gizmoModeState: MutableState<GizmoMode>,
     measurePointAState: MutableState<Vec3?>,
@@ -90,6 +92,7 @@ internal class OfflineBuildStudioScreenState(
     var copiedTransform by copiedTransformState
     var pendingPfsOverwriteAction by pendingPfsOverwriteActionState
     var showOutboxQueueDialog by showOutboxQueueDialogState
+    var pendingOutboxProject by pendingOutboxProjectState
     var isQueueingToOutbox by isQueueingToOutboxState
     var gizmoMode by gizmoModeState
     var measurePointA by measurePointAState
@@ -150,6 +153,7 @@ internal fun rememberOfflineBuildStudioScreenState(
     val copiedTransformState = remember { mutableStateOf(BuildTransformClipboard()) }
     val pendingPfsOverwriteActionState = rememberSaveable { mutableStateOf<PendingPfsOverwriteAction?>(null) }
     val showOutboxQueueDialogState = rememberSaveable { mutableStateOf(false) }
+    val pendingOutboxProjectState = remember { mutableStateOf<PrimforgeProject?>(null) }
     val isQueueingToOutboxState = remember { mutableStateOf(false) }
     val gizmoModeState = rememberSaveable { mutableStateOf(GizmoMode.TRANSLATE) }
     val measurePointAState = remember(state) { mutableStateOf<Vec3?>(null) }
@@ -201,6 +205,7 @@ internal fun rememberOfflineBuildStudioScreenState(
             copiedTransformState = copiedTransformState,
             pendingPfsOverwriteActionState = pendingPfsOverwriteActionState,
             showOutboxQueueDialogState = showOutboxQueueDialogState,
+            pendingOutboxProjectState = pendingOutboxProjectState,
             isQueueingToOutboxState = isQueueingToOutboxState,
             gizmoModeState = gizmoModeState,
             measurePointAState = measurePointAState,

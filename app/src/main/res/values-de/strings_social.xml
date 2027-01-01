@@ -5,7 +5,6 @@
     <string name="alt_monitor_status_online">Online</string>
     <string name="alt_monitor_status_with_unread">%1$s · %2$s</string>
     <string name="alt_monitor_title">Alt-Monitor</string>
-    <string name="alt_monitor_topbar_badge">Alts · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">Alt-Monitor öffnen</string>
     <string name="camera_permission_recovery_ar_inspector_body">Die Kameraberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Kamerazugriff zuzulassen und Objekte in AR zu platzieren und zu prüfen.</string>
     <string name="camera_permission_recovery_ar_inspector_title">Kamerazugriff für den AR-Rauminspektor</string>
@@ -619,11 +618,13 @@
     <string name="social_group_notice_meta_from">Von %1$s</string>
     <string name="social_group_notice_meta_group_and_from">%1$s · Von %2$s</string>
     <string name="social_group_tab_bans">Sperren</string>
+    <string name="social_group_tab_experiences">Erlebnisse</string>
     <string name="social_group_tab_land_and_money">Land &amp; Geld</string>
     <string name="social_group_tab_members">Mitglieder</string>
     <string name="social_group_tab_notices">Mitteilungen</string>
     <string name="social_group_tab_overview">Übersicht</string>
     <string name="social_group_tab_roles">Rollen</string>
+    <string name="social_group_tab_titles">Titel</string>
     <string name="social_groups_grid_sent_no_groups">Das Grid hat deine Gruppen (noch) nicht gesendet.</string>
     <string name="social_info_attached_badge">Angehängt</string>
     <string name="social_info_by_sender">von %1$s</string>

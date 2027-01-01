@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
@@ -42,6 +43,13 @@ data class SplitTransmissionThicknessKey(
 /** True when either source id in this key is disallowed (null UUID, BoM sentinel, or invisible). */
 fun SplitTransmissionThicknessKey.hasDisallowedTextureId(): Boolean = isDisallowedSplitSpecularTextureId(transmissionTextureId) ||
     isDisallowedSplitSpecularTextureId(thicknessTextureId)
+
+/** True when this split transmission/thickness entry depends on [sourceId] in either texture slot. */
+fun SplitTransmissionThicknessKey.referencesSourceTexture(sourceId: UUID): Boolean = transmissionTextureId == sourceId || thicknessTextureId == sourceId
+
+/** True when either source texture in this key is a synthetic Local Texture UUID. */
+fun SplitTransmissionThicknessKey.referencesLocalTexture(): Boolean = LocalTextureRegistry.isLocalTextureId(transmissionTextureId) ||
+    LocalTextureRegistry.isLocalTextureId(thicknessTextureId)
 
 /** A repeating packed tile is valid for arbitrary UVs only when its baked transforms repeat at unit intervals. */
 internal fun canPackTransmissionThicknessTransforms(
@@ -539,6 +547,18 @@ class SplitTransmissionThicknessPackCache(
             maxDimension = k.targetMaxDimension,
         )
     }
+
+    /**
+     * Evicts all cached split transmission/thickness results (and cancels any matching in-flight
+     * pack jobs) whose [SplitTransmissionThicknessKey] references [sourceId] in either slot.
+     */
+    fun evictBySourceTextureId(sourceId: UUID): Int = delegate.evictWhere { it.referencesSourceTexture(sourceId) }
+
+    /**
+     * Evicts all cached split transmission/thickness results (and cancels any matching in-flight
+     * pack jobs) referencing any synthetic Local Texture UUID.
+     */
+    fun evictLocalTextures(): Int = delegate.evictWhere { it.referencesLocalTexture() }
 
     /** Updates entry and byte limits and immediately evicts eldest entries exceeding the new budget. */
     fun resize(newMaxEntries: Int, newMaxBytes: Long) {

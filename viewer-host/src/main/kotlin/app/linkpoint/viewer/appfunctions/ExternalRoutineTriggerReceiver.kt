@@ -3,6 +3,7 @@ package app.linkpoint.viewer.appfunctions
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import app.linkpoint.viewer.AsyncBroadcastReceiverRunner
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.host.ViewerHostBridge
@@ -104,10 +105,17 @@ class ExternalRoutineTriggerReceiver constructor(
 
                     else -> {
                         val error = outcome.exceptionOrNull()
+                        val _ = runCatching {
+                            Log.w(
+                                "ExternalRoutineTrigger",
+                                "External routine trigger failed (${error?.let { it::class.java.simpleName } ?: "unknown"}): ${error?.message}",
+                                error,
+                            )
+                        }
                         val message = runCatching {
                             AppFunctionDispatchResult.Error(
                                 kind = AppFunctionErrorKind.APP_ERROR,
-                                reason = AppFunctionErrorReason.Unexpected(error?.message),
+                                reason = AppFunctionErrorReason.Unexpected(detail = null),
                             ).formatMessage(localizedContext)
                         }.getOrElse {
                             resolveUnexpectedErrorMessage(localizedContext)

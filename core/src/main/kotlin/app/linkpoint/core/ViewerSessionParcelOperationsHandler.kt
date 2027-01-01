@@ -1,11 +1,45 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.economy.LandPreflightClient
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.parcel.ParcelPropertiesRequestIntent
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.util.UUID
+
+/**
+ * Run the XML-RPC `buyLandPrep` preflight against the active grid's `<helperUri>landtool.php`.
+ * Returns [LandPreflightState.NotApplicable] when the grid publishes no `helperUri` (e.g. OpenSim
+ * or local grids).
+ */
+internal suspend fun ViewerSession.preflightLandPurchaseImpl(
+    billableArea: Int,
+    currencyBuy: Int = 0,
+    language: String = "en",
+    grid: Grid? = null,
+): LandPreflightState {
+    val effectiveGrid = grid ?: currentGrid ?: currentGridKey.takeIf { it.isNotBlank() }?.let { Grid.byKey(it) }
+    val helperUri = effectiveGrid?.helperUri.orEmpty()
+    if (helperUri.isBlank()) {
+        return LandPreflightState.NotApplicable
+    }
+    if (_state.value != ConnectionState.CONNECTED || secureSessionId == Messages.NULL_UUID) {
+        return LandPreflightState.Error("Not connected to a simulator.")
+    }
+    return LandPreflightClient.preflight(
+        http = http,
+        helperUri = helperUri,
+        allowCleartext = effectiveGrid?.allowCleartextCaps ?: false,
+        endpointPolicy = endpointPolicy,
+        agentId = agentId,
+        secureSessionId = secureSessionId,
+        language = language,
+        billableArea = billableArea,
+        currencyBuy = currencyBuy,
+    )
+}
 
 /**
  * Validate and transmit a confirmed land purchase (`ParcelBuy`, Low 213) for personal or group
@@ -18,6 +52,8 @@ internal fun ViewerSession.buyCurrentParcelImpl(
     groupId: UUID? = null,
     covenantLoaded: Boolean = false,
     covenantAccepted: Boolean = false,
+    preflightState: LandPreflightState = LandPreflightState.NotApplicable,
+    tierIncreaseAccepted: Boolean = false,
 ): ParcelPurchaseSubmissionResult {
     val rlvaDecision = worldInteractionRlvaGate.requireRlvaLandPurchaseAllowed()
     if (rlvaDecision is WorldInteractionRlvaGate.Decision.Blocked) {
@@ -42,6 +78,8 @@ internal fun ViewerSession.buyCurrentParcelImpl(
         covenantId = _estateCovenant.value?.covenantId,
         covenantLoaded = covenantLoaded,
         covenantAccepted = covenantAccepted,
+        preflightState = preflightState,
+        tierIncreaseAccepted = tierIncreaseAccepted,
     )
     if (validation !is ParcelPurchaseValidationResult.Valid) {
         return ParcelPurchaseSubmissionResult.Rejected(validation)

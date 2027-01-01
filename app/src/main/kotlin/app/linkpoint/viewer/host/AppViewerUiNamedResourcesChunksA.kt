@@ -163,6 +163,7 @@ internal fun resolveStringResChunk0(name: String): Int = when (name) {
     "core_notice_rlva_setgroup_restricted" -> R.string.core_notice_rlva_setgroup_restricted
     "core_notice_rlva_viewnote_restricted" -> R.string.core_notice_rlva_viewnote_restricted
     "core_notice_rlva_viewscript_restricted" -> R.string.core_notice_rlva_viewscript_restricted
+    "core_notice_rlva_viewtexture_restricted" -> R.string.core_notice_rlva_viewtexture_restricted
     "custom_grid_accounts_intact_note" -> R.string.custom_grid_accounts_intact_note
     "custom_grid_allow_cleartext_detail" -> R.string.custom_grid_allow_cleartext_detail
     "custom_grid_allow_cleartext_title" -> R.string.custom_grid_allow_cleartext_title
