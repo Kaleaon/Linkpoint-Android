@@ -591,23 +591,23 @@ fun ThemedToolPanel(
                     PaddingValues(0.dp)
                 }
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    if (style.divider == PanelDividerStyle.ART_DECO_RULE) {
-                        val dividerInputs = resolveArtDecoPanelDividerInputs(
-                            style = style,
-                            colorScheme = cs,
-                        )
-                        ArtDecoRuleHeaderDivider(
-                            modifier = Modifier.testTag("tool_panel_footer_divider"),
-                            metallic = lp.metallic,
-                            fallbackAccent = dividerInputs.fallbackAccent,
-                            showSteppedTicks = true,
-                            surfaceBackground = dividerInputs.surfaceBackground,
-                        )
-                    } else {
-                        ThemedHorizontalDivider(
-                            modifier = Modifier.testTag("tool_panel_footer_divider"),
-                            style = resolveToolChromeFooterDividerStyle(pack.navChrome),
-                        )
+                    val footerDivider = resolveToolPanelFooterDivider(style.divider, pack.navChrome)
+                    when (footerDivider) {
+                        ToolChromeFooterDivider.None -> Unit
+
+                        ToolChromeFooterDivider.ArtDecoRule -> {
+                            val dividerInputs = resolveArtDecoPanelDividerInputs(style = style, colorScheme = cs)
+                            ArtDecoRuleHeaderDivider(
+                                modifier = Modifier.testTag("tool_panel_footer_divider"),
+                                metallic = lp.metallic,
+                                fallbackAccent = dividerInputs.fallbackAccent,
+                                showSteppedTicks = true,
+                                surfaceBackground = dividerInputs.surfaceBackground,
+                            )
+                        }
+
+                        is ToolChromeFooterDivider.Horizontal ->
+                            ThemedHorizontalDivider(modifier = Modifier.testTag("tool_panel_footer_divider"), style = footerDivider.style)
                     }
                     Box(
                         modifier = Modifier.fillMaxWidth(),
