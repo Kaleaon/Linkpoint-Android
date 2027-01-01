@@ -9,7 +9,9 @@ import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearCompanionKeys
 import app.linkpoint.core.wear.WearDataLayerPaths
+import app.linkpoint.core.wear.WearGesturesSnapshot
 import app.linkpoint.core.wear.WearImUnreadSnapshot
+import app.linkpoint.core.wear.WearLocalChatSnapshot
 import app.linkpoint.core.wear.WearOffersSnapshot
 import app.linkpoint.core.wear.WearOutfitsSnapshot
 import app.linkpoint.core.wear.WearPresenceKeys
@@ -73,6 +75,10 @@ object WearPresenceDataMapCodec {
     fun offersFromDataMap(dataMap: DataMap): WearOffersSnapshot = WearOffersSnapshot.fromJsonString(dataMap.getString(WearCompanionKeys.PAYLOAD_JSON))
 
     fun outfitsFromDataMap(dataMap: DataMap): WearOutfitsSnapshot = WearOutfitsSnapshot.fromJsonString(dataMap.getString(WearCompanionKeys.PAYLOAD_JSON))
+
+    fun localChatFromDataMap(dataMap: DataMap): WearLocalChatSnapshot = WearLocalChatSnapshot.fromJsonString(dataMap.getString(WearCompanionKeys.PAYLOAD_JSON))
+
+    fun gesturesFromDataMap(dataMap: DataMap): WearGesturesSnapshot = WearGesturesSnapshot.fromJsonString(dataMap.getString(WearCompanionKeys.PAYLOAD_JSON))
 }
 
 /**
@@ -88,7 +94,10 @@ object WearPresenceStore {
     private const val KEY_CAMERA_STATUS_JSON = "camera_status_json"
     private const val KEY_OFFERS_JSON = "offers_pending_json"
     private const val KEY_OUTFITS_JSON = "outfits_saved_json"
+    private const val KEY_LOCAL_CHAT_JSON = "local_chat_json"
+    private const val KEY_GESTURES_JSON = "gestures_active_json"
     private const val KEY_LOCAL_UI_AUDIO_MUTED = "local_ui_audio_muted"
+    private const val KEY_OFF_WRIST_AWAY_ENABLED = "off_wrist_away_enabled"
 
     private val lock = Any()
     private val _snapshot = MutableStateFlow(WearPresenceSnapshot.OFFLINE)
@@ -98,7 +107,10 @@ object WearPresenceStore {
     private val _cameraStatus = MutableStateFlow(WearCameraStatusSnapshot.IDLE)
     private val _pendingOffers = MutableStateFlow(WearOffersSnapshot.EMPTY)
     private val _savedOutfits = MutableStateFlow(WearOutfitsSnapshot.EMPTY)
+    private val _localChat = MutableStateFlow(WearLocalChatSnapshot.EMPTY)
+    private val _activeGestures = MutableStateFlow(WearGesturesSnapshot.EMPTY)
     private val _localUiAudioMuted = MutableStateFlow(false)
+    private val _offWristAwayEnabled = MutableStateFlow(false)
 
     @Volatile
     private var hydrated = false
@@ -132,7 +144,10 @@ object WearPresenceStore {
     val cameraStatus: StateFlow<WearCameraStatusSnapshot> = _cameraStatus.asStateFlow()
     val pendingOffers: StateFlow<WearOffersSnapshot> = _pendingOffers.asStateFlow()
     val savedOutfits: StateFlow<WearOutfitsSnapshot> = _savedOutfits.asStateFlow()
+    val localChat: StateFlow<WearLocalChatSnapshot> = _localChat.asStateFlow()
+    val activeGestures: StateFlow<WearGesturesSnapshot> = _activeGestures.asStateFlow()
     val localUiAudioMuted: StateFlow<Boolean> = _localUiAudioMuted.asStateFlow()
+    val offWristAwayEnabled: StateFlow<Boolean> = _offWristAwayEnabled.asStateFlow()
 
     fun read(context: Context): WearPresenceSnapshot {
         ensureHydrated(context)
@@ -145,6 +160,14 @@ object WearPresenceStore {
             _localUiAudioMuted.value = muted
         }
         saveBooleanPreference(context, KEY_LOCAL_UI_AUDIO_MUTED, muted)
+    }
+
+    fun setOffWristAwayEnabled(context: Context, enabled: Boolean) {
+        ensureHydrated(context)
+        synchronized(lock) {
+            _offWristAwayEnabled.value = enabled
+        }
+        saveBooleanPreference(context, KEY_OFF_WRIST_AWAY_ENABLED, enabled)
     }
 
     fun readPendingOffers(context: Context): WearOffersSnapshot {
@@ -163,9 +186,17 @@ object WearPresenceStore {
                 _snapshot.value
             }
             _snapshot.value = normalized
+            if (!normalized.connected) {
+                _localChat.value = WearLocalChatSnapshot.EMPTY
+                _activeGestures.value = WearGesturesSnapshot.EMPTY
+            }
             prev != normalized
         }
         saveToPreferences(context, normalized)
+        if (!normalized.connected) {
+            saveJsonPreference(context, KEY_LOCAL_CHAT_JSON, WearLocalChatSnapshot.EMPTY.toJsonString())
+            saveJsonPreference(context, KEY_GESTURES_JSON, WearGesturesSnapshot.EMPTY.toJsonString())
+        }
         val _ = runCatching { localeApplier(context, normalized.appLanguageTag) }
         if (changed) {
             val _ = runCatching { tileUpdateDispatcher(context) }
@@ -232,6 +263,24 @@ object WearPresenceStore {
         saveJsonPreference(context, KEY_OUTFITS_JSON, normalized.toJsonString())
     }
 
+    fun updateLocalChat(context: Context, candidate: WearLocalChatSnapshot) {
+        val normalized = candidate.normalized()
+        ensureHydrated(context)
+        synchronized(lock) {
+            _localChat.value = normalized
+        }
+        saveJsonPreference(context, KEY_LOCAL_CHAT_JSON, normalized.toJsonString())
+    }
+
+    fun updateActiveGestures(context: Context, candidate: WearGesturesSnapshot) {
+        val normalized = candidate.normalized()
+        ensureHydrated(context)
+        synchronized(lock) {
+            _activeGestures.value = normalized
+        }
+        saveJsonPreference(context, KEY_GESTURES_JSON, normalized.toJsonString())
+    }
+
     /**
      * Pulls all cached `/linkpoint/` DataItems from the local Wearable DataClient so
      * cold-launched watch UI immediately reflects the phone's last published state.
@@ -273,6 +322,14 @@ object WearPresenceStore {
                                 WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH -> {
                                     updateSavedOutfits(appContext, WearPresenceDataMapCodec.outfitsFromDataMap(dataMap))
                                 }
+
+                                WearDataLayerPaths.LOCAL_CHAT_DATA_PATH -> {
+                                    updateLocalChat(appContext, WearPresenceDataMapCodec.localChatFromDataMap(dataMap))
+                                }
+
+                                WearDataLayerPaths.GESTURES_ACTIVE_DATA_PATH -> {
+                                    updateActiveGestures(appContext, WearPresenceDataMapCodec.gesturesFromDataMap(dataMap))
+                                }
                             }
                         }
                     } finally {
@@ -292,7 +349,10 @@ object WearPresenceStore {
             _cameraStatus.value = WearCameraStatusSnapshot.IDLE
             _pendingOffers.value = WearOffersSnapshot.EMPTY
             _savedOutfits.value = WearOutfitsSnapshot.EMPTY
+            _localChat.value = WearLocalChatSnapshot.EMPTY
+            _activeGestures.value = WearGesturesSnapshot.EMPTY
             _localUiAudioMuted.value = false
+            _offWristAwayEnabled.value = false
         }
         tileUpdateDispatcher = { context ->
             val appContext = context.applicationContext ?: context
@@ -323,7 +383,10 @@ object WearPresenceStore {
         val cameraStatus: WearCameraStatusSnapshot,
         val pendingOffers: WearOffersSnapshot,
         val savedOutfits: WearOutfitsSnapshot,
+        val localChat: WearLocalChatSnapshot,
+        val activeGestures: WearGesturesSnapshot,
         val localUiAudioMuted: Boolean,
+        val offWristAwayEnabled: Boolean,
     )
 
     private fun ensureHydrated(context: Context) {
@@ -344,7 +407,10 @@ object WearPresenceStore {
         _cameraStatus.value = loaded.cameraStatus
         _pendingOffers.value = loaded.pendingOffers
         _savedOutfits.value = loaded.savedOutfits
+        _localChat.value = loaded.localChat
+        _activeGestures.value = loaded.activeGestures
         _localUiAudioMuted.value = loaded.localUiAudioMuted
+        _offWristAwayEnabled.value = loaded.offWristAwayEnabled
         hydrated = true
     }
 
@@ -359,7 +425,10 @@ object WearPresenceStore {
             cameraStatus = WearCameraStatusSnapshot.IDLE,
             pendingOffers = WearOffersSnapshot.EMPTY,
             savedOutfits = WearOutfitsSnapshot.EMPTY,
+            localChat = WearLocalChatSnapshot.EMPTY,
+            activeGestures = WearGesturesSnapshot.EMPTY,
             localUiAudioMuted = false,
+            offWristAwayEnabled = false,
         )
 
         val connected = prefs.getBoolean(WearPresenceKeys.CONNECTED, false)
@@ -401,7 +470,18 @@ object WearPresenceStore {
             cameraStatus = WearCameraStatusSnapshot.fromJsonString(prefs.getString(KEY_CAMERA_STATUS_JSON, null)),
             pendingOffers = WearOffersSnapshot.fromJsonString(prefs.getString(KEY_OFFERS_JSON, null)),
             savedOutfits = WearOutfitsSnapshot.fromJsonString(prefs.getString(KEY_OUTFITS_JSON, null)),
+            localChat = if (presence.connected) {
+                WearLocalChatSnapshot.fromJsonString(prefs.getString(KEY_LOCAL_CHAT_JSON, null))
+            } else {
+                WearLocalChatSnapshot.EMPTY
+            },
+            activeGestures = if (presence.connected) {
+                WearGesturesSnapshot.fromJsonString(prefs.getString(KEY_GESTURES_JSON, null))
+            } else {
+                WearGesturesSnapshot.EMPTY
+            },
             localUiAudioMuted = prefs.getBoolean(KEY_LOCAL_UI_AUDIO_MUTED, false),
+            offWristAwayEnabled = prefs.getBoolean(KEY_OFF_WRIST_AWAY_ENABLED, false),
         )
     }
 
