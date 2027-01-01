@@ -113,6 +113,7 @@ fun ThemedHudChip(
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
     scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    interactionSource: MutableInteractionSource? = null,
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -123,7 +124,7 @@ fun ThemedHudChip(
     val inFrostedBackdropHost = LocalFrostedBackdropHost.current
     val highContrast = LocalHighContrastEnabled.current
     val stateTokens = rememberThemedControlStateTokens()
-    val chipInteractionSource = remember { MutableInteractionSource() }
+    val chipInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val isStateful = selected != null || checked != null || role == Role.Tab || role == Role.RadioButton
     val isActive = checked ?: selected ?: active
     val densityTokens = resolvedLook.densityTokens
@@ -156,7 +157,6 @@ fun ThemedHudChip(
             colorScheme = cs,
             stateTokens = stateTokens,
         )
-        val interactionSource = remember { MutableInteractionSource() }
         ThemedHairlineChipTab(
             onClick = onClick,
             label = {
@@ -193,7 +193,7 @@ fun ThemedHudChip(
                     )
                 }
             },
-            interactionSource = interactionSource,
+            interactionSource = chipInteractionSource,
             tokens = hairlineTokens,
             minTouchTarget = chipScaleTokens.touchTargetMinSize,
             horizontalPadding = chipScaleTokens.horizontalPadding,

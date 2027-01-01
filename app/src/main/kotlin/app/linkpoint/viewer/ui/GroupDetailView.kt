@@ -465,7 +465,7 @@ internal fun GroupDetailView(
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
             widthPolicy = PanelContentWidthPolicy.READING,
-            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: GroupDetailView header, LazyColumn, and footer own inner padding
+            contentPadding = PaddingValues(),
             contentModifier = Modifier.testTag("group_detail_content"),
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -496,7 +496,7 @@ internal fun GroupDetailView(
                                     modifier = actionModifier.testTag("group_open_chat_${current.id}"),
                                 ) {
                                     Icon(LinkpointIcons.Comms.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                     Text(stringResource(R.string.group_action_group_chat))
                                 }
                             }
@@ -518,7 +518,7 @@ internal fun GroupDetailView(
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
-                                    Spacer(Modifier.width(6.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                     Text(
                                         stringResource(
                                             if (isActive) R.string.group_action_clear_tag else R.string.group_action_activate_tag,
@@ -595,7 +595,7 @@ internal fun GroupDetailView(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(cs.surfaceContainer)
-                            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
+                            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedIconButton(

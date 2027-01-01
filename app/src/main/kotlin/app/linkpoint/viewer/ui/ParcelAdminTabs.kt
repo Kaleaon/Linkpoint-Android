@@ -530,7 +530,7 @@ internal fun ParcelAdminScreenState.MediaTabContent(
                         },
                         contentDescription = null,
                     )
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(
                         stringResource(
                             if (isMusicActive) {
