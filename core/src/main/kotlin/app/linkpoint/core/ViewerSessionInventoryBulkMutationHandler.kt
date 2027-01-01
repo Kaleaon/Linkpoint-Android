@@ -13,6 +13,7 @@ import app.linkpoint.core.inventory.PartialBatchCreateLinksException
 import app.linkpoint.core.inventory.UdpInventoryPacketSender
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
+import app.linkpoint.core.util.LocaleCollation
 import kotlinx.coroutines.*
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.*
@@ -138,7 +139,7 @@ private suspend fun ViewerSession.createInventoryLinkInternal(
             val currentDest = st.items[targetFolderId].orEmpty()
             val resolvedItem = currentDest.firstOrNull { it.id == linkId } ?: linkItem
             val dest = (currentDest.filterNot { it.id == linkId } + resolvedItem)
-                .sortedBy { it.name.lowercase() }
+                .sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
             index[linkId] = targetFolderId
             st.copy(items = st.items + (targetFolderId to dest))
         }
@@ -432,7 +433,7 @@ internal suspend fun ViewerSession.createInventoryLinksBatchAsyncImpl(
                     }
                 }
                 merged += resolvedAdditions
-                merged.sortBy { it.name.lowercase() }
+                merged.sortWith(compareBy(LocaleCollation.stringComparator()) { it.name })
                 if (foldersChanged) {
                     st.copy(items = st.items + (targetFolderId to merged), folders = nextFolders)
                 } else {

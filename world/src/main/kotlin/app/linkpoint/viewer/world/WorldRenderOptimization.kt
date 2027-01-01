@@ -331,6 +331,7 @@ object WorldRenderOptimization {
         val capOptionalPostFx: Boolean = false,
         val upscalingQuality: FilamentQualityLevel = if (highQualityUpscaling) FilamentQualityLevel.ULTRA else FilamentQualityLevel.LOW,
         val upscalingSharpness: Float = if (highQualityUpscaling) DEFAULT_FSR_SHARPNESS else 0f,
+        val homogeneousScaling: Boolean = true,
     )
 
     /**

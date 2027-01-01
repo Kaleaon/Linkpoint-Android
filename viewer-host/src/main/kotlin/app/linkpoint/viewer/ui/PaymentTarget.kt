@@ -247,7 +247,9 @@ object LindenPaymentModalDefaults {
     fun shouldOfferBuyLinden(
         validation: PaymentValidationResult?,
         buyCurrencyUrl: String?,
-    ): Boolean = !buyCurrencyUrl.isNullOrBlank() && validation is PaymentValidationResult.InsufficientBalance
+        helperUri: String? = null,
+    ): Boolean = (!helperUri.isNullOrBlank() || !buyCurrencyUrl.isNullOrBlank()) &&
+        validation is PaymentValidationResult.InsufficientBalance
 
     const val BALANCE_REFRESH_TIMEOUT_MS: Long = 8_000L
     const val NAME_LOOKUP_TIMEOUT_MS: Long = 8_000L
