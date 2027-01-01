@@ -103,7 +103,7 @@
     </plurals>
     <string name="wear_nav_im_reply">IM</string>
     <plurals name="wear_nav_im_unread_summary">
-        <item quantity="one">%1$d non lus</item>
+        <item quantity="one">%1$d non lu</item>
         <item quantity="many">%1$d non lus</item>
         <item quantity="other">%1$d non lus</item>
     </plurals>
@@ -133,7 +133,7 @@
     </plurals>
     <string name="wear_nav_routines">Routines</string>
     <plurals name="wear_nav_routines_count_summary">
-        <item quantity="one">%1$d disponibles</item>
+        <item quantity="one">%1$d disponible</item>
         <item quantity="many">%1$d disponibles</item>
         <item quantity="other">%1$d disponibles</item>
     </plurals>
