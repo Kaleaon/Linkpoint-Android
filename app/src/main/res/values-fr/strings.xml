@@ -858,7 +858,14 @@
     <string name="inventory_quick_recents_collapse_cd">Réduire les éléments récents</string>
     <string name="inventory_quick_recents_expand_cd">Développer les éléments récents</string>
     <string name="inventory_redo_target_missing">Impossible de rétablir : l\'élément ou le dossier n\'existe plus.</string>
+    <string name="inventory_search_match_creator">Créateur : %1$s</string>
+    <string name="inventory_search_match_uuid">UUID: %1$s</string>
     <string name="inventory_search_placeholder">Rechercher tout l\'inventaire…</string>
+    <string name="inventory_search_scope_all">Tout</string>
+    <string name="inventory_search_scope_creator">Créateur</string>
+    <string name="inventory_search_scope_description">Description</string>
+    <string name="inventory_search_scope_name">Nom</string>
+    <string name="inventory_search_scope_uuid">UUID</string>
     <string name="inventory_secondary_pane_label">Autre volet</string>
     <string name="inventory_section_library">Bibliothèque</string>
     <string name="inventory_section_marketplace">Annonces Marketplace</string>

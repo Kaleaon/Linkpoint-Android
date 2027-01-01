@@ -858,7 +858,14 @@
     <string name="inventory_quick_recents_collapse_cd">Contraer elementos recientes</string>
     <string name="inventory_quick_recents_expand_cd">Expandir elementos recientes</string>
     <string name="inventory_redo_target_missing">No se puede rehacer: el elemento o la carpeta ya no existe.</string>
+    <string name="inventory_search_match_creator">Creador: %1$s</string>
+    <string name="inventory_search_match_uuid">UUID: %1$s</string>
     <string name="inventory_search_placeholder">Buscar todo el inventario…</string>
+    <string name="inventory_search_scope_all">Todo</string>
+    <string name="inventory_search_scope_creator">Creador</string>
+    <string name="inventory_search_scope_description">Descripción</string>
+    <string name="inventory_search_scope_name">Nombre</string>
+    <string name="inventory_search_scope_uuid">UUID</string>
     <string name="inventory_secondary_pane_label">Otro panel</string>
     <string name="inventory_section_library">Biblioteca</string>
     <string name="inventory_section_marketplace">Anuncios de Marketplace</string>

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -32,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventorySearchScope
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -1269,6 +1271,8 @@ internal fun ClassicInventoryStickyToolbar(
                 )
             val stackToolbarActions = !isCompactToolbar &&
                 toolbarMaxWidth < (if (inventoryHostContext.onCollapseSidePane != null) 728.dp else 680.dp)
+            val searchInteractionSource = remember { MutableInteractionSource() }
+            val isSearchFocused by searchInteractionSource.collectIsFocusedAsState()
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
@@ -1291,7 +1295,6 @@ internal fun ClassicInventoryStickyToolbar(
                             onLibraryPathChange = onLibraryPathChange,
                         )
                     }
-                    val searchInteractionSource = remember { MutableInteractionSource() }
                     ThemedSurface(
                         modifier = Modifier
                             .weight(1f)
@@ -1490,6 +1493,16 @@ internal fun ClassicInventoryStickyToolbar(
                             triggerManualRefresh = triggerManualRefresh,
                         )
                     }
+                }
+                if (isSearchFocused || filterQuery.isNotEmpty() || filterState.searchScope != InventorySearchScope.ALL) {
+                    InventorySearchScopeChipStrip(
+                        selectedScope = filterState.searchScope,
+                        enabled = !mutationBusy,
+                        onSelectScope = { scope ->
+                            clearActiveSelection()
+                            baseFilterState = baseFilterState.copy(searchScope = scope)
+                        },
+                    )
                 }
             }
         }

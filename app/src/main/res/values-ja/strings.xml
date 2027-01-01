@@ -772,7 +772,14 @@
     <string name="inventory_quick_recents_collapse_cd">最近のアイテムを折りたたむ</string>
     <string name="inventory_quick_recents_expand_cd">最近のアイテムを展開</string>
     <string name="inventory_redo_target_missing">やり直せません：アイテムまたはフォルダが存在しません。</string>
+    <string name="inventory_search_match_creator">作成者: %1$s</string>
+    <string name="inventory_search_match_uuid">UUID: %1$s</string>
     <string name="inventory_search_placeholder">すべてのインベントリを検索…</string>
+    <string name="inventory_search_scope_all">すべて</string>
+    <string name="inventory_search_scope_creator">作成者</string>
+    <string name="inventory_search_scope_description">説明</string>
+    <string name="inventory_search_scope_name">名前</string>
+    <string name="inventory_search_scope_uuid">UUID</string>
     <string name="inventory_secondary_pane_label">もう一方のペイン</string>
     <string name="inventory_section_library">ライブラリ</string>
     <string name="inventory_section_marketplace">Marketplace 出品</string>

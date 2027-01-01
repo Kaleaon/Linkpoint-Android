@@ -987,7 +987,14 @@
     <string name="inventory_quick_recents_collapse_cd">طي العناصر الأخيرة</string>
     <string name="inventory_quick_recents_expand_cd">توسيع العناصر الأخيرة</string>
     <string name="inventory_redo_target_missing">تعذرت الإعادة: العنصر أو المجلد لم يعد موجودا.</string>
+    <string name="inventory_search_match_creator">المنشئ: %1$s</string>
+    <string name="inventory_search_match_uuid">UUID: %1$s</string>
     <string name="inventory_search_placeholder">فتش كل المخزون…</string>
+    <string name="inventory_search_scope_all">الكل</string>
+    <string name="inventory_search_scope_creator">المنشئ</string>
+    <string name="inventory_search_scope_description">الوصف</string>
+    <string name="inventory_search_scope_name">الاسم</string>
+    <string name="inventory_search_scope_uuid">UUID</string>
     <string name="inventory_secondary_pane_label">الجزء الآخر</string>
     <string name="inventory_section_library">المكتبة</string>
     <string name="inventory_section_marketplace">قوائم Marketplace</string>
