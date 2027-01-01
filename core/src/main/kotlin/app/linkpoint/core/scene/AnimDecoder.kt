@@ -105,13 +105,24 @@ data class KeyframeAnim(
      * When [stopSampleTimeSec] is non-null on a looping clip with `loopOutPoint < duration`,
      * advances linearly from [stopSampleTimeSec] through `[loopOutPoint, duration]` without
      * modulo wrapping so the authored outro tail plays out cleanly.
+     *
+     * When [loopOverride] is non-null, overrides [loop] for local preview transport:
+     * - `false` clamps linearly to `[0, duration]`.
+     * - `true` loops over `[loopInPoint, loopOutPoint]` for natively looping clips, or over
+     *   `[0, duration]` for natively non-looping clips.
      */
-    fun sampleTime(elapsedSec: Float, stopSampleTimeSec: Float?, sinceStopSec: Float): Float {
+    fun sampleTime(
+        elapsedSec: Float,
+        stopSampleTimeSec: Float?,
+        sinceStopSec: Float,
+        loopOverride: Boolean? = null,
+    ): Float {
         val safeDur = safeDuration()
         if (safeDur <= 1e-5f) return 0f
-        if (!loop) return elapsedSec.coerceIn(0f, safeDur)
-        val inPt = if (loopInPoint.isFinite()) loopInPoint.coerceIn(0f, safeDur) else 0f
-        val outPt = if (loopOutPoint.isFinite()) loopOutPoint.coerceIn(inPt, safeDur) else safeDur
+        val effectiveLoop = loopOverride ?: loop
+        if (!effectiveLoop) return elapsedSec.coerceIn(0f, safeDur)
+        val inPt = if (loop && loopInPoint.isFinite()) loopInPoint.coerceIn(0f, safeDur) else 0f
+        val outPt = if (loop && loopOutPoint.isFinite()) loopOutPoint.coerceIn(inPt, safeDur) else safeDur
         if (stopSampleTimeSec != null && (safeDur - outPt) > 1e-5f) {
             val clampedStop = if (stopSampleTimeSec.isFinite()) stopSampleTimeSec.coerceIn(0f, safeDur) else outPt
             val clampedSince = if (sinceStopSec.isFinite()) sinceStopSec.coerceAtLeast(0f) else 0f
