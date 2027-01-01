@@ -34,6 +34,7 @@ import app.linkpoint.viewer.firebase.FirebaseAccountRepository
 import app.linkpoint.viewer.firebase.FirebaseAccountResult
 import app.linkpoint.viewer.firebase.LinkpointFirebaseAccountRepository
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -119,7 +120,7 @@ internal fun FirebaseAccountSettingsPanel(
                 icon = LinkpointIcons.Status.CheckCircle,
                 modifier = Modifier.testTag("settings_firebase_account_signed_in"),
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(LocalLinkpointDensity.current.compactSpacing))
             ThemedButton(
                 onClick = {
                     if (!busy) {
@@ -178,7 +179,7 @@ internal fun FirebaseAccountSettingsPanel(
                     .fillMaxWidth()
                     .testTag("settings_firebase_account_email"),
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(LocalLinkpointDensity.current.compactSpacing))
             ThemedTextField(
                 value = password,
                 onValueChange = { password = it },
@@ -206,7 +207,7 @@ internal fun FirebaseAccountSettingsPanel(
                     .focusRequester(passwordFocusRequester)
                     .testTag("settings_firebase_account_password"),
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(LocalLinkpointDensity.current.compactSpacing))
             ThemedButton(
                 onClick = { run { accountRepository.signInWithEmail(email, password) } },
                 variant = ThemedButtonVariant.TONAL,
@@ -218,7 +219,7 @@ internal fun FirebaseAccountSettingsPanel(
             ) {
                 Text(stringResource(R.string.firebase_account_sign_in_action))
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(LocalLinkpointDensity.current.compactSpacing))
             ThemedButton(
                 onClick = { run { accountRepository.createAccountWithEmail(email, password) } },
                 variant = ThemedButtonVariant.TONAL,
@@ -230,7 +231,7 @@ internal fun FirebaseAccountSettingsPanel(
             ) {
                 Text(stringResource(R.string.firebase_account_create_action))
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(LocalLinkpointDensity.current.compactSpacing))
             ThemedButton(
                 onClick = { run { accountRepository.signInWithGoogle(context) } },
                 variant = ThemedButtonVariant.TONAL,
@@ -244,7 +245,7 @@ internal fun FirebaseAccountSettingsPanel(
             }
         }
         error?.let { failure ->
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(LocalLinkpointDensity.current.compactSpacing))
             ThemedInlineStatusBanner(
                 message = stringResource(
                     when (failure) {

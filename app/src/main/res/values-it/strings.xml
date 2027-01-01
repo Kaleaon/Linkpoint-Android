@@ -1720,6 +1720,7 @@
     <string name="inventory_color_label_purple">Viola</string>
     <string name="inventory_color_label_red">Rosso</string>
     <string name="inventory_color_label_yellow">Giallo</string>
+    <string name="inventory_copied_to_marketplace_notice">\"%1$s\" copiato in Inserzioni Marketplace.</string>
     <string name="inventory_copied_to_suitcase_notice">%1$s copiato nella Mia Valigia</string>
     <string name="inventory_create_bulk_upload_assets">Caricamento multiplo risorse</string>
     <string name="inventory_create_menu">Crea</string>
@@ -1848,6 +1849,7 @@
     <string name="inventory_marketplace_stock_synced_notice">Scorte sincronizzate per \"%1$s\" (%2$d disponibili).</string>
     <string name="inventory_menu_close_all_windows">Chiudi tutte le finestre inventario</string>
     <string name="inventory_menu_new_window">Nuova finestra inventario</string>
+    <string name="inventory_moved_to_marketplace_notice">\"%1$s\" spostato in Inserzioni Marketplace.</string>
     <string name="inventory_moved_to_suitcase_notice">%1$s spostato nella Mia Valigia</string>
     <string name="inventory_multi_select_clear">Cancella</string>
     <plurals name="inventory_multi_select_count">
@@ -5317,7 +5319,11 @@
     <string name="snapshot_preview_name_label">Nome istantanea</string>
     <string name="snapshot_preview_outfit_credits_empty">Nessun abito o accessorio indossato rilevato per questa istantanea.</string>
     <string name="snapshot_preview_outfit_credits_hide_huds">Nascondi HUD (%1$d)</string>
-    <string name="snapshot_preview_outfit_credits_selected_count">%1$d di %2$d elementi selezionati</string>
+    <plurals name="snapshot_preview_outfit_credits_selected_count">
+        <item quantity="one">%1$d di %2$d elemento selezionato</item>
+        <item quantity="many">%1$d di %2$d elementi selezionati</item>
+        <item quantity="other">%1$d di %2$d elementi selezionati</item>
+    </plurals>
     <string name="snapshot_preview_outfit_credits_show_huds">Mostra HUD (%1$d)</string>
     <string name="snapshot_preview_outfit_credits_slot_creator">%1$s · %2$s</string>
     <string name="snapshot_preview_outfit_credits_unknown_creator">Creatore sconosciuto</string>

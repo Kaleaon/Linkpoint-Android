@@ -84,6 +84,8 @@ fun InventoryActionBottomSheet(
     onCopy: (InventoryItem) -> Unit,
     onCopyToSuitcase: (InventoryItem, UUID) -> Unit = { _, _ -> },
     onMoveToSuitcase: (InventoryItem, UUID) -> Unit = { _, _ -> },
+    onCopyToMarketplace: (InventoryItem, UUID) -> Unit = { _, _ -> },
+    onMoveToMarketplace: (InventoryItem, UUID) -> Unit = { _, _ -> },
     onCopyToClipboard: (InventoryItem) -> Unit = {},
     onPasteIntoFolder: (InventoryFolder) -> Unit = {},
     onPasteLinkIntoFolder: (InventoryFolder) -> Unit = {},
@@ -238,7 +240,7 @@ fun InventoryActionBottomSheet(
                     )
 
                     ThemedHorizontalDivider(
-                        modifier = Modifier.padding(vertical = 4.dp),
+                        modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.microSpacing),
                     )
                 }
 
@@ -261,6 +263,8 @@ fun InventoryActionBottomSheet(
                     onCopy = onCopy,
                     onCopyToSuitcase = onCopyToSuitcase,
                     onMoveToSuitcase = onMoveToSuitcase,
+                    onCopyToMarketplace = onCopyToMarketplace,
+                    onMoveToMarketplace = onMoveToMarketplace,
                     onCreateLink = onCreateLink,
                     onCopyToClipboard = onCopyToClipboard,
                     onPasteIntoFolder = onPasteIntoFolder,

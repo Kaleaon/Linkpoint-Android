@@ -100,7 +100,7 @@ internal fun ProfileSecondLifeCard(
                 if (safeWebUri != null) {
                     ThemedButton(
                         onClick = { val _ = onOpenExternalUri(safeWebUri) },
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 2.dp),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("profile_web_link"),
@@ -111,7 +111,7 @@ internal fun ProfileSecondLifeCard(
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(rawUrl, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 } else {
@@ -166,7 +166,7 @@ internal fun ProfileGroupsCard(
                                 modifier = Modifier.testTag("profile_group_badge_$index"),
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
                                     horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -277,7 +277,7 @@ internal fun ProfileRezzedCard(
                 val resolvedPartner = partnerName?.takeIf { it.isNotBlank() } ?: partnerId.toString()
                 ThemedButton(
                     onClick = { onOpenPartnerProfile(partnerId, resolvedPartner) },
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 0.dp),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("profile_partner_btn"),
@@ -323,7 +323,7 @@ internal fun ProfilePickRowCard(
 
     ThemedCard(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: ThemedExpandableRow owns its internal row padding
+        contentPadding = PaddingValues(),
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -486,7 +486,7 @@ internal fun ProfilePickRowCard(
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )
-                                    Spacer(Modifier.width(6.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                     Text(stringResource(R.string.social_profile_extras_teleport_to_pick))
                                 }
                             }

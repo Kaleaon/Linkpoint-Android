@@ -1081,7 +1081,7 @@ fun AoNotecardImportStatus(
             label = stringResource(FeatureWorldToolsR.string.world_world_ao_importing_notecard),
             labelStyle = MaterialTheme.typography.bodySmall,
             labelColor = cs.primary,
-            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: compact inline loading indicator inside padded drawer
+            contentPadding = PaddingValues(),
             modifier = Modifier.testTag("ao_notecard_importing"),
         )
     }
@@ -1246,7 +1246,7 @@ private fun AoTransportBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
@@ -1373,7 +1373,7 @@ private fun AoSelectedSlotPane(
             ),
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
-            modifier = Modifier.padding(vertical = 4.dp),
+            modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.microSpacing),
         )
     } else {
         Column(
@@ -1410,7 +1410,7 @@ private fun AoSelectedSlotPane(
                                     role = Role.Button,
                                     onClickLabel = stringResource(FeatureWorldToolsR.string.world_ao_play_anim_cd, anim.name),
                                 ) { onPlayAnimation(anim.assetId) }
-                                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp)
+                                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing)
                                 .testTag("ao_play_anim_${anim.assetId}"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),

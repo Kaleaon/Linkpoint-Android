@@ -1576,6 +1576,7 @@
     <string name="inventory_color_label_purple">紫色</string>
     <string name="inventory_color_label_red">红色</string>
     <string name="inventory_color_label_yellow">黄色</string>
+    <string name="inventory_copied_to_marketplace_notice">已将“%1$s”复制到商城商品列表。</string>
     <string name="inventory_copied_to_suitcase_notice">已将 %1$s 复制到我的行李箱</string>
     <string name="inventory_create_bulk_upload_assets">批量上传资源</string>
     <string name="inventory_create_menu">创建</string>
@@ -1694,6 +1695,7 @@
     <string name="inventory_marketplace_stock_synced_notice">已同步 \"%1$s\" 的库存（库存 %2$d）。</string>
     <string name="inventory_menu_close_all_windows">关闭所有物品栏窗口</string>
     <string name="inventory_menu_new_window">新建物品栏窗口</string>
+    <string name="inventory_moved_to_marketplace_notice">已将“%1$s”移动到商城商品列表。</string>
     <string name="inventory_moved_to_suitcase_notice">已将 %1$s 移动到我的行李箱</string>
     <string name="inventory_multi_select_clear">清除</string>
     <plurals name="inventory_multi_select_count">
@@ -4891,7 +4893,9 @@
     <string name="snapshot_preview_name_label">快照名称</string>
     <string name="snapshot_preview_outfit_credits_empty">此快照未检测到穿戴的服装或附件。</string>
     <string name="snapshot_preview_outfit_credits_hide_huds">隐藏 HUD (%1$d)</string>
-    <string name="snapshot_preview_outfit_credits_selected_count">已选 %1$d / %2$d 项</string>
+    <plurals name="snapshot_preview_outfit_credits_selected_count">
+        <item quantity="other">已选 %1$d / %2$d 项</item>
+    </plurals>
     <string name="snapshot_preview_outfit_credits_show_huds">显示 HUD (%1$d)</string>
     <string name="snapshot_preview_outfit_credits_slot_creator">%1$s · %2$s</string>
     <string name="snapshot_preview_outfit_credits_unknown_creator">未知创作者</string>

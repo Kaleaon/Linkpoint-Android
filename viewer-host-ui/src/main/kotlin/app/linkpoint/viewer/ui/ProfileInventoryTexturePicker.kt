@@ -459,7 +459,7 @@ fun InventoryTexturePickerDialog(
                                 .testTag("profile_texture_picker_load_btn"),
                         ) {
                             Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(stringResource(UiComponentsR.string.social_texture_picker_load_more))
                         }
                     }

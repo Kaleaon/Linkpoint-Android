@@ -1576,6 +1576,7 @@
     <string name="inventory_color_label_purple">パープル</string>
     <string name="inventory_color_label_red">レッド</string>
     <string name="inventory_color_label_yellow">イエロー</string>
+    <string name="inventory_copied_to_marketplace_notice">「%1$s」をマーケットプレイス出品にコピーしました。</string>
     <string name="inventory_copied_to_suitcase_notice">%1$s を My Suitcase にコピーしました</string>
     <string name="inventory_create_bulk_upload_assets">アセットを一括アップロード</string>
     <string name="inventory_create_menu">作成</string>
@@ -1694,6 +1695,7 @@
     <string name="inventory_marketplace_stock_synced_notice">\"%1$s\" の在庫を同期しました（在庫 %2$d）。</string>
     <string name="inventory_menu_close_all_windows">すべてのインベントリウィンドウを閉じる</string>
     <string name="inventory_menu_new_window">新しいインベントリウィンドウ</string>
+    <string name="inventory_moved_to_marketplace_notice">「%1$s」をマーケットプレイス出品に移動しました。</string>
     <string name="inventory_moved_to_suitcase_notice">%1$s を My Suitcase に移動しました</string>
     <string name="inventory_multi_select_clear">クリア</string>
     <plurals name="inventory_multi_select_count">
@@ -4891,7 +4893,9 @@
     <string name="snapshot_preview_name_label">スナップショット名</string>
     <string name="snapshot_preview_outfit_credits_empty">このスナップショットで着用中のアイテムは検出されませんでした。</string>
     <string name="snapshot_preview_outfit_credits_hide_huds">HUDを隠す (%1$d)</string>
-    <string name="snapshot_preview_outfit_credits_selected_count">%2$d件中%1$d件を選択</string>
+    <plurals name="snapshot_preview_outfit_credits_selected_count">
+        <item quantity="other">%2$d件中%1$d件を選択</item>
+    </plurals>
     <string name="snapshot_preview_outfit_credits_show_huds">HUDを表示 (%1$d)</string>
     <string name="snapshot_preview_outfit_credits_slot_creator">%1$s · %2$s</string>
     <string name="snapshot_preview_outfit_credits_unknown_creator">不明な制作者</string>

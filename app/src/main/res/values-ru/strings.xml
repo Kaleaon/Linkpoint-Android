@@ -1792,6 +1792,7 @@
     <string name="inventory_color_label_purple">Фиолетовый</string>
     <string name="inventory_color_label_red">Красный</string>
     <string name="inventory_color_label_yellow">Жёлтый</string>
+    <string name="inventory_copied_to_marketplace_notice">«%1$s» скопировано в товары Marketplace.</string>
     <string name="inventory_copied_to_suitcase_notice">%1$s скопирован в Мой чемодан</string>
     <string name="inventory_create_bulk_upload_assets">Пакетная загрузка ресурсов</string>
     <string name="inventory_create_menu">Создать</string>
@@ -1925,6 +1926,7 @@
     <string name="inventory_marketplace_stock_synced_notice">Остаток для \"%1$s\" синхронизирован (%2$d в наличии).</string>
     <string name="inventory_menu_close_all_windows">Закрыть все окна инвентаря</string>
     <string name="inventory_menu_new_window">Новое окно инвентаря</string>
+    <string name="inventory_moved_to_marketplace_notice">«%1$s» перемещено в товары Marketplace.</string>
     <string name="inventory_moved_to_suitcase_notice">%1$s перемещён в Мой чемодан</string>
     <string name="inventory_multi_select_clear">Сбросить</string>
     <plurals name="inventory_multi_select_count">
@@ -5530,7 +5532,12 @@
     <string name="snapshot_preview_name_label">Название снимка</string>
     <string name="snapshot_preview_outfit_credits_empty">Для этого снимка не найдено надетых вещей или вложений.</string>
     <string name="snapshot_preview_outfit_credits_hide_huds">Скрыть HUD (%1$d)</string>
-    <string name="snapshot_preview_outfit_credits_selected_count">Выбрано %1$d из %2$d</string>
+    <plurals name="snapshot_preview_outfit_credits_selected_count">
+        <item quantity="one">Выбрано %1$d из %2$d элемента</item>
+        <item quantity="few">Выбрано %1$d из %2$d элементов</item>
+        <item quantity="many">Выбрано %1$d из %2$d элементов</item>
+        <item quantity="other">Выбрано %1$d из %2$d элементов</item>
+    </plurals>
     <string name="snapshot_preview_outfit_credits_show_huds">Показать HUD (%1$d)</string>
     <string name="snapshot_preview_outfit_credits_slot_creator">%1$s · %2$s</string>
     <string name="snapshot_preview_outfit_credits_unknown_creator">Неизвестный автор</string>
