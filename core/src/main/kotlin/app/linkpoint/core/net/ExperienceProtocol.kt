@@ -44,7 +44,7 @@ data class TaskScriptMetadata(
  * Pure LLSD parsers and encoders for Second Life Experience `EventQueueGet` events
  * (`ExperienceMessage`) and HTTP capabilities (`GetExperiences`, `AgentExperiences`,
  * `GetExperienceInfo`, `ExperiencePreferences`, `RegionExperiences`, `FindExperienceByName`,
- * `GetCreatorExperiences`, `GetMetadata`).
+ * `GetCreatorExperiences`, `GroupExperiences`, `GetMetadata`).
  */
 object ExperienceProtocol {
 
@@ -349,6 +349,30 @@ object ExperienceProtocol {
      * [raw] is not a valid LLSD map.
      */
     fun parseCreatorExperiences(raw: Any?): List<UUID>? {
+        val rootMap = raw.asLlsdMap() ?: return null
+        return parseUuidList(rootMap["experience_ids"], rootMap["experiences"])
+    }
+
+    /**
+     * Builds the `GroupExperiences` HTTP GET URL matching the official Second Life viewer
+     * (`LLExperienceCache::getGroupExperiences`): `<capUrl>?<groupId>` (or `&<groupId>` when
+     * [capUrl] already contains a query string), preserving [capUrl]'s scheme and host verbatim.
+     */
+    fun buildGroupExperiencesUrl(capUrl: String, groupId: UUID): String {
+        val encodedGroupId = URLEncoder.encode(groupId.toString(), Charsets.UTF_8.name())
+        return when {
+            capUrl.endsWith('?') || capUrl.endsWith('&') -> "$capUrl$encodedGroupId"
+            '?' in capUrl -> "$capUrl&$encodedGroupId"
+            else -> "$capUrl?$encodedGroupId"
+        }
+    }
+
+    /**
+     * Parses a `GroupExperiences` LLSD response (`{"experience_ids": [...]}`) into a
+     * deduplicated list of non-nil group-owned Experience UUIDs, filtering out nil and
+     * malformed entries. Returns `null` when [raw] is not a valid LLSD map.
+     */
+    fun parseGroupExperiences(raw: Any?): List<UUID>? {
         val rootMap = raw.asLlsdMap() ?: return null
         return parseUuidList(rootMap["experience_ids"], rootMap["experiences"])
     }

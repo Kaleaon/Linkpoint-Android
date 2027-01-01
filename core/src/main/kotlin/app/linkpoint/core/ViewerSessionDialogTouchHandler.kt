@@ -32,7 +32,12 @@ internal fun ViewerSession.answerDialogImpl(
     if (recordInMacro) {
         _scriptDialogRecording.value = scriptDialogMacroEngine.recordButtonStep(dialog, label)
     }
-    resolveNotificationsByReference(scriptDialogRefId(dialog), NotificationStatus.RESOLVED, "Selected: $label")
+    resolveNotificationsByReference(
+        referenceId = scriptDialogRefId(dialog),
+        status = NotificationStatus.RESOLVED,
+        resolutionSummary = "Selected: $label",
+        resolutionReason = NotificationResolutionReason.DialogSelected(label),
+    )
     return true
 }
 
@@ -58,7 +63,12 @@ internal fun ViewerSession.answerDialogTextImpl(
     if (recordInMacro) {
         _scriptDialogRecording.value = scriptDialogMacroEngine.recordTextStep(dialog, text)
     }
-    resolveNotificationsByReference(scriptDialogRefId(dialog), NotificationStatus.RESOLVED, "Replied")
+    resolveNotificationsByReference(
+        referenceId = scriptDialogRefId(dialog),
+        status = NotificationStatus.RESOLVED,
+        resolutionSummary = "Replied",
+        resolutionReason = NotificationResolutionReason.DialogReplied,
+    )
     return true
 }
 
@@ -66,7 +76,12 @@ internal fun ViewerSession.answerDialogTextImpl(
 internal fun ViewerSession.dismissDialogImpl(dialog: ScriptDialog) {
     _dialogs.update { list -> list - dialog }
     recordDialogHistory(dialog, ScriptDialogHistoryOutcome.DISMISSED)
-    resolveNotificationsByReference(scriptDialogRefId(dialog), NotificationStatus.DISMISSED, "Dismissed")
+    resolveNotificationsByReference(
+        referenceId = scriptDialogRefId(dialog),
+        status = NotificationStatus.DISMISSED,
+        resolutionSummary = "Dismissed",
+        resolutionReason = NotificationResolutionReason.Dismissed,
+    )
 }
 
 /**

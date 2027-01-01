@@ -691,6 +691,81 @@
     <string name="world_build_studio_outliner_group_expand_cd">Expand linkset %1$s</string>
     <string name="world_build_studio_part_child_badge">Child %1$d of %2$d</string>
     <string name="world_build_studio_part_root_badge">Root (1 of %1$d)</string>
+    <string name="world_build_studio_particles_accel_x">Acceleration X</string>
+    <string name="world_build_studio_particles_accel_y">Acceleration Y</string>
+    <string name="world_build_studio_particles_accel_z">Acceleration Z</string>
+    <string name="world_build_studio_particles_blend_dest">Blend Destination</string>
+    <string name="world_build_studio_particles_blend_dest_color">Dest Color</string>
+    <string name="world_build_studio_particles_blend_inv_dest_color">1 - Dest</string>
+    <string name="world_build_studio_particles_blend_inv_source_color">1 - Src</string>
+    <string name="world_build_studio_particles_blend_inv_src_alpha">1 - Src Alpha</string>
+    <string name="world_build_studio_particles_blend_one">One</string>
+    <string name="world_build_studio_particles_blend_source">Blend Source</string>
+    <string name="world_build_studio_particles_blend_source_color">Src Color</string>
+    <string name="world_build_studio_particles_blend_src_alpha">Src Alpha</string>
+    <string name="world_build_studio_particles_blend_zero">Zero</string>
+    <string name="world_build_studio_particles_burst_count">Burst Count</string>
+    <string name="world_build_studio_particles_burst_radius">Burst Radius</string>
+    <string name="world_build_studio_particles_burst_rate">Burst Rate</string>
+    <string name="world_build_studio_particles_clear_texture">Clear</string>
+    <string name="world_build_studio_particles_copy_lsl">Copy LSL</string>
+    <string name="world_build_studio_particles_deploy_script">Deploy Script to Prim</string>
+    <string name="world_build_studio_particles_deploy_success">Particle script deployed to prim.</string>
+    <string name="world_build_studio_particles_deploying">Deploying…</string>
+    <string name="world_build_studio_particles_end_alpha">End Alpha</string>
+    <string name="world_build_studio_particles_end_color">End Color</string>
+    <string name="world_build_studio_particles_end_glow">End Glow</string>
+    <string name="world_build_studio_particles_end_scale_x">End Scale X</string>
+    <string name="world_build_studio_particles_end_scale_y">End Scale Y</string>
+    <string name="world_build_studio_particles_flag_bounce">Bounce</string>
+    <string name="world_build_studio_particles_flag_emissive">Emissive</string>
+    <string name="world_build_studio_particles_flag_follow_src">Follow Source</string>
+    <string name="world_build_studio_particles_flag_follow_vel">Follow Velocity</string>
+    <string name="world_build_studio_particles_flag_interp_color">Interpolate Color</string>
+    <string name="world_build_studio_particles_flag_interp_scale">Interpolate Scale</string>
+    <string name="world_build_studio_particles_flag_ribbon">Ribbon Trail</string>
+    <string name="world_build_studio_particles_flag_wind">Affected by Wind</string>
+    <string name="world_build_studio_particles_inner_angle">Inner Angle</string>
+    <string name="world_build_studio_particles_invalid_uuid">Enter a valid texture UUID.</string>
+    <string name="world_build_studio_particles_live_preview">Live Preview</string>
+    <string name="world_build_studio_particles_lsl_copied">Copied llParticleSystem LSL script to clipboard.</string>
+    <string name="world_build_studio_particles_omega_z">Angular Velocity Z</string>
+    <string name="world_build_studio_particles_outer_angle">Outer Angle</string>
+    <string name="world_build_studio_particles_part_max_age">Particle Age</string>
+    <string name="world_build_studio_particles_pattern_angle">Angle</string>
+    <string name="world_build_studio_particles_pattern_angle_cone">Angle Cone</string>
+    <string name="world_build_studio_particles_pattern_angle_cone_empty">Cone Empty</string>
+    <string name="world_build_studio_particles_pattern_drop">Drop</string>
+    <string name="world_build_studio_particles_pattern_explode">Explode</string>
+    <string name="world_build_studio_particles_pick_texture">Pick Texture</string>
+    <string name="world_build_studio_particles_preset_fire">Fire</string>
+    <string name="world_build_studio_particles_preset_fountain">Fountain</string>
+    <string name="world_build_studio_particles_preset_magic_swirl">Magic Swirl</string>
+    <string name="world_build_studio_particles_preset_rain">Rain</string>
+    <string name="world_build_studio_particles_preset_ribbon_trail">Ribbon Trail</string>
+    <string name="world_build_studio_particles_preset_smoke">Smoke</string>
+    <string name="world_build_studio_particles_preset_sparkles">Sparkles</string>
+    <string name="world_build_studio_particles_presets_label">Presets</string>
+    <string name="world_build_studio_particles_preview_paused">Preview Paused</string>
+    <string name="world_build_studio_particles_preview_stopped">Live particle preview stopped.</string>
+    <string name="world_build_studio_particles_read_only">You do not have modify permission to deploy scripts to this prim.</string>
+    <string name="world_build_studio_particles_reset_status">Reset particle editor to prim values.</string>
+    <string name="world_build_studio_particles_reset_to_prim">Reset to Prim</string>
+    <string name="world_build_studio_particles_section_color_scale">Color &amp; Scale</string>
+    <string name="world_build_studio_particles_section_glow_blend">Glow &amp; Blend</string>
+    <string name="world_build_studio_particles_section_motion_flags">Motion &amp; Flags</string>
+    <string name="world_build_studio_particles_section_pattern_rate">Pattern &amp; Rate</string>
+    <string name="world_build_studio_particles_section_texture">Texture UUID</string>
+    <string name="world_build_studio_particles_source_max_age">Emitter Max Age</string>
+    <string name="world_build_studio_particles_speed_max">Max Speed</string>
+    <string name="world_build_studio_particles_speed_min">Min Speed</string>
+    <string name="world_build_studio_particles_start_alpha">Start Alpha</string>
+    <string name="world_build_studio_particles_start_color">Start Color</string>
+    <string name="world_build_studio_particles_start_glow">Start Glow</string>
+    <string name="world_build_studio_particles_start_scale_x">Start Scale X</string>
+    <string name="world_build_studio_particles_start_scale_y">Start Scale Y</string>
+    <string name="world_build_studio_particles_stop_preview">Stop Preview</string>
+    <string name="world_build_studio_particles_texture_uuid_label">Particle Texture UUID</string>
     <string name="world_build_studio_paste_face">Paste Face</string>
     <string name="world_build_studio_paste_position_cd">Paste position</string>
     <string name="world_build_studio_paste_rotation_cd">Paste rotation</string>
@@ -965,6 +1040,7 @@
     <string name="world_build_studio_tab_create">Create</string>
     <string name="world_build_studio_tab_features">Features</string>
     <string name="world_build_studio_tab_object">Object</string>
+    <string name="world_build_studio_tab_particles">Particles</string>
     <string name="world_build_studio_tab_perms">Perms</string>
     <string name="world_build_studio_tab_shape">Shape</string>
     <string name="world_build_studio_taper_x">Taper X</string>
@@ -1016,22 +1092,40 @@
     <string name="world_build_studio_viewport_loupe_title">Viewport Color Eyedropper</string>
     <string name="world_build_undo_kind_applied">Undid %1$s edit</string>
     <string name="world_collada_export_button">Export .dae</string>
-    <string name="world_collada_export_cancelled_summary" tools:ignore="PluralsCandidate">COLLADA export cancelled (%1$d of %2$d textures downloaded).</string>
+    <plurals name="world_collada_export_cancelled_summary">
+        <item quantity="one">COLLADA export cancelled (%1$d of %2$d texture downloaded).</item>
+        <item quantity="other">COLLADA export cancelled (%1$d of %2$d textures downloaded).</item>
+    </plurals>
     <string name="world_collada_export_center_at_root_title">Center at root</string>
-    <string name="world_collada_export_completed_dae_summary" tools:ignore="PluralsCandidate">Saved %1$d prims (%2$d triangles) to COLLADA .dae.</string>
-    <string name="world_collada_export_completed_with_skips" tools:ignore="PluralsCandidate">Excluded %1$d restricted prims and %2$d restricted textures.</string>
-    <string name="world_collada_export_completed_zip_summary" tools:ignore="PluralsCandidate">Saved %1$d prims (%2$d triangles) and %3$d textures to COLLADA .zip.</string>
+    <plurals name="world_collada_export_completed_dae_summary">
+        <item quantity="one">Saved %1$d prim (%2$d triangles) to COLLADA .dae.</item>
+        <item quantity="other">Saved %1$d prims (%2$d triangles) to COLLADA .dae.</item>
+    </plurals>
+    <plurals name="world_collada_export_completed_with_skips">
+        <item quantity="one">Excluded %1$d restricted prim and %2$d restricted textures.</item>
+        <item quantity="other">Excluded %1$d restricted prims and %2$d restricted textures.</item>
+    </plurals>
+    <plurals name="world_collada_export_completed_zip_summary">
+        <item quantity="one">Saved %1$d prim (%2$d triangles) and %3$d textures to COLLADA .zip.</item>
+        <item quantity="other">Saved %1$d prims (%2$d triangles) and %3$d textures to COLLADA .zip.</item>
+    </plurals>
     <string name="world_collada_export_face_policy_label">8-face limit policy</string>
     <string name="world_collada_export_failed_summary">COLLADA export failed: %1$s</string>
     <string name="world_collada_export_include_textures_summary">Bundle permitted PNG textures in a .zip</string>
     <string name="world_collada_export_include_textures_title">Include permitted textures</string>
-    <string name="world_collada_export_interrupted_summary" tools:ignore="PluralsCandidate">Disconnected during COLLADA export (%1$d of %2$d textures downloaded).</string>
+    <plurals name="world_collada_export_interrupted_summary">
+        <item quantity="one">Disconnected during COLLADA export (%1$d of %2$d texture downloaded).</item>
+        <item quantity="other">Disconnected during COLLADA export (%1$d of %2$d textures downloaded).</item>
+    </plurals>
     <string name="world_collada_export_options_title">Collada Options</string>
     <string name="world_collada_export_output_format_label">Output format</string>
     <string name="world_collada_export_phase_downloading">Downloading texture %1$d/%2$d: %3$s</string>
     <string name="world_collada_export_phase_generating">Generating COLLADA geometry: %1$s</string>
     <string name="world_collada_export_phase_packaging">Packaging COLLADA .zip bundle…</string>
-    <string name="world_collada_export_summary_counts" tools:ignore="PluralsCandidate">%1$d/%2$d prims · %3$d/%4$d textures permitted</string>
+    <plurals name="world_collada_export_summary_counts">
+        <item quantity="one">%1$d/%2$d prim · %3$d/%4$d textures permitted</item>
+        <item quantity="other">%1$d/%2$d prims · %3$d/%4$d textures permitted</item>
+    </plurals>
     <string name="world_confirm_delete_locked_object_message">\"%1$s\" is locked to prevent accidental changes. Are you sure you want to delete it from the region?</string>
     <string name="world_confirm_delete_locked_object_title">Delete Locked Object?</string>
     <string name="world_local_mesh_active_badge">Active</string>

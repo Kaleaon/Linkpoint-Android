@@ -83,11 +83,29 @@ _FAST_CONDITION_SUBSTRINGS: tuple[str, ...] = (
     "FoldingFeature",
 )
 
+_TEXT_INPUT_COMPOSABLE_NAMES: frozenset[str] = frozenset(
+    {
+        "TextField",
+        "OutlinedTextField",
+        "BasicTextField",
+        "ThemedTextField",
+        "ThemedSearchTextField",
+        "LinkpointInlineTextField",
+    }
+)
+
+_FAST_RESPONSIVE_SUBSTRINGS: tuple[str, ...] = (
+    "isCompact",
+    "isConstrained",
+    "stack",
+)
+
 _FAST_FILE_SCAN_SUBSTRINGS: tuple[str, ...] = (
     *_FAST_CONDITION_SUBSTRINGS,
+    *_FAST_RESPONSIVE_SUBSTRINGS,
     "movableContentOf",
     "rememberMovableSlot",
-    "TextField",
+    *sorted(_TEXT_INPUT_COMPOSABLE_NAMES),
 )
 
 # Condition identifiers tied to IME visibility, soft-key bars, compact unified scroll,
@@ -109,6 +127,18 @@ BRANCH_SWAP_CONDITION_RE = re.compile(
     r")[A-Za-z0-9_]*\b"
 )
 
+# Responsive layout predicates that trigger container reflows (compact width/font-scale,
+# hinge-constrained modal panes, and stacked row/column controls).
+RESPONSIVE_LAYOUT_CONDITION_RE = re.compile(
+    r"\b(?:"
+    r"[A-Za-z0-9_]*(?:isCompact|isConstrained)[A-Za-z0-9_]*|"
+    r"stack[A-Z][A-Za-z0-9_]*"
+    r")\b"
+)
+
+# Invocation of a generic composable `content(...)` slot parameter.
+_GENERIC_CONTENT_SLOT_CALL_RE = re.compile(r"(?<!\.)\bcontent\s*\(")
+
 # Token scanner for fast block traversal (only visits `if` keywords and `{`/`}` delimiters).
 _BLOCK_TOKEN_RE = re.compile(r"\bif\b|\{|\}")
 _BRACE_RE = re.compile(r"[{}]")
@@ -117,14 +147,8 @@ _FUN_DECL_RE = re.compile(
     r"\bfun\s+(?:<[^>]+>\s+)?(?:[A-Za-z_][A-Za-z0-9_.<>?]*\.)?([A-Za-z_][A-Za-z0-9_]*)\s*\("
 )
 _FUN_SIG_STOP_RE = re.compile(r"[{(;=]|\b(?:fun|class|interface|object|val|var|typealias)\b")
-
-_TEXT_INPUT_COMPOSABLE_NAMES: frozenset[str] = frozenset(
-    {
-        "TextField",
-        "OutlinedTextField",
-        "BasicTextField",
-        "ThemedTextField",
-    }
+_VAL_LAMBDA_DECL_RE = re.compile(
+    r"\bval\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::[^={}\n]*@Composable[^={}\n]*=\s*\{|=\s*@Composable\s*\{)"
 )
 
 
@@ -181,12 +205,33 @@ def _find_fun_bodies(
     return frozenset(body_braces), tuple(fun_bodies)
 
 
+def _find_local_lambda_bodies(
+    masked: str,
+    brace_map: dict[int, int],
+) -> tuple[tuple[str, int, int], ...]:
+    """Return ``(name, start, end)`` spans for non-movable local lambda declarations."""
+    bodies: list[tuple[str, int, int]] = []
+    for match in _VAL_LAMBDA_DECL_RE.finditer(masked):
+        name = match.group(1)
+        open_brace = match.end() - 1
+        end_brace = brace_map.get(open_brace, -1)
+        if end_brace <= open_brace:
+            continue
+        body_start = open_brace + 1
+        body_end = end_brace - 1
+        body_slice = masked[body_start:body_end]
+        if "movableContentOf" in body_slice or "rememberMovableSlot" in body_slice:
+            continue
+        bodies.append((name, body_start, body_end))
+    return tuple(bodies)
+
+
 def _find_text_input_callables(
     masked: str,
-    fun_bodies: Sequence[tuple[str, int, int]],
+    callable_bodies: Sequence[tuple[str, int, int]],
 ) -> frozenset[str]:
-    """Return direct text-input composables plus same-file functions that transitively host one."""
-    if "TextField" not in masked:
+    """Return direct text-input composables plus same-file callables that transitively host one."""
+    if not any(name in masked for name in _TEXT_INPUT_COMPOSABLE_NAMES):
         return frozenset()
     callables: set[str] = set(_TEXT_INPUT_COMPOSABLE_NAMES)
     changed = True
@@ -195,7 +240,7 @@ def _find_text_input_callables(
         pattern = re.compile(
             r"\b(" + "|".join(re.escape(name) for name in sorted(callables)) + r")\s*\("
         )
-        for name, body_start, body_end in fun_bodies:
+        for name, body_start, body_end in callable_bodies:
             if name in callables:
                 continue
             if pattern.search(masked, body_start, body_end):
@@ -277,6 +322,14 @@ class BranchSwapFinding:
                 f"across {self.kind} branches on `{self.condition}`{pair_suffix} without "
                 f"movableContentOf. Preserve focus and slot identity with "
                 f"`rememberMovableSlot(...)` or `remember {{ movableContentOf {{ ... }} }}`."
+            )
+        if self.reason == "content-slot-swap":
+            slot_desc = f"`{self.detail}` " if self.detail else ""
+            return (
+                f"{self.rel_path}:{self.line}: unguarded generic content slot {slot_desc}"
+                f"across {self.kind} branches on `{self.condition}`{pair_suffix} without "
+                f"movableContentOf. Keep a single stable container tree or wrap the slot in "
+                f"`remember {{ movableContentOf {{ ... }} }}` or `MovableReflowRowOrColumn`."
             )
         return (
             f"{self.rel_path}:{self.line}: unguarded {self.kind} composition branch swap "
@@ -383,13 +436,18 @@ def _find_duplicated_text_inputs(
     """Return sorted text-input composable names invoked in both branches, or empty tuple."""
     if text_input_re is None:
         return ()
-    match_a = text_input_re.search(branch_a)
-    if match_a is None:
+    calls_a = {m.group(1) for m in text_input_re.finditer(branch_a)}
+    if not calls_a:
         return ()
-    match_b = text_input_re.search(branch_b)
-    if match_b is None:
+    calls_b = {m.group(1) for m in text_input_re.finditer(branch_b)}
+    if not calls_b:
         return ()
-    return tuple(sorted({match_a.group(1), match_b.group(1)}))
+    shared = calls_a & calls_b
+    if shared:
+        return tuple(sorted(shared))
+    if (calls_a & _TEXT_INPUT_COMPOSABLE_NAMES) or (calls_b & _TEXT_INPUT_COMPOSABLE_NAMES):
+        return tuple(sorted(calls_a | calls_b))
+    return ()
 
 
 def _is_guarded_by_movable_content(
@@ -413,6 +471,7 @@ def _evaluate_branch_pair(
     movable_names: frozenset[str],
     text_input_re: re.Pattern[str] | None,
     *,
+    local_lambda_text_input_re: re.Pattern[str] | None = None,
     check_asymmetric: bool = True,
 ) -> tuple[str, str] | None:
     """Return ``(reason, detail)`` if ``(branch_a, branch_b)`` is an unguarded swap, else None."""
@@ -424,10 +483,27 @@ def _evaluate_branch_pair(
     duplicated_inputs = _find_duplicated_text_inputs(branch_a, branch_b, text_input_re)
     if duplicated_inputs:
         return "duplicated-text-input", ", ".join(duplicated_inputs)
+    is_responsive_cond = bool(
+        BRANCH_SWAP_CONDITION_RE.search(cond_raw)
+        or RESPONSIVE_LAYOUT_CONDITION_RE.search(cond_raw)
+    )
+    if is_responsive_cond and local_lambda_text_input_re is not None:
+        duplicated_lambda_inputs = _find_duplicated_text_inputs(
+            branch_a, branch_b, local_lambda_text_input_re
+        )
+        if duplicated_lambda_inputs:
+            return "duplicated-text-input", ", ".join(duplicated_lambda_inputs)
     if BRANCH_SWAP_CONDITION_RE.search(cond_raw) and not _is_guarded_by_movable_content(
         branch_a, branch_b, movable_names, text_input_re
     ):
         return "condition", ""
+    if (
+        RESPONSIVE_LAYOUT_CONDITION_RE.search(cond_raw)
+        and _GENERIC_CONTENT_SLOT_CALL_RE.search(branch_a)
+        and _GENERIC_CONTENT_SLOT_CALL_RE.search(branch_b)
+        and not _is_guarded_by_movable_content(branch_a, branch_b, movable_names, text_input_re)
+    ):
+        return "content-slot-swap", "content"
     return None
 
 
@@ -471,6 +547,7 @@ def _pair_complementary_ifs(
     rel_path: str,
     movable_decls: Sequence[tuple[str, int, int, int]],
     text_input_re: re.Pattern[str] | None,
+    local_lambda_text_input_re: re.Pattern[str] | None,
     findings: list[BranchSwapFinding],
 ) -> None:
     matched_indices: set[int] = set()
@@ -490,6 +567,7 @@ def _pair_complementary_ifs(
                     cond_a,
                     scoped_movables,
                     text_input_re,
+                    local_lambda_text_input_re=local_lambda_text_input_re,
                     check_asymmetric=True,
                 )
                 if evaluation is not None:
@@ -518,6 +596,7 @@ def _scan_block(
     rel_path: str,
     movable_decls: Sequence[tuple[str, int, int, int]],
     text_input_re: re.Pattern[str] | None,
+    local_lambda_text_input_re: re.Pattern[str] | None,
     brace_map: dict[int, int],
     paren_map: dict[int, int],
     fun_body_braces: frozenset[int],
@@ -559,6 +638,7 @@ def _scan_block(
                     rel_path,
                     movable_decls,
                     text_input_re,
+                    local_lambda_text_input_re,
                     brace_map,
                     paren_map,
                     fun_body_braces,
@@ -566,7 +646,12 @@ def _scan_block(
                     fn_single_ifs,
                 )
                 _pair_complementary_ifs(
-                    fn_single_ifs, rel_path, movable_decls, text_input_re, findings
+                    fn_single_ifs,
+                    rel_path,
+                    movable_decls,
+                    text_input_re,
+                    local_lambda_text_input_re,
+                    findings,
                 )
             else:
                 _scan_block(
@@ -577,6 +662,7 @@ def _scan_block(
                     rel_path,
                     movable_decls,
                     text_input_re,
+                    local_lambda_text_input_re,
                     brace_map,
                     paren_map,
                     fun_body_braces,
@@ -629,6 +715,7 @@ def _scan_block(
             rel_path,
             movable_decls,
             text_input_re,
+            local_lambda_text_input_re,
             brace_map,
             paren_map,
             fun_body_braces,
@@ -660,6 +747,7 @@ def _scan_block(
                         rel_path,
                         movable_decls,
                         text_input_re,
+                        local_lambda_text_input_re,
                         brace_map,
                         paren_map,
                         fun_body_braces,
@@ -674,6 +762,7 @@ def _scan_block(
                             cond_raw,
                             scoped_movables,
                             text_input_re,
+                            local_lambda_text_input_re=local_lambda_text_input_re,
                             check_asymmetric=True,
                         )
                         if evaluation is not None:
@@ -704,6 +793,7 @@ def _scan_block(
                         cond_raw,
                         scoped_movables,
                         text_input_re,
+                        local_lambda_text_input_re=local_lambda_text_input_re,
                         check_asymmetric=False,
                     )
                     if evaluation is not None:
@@ -736,7 +826,12 @@ def _scan_block(
 
     if local_single_ifs is not None:
         _pair_complementary_ifs(
-            local_single_ifs, rel_path, movable_decls, text_input_re, findings
+            local_single_ifs,
+            rel_path,
+            movable_decls,
+            text_input_re,
+            local_lambda_text_input_re,
+            findings,
         )
 
 
@@ -751,12 +846,18 @@ def analyze_kotlin_source(source: str, rel_path: str) -> list[BranchSwapFinding]
     paren_map = _build_delimiter_map(masked, _PAREN_RE, "(")
     movable_decls = _find_movable_declarations(masked, brace_map)
     fun_body_braces, fun_bodies = _find_fun_bodies(masked, paren_map, brace_map)
+    lambda_bodies = _find_local_lambda_bodies(masked, brace_map)
     text_input_callables = _find_text_input_callables(masked, fun_bodies)
+    all_text_input_callables = _find_text_input_callables(masked, (*fun_bodies, *lambda_bodies))
+    local_lambda_text_input_callables = all_text_input_callables - text_input_callables
     text_input_re = _compile_text_input_regex(text_input_callables)
+    local_lambda_text_input_re = _compile_text_input_regex(local_lambda_text_input_callables)
     if (
         not movable_decls
         and text_input_re is None
+        and local_lambda_text_input_re is None
         and not BRANCH_SWAP_CONDITION_RE.search(masked)
+        and not RESPONSIVE_LAYOUT_CONDITION_RE.search(masked)
     ):
         return []
     findings: list[BranchSwapFinding] = []
@@ -768,6 +869,7 @@ def analyze_kotlin_source(source: str, rel_path: str) -> list[BranchSwapFinding]
         rel_path,
         movable_decls,
         text_input_re,
+        local_lambda_text_input_re,
         brace_map,
         paren_map,
         fun_body_braces,

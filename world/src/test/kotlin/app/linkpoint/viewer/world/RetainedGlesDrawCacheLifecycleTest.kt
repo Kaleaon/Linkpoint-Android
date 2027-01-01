@@ -16,11 +16,13 @@ import app.linkpoint.viewer.world.gles.rebindOrClearDrawItemsTexture
 import app.linkpoint.viewer.world.gles.runGlesMemoryTrim
 import app.linkpoint.viewer.world.gles.spliceObjectItemsInScratch
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.ClearcoatChannelMask
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.RegionObjectKey
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedTextureCacheCoordinator
 import app.linkpoint.viewer.world.shared.SharedTextureEntry
+import app.linkpoint.viewer.world.shared.SheenChannelMask
 import app.linkpoint.viewer.world.shared.TextureCacheBackend
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import kotlinx.coroutines.CoroutineScope
@@ -62,18 +64,33 @@ class RetainedGlesDrawCacheLifecycleTest {
         mrTexGlId: Int = 0,
         emissiveTexGlId: Int = 0,
         specularTexGlId: Int = 0,
+        clearcoatTexGlId: Int = 0,
+        clearcoatNormalTexGlId: Int = 0,
+        sheenTexGlId: Int = 0,
+        anisotropyTexGlId: Int = 0,
         hasNormalMap: Boolean = normalTexGlId != 0,
         hasMrMap: Boolean = mrTexGlId != 0,
         hasEmissiveMap: Boolean = emissiveTexGlId != 0,
         hasSpecularMap: Boolean = specularTexGlId != 0,
+        hasClearcoatMap: Boolean = clearcoatTexGlId != 0,
+        hasClearcoatNormalMap: Boolean = clearcoatNormalTexGlId != 0,
+        hasSheenMap: Boolean = sheenTexGlId != 0,
+        hasAnisotropyMap: Boolean = anisotropyTexGlId != 0,
         textureFlipY: Boolean = false,
         normalTexFlipY: Boolean = false,
         mrTexFlipY: Boolean = false,
         emissiveTexFlipY: Boolean = false,
         specularTexFlipY: Boolean = false,
+        clearcoatTexFlipY: Boolean = false,
+        clearcoatNormalTexFlipY: Boolean = false,
+        sheenTexFlipY: Boolean = false,
+        anisotropyTexFlipY: Boolean = false,
         textureIsSrgb: Boolean = false,
         emissiveTexIsSrgb: Boolean = false,
         specularTexIsSrgb: Boolean = false,
+        sheenTexIsSrgb: Boolean = false,
+        clearcoatChannelMask: Float = if (hasClearcoatMap) ClearcoatChannelMask.CLEARCOAT_AND_ROUGHNESS else ClearcoatChannelMask.NONE,
+        sheenChannelMask: Float = if (hasSheenMap) SheenChannelMask.SHEEN_COLOR_AND_ROUGHNESS else SheenChannelMask.NONE,
     ): GlesDrawItem<String> = GlesDrawItem(
         localId = localId,
         mesh = mesh,
@@ -89,18 +106,33 @@ class RetainedGlesDrawCacheLifecycleTest {
         mrTexGlId = mrTexGlId,
         emissiveTexGlId = emissiveTexGlId,
         specularTexGlId = specularTexGlId,
+        clearcoatTexGlId = clearcoatTexGlId,
+        clearcoatNormalTexGlId = clearcoatNormalTexGlId,
+        sheenTexGlId = sheenTexGlId,
+        anisotropyTexGlId = anisotropyTexGlId,
         hasNormalMap = hasNormalMap,
         hasMrMap = hasMrMap,
         hasEmissiveMap = hasEmissiveMap,
         hasSpecularMap = hasSpecularMap,
+        hasClearcoatMap = hasClearcoatMap,
+        hasClearcoatNormalMap = hasClearcoatNormalMap,
+        hasSheenMap = hasSheenMap,
+        hasAnisotropyMap = hasAnisotropyMap,
         textureFlipY = textureFlipY,
         normalTexFlipY = normalTexFlipY,
         mrTexFlipY = mrTexFlipY,
         emissiveTexFlipY = emissiveTexFlipY,
         specularTexFlipY = specularTexFlipY,
+        clearcoatTexFlipY = clearcoatTexFlipY,
+        clearcoatNormalTexFlipY = clearcoatNormalTexFlipY,
+        sheenTexFlipY = sheenTexFlipY,
+        anisotropyTexFlipY = anisotropyTexFlipY,
         textureIsSrgb = textureIsSrgb,
         emissiveTexIsSrgb = emissiveTexIsSrgb,
         specularTexIsSrgb = specularTexIsSrgb,
+        sheenTexIsSrgb = sheenTexIsSrgb,
+        clearcoatChannelMask = clearcoatChannelMask,
+        sheenChannelMask = sheenChannelMask,
     )
 
     private fun glesFile(name: String): String {
@@ -1838,6 +1870,211 @@ class RetainedGlesDrawCacheLifecycleTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    @Test
+    fun extendedPbrPromotionRebindsAllFourSlotsInPlaceWithoutInvalidatingCache() {
+        val cache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+        val buckets =
+            cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                listOf(
+                    drawItem(
+                        localId = 1L,
+                        mesh = "extended_pbr_mesh",
+                        textureGlId = WHITE_TEX,
+                        isPbr = true,
+                        clearcoatTexGlId = 710,
+                        clearcoatNormalTexGlId = 720,
+                        sheenTexGlId = 730,
+                        anisotropyTexGlId = 740,
+                        clearcoatTexFlipY = false,
+                        clearcoatNormalTexFlipY = false,
+                        sheenTexFlipY = false,
+                        anisotropyTexFlipY = false,
+                        sheenTexIsSrgb = false,
+                    ),
+                )
+            }
+
+        assertTrue(cache.isTextureReferenced(710))
+        assertTrue(cache.isTextureReferenced(720))
+        assertTrue(cache.isTextureReferenced(730))
+        assertTrue(cache.isTextureReferenced(740))
+
+        cache.onBeforeDestroyTexture(oldGlId = 710, replacementGlId = 810, whiteTextureId = WHITE_TEX, replacementFlipY = true)
+        cache.onBeforeDestroyTexture(oldGlId = 720, replacementGlId = 820, whiteTextureId = WHITE_TEX, replacementFlipY = true)
+        cache.onBeforeDestroyTexture(
+            oldGlId = 730,
+            replacementGlId = 830,
+            whiteTextureId = WHITE_TEX,
+            replacementFlipY = true,
+            replacementIsSrgb = true,
+        )
+        cache.onBeforeDestroyTexture(oldGlId = 740, replacementGlId = 840, whiteTextureId = WHITE_TEX, replacementFlipY = true)
+
+        assertFalse("Extended PBR promotions must not invalidate draw cache", cache.isDirty)
+        assertFalse(cache.isTextureReferenced(710))
+        assertFalse(cache.isTextureReferenced(720))
+        assertFalse(cache.isTextureReferenced(730))
+        assertFalse(cache.isTextureReferenced(740))
+        assertTrue(cache.isTextureReferenced(810))
+        assertTrue(cache.isTextureReferenced(820))
+        assertTrue(cache.isTextureReferenced(830))
+        assertTrue(cache.isTextureReferenced(840))
+
+        val item = buckets.opaque.single()
+        assertEquals(810, item.clearcoatTexGlId)
+        assertTrue(item.hasClearcoatMap)
+        assertTrue(item.clearcoatTexFlipY)
+        assertEquals(ClearcoatChannelMask.CLEARCOAT_AND_ROUGHNESS, item.clearcoatChannelMask, 1e-6f)
+        assertEquals(820, item.clearcoatNormalTexGlId)
+        assertTrue(item.hasClearcoatNormalMap)
+        assertTrue(item.clearcoatNormalTexFlipY)
+        assertEquals(830, item.sheenTexGlId)
+        assertTrue(item.hasSheenMap)
+        assertTrue(item.sheenTexFlipY)
+        assertTrue(item.sheenTexIsSrgb)
+        assertEquals(SheenChannelMask.SHEEN_COLOR_AND_ROUGHNESS, item.sheenChannelMask, 1e-6f)
+        assertEquals(840, item.anisotropyTexGlId)
+        assertTrue(item.hasAnisotropyMap)
+        assertTrue(item.anisotropyTexFlipY)
+
+        // Subsequent promotion of the newly tracked handles also works without rebuilding.
+        cache.onBeforeDestroyTexture(oldGlId = 810, replacementGlId = 910, whiteTextureId = WHITE_TEX, replacementFlipY = false)
+        assertFalse(cache.isDirty)
+        assertFalse(cache.isTextureReferenced(810))
+        assertTrue(cache.isTextureReferenced(910))
+        assertEquals(910, buckets.opaque.single().clearcoatTexGlId)
+        assertFalse(buckets.opaque.single().clearcoatTexFlipY)
+
+        val reused =
+            cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                error("Cache must reuse after extended PBR texture promotions")
+            }
+        assertEquals(1L, cache.rebuildCount)
+        assertEquals(1L, cache.reuseHits)
+        assertEquals(910, reused.opaque.single().clearcoatTexGlId)
+    }
+
+    @Test
+    fun extendedPbrEvictionClearsHandlesFlagsAndChannelMasksAndInvalidatesCache() {
+        val cache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+        val buckets =
+            cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                listOf(
+                    drawItem(
+                        localId = 10L,
+                        mesh = "extended_pbr_evict",
+                        textureGlId = WHITE_TEX,
+                        isPbr = true,
+                        clearcoatTexGlId = 751,
+                        clearcoatNormalTexGlId = 752,
+                        sheenTexGlId = 753,
+                        anisotropyTexGlId = 754,
+                        clearcoatTexFlipY = true,
+                        clearcoatNormalTexFlipY = true,
+                        sheenTexFlipY = true,
+                        anisotropyTexFlipY = true,
+                        sheenTexIsSrgb = true,
+                    ),
+                )
+            }
+
+        // Evict split clearcoat texture (replacementGlId == null).
+        cache.onBeforeDestroyTexture(oldGlId = 751, replacementGlId = null, whiteTextureId = WHITE_TEX)
+        var item = buckets.opaque.single()
+        assertEquals(0, item.clearcoatTexGlId)
+        assertFalse(item.hasClearcoatMap)
+        assertFalse(item.clearcoatTexFlipY)
+        assertEquals(ClearcoatChannelMask.NONE, item.clearcoatChannelMask, 1e-6f)
+        assertFalse(cache.isTextureReferenced(751))
+        assertTrue(cache.isDirty)
+        // Other extended PBR slots stay intact.
+        assertEquals(752, item.clearcoatNormalTexGlId)
+        assertEquals(753, item.sheenTexGlId)
+        assertEquals(754, item.anisotropyTexGlId)
+
+        // Evict clearcoat normal texture.
+        cache.onBeforeDestroyTexture(oldGlId = 752, replacementGlId = null, whiteTextureId = WHITE_TEX)
+        item = buckets.opaque.single()
+        assertEquals(0, item.clearcoatNormalTexGlId)
+        assertFalse(item.hasClearcoatNormalMap)
+        assertFalse(item.clearcoatNormalTexFlipY)
+        assertFalse(cache.isTextureReferenced(752))
+
+        // Evict split sheen texture.
+        cache.onBeforeDestroyTexture(oldGlId = 753, replacementGlId = null, whiteTextureId = WHITE_TEX)
+        item = buckets.opaque.single()
+        assertEquals(0, item.sheenTexGlId)
+        assertFalse(item.hasSheenMap)
+        assertFalse(item.sheenTexFlipY)
+        assertFalse(item.sheenTexIsSrgb)
+        assertEquals(SheenChannelMask.NONE, item.sheenChannelMask, 1e-6f)
+        assertFalse(cache.isTextureReferenced(753))
+
+        // Evict anisotropy texture.
+        cache.onBeforeDestroyTexture(oldGlId = 754, replacementGlId = null, whiteTextureId = WHITE_TEX)
+        item = buckets.opaque.single()
+        assertEquals(0, item.anisotropyTexGlId)
+        assertFalse(item.hasAnisotropyMap)
+        assertFalse(item.anisotropyTexFlipY)
+        assertFalse(cache.isTextureReferenced(754))
+    }
+
+    @Test
+    fun replaceObjectItemsKeepsPerSlotRefCountsBalancedForSharedAndExtendedPbrHandles() {
+        val cache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+        val sharedGlId = 777
+        val buckets =
+            cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                listOf(
+                    drawItem(
+                        localId = 1L,
+                        mesh = "shared_base_and_clearcoat",
+                        textureGlId = sharedGlId,
+                        isPbr = true,
+                        clearcoatTexGlId = sharedGlId,
+                        clearcoatNormalTexGlId = 778,
+                        sheenTexGlId = 779,
+                        anisotropyTexGlId = 780,
+                    ),
+                )
+            }
+
+        assertTrue(cache.isTextureReferenced(sharedGlId))
+        assertTrue(cache.isTextureReferenced(778))
+        assertTrue(cache.isTextureReferenced(779))
+        assertTrue(cache.isTextureReferenced(780))
+
+        // Patch object so diffuse switches to a different handle, while clearcoat still references sharedGlId.
+        assertTrue(
+            cache.replaceObjectItems(
+                localId = 1L,
+                newItems =
+                listOf(
+                    drawItem(
+                        localId = 1L,
+                        mesh = "shared_base_and_clearcoat",
+                        textureGlId = 781,
+                        isPbr = true,
+                        clearcoatTexGlId = sharedGlId,
+                    ),
+                ),
+            ),
+        )
+        assertTrue("sharedGlId must remain referenced while clearcoatTexGlId still uses it", cache.isTextureReferenced(sharedGlId))
+        assertTrue(cache.isTextureReferenced(781))
+        assertFalse(cache.isTextureReferenced(778))
+        assertFalse(cache.isTextureReferenced(779))
+        assertFalse(cache.isTextureReferenced(780))
+
+        // Evicting sharedGlId must still scrub clearcoatTexGlId and invalidate the cache.
+        cache.onBeforeDestroyTexture(oldGlId = sharedGlId, replacementGlId = null, whiteTextureId = WHITE_TEX)
+        assertTrue(cache.isDirty)
+        assertFalse(cache.isTextureReferenced(sharedGlId))
+        assertEquals(0, buckets.opaque.single().clearcoatTexGlId)
+        assertFalse(buckets.opaque.single().hasClearcoatMap)
+        assertEquals(781, buckets.opaque.single().textureGlId)
     }
 
     private data class FakeGlesTex(

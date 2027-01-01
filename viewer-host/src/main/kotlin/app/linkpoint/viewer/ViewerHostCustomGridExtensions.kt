@@ -12,6 +12,7 @@ import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.viewer.data.GroupNoticeComposerStore
 import app.linkpoint.viewer.data.GroupNoticeDigestCacheStore
+import app.linkpoint.viewer.data.GroupTitleRegionRuleStore
 import app.linkpoint.viewer.data.HopItineraryStore
 import app.linkpoint.viewer.data.HypergridPassportStore
 import app.linkpoint.viewer.data.InventorySmartCollectionStore
@@ -448,6 +449,12 @@ internal suspend fun ViewerHost.purgeUnusedGridStorageLocked(
             regionTrackerController.clearAccountAndAwait(accountScope)
         }
     }
+    groupTitleRegionCoordinator.clearGridAndAwait(gridCacheKey)
+    for (accountScope in exclusiveScopesToPurge) {
+        if (!GroupTitleRegionRuleStore.matchesGrid(accountScope, gridCacheKey)) {
+            groupTitleRegionCoordinator.clearAccountAndAwait(accountScope)
+        }
+    }
     hypergridPassportController.clearGridAndAwait(gridCacheKey)
     for (accountScope in exclusiveScopesToPurge) {
         if (!HypergridPassportStore.matchesGrid(accountScope, gridCacheKey)) {
@@ -610,6 +617,7 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
                                 scriptRevisionStore.clearAccount(accountScope)
                                 hopItineraryController.clearAccountAndAwait(accountScope)
                                 regionTrackerController.clearAccountAndAwait(accountScope)
+                                groupTitleRegionCoordinator.clearAccountAndAwait(accountScope)
                                 hypergridPassportController.clearAccountAndAwait(accountScope)
                                 shoppingWishlistController.clearAccountAndAwait(accountScope)
                                 inventoryOrganizationController.clearAccountAndAwait(accountScope)

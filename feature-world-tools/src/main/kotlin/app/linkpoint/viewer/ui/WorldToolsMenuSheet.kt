@@ -1298,6 +1298,7 @@ internal fun WorldToolsTeleportHistorySubPanel(
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("world_tools_teleport_history_row_$index"),
                     ) {
+                        val cardCs = MaterialTheme.colorScheme
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1306,7 +1307,7 @@ internal fun WorldToolsTeleportHistorySubPanel(
                             Icon(
                                 imageVector = LinkpointIcons.World.LocationPlace,
                                 contentDescription = null,
-                                tint = if (canTeleportRow) cs.primary else cs.onSurfaceVariant,
+                                tint = if (canTeleportRow) cardCs.primary else cardCs.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp),
                             )
                             Column(
@@ -1317,14 +1318,14 @@ internal fun WorldToolsTeleportHistorySubPanel(
                                     text = entry.regionName,
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (canTeleportRow) cs.onSurface else cs.onSurfaceVariant,
+                                    color = if (canTeleportRow) cardCs.onSurface else cardCs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     text = subtitle,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = cardCs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -1332,7 +1333,7 @@ internal fun WorldToolsTeleportHistorySubPanel(
                             Icon(
                                 imageVector = LinkpointIcons.World.TeleportZap,
                                 contentDescription = null,
-                                tint = if (canTeleportRow) cs.primary else cs.onSurfaceVariant,
+                                tint = if (canTeleportRow) cardCs.primary else cardCs.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
