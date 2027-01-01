@@ -411,6 +411,8 @@ class SyncDesignReleaseTest(unittest.TestCase):
         self.assertIn(":wear:spotlessApply", sync_wf)
         self.assertIn(":viewer-theme:spotlessCheck", sync_wf)
         self.assertIn(":wear:spotlessCheck", sync_wf)
+        self.assertIn(":app:verifyDesignTokensParity", sync_wf)
+        self.assertIn("app/src/test/resources/navigation/declutter-contracts.v1.json", sync_wf)
         self.assertLess(sync_wf.index("spotlessApply"), sync_wf.index("spotlessCheck"))
 
         self.assertIn("environment: pr-automation", sync_wf)

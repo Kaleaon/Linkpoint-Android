@@ -251,16 +251,18 @@ object DesignContractsSync {
     }
 
     /**
-     * Syncs all five Android design contract snapshots from a validated, clean, merged
+     * Syncs all seven Android design contract snapshots from a validated, clean, merged
      * [designRepoDir] checkout.
      */
     fun syncAll(
         designRepoDir: File,
         canonicalTokensFile: File,
         skinContractsFile: File,
+        skinContractsV2File: File,
         iconRegistryFile: File,
         screenCatalogFile: File,
         navigationTaxonomyFile: File,
+        declutterContractsFile: File,
     ): String {
         val sourceCommit = validateUpstreamCheckout(designRepoDir)
 
@@ -298,6 +300,12 @@ object DesignContractsSync {
             )
         val _ =
             copyAndStampContract(
+                upstreamFile = File(designRepoDir, "docs/skin-contracts.v2.json"),
+                targetFile = skinContractsV2File,
+                sourceCommit = sourceCommit,
+            )
+        val _ =
+            copyAndStampContract(
                 upstreamFile = File(designRepoDir, "docs/icon-registry.v1.json"),
                 targetFile = iconRegistryFile,
                 sourceCommit = sourceCommit,
@@ -312,6 +320,12 @@ object DesignContractsSync {
             copyAndStampContract(
                 upstreamFile = File(designRepoDir, "docs/navigation-taxonomy.v1.json"),
                 targetFile = navigationTaxonomyFile,
+                sourceCommit = sourceCommit,
+            )
+        val _ =
+            copyAndStampContract(
+                upstreamFile = File(designRepoDir, "docs/declutter-contracts.v1.json"),
+                targetFile = declutterContractsFile,
                 sourceCommit = sourceCommit,
             )
 
@@ -515,6 +529,9 @@ abstract class SyncDesignContractsTask : DefaultTask() {
     abstract val skinContractsFile: RegularFileProperty
 
     @get:OutputFile
+    abstract val skinContractsV2File: RegularFileProperty
+
+    @get:OutputFile
     abstract val iconRegistryFile: RegularFileProperty
 
     @get:OutputFile
@@ -522,6 +539,9 @@ abstract class SyncDesignContractsTask : DefaultTask() {
 
     @get:OutputFile
     abstract val navigationTaxonomyFile: RegularFileProperty
+
+    @get:OutputFile
+    abstract val declutterContractsFile: RegularFileProperty
 
     @TaskAction
     fun sync() {
@@ -536,11 +556,13 @@ abstract class SyncDesignContractsTask : DefaultTask() {
                 designRepoDir = File(repoPath),
                 canonicalTokensFile = canonicalTokensFile.get().asFile,
                 skinContractsFile = skinContractsFile.get().asFile,
+                skinContractsV2File = skinContractsV2File.get().asFile,
                 iconRegistryFile = iconRegistryFile.get().asFile,
                 screenCatalogFile = screenCatalogFile.get().asFile,
                 navigationTaxonomyFile = navigationTaxonomyFile.get().asFile,
+                declutterContractsFile = declutterContractsFile.get().asFile,
             )
-        logger.lifecycle("Synced all five Android design contract snapshots from linkpoint-design@$sourceCommit.")
+        logger.lifecycle("Synced all seven Android design contract snapshots from linkpoint-design@$sourceCommit.")
     }
 }
 
@@ -556,6 +578,10 @@ abstract class VerifyDesignTokensParityTask : DefaultTask() {
 
     @get:InputFile
     @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val skinContractsV2File: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val iconRegistryFile: RegularFileProperty
 
     @get:InputFile
@@ -565,6 +591,10 @@ abstract class VerifyDesignTokensParityTask : DefaultTask() {
     @get:InputFile
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val navigationTaxonomyFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val declutterContractsFile: RegularFileProperty
 
     @get:InputFile
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -589,6 +619,10 @@ abstract class VerifyDesignTokensParityTask : DefaultTask() {
     @get:InputFile
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val wearTokensFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val densityAndBevelTokensFile: RegularFileProperty
 
     @get:Input
     @get:Optional
@@ -655,6 +689,13 @@ abstract class VerifyDesignTokensParityTask : DefaultTask() {
                         expected.getValue("GeneratedWearDesignTokens.kt"),
                     ),
                 )
+                add(
+                    Triple(
+                        "GeneratedCanonicalDensityAndBevelTokens.kt",
+                        densityAndBevelTokensFile.get().asFile,
+                        expected.getValue("GeneratedCanonicalDensityAndBevelTokens.kt"),
+                    ),
+                )
             }
         val drifted = mutableListOf<String>()
         for ((fileName, actualFile, expectedContent) in pairs) {
@@ -697,6 +738,11 @@ abstract class VerifyDesignTokensParityTask : DefaultTask() {
             upstreamDesignRepoDir = upstreamDir,
             verifyUpstreamRemote = verifyRemote,
         )
+        SkinContractsV2Verifier.verify(
+            skinContractsV2File = skinContractsV2File.get().asFile,
+            upstreamDesignRepoDir = upstreamDir,
+            verifyUpstreamRemote = verifyRemote,
+        )
         IconRegistryCodegen.verifyProvenance(
             iconRegistryFile = iconRegistryFile.get().asFile,
             upstreamDesignRepoDir = upstreamDir,
@@ -709,6 +755,11 @@ abstract class VerifyDesignTokensParityTask : DefaultTask() {
         )
         NavigationTaxonomyVerifier.verify(
             navigationTaxonomyFile = navigationTaxonomyFile.get().asFile,
+            upstreamDesignRepoDir = upstreamDir,
+            verifyUpstreamRemote = verifyRemote,
+        )
+        DeclutterContractsVerifier.verify(
+            declutterContractsFile = declutterContractsFile.get().asFile,
             upstreamDesignRepoDir = upstreamDir,
             verifyUpstreamRemote = verifyRemote,
         )
