@@ -45,6 +45,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.resolveChamferCutSize
@@ -241,6 +242,17 @@ internal fun MoreHubTile(
                 )
             }
 
+            look.toolPanelChrome.surfaceCornerFrame == SurfaceCornerFrame.PIP_BOY_BRACKETS -> {
+                Modifier.moreHubCornerFrame(
+                    look = look,
+                    role = MoreHubCornerFrameRole.TILE,
+                    accentColor = cs.primary,
+                    surfaceBackground = tileSurfaceColor,
+                    fallbackBackground = hubChrome.sectionSurfaceColor.takeIf { it != Color.Unspecified && it.alpha > 0f }
+                        ?: cs.background,
+                )
+            }
+
             drawTopRule && profileAndTileBorder == null && hubChrome.topRuleWidth > 0.dp -> {
                 Modifier.drawTopHairlineRule(
                     width = hubChrome.topRuleWidth,
@@ -267,7 +279,8 @@ internal fun MoreHubTile(
         (navChrome == NavChrome.FRUTIGER_AERO && hubChrome.useAeroTileGloss) ||
         navChrome == NavChrome.STARGATE_COMMAND ||
         navChrome == NavChrome.CYBERPUNK ||
-        navChrome == NavChrome.LEFT_RAIL
+        navChrome == NavChrome.LEFT_RAIL ||
+        look.toolPanelChrome.surfaceCornerFrame == SurfaceCornerFrame.PIP_BOY_BRACKETS
     ThemedSurface(
         onClick = tile.onClick,
         role = ThemedSurfaceRole.CARD,

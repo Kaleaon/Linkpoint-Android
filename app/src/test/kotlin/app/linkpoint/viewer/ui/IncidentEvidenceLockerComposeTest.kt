@@ -4,6 +4,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -193,6 +196,20 @@ class IncidentEvidenceLockerComposeTest {
         val _ = composeRule.onNodeWithTag("evidence_locker_target_chip_target-b").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals("target-b", dossier.selectedTargetId)
+
+        // Verify clipped chat checkbox exposes a localized accessible name and >= 48dp height.
+        val chatCheckbox = composeRule.onNodeWithTag("evidence_locker_chat_checkbox_clip-1")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val chatCheckboxCd = chatCheckbox.fetchSemanticsNode().config
+            .getOrNull(SemanticsProperties.ContentDescription)
+            .orEmpty()
+            .joinToString(" ")
+        assertTrue(
+            "Expected non-empty accessible name referencing clip sender, got: '$chatCheckboxCd'",
+            chatCheckboxCd.isNotBlank() && chatCheckboxCd.contains("Griefer Alpha"),
+        )
 
         // Toggle clipped chat line checkbox and verify details field updates.
         val _ = composeRule.onNodeWithTag("evidence_locker_chat_clip_clip-1").performScrollTo().performClick()

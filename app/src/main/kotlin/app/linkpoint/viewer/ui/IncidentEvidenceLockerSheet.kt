@@ -43,6 +43,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,6 +67,7 @@ import app.linkpoint.viewer.submitEvidenceDossier
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.themedSurfaceTint
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
@@ -918,6 +921,7 @@ private fun IncidentEvidenceChatClipsSection(
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
+    val chatClipLabel = stringResource(R.string.evidence_locker_source_chat)
     Column(verticalArrangement = Arrangement.spacedBy(density.compactSpacing)) {
         Text(
             text = stringResource(
@@ -929,6 +933,11 @@ private fun IncidentEvidenceChatClipsSection(
             color = cs.onSurface,
         )
         activeDossier.chatClips.forEach { clip ->
+            val checkboxContentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+                action = chatClipLabel,
+                entity = clip.senderName,
+                fallbackEntity = clip.bodyText,
+            )
             ThemedSurface(
                 onClick = {
                     if (!activeDossier.isSubmitted && !isSubmitting) {
@@ -958,7 +967,9 @@ private fun IncidentEvidenceChatClipsSection(
                             onCheckedChange = { checked ->
                                 onToggleChatClip(activeDossier.id, clip.id, checked)
                             },
-                            modifier = Modifier.testTag("evidence_locker_chat_checkbox_${clip.id}"),
+                            modifier = Modifier
+                                .semantics { contentDescription = checkboxContentDescription }
+                                .testTag("evidence_locker_chat_checkbox_${clip.id}"),
                         )
                     }
                     Column(
