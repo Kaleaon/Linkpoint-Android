@@ -110,6 +110,7 @@ internal fun GraphicsPowerAndFramePacingSection(
                 containerColor = badgeBg,
                 contentColor = badgeFg,
                 useDefaultBorder = false,
+                allowBorderlessInBrutalist = false,
                 modifier = Modifier.testTag("settings_game_mode_badge"),
             ) {
                 Text(
