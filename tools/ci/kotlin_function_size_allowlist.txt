@@ -32,7 +32,7 @@ viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/LocalizedCoreMessag
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/LocalizedSystemChatMessages.kt::formatLocalized 1015
 world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererFrameLoopDelegate.kt::doFrame 602
 world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncBuild.kt::prepareStaticInstanceCandidate 562
-world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncFrameUpdate.kt::updateImpl 668
+world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncFrameUpdate.kt::updateImpl 633
 world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncMaterials.kt::instanceForWithLabelImpl 584
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesDrawListTextures.kt::applyUploadedTexturesToDrawItems 521
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererDrawBuckets.kt::bindBucketItemMaterial 630
