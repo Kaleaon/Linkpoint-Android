@@ -228,6 +228,7 @@ internal fun SoundUiSoundsTabContent(
                     expanded = categoriesExpanded,
                     onToggle = { categoriesExpanded = !categoriesExpanded },
                     hasActiveOverride = hasCategoryOverrides,
+                    activeBadgeTestTag = "sound_ui_categories_accordion_override_badge",
                     modifier = Modifier.testTag("sound_ui_categories_accordion"),
                 ) {
                     ThemedSwitchRow(

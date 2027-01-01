@@ -233,11 +233,15 @@ internal fun PhototoolsStudioLightRigSection(
         }
 
         // 5. Color Gel Accordion: Swatches + Hue & Tint Strength sliders
+        var gelExpanded by remember { mutableStateOf(false) }
         ThemedAccordionSection(
             title = stringResource(R.string.world_phototools_studio_light_gel_label),
-            testTag = "phototools_studio_gel_accordion",
-            defaultExpanded = false,
+            expanded = gelExpanded,
+            onToggle = { gelExpanded = !gelExpanded },
+            modifier = Modifier.testTag("phototools_studio_gel_accordion_header"),
+            containerModifier = Modifier.testTag("phototools_studio_gel_accordion"),
             hasActiveOverride = activeSlotState.gelBlend > 0.01f,
+            activeBadgeTestTag = "phototools_studio_gel_accordion_override_badge",
         ) {
             ThemedFlowActionRow(
                 modifier = Modifier.testTag("phototools_studio_gel_swatches"),
@@ -342,11 +346,15 @@ internal fun PhototoolsStudioLightRigSection(
         }
 
         // 6. Per-slot Intensity, Thermal Notice, Distance, and Color Temperature Accordion
+        var slotTuningExpanded by remember { mutableStateOf(false) }
         ThemedAccordionSection(
             title = stringResource(R.string.world_phototools_studio_light_intensity),
-            testTag = "phototools_studio_slot_tuning_accordion",
-            defaultExpanded = false,
+            expanded = slotTuningExpanded,
+            onToggle = { slotTuningExpanded = !slotTuningExpanded },
+            modifier = Modifier.testTag("phototools_studio_slot_tuning_accordion_header"),
+            containerModifier = Modifier.testTag("phototools_studio_slot_tuning_accordion"),
             hasActiveOverride = thermalCapActive || studioLight.activePresetId == null,
+            activeBadgeTestTag = "phototools_studio_slot_tuning_accordion_override_badge",
         ) {
             val candelaUnitTemplate = stringResource(R.string.world_phototools_unit_candela)
             ThemedLabeledSlider(

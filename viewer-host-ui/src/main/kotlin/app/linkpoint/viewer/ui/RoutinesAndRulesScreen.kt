@@ -1343,13 +1343,16 @@ private fun RuleGuardConditionsAccordion(
     onStartAddGuard: () -> Unit,
 ) {
     val contentCs = MaterialTheme.colorScheme
+    var expanded by remember { mutableStateOf(false) }
     ThemedAccordionSection(
         title = stringResource(UiComponentsR.string.automation_guards_section_title),
-        testTag = "rule_guard_conditions_accordion",
-        defaultExpanded = false,
+        expanded = expanded,
+        onToggle = { expanded = !expanded },
+        modifier = Modifier.testTag("rule_guard_conditions_accordion_header"),
+        containerModifier = Modifier.testTag("rule_guards_card"),
         count = conditions.size.takeIf { it > 0 },
         hasActiveOverride = conditions.isNotEmpty() || conditionMatchMode != AutomationConditionMatchMode.ALL,
-        containerModifier = Modifier.testTag("rule_guards_card"),
+        activeBadgeTestTag = "rule_guard_conditions_accordion_override_badge",
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -1511,14 +1514,18 @@ private fun RuleDebounceCooldownAccordion(
 ) {
     val debounceTitle = stringResource(UiComponentsR.string.automation_debounce_section_title)
     val cooldownTitle = stringResource(UiComponentsR.string.automation_cooldown_section_title)
+    var expanded by remember { mutableStateOf(false) }
     ThemedAccordionSection(
         title = "$debounceTitle / $cooldownTitle",
-        testTag = "rule_debounce_cooldown_accordion",
-        defaultExpanded = false,
+        expanded = expanded,
+        onToggle = { expanded = !expanded },
+        modifier = Modifier.testTag("rule_debounce_cooldown_accordion_header"),
+        containerModifier = Modifier.testTag("rule_debounce_cooldown_accordion"),
         hasActiveOverride = debounceMs != triggerType.defaultDebounceMs ||
             cooldownMs != AutomationTriggerType.DEFAULT_COOLDOWN_MS ||
             showCustomDebounceInput ||
             showCustomCooldownInput,
+        activeBadgeTestTag = "rule_debounce_cooldown_accordion_override_badge",
     ) {
         ThemedSectionTitle(debounceTitle)
         ThemedFlowActionRow(

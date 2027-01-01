@@ -65,11 +65,15 @@ private fun RoutineIconPicker(
     selectedIcon: QuickRoutineIcon,
     onIconSelected: (QuickRoutineIcon) -> Unit,
 ) {
+    var expanded by remember { mutableStateOf(false) }
     ThemedAccordionSection(
         title = stringResource(UiComponentsR.string.automation_icon_section_title),
-        testTag = "routine_icon_picker_accordion",
-        defaultExpanded = false,
+        expanded = expanded,
+        onToggle = { expanded = !expanded },
+        modifier = Modifier.testTag("routine_icon_picker_accordion_header"),
+        containerModifier = Modifier.testTag("routine_icon_picker_accordion"),
         hasActiveOverride = selectedIcon != QuickRoutineIcon.AUTO_AWESOME,
+        activeBadgeTestTag = "routine_icon_picker_accordion_override_badge",
     ) {
         ThemedFlowActionRow {
             for (icon in QuickRoutineIcon.entries) {
@@ -148,11 +152,15 @@ private fun RoutineGraphicsAdvancedAccordion(
     onSelectPocketMode: (Boolean?) -> Unit,
 ) {
     val contentCs = MaterialTheme.colorScheme
+    var expanded by remember { mutableStateOf(false) }
     ThemedAccordionSection(
         title = stringResource(UiComponentsR.string.automation_endurance_fps_cap_label),
-        testTag = "routine_graphics_advanced_accordion",
-        defaultExpanded = false,
+        expanded = expanded,
+        onToggle = { expanded = !expanded },
+        modifier = Modifier.testTag("routine_graphics_advanced_accordion_header"),
+        containerModifier = Modifier.testTag("routine_graphics_advanced_accordion"),
         hasActiveOverride = frameRateCapParam != null || dataSaverPresetParam != null || pocketModeParam != null,
+        activeBadgeTestTag = "routine_graphics_advanced_accordion_override_badge",
     ) {
         Text(
             text = stringResource(UiComponentsR.string.automation_endurance_fps_cap_label),
@@ -234,10 +242,10 @@ private fun RoutineGraphicsAdvancedAccordion(
 
 @Composable
 private fun RoutineHudTapStepEditor(
-    availableHudMacros: List<HudMacroSummary>,
+    availableHudMacros: List<HudTapMacro>,
     textParam: String,
     selectedHudMacroId: String?,
-    onSelectMacro: (HudMacroSummary) -> Unit,
+    onSelectMacro: (HudTapMacro) -> Unit,
     onTextParamChange: (String) -> Unit,
 ) {
     if (availableHudMacros.isNotEmpty()) {

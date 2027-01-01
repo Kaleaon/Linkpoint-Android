@@ -91,7 +91,6 @@ class QuickPrefsAndSoundAccordionsOverflowRobolectricTest {
             "quick_prefs_accordion_touch_input",
             "quick_prefs_accordion_labels",
             "quick_prefs_accordion_parcel",
-            "quick_prefs_accordion_beacons",
         )
         for (tag in accordionTags) {
             val header = composeRule.onNodeWithTag(tag)
@@ -103,33 +102,36 @@ class QuickPrefsAndSoundAccordionsOverflowRobolectricTest {
             )
         }
 
+        // Beacons & Highlights is gated behind Developer Mode by default.
+        composeRule.onNodeWithTag("quick_prefs_accordion_beacons").assertDoesNotExist()
+
         // Secondary child controls are hidden while collapsed.
         composeRule.onNodeWithTag("quick_prefs_my_environments").assertDoesNotExist()
         composeRule.onNodeWithTag("quick_prefs_property_lines").assertDoesNotExist()
         composeRule.onNodeWithTag("quick_prefs_highlight_transparent").assertDoesNotExist()
 
         // Tapping a collapsed header expands it, updates stateDescription, and preserves child tags.
-        val beaconsHeader = composeRule.onNodeWithTag("quick_prefs_accordion_beacons")
-        val _ = beaconsHeader.performScrollTo()
-        val _ = beaconsHeader.performClick()
+        val parcelHeader = composeRule.onNodeWithTag("quick_prefs_accordion_parcel")
+        val _ = parcelHeader.performScrollTo()
+        val _ = parcelHeader.performClick()
         composeRule.waitForIdle()
 
-        val _ = beaconsHeader.assert(
+        val _ = parcelHeader.assert(
             SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expandedLabel),
         )
-        val highlightToggle = composeRule.onNodeWithTag("quick_prefs_highlight_transparent")
-        val _ = highlightToggle.performScrollTo()
-        val _ = highlightToggle.assertIsDisplayed()
+        val propertyLinesToggle = composeRule.onNodeWithTag("quick_prefs_property_lines")
+        val _ = propertyLinesToggle.performScrollTo()
+        val _ = propertyLinesToggle.assertIsDisplayed()
 
         // Tapping again collapses the section.
-        val _ = beaconsHeader.performScrollTo()
-        val _ = beaconsHeader.performClick()
+        val _ = parcelHeader.performScrollTo()
+        val _ = parcelHeader.performClick()
         composeRule.waitForIdle()
 
-        val _ = beaconsHeader.assert(
+        val _ = parcelHeader.assert(
             SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, collapsedLabel),
         )
-        composeRule.onNodeWithTag("quick_prefs_highlight_transparent").assertDoesNotExist()
+        composeRule.onNodeWithTag("quick_prefs_property_lines").assertDoesNotExist()
     }
 
     @Test
@@ -330,7 +332,6 @@ class QuickPrefsAndSoundAccordionsOverflowRobolectricTest {
         val accordionTags = listOf(
             "sound_ui_categories_accordion",
             "sound_ui_preview_accordion",
-            "sound_spatial_radar_accordion",
         )
         for (tag in accordionTags) {
             val _ = list.performScrollToNode(hasTestTag(tag))

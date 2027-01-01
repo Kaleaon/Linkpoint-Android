@@ -208,8 +208,9 @@ class WorldAoDrawerRobolectricTest {
         // 5. Expand Animation Slots accordion, select Sit slot and toggle per-slot Cycle and Shuffle
         composeRule.onNodeWithTag("ao_slot_sit").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("ao_slot_details_accordion_override_badge", useUnmergedTree = true)
+            .performScrollTo()
             .assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("ao_slot_details_accordion").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("ao_slot_details_accordion_header").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("ao_slot_sit")
             .performScrollTo()

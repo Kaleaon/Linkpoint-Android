@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.AoRuntimeState
+import app.linkpoint.core.tools.AoProfile
 import app.linkpoint.core.tools.AoSet
 import app.linkpoint.core.tools.AoSitOverrideMode
 import app.linkpoint.core.tools.AoSlot
@@ -1123,7 +1124,7 @@ private fun WorldAoSecondaryAccordions(
     onToggleYieldToHud: (Boolean) -> Unit,
     onSelectSlot: (AoSlot) -> Unit,
     onAddAnimation: () -> Unit,
-    onUpdateSlotConfig: (cycleEnabled: Boolean, randomize: Boolean, cycleSeconds: Int) -> Unit,
+    onUpdateSlotConfig: (cycleEnabled: Boolean?, randomize: Boolean?, cycleSeconds: Int?) -> Unit,
     onPlayAnimation: (UUID) -> Unit,
     onTogglePreviewAnimation: (UUID, String) -> Unit,
     onMoveAnimation: (Int, Int) -> Unit,
@@ -1135,12 +1136,16 @@ private fun WorldAoSecondaryAccordions(
         activeSet.mouselookStandDisable ||
         !activeSet.yieldToHudAo
 
+    var setMgmtExpanded by remember { mutableStateOf(false) }
     ThemedAccordionSection(
         title = stringResource(FeatureWorldToolsR.string.world_ao_section_sets),
-        testTag = "ao_set_management_accordion",
-        defaultExpanded = false,
+        expanded = setMgmtExpanded,
+        onToggle = { setMgmtExpanded = !setMgmtExpanded },
+        modifier = Modifier.testTag("ao_set_management_accordion_header"),
+        containerModifier = Modifier.testTag("ao_set_management_accordion"),
         count = profile.sets.size,
         hasActiveOverride = hasSetOverride,
+        activeBadgeTestTag = "ao_set_management_accordion_override_badge",
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1228,12 +1233,16 @@ private fun WorldAoSecondaryAccordions(
         )
     }
 
+    var slotDetailsExpanded by remember { mutableStateOf(false) }
     ThemedAccordionSection(
         title = stringResource(FeatureWorldToolsR.string.world_ao_section_animation_slots),
-        testTag = "ao_slot_details_accordion",
-        defaultExpanded = false,
+        expanded = slotDetailsExpanded,
+        onToggle = { slotDetailsExpanded = !slotDetailsExpanded },
+        modifier = Modifier.testTag("ao_slot_details_accordion_header"),
+        containerModifier = Modifier.testTag("ao_slot_details_accordion"),
         count = activeSet.totalAnimationCount(),
         hasActiveOverride = activeSet.totalAnimationCount() > 0,
+        activeBadgeTestTag = "ao_slot_details_accordion_override_badge",
     ) {
         ThemedFlowActionRow(
             horizontalSpacing = 6.dp,

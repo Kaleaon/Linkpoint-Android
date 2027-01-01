@@ -1305,9 +1305,9 @@ class QuickPrefsEditModeComposeRobolectricTest {
         composeRule.waitForIdle()
 
         for (key in devKeys) {
-            val _ = composeRule.onNodeWithTag("quick_prefs_catalog_search").performTextInput(key)
+            composeRule.onNodeWithTag("quick_prefs_catalog_search").performTextInput(key)
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("quick_prefs_catalog_row_$key").assertDoesNotExist()
+            composeRule.onNodeWithTag("quick_prefs_catalog_row_$key").assertDoesNotExist()
             val _ = composeRule.onNodeWithTag("quick_prefs_catalog_search_clear").performClick()
             composeRule.waitForIdle()
         }
@@ -1316,7 +1316,7 @@ class QuickPrefsEditModeComposeRobolectricTest {
         composeRule.waitForIdle()
 
         for (key in devKeys) {
-            val _ = composeRule.onNodeWithTag("quick_prefs_catalog_search").performTextInput(key)
+            composeRule.onNodeWithTag("quick_prefs_catalog_search").performTextInput(key)
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("quick_prefs_catalog_row_$key").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("quick_prefs_catalog_search_clear").performClick()

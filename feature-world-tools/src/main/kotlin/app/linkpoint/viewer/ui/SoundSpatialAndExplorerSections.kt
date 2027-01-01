@@ -117,6 +117,7 @@ fun LiveSpatialMixerSection(
         onToggle = { expanded = !expanded },
         count = activeSources.size,
         hasActiveOverride = overrides.hasOverrides,
+        activeBadgeTestTag = "sound_live_mixer_accordion_override_badge",
         modifier = Modifier.testTag("sound_live_mixer_accordion"),
         containerModifier = modifier.testTag("live_spatial_mixer_section"),
     ) {

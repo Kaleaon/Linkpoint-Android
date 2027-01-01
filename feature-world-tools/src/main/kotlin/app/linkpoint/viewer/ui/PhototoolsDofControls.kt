@@ -15,6 +15,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -319,12 +323,15 @@ fun PhototoolsDofControls(
     // Rack Focus Pull accordion (collapsed by default; Set A / Set B, duration, easing, Pull A -> B / B -> A).
     val rack = cinematicLook.dofRackFocus
     val durationTemplate = stringResource(FeatureWorldToolsR.string.world_phototools_dof_rack_duration_seconds)
+    var rackExpanded by remember { mutableStateOf(false) }
     ThemedAccordionSection(
         title = stringResource(FeatureWorldToolsR.string.world_phototools_dof_rack_title),
-        testTag = "phototools_dof_rack_accordion",
+        expanded = rackExpanded,
+        onToggle = { rackExpanded = !rackExpanded },
+        modifier = Modifier.testTag("phototools_dof_rack_accordion_header"),
         containerModifier = Modifier.testTag("phototools_dof_rack_card"),
-        defaultExpanded = false,
         hasActiveOverride = rack.pointADistanceMeters != null || rack.pointBDistanceMeters != null || rack.activePull != null,
+        activeBadgeTestTag = "phototools_dof_rack_accordion_override_badge",
     ) {
         val frostedCs = MaterialTheme.colorScheme
         Column(

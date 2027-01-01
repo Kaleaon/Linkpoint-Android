@@ -587,7 +587,7 @@ class PhototoolsVideoUiComposeTest {
         composeRule.onNodeWithTag("phototools_video_mode_sky_hyperlapse").assertIsNotEnabled()
         composeRule.onNodeWithTag("phototools_video_record_toggle").assertIsNotEnabled()
         composeRule.onNodeWithTag("phototools_sky_hyperlapse_rlva_locked").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("phototools_video_advanced_accordion").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("phototools_video_advanced_accordion_header").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("phototools_hyperlapse_start_dawn").assertIsNotEnabled()
 

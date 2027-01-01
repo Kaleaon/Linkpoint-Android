@@ -228,11 +228,15 @@ internal fun PhototoolsVideoSettingsSection(
                             skyHyperlapseEndPreset != SkyHyperlapsePreset.MIDNIGHT
                         )
                 )
+        var advancedExpanded by remember { mutableStateOf(false) }
         ThemedAccordionSection(
             title = stringResource(R.string.phototools_timelapse_fps_label),
-            testTag = "phototools_video_advanced_accordion",
-            defaultExpanded = false,
+            expanded = advancedExpanded,
+            onToggle = { advancedExpanded = !advancedExpanded },
+            modifier = Modifier.testTag("phototools_video_advanced_accordion_header"),
+            containerModifier = Modifier.testTag("phototools_video_advanced_accordion"),
             hasActiveOverride = hasTimelapseAdvancedOverride,
+            activeBadgeTestTag = "phototools_video_advanced_accordion_override_badge",
         ) {
             Text(
                 text = stringResource(R.string.phototools_timelapse_fps_label),

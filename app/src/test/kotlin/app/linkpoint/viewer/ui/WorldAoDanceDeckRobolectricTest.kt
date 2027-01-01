@@ -196,7 +196,7 @@ class WorldAoDanceDeckRobolectricTest {
             .assertIsDisplayed()
 
         // Expand Synced Group Dance, then start and leave.
-        val _ = composeRule.onNodeWithTag("ao_dance_sync_accordion").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("ao_dance_sync_accordion_header").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("ao_dance_start_sync_button")
             .performScrollTo()
@@ -214,7 +214,7 @@ class WorldAoDanceDeckRobolectricTest {
         assertEquals(DanceSyncRole.IDLE, host.syncedGroupDanceState.value.role)
 
         // Expand Dance Queue and preview a queued dance locally.
-        val _ = composeRule.onNodeWithTag("ao_dance_queue_accordion").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("ao_dance_queue_accordion_header").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("ao_dance_preview_$dance2")
             .performScrollTo()

@@ -269,7 +269,7 @@ class PhototoolsDofAutofocusComposeTest {
         composeRule.onNodeWithTag("phototools_dof_rack_set_a").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("phototools_dof_rack_accordion_override_badge", useUnmergedTree = true)
             .assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("phototools_dof_rack_accordion").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("phototools_dof_rack_accordion_header").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         // Rack Focus Pull card exposes Set A, Set B, Easing cycle, Duration slider, and Pull A -> B button.

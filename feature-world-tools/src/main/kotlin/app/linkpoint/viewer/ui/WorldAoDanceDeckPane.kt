@@ -13,6 +13,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -283,13 +287,16 @@ fun AoDanceDeckPane(
 
             else -> stringResource(FeatureWorldToolsR.string.world_ao_dance_sync_idle_summary)
         }
+        var syncExpanded by remember { mutableStateOf(false) }
         ThemedAccordionSection(
             title = stringResource(FeatureWorldToolsR.string.world_ao_dance_sync_title),
-            testTag = "ao_dance_sync_accordion",
+            expanded = syncExpanded,
+            onToggle = { syncExpanded = !syncExpanded },
+            modifier = Modifier.testTag("ao_dance_sync_accordion_header"),
             containerModifier = Modifier.testTag("ao_dance_sync_card"),
-            defaultExpanded = false,
             count = if (syncedDance.isActive) syncedDance.participants.size else null,
             hasActiveOverride = syncedDance.isActive || syncedDance.pendingInvite != null,
+            activeBadgeTestTag = "ao_dance_sync_accordion_override_badge",
         ) {
             val frostedCs = MaterialTheme.colorScheme
             Column(
@@ -399,12 +406,16 @@ fun AoDanceDeckPane(
         }
 
         // 3. Dance Queue Accordion (collapsed by default)
+        var queueExpanded by remember { mutableStateOf(false) }
         ThemedAccordionSection(
             title = stringResource(FeatureWorldToolsR.string.world_ao_dance_queue_header, danceDeck.queue.size),
-            testTag = "ao_dance_queue_accordion",
-            defaultExpanded = false,
+            expanded = queueExpanded,
+            onToggle = { queueExpanded = !queueExpanded },
+            modifier = Modifier.testTag("ao_dance_queue_accordion_header"),
+            containerModifier = Modifier.testTag("ao_dance_queue_accordion"),
             count = danceDeck.queue.size,
             hasActiveOverride = danceDeck.queue.isNotEmpty(),
+            activeBadgeTestTag = "ao_dance_queue_accordion_override_badge",
         ) {
             ThemedFlowActionRow(horizontalSpacing = tokens.compactSpacing) {
                 ThemedChip(
