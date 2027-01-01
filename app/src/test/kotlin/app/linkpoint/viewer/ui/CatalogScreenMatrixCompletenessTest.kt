@@ -746,6 +746,7 @@ class CatalogScreenMatrixCompletenessTest {
             "WorldScreenSnapshot.kt",
             "WorldScreenStateHost.kt",
             "WorldScreenStateSyncEffects.kt",
+            "components/ThemedScreenHeader.kt",
         )
 
         private val CANONICAL_OVERLAY_SOURCE_ALIASES: Map<String, String> = mapOf(

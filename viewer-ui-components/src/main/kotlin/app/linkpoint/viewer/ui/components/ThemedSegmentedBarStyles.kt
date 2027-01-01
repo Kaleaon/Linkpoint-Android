@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ColorScheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -95,6 +96,8 @@ data class SegmentedOptionWidthSpec(
     val hasIcon: Boolean = false,
     val hasLeadingIndicator: Boolean = false,
     val badgeWidthDp: Dp = 0.dp,
+    val trailingLabelWidthDp: Dp = 0.dp,
+    val siblingActionWidthDp: Dp = 0.dp,
 )
 
 /**
@@ -131,12 +134,19 @@ fun computeSegmentedSelectorWidthBudgetDp(
         } else {
             0.dp
         }
+        val trailingLabelAndGap = if (spec.trailingLabelWidthDp > 0.dp) {
+            compactSpacing + spec.trailingLabelWidthDp
+        } else {
+            0.dp
+        }
         horizontalItemPad * 2 +
             indicatorAndGap +
             iconAndGap +
             promptWidth +
             spec.textWidthDp +
+            trailingLabelAndGap +
             badgeAndGap +
+            spec.siblingActionWidthDp +
             SEGMENTED_OPTION_WIDTH_SAFETY_MARGIN_DP
     }
     return innerPadding * 2 +
@@ -461,13 +471,19 @@ data class ThemedSegmentedOption<T>(
     val value: T,
     val label: String,
     val contentDescription: String? = null,
+    val stateDescription: String? = null,
     val enabled: Boolean = true,
     val testTag: String? = null,
     val badgeCount: Int = 0,
+    val badgeContentDescription: String? = null,
     val badgeTag: String? = null,
     val icon: ImageVector? = null,
     val subtitle: String? = null,
     val leadingIndicatorColor: Color? = null,
+    val leadingContent: (@Composable () -> Unit)? = null,
+    val trailingLabel: String? = null,
+    val trailingLabelTestTag: String? = null,
+    val siblingAction: (@Composable () -> Unit)? = null,
 )
 
 data class SegmentedSelectorVisualTokens(

@@ -1206,6 +1206,9 @@
         <item quantity="other">[Saúde do Avatar] %1$d animações interrompidas e %2$s revogados</item>
     </plurals>
     <string name="core_syschat_bought_parcel_access_pass">Passe de acesso comprado para o terreno \"%1$s\" (%2$s)</string>
+    <string name="core_syschat_calling_card_accepted">%1$s aceitou seu cartão de visita.</string>
+    <string name="core_syschat_calling_card_declined">%1$s recusou seu cartão de visita.</string>
+    <string name="core_syschat_calling_card_offered">Cartão de visita oferecido</string>
     <string name="core_syschat_canceled_parcel_sale">Venda cancelada para o terreno \"%1$s\"</string>
     <string name="core_syschat_cof_sync_failed">Falha ao sincronizar a pasta Traje atual para \"%1$s\".</string>
     <string name="core_syschat_conference_closed">Conferência \"%1$s\" encerrada</string>

@@ -78,7 +78,9 @@ object LayoutPacks {
     )
 
     val LIQUID_GLASS: LayoutPack = CanonicalLayoutPacks.LIQUID_GLASS.copy(
-        desktopAdaptation = LIQUID_GLASS_DESKTOP_ADAPTATION,
+        desktopAdaptation = requireNotNull(paletteLiquidGlass().desktopAdaptation) {
+            "Canonical liquid_glass palette must define desktopAdaptation"
+        },
     )
 
     val M3_EXPRESSIVE: LayoutPack = CanonicalLayoutPacks.M3_EXPRESSIVE.copy(

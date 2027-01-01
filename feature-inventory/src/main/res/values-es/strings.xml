@@ -192,6 +192,14 @@
     <string name="inventory_action_sheet_close_cd">Cerrar %1$s</string>
     <string name="inventory_action_tags_and_label">Etiquetas y color</string>
     <string name="inventory_action_tags_and_label_subtitle">Añadir etiquetas locales o una etiqueta de color</string>
+    <string name="inventory_calling_card_conference_chat">Chat de conferencia</string>
+    <string name="inventory_calling_card_conference_chat_desc">Iniciar un chat de conferencia con las tarjetas de presentación de esta carpeta</string>
+    <string name="inventory_calling_card_offer_teleport">Ofrecer teletransporte</string>
+    <string name="inventory_calling_card_request_teleport">Solicitar teletransporte</string>
+    <string name="inventory_calling_card_send_im">Enviar MI</string>
+    <string name="inventory_calling_card_status_offline">Desconectado</string>
+    <string name="inventory_calling_card_status_online">En línea</string>
+    <string name="inventory_calling_card_view_profile">Ver perfil</string>
     <string name="inventory_copy_to_suitcase">Copiar a Mi Maleta</string>
     <string name="inventory_empty_marketplace">No se encontraron anuncios de Marketplace.</string>
     <string name="inventory_favorite_wearable_add">Añadir a prendas favoritas</string>
