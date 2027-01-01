@@ -795,7 +795,10 @@
     <string name="social_voice_route_speaker">スピーカー</string>
     <string name="social_voice_route_usb_headset">USBヘッドセット</string>
     <string name="social_voice_route_wired_headset">有線ヘッドセット</string>
+    <string name="social_voice_speaker_action_add_friend">フレンドを追加</string>
+    <string name="social_voice_speaker_action_im">ダイレクトメッセージ</string>
     <string name="social_voice_speaker_audio_level_cd">%1$sオーディオレベル</string>
+    <string name="social_voice_speaker_more_actions_cd">%1$s のその他の操作</string>
     <string name="social_voice_speaker_mute_cd">ミュート%1$s</string>
     <string name="social_voice_speaker_unmute_cd">ミュート %1$s</string>
     <string name="social_voice_speaker_volume_label">%1$s ボリューム</string>

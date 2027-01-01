@@ -861,7 +861,10 @@
     <string name="social_voice_route_speaker">Haut-parleur</string>
     <string name="social_voice_route_usb_headset">Casque USB</string>
     <string name="social_voice_route_wired_headset">Casque filaire</string>
+    <string name="social_voice_speaker_action_add_friend">Ajouter un ami</string>
+    <string name="social_voice_speaker_action_im">Message privé</string>
     <string name="social_voice_speaker_audio_level_cd">Niveau audio %1$s</string>
+    <string name="social_voice_speaker_more_actions_cd">Plus d\'actions pour %1$s</string>
     <string name="social_voice_speaker_mute_cd">Rendre muet %1$s</string>
     <string name="social_voice_speaker_unmute_cd">%1$s sans changement</string>
     <string name="social_voice_speaker_volume_label">Volume %1$s</string>
