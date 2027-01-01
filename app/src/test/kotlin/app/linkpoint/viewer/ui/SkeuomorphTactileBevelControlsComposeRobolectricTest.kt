@@ -975,7 +975,7 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
                 assertTrue("Skeuomorph topbar_sound_button must not attach a flat Border modifier (light=$light)", idleSoundModifiers.none { it.javaClass.simpleName.contains("Border") })
                 assertTrue("Idle topbar_sound_button must be raised (light=$light)", idleSoundBevels.single().raised)
                 assertTrue("Skeuomorph topbar_sound_button must enable drawRim (light=$light)", idleSoundBevels.single().drawRim)
-                assertNotNull("Skeuomorph topbar_sound_button must pass explicit rimColor (light=$light)", idleSoundBevels.single().rimColor)
+                assertNull("Idle Skeuomorph topbar_sound_button must use default calibrated rimColor (light=$light)", idleSoundBevels.single().rimColor)
 
                 // Pressing idle sound button depresses bevel, cancelling restores raised.
                 val _ = soundTag.performTouchInput { down(center) }
@@ -1014,6 +1014,7 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
                     .filterIsInstance<RoundedTactileBevelElement>()
                     .single()
                 assertFalse("Muted topbar_sound_button must remain sunken (light=$light)", mutedBevel.raised)
+                assertNotNull("Muted topbar_sound_button must pass semantic rimColor (light=$light)", mutedBevel.rimColor)
                 composeRule.runOnUiThread { host.toggleMasterMute() }
                 composeRule.waitForIdle()
 
@@ -1029,6 +1030,7 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
                     .filterIsInstance<RoundedTactileBevelElement>()
                     .single()
                 assertFalse("Live CONNECTED topbar_sound_button must render sunken (light=$light)", liveVoiceBevel.raised)
+                assertNotNull("Live CONNECTED topbar_sound_button must pass semantic rimColor (light=$light)", liveVoiceBevel.rimColor)
 
                 // VoiceSessionState.FAILED stays raised unless pressed.
                 composeRule.runOnUiThread { setVoiceStateForTest(host.session.voice, VoiceSessionState.FAILED) }
@@ -1042,6 +1044,7 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
                     .filterIsInstance<RoundedTactileBevelElement>()
                     .single()
                 assertTrue("FAILED topbar_sound_button must stay raised when idle (light=$light)", failedVoiceBevel.raised)
+                assertNotNull("FAILED topbar_sound_button must pass semantic rimColor (light=$light)", failedVoiceBevel.rimColor)
 
                 val _ = soundTag.performTouchInput { down(center) }
                 composeRule.waitForIdle()

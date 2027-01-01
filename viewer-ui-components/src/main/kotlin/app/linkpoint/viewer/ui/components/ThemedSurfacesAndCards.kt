@@ -521,6 +521,7 @@ fun ThemedSurface(
     allowNeutralCardFillNormalization: Boolean = true,
     allowTacticalFrame: Boolean = true,
     showTacticalChevronNotches: Boolean = false,
+    frameModifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     ThemedClickableSurface(
@@ -545,6 +546,7 @@ fun ThemedSurface(
         allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
         allowTacticalFrame = allowTacticalFrame,
         showTacticalChevronNotches = showTacticalChevronNotches,
+        frameModifier = frameModifier,
         content = content,
     )
 }
@@ -587,6 +589,7 @@ fun resolveThemedBorderStroke(
     containerColor: Color? = null,
     enforceMinWidth: Boolean = true,
     allowOnTonal: Boolean = false,
+    normalizeNeutralOutline: Boolean = true,
 ): BorderStroke? {
     val suppressForRetroBevel = !allowOnRetroBevel && look.usesRetroBevelChrome() && border.brush is SolidColor
     val suppressForTonal = shouldSuppressTonalSurfaceBorder(
@@ -602,6 +605,7 @@ fun resolveThemedBorderStroke(
         look.resolveInteractiveBorderColor(
             color = solidColor,
             containerColor = containerColor,
+            normalizeNeutralOutline = normalizeNeutralOutline,
         )
     } else {
         solidColor
@@ -638,6 +642,7 @@ fun Modifier.themedBorder(
     containerColor: Color? = null,
     enforceMinWidth: Boolean = true,
     allowOnTonal: Boolean = false,
+    normalizeNeutralOutline: Boolean = true,
 ): Modifier {
     val spec = resolveThemedBorderSpec(
         look = LocalLinkpointLook.current,
@@ -650,6 +655,7 @@ fun Modifier.themedBorder(
         containerColor = containerColor,
         enforceMinWidth = enforceMinWidth,
         allowOnTonal = allowOnTonal,
+        normalizeNeutralOutline = normalizeNeutralOutline,
     )
     return if (spec.width > 0.dp) {
         this.border(width = spec.width, color = spec.color, shape = spec.shape)
@@ -684,6 +690,7 @@ fun Modifier.themedBorder(
     containerColor: Color? = null,
     enforceMinWidth: Boolean = true,
     allowOnTonal: Boolean = false,
+    normalizeNeutralOutline: Boolean = true,
 ): Modifier {
     val look = LocalLinkpointLook.current
     val resolvedBorder = resolveThemedBorderStroke(
@@ -694,6 +701,7 @@ fun Modifier.themedBorder(
         containerColor = containerColor,
         enforceMinWidth = enforceMinWidth,
         allowOnTonal = allowOnTonal,
+        normalizeNeutralOutline = normalizeNeutralOutline,
     ) ?: return this
     val resolvedShape = shape ?: resolveThemedBorderShape(look, role)
     return this.border(border = resolvedBorder, shape = resolvedShape)

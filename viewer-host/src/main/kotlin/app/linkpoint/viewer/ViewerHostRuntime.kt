@@ -799,6 +799,21 @@ internal class ViewerHostRuntime(
                 companionSessionManagerRef?.profileFor(accountScope)?.residentName
             }
         },
+        primaryGroupNotificationRule = { groupId, nowMs ->
+            with(host) {
+                groupNotificationRule(groupId, nowMs)
+            }
+        },
+        primaryIsGroupUntilRelogSnoozed = { groupId ->
+            with(host) {
+                isGroupUntilRelogSnoozed(groupId)
+            }
+        },
+        groupNotificationRulesLoader = { gridScope, nowMs ->
+            with(host) {
+                prefs.loadGroupNotificationRules(gridScope = gridScope, nowMs = nowMs)
+            }
+        },
     )
 
     /** Standalone, project-scoped disk-backed Local Texture store persisted across sessions. */

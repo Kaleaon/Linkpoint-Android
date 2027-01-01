@@ -562,6 +562,13 @@ interface ViewerSessionWorldApi {
         ownerId: UUID? = null,
         assetId: UUID? = null,
     ): String
+    suspend fun resolveRemoteParcelId(
+        localX: Float,
+        localY: Float,
+        localZ: Float,
+        regionId: UUID? = null,
+        regionHandle: Long? = null,
+    ): UUID?
     suspend fun requestParcelInfo(parcelId: UUID): ParcelDirectoryInfo?
     suspend fun teleportToParcel(parcelId: UUID): Boolean
     suspend fun teleportToParcel(parcel: GroupParcelInfo): Boolean

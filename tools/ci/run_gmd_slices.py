@@ -26,6 +26,7 @@ DEFAULT_INIT_SCRIPT = "tools/ci/gradle-cache-retention.init.gradle.kts"
 DEFAULT_REINSTALL_SCRIPT = "./tools/ci/reinstall_gmd_system_image.sh"
 DEFAULT_LOGCAT_SCRIPT = "tools/ci/capture_gmd_logcat_diagnostics.py"
 DEFAULT_LOGCAT_BUFFERS = "crash,events"
+DEFAULT_ZERO_XML_RETRIES = 1
 
 REQUIRED_GRADLE_FLAGS: tuple[str, ...] = (
     "-Plinkpoint.debugAbis=x86_64",
@@ -128,6 +129,39 @@ def _copy_tree_contents(src: Path, dst: Path) -> None:
     shutil.copytree(src, dst, dirs_exist_ok=True)
 
 
+def _clear_agp_output_dirs(
+    *,
+    junit_dir: Path,
+    html_dir: Path,
+    additional_dir: Path,
+) -> None:
+    """Clear canonical AGP output directories before starting a slice attempt."""
+    for target in (junit_dir, html_dir, additional_dir):
+        if target.exists():
+            shutil.rmtree(target)
+        target.mkdir(parents=True, exist_ok=True)
+
+
+def _count_junit_xml_files(junit_dir: Path) -> int:
+    """Return the number of JUnit XML files produced under `junit_dir`."""
+    if not junit_dir.is_dir():
+        return 0
+    return sum(1 for path in junit_dir.rglob("*.xml") if path.is_file())
+
+
+def _archive_failed_attempt(slice_root: Path, attempt: int) -> Path:
+    """Move a failed attempt's logs, diagnostics, and preserved outputs under `attempt-<n>`."""
+    archive_dir = slice_root / f"attempt-{attempt}"
+    if archive_dir.exists():
+        shutil.rmtree(archive_dir)
+    archive_dir.mkdir(parents=True, exist_ok=True)
+    for entry_name in ("gradle.log", "diagnostics", "junit", "html", "additional"):
+        src = slice_root / entry_name
+        if src.exists():
+            shutil.move(str(src), str(archive_dir / entry_name))
+    return archive_dir
+
+
 def preserve_slice_outputs(
     *,
     slice_root: Path,
@@ -187,6 +221,7 @@ def _start_logcat_collector(
         str(diag_dir),
         "--buffers",
         buffers,
+        "--capture-tombstones",
     ]
     if adb_bin:
         cmd.extend(["--adb", adb_bin])
@@ -247,8 +282,12 @@ def run_slices(
     junit_dir: Path = Path(DEFAULT_JUNIT_DIR),
     html_dir: Path = Path(DEFAULT_HTML_DIR),
     additional_dir: Path = Path(DEFAULT_ADDITIONAL_DIR),
+    zero_xml_retries: int = DEFAULT_ZERO_XML_RETRIES,
 ) -> int:
     """Execute GMD setup (with reinstall fallback), isolated slices, and AGP rehydration."""
+    if zero_xml_retries < 0:
+        raise ValueError(f"zero_xml_retries must be >= 0, got {zero_xml_retries}.")
+
     resolved_slices_dir = slices_dir if slices_dir is not None else Path(f"build/reports/{suite}-slices")
     resolved_combined_log = combined_log if combined_log is not None else Path(f"build/reports/{suite}-gradle.log")
 
@@ -278,11 +317,12 @@ def run_slices(
             if retry_rc != 0:
                 return retry_rc
 
+        max_attempts = 1 + zero_xml_retries
+
         for slice_name, class_arg in slices:
             slice_names.append(slice_name)
             slice_root = resolved_slices_dir / slice_name
             diag_dir = slice_root / "diagnostics"
-            diag_dir.mkdir(parents=True, exist_ok=True)
             slice_log_path = slice_root / "gradle.log"
 
             slice_cmd = build_slice_command(
@@ -293,52 +333,86 @@ def run_slices(
                 init_script=init_script,
             )
 
-            with open(slice_log_path, "wb") as slice_fh:
-                sinks = (slice_fh, combined_fh)
-                _write_line(
-                    f"===== [{suite}] Running isolated slice: {slice_name} ({class_arg}) =====",
-                    sinks,
-                )
-                collector = _start_logcat_collector(
-                    logcat_script=Path(logcat_script),
-                    diag_dir=diag_dir,
-                    buffers=logcat_buffers,
-                    adb_bin=adb_bin,
-                )
-                try:
-                    slice_rc = _stream_command(slice_cmd, sinks)
-                finally:
-                    _stop_logcat_collector(collector)
+            slice_rc = 0
+            junit_xml_count = 0
+            attempts_used = 0
 
-                preserve_slice_outputs(
-                    slice_root=slice_root,
+            for attempt in range(1, max_attempts + 1):
+                attempts_used = attempt
+                diag_dir.mkdir(parents=True, exist_ok=True)
+                _clear_agp_output_dirs(
                     junit_dir=junit_dir,
                     html_dir=html_dir,
                     additional_dir=additional_dir,
                 )
 
-                result_doc = {
-                    "suite": suite,
-                    "slice": slice_name,
-                    "classArg": class_arg,
-                    "exitCode": slice_rc,
-                }
-                (slice_root / "slice-result.json").write_text(
-                    json.dumps(result_doc, indent=2) + "\n",
-                    encoding="utf-8",
-                )
-
-                if slice_rc != 0:
+                should_retry = False
+                with open(slice_log_path, "wb") as slice_fh:
+                    sinks = (slice_fh, combined_fh)
+                    attempt_suffix = f" [attempt {attempt}/{max_attempts}]" if max_attempts > 1 else ""
                     _write_line(
-                        f"===== [{suite}] Slice {slice_name} failed (rc={slice_rc}); "
-                        f"crash/events logcat diagnostics preserved in {diag_dir} =====",
+                        f"===== [{suite}] Running isolated slice: {slice_name} ({class_arg}){attempt_suffix} =====",
                         sinks,
                     )
-                    overall_rc = slice_rc
-                _write_line(
-                    f"===== [{suite}] Finished slice: {slice_name} (rc={slice_rc}) =====",
-                    sinks,
-                )
+                    collector = _start_logcat_collector(
+                        logcat_script=Path(logcat_script),
+                        diag_dir=diag_dir,
+                        buffers=logcat_buffers,
+                        adb_bin=adb_bin,
+                    )
+                    try:
+                        slice_rc = _stream_command(slice_cmd, sinks)
+                    finally:
+                        _stop_logcat_collector(collector)
+
+                    junit_xml_count = _count_junit_xml_files(junit_dir)
+                    preserve_slice_outputs(
+                        slice_root=slice_root,
+                        junit_dir=junit_dir,
+                        html_dir=html_dir,
+                        additional_dir=additional_dir,
+                    )
+
+                    should_retry = slice_rc != 0 and junit_xml_count == 0 and attempt < max_attempts
+                    if should_retry:
+                        archive_target = slice_root / f"attempt-{attempt}"
+                        _write_line(
+                            f"===== [{suite}] Slice {slice_name} attempt {attempt}/{max_attempts} failed "
+                            f"(rc={slice_rc}, junitXmlCount={junit_xml_count}); archiving logs/diagnostics "
+                            f"to {archive_target} and retrying =====",
+                            sinks,
+                        )
+                    else:
+                        if slice_rc != 0:
+                            _write_line(
+                                f"===== [{suite}] Slice {slice_name} failed (rc={slice_rc}); "
+                                f"crash/events logcat diagnostics preserved in {diag_dir} =====",
+                                sinks,
+                            )
+                        _write_line(
+                            f"===== [{suite}] Finished slice: {slice_name} (rc={slice_rc}) =====",
+                            sinks,
+                        )
+
+                if should_retry:
+                    _archive_failed_attempt(slice_root, attempt)
+                    continue
+                break
+
+            result_doc = {
+                "suite": suite,
+                "slice": slice_name,
+                "classArg": class_arg,
+                "exitCode": slice_rc,
+                "attempts": attempts_used,
+                "junitXmlCount": junit_xml_count,
+            }
+            (slice_root / "slice-result.json").write_text(
+                json.dumps(result_doc, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            if slice_rc != 0:
+                overall_rc = slice_rc
 
         rehydrate_slice_outputs(
             slices_dir=resolved_slices_dir,
@@ -439,6 +513,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
         default=DEFAULT_ADDITIONAL_DIR,
         help=f"Canonical AGP additional test output directory (default: {DEFAULT_ADDITIONAL_DIR}).",
     )
+    parser.add_argument(
+        "--zero-xml-retries",
+        type=int,
+        default=DEFAULT_ZERO_XML_RETRIES,
+        help=(
+            "Maximum retries for a slice that exits non-zero with zero JUnit XML files "
+            f"(default: {DEFAULT_ZERO_XML_RETRIES})."
+        ),
+    )
     return parser
 
 
@@ -456,6 +539,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         parsed_slices = [parse_slice_spec(raw) for raw in args.slices]
     except ValueError as exc:
         print(f"run_gmd_slices error: {exc}", file=sys.stderr)
+        return 2
+
+    if args.zero_xml_retries < 0:
+        print(
+            f"run_gmd_slices error: --zero-xml-retries must be >= 0, got {args.zero_xml_retries}.",
+            file=sys.stderr,
+        )
         return 2
 
     combined_extra_args = [*args.extra_gradle_args, *passthrough_args]
@@ -477,6 +567,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         junit_dir=Path(args.junit_dir),
         html_dir=Path(args.html_dir),
         additional_dir=Path(args.additional_dir),
+        zero_xml_retries=args.zero_xml_retries,
     )
 
 

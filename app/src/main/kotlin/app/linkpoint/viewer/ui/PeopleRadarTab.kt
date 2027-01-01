@@ -1359,6 +1359,7 @@ private fun RadarNearbyFilterHeader(
                             icon = LinkpointIcons.Status.Warning,
                             checked = true,
                             accent = indicatorCs.error,
+                            playInteractionSound = false,
                             onClick = { showAlertsSheet = true },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -1374,6 +1375,7 @@ private fun RadarNearbyFilterHeader(
                             label = stringResource(R.string.radar_alerts_chip_label),
                             icon = LinkpointIcons.Comms.Notifications,
                             checked = radarAlertsActive,
+                            playInteractionSound = false,
                             onClick = { showAlertsSheet = true },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)

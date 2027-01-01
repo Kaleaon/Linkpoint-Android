@@ -473,4 +473,64 @@ class SharedMediaSheetReactiveAndDismissalComposeTest {
         assertTrue(face0Surface.isDestroyed)
         producer.dispose()
     }
+
+    @Test
+    fun switchingFaceChipsReEvaluatesPermsInteractImmediately() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val session = app.host.session
+        val targetId = UUID(0x1111_0006L, 0x2222_0006L)
+        emitObjectProperties(session, emptyMap())
+
+        val interactiveFace = MediaEntry(
+            homeUrl = "about:blank",
+            currentUrl = "about:blank",
+            controls = SharedMediaLogic.CONTROLS_STANDARD,
+            permsControl = ObjectMediaPlayback.PERM_ALL,
+            permsInteract = ObjectMediaPlayback.PERM_ALL,
+        )
+        val displayOnlyFace = MediaEntry(
+            homeUrl = "about:blank",
+            currentUrl = "about:blank",
+            controls = SharedMediaLogic.CONTROLS_STANDARD,
+            permsControl = ObjectMediaPlayback.PERM_ALL,
+            permsInteract = 0,
+        )
+        val obj = SimObject(
+            localId = 4106L,
+            fullId = targetId,
+            mediaEntries = listOf(interactiveFace, displayOnlyFace),
+            mediaTextureIds = listOf(UUID.randomUUID(), UUID.randomUUID()),
+        )
+        session.scene.putForTest(obj)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SharedMediaSheet(
+                    host = app.host,
+                    hit = buildHit(obj, faceIndex = 0),
+                    initialFaceIndex = 0,
+                    onFocusCamera = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Face 0 allows interaction -> editable URL bar and navigation buttons visible.
+        val _ = composeRule.onNodeWithTag("shared_media_url_input").assertExists()
+        val _ = composeRule.onNodeWithTag("shared_media_home").assertExists()
+
+        // Switching to display-only face 1 immediately revokes URL editing and navigation controls.
+        val _ = composeRule.onNodeWithTag("shared_media_face_1").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shared_media_url_input").assertDoesNotExist()
+        composeRule.onNodeWithTag("shared_media_home").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shared_media_url_readonly").assertExists()
+
+        // Switching back to interactive face 0 restores navigation controls.
+        val _ = composeRule.onNodeWithTag("shared_media_face_0").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("shared_media_url_input").assertExists()
+        val _ = composeRule.onNodeWithTag("shared_media_home").assertExists()
+    }
 }
