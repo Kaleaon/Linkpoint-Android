@@ -163,6 +163,9 @@ fun computeHudLoupeCenterPx(
     containerOriginXPx: Float = 0f,
     containerOriginYPx: Float = 0f,
     horizontalHalfExtentPx: Float = loupeRadiusPx,
+    topCenterClearanceWidthPx: Float = 0f,
+    topCenterClearanceStartOffsetPx: Float = 0f,
+    topCenterClearanceHeightPx: Float = 0f,
 ): Pair<Float, Float> {
     val safeW = viewportWidthPx.coerceAtLeast(1f)
     val safeH = viewportHeightPx.coerceAtLeast(1f)
@@ -188,13 +191,25 @@ fun computeHudLoupeCenterPx(
     val boundBottom = minOf(safeH - safeInsetBottomPx.coerceIn(0f, safeH), paneBottom).coerceAtLeast(boundTop)
 
     val safeCenterX = (boundLeft + boundRight) * 0.5f
-    val safeCenterY = (boundTop + boundBottom) * 0.5f
     val effectiveHalfWidthPx = maxOf(loupeRadiusPx, horizontalHalfExtentPx).coerceAtLeast(0f)
     val minX = (boundLeft + effectiveHalfWidthPx + edgeMarginPx).coerceAtMost(safeCenterX)
     val maxX = (boundRight - effectiveHalfWidthPx - edgeMarginPx).coerceAtLeast(minX)
-    val minY = (boundTop + loupeRadiusPx + edgeMarginPx).coerceAtMost(safeCenterY)
-    val maxY = (boundBottom - loupeRadiusPx - pillClearancePx - edgeMarginPx).coerceAtLeast(minY)
     val safeFingerX = fingerX.takeIf { it.isFinite() } ?: safeCenterX
+    val centerX = safeFingerX.coerceIn(minX, maxX)
+
+    val effectiveBoundTop = resolveRegionalTopCenterExclusionClampPx(
+        baseSafeTopPx = boundTop,
+        overlayLeftPx = centerX - effectiveHalfWidthPx,
+        overlayRightPx = centerX + effectiveHalfWidthPx,
+        containerWidthPx = safeW,
+        centerOccupiedWidthPx = topCenterClearanceWidthPx,
+        centerClearanceTopPx = topCenterClearanceHeightPx,
+        contentStartOffsetPx = topCenterClearanceStartOffsetPx,
+        layoutDirection = layoutDirection,
+    ).coerceAtMost(paneBottom)
+    val safeCenterY = (effectiveBoundTop + boundBottom) * 0.5f
+    val minY = (effectiveBoundTop + loupeRadiusPx + edgeMarginPx).coerceAtMost(safeCenterY)
+    val maxY = (boundBottom - loupeRadiusPx - pillClearancePx - edgeMarginPx).coerceAtLeast(minY)
     val safeFingerY = fingerY.takeIf { it.isFinite() } ?: safeCenterY
     val desiredY = safeFingerY - offsetAboveFingerPx
     val centerY = if (desiredY >= minY) {
@@ -202,7 +217,6 @@ fun computeHudLoupeCenterPx(
     } else {
         (safeFingerY + offsetAboveFingerPx).coerceIn(minY, maxY)
     }
-    val centerX = safeFingerX.coerceIn(minX, maxX)
     return centerX to centerY
 }
 
@@ -325,11 +339,29 @@ fun HudPrecisionLoupeOverlay(
             with(density) { shellOverlayInsets.calculateLeftPadding(layoutDirection).toPx() }
         ).coerceAtLeast(0f)
     val topLeadingClearance = LocalShellTopLeadingClearance.current
+    val topCenterClearance = LocalShellTopCenterClearance.current
     val topSafeAreaPx = filteredSafeAreaInsets?.getTop(density)?.toFloat() ?: 0f
     val topLeadingClearanceExtraPx = if (topLeadingClearance.isActive) {
         with(density) {
             topLeadingClearance.resolveUnconsumedTopClearanceDp(topSafeAreaPx.toDp()).toPx()
         }
+    } else {
+        0f
+    }
+    val topCenterClearanceTopPx = if (topCenterClearance.isActive) {
+        topSafeAreaPx + with(density) {
+            topCenterClearance.resolveUnconsumedTopClearanceDp(topSafeAreaPx.toDp()).toPx()
+        }
+    } else {
+        0f
+    }
+    val topCenterClearanceWidthPx = if (topCenterClearance.isActive) {
+        with(density) { topCenterClearance.occupiedWidthDp.toPx() }.coerceAtLeast(0f)
+    } else {
+        0f
+    }
+    val topCenterClearanceStartOffsetPx = if (topCenterClearance.isActive) {
+        with(density) { topCenterClearance.contentStartOffsetDp.toPx() }.coerceAtLeast(0f)
     } else {
         0f
     }
@@ -395,6 +427,9 @@ fun HudPrecisionLoupeOverlay(
             containerOriginXPx = containerOriginInWindow.x.toFloat(),
             containerOriginYPx = containerOriginInWindow.y.toFloat(),
             horizontalHalfExtentPx = horizontalHalfExtentPx,
+            topCenterClearanceWidthPx = topCenterClearanceWidthPx,
+            topCenterClearanceStartOffsetPx = topCenterClearanceStartOffsetPx,
+            topCenterClearanceHeightPx = topCenterClearanceTopPx,
         )
 
         val lp = LocalLinkpoint.current

@@ -1601,11 +1601,26 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                 startPaddingDp = topBannerStartPadding,
                 endPaddingDp = topBannerLayout.endPaddingDp,
             )
-            val bannerTopClearance = if (topCenterBannerIntersectsLeadingChrome) {
-                maxOf(baseBannerTopClearance, topLeadingChromeClearanceDp + HUD_SLOT_VERTICAL_GUTTER)
-            } else {
-                baseBannerTopClearance
-            }
+            val topCenterBannerIntersectsCenterChrome = doesCenteredOverlayIntersectCenterClearance(
+                containerWidthDp = maxWidth,
+                centeredWidthDp = topBannerLayout.maxWidthDp,
+                occupiedCenterWidthDp = topCenterChromeOccupiedWidthDp,
+                startPaddingDp = topBannerStartPadding,
+                endPaddingDp = topBannerLayout.endPaddingDp,
+            )
+            val bannerTopClearance = maxOf(
+                baseBannerTopClearance,
+                if (topCenterBannerIntersectsLeadingChrome) {
+                    topLeadingChromeClearanceDp + HUD_SLOT_VERTICAL_GUTTER
+                } else {
+                    0.dp
+                },
+                if (topCenterBannerIntersectsCenterChrome) {
+                    topCenterChromeClearanceDp + HUD_SLOT_VERTICAL_GUTTER
+                } else {
+                    0.dp
+                },
+            )
             val topBannerMaxHeight = (maxHeight - bannerTopClearance - bottomClusterClearance - 8.dp).coerceAtLeast(48.dp)
             // Floating 3D Mini-Map HUD (automatically hidden while any bottom sheet or chat mini-feed is expanded).
             // Composed before WorldTopCenterBannerSlot so priority top banners (including Hud2dLayoutEditBanner's

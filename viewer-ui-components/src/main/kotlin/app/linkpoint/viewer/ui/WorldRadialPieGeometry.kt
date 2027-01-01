@@ -189,6 +189,9 @@ fun computeRadialMenuAnchor(
     containerOriginYPx: Float = 0f,
     topLeadingClearanceWidthPx: Float = 0f,
     topLeadingClearanceHeightPx: Float = 0f,
+    topCenterClearanceWidthPx: Float = 0f,
+    topCenterClearanceStartOffsetPx: Float = 0f,
+    topCenterClearanceHeightPx: Float = 0f,
 ): Pair<Float, Float> {
     val safeW = viewportWidthPx.coerceAtLeast(0f)
     val safeH = viewportHeightPx.coerceAtLeast(0f)
@@ -217,13 +220,23 @@ fun computeRadialMenuAnchor(
     } else {
         rawX.coerceIn(minX, maxX)
     }
-    val effectiveTopInset = resolveRegionalTopLeadingExclusionClampPx(
+    val leadingTopInset = resolveRegionalTopLeadingExclusionClampPx(
         baseSafeTopPx = topInset,
         overlayLeftPx = clampedX - safeMargin,
         overlayRightPx = clampedX + safeMargin,
         containerWidthPx = safeW,
         leadingOccupiedWidthPx = topLeadingClearanceWidthPx,
         leadingClearanceTopPx = topLeadingClearanceHeightPx,
+        layoutDirection = layoutDirection,
+    )
+    val effectiveTopInset = resolveRegionalTopCenterExclusionClampPx(
+        baseSafeTopPx = leadingTopInset,
+        overlayLeftPx = clampedX - safeMargin,
+        overlayRightPx = clampedX + safeMargin,
+        containerWidthPx = safeW,
+        centerOccupiedWidthPx = topCenterClearanceWidthPx,
+        centerClearanceTopPx = topCenterClearanceHeightPx,
+        contentStartOffsetPx = topCenterClearanceStartOffsetPx,
         layoutDirection = layoutDirection,
     )
     val minY = effectiveTopInset + safeMargin
