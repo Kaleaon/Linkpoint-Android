@@ -237,73 +237,31 @@
     <string name="inventory_marketplace_check_empty_stock_title">Папка Stock пуста</string>
     <string name="inventory_marketplace_check_empty_version_detail">Добавьте хотя бы один предмет в папку версии.</string>
     <string name="inventory_marketplace_check_empty_version_title">Папка версии пуста</string>
-    <plurals name="inventory_marketplace_check_fetch_failed_detail">
-        <item quantity="one">Не удалось загрузить %1$d папку; повторите проверку при подключении.</item>
-        <item quantity="few">Не удалось загрузить %1$d папки; повторите проверку при подключении.</item>
-        <item quantity="many">Не удалось загрузить %1$d папок; повторите проверку при подключении.</item>
-        <item quantity="other">Не удалось загрузить %1$d папок; повторите проверку при подключении.</item>
-    </plurals>
+    <string name="inventory_marketplace_check_fetch_failed_detail">Не удалось загрузить папки: %1$d; повторите «Проверить объявление» при подключении.</string>
     <string name="inventory_marketplace_check_fetch_failed_title">Некоторые папки не загрузились</string>
     <string name="inventory_marketplace_check_folder_missing_detail">Обновите инвентарь, чтобы загрузить эту папку товара.</string>
     <string name="inventory_marketplace_check_folder_missing_title">Папка товара не найдена</string>
-    <plurals name="inventory_marketplace_check_forbidden_links_detail">
-        <item quantity="one">Найдена %1$d ссылка инвентаря (%2$s); замените её настоящим предметом.</item>
-        <item quantity="few">Найдены %1$d ссылки инвентаря (%2$s); замените их настоящими предметами.</item>
-        <item quantity="many">Найдено %1$d ссылок инвентаря (%2$s); замените их настоящими предметами.</item>
-        <item quantity="other">Найдено %1$d ссылок инвентаря (%2$s); замените их настоящими предметами.</item>
-    </plurals>
+    <string name="inventory_marketplace_check_forbidden_links_detail">Найдены ссылки инвентаря: %1$d (%2$s); замените их настоящими предметами.</string>
     <string name="inventory_marketplace_check_forbidden_links_title">Ссылки инвентаря запрещены</string>
     <string name="inventory_marketplace_check_invalid_stock_detail">Разместите одну папку Stock прямо внутри папки версии без подпапок.</string>
     <string name="inventory_marketplace_check_invalid_stock_title">Неверное расположение папки Stock</string>
     <string name="inventory_marketplace_check_loading">Проверка папки товара…</string>
     <string name="inventory_marketplace_check_max_depth_detail">Проверка остановлена на глубине %1$d уровней; упростите структуру папок.</string>
     <string name="inventory_marketplace_check_max_depth_title">Достигнут предел вложенности</string>
-    <plurals name="inventory_marketplace_check_misplaced_nocopy_detail">
-        <item quantity="one">%1$d не копируемый предмет вне папки Stock (%2$s); переместите его в Stock.</item>
-        <item quantity="few">%1$d не копируемых предмета вне папки Stock (%2$s); переместите их в Stock.</item>
-        <item quantity="many">%1$d не копируемых предметов вне папки Stock (%2$s); переместите их в Stock.</item>
-        <item quantity="other">%1$d не копируемых предметов вне папки Stock (%2$s); переместите их в Stock.</item>
-    </plurals>
+    <string name="inventory_marketplace_check_misplaced_nocopy_detail">Некопируемые предметы вне папки Stock: %1$d (%2$s); поместите их в папку Stock для ограниченного запаса.</string>
     <string name="inventory_marketplace_check_misplaced_nocopy_title">Проверка не копируемых предметов</string>
     <string name="inventory_marketplace_check_missing_version_detail">Добавьте хотя бы одну подпапку версии внутри этой папки товара.</string>
     <string name="inventory_marketplace_check_missing_version_title">Отсутствует папка версии</string>
-    <plurals name="inventory_marketplace_check_multiple_versions_detail">
-        <item quantity="one">Найдена %1$d папка версии; доставляться будет только активная версия.</item>
-        <item quantity="few">Найдены %1$d папки версий; доставляться будет только активная версия.</item>
-        <item quantity="many">Найдено %1$d папок версий; доставляться будет только активная версия.</item>
-        <item quantity="other">Найдено %1$d папок версий; доставляться будет только активная версия.</item>
-    </plurals>
+    <string name="inventory_marketplace_check_multiple_versions_detail">Найдены папки версий: %1$d; будет доставлена только активная папка версии.</string>
     <string name="inventory_marketplace_check_multiple_versions_title">Несколько папок версий</string>
-    <plurals name="inventory_marketplace_check_non_transfer_detail">
-        <item quantity="one">%1$d предмет не имеет права передачи (%2$s).</item>
-        <item quantity="few">%1$d предмета не имеют права передачи (%2$s).</item>
-        <item quantity="many">%1$d предметов не имеют права передачи (%2$s).</item>
-        <item quantity="other">%1$d предметов не имеют права передачи (%2$s).</item>
-    </plurals>
+    <string name="inventory_marketplace_check_non_transfer_detail">Предметы без права передачи: %1$d (%2$s).</string>
     <string name="inventory_marketplace_check_non_transfer_title">Найдены непередаваемые предметы</string>
     <string name="inventory_marketplace_check_sheet_title">Проверка товара: %1$s</string>
-    <plurals name="inventory_marketplace_check_stock_ready_detail">
-        <item quantity="one">%1$d предмет ограниченного запаса готов к доставке.</item>
-        <item quantity="few">%1$d предмета ограниченного запаса готовы к доставке.</item>
-        <item quantity="many">%1$d предметов ограниченного запаса готовы к доставке.</item>
-        <item quantity="other">%1$d предметов ограниченного запаса готовы к доставке.</item>
-    </plurals>
+    <string name="inventory_marketplace_check_stock_ready_detail">Предметы ограниченного запаса, готовые к доставке: %1$d.</string>
     <string name="inventory_marketplace_check_stock_ready_title">Папка Stock готова</string>
     <string name="inventory_marketplace_check_transfer_valid_detail">Все предметы доступны для передачи при доставке</string>
     <string name="inventory_marketplace_check_transfer_valid_title">Права передачи в порядке</string>
-    <string name="inventory_marketplace_check_version_ready_detail">%1$s и %2$s</string>
-    <plurals name="inventory_marketplace_check_version_ready_folders">
-        <item quantity="one">%1$d папка версии</item>
-        <item quantity="few">%1$d папки версий</item>
-        <item quantity="many">%1$d папок версий</item>
-        <item quantity="other">%1$d папок версий</item>
-    </plurals>
-    <plurals name="inventory_marketplace_check_version_ready_items">
-        <item quantity="one">%1$d предмет</item>
-        <item quantity="few">%1$d предмета</item>
-        <item quantity="many">%1$d предметов</item>
-        <item quantity="other">%1$d предметов</item>
-    </plurals>
+    <string name="inventory_marketplace_check_version_ready_detail">Папки версий: %1$d; предметы: %2$d</string>
     <string name="inventory_marketplace_check_version_ready_title">Папка версии готова</string>
     <string name="inventory_marketplace_created_notice">Создан товар Marketplace \"%1$s\" (ID #%2$d).</string>
     <string name="inventory_marketplace_disassociate_confirm_body">Отвязать \"%1$s\" (ID #%2$d) от Second Life Marketplace? Локальные папки и предметы инвентаря не будут удалены.</string>

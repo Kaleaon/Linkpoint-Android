@@ -260,8 +260,6 @@ INVARIANT_EUROPEAN_PLURAL_ALLOWLIST: dict[str, frozenset[str]] = {
             "inventory_hygiene_folders_scanned",
             "inventory_hygiene_move_folders_to_trash",
             "inventory_hygiene_subfolder_count",
-            "inventory_marketplace_check_multiple_versions_detail",
-            "inventory_marketplace_check_version_ready_folders",
             "inventory_marketplace_unassociated_subtitle",
             "inventory_multi_select_count",
             "link_manager_cof_skipped_note_with_count",

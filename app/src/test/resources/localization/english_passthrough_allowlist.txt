@@ -434,7 +434,6 @@ string:vehicle_cockpit_standard_pad
 string:world_perf_overlay_mobile_health_preset_ultra
 string:commerce_inv_texture_aspect_original
 [values-pt-rBR]
-plurals:inventory_marketplace_check_version_ready_items[one]
 string:shell_login_proxy
 string:texture_console_priority_avatar
 string:world_sound_radar_unknown_speaker
