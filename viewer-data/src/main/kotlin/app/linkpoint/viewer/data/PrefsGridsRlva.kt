@@ -52,53 +52,84 @@ fun Prefs.updateCustomGrid(existingKey: String, updatedGrid: Grid): List<Grid> {
     val cleanExistingKey = existingKey.trim().lowercase(Locale.US)
     require(cleanExistingKey.isNotEmpty()) { "Custom grid key cannot be blank." }
     require(cleanExistingKey !in Grid.PRESET_KEYS) { "Preset grids cannot be edited." }
-    val existing = loadCustomGrids()
-    val existingIndex = existing.indexOfFirst { it.key.trim().lowercase(Locale.US) == cleanExistingKey }
-    require(existingIndex >= 0) { "Custom grid not found: $existingKey" }
-    val normalizedUrl = runCatching { LoginClient.normalizeLoginUri(updatedGrid.loginUrl) }.getOrDefault(updatedGrid.loginUrl)
-    val preservedKey = existing[existingIndex].key
-    val replacement = updatedGrid.copy(
-        key = preservedKey,
-        loginUrl = normalizedUrl,
-    )
-    val existingGrid = existing[existingIndex]
-    require(
-        existingGrid.tlsFingerprintSha256 == null || (
-            existingGrid.tlsFingerprintSha256 == replacement.tlsFingerprintSha256 &&
-                existingGrid.loginUrl.equals(normalizedUrl, ignoreCase = true) &&
-                !replacement.allowCleartextCaps && !replacement.allowInsecureTls
-            ),
-    ) { "Remove the pinned grid and pair again to change its fingerprint or transport." }
-    val oldScope = GridCacheKey.fromGrid(existingGrid)
-    val incomingScope = GridCacheKey.fromGrid(replacement)
-    val duplicateOther = existing.withIndex().any { (index, other) ->
-        index != existingIndex && (
-            (normalizedUrl.isNotEmpty() && other.loginUrl.equals(normalizedUrl, ignoreCase = true)) ||
-                GridCacheKey.fromGrid(other) == incomingScope
-            )
+    return synchronized(blobMigrationLock) {
+        val existing = loadCustomGrids()
+        val existingIndex = existing.indexOfFirst { it.key.trim().lowercase(Locale.US) == cleanExistingKey }
+        require(existingIndex >= 0) { "Custom grid not found: $existingKey" }
+        val normalizedUrl = runCatching { LoginClient.normalizeLoginUri(updatedGrid.loginUrl) }.getOrDefault(updatedGrid.loginUrl)
+        val preservedKey = existing[existingIndex].key
+        val replacement = updatedGrid.copy(
+            key = preservedKey,
+            loginUrl = normalizedUrl,
+        )
+        val existingGrid = existing[existingIndex]
+        require(
+            existingGrid.tlsFingerprintSha256 == null || (
+                existingGrid.tlsFingerprintSha256 == replacement.tlsFingerprintSha256 &&
+                    existingGrid.loginUrl.equals(normalizedUrl, ignoreCase = true) &&
+                    !replacement.allowCleartextCaps && !replacement.allowInsecureTls
+                ),
+        ) { "Remove the pinned grid and pair again to change its fingerprint or transport." }
+        val oldScope = GridCacheKey.fromGrid(existingGrid)
+        val incomingScope = GridCacheKey.fromGrid(replacement)
+        val duplicateOther = existing.withIndex().any { (index, other) ->
+            index != existingIndex && (
+                (normalizedUrl.isNotEmpty() && other.loginUrl.equals(normalizedUrl, ignoreCase = true)) ||
+                    GridCacheKey.fromGrid(other) == incomingScope
+                )
+        }
+        require(!duplicateOther) { "Another custom grid already uses this login URI." }
+        val updated = existing.toMutableList().apply {
+            this[existingIndex] = replacement
+        }
+        val oldScopeInUse = updated.any { GridCacheKey.fromGrid(it) == oldScope } ||
+            Grid.ALL.any { GridCacheKey.fromGrid(it) == oldScope }
+        val keysToPurge = if (oldScope != incomingScope && !oldScopeInUse) {
+            val purgeScopes = setOf(oldScope)
+            if (blobStore.isFileBacked) {
+                val _ = blobStore.deleteByGridScopes(purgeScopes)
+            }
+            sp.all.keys.filter { storedKey -> matchesScopedGridPrefKey(storedKey, purgeScopes) }
+        } else {
+            emptyList()
+        }
+        editPrefs {
+            putString("custom_grids", Grid.encodeCustomList(updated))
+            for (storedKey in keysToPurge) {
+                remove(storedKey)
+            }
+        }
+        loadCustomGrids()
     }
-    require(!duplicateOther) { "Another custom grid already uses this login URI." }
-    val updated = existing.toMutableList().apply {
-        this[existingIndex] = replacement
-    }
-    val oldScopeInUse = updated.any { GridCacheKey.fromGrid(it) == oldScope } ||
-        Grid.ALL.any { GridCacheKey.fromGrid(it) == oldScope }
-    val keysToPurge = if (oldScope != incomingScope && !oldScopeInUse) {
-        val purgeScopes = setOf(oldScope)
+}
+
+/**
+ * Removes grid-scoped [android.content.SharedPreferences] keys and [PrefsBlobStore] entries for
+ * [gridCacheKey] under [blobMigrationLock], skipping keys still referenced by preset or custom
+ * grids and preserving saved accounts, encrypted credentials, MFA tokens, and ToS flags.
+ */
+fun Prefs.purgeGridScopedPrefsAndBlobs(gridCacheKey: String) {
+    val cleanScope = gridCacheKey.trim()
+    if (cleanScope.isEmpty()) return
+    synchronized(blobMigrationLock) {
+        val inUse = Grid.ALL.any { GridCacheKey.fromGrid(it) == cleanScope } ||
+            loadCustomGrids().any { GridCacheKey.fromGrid(it) == cleanScope }
+        if (inUse) return
+        val purgeScopes = setOf(cleanScope)
         if (blobStore.isFileBacked) {
             val _ = blobStore.deleteByGridScopes(purgeScopes)
         }
-        sp.all.keys.filter { storedKey -> matchesScopedGridPrefKey(storedKey, purgeScopes) }
-    } else {
-        emptyList()
-    }
-    editPrefs {
-        putString("custom_grids", Grid.encodeCustomList(updated))
-        for (storedKey in keysToPurge) {
-            remove(storedKey)
+        val keysToPurge = sp.all.keys.filter { storedKey ->
+            matchesScopedGridPrefKey(storedKey, purgeScopes)
+        }
+        if (keysToPurge.isNotEmpty()) {
+            editPrefs {
+                for (storedKey in keysToPurge) {
+                    remove(storedKey)
+                }
+            }
         }
     }
-    return loadCustomGrids()
 }
 
 internal fun Prefs.matchesScopedGridPrefKey(storedKey: String, scopes: Set<String>): Boolean {
