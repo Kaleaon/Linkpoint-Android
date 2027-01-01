@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -70,6 +72,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.resolveThemedCanvasStrokeWidth
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -257,6 +260,7 @@ fun BuildStudioUvCanvasCard(
     livePreviewEnabled: Boolean = false,
     onLivePreviewToggle: ((Boolean) -> Unit)? = null,
     onGestureActiveChange: (Boolean) -> Unit = {},
+    embeddedInAccordion: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -424,19 +428,18 @@ fun BuildStudioUvCanvasCard(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
-        ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
+        UvCanvasCardHost(
+            embeddedInAccordion = embeddedInAccordion,
             containerColor = cs.surfaceContainerHigh,
             enabled = enabled,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("${tagPrefix}_uv_canvas_card"),
-        ) {
+            boxedContentPadding = PaddingValues(density.cardPadding),
+            modifier = Modifier.fillMaxWidth().testTag("${tagPrefix}_uv_canvas_card"),
+        ) { contentPadding ->
             val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(density.cardPadding),
+                    .padding(contentPadding),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 ThemedAdaptiveKeyValueRow(
@@ -1254,3 +1257,32 @@ private fun transformsClose(a: UvTransformState, b: UvTransformState): Boolean =
     abs(a.offsetU - b.offsetU) < 0.005f &&
     abs(a.offsetV - b.offsetV) < 0.005f &&
     abs(a.rotationDeg - b.rotationDeg) < 0.25f
+
+@Composable
+private fun UvCanvasCardHost(
+    embeddedInAccordion: Boolean,
+    containerColor: Color,
+    enabled: Boolean,
+    boxedContentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    if (embeddedInAccordion) {
+        ThemedAccordionBodyContainer(
+            containerColor = containerColor,
+            enabled = enabled,
+            boxedContentPadding = boxedContentPadding,
+            modifier = modifier,
+            content = content,
+        )
+    } else {
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            containerColor = containerColor,
+            enabled = enabled,
+            modifier = modifier,
+        ) {
+            content(boxedContentPadding)
+        }
+    }
+}

@@ -52,11 +52,13 @@ FIXTURE_FILES = (
     "app/src/main/AndroidManifest.xml",
     "app/src/main/baseline-prof.txt",
     # Mirrored design contracts: check_contract_provenance.py (run by the
-    # guardrails) requires all five in the fixture, or every fixture test
+    # guardrails) requires all mirrored contracts in the fixture, or every fixture test
     # fails on missing-contract errors masking the guardrail under test.
     "app/src/main/design-tokens/canonical-tokens.json",
     "app/src/main/design-tokens/icon-registry.v1.json",
     "app/src/main/design-tokens/skin-contracts.v1.json",
+    "app/src/main/design-tokens/skin-contracts.v2.json",
+    "app/src/test/resources/navigation/declutter-contracts.v1.json",
     "app/src/test/resources/navigation/navigation-taxonomy.v1.json",
     "app/src/test/resources/screen-catalog.json",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidComposeLibraryConventionPlugin.kt",
@@ -336,6 +338,23 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                     indent=2,
                 )
                 + "\n",
+                encoding="utf-8",
+            )
+
+            # Stamp the fixture's benchmark_baseline.json with valid main-branch CI
+            # provenance so unrelated guardrail tests isolate their own assertions
+            # under unconditional --require-run-provenance.
+            fixture_bench_baseline = root / "tools/ci/benchmark_baseline.json"
+            bench_doc = json.loads(fixture_bench_baseline.read_text(encoding="utf-8"))
+            bench_commit = bench_doc.setdefault("commit", {})
+            bench_commit["ref"] = "main"
+            bench_commit["workflow"] = "Benchmark Baseline Refresh"
+            bench_commit["runId"] = "567890123"
+            bench_commit["benchmarksSha256"] = report_benchmarks.compute_benchmarks_digest(
+                bench_doc["benchmarks"]
+            )
+            fixture_bench_baseline.write_text(
+                json.dumps(bench_doc, indent=2) + "\n",
                 encoding="utf-8",
             )
 
@@ -729,14 +748,73 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("check_helper_test_shard_timings_manifest error", result_stale.stderr)
         self.assertIn("stale module entry", result_stale.stderr)
 
+    def test_jvm_benchmark_provenance_ratchet_and_pre_calibration_warning(
+        self,
+    ) -> None:
+        """check_repo_guardrails.sh rejects partial provenance or feature-branch ref on calibrated baselines, warns on legacy pre-calibration baselines, and rejects all gaps when JVM_BENCHMARK_STRICT=1."""
+        for label, mutate, strict_val, expected_token in (
+            (
+                "missing_workflow_with_runId",
+                lambda d: d["commit"].pop("workflow", None),
+                "0",
+                "workflow",
+            ),
+            (
+                "missing_runId_with_workflow",
+                lambda d: d["commit"].pop("runId", None),
+                "0",
+                "runId",
+            ),
+            (
+                "feature_branch_ref_with_ci_provenance",
+                lambda d: d["commit"].__setitem__("ref", "stitch/feature-branch"),
+                "0",
+                "commit.ref",
+            ),
+            (
+                "missing_both_under_strict_mode",
+                lambda d: (d["commit"].pop("workflow", None), d["commit"].pop("runId", None)),
+                "1",
+                "workflow",
+            ),
+        ):
+            with self.subTest(case=label):
+                fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+                baseline = fixture / "tools/ci/benchmark_baseline.json"
+                data = json.loads(baseline.read_text(encoding="utf-8"))
+                mutate(data)
+                baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+                result = self._run_guardrails(
+                    fixture,
+                    env_overrides={"JVM_BENCHMARK_STRICT": strict_val},
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Baseline validation failed", result.stderr)
+                self.assertIn(expected_token, result.stderr)
+
+        # Legacy pre-calibration baseline (no workflow/runId) emits a CI warning and passes
+        # until JVM_BENCHMARK_STRICT=1 or promote_device_baselines.apply_ci_ratchets locks it.
+        fixture_legacy = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        baseline_legacy = fixture_legacy / "tools/ci/benchmark_baseline.json"
+        data_legacy = json.loads(baseline_legacy.read_text(encoding="utf-8"))
+        data_legacy["commit"].pop("workflow", None)
+        data_legacy["commit"].pop("runId", None)
+        data_legacy["commit"]["ref"] = "stitch/feature-branch"
+        baseline_legacy.write_text(json.dumps(data_legacy, indent=2) + "\n", encoding="utf-8")
+        result_legacy = self._run_guardrails(
+            fixture_legacy,
+            env_overrides={"JVM_BENCHMARK_STRICT": "0"},
+        )
+        self.assertEqual(result_legacy.returncode, 0, msg=result_legacy.stderr)
+        self.assertIn("::warning title=benchmark_baseline.json%3A%3Aprovenance::", result_legacy.stdout)
+
     def test_jvm_benchmark_rejects_mismatched_digest_even_without_strict_mode(
         self,
     ) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
         baseline = fixture / "tools/ci/benchmark_baseline.json"
         data = json.loads(baseline.read_text(encoding="utf-8"))
-        data["commit"].pop("workflow", None)
-        data["commit"].pop("runId", None)
         data["commit"]["benchmarksSha256"] = report_benchmarks.compute_benchmarks_digest(
             data["benchmarks"]
         )
@@ -2617,6 +2695,56 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
                 result = self._run_guardrails(fixture)
                 self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_msg, result.stderr)
+
+    def test_fails_when_scheduled_ci_or_publish_deferral_or_warm_caches_regresses(self) -> None:
+        cases = (
+            (
+                "ci_drops_schedule",
+                ".github/workflows/ci.yml",
+                "  schedule:\n    # Coalesce post-merge main verification every 2 hours (offset from publish.yml at 0 */6 * * *).\n    - cron: '30 */2 * * *'\n",
+                "",
+                "ci.yml: must declare a schedule trigger with a non-empty cron expression",
+            ),
+            (
+                "ci_requests_actions_write",
+                ".github/workflows/ci.yml",
+                "      contents: read\n      actions: read\n",
+                "      contents: read\n      actions: write\n",
+                "ci.yml (job scheduled-main-check): must not request write permissions",
+            ),
+            (
+                "publish_drops_active_ci_deferral",
+                ".github/workflows/publish.yml",
+                'write_summary "Deferred (ci.yml active)"',
+                'write_summary "Proceeding (duplicate)"',
+                "publish.yml (job check-changes): must defer cleanly when a non-cancelled ci.yml run for HEAD_SHA is queued or in_progress",
+            ),
+            (
+                "warm_caches_reverts_to_3_day_cron",
+                ".github/workflows/warm-lint-caches.yml",
+                "    - cron: '45 1-23/4 * * *'",
+                "    - cron: '0 3 */3 * *'",
+                "warm-lint-caches.yml: must declare a 4-hour schedule cron and workflow_dispatch",
+            ),
+            (
+                "warm_caches_drops_writable_setup_gradle",
+                ".github/workflows/warm-lint-caches.yml",
+                "cache-read-only: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}",
+                "cache-read-only: true",
+                "warm-lint-caches.yml (job warm-app-debug): setup-gradle must be writable on main non-PR runs",
+            ),
+        )
+        for case_name, rel_path, target, replacement, expected_msg in cases:
+            with self.subTest(case=case_name):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                wf_path = fixture / rel_path
+                content = wf_path.read_text(encoding="utf-8")
+                self.assertIn(target, content, msg=f"Missing expected snippet for {case_name}")
+                wf_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture, "--docs-only")
+                self.assertNotEqual(result.returncode, 0, msg=f"Expected guardrail failure for {case_name}")
                 self.assertIn(expected_msg, result.stderr)
 
     def test_fails_when_actions_cache_pins_diverge(self) -> None:
