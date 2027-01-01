@@ -69,7 +69,9 @@ internal fun WorldRenderer.createSwapChainCoordinator(): SwapChainLifecycleCoord
 
 internal fun WorldRenderer.createSplitSpecularGpuCache(): FilamentSplitSpecularCache = FilamentSplitSpecularCache(
     engine = engine,
-    supportsSrgb8A8 = gpuTextures.supportsSrgb8A8,
+    supportsSrgb8A8 = syntheticPbrFormatProfile.supportsSrgb8A8,
+    supportsSrgbAstc4x4 = syntheticPbrFormatProfile.supportsSrgbAstc4x4,
+    supportsSrgbEtc2Rgba8 = syntheticPbrFormatProfile.supportsSrgbEtc2Rgba8,
     textureDestroyer = textureDestroyer,
     maxEntries = lastResolvedBudget.gpuSplitSpecularCacheEntries,
     maxBytes = lastResolvedBudget.gpuSplitSpecularCacheBytes,
@@ -155,7 +157,9 @@ internal fun WorldRenderer.createSplitClearcoatGpuCache(): FilamentSplitClearcoa
 
 internal fun WorldRenderer.createSplitSheenGpuCache(): FilamentSplitSheenCache = FilamentSplitSheenCache(
     engine = engine,
-    supportsSrgb8A8 = gpuTextures.supportsSrgb8A8,
+    supportsSrgb8A8 = syntheticPbrFormatProfile.supportsSrgb8A8,
+    supportsSrgbAstc4x4 = syntheticPbrFormatProfile.supportsSrgbAstc4x4,
+    supportsSrgbEtc2Rgba8 = syntheticPbrFormatProfile.supportsSrgbEtc2Rgba8,
     textureDestroyer = textureDestroyer,
     maxEntries = lastResolvedBudget.gpuSplitSheenCacheEntries,
     maxBytes = lastResolvedBudget.gpuSplitSheenCacheBytes,
@@ -205,7 +209,9 @@ internal fun WorldRenderer.createClearcoatIridescenceGpuCache(): FilamentClearco
 
 internal fun WorldRenderer.createDiffuseTransmissionGpuCache(): FilamentDiffuseTransmissionCache = FilamentDiffuseTransmissionCache(
     engine = engine,
-    supportsSrgb8A8 = gpuTextures.supportsSrgb8A8,
+    supportsSrgb8A8 = syntheticPbrFormatProfile.supportsSrgb8A8,
+    supportsSrgbAstc4x4 = syntheticPbrFormatProfile.supportsSrgbAstc4x4,
+    supportsSrgbEtc2Rgba8 = syntheticPbrFormatProfile.supportsSrgbEtc2Rgba8,
     textureDestroyer = textureDestroyer,
     maxEntries = lastResolvedBudget.gpuSplitSpecularCacheEntries,
     maxBytes = lastResolvedBudget.gpuSplitSpecularCacheBytes,
@@ -223,6 +229,11 @@ internal fun WorldRenderer.createDiffuseTransmissionGpuCache(): FilamentDiffuseT
 }
 
 internal fun WorldRenderer.initializeWorldRenderer() {
+    sharedPool.configureSyntheticPbrCompression(
+        syntheticPbrFormatProfile.toPackCompressionConfig(
+            blockCompressor = NativeTextureCompressor.takeIf { it.isAvailable },
+        ),
+    )
     view.scene = scene
     view.camera = camera
     // A View shows only layer 0 by default — water entities live on layer 1,
