@@ -62,6 +62,7 @@ internal fun ViewerHost.clearAccountScopedState() {
     parcelAudio.clearAccountScope()
     hopItineraryController.reset()
     regionTrackerController.reset()
+    groupTitleRegionCoordinator.reset()
     hypergridPassportController.reset()
     pendingCrossGridTeleportTarget.value = null
     shoppingWishlistControllerIfCreated()?.reset()

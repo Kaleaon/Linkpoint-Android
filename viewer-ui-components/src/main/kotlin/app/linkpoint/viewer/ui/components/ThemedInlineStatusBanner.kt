@@ -320,7 +320,7 @@ fun resolveThemedInlineStatusBannerHorizontalPadding(
         role = surfaceStyle.role,
         containerColor = surfaceStyle.containerColor,
     )
-    return resolveThemedCardHorizontalPadding(
+    return resolveThemedCardRuleAwareHorizontalPadding(
         look = look,
         defaultHorizontal = look.densityTokens.screenPadding,
         containerColor = effectiveContainer,

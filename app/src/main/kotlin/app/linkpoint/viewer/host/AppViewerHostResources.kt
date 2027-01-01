@@ -98,6 +98,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_CREATE -> ViewerHostR.string.enum_build_studio_tab_create
         ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_FEATURES -> ViewerHostR.string.enum_build_studio_tab_features
         ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_OBJECT -> R.string.enum_build_studio_tab_object
+        ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_PARTICLES -> ViewerHostR.string.enum_build_studio_tab_particles
         ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_PERMISSIONS -> R.string.enum_build_studio_tab_permissions
         ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_SHAPE -> ViewerHostR.string.enum_build_studio_tab_shape
         ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_TEXTURE -> R.string.enum_build_studio_tab_texture
@@ -665,6 +666,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SHELL_SUBVIEW_BUILD_CONTENTS_SHORT -> ViewerHostR.string.shell_subview_build_contents_short
         ViewerHostStringKey.SHELL_SUBVIEW_BUILD_CREATE_SHORT -> ViewerHostR.string.shell_subview_build_create_short
         ViewerHostStringKey.SHELL_SUBVIEW_BUILD_FEATURES_SHORT -> ViewerHostR.string.shell_subview_build_features_short
+        ViewerHostStringKey.SHELL_SUBVIEW_BUILD_PARTICLES_SHORT -> ViewerHostR.string.shell_subview_build_particles_short
         ViewerHostStringKey.SHELL_SUBVIEW_BUILD_PERMS_SHORT -> ViewerHostR.string.shell_subview_build_perms_short
         ViewerHostStringKey.SHELL_SUBVIEW_BUILD_SHAPE_SHORT -> ViewerHostR.string.shell_subview_build_shape_short
         ViewerHostStringKey.SHELL_SUBVIEW_BUILD_TEXTURE_SHORT -> ViewerHostR.string.shell_subview_build_texture_short
@@ -744,6 +746,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_TRANSLATION_FAILED -> R.string.social_chat_translation_error_translation_failed
         ViewerHostStringKey.SOCIAL_GROUP_TAB_NOTICES -> R.string.social_group_tab_notices
         ViewerHostStringKey.SOCIAL_GROUP_TAB_ROLES -> R.string.social_group_tab_roles
+        ViewerHostStringKey.SOCIAL_GROUP_TAB_TITLES -> R.string.social_group_tab_titles
         ViewerHostStringKey.SOCIAL_INVENTORY_BULK_NONE_CHANGED -> R.string.social_inventory_bulk_none_changed
         ViewerHostStringKey.SOCIAL_PEOPLE_BADGE_BLOCKED -> R.string.social_people_badge_blocked
         ViewerHostStringKey.SOCIAL_PEOPLE_HUB_TAB_FRIENDS -> ViewerHostR.string.social_people_hub_tab_friends

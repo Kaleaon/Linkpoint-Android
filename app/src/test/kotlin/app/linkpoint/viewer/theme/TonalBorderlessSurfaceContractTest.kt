@@ -271,7 +271,7 @@ class TonalBorderlessSurfaceContractTest {
             val tonalElevation = resolveWorldChatBarTonalElevation(pack, resolved)
             val toastBorder = resolveNearbyChatToastBorder(pack, resolved, borderAlpha = 0.55f)
             val shellChromeTonalElevation = resolveShellChromeElevation(resolved.shadowPolicy, resolved.cardTonalElevation)
-            val shellChromeShadowElevation = resolveShellChromeElevation(resolved.shadowPolicy, resolved.cardElevation)
+            val shellChromeShadowElevation = resolveShellChromeElevation(resolved.shadowPolicy, resolved.chromeShadowElevation)
 
             if (pack.navChrome == NavChrome.M3_EXPRESSIVE) {
                 assertNull("M3_EXPRESSIVE WorldChatBar must be borderless when unfocused", unfocusedBorder)

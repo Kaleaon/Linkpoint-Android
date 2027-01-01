@@ -2597,7 +2597,7 @@ else
         end
       end
     end
-    required_app_compile_tasks = discovered_android_library_modules.map { |mod| "#{mod}:compileDebugKotlin" } + %w[
+    required_app_compile_tasks = discovered_android_library_modules.flat_map { |mod| ["#{mod}:compileDebugKotlin", "#{mod}:compileDebugUnitTestKotlin"] } + %w[
       :app:compileDebugKotlin
       :app:compileDebugUnitTestKotlin
     ]
@@ -2975,8 +2975,6 @@ else
     lib-lint-debug
   ]
   late_wave_jobs = %w[
-    app-build
-    app-lint-release
     app-instrumentation
     app-macrobenchmark
     import-build-compile
@@ -2998,6 +2996,29 @@ else
       unless late_if.include?(expected_gate)
         errors << "reusable-verify.yml (job #{late_job_id}): \"if\" condition must gate on #{expected_gate} (got #{late_if.inspect})"
       end
+    end
+  end
+
+  stage1b_release_jobs = %w[
+    app-build
+    app-lint-release
+    lib-lint-release
+  ]
+  stage1b_release_jobs.each do |rel_job_id|
+    rel_job = reusable_jobs[rel_job_id]
+    if !rel_job.is_a?(Hash)
+      errors << "reusable-verify.yml: must define Stage-1b release job #{rel_job_id}"
+      next
+    end
+    rel_needs = Array(rel_job["needs"]).map(&:to_s)
+    rel_if = rel_job["if"].to_s
+    expected_needs = %w[detect-changes app-compile-debug]
+    if rel_needs != expected_needs
+      errors << "reusable-verify.yml (job #{rel_job_id}): must declare needs: #{expected_needs.inspect} to run in parallel after Stage 1 (got #{rel_needs.inspect})"
+    end
+    expected_compile_gate = "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped')"
+    unless rel_if.include?("needs.detect-changes.result == 'success'") && rel_if.include?(expected_compile_gate)
+      errors << "reusable-verify.yml (job #{rel_job_id}): \"if\" condition must gate on detect-changes success and #{expected_compile_gate} (got #{rel_if.inspect})"
     end
   end
 end
@@ -3141,6 +3162,7 @@ active_verification_job_ids = %w[
   app-lint-debug
   lib-lint-debug
   app-lint-release
+  lib-lint-release
 ]
 dynamic_ci_tasks = active_verification_job_ids.flat_map do |job_id|
   job = reusable_jobs[job_id]
@@ -3834,7 +3856,8 @@ end
 # 6. Enforce shared ./.github/actions/setup-android-sdk usage instead of inline sdkmanager/cache steps.
 expected_sdk_action_jobs = {
   "refresh-verification-metadata.yml" => ["compute-refresh"],
-  "reusable-verify.yml" => ["android-spotless", "app-compile-debug", "app-checks", "lib-unit-tests", "app-benchmark-dex-check", "app-unit-tests", "app-roborazzi", "app-lint-debug", "lib-lint-debug", "app-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
+  "reusable-verify.yml" => ["android-spotless", "app-compile-debug", "app-checks", "lib-unit-tests", "app-benchmark-dex-check", "app-unit-tests", "app-roborazzi", "app-lint-debug", "lib-lint-debug", "app-lint-release", "lib-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
+  "warm-lint-caches.yml" => ["warm-app-lint-debug", "warm-lib-lint-debug"],
   "publish.yml" => ["build", "build-wear"]
 }
 

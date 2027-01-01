@@ -27,6 +27,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.font.FontWeight
@@ -348,6 +349,7 @@ class KeywordAlertsUiTest {
         val _ = composeRule.onNodeWithTag("settings_keyword_alerts_whole_words_toggle").performScrollTo().performClick()
         val _ = composeRule.onNodeWithTag("settings_keyword_scope_local").performScrollTo().performClick()
         val _ = composeRule.onNodeWithTag("settings_keyword_highlight_primary").performScrollTo().performClick()
+        composeRule.mainClock.advanceTimeBy(400L)
         composeRule.waitForIdle()
 
         val config = app.host.keywordAlertConfig.value
@@ -364,6 +366,178 @@ class KeywordAlertsUiTest {
         assertFalse(prefs.keywordAlertsWholeWords)
         assertFalse(prefs.keywordAlertsWatchLocal)
         assertEquals(KeywordHighlightStyle.PRIMARY, prefs.keywordAlertsHighlightStyle)
+    }
+
+    @Test
+    fun keywordAlertsSettingsPanelBuffersRapidTypingCoalescesWritesAndUpdatesPreviewImmediately() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val prefs = Prefs(app)
+        app.host.setKeywordAlertsEnabled(true)
+        app.host.setKeywordAlertsList("")
+        app.host.setKeywordAlertsNegativeList("")
+        app.host.setKeywordAlertsIncludeAvatarName(false)
+        app.host.setKeywordAlertsWholeWords(true)
+
+        val persistedKeywordUpdates = mutableListOf<String>()
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { sp, key ->
+            if (key != null && key.contains("keyword_alerts_list")) {
+                persistedKeywordUpdates += sp.getString(key, "").orEmpty()
+            }
+        }
+        val rawPrefs = app.getSharedPreferences("linkpoint", Context.MODE_PRIVATE)
+        rawPrefs.registerOnSharedPreferenceChangeListener(listener)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        KeywordAlertsSettingsPanel(
+                            host = app.host,
+                            presetGroup = PaletteFamily.CONSOLE_AMBER,
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val input = composeRule.onNodeWithTag("settings_keyword_alerts_input").performScrollTo()
+            composeRule.mainClock.autoAdvance = false
+            try {
+                for (ch in listOf("K", "a", "l", "e", "a")) {
+                    input.performTextInput(ch)
+                    composeRule.mainClock.advanceTimeBy(40L)
+                }
+                composeRule.mainClock.advanceTimeByFrame()
+
+                // Local draft preserves every character and drives live preview before debounce elapses.
+                val editableText = input.fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+                assertEquals("Kalea", editableText)
+                assertEquals("", app.host.keywordAlertConfig.value.rawKeywords)
+                assertTrue(
+                    "Rapid keystrokes must not persist before debounce window elapses",
+                    persistedKeywordUpdates.isEmpty(),
+                )
+                val _ = composeRule.onNodeWithTag("settings_keyword_alerts_preview_badge", useUnmergedTree = true)
+                    .assertExists()
+
+                // Advance past the debounce window -> single coalesced persistence write.
+                composeRule.mainClock.advanceTimeBy(400L)
+                composeRule.mainClock.advanceTimeByFrame()
+            } finally {
+                composeRule.mainClock.autoAdvance = true
+            }
+            composeRule.waitForIdle()
+
+            assertEquals("Kalea", app.host.keywordAlertConfig.value.rawKeywords)
+            assertEquals("Kalea", prefs.keywordAlertsList)
+            assertEquals(listOf("Kalea"), persistedKeywordUpdates)
+        } finally {
+            rawPrefs.unregisterOnSharedPreferenceChangeListener(listener)
+        }
+    }
+
+    @Test
+    fun keywordAlertsSettingsPanelFlushesPendingDraftsOnBlurAndDispose() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.setKeywordAlertsEnabled(true)
+        app.host.setKeywordAlertsList("")
+        app.host.setKeywordAlertsNegativeList("")
+
+        var showPanel by mutableStateOf(true)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                if (showPanel) {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        KeywordAlertsSettingsPanel(
+                            host = app.host,
+                            presetGroup = PaletteFamily.CONSOLE_AMBER,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val positiveInput = composeRule.onNodeWithTag("settings_keyword_alerts_input").performScrollTo()
+        val negativeInput = composeRule.onNodeWithTag("settings_keyword_alerts_negative_input").performScrollTo()
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            positiveInput.performTextInput("auction")
+            composeRule.mainClock.advanceTimeBy(50L)
+            composeRule.mainClock.advanceTimeByFrame()
+            assertEquals("", app.host.keywordAlertConfig.value.rawKeywords)
+
+            // Focusing the negative field blurs the positive field and flushes immediately.
+            val _ = negativeInput.performClick()
+            composeRule.mainClock.advanceTimeByFrame()
+            assertEquals("auction", app.host.keywordAlertConfig.value.rawKeywords)
+
+            // Typing in negative field does not persist immediately, then disposing flushes immediately.
+            negativeInput.performTextInput("spam")
+            composeRule.mainClock.advanceTimeBy(50L)
+            composeRule.mainClock.advanceTimeByFrame()
+            assertEquals("", app.host.keywordAlertConfig.value.rawNegativeKeywords)
+
+            showPanel = false
+            composeRule.mainClock.advanceTimeByFrame()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+        composeRule.waitForIdle()
+
+        assertEquals("auction", app.host.keywordAlertConfig.value.rawKeywords)
+        assertEquals("spam", app.host.keywordAlertConfig.value.rawNegativeKeywords)
+    }
+
+    @Test
+    fun keywordAlertsSettingsPanelAccountScopeResetClearsUnsavedDrafts() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.setKeywordAlertsEnabled(true)
+        app.host.setKeywordAlertsList("saved")
+        app.host.setKeywordAlertsNegativeList("muted")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    KeywordAlertsSettingsPanel(
+                        host = app.host,
+                        presetGroup = PaletteFamily.CONSOLE_AMBER,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val positiveInput = composeRule.onNodeWithTag("settings_keyword_alerts_input").performScrollTo()
+        val negativeInput = composeRule.onNodeWithTag("settings_keyword_alerts_negative_input").performScrollTo()
+        positiveInput.performTextClearance()
+        positiveInput.performTextInput("unsaved_keyword")
+        negativeInput.performTextClearance()
+        negativeInput.performTextInput("unsaved_negative")
+
+        val _ = composeRule.onNodeWithTag("keyword_alerts_account_scope_reset")
+            .performScrollTo()
+            .performClick()
+        composeRule.mainClock.advanceTimeBy(450L)
+        composeRule.waitForIdle()
+
+        assertEquals("", app.host.keywordAlertConfig.value.rawKeywords)
+        assertEquals("", app.host.keywordAlertConfig.value.rawNegativeKeywords)
+        assertEquals(
+            "",
+            composeRule.onNodeWithTag("settings_keyword_alerts_input")
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.EditableText]
+                .text,
+        )
+        assertEquals(
+            "",
+            composeRule.onNodeWithTag("settings_keyword_alerts_negative_input")
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.EditableText]
+                .text,
+        )
     }
 
     @Test

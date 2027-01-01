@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -52,6 +53,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -65,7 +67,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
-import java.util.Locale
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @Composable
@@ -88,6 +89,7 @@ fun ColumnScope.PlacesRegionTrackerTabContent(
     val density = LocalLinkpointDensity.current
     val look = LocalLinkpointLook.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
 
     var isLifecycleStarted by remember(lifecycleOwner) {
         mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
@@ -326,12 +328,12 @@ fun ColumnScope.PlacesRegionTrackerTabContent(
                 val result = onAddRegion(regionName, customLabel)
                 when (result) {
                     TrackRegionResult.ADDED -> {
-                        onStatusMessage(String.format(Locale.ROOT, addedTemplate, regionName.trim()), false)
+                        onStatusMessage(LocaleFormatters.format(addedTemplate, regionName.trim(), locale = activeLocale), false)
                         showAddDialog = false
                     }
 
                     TrackRegionResult.UPDATED -> {
-                        onStatusMessage(String.format(Locale.ROOT, updatedTemplate, regionName.trim()), false)
+                        onStatusMessage(LocaleFormatters.format(updatedTemplate, regionName.trim(), locale = activeLocale), false)
                         showAddDialog = false
                     }
 

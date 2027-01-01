@@ -192,6 +192,7 @@ object SettingsBackupCodec {
                                 registerUrl = grid.registerUrl.ifBlank { null },
                                 passwordUrl = grid.passwordUrl.ifBlank { null },
                                 helpUrl = grid.helpUrl.ifBlank { null },
+                                economyUrl = grid.helperUri.ifBlank { null },
                             )
                         }
                     } else if (key == KEY_SAVED_ACCOUNT_PROFILES && typed is TypedPrefValue.StringVal) {
@@ -381,6 +382,10 @@ object SettingsBackupCodec {
                             label = label,
                             loginUrl = loginUrl,
                             buyCurrencyUrl = item.buyCurrencyUrl.orEmpty(),
+                            helperUri = app.linkpoint.core.login.LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(
+                                item.economyUrl.orEmpty(),
+                                allowCleartext = item.allowInsecureHttp,
+                            ),
                             registerUrl = item.registerUrl.orEmpty(),
                             passwordUrl = item.passwordUrl.orEmpty(),
                             helpUrl = item.helpUrl.orEmpty(),

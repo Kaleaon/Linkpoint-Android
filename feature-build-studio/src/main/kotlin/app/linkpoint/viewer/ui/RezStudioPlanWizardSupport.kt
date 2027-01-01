@@ -149,28 +149,38 @@ internal suspend fun executeStudioPlanRez(
 }
 
 internal fun formatRezCompletedStatusMessage(
+    context: Context,
     resources: Resources,
     result: StudioPlanRezOutcome.Completed,
 ): String {
     val summaryMsg = if (result.updatedCount > 0 || result.skippedCount > 0) {
         val totalSynced = result.rezzedCount + result.updatedCount + result.skippedCount
-        resources.getQuantityString(
-            ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_reconciled_summary", "Synced %1\$d prim (%2\$d updated, %3\$d skipped).", "Synced %1\$d prims (%2\$d updated, %3\$d skipped)."),
-            totalSynced,
+        ViewerResourceBridge.getQuantityStringByName(
+            context = context,
+            name = "world_build_rez_studio_plan_reconciled_summary",
+            fallbackOne = "Synced %1\$d prim (%2\$d updated, %3\$d skipped).",
+            fallbackOther = "Synced %1\$d prims (%2\$d updated, %3\$d skipped).",
+            quantity = totalSynced,
             totalSynced,
             result.updatedCount,
             result.skippedCount,
         )
     } else if (result.linked) {
-        resources.getQuantityString(
-            ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_completed_linked", "Rezzed and linked %1\$d prim.", "Rezzed and linked %1\$d prims."),
-            result.rezzedCount,
+        ViewerResourceBridge.getQuantityStringByName(
+            context = context,
+            name = "world_build_rez_studio_plan_completed_linked",
+            fallbackOne = "Rezzed and linked %1\$d prim.",
+            fallbackOther = "Rezzed and linked %1\$d prims.",
+            quantity = result.rezzedCount,
             result.rezzedCount,
         )
     } else {
-        resources.getQuantityString(
-            ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_completed_unlinked", "Rezzed %1\$d prim.", "Rezzed %1\$d prims."),
-            result.rezzedCount,
+        ViewerResourceBridge.getQuantityStringByName(
+            context = context,
+            name = "world_build_rez_studio_plan_completed_unlinked",
+            fallbackOne = "Rezzed %1\$d prim.",
+            fallbackOther = "Rezzed %1\$d prims.",
+            quantity = result.rezzedCount,
             result.rezzedCount,
         )
     }
@@ -178,9 +188,12 @@ internal fun formatRezCompletedStatusMessage(
         if (result.deletedCount > 0) {
             append(' ')
             append(
-                resources.getQuantityString(
-                    ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_completed_deleted", "Deleted %1\$d removed prim in-world.", "Deleted %1\$d removed prims in-world."),
-                    result.deletedCount,
+                ViewerResourceBridge.getQuantityStringByName(
+                    context = context,
+                    name = "world_build_rez_studio_plan_completed_deleted",
+                    fallbackOne = "Deleted %1\$d removed prim in-world.",
+                    fallbackOther = "Deleted %1\$d removed prims in-world.",
+                    quantity = result.deletedCount,
                     result.deletedCount,
                 ),
             )
@@ -188,9 +201,12 @@ internal fun formatRezCompletedStatusMessage(
         if (result.untrackedCount > 0) {
             append(' ')
             append(
-                resources.getQuantityString(
-                    ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_completed_untracked", "Untracked %1\$d removed prim from the sync manifest.", "Untracked %1\$d removed prims from the sync manifest."),
-                    result.untrackedCount,
+                ViewerResourceBridge.getQuantityStringByName(
+                    context = context,
+                    name = "world_build_rez_studio_plan_completed_untracked",
+                    fallbackOne = "Untracked %1\$d removed prim from the sync manifest.",
+                    fallbackOther = "Untracked %1\$d removed prims from the sync manifest.",
+                    quantity = result.untrackedCount,
                     result.untrackedCount,
                 ),
             )
@@ -201,9 +217,12 @@ internal fun formatRezCompletedStatusMessage(
             if (result.failedMaterialPrimCount > 0) {
                 append(' ')
                 append(
-                    resources.getQuantityString(
-                        ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_warning_failed_materials", "Material updates failed on %1\$d prim.", "Material updates failed on %1\$d prims."),
-                        result.failedMaterialPrimCount,
+                    ViewerResourceBridge.getQuantityStringByName(
+                        context = context,
+                        name = "world_build_rez_studio_plan_warning_failed_materials",
+                        fallbackOne = "Material updates failed on %1\$d prim.",
+                        fallbackOther = "Material updates failed on %1\$d prims.",
+                        quantity = result.failedMaterialPrimCount,
                         result.failedMaterialPrimCount,
                     ),
                 )
@@ -211,9 +230,12 @@ internal fun formatRezCompletedStatusMessage(
             if (result.failedMediaPrimCount > 0) {
                 append(' ')
                 append(
-                    resources.getQuantityString(
-                        ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_warning_failed_media", "Media updates failed on %1\$d prim.", "Media updates failed on %1\$d prims."),
-                        result.failedMediaPrimCount,
+                    ViewerResourceBridge.getQuantityStringByName(
+                        context = context,
+                        name = "world_build_rez_studio_plan_warning_failed_media",
+                        fallbackOne = "Media updates failed on %1\$d prim.",
+                        fallbackOther = "Media updates failed on %1\$d prims.",
+                        quantity = result.failedMediaPrimCount,
                         result.failedMediaPrimCount,
                     ),
                 )
@@ -221,9 +243,12 @@ internal fun formatRezCompletedStatusMessage(
             if (result.skippedFlagFinalizationCount > 0) {
                 append(' ')
                 append(
-                    resources.getQuantityString(
-                        ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_warning_skipped_flag_finalizations", "Physics/temporary flags were skipped on %1\$d prim.", "Physics/temporary flags were skipped on %1\$d prims."),
-                        result.skippedFlagFinalizationCount,
+                    ViewerResourceBridge.getQuantityStringByName(
+                        context = context,
+                        name = "world_build_rez_studio_plan_warning_skipped_flag_finalizations",
+                        fallbackOne = "Physics/temporary flags were skipped on %1\$d prim.",
+                        fallbackOther = "Physics/temporary flags were skipped on %1\$d prims.",
+                        quantity = result.skippedFlagFinalizationCount,
                         result.skippedFlagFinalizationCount,
                     ),
                 )

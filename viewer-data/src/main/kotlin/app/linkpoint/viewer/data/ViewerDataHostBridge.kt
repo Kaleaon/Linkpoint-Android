@@ -246,9 +246,10 @@ object ViewerDataHostBridge {
         val provider = stringProviderImpl
         if (provider != null) {
             val id = provider.resId(key)
+            val localizedContext = wrapLocalizedContext(context)
             val resolved =
                 runCatching {
-                    if (args.isEmpty()) context.getString(id) else context.getString(id, *args)
+                    if (args.isEmpty()) localizedContext.getString(id) else localizedContext.getString(id, *args)
                 }.getOrNull()
             if (resolved != null) return resolved
         }

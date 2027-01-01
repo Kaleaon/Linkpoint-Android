@@ -95,6 +95,7 @@ class SettingsBackupV2CrossPlatformTest {
                     key = "custom:kitely-alt",
                     label = "Kitely Alt",
                     loginUrl = "https://grid.kitely.com:8002/",
+                    economyUrl = "https://economy.kitely.com/helpers/",
                 ),
             ),
             loginProfiles = listOf(
@@ -126,6 +127,7 @@ class SettingsBackupV2CrossPlatformTest {
         val decodedGrids = Grid.decodeCustomList(gridsRaw)
         assertEquals(1, decodedGrids.size)
         assertEquals("custom:kitely-alt", decodedGrids.first().key)
+        assertEquals("https://economy.kitely.com/helpers/", decodedGrids.first().helperUri)
 
         val profilesRaw = (doc.categories[SettingsCategory.GRIDS_NAVIGATION]?.get("saved_account_profiles") as? TypedPrefValue.StringVal)?.value
         val decodedProfiles = SavedAccountCodec.decode(profilesRaw)

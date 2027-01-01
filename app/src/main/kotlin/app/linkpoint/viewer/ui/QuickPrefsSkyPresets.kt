@@ -8,7 +8,7 @@ internal fun applyQuickSkyPreset(host: ViewerHost, preset: String) {
     when (preset) {
         "Region" -> {
             host.auroraWeather.setPhototoolsSkyPreset("Region")
-            host.session.clearFixedEnvironment()
+            val _ = host.session.clearFixedEnvironment()
         }
 
         "Midday" -> {

@@ -272,6 +272,7 @@ private fun ViewerSession.refreshExperienceCapabilities(caps: Map<String, String
     val hasExperiencePreferences = !caps["ExperiencePreferences"].isNullOrBlank()
     val hasGetExperienceInfo = !caps["GetExperienceInfo"].isNullOrBlank()
     val hasRegionExperiences = !caps["RegionExperiences"].isNullOrBlank()
+    val hasGroupExperiences = !caps["GroupExperiences"].isNullOrBlank()
     val hasFindByName = !caps["FindExperienceByName"].isNullOrBlank()
     val hasParcelExperienceSupport = hasRegionExperiences || hasGetExperienceInfo || hasExperienceList
     _agentExperiences.update {
@@ -291,6 +292,9 @@ private fun ViewerSession.refreshExperienceCapabilities(caps: Map<String, String
             capabilitiesAvailable = hasRegionExperiences,
             findByNameAvailable = hasFindByName,
         )
+    }
+    _groupExperiences.update { map ->
+        if (map.isEmpty()) map else map.mapValues { (_, state) -> state.copy(capabilitiesAvailable = hasGroupExperiences) }
     }
 }
 

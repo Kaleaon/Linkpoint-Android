@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -328,6 +329,13 @@ fun RezStudioPlanWizardDialog(
         }
     }
 
+    val hasModifyMaterialParamsCapability = remember(capabilities) {
+        rezSession.hasModifyMaterialParamsCapability
+    }
+    val hasRenderMaterialsCapability = remember(capabilities) {
+        rezSession.hasRenderMaterialsCapability
+    }
+
     val reconcilePreview = remember(
         coordinator,
         effectiveProject,
@@ -339,13 +347,17 @@ fun RezStudioPlanWizardDialog(
         accountScope,
         sceneRevision,
         state.manifestRefreshRevision,
+        state.uploadLocalTextures,
+        hasModifyMaterialParamsCapability,
+        hasRenderMaterialsCapability,
     ) {
         effectiveProject?.let { project ->
             if (verifiedManifest != null) {
-                coordinator.planReconciliation(
+                coordinator.planPredictedReconciliation(
                     project = project,
                     manifest = verifiedManifest,
                     provenance = effectiveManifestProvenance,
+                    uploadBundledAssets = state.uploadLocalTextures,
                 )
             } else {
                 null
@@ -353,11 +365,19 @@ fun RezStudioPlanWizardDialog(
         }
     }
 
-    val hasModifyMaterialParamsCapability = remember(capabilities) {
-        rezSession.hasModifyMaterialParamsCapability
+    val blockedInPlaceUpdateCount = blockedInPlaceUpdateCount(state.outcome)
+    val effectiveUpdateInPlaceCount = maxOf(
+        reconcilePreview?.updateCount ?: 0,
+        blockedInPlaceUpdateCount,
+    )
+    var lastObservedUpdateInPlaceCount by remember(effectiveProject, state.bindExternalToExistingManifest) {
+        mutableIntStateOf(effectiveUpdateInPlaceCount)
     }
-    val hasRenderMaterialsCapability = remember(capabilities) {
-        rezSession.hasRenderMaterialsCapability
+    LaunchedEffect(effectiveUpdateInPlaceCount) {
+        if (effectiveUpdateInPlaceCount > lastObservedUpdateInPlaceCount) {
+            state.confirmInPlaceUpdates = false
+        }
+        lastObservedUpdateInPlaceCount = effectiveUpdateInPlaceCount
     }
     val uploadPlan = remember(
         effectiveProject,
@@ -442,44 +462,16 @@ fun RezStudioPlanWizardDialog(
         }
     }
 
-    fun startQuoteRequest(key: StudioPlanQuoteRequestKey) {
-        val project = key.project ?: return
-        if (state.isLoadingFile || state.isQueueing || state.isRunning) return
-        state.quoteJob?.cancel()
-        val requestToken = ++state.activeQuoteRequestToken
-        state.isQuoting = true
-        state.quoteError = null
-        state.confirmUploadFee = false
-        state.quoteJob = scope.launch {
-            try {
-                val fresh = coordinator.quoteAssetUploads(
-                    project = project,
-                    provenance = key.provenance,
-                )
-                if (state.activeQuoteRequestToken != requestToken || quoteRequestKey != key) {
-                    return@launch
-                }
-                state.quoteSummary = fresh
-                state.quoteSummaryKey = key
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (state.activeQuoteRequestToken != requestToken || quoteRequestKey != key) {
-                    return@launch
-                }
-                state.quoteSummary = null
-                state.quoteSummaryKey = null
-                state.quoteError = resources.getString(
-                    BuildStudioR.string.world_build_rez_studio_plan_quote_error,
-                    e.toUserFacingError(context = context, logTag = "RezStudioPlanWizard"),
-                )
-            } finally {
-                if (state.activeQuoteRequestToken == requestToken) {
-                    state.quoteJob = null
-                    state.isQuoting = false
-                }
-            }
-        }
+    val startQuoteRequest: (StudioPlanQuoteRequestKey) -> Unit = { key ->
+        launchStudioPlanQuoteRequest(
+            key = key,
+            currentKeyProvider = { quoteRequestKey },
+            state = state,
+            coordinator = coordinator,
+            scope = scope,
+            context = context,
+            resources = resources,
+        )
     }
 
     LaunchedEffect(effectiveProject) {
@@ -585,7 +577,7 @@ fun RezStudioPlanWizardDialog(
                     state.manifestRefreshRevision++
                     state.outcome = result
                     if (result is StudioPlanRezOutcome.Completed) {
-                        onStatus(formatRezCompletedStatusMessage(resources, result), false)
+                        onStatus(formatRezCompletedStatusMessage(context, resources, result), false)
                     }
                 } finally {
                     state.progress = null
@@ -637,6 +629,7 @@ fun RezStudioPlanWizardDialog(
     val hasResumableSession = effectiveProject != null &&
         (verifiedManifest != null || state.outcome?.persistedManifest != null)
     val showResumeAction = isResumableOutcome && hasResumableSession
+    val showRetryForInPlaceApproval = blockedInPlaceUpdateCount > 0 && effectiveProject != null
 
     RezStudioPlanWizardDialogFrame(
         state = state,
@@ -646,10 +639,11 @@ fun RezStudioPlanWizardDialog(
         activeQuoteSummary = activeQuoteSummary,
         unpromotedUploadableAssetCount = unpromotedUploadableAssetCount,
         showResumeAction = showResumeAction,
+        showRetryForInPlaceApproval = showRetryForInPlaceApproval,
         savedPrimCount = verifiedManifest?.prims?.size ?: 0,
         matchingExternalBuildName = matchingExternalManifest?.let { it.projectName.ifBlank { it.projectId } },
         isReconcilingExistingBuild = reconcilePreview != null,
-        updateInPlaceCount = reconcilePreview?.updateCount ?: 0,
+        effectiveUpdateInPlaceCount = effectiveUpdateInPlaceCount,
         removedCount = reconcilePreview?.removedCount ?: 0,
         canQueueOffline = onQueueOfflineBuild != null,
         onDismiss = onDismiss,
@@ -663,6 +657,62 @@ fun RezStudioPlanWizardDialog(
         },
         onRequestQuote = { startQuoteRequest(quoteRequestKey) },
     )
+}
+
+private fun blockedInPlaceUpdateCount(outcome: StudioPlanRezOutcome?): Int =
+    (outcome as? StudioPlanRezOutcome.Blocked)
+        ?.preflight
+        ?.blockers
+        ?.filterIsInstance<StudioPlanPreflightBlocker.InPlaceUpdateApprovalRequired>()
+        ?.maxOfOrNull { it.updateCount }
+        ?: 0
+
+private fun launchStudioPlanQuoteRequest(
+    key: StudioPlanQuoteRequestKey,
+    currentKeyProvider: () -> StudioPlanQuoteRequestKey,
+    state: RezStudioPlanWizardState,
+    coordinator: StudioPlanRezCoordinator,
+    scope: kotlinx.coroutines.CoroutineScope,
+    context: android.content.Context,
+    resources: android.content.res.Resources,
+) {
+    val project = key.project ?: return
+    if (state.isLoadingFile || state.isQueueing || state.isRunning) return
+    state.quoteJob?.cancel()
+    val requestToken = ++state.activeQuoteRequestToken
+    state.isQuoting = true
+    state.quoteError = null
+    state.confirmUploadFee = false
+    state.quoteJob = scope.launch {
+        try {
+            val fresh = coordinator.quoteAssetUploads(
+                project = project,
+                provenance = key.provenance,
+            )
+            if (state.activeQuoteRequestToken != requestToken || currentKeyProvider() != key) {
+                return@launch
+            }
+            state.quoteSummary = fresh
+            state.quoteSummaryKey = key
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (state.activeQuoteRequestToken != requestToken || currentKeyProvider() != key) {
+                return@launch
+            }
+            state.quoteSummary = null
+            state.quoteSummaryKey = null
+            state.quoteError = resources.getString(
+                BuildStudioR.string.world_build_rez_studio_plan_quote_error,
+                e.toUserFacingError(context = context, logTag = "RezStudioPlanWizard"),
+            )
+        } finally {
+            if (state.activeQuoteRequestToken == requestToken) {
+                state.quoteJob = null
+                state.isQuoting = false
+            }
+        }
+    }
 }
 
 private class RezStudioPlanWizardState(initialProject: PrimforgeProject?) {
@@ -908,10 +958,11 @@ private fun RezStudioPlanWizardDialogFrame(
     activeQuoteSummary: StudioPlanTextureQuoteSummary?,
     unpromotedUploadableAssetCount: Int,
     showResumeAction: Boolean,
+    showRetryForInPlaceApproval: Boolean,
     savedPrimCount: Int,
     matchingExternalBuildName: String?,
     isReconcilingExistingBuild: Boolean,
-    updateInPlaceCount: Int,
+    effectiveUpdateInPlaceCount: Int,
     removedCount: Int,
     canQueueOffline: Boolean,
     onDismiss: () -> Unit,
@@ -921,6 +972,7 @@ private fun RezStudioPlanWizardDialogFrame(
     onPickPlan: () -> Unit,
     onRequestQuote: () -> Unit,
 ) {
+    val showConfirmAction = state.outcome == null || showResumeAction || showRetryForInPlaceApproval
     ThemedDialog(
         title = stringResource(BuildStudioR.string.world_build_rez_studio_plan_title),
         subtitle = stringResource(BuildStudioR.string.world_build_rez_studio_plan_subtitle),
@@ -962,8 +1014,8 @@ private fun RezStudioPlanWizardDialogFrame(
                 }
             }
         },
-        confirmButton = if (!state.isRunning && (state.outcome == null || showResumeAction)) {
-            if (!showResumeAction && connectionState != ConnectionState.CONNECTED && canQueueOffline && effectiveProject != null) {
+        confirmButton = if (!state.isRunning && showConfirmAction) {
+            if (!showResumeAction && !showRetryForInPlaceApproval && connectionState != ConnectionState.CONNECTED && canQueueOffline && effectiveProject != null) {
                 {
                     ThemedButton(
                         onClick = onQueueOffline,
@@ -977,7 +1029,7 @@ private fun RezStudioPlanWizardDialogFrame(
                     }
                 }
             } else {
-                val inPlaceUpdatesApproved = updateInPlaceCount == 0 || state.confirmInPlaceUpdates
+                val inPlaceUpdatesApproved = effectiveUpdateInPlaceCount == 0 || state.confirmInPlaceUpdates
                 val uploadFeeReady = if (!state.uploadLocalTextures || unpromotedUploadableAssetCount == 0) {
                     true
                 } else {
@@ -1049,7 +1101,7 @@ private fun RezStudioPlanWizardDialogFrame(
                         onResolveConflict = onStartRez,
                     )
                 }
-                if ((activeOutcome == null || showResumeAction) && effectiveProject != null && preflight != null) {
+                if (showConfirmAction && effectiveProject != null && preflight != null) {
                     if (activeOutcome == null && state.importedFromExternalPicker && matchingExternalBuildName != null) {
                         ThemedHorizontalDivider()
                         RezStudioPlanExternalImportSection(
@@ -1068,10 +1120,10 @@ private fun RezStudioPlanWizardDialogFrame(
                         isReconcilingExistingBuild = isReconcilingExistingBuild,
                     )
 
-                    if (updateInPlaceCount > 0) {
+                    if (effectiveUpdateInPlaceCount > 0) {
                         ThemedHorizontalDivider()
                         RezStudioPlanUpdateInPlaceSection(
-                            updateCount = updateInPlaceCount,
+                            updateCount = effectiveUpdateInPlaceCount,
                             confirmed = state.confirmInPlaceUpdates,
                             onConfirmedChange = { state.confirmInPlaceUpdates = it },
                         )

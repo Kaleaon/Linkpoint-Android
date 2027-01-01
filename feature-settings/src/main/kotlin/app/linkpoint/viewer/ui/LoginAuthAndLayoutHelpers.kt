@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,6 +20,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -74,6 +78,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.requestFocusSafely
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.Dispatchers
@@ -142,7 +147,7 @@ fun launchCredentialManagerLogin(
 }
 
 fun requestPasswordFocusSafely(focusRequester: FocusRequester) {
-    val _ = runCatching { focusRequester.requestFocus() }
+    val _ = focusRequester.requestFocusSafely()
 }
 
 fun autoLoginFromOfflineHub(
@@ -165,27 +170,26 @@ fun autoLoginFromOfflineHub(
     )
 }
 
-fun formatBiometricUnlockErrorMessage(
-    context: android.content.Context,
+fun formatBiometricUnlockErrorUiText(
     outcome: BiometricUnlockOutcome,
     errorCode: Int?,
-): String? = when (outcome) {
+): UiText? = when (outcome) {
     BiometricUnlockOutcome.UNLOCKED -> null
 
     BiometricUnlockOutcome.NOT_FOUND ->
-        context.getString(FeatureSettingsR.string.shell_login_biometric_not_found)
+        UiText.StringResource(FeatureSettingsR.string.shell_login_biometric_not_found)
 
     BiometricUnlockOutcome.CANCELLED ->
-        context.getString(FeatureSettingsR.string.shell_login_biometric_cancelled)
+        UiText.StringResource(FeatureSettingsR.string.shell_login_biometric_cancelled)
 
     BiometricUnlockOutcome.UNAVAILABLE ->
-        context.getString(FeatureSettingsR.string.shell_login_biometric_unavailable)
+        UiText.StringResource(FeatureSettingsR.string.shell_login_biometric_unavailable)
 
     // Vendor errString is unlocalized system text; show the localized
     // reason category for the error code instead (c726 audit item 4).
-    BiometricUnlockOutcome.FAILED -> context.getString(
+    BiometricUnlockOutcome.FAILED -> UiText.StringResource(
         FeatureSettingsR.string.shell_login_biometric_failed,
-        context.getString(
+        UiText.StringResource(
             when (BiometricGatePolicy.failureReasonFor(errorCode)) {
                 BiometricUnlockFailureReason.LOCKOUT ->
                     FeatureSettingsR.string.shell_login_biometric_failed_lockout
@@ -202,6 +206,12 @@ fun formatBiometricUnlockErrorMessage(
         ),
     )
 }
+
+fun formatBiometricUnlockErrorMessage(
+    context: android.content.Context,
+    outcome: BiometricUnlockOutcome,
+    errorCode: Int?,
+): String? = formatBiometricUnlockErrorUiText(outcome, errorCode)?.asString(context)
 
 fun launchSavedAccountUnlock(
     prefs: Prefs,
@@ -949,6 +959,8 @@ data class LoginFormViewState(
     val saveProfileFeedbackIsError: Boolean,
     val saveProfileFeedbackToken: Long,
     val passwordFocusRequester: FocusRequester,
+    val mfaFocusRequester: FocusRequester = FocusRequester(),
+    val customStartFocusRequester: FocusRequester = FocusRequester(),
     val hasOfflineData: Boolean,
     val gridHealthByKey: Map<String, GridHealthProbeResult> = emptyMap(),
     val gridHealthRefreshing: Boolean = false,
@@ -1060,6 +1072,17 @@ fun LoginFormCard(
                 onValueChange = callbacks.onNameChange,
                 label = { Text(viewerStringResource("shell_login_world_display_name", "Display name")) },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Text,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        if (!state.working) {
+                            host.enterWorld(state.grid, state.name)
+                        }
+                    },
+                ),
                 modifier = Modifier.fillMaxWidth().testTag("world_display_name_input"),
             )
             Text(
@@ -1136,6 +1159,45 @@ fun LoginFormCard(
                 )
             }
 
+            val postureKind = LocalWindowPosture.current.kind
+            val nameFocusRequester = remember { FocusRequester() }
+            var activeFocusedField by remember { mutableStateOf<LoginCredentialFocusField?>(null) }
+            var lastSettledPostureKind by remember { mutableStateOf(postureKind) }
+            val isPostureTransitioning = remember { mutableStateOf(false) }
+            if (lastSettledPostureKind != postureKind) {
+                isPostureTransitioning.value = true
+            }
+            LaunchedEffect(postureKind) {
+                if (lastSettledPostureKind != postureKind) {
+                    when (activeFocusedField) {
+                        LoginCredentialFocusField.NAME -> {
+                            val _ = nameFocusRequester.requestFocusSafely()
+                        }
+
+                        LoginCredentialFocusField.PASSWORD -> requestPasswordFocusSafely(state.passwordFocusRequester)
+
+                        LoginCredentialFocusField.MFA -> {
+                            val _ = state.mfaFocusRequester.requestFocusSafely()
+                        }
+
+                        LoginCredentialFocusField.CUSTOM_START -> {
+                            val _ = state.customStartFocusRequester.requestFocusSafely()
+                        }
+
+                        null -> Unit
+                    }
+                    lastSettledPostureKind = postureKind
+                    isPostureTransitioning.value = false
+                }
+            }
+            val onFieldFocusChanged: (LoginCredentialFocusField, Boolean) -> Unit = { field, isFocused ->
+                if (isFocused) {
+                    activeFocusedField = field
+                } else if (activeFocusedField == field && !isPostureTransitioning.value) {
+                    activeFocusedField = null
+                }
+            }
+
             LoginCredentialsFieldsSection(
                 gridKey = state.gridKey,
                 name = state.name,
@@ -1163,6 +1225,9 @@ fun LoginFormCard(
                 onSubmitLogin = submitLogin,
                 onRequestCredentialManager = callbacks.onRequestCredentialManager,
                 onRequestBiometricUnlock = callbacks.onRequestBiometricUnlock,
+                nameFocusRequester = nameFocusRequester,
+                mfaFocusRequester = state.mfaFocusRequester,
+                onFieldFocusChanged = onFieldFocusChanged,
             )
 
             LoginStartLocationSection(
@@ -1184,6 +1249,12 @@ fun LoginFormCard(
                 onCustomStartInputChange = callbacks.onCustomStartInputChange,
                 onApplyScannedSlurl = callbacks.onApplyScannedSlurl,
                 onConfirmScannedLocalRegion = callbacks.onConfirmScannedLocalRegion,
+                customStartFocusRequester = state.customStartFocusRequester,
+                canSubmit = canSubmit,
+                onSubmitLogin = submitLogin,
+                onCustomStartFocusChanged = { isFocused ->
+                    onFieldFocusChanged(LoginCredentialFocusField.CUSTOM_START, isFocused)
+                },
             )
 
             LoginRememberAndTosSection(

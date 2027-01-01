@@ -25,6 +25,7 @@ jobs:
   sync-design-tokens:
     name: Download Release Bundle, Verify & Update Rolling PR
     if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    environment: pr-automation
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -46,16 +47,43 @@ jobs:
         run: |
           set -euo pipefail
           TAG="${INPUT_TAG:-${DISPATCH_TAG:-}}"
-          if [ -z "$TAG" ]; then
-            TAG="$(gh api repos/Kaleaon/linkpoint-design/releases/latest --jq '.tag_name // empty' 2>/dev/null || true)"
+          if [ -z "${TAG}" ]; then
+            RELEASE_OUT="$(mktemp "${RUNNER_TEMP:-/tmp}/design-latest-release.XXXXXX")"
+            RELEASE_ERR="$(mktemp "${RUNNER_TEMP:-/tmp}/design-latest-release-err.XXXXXX")"
+            trap 'rm -f "${RELEASE_OUT}" "${RELEASE_ERR}"' EXIT
+
+            if gh api -i repos/Kaleaon/linkpoint-design/releases/latest >"${RELEASE_OUT}" 2>"${RELEASE_ERR}"; then
+              TAG="$(python3 -c '
+          import json, sys
+          raw = sys.stdin.read()
+          while raw.startswith("HTTP/"):
+              sep = "\r\n\r\n" if "\r\n\r\n" in raw else "\n\n"
+              if sep not in raw:
+                  raw = ""
+                  break
+              raw = raw.split(sep, 1)[1]
+          data = json.loads(raw)
+          tag = data.get("tag_name") if isinstance(data, dict) else ""
+          print(tag.strip() if isinstance(tag, str) else "")
+          ' < "${RELEASE_OUT}")"
+              if [ -z "${TAG}" ]; then
+                echo "::error::GitHub API returned HTTP 200 for Kaleaon/linkpoint-design/releases/latest without a tag_name."
+                exit 1
+              fi
+            else
+              RELEASE_STATUS="$(awk '/^HTTP\// {status=$2} END {print status}' "${RELEASE_OUT}" | tr -d '\r')"
+              if [ "${RELEASE_STATUS}" = "404" ]; then
+                echo "::notice::No published release found in Kaleaon/linkpoint-design yet (HTTP 404); skipping sync."
+                echo "has_release=false" >> "${GITHUB_OUTPUT}"
+                exit 0
+              fi
+              echo "::error::Failed to query Kaleaon/linkpoint-design/releases/latest (HTTP ${RELEASE_STATUS:-unknown})."
+              cat "${RELEASE_ERR}" >&2
+              exit 1
+            fi
           fi
-          if [ -z "$TAG" ]; then
-            echo "No published release found in Kaleaon/linkpoint-design yet; skipping sync."
-            echo "has_release=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          echo "has_release=true" >> "$GITHUB_OUTPUT"
-          echo "release_tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "has_release=true" >> "${GITHUB_OUTPUT}"
+          echo "release_tag=${TAG}" >> "${GITHUB_OUTPUT}"
 
       - name: Download release bundle assets
         if: steps.resolve.outputs.has_release == 'true'
@@ -65,13 +93,13 @@ jobs:
         run: |
           set -euo pipefail
           BUNDLE_DIR="${RUNNER_TEMP}/linkpoint-design-bundle"
-          rm -rf "$BUNDLE_DIR"
-          mkdir -p "$BUNDLE_DIR"
-          gh release download "$RELEASE_TAG" \
+          rm -rf "${BUNDLE_DIR}"
+          mkdir -p "${BUNDLE_DIR}"
+          gh release download "${RELEASE_TAG}" \
             --repo Kaleaon/linkpoint-design \
-            --dir "$BUNDLE_DIR" \
+            --dir "${BUNDLE_DIR}" \
             --pattern "*.json"
-          python3 tools/ci/sync_design_release.py apply --bundle-dir "$BUNDLE_DIR"
+          python3 tools/ci/sync_design_release.py apply --bundle-dir "${BUNDLE_DIR}"
 
       - name: Set up JDK 21
         if: steps.resolve.outputs.has_release == 'true'
@@ -94,24 +122,54 @@ jobs:
           cache-cleanup: never
           gradle-home-cache-excludes: caches/build-cache-1
 
-      - name: Regenerate Kotlin token catalogs and verify contracts
+      - name: Regenerate Kotlin token catalogs, format with Spotless, and verify contracts
         if: steps.resolve.outputs.has_release == 'true'
         run: |
           set -euo pipefail
           ./gradlew \
             :app:generateDesignTokens \
             :app:testSkinContractsVerifier \
-            -Plinkpoint.enableSpotless=false \
+            -Plinkpoint.skipNativeBuild=true \
+            -Plinkpoint.skipFilamentMaterials=true \
+            --dependency-verification=strict \
+            --no-daemon
+          ./gradlew \
+            :viewer-theme:spotlessApply \
+            :wear:spotlessApply \
+            -Plinkpoint.skipNativeBuild=true \
+            -Plinkpoint.skipFilamentMaterials=true \
+            --dependency-verification=strict \
+            --no-daemon
+          ./gradlew \
+            :viewer-theme:spotlessCheck \
+            :wear:spotlessCheck \
             -Plinkpoint.skipNativeBuild=true \
             -Plinkpoint.skipFilamentMaterials=true \
             --dependency-verification=strict \
             --no-daemon
 
+      - name: Mint and verify PR automation token
+        id: pr-token
+        if: steps.resolve.outputs.has_release == 'true'
+        uses: ./.github/actions/mint-pr-automation-token
+        with:
+          app-id: ${{ vars.PR_AUDIT_APP_ID || secrets.PR_AUDIT_APP_ID }}
+          app-private-key: ${{ secrets.PR_AUDIT_APP_PRIVATE_KEY }}
+          branch-update-token: ${{ secrets.BRANCH_UPDATE_TOKEN }}
+          pr-automation-token: ${{ secrets.PR_AUTOMATION_TOKEN }}
+          default-github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          fail-on-verification-error: 'true'
+          context-label: design token sync
+
       - name: Open or update rolling sync pull request
         if: steps.resolve.outputs.has_release == 'true'
         env:
-          GH_TOKEN: ${{ secrets.DESIGN_SYNC_PR_TOKEN || github.token }}
+          PR_AUTOMATION_TOKEN: ${{ steps.pr-token.outputs.token }}
+          HAS_CUSTOM_TOKEN: ${{ steps.pr-token.outputs.has-token }}
+          TOKEN_SOURCE: ${{ steps.pr-token.outputs.token-source }}
           RELEASE_TAG: ${{ steps.resolve.outputs.release_tag }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           if git diff --quiet && [ -z "$(git ls-files --others --exclude-standard)" ]; then
@@ -119,11 +177,18 @@ jobs:
             exit 0
           fi
 
+          if [ "${HAS_CUSTOM_TOKEN:-false}" != "true" ] || [ -z "${PR_AUTOMATION_TOKEN:-}" ]; then
+            echo "::error::No verified PR automation credential is available for ${REPO}; refusing to fall back to default GITHUB_TOKEN. Configure PR_AUDIT_APP_ID + PR_AUDIT_APP_PRIVATE_KEY in the pr-automation environment, BRANCH_UPDATE_TOKEN, or PR_AUTOMATION_TOKEN."
+            exit 1
+          fi
+          export GH_TOKEN="${PR_AUTOMATION_TOKEN}"
+          unset PR_AUTOMATION_TOKEN
+
           SYNC_BRANCH="sync/linkpoint-design-tokens"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          git checkout -B "$SYNC_BRANCH"
+          git checkout -B "${SYNC_BRANCH}"
           git add \
             app/src/main/design-tokens/ \
             app/src/test/resources/navigation/navigation-taxonomy.v1.json \
@@ -144,9 +209,28 @@ jobs:
             -m "Design-Sync-Release: ${RELEASE_TAG}" \
             -m "Skip-Design-Upstream-Sync: true"
 
-          AUTH_B64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" \
-            push --force origin "HEAD:${SYNC_BRANCH}"
+          ORIGIN_URL="$(git remote get-url origin)"
+          if [ "${ORIGIN_URL}" != "https://github.com/${GITHUB_REPOSITORY}" ] &&
+             [ "${ORIGIN_URL}" != "https://github.com/${GITHUB_REPOSITORY}.git" ]; then
+            echo "::error::Unexpected origin; refusing design token sync authentication."
+            exit 1
+          fi
+          ASKPASS_FILE="$(mktemp "${RUNNER_TEMP}/sync-design-tokens-askpass.XXXXXX")"
+          trap 'rm -f "${ASKPASS_FILE}"' EXIT
+          cat > "${ASKPASS_FILE}" <<'ASKPASS'
+          #!/bin/sh
+          case "$1" in
+            *Username*) printf '%s\n' x-access-token ;;
+            *Password*) printf '%s\n' "${GH_TOKEN}" ;;
+            *) exit 1 ;;
+          esac
+          ASKPASS
+          chmod 700 "${ASKPASS_FILE}"
+          export GIT_ASKPASS="${ASKPASS_FILE}" GIT_TERMINAL_PROMPT=0
+          export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=http.followRedirects GIT_CONFIG_VALUE_0=false
+          export GIT_CONFIG_KEY_1=credential.helper GIT_CONFIG_VALUE_1=''
+
+          git push --force origin "HEAD:refs/heads/${SYNC_BRANCH}"
 
           PR_TITLE="chore(design): sync linkpoint-design ${RELEASE_TAG}"
           PR_BODY="$(printf '%s\n' \
@@ -154,14 +238,14 @@ jobs:
             "" \
             "- Verified SHA-256 checksums against \`manifest.json\`" \
             "- Updated \`app/src/main/design-tokens/\` and contract test resources" \
-            "- Regenerated Kotlin catalogs via \`:app:generateDesignTokens\` and verified \`:app:testSkinContractsVerifier\`" \
+            "- Regenerated Kotlin catalogs via \`:app:generateDesignTokens\`, formatted and verified with Spotless, and verified \`:app:testSkinContractsVerifier\`" \
             "- Tagged with \`Design-Sync-Origin: linkpoint-design\` trailer to prevent upstream echo loops")"
 
-          EXISTING_PR="$(gh pr list --state open --head "$SYNC_BRANCH" --base main --json number --jq '.[0].number // empty')"
-          if [ -n "$EXISTING_PR" ]; then
-            gh pr edit "$EXISTING_PR" --title "$PR_TITLE" --body "$PR_BODY"
+          EXISTING_PR="$(gh pr list --repo "${REPO}" --state open --head "${SYNC_BRANCH}" --base main --json number --jq '.[0].number // empty')"
+          if [ -n "${EXISTING_PR}" ]; then
+            gh pr edit "${EXISTING_PR}" --repo "${REPO}" --title "${PR_TITLE}" --body "${PR_BODY}"
             echo "Updated rolling sync PR #${EXISTING_PR}."
           else
-            gh pr create --base main --head "$SYNC_BRANCH" --title "$PR_TITLE" --body "$PR_BODY"
+            gh pr create --repo "${REPO}" --base main --head "${SYNC_BRANCH}" --title "${PR_TITLE}" --body "${PR_BODY}"
             echo "Created rolling sync PR on branch ${SYNC_BRANCH}."
           fi

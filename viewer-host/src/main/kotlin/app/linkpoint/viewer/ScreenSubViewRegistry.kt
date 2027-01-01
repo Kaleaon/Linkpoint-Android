@@ -351,16 +351,22 @@ class ScreenSubViewRegistry(
                     code = "01",
                 ),
                 SubViewEntry(
+                    id = "titles",
+                    labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_GROUP_TAB_TITLES),
+                    shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_GROUP_TAB_TITLES),
+                    code = "02",
+                ),
+                SubViewEntry(
                     id = "roles",
                     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_GROUP_TAB_ROLES),
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_GROUP_TAB_ROLES),
-                    code = "02",
+                    code = "03",
                 ),
                 SubViewEntry(
                     id = "notices",
                     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_GROUP_TAB_NOTICES),
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_GROUP_TAB_NOTICES),
-                    code = "03",
+                    code = "04",
                 ),
             ),
             SCREEN_NOTICES to listOf(
@@ -709,16 +715,22 @@ class ScreenSubViewRegistry(
                     code = "07",
                 ),
                 SubViewEntry(
+                    id = "particles",
+                    labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_PARTICLES),
+                    shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_BUILD_PARTICLES_SHORT),
+                    code = "08",
+                ),
+                SubViewEntry(
                     id = "align",
                     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_ALIGN),
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_BUILD_ALIGN_SHORT),
-                    code = "08",
+                    code = "09",
                 ),
                 SubViewEntry(
                     id = "array",
                     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_ARRAY),
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_BUILD_ARRAY_SHORT),
-                    code = "09",
+                    code = "10",
                 ),
             ),
             SCREEN_CALENDAR to listOf(

@@ -5,7 +5,6 @@
     <string name="alt_monitor_status_online">オンライン</string>
     <string name="alt_monitor_status_with_unread">%1$s · %2$s</string>
     <string name="alt_monitor_title">アルトモニター</string>
-    <string name="alt_monitor_topbar_badge">アルト · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">アルトモニターを開く</string>
     <string name="camera_permission_recovery_ar_inspector_body">カメラの権限がオフになっています。AR でオブジェクトを配置して確認するには、Android の設定を開いてカメラへのアクセスを許可してください。</string>
     <string name="camera_permission_recovery_ar_inspector_title">AR 空間インスペクター用のカメラアクセス</string>
@@ -588,11 +587,13 @@
     <string name="social_group_notice_meta_from">送信者: %1$s</string>
     <string name="social_group_notice_meta_group_and_from">%1$s · 送信者: %2$s</string>
     <string name="social_group_tab_bans">追放</string>
+    <string name="social_group_tab_experiences">エクスペリエンス</string>
     <string name="social_group_tab_land_and_money">土地とお金</string>
     <string name="social_group_tab_members">メンバー</string>
     <string name="social_group_tab_notices">通知</string>
     <string name="social_group_tab_overview">概要</string>
     <string name="social_group_tab_roles">役割</string>
+    <string name="social_group_tab_titles">肩書き</string>
     <string name="social_groups_grid_sent_no_groups">グリッドからグループ一覧がまだ送信されていません。</string>
     <string name="social_info_attached_badge">装着中</string>
     <string name="social_info_by_sender">によって %1$s</string>
