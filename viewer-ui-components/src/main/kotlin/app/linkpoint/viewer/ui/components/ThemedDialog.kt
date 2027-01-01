@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui.components
 
 import android.webkit.WebSettings
 import android.webkit.WebView
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -31,7 +30,6 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -48,7 +46,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -92,6 +89,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.SyncDialogWindowDimBehind
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
+import app.linkpoint.viewer.theme.TonalSurfaceTier
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
@@ -422,7 +420,6 @@ fun modalChromeTokens(
         )
     }
     val effectiveHeaderBgRef = if (
-        pack.navChrome == NavChrome.ORBITAL_HUD &&
         !isFrostedGlass &&
         headerBackground != Color.Transparent &&
         headerBackground.alpha < 1f
@@ -1144,58 +1141,6 @@ fun resolveThemedDialogMaxHeight(
     }
 }
 
-private fun resolveThemedDialogViewportBounds(
-    adaptiveDialogSpec: AdaptiveDialogSpec,
-    windowWidthDp: Dp,
-    windowHeightDp: Dp,
-    maxWidth: Dp?,
-    maxHeight: Dp?,
-    widthFraction: Float,
-    heightFraction: Float,
-    applyReadingMeasure: Boolean?,
-    lookMeasure: Dp?,
-    safePane: HingeSafeModalPaneMetrics,
-): Pair<Dp, Dp> {
-    val effectiveMaxHeight = maxHeight ?: adaptiveDialogSpec.maxHeight
-    val baseMaxWidth = resolveThemedDialogBaseMaxWidth(
-        adaptiveDialogSpec = adaptiveDialogSpec,
-        maxWidth = maxWidth,
-        applyReadingMeasure = applyReadingMeasure,
-        lookMeasure = lookMeasure,
-    )
-    val dialogMaxWidth = if (safePane.isConstrained && safePane.paneWidthDp > 0.dp) {
-        if (baseMaxWidth != Dp.Unspecified) {
-            baseMaxWidth.coerceAtMost(safePane.paneWidthDp)
-        } else {
-            safePane.paneWidthDp
-        }
-    } else {
-        baseMaxWidth
-    }
-    val dialogMaxHeight = if (safePane.isConstrained && safePane.paneHeightDp > 0.dp) {
-        if (effectiveMaxHeight != Dp.Unspecified) {
-            effectiveMaxHeight.coerceAtMost(safePane.paneHeightDp)
-        } else {
-            safePane.paneHeightDp
-        }
-    } else {
-        effectiveMaxHeight
-    }
-    val resolvedMaxWidth = resolveThemedDialogMaxWidth(
-        windowWidthDp = windowWidthDp,
-        dialogMaxWidth = dialogMaxWidth,
-        widthFraction = widthFraction,
-        safePaneWidthDp = if (safePane.isConstrained) safePane.paneWidthDp else Dp.Unspecified,
-    )
-    val resolvedMaxHeight = resolveThemedDialogMaxHeight(
-        windowHeightDp = windowHeightDp,
-        dialogMaxHeight = dialogMaxHeight,
-        heightFraction = heightFraction,
-        safePaneHeightDp = if (safePane.isConstrained) safePane.paneHeightDp else Dp.Unspecified,
-    )
-    return resolvedMaxWidth to resolvedMaxHeight
-}
-
 /**
  * Shared layout-pack-native modal dialog replacing raw Material 3 `AlertDialog` across Linkpoint.
  *
@@ -1861,87 +1806,83 @@ fun ThemedDialog(
                         colorScheme = cs,
                         fallback = LocalTonalContainerTier.current,
                     )
-                    Surface(
+                    ThemedDialogDecoratedSurface(
                         modifier = decoratedModifier.applyDialogOverlayEntryMotion(rememberThemedDialogOverlayEntryMotion()),
                         shape = resolvedShape,
-                        color = if (porcelainOwnsFill) Color.Transparent else resolvedSurfaceColor,
-                        contentColor = resolvedContentColor,
+                        porcelainOwnsFill = porcelainOwnsFill,
+                        resolvedSurfaceColor = resolvedSurfaceColor,
+                        resolvedContentColor = resolvedContentColor,
                         border = tokens.border,
-                        tonalElevation = if (porcelainOwnsFill) 0.dp else resolvedTonalElevation,
-                        shadowElevation = if (porcelainOwnsFill) 0.dp else elevation.shadow,
-                    ) {
-                        val glossContainerColor = resolvedSurfaceColor.takeIf { it != Color.Transparent }
-                            ?: cs.surfaceContainerHigh
-                        CompositionLocalProvider(
-                            LocalTonalContainerTier provides dialogTonalTier,
-                            LocalAeroGlossHost provides (decorationKind == ChromeSurfaceDecorationKind.GLOSS && glassEnabled),
-                        ) {
-                            FrostedBackdropScope(
-                                active = decorationKind == ChromeSurfaceDecorationKind.FROSTED,
-                                containerTint = cs.surfaceContainerHigh,
-                                rawContentColor = resolvedContentColor,
-                                glassAlpha = 0.88f,
-                                refractionStrength = 0.95f,
-                            ) {
-                                GlossedBackdropScope(
-                                    active = decorationKind == ChromeSurfaceDecorationKind.GLOSS,
-                                    containerColor = glossContainerColor,
-                                    rawContentColor = resolvedContentColor,
-                                    containerAlpha = glossContainerColor.alpha,
-                                ) {
-                                    PanelSpineContainer(
-                                        spine = style.spine,
-                                        accentColor = accentColor,
-                                        content = dialogColumn,
-                                    )
-                                }
-                            }
-                        }
-                    }
+                        resolvedTonalElevation = resolvedTonalElevation,
+                        shadowElevation = elevation.shadow,
+                        dialogTonalTier = dialogTonalTier,
+                        decorationKind = decorationKind,
+                        glassEnabled = glassEnabled,
+                        spine = style.spine,
+                        accentColor = accentColor,
+                        content = dialogColumn,
+                    )
                 }
             }
         }
     }
 }
 
-private data class DialogOverlayEntryMotion(
-    val alpha: Float,
-    val scale: Float,
-)
-
-private fun Modifier.applyDialogOverlayEntryMotion(motion: DialogOverlayEntryMotion): Modifier = graphicsLayer {
-    alpha = motion.alpha
-    scaleX = motion.scale
-    scaleY = motion.scale
-}
-
 @Composable
-private fun rememberThemedDialogOverlayEntryMotion(): DialogOverlayEntryMotion {
-    val motion = rememberEffectiveLinkpointMotion()
-    val overlayEntryProgress = remember {
-        Animatable(if (motion.isMotionCollapsed) 1f else 0f)
-    }
-    LaunchedEffect(motion.isMotionCollapsed) {
-        if (motion.isMotionCollapsed) {
-            overlayEntryProgress.snapTo(1f)
-        } else {
-            val _ = overlayEntryProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = motion.overlaySpec(),
-            )
+private fun ThemedDialogDecoratedSurface(
+    modifier: Modifier,
+    shape: Shape,
+    porcelainOwnsFill: Boolean,
+    resolvedSurfaceColor: Color,
+    resolvedContentColor: Color,
+    border: BorderStroke?,
+    resolvedTonalElevation: Dp,
+    shadowElevation: Dp,
+    dialogTonalTier: TonalSurfaceTier,
+    decorationKind: ChromeSurfaceDecorationKind,
+    glassEnabled: Boolean,
+    spine: PanelSpineStyle,
+    accentColor: Color,
+    content: @Composable (Modifier) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier,
+        shape = shape,
+        color = if (porcelainOwnsFill) Color.Transparent else resolvedSurfaceColor,
+        contentColor = resolvedContentColor,
+        border = border,
+        tonalElevation = if (porcelainOwnsFill) 0.dp else resolvedTonalElevation,
+        shadowElevation = if (porcelainOwnsFill) 0.dp else shadowElevation,
+    ) {
+        val glossContainerColor = resolvedSurfaceColor.takeIf { it != Color.Transparent }
+            ?: cs.surfaceContainerHigh
+        CompositionLocalProvider(
+            LocalTonalContainerTier provides dialogTonalTier,
+            LocalAeroGlossHost provides (decorationKind == ChromeSurfaceDecorationKind.GLOSS && glassEnabled),
+        ) {
+            FrostedBackdropScope(
+                active = decorationKind == ChromeSurfaceDecorationKind.FROSTED,
+                containerTint = cs.surfaceContainerHigh,
+                rawContentColor = resolvedContentColor,
+                glassAlpha = 0.88f,
+                refractionStrength = 0.95f,
+            ) {
+                GlossedBackdropScope(
+                    active = decorationKind == ChromeSurfaceDecorationKind.GLOSS,
+                    containerColor = glossContainerColor,
+                    rawContentColor = resolvedContentColor,
+                    containerAlpha = glossContainerColor.alpha,
+                ) {
+                    PanelSpineContainer(
+                        spine = spine,
+                        accentColor = accentColor,
+                        content = content,
+                    )
+                }
+            }
         }
     }
-    val effectiveEntryProgress = if (motion.isMotionCollapsed) 1f else overlayEntryProgress.value
-    val entryStartScale = if (motion.isExpressiveActive) 0.94f else 0.97f
-    val entryScale = if (motion.isMotionCollapsed) {
-        1f
-    } else {
-        entryStartScale + (1f - entryStartScale) * effectiveEntryProgress
-    }
-    return DialogOverlayEntryMotion(
-        alpha = effectiveEntryProgress.coerceIn(0f, 1f),
-        scale = entryScale,
-    )
 }
 
 /**

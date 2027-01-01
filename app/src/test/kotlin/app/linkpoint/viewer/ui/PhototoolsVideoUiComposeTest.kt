@@ -532,9 +532,18 @@ class PhototoolsVideoUiComposeTest {
         composeRule.waitForIdle()
         assertEquals(5_000L, intervalMs)
 
+        // Advanced timelapse/hyperlapse settings start collapsed by default.
+        composeRule.onNodeWithTag("phototools_timelapse_fps_24").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("phototools_video_advanced_accordion")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
         composeRule.onNodeWithTag("phototools_timelapse_fps_24").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(24, outputFps)
+        val _ = composeRule.onNodeWithTag("phototools_video_advanced_accordion_override_badge", useUnmergedTree = true)
+            .assertIsDisplayed()
 
         composeRule.onNodeWithTag("phototools_timelapse_dim_screen_switch").performScrollTo().performClick()
         composeRule.waitForIdle()
@@ -602,6 +611,8 @@ class PhototoolsVideoUiComposeTest {
         composeRule.onNodeWithTag("phototools_video_mode_sky_hyperlapse").assertIsNotEnabled()
         composeRule.onNodeWithTag("phototools_video_record_toggle").assertIsNotEnabled()
         composeRule.onNodeWithTag("phototools_sky_hyperlapse_rlva_locked").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("phototools_video_advanced_accordion_header").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("phototools_hyperlapse_start_dawn").assertIsNotEnabled()
 
         // Plain Time-lapse remains enabled and selectable
