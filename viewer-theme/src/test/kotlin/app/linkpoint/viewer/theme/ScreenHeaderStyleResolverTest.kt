@@ -79,6 +79,30 @@ class ScreenHeaderStyleResolverTest {
         assertEquals(ScreenHeaderDividerStyle.NONE, titlebar.dividerStyle)
         assertTrue(titlebar.useRaisedBevel)
         assertEquals(FontWeight.Bold, titlebar.titleStyle.fontWeight)
+        assertEquals(ScreenHeaderSubtitlePresentation.RECESSED_STRIP, titlebar.subtitlePresentation)
+        assertEquals(cs.surfaceContainerHigh, titlebar.subtitleContainerColor)
+
+        val winamp = LookResolver.resolveScreenHeaderStyle(LayoutPacks.WINAMP, cs, defaultTypography)
+        assertEquals(HeadStyle.STACK, winamp.headStyle)
+        assertTrue(winamp.useRaisedBevel)
+        assertEquals(ScreenHeaderCasing.UPPERCASE, winamp.titleCasing)
+        assertEquals(FontWeight.Bold, winamp.titleStyle.fontWeight)
+        assertEquals(0.9.sp, winamp.titleStyle.letterSpacing)
+        assertEquals(
+            0.9.sp,
+            LookResolver.resolveHeadStyleTitleTypography(LayoutPacks.WINAMP, defaultTypography).letterSpacing,
+        )
+        assertTrue(
+            "Winamp compactTitleStyle (${winamp.compactTitleStyle.fontSize}) must not enlarge titleStyle (${winamp.titleStyle.fontSize})",
+            winamp.compactTitleStyle.fontSize <= winamp.titleStyle.fontSize,
+        )
+        assertEquals(winamp.titleStyle, winamp.compactTitleStyle)
+        assertEquals(ScreenHeaderSubtitlePresentation.SUNKEN_LED_WELL, winamp.subtitlePresentation)
+        assertEquals(cs.background, winamp.subtitleContainerColor)
+
+        val skeuomorph = LookResolver.resolveScreenHeaderStyle(LayoutPacks.SKEUOMORPH, cs, defaultTypography)
+        assertFalse(skeuomorph.useRaisedBevel)
+        assertEquals(ScreenHeaderSubtitlePresentation.INLINE, skeuomorph.subtitlePresentation)
     }
 
     @Test
@@ -90,6 +114,7 @@ class ScreenHeaderStyleResolverTest {
             LayoutPacks.RULE_RAIL,
             LayoutPacks.PRESS,
             LayoutPacks.WIN95,
+            LayoutPacks.WINAMP,
             LayoutPacks.STARGATE,
             LayoutPacks.TERMINAL,
         )
@@ -97,10 +122,12 @@ class ScreenHeaderStyleResolverTest {
             for (pack in representativePacks) {
                 for (highContrast in listOf(false, true)) {
                     val cs = buildLinkpointColorScheme(palette, layout = pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, layout = pack)
                     val style = LookResolver.resolveScreenHeaderStyle(
                         layout = pack,
                         colorScheme = cs,
                         typography = defaultTypography,
+                        extra = extra,
                         highContrast = highContrast,
                     )
                     val minText = ColorContrast.textFloor(highContrast)
@@ -109,7 +136,10 @@ class ScreenHeaderStyleResolverTest {
                         "Foreground contrast failed for ${palette.key} pack=${pack.key} hc=$highContrast: $fgRatio < $minText",
                         fgRatio >= minText - 0.05,
                     )
-                    val subRatio = ColorContrast.contrastRatio(style.subtitleColor, style.opaqueReferenceBackground)
+                    val subRatio = ColorContrast.contrastRatio(
+                        style.subtitleColor,
+                        style.subtitleContainerColor.copy(alpha = 1f),
+                    )
                     assertTrue(
                         "Subtitle contrast failed for ${palette.key} pack=${pack.key} hc=$highContrast: $subRatio < $minText",
                         subRatio >= minText - 0.05,

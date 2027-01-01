@@ -73,6 +73,8 @@ interface ViewerHostSettingsDiagnosticsDomain {
     fun localizedHostString(resId: Int, vararg args: Any): String
     val autoBackupSettingsEnabled: MutableStateFlow<Boolean>
     fun setAutoBackupSettingsEnabled(enabled: Boolean)
+    val autoBackupResidentStoresEnabled: MutableStateFlow<Boolean>
+    fun setAutoBackupResidentStoresEnabled(enabled: Boolean)
     var activeColladaStagedExportPath: String?
     val showFavoritesBar: MutableStateFlow<Boolean>
     fun setShowFavoritesBar(enabled: Boolean)
@@ -85,6 +87,7 @@ interface ViewerHostSettingsDiagnosticsDomain {
     fun openWebLinkCaution(url: String, senderName: String? = null, body: String = "")
     fun dismissWebLinkCaution(markRead: Boolean = true)
     val doubleTapLandAction: MutableStateFlow<app.linkpoint.viewer.data.DoubleTapLandAction>
+    val alwaysFlyAfterTeleport: MutableStateFlow<Boolean>
     val worldMapDoubleTapTeleport: MutableStateFlow<Boolean>
     val landWatchdog: LandWatchdogController
     val avatarMarkColors: MutableStateFlow<Map<UUID, MiniMapMarkColor>>
@@ -292,6 +295,7 @@ interface ViewerHostSettingsDiagnosticsDomain {
     fun restoreSettingsRollback(snapshot: SettingsRollbackSnapshot)
     fun finalizeSettingsRollback(snapshot: SettingsRollbackSnapshot)
     fun setDoubleTapLandAction(action: DoubleTapLandAction)
+    fun setAlwaysFlyAfterTeleport(enabled: Boolean)
     fun setWorldMapDoubleTapTeleport(enabled: Boolean)
     fun setPerformanceOverlaysVisible(enabled: Boolean)
     fun recordUserActivity()
@@ -391,6 +395,15 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
         }
     }
 
+    override val autoBackupResidentStoresEnabled = MutableStateFlow(prefs.autoBackupResidentStoresEnabled)
+
+    override fun setAutoBackupResidentStoresEnabled(enabled: Boolean) {
+        with(host) {
+            prefs.autoBackupResidentStoresEnabled = enabled
+            autoBackupResidentStoresEnabled.value = enabled
+        }
+    }
+
     /** Active staged COLLADA export file protected from background stale-file sweeps. */
     @Volatile
     override var activeColladaStagedExportPath: String? = null
@@ -475,6 +488,8 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
     }
 
     override val doubleTapLandAction = MutableStateFlow(prefs.doubleTapLandAction)
+
+    override val alwaysFlyAfterTeleport = MutableStateFlow(prefs.alwaysFlyAfterTeleport)
 
     override val worldMapDoubleTapTeleport = MutableStateFlow(prefs.worldMapDoubleTapTeleport)
 
@@ -1440,6 +1455,10 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
 
     override fun setDoubleTapLandAction(action: DoubleTapLandAction) = with(host) {
         setDoubleTapLandActionImpl(action)
+    }
+
+    override fun setAlwaysFlyAfterTeleport(enabled: Boolean) = with(host) {
+        setAlwaysFlyAfterTeleportImpl(enabled)
     }
 
     override fun setWorldMapDoubleTapTeleport(enabled: Boolean) = with(host) {

@@ -796,7 +796,7 @@ fun HudTapMacroNameDialog(
     val densityTokens = LocalLinkpointLook.current.densityTokens
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = title,
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),

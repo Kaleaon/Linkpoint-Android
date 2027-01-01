@@ -325,6 +325,33 @@ internal object GlesTextureCompressionPolicy {
     }
 
     /**
+     * Probe per-block OpenGL ES 3.0 hardware sRGB support for ASTC (`4x4`, `6x6`, `8x8`).
+     *
+     * Advertising `GL_KHR_texture_compression_astc_ldr` on ES 3.0+ mandates all LDR RGBA and
+     * sRGB8_ALPHA8 ASTC block sizes. When only `GL_COMPRESSED_TEXTURE_FORMATS` is available,
+     * each sRGB ASTC block size is probed independently so linear-only ASTC drivers fall back
+     * cleanly to linear ASTC with shader sRGB decode.
+     */
+    fun probeCompressedSrgbCaps(
+        glMajorVersion: Int,
+        extensions: String?,
+        compressedFormats: IntArray,
+    ): GlesCompressedSrgbCaps {
+        if (glMajorVersion < 3) return GlesCompressedSrgbCaps.NONE
+        val hasAstcExt = extensions
+            ?.split(' ', '\t', '\n', '\r')
+            ?.any { it == EXT_ASTC_LDR } == true
+        if (hasAstcExt) {
+            return GlesCompressedSrgbCaps.ALL_ASTC
+        }
+        return GlesCompressedSrgbCaps(
+            astc4x4 = compressedFormats.any { it == GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR },
+            astc6x6 = compressedFormats.any { it == GL_COMPRESSED_SRGB8_ALPHA8_ASTC_6x6_KHR },
+            astc8x8 = compressedFormats.any { it == GL_COMPRESSED_SRGB8_ALPHA8_ASTC_8x8_KHR },
+        )
+    }
+
+    /**
      * Resolve the [TerrainPbrArrayFormatProfile] for ES 3.0 4-layer terrain PBR texture arrays
      * from the context's [compressionProfile] and block-compressor availability.
      *
@@ -342,6 +369,7 @@ internal object GlesTextureCompressionPolicy {
         compressorAvailable: Boolean,
         @Suppress("UNUSED_PARAMETER")
         allowEtc2NormalCompression: Boolean = false,
+        isSrgbSupported: (TexturePixelFormat) -> Boolean = { true },
     ): TerrainPbrArrayFormatProfile {
         if (!isEs3 || !compressorAvailable) {
             return TerrainPbrArrayFormatProfile.uncompressed(supportsSrgb8A8 = isEs3 && supportsSrgb8A8)
@@ -360,11 +388,23 @@ internal object GlesTextureCompressionPolicy {
         val srgbHardwareDecode = when (srgbFormat) {
             TexturePixelFormat.ASTC_4X4 ->
                 supportsSrgb8A8 &&
-                    glCompressedInternalFormat(TexturePixelFormat.ASTC_4X4, TextureColorSpace.SRGB, isEs3 = true) != null
+                    isSrgbSupported(TexturePixelFormat.ASTC_4X4) &&
+                    glCompressedInternalFormat(
+                        format = TexturePixelFormat.ASTC_4X4,
+                        colorSpace = TextureColorSpace.SRGB,
+                        isEs3 = true,
+                        isSrgbSupported = isSrgbSupported,
+                    ) == GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR
 
             TexturePixelFormat.ETC2_EAC_RGBA8 ->
                 supportsSrgb8A8 &&
-                    glCompressedInternalFormat(TexturePixelFormat.ETC2_EAC_RGBA8, TextureColorSpace.SRGB, isEs3 = true) != null
+                    isSrgbSupported(TexturePixelFormat.ETC2_EAC_RGBA8) &&
+                    glCompressedInternalFormat(
+                        format = TexturePixelFormat.ETC2_EAC_RGBA8,
+                        colorSpace = TextureColorSpace.SRGB,
+                        isEs3 = true,
+                        isSrgbSupported = isSrgbSupported,
+                    ) == GL_COMPRESSED_SRGB8_ALPHA8_ETC2_EAC
 
             else -> supportsSrgb8A8
         }
@@ -386,8 +426,9 @@ internal object GlesTextureCompressionPolicy {
         format: TexturePixelFormat,
         colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
         isEs3: Boolean = true,
+        isSrgbSupported: (TexturePixelFormat) -> Boolean = { true },
     ): Int? {
-        val useSrgb = isEs3 && colorSpace == TextureColorSpace.SRGB
+        val useSrgb = isEs3 && colorSpace == TextureColorSpace.SRGB && isSrgbSupported(format)
         return when (format) {
             TexturePixelFormat.ASTC_4X4 ->
                 if (useSrgb) GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR else GL_COMPRESSED_RGBA_ASTC_4x4_KHR
@@ -417,15 +458,16 @@ internal object GlesTextureCompressionPolicy {
         format: TexturePixelFormat,
         colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
         isEs3: Boolean = true,
+        isSrgbSupported: (TexturePixelFormat) -> Boolean = { true },
     ): Int? {
-        val useSrgb = isEs3 && colorSpace == TextureColorSpace.SRGB
+        val useSrgb = isEs3 && colorSpace == TextureColorSpace.SRGB && isSrgbSupported(format)
         return when (format) {
             TexturePixelFormat.ASTC_4X4,
             TexturePixelFormat.ASTC_6X6,
             TexturePixelFormat.ASTC_8X8,
             TexturePixelFormat.ETC2_RGB8,
             TexturePixelFormat.ETC2_EAC_RGBA8,
-            -> glCompressedInternalFormat(format, colorSpace, isEs3)
+            -> glCompressedInternalFormat(format, colorSpace, isEs3, isSrgbSupported)
 
             TexturePixelFormat.RGBA8 -> when {
                 useSrgb -> GL_SRGB8_ALPHA8
@@ -551,6 +593,46 @@ data class GlesFormatMsaaCaps(
 }
 
 /**
+ * Per-block OpenGL ES 3.0 hardware sRGB support caps for compressed ASTC formats.
+ *
+ * OpenGL ES 3.0 mandates `GL_COMPRESSED_SRGB8_ETC2` and `GL_COMPRESSED_SRGB8_ALPHA8_ETC2_EAC`,
+ * whereas ASTC is optional and some drivers expose linear `GL_COMPRESSED_RGBA_ASTC_*_KHR`
+ * formats without `GL_KHR_texture_compression_astc_ldr` or `GL_COMPRESSED_SRGB8_ALPHA8_ASTC_*_KHR`.
+ */
+data class GlesCompressedSrgbCaps(
+    val astc4x4: Boolean = false,
+    val astc6x6: Boolean = false,
+    val astc8x8: Boolean = false,
+) {
+    fun isSrgbSupported(
+        format: TexturePixelFormat,
+        isEs3: Boolean = true,
+    ): Boolean = isEs3 && when (format) {
+        TexturePixelFormat.ASTC_4X4 -> astc4x4
+
+        TexturePixelFormat.ASTC_6X6 -> astc6x6
+
+        TexturePixelFormat.ASTC_8X8 -> astc8x8
+
+        TexturePixelFormat.ETC2_RGB8,
+        TexturePixelFormat.ETC2_EAC_RGBA8,
+        TexturePixelFormat.RGBA8,
+        -> true
+
+        TexturePixelFormat.RG8 -> false
+    }
+
+    companion object {
+        val NONE: GlesCompressedSrgbCaps = GlesCompressedSrgbCaps()
+        val ALL_ASTC: GlesCompressedSrgbCaps = GlesCompressedSrgbCaps(
+            astc4x4 = true,
+            astc6x6 = true,
+            astc8x8 = true,
+        )
+    }
+}
+
+/**
  * Pure-JVM policy for probing per-format ES 3.0 renderbuffer multisample counts via
  * `glGetInternalformativ`, safely draining GL errors on buggy drivers so a failing format
  * resolves to `0` samples without leaking errors into subsequent GL calls.
@@ -645,6 +727,8 @@ class GlesContextManager {
     var es2WindowMsaaHardwareFallback: Boolean = false
         private set
     var compressionProfile: TextureCompressionProfile = TextureCompressionProfile.UNCOMPRESSED
+        private set
+    var compressedSrgbCaps: GlesCompressedSrgbCaps = GlesCompressedSrgbCaps.NONE
         private set
     var supportsUintIndices: Boolean = false
         private set
@@ -878,6 +962,7 @@ class GlesContextManager {
         eglConfigSamples = 0
         es2WindowMsaaHardwareFallback = false
         compressionProfile = TextureCompressionProfile.UNCOMPRESSED
+        compressedSrgbCaps = GlesCompressedSrgbCaps.NONE
         supportsUintIndices = false
         supportsAnisotropicFiltering = false
         maxTextureAnisotropy = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
@@ -1022,6 +1107,11 @@ class GlesContextManager {
             IntArray(0)
         }
         compressionProfile = GlesTextureCompressionPolicy.selectCompressionProfile(
+            glMajorVersion = glMajorVersion,
+            extensions = extensions,
+            compressedFormats = compressedFormats,
+        )
+        compressedSrgbCaps = GlesTextureCompressionPolicy.probeCompressedSrgbCaps(
             glMajorVersion = glMajorVersion,
             extensions = extensions,
             compressedFormats = compressedFormats,

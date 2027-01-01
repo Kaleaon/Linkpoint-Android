@@ -38,7 +38,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -802,13 +801,9 @@ internal fun SnapshotPreviewResolutionAndFormatSection(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
-        Text(
-            text = resolutionGroupLabel,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .semantics { heading() }
-                .testTag("snapshot_preview_resolution_heading"),
+        ThemedSectionTitle(
+            title = resolutionGroupLabel,
+            modifier = Modifier.testTag("snapshot_preview_resolution_heading"),
         )
         ThemedFlowActionRow(
             modifier = Modifier
@@ -898,13 +893,9 @@ private fun SnapshotPreviewFormatChips(
     onSelectFormat: (SnapshotFormat) -> Unit,
 ) {
     val formatGroupLabel = stringResource(R.string.snapshot_preview_format_group_label)
-    Text(
-        text = formatGroupLabel,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier
-            .semantics { heading() }
-            .testTag("snapshot_preview_format_heading"),
+    ThemedSectionTitle(
+        title = formatGroupLabel,
+        modifier = Modifier.testTag("snapshot_preview_format_heading"),
     )
     ThemedFlowActionRow(
         modifier = Modifier

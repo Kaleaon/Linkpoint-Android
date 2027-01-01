@@ -7,6 +7,7 @@ import app.linkpoint.core.env.WaterPrimEffectsPolicy
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.PlanarMirrorMath
 import app.linkpoint.core.scene.StudioBackdropMode
+import app.linkpoint.viewer.world.CloudShadingTier
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 
 internal fun GlesWorldRenderer.renderLocalProbeAndMirrorReflectionPasses(
@@ -134,6 +135,7 @@ internal fun GlesWorldRenderer.renderLocalProbeAndMirrorReflectionPasses(
                             allowAurora = false,
                             counters = offscreenFrameCounters,
                             cloudsProgram = if (env.hasActiveClouds) lib[GlesShaderProgramId.SKY_CLOUDS] else null,
+                            cloudShadingTier = CloudShadingTier.LEGACY_SINGLE_TAP,
                         )
                     }
                     if (effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null) {
@@ -410,6 +412,7 @@ internal fun GlesWorldRenderer.renderLocalProbeAndMirrorReflectionPasses(
                                 allowAurora = false,
                                 counters = offscreenFrameCounters,
                                 cloudsProgram = if (env.hasActiveClouds) lib[GlesShaderProgramId.SKY_CLOUDS] else null,
+                                cloudShadingTier = CloudShadingTier.LEGACY_SINGLE_TAP,
                             )
                         }
                         if (effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null) {
