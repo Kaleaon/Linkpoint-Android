@@ -1100,12 +1100,11 @@ private suspend fun ViewerSession.applyWearOutfitPlan(
             for (chunk in chunkObjectDetachIds(sceneOnlyLocalIdsToDetach)) {
                 c.send(Messages.objectDetach(agentId, sessionId, chunk))
             }
-            if (sceneOnlyDetachedTrackerIds.isNotEmpty()) {
-                attachmentStateReconciler.recordDetach(
-                    sceneOnlyDetachedTrackerIds,
-                    recordOptimisticCofRemoval = false,
-                )
-            }
+            attachmentStateReconciler.recordDetach(
+                idsToClear = sceneOnlyDetachedTrackerIds,
+                recordOptimisticCofRemoval = false,
+                localIdsToClear = sceneOnlyLocalIdsToDetach,
+            )
             if (sceneOnlyRlvaReleaseIds.isNotEmpty()) {
                 releaseRlvaObjectsAndDispatch(sceneOnlyRlvaReleaseIds, publishOnlyWhenEnabled = true)
             } else if (rlva.enabled) {
