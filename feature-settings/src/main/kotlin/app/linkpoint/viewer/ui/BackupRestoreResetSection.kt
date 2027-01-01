@@ -65,12 +65,13 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
@@ -381,18 +382,12 @@ fun BackupRestoreResetSection(
         )
 
         statusBanner?.let { message ->
-            ThemedCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("settings_backup_status_banner"),
-            ) {
-                val contentCs = MaterialTheme.colorScheme
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (statusIsError) contentCs.error else contentCs.onSurface,
-                )
-            }
+            ThemedInlineStatusBanner(
+                message = message,
+                tone = if (statusIsError) StatusBadgeTone.ERROR else StatusBadgeTone.POSITIVE,
+                icon = if (statusIsError) LinkpointIcons.Status.BadgeAlert else LinkpointIcons.Status.CheckCircle,
+                modifier = Modifier.testTag("settings_backup_status_banner"),
+            )
         }
 
         AdaptiveActionButtonGroup(
