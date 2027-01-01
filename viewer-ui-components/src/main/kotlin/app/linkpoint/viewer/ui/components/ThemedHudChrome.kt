@@ -599,6 +599,36 @@ fun PanelLeadingDecoration(
     }
 }
 
+data class ArtDecoPanelDividerInputs(
+    val fallbackAccent: Color,
+    val surfaceBackground: Color,
+)
+
+/**
+ * Resolves the fallback accent and opaque reference surface passed to [ArtDecoRuleHeaderDivider]
+ * from [PanelChromeStyle] so custom panel accents are preserved and contrast calibration never
+ * runs against a translucent panel envelope.
+ */
+fun resolveArtDecoPanelDividerInputs(
+    style: PanelChromeStyle,
+    colorScheme: ColorScheme,
+): ArtDecoPanelDividerInputs {
+    val fallbackAccent = if (style.leadingBadgeColor != Color.Unspecified) {
+        style.leadingBadgeColor
+    } else {
+        colorScheme.primary
+    }
+    val rawSurface = if (style.containerColor != Color.Unspecified && style.containerColor.alpha > 0f) {
+        style.containerColor
+    } else {
+        colorScheme.surfaceContainerLow
+    }
+    return ArtDecoPanelDividerInputs(
+        fallbackAccent = fallbackAccent,
+        surfaceBackground = rawSurface.copy(alpha = 1f),
+    )
+}
+
 @Composable
 fun PanelDividerRule(style: PanelChromeStyle) {
     when (style.divider) {
@@ -615,17 +645,16 @@ fun PanelDividerRule(style: PanelChromeStyle) {
         )
 
         PanelDividerStyle.ART_DECO_RULE -> {
-            val panelBg = if (style.containerColor.alpha > 0f) {
-                style.containerColor
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerLow
-            }
+            val dividerInputs = resolveArtDecoPanelDividerInputs(
+                style = style,
+                colorScheme = MaterialTheme.colorScheme,
+            )
             ArtDecoRuleHeaderDivider(
                 modifier = Modifier.testTag("panel_art_deco_rule_divider"),
                 metallic = LocalLinkpoint.current.metallic,
-                fallbackAccent = MaterialTheme.colorScheme.primary,
+                fallbackAccent = dividerInputs.fallbackAccent,
                 showSteppedTicks = true,
-                surfaceBackground = panelBg,
+                surfaceBackground = dividerInputs.surfaceBackground,
             )
         }
 
