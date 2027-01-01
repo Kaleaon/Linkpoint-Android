@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.RegionBorderGuardState
 import app.linkpoint.core.TryOnComplexitySummary
 import app.linkpoint.core.TryOnOutfitDiff
 import app.linkpoint.core.TryOnOutfitSnapshot
@@ -40,6 +41,11 @@ import app.linkpoint.core.diagnostics.TextureConsoleEntry
 import app.linkpoint.core.diagnostics.TextureConsoleSnapshot
 import app.linkpoint.core.diagnostics.TextureConsoleStreamState
 import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
+import app.linkpoint.core.inventory.MarketplaceListingStatus
+import app.linkpoint.core.inventory.MarketplaceValidationCode
+import app.linkpoint.core.inventory.MarketplaceValidationFinding
+import app.linkpoint.core.inventory.MarketplaceValidationReport
+import app.linkpoint.core.inventory.MarketplaceValidationSeverity
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.mcp.QuickRoutine
@@ -63,6 +69,7 @@ import app.linkpoint.core.model.LandStatReportState
 import app.linkpoint.core.model.LandStatReportType
 import app.linkpoint.core.model.LandmarkFolderTree
 import app.linkpoint.core.model.ParcelDirectoryInfo
+import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PathfindingLinkset
 import app.linkpoint.core.model.PathfindingLinksetUseType
 import app.linkpoint.core.model.PathfindingWalkability
@@ -70,12 +77,16 @@ import app.linkpoint.core.model.RegionDebugConsoleCapability
 import app.linkpoint.core.model.RegionDebugConsoleEntry
 import app.linkpoint.core.model.RegionDebugConsoleEntryKind
 import app.linkpoint.core.model.RegionDebugConsoleState
+import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.TeleportSessionState
 import app.linkpoint.core.model.UploadedAssetResult
+import app.linkpoint.core.net.AgentControl
+import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.CinematicLookSettings
@@ -93,6 +104,7 @@ import app.linkpoint.core.scene.SpatialPinColor
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.TurnaroundPreset
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.VideoCaptureMode
 import app.linkpoint.core.scene.VisualComfortSettings
 import app.linkpoint.core.tools.ContactSet
 import app.linkpoint.core.tools.ContactSetState
@@ -129,8 +141,14 @@ import app.linkpoint.viewer.data.OfflineOutboxPayload
 import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.data.OutfitTagFacet
+import app.linkpoint.viewer.data.ScriptCompileOutcome
+import app.linkpoint.viewer.data.ScriptRevision
+import app.linkpoint.viewer.data.ScriptRevisionKind
 import app.linkpoint.viewer.data.SnapshotJournalEntry
 import app.linkpoint.viewer.data.WardrobeHygieneReport
+import app.linkpoint.viewer.input.ActionWheelActivationMode
+import app.linkpoint.viewer.input.ActionWheelCategory
+import app.linkpoint.viewer.input.ActionWheelState
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.lens.NormalizedCropRect
 import app.linkpoint.viewer.lens.VisualLensScanResult
@@ -145,6 +163,7 @@ import app.linkpoint.viewer.ui.components.BedtimeWindDownSheet
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
+import app.linkpoint.viewer.ui.components.ParcelStatusQuickSheet
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UnifiedSoundSheetDialog
@@ -169,6 +188,8 @@ import app.linkpoint.viewer.world.HudTapMacro
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotResolution
+import app.linkpoint.viewer.world.VideoRecordingSnapshot
+import app.linkpoint.viewer.world.VideoRecordingState
 import app.linkpoint.viewer.world.WorldStats
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -4435,6 +4456,259 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     onToggleTrackSubject = {},
                     modifier = Modifier.fillMaxSize(),
                 )
+            },
+        ),
+        // 178. GamepadActionWheelOverlay.kt
+        ConcreteOverlayEntry(
+            surfaceId = "gamepad_action_wheel_overlay",
+            displayName = "Gamepad Action Wheel Overlay",
+            relativeFilePath = "GamepadActionWheelOverlay.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "gamepad_action_wheel_overlay",
+            content = { _ ->
+                val strings = rememberActionWheelStrings()
+                val slices = remember(strings) {
+                    resolveActionWheelTopSlices(
+                        slots = ActionWheelCategory.DEFAULT_SLOTS,
+                        isSeated = false,
+                        masterMuted = false,
+                        micMuted = false,
+                        rlva = ActionWheelRlvaPolicy(),
+                        strings = strings,
+                    )
+                }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    GamepadActionWheelContent(
+                        wheelState = ActionWheelState(isOpen = true, highlightedSliceIndex = 0),
+                        activeCategory = null,
+                        activationMode = ActionWheelActivationMode.HOLD,
+                        slices = slices,
+                        strings = strings,
+                        onSelectSlice = {},
+                        onBackOrClose = {},
+                        horizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
+                    )
+                }
+            },
+        ),
+        // 179. TimelapseDimScreenOverlay.kt
+        ConcreteOverlayEntry(
+            surfaceId = "timelapse_dim_screen_overlay",
+            displayName = "Timelapse Dim Screen Overlay",
+            relativeFilePath = "TimelapseDimScreenOverlay.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "timelapse_dim_screen_overlay",
+            content = { _ ->
+                TimelapseDimScreenOverlay(
+                    videoRecordingState = VideoRecordingSnapshot(
+                        state = VideoRecordingState.RECORDING,
+                        elapsedMs = 65_000L,
+                        encodedFrames = 30,
+                        captureMode = VideoCaptureMode.TIMELAPSE,
+                        timelapseIntervalMs = 2_000L,
+                        timelapseOutputFps = 30,
+                    ),
+                    onWakeScreen = {},
+                    onStopCapture = {},
+                )
+            },
+        ),
+        // 180. WorldTouchCockpitDriveDeck.kt
+        ConcreteOverlayEntry(
+            surfaceId = "world_touch_cockpit_drive_deck",
+            displayName = "World Touch Cockpit Drive Deck",
+            relativeFilePath = "WorldTouchCockpitDriveDeck.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "world_touch_cockpit_drive_deck",
+            content = { _ ->
+                val driveInteractions = remember { TouchCockpitDriveInteractions() }
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.BottomStart,
+                ) {
+                    TouchCockpitDrivePadColumn(
+                        driveState = TouchCockpitDriveState(
+                            isSeated = true,
+                            scriptControls = ScriptControlState(
+                                capturedMask = AgentControl.AT_POS or AgentControl.TURN_LEFT or AgentControl.TURN_RIGHT,
+                                passOnMask = 0L,
+                            ),
+                        ),
+                        driveCallbacks = TouchCockpitDriveCallbacks(),
+                        driveInteractions = driveInteractions,
+                    )
+                }
+            },
+        ),
+        // 181. components/ParcelStatusQuickSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "parcel_status_quick_sheet",
+            displayName = "Parcel Status Quick Sheet",
+            relativeFilePath = "components/ParcelStatusQuickSheet.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "parcel_status_quick_sheet",
+            rendersAsDialog = true,
+            content = { _ ->
+                ParcelStatusQuickSheet(
+                    snapshot = ParcelStatusSnapshot.from(
+                        region = RegionInfo(name = "Ahern", access = 21, handle = 1L),
+                        parcel = ParcelInfo(
+                            localId = 1,
+                            name = "Ahern Welcome Plaza",
+                            description = "Public sandbox welcome plaza",
+                            areaSqm = 1024,
+                            ownerId = OverlayFixtureFactory.PARTNER_ID,
+                            maxPrims = 300,
+                            totalPrims = 50,
+                            musicUrl = "",
+                            mediaUrl = "",
+                            parcelFlags = 0L,
+                        ),
+                        agentPosition = Vec3(128f, 128f, 24f),
+                        hideLocation = false,
+                        isConnected = true,
+                    ),
+                    onDismiss = {},
+                    onAboutLand = {},
+                    onCopySlurl = {},
+                    onAddLandmark = {},
+                )
+            },
+        ),
+        // 182. FloorplanEditorDialog.kt
+        ConcreteOverlayEntry(
+            surfaceId = "floorplan_editor_dialog",
+            displayName = "Floorplan Editor Dialog",
+            relativeFilePath = "FloorplanEditorDialog.kt",
+            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+            rootTag = "floorplan_editor_dialog",
+            rendersAsDialog = true,
+            content = { _ ->
+                FloorplanEditorDialog(
+                    mode = FloorplanEditorMode.OFFLINE,
+                    gridSettings = BuildGridSettings(snapEnabled = true, gridUnitMeters = 0.5f),
+                    onDismiss = {},
+                    onInsertOfflineProject = {},
+                )
+            },
+        ),
+        // 183. MarketplaceComplianceSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "marketplace_compliance_sheet",
+            displayName = "Marketplace Compliance Sheet",
+            relativeFilePath = "MarketplaceComplianceSheet.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "marketplace_compliance_sheet",
+            rendersAsDialog = true,
+            content = { _ ->
+                MarketplaceComplianceReportSheet(
+                    row = MarketplaceListingRow(
+                        folderId = OverlayFixtureFactory.OUTFIT_FOLDER_ID,
+                        folderName = "Ahern Lantern Kit v1.2",
+                        listingId = 48201,
+                        versionFolderId = OverlayFixtureFactory.ROOT_FOLDER_ID,
+                        versionFolderCount = 1,
+                        stockFolderId = null,
+                        localStockCount = null,
+                        slmStockCount = null,
+                        status = MarketplaceListingStatus.ACTIVE,
+                        editUrl = null,
+                    ),
+                    report = MarketplaceValidationReport(
+                        listingFolderId = OverlayFixtureFactory.OUTFIT_FOLDER_ID,
+                        listingFolderName = "Ahern Lantern Kit v1.2",
+                        versionFolderId = OverlayFixtureFactory.ROOT_FOLDER_ID,
+                        versionFolderCount = 1,
+                        stockFolderId = null,
+                        stockItemCount = null,
+                        totalItemCount = 4,
+                        findings = listOf(
+                            MarketplaceValidationFinding(
+                                severity = MarketplaceValidationSeverity.PASS,
+                                code = MarketplaceValidationCode.VERSION_FOLDER_READY,
+                            ),
+                        ),
+                    ),
+                    isChecking = false,
+                    busy = false,
+                    onCreateListing = {},
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 184. LslScriptRevisionHistorySheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "lsl_script_revision_history_sheet",
+            displayName = "LSL Script Revision History Sheet",
+            relativeFilePath = "LslScriptRevisionHistorySheet.kt",
+            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+            rootTag = "lsl_script_revision_history_sheet",
+            rendersAsDialog = true,
+            content = { _ ->
+                LslScriptRevisionHistoryDialog(
+                    scriptName = "AhernGreeter.lsl",
+                    revisions = listOf(
+                        ScriptRevision(
+                            id = "rev_2",
+                            scriptKey = "inv-${OverlayFixtureFactory.SCRIPT_ITEM_ID}",
+                            timestampMs = OverlayFixtureFactory.BASE_EPOCH_MS,
+                            kind = ScriptRevisionKind.POST_COMPILE,
+                            compileOutcome = ScriptCompileOutcome.SUCCESS,
+                            target = "Mono",
+                            source = "default { state_entry() { llSay(0, \"Welcome to Ahern!\"); } }",
+                        ),
+                        ScriptRevision(
+                            id = "rev_1",
+                            scriptKey = "inv-${OverlayFixtureFactory.SCRIPT_ITEM_ID}",
+                            timestampMs = OverlayFixtureFactory.BASE_EPOCH_MS - 3_600_000L,
+                            kind = ScriptRevisionKind.AUTOSAVE,
+                            compileOutcome = ScriptCompileOutcome.NONE,
+                            target = "Mono",
+                            source = "default { state_entry() { llSay(0, \"Hello\"); } }",
+                        ),
+                    ),
+                    currentSource = "default { state_entry() { llSay(0, \"Welcome to Ahern Commons!\"); } }",
+                    baselineSource = "default { state_entry() { llSay(0, \"Welcome to Ahern!\"); } }",
+                    readOnly = false,
+                    initialSelectedRevisionId = "rev_2",
+                    onRollback = {},
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 185. VehicleCockpitOverlay.kt
+        ConcreteOverlayEntry(
+            surfaceId = "vehicle_cockpit_overlay",
+            displayName = "Vehicle Cockpit Overlay",
+            relativeFilePath = "VehicleCockpitOverlay.kt",
+            archetype = OverlayArchetype.WORLD_HUD_DRAWER,
+            rootTag = "vehicle_cockpit_overlay",
+            content = { _ ->
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    VehicleCockpitOverlay(
+                        controlState = VehicleCockpitControlState(),
+                        telemetry = VehicleTelemetrySnapshot(
+                            horizontalSpeedMps = 12.4f,
+                            headingDegrees = 90,
+                            altitudeMeters = 45.2f,
+                        ),
+                        borderGuard = RegionBorderGuardState(),
+                        inputEnabled = true,
+                        recessed = false,
+                        onToggleThrottleLatch = {},
+                        onPulseGearStep = {},
+                        onStopThrottle = {},
+                        onToggleThrottleMode = {},
+                        onNudgeSteeringTrim = {},
+                        onCenterSteeringTrim = {},
+                        onToggleAutoSlow = {},
+                        onSwitchToStandardPad = {},
+                        onReleaseScriptControls = {},
+                    )
+                }
             },
         ),
     ) + OverlayRegistryEmbeddedEntries.ENTRIES

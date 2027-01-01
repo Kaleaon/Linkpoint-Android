@@ -31,7 +31,6 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -43,7 +42,7 @@ import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun MarketplaceComplianceReportSheet(
+fun MarketplaceComplianceReportSheet(
     row: MarketplaceListingRow,
     report: MarketplaceValidationReport?,
     isChecking: Boolean,
@@ -59,7 +58,7 @@ internal fun MarketplaceComplianceReportSheet(
         paneTitleText = sheetTitle,
         sheetState = sheetState,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
-        compactBodyHeaderReserve = 200.dp * currentEffectiveFontScale().coerceAtLeast(1f),
+        compactBodyHeaderReserve = 120.dp,
         delegateHeaderFocus = true,
         modifier = Modifier.testTag("marketplace_compliance_sheet"),
     ) {

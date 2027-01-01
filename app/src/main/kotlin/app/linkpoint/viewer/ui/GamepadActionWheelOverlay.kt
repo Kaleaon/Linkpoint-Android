@@ -927,11 +927,38 @@ internal fun GamepadActionWheelContent(
                 viewportHeightDp = maxHeight.value,
                 fontScale = currentEffectiveFontScale(),
             )
-            val outerRadiusPx = with(density) { geometry.outerRadiusDp.toPx() }
-            val innerRadiusPx = with(density) { geometry.innerRadiusDp.toPx() }
+            val availableDiameterDp = minOf(
+                maxWidth.value - RADIAL_PIE_EDGE_PAD_DP.value * 2f,
+                maxHeight.value - RADIAL_PIE_EDGE_PAD_DP.value * 2f - 72f,
+            ).coerceAtLeast(geometry.ringDiameterDp.value)
+            val ringDiameterDp = availableDiameterDp.coerceIn(
+                geometry.ringDiameterDp.value,
+                maxOf(geometry.ringDiameterDp.value, 304f),
+            ).dp
+            val outerRadiusDp = ringDiameterDp * 0.5f
+            val innerRadiusDp = (outerRadiusDp * 0.32f).coerceIn(42.dp, 48.dp)
+            val hubDiameterDp = (innerRadiusDp * 1.6f).coerceIn(48.dp, 76.dp)
+            val sliceWidthDp = ((outerRadiusDp - innerRadiusDp) * 0.72f).coerceIn(56.dp, 72.dp)
+            val sliceHeightDp = 48.dp
+
+            val outerRadiusPx = with(density) { outerRadiusDp.toPx() }
+            val innerRadiusPx = with(density) { innerRadiusDp.toPx() }
             val midRadiusPx = (outerRadiusPx + innerRadiusPx) * 0.5f
-            val sliceTargetPx = with(density) { geometry.sliceTargetDp.toPx() }
-            val ringRadiusPx = with(density) { (geometry.ringDiameterDp * 0.5f).toPx() }
+            val sliceWidthPx = with(density) { sliceWidthDp.toPx() }
+            val hubDiameterPx = with(density) { hubDiameterDp.toPx() }
+            val minDiagonalRadiusPx =
+                ((hubDiameterPx + sliceWidthPx) * 0.5f) / 0.7071f + with(density) { 2.dp.toPx() }
+            val maxLabelRadiusPx = (outerRadiusPx - sliceWidthPx * 0.5f).coerceAtLeast(midRadiusPx)
+            val labelRadiusPx = maxOf(midRadiusPx, minDiagonalRadiusPx).coerceAtMost(maxLabelRadiusPx)
+            val baseSliceLabelStyle = MaterialTheme.typography.labelSmall
+            val compactSliceLabelStyle = if (ringDiameterDp < 280.dp) {
+                baseSliceLabelStyle.copy(
+                    fontSize = baseSliceLabelStyle.fontSize * 0.86f,
+                    lineHeight = baseSliceLabelStyle.lineHeight * 0.86f,
+                )
+            } else {
+                baseSliceLabelStyle
+            }
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -942,7 +969,7 @@ internal fun GamepadActionWheelContent(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(geometry.ringDiameterDp)
+                        .size(ringDiameterDp)
                         .testTag("gamepad_action_wheel_ring"),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -950,10 +977,10 @@ internal fun GamepadActionWheelContent(
                         Box(
                             modifier = Modifier
                                 .align(Alignment.Center)
-                                .size(geometry.outerRadiusDp * 2f)
+                                .size(outerRadiusDp * 2f)
                                 .clip(CircleShape)
                                 .themedLiquidGlass(
-                                    cornerRadius = geometry.outerRadiusDp,
+                                    cornerRadius = outerRadiusDp,
                                     alpha = RADIAL_PIE_FROSTED_BACKDROP_ALPHA,
                                     refractionStrength = RADIAL_PIE_FROSTED_BACKDROP_REFRACTION,
                                 )
@@ -1095,8 +1122,8 @@ internal fun GamepadActionWheelContent(
                         val slice = slices.getOrNull(i) ?: continue
                         val midAngleDeg = RADIAL_PIE_START_OFFSET_DEG + (i + 0.5f) * RADIAL_PIE_SLICE_SWEEP_DEG
                         val midAngleRad = midAngleDeg * PI / 180.0
-                        val offsetX = (ringRadiusPx + midRadiusPx * cos(midAngleRad).toFloat() - sliceTargetPx * 0.5f).roundToInt()
-                        val offsetY = (ringRadiusPx + midRadiusPx * sin(midAngleRad).toFloat() - sliceTargetPx * 0.5f).roundToInt()
+                        val offsetX = (labelRadiusPx * cos(midAngleRad).toFloat()).roundToInt()
+                        val offsetY = (labelRadiusPx * sin(midAngleRad).toFloat()).roundToInt()
                         val isHighlighted = i == wheelState.highlightedSliceIndex
                         val inkColor = when {
                             !slice.enabled -> sliceColors.disabledText
@@ -1114,9 +1141,9 @@ internal fun GamepadActionWheelContent(
                             useDefaultBorder = false,
                             allowBorderlessInBrutalist = true,
                             modifier = Modifier
-                                .align(Alignment.TopStart)
+                                .align(Alignment.Center)
                                 .absoluteOffset { IntOffset(offsetX, offsetY) }
-                                .size(geometry.sliceTargetDp)
+                                .size(width = sliceWidthDp, height = sliceHeightDp)
                                 .semantics(mergeDescendants = true) {
                                     contentDescription = if (slice.rlvaBlocked) {
                                         "${slice.label} (${strings.rlvaLockedLabel})"
@@ -1142,14 +1169,14 @@ internal fun GamepadActionWheelContent(
                                     imageVector = slice.icon,
                                     contentDescription = null,
                                     tint = inkColor,
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.size(16.dp),
                                 )
                                 Text(
                                     text = slice.label,
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = compactSliceLabelStyle,
                                     fontWeight = if (isHighlighted && slice.enabled) FontWeight.Bold else FontWeight.Medium,
                                     color = inkColor,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                     textAlign = TextAlign.Center,
                                 )
@@ -1170,7 +1197,7 @@ internal fun GamepadActionWheelContent(
                             fallbackColor = cs.hudOverlayBorderColor(look),
                         ),
                         modifier = Modifier
-                            .size(geometry.hubDiameterDp)
+                            .size(hubDiameterDp)
                             .semantics(mergeDescendants = true) {
                                 contentDescription = if (wheelState.isInSubRing) strings.backLabel else strings.cancelLabel
                                 role = Role.Button
