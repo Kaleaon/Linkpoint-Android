@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,6 +42,7 @@ import app.linkpoint.core.model.ScriptDialogRecordingState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.ScriptDialogMacro
+import app.linkpoint.viewer.data.ScriptDialogObjectShortcuts
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -57,6 +59,8 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 @Composable
@@ -81,19 +85,22 @@ internal fun ScriptDialogSheetContent(
     val shortcutsRevision by host.scriptDialogShortcutsStore.revision.collectAsStateWithLifecycle()
 
     val accountScope = remember(host, isConnected) { host.activeScriptDialogAccountScope() }
-    val objectShortcuts = remember(
+    val objectShortcuts by produceState(
+        initialValue = ScriptDialogObjectShortcuts(),
         accountScope,
         dialog.objectId,
         dialog.objectName,
         dialog.ownerId,
         shortcutsRevision,
     ) {
-        host.scriptDialogShortcutsStore.loadForDialog(
-            accountScope = accountScope,
-            objectId = dialog.objectId,
-            objectName = dialog.objectName,
-            ownerId = dialog.ownerId,
-        )
+        value = withContext(ScriptDialogShortcutsIo.dispatcher) {
+            host.scriptDialogShortcutsStore.loadForDialog(
+                accountScope = accountScope,
+                objectId = dialog.objectId,
+                objectName = dialog.objectName,
+                ownerId = dialog.ownerId,
+            )
+        }
     }
     val pinnedLabels = remember(objectShortcuts) { objectShortcuts.pinnedButtons.map { it.label } }
 
@@ -291,18 +298,21 @@ internal fun ScriptDialogSheetContent(
                                 onClick = {
                                     val draft = session.finishScriptDialogMacroRecording(macroNameInput)
                                     if (draft != null) {
-                                        val _ = host.scriptDialogShortcutsStore.saveMacro(
-                                            accountScope = accountScope,
-                                            macro = ScriptDialogMacro(
-                                                id = UUID.randomUUID(),
-                                                name = draft.name,
-                                                objectId = draft.objectId,
-                                                objectName = draft.objectName,
-                                                ownerId = draft.ownerId,
-                                                steps = draft.steps,
-                                                updatedAtEpochMs = System.currentTimeMillis(),
-                                            ),
+                                        val macro = ScriptDialogMacro(
+                                            id = UUID.randomUUID(),
+                                            name = draft.name,
+                                            objectId = draft.objectId,
+                                            objectName = draft.objectName,
+                                            ownerId = draft.ownerId,
+                                            steps = draft.steps,
+                                            updatedAtEpochMs = System.currentTimeMillis(),
                                         )
+                                        host.scope.launch(ScriptDialogShortcutsIo.dispatcher) {
+                                            val _ = host.scriptDialogShortcutsStore.saveMacro(
+                                                accountScope = accountScope,
+                                                macro = macro,
+                                            )
+                                        }
                                     }
                                     showSaveMacroForm = false
                                     macroNameInput = ""
@@ -376,13 +386,15 @@ internal fun ScriptDialogSheetContent(
                 },
                 pinnedLabels = pinnedLabels,
                 onTogglePin = { label ->
-                    val _ = host.scriptDialogShortcutsStore.togglePinnedButton(
-                        accountScope = accountScope,
-                        objectId = dialog.objectId,
-                        objectName = dialog.objectName,
-                        ownerId = dialog.ownerId,
-                        label = label,
-                    )
+                    host.scope.launch(ScriptDialogShortcutsIo.dispatcher) {
+                        val _ = host.scriptDialogShortcutsStore.togglePinnedButton(
+                            accountScope = accountScope,
+                            objectId = dialog.objectId,
+                            objectName = dialog.objectName,
+                            ownerId = dialog.ownerId,
+                            label = label,
+                        )
+                    }
                 },
                 macros = objectShortcuts.macros,
                 onRunMacro = { macro ->
@@ -395,7 +407,9 @@ internal fun ScriptDialogSheetContent(
                     }
                 },
                 onDeleteMacro = { macro ->
-                    val _ = host.scriptDialogShortcutsStore.deleteMacro(accountScope, macro.id)
+                    host.scope.launch(ScriptDialogShortcutsIo.dispatcher) {
+                        val _ = host.scriptDialogShortcutsStore.deleteMacro(accountScope, macro.id)
+                    }
                 },
                 macroReplayState = macroReplayState,
                 onCancelMacroReplay = { session.cancelScriptDialogMacroReplay() },

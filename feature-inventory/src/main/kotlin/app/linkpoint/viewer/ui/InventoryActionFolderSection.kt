@@ -125,6 +125,7 @@ internal fun InventoryActionFolderSection(
     if (uiState.caps.canCreateSubfolder) {
         InventoryActionFolderCreateRows(
             folderId = folder.id,
+            actionsEnabled = uiState.mutationGate.canMutate,
             onNewNotecard = onNewNotecard,
             onNewScript = onNewScript,
             onNewGesture = onNewGesture,

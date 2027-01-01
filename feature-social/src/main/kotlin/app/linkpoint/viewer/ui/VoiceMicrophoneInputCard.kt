@@ -1,14 +1,10 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,12 +16,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -39,6 +31,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.SegmentedMeter
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -205,33 +198,26 @@ fun VoiceMicrophoneInputCard(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
                 ) {
-                    Row(
+                    SegmentedMeter(
+                        value = activeSegments.toFloat(),
+                        min = 0f,
+                        max = MIC_METER_SEGMENT_COUNT.toFloat(),
+                        segments = MIC_METER_SEGMENT_COUNT,
+                        isLive = hasMicPermission && (meterState.capturing || meterState.tuningActive),
+                        higherIsBetter = false,
+                        criticalThreshold = (OVERDRIVEN_FIRST_SEGMENT_INDEX + 1).toFloat(),
+                        nominalColor = contentCs.primary,
+                        errorColor = contentCs.error,
+                        mutedColor = contentCs.onSurfaceVariant,
+                        inactiveColor = contentCs.surfaceVariant,
+                        height = 14.dp,
+                        segmentGap = look.densityTokens.listSpacing,
+                        contentDescription = meterCd,
+                        stateDescription = meterStateDesc,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .semantics(mergeDescendants = true) {
-                                contentDescription = meterCd
-                                stateDescription = meterStateDesc
-                            }
                             .testTag("voice_mic_level_meter"),
-                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                    ) {
-                        for (segmentIndex in 0 until MIC_METER_SEGMENT_COUNT) {
-                            val lit = segmentIndex < activeSegments
-                            val segmentColor = when {
-                                !lit -> contentCs.surfaceVariant
-                                segmentIndex >= OVERDRIVEN_FIRST_SEGMENT_INDEX -> contentCs.error
-                                else -> contentCs.primary
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(14.dp)
-                                    .clip(LocalLinkpointLook.current.badgeShape)
-                                    .background(segmentColor)
-                                    .testTag("voice_mic_meter_segment_$segmentIndex"),
-                            )
-                        }
-                    }
+                    )
                     Text(
                         text = meterCaption,
                         style = MaterialTheme.typography.bodySmall,

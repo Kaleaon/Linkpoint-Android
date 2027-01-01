@@ -1049,4 +1049,338 @@ class InventoryUndoCoordinatorTest {
         assertTrue(coordinator.state.value.canUndo)
         assertFalse(coordinator.state.value.canRedo)
     }
+
+    @Test
+    fun multiDestinationMoveUndoReportsPartialSuccessAndPopsStackWhenSecondGroupThrows() = runTest {
+        val item3Id = UUID.fromString("10000000-0000-4000-8000-000000000003")
+        val baseInv = sampleInventory(item1Parent = subFolderId, item2Parent = subFolderId)
+        val invWithItem3 = baseInv.copy(
+            items = baseInv.items.toMutableMap().apply {
+                val list = getOrDefault(subFolderId, emptyList()).toMutableList()
+                list.add(InventoryItem(item3Id, subFolderId, "Gloves", 5, 5, "", null))
+                put(subFolderId, list)
+            },
+        )
+        val baseExecutor = FakeInventoryUndoExecutor(invWithItem3)
+        val throwingExecutor = object : InventoryUndoExecutor by baseExecutor {
+            override suspend fun moveBulk(
+                folderIds: List<UUID>,
+                itemIds: List<UUID>,
+                destinationFolderId: UUID,
+            ): BulkInventoryResult {
+                if (destinationFolderId == folderB) {
+                    throw IOException("Folder B move failed")
+                }
+                return baseExecutor.moveBulk(folderIds, itemIds, destinationFolderId)
+            }
+        }
+
+        val coordinator = InventoryUndoCoordinator()
+        coordinator.record(
+            InventoryUndoCommand.Move(
+                entries = listOf(
+                    InventoryUndoCommand.MovedEntry(item1Id, false, "Jacket", folderA),
+                    InventoryUndoCommand.MovedEntry(item2Id, false, "Boots", folderB),
+                    InventoryUndoCommand.MovedEntry(item3Id, false, "Gloves", folderB),
+                ),
+                destinationFolderId = subFolderId,
+                destinationName = "SubFolder",
+            ),
+        )
+
+        val partialOutcome = coordinator.undo(throwingExecutor)
+        assertTrue(partialOutcome is InventoryUndoOutcome.Applied)
+        val applied = partialOutcome as InventoryUndoOutcome.Applied
+        assertFalse(applied.isRedo)
+        assertEquals(1, applied.appliedCount)
+        assertEquals(0, applied.skippedMissingCount)
+        assertEquals(2, applied.failedCount)
+        assertEquals(listOf("Folder B move failed"), applied.failureDetails)
+        assertEquals(listOf("moveItem:$item1Id:$folderA"), baseExecutor.calls)
+        assertFalse(coordinator.state.value.canUndo)
+        assertTrue(coordinator.state.value.canRedo)
+
+        // Total failure when all destination groups throw returns Failed and preserves undoStack.
+        val allFailCoordinator = InventoryUndoCoordinator()
+        allFailCoordinator.record(
+            InventoryUndoCommand.Move(
+                entries = listOf(
+                    InventoryUndoCommand.MovedEntry(item1Id, false, "Jacket", folderA),
+                    InventoryUndoCommand.MovedEntry(item2Id, false, "Boots", folderB),
+                    InventoryUndoCommand.MovedEntry(item3Id, false, "Gloves", folderB),
+                ),
+                destinationFolderId = subFolderId,
+                destinationName = "SubFolder",
+            ),
+        )
+        val allThrowingExecutor = object : InventoryUndoExecutor by FakeInventoryUndoExecutor(invWithItem3) {
+            override suspend fun moveItem(itemId: UUID, destinationFolderId: UUID): Unit = throw IOException("Folder A move failed")
+
+            override suspend fun moveBulk(
+                folderIds: List<UUID>,
+                itemIds: List<UUID>,
+                destinationFolderId: UUID,
+            ): BulkInventoryResult = throw IOException("Folder B move failed")
+        }
+        val failedOutcome = allFailCoordinator.undo(allThrowingExecutor)
+        assertTrue(failedOutcome is InventoryUndoOutcome.Failed)
+        val failed = failedOutcome as InventoryUndoOutcome.Failed
+        assertEquals(3, failed.failedCount)
+        assertEquals(listOf("Folder A move failed", "Folder B move failed"), failed.failureDetails)
+        assertTrue(allFailCoordinator.state.value.canUndo)
+        assertFalse(allFailCoordinator.state.value.canRedo)
+    }
+
+    @Test
+    fun trashUndoIsolatesDirectGroupAndFallbackRestoreExceptions() = runTest {
+        // Case 1: Two groupedDirect destinations; first succeeds, second throws.
+        val directBase = FakeInventoryUndoExecutor(
+            sampleInventory(item1Parent = trashId, item2Parent = trashId),
+        )
+        val directThrowing = object : InventoryUndoExecutor by directBase {
+            override suspend fun moveItem(itemId: UUID, destinationFolderId: UUID) {
+                if (destinationFolderId == folderB) {
+                    throw IOException("Direct restore to Folder B failed")
+                }
+                directBase.moveItem(itemId, destinationFolderId)
+            }
+        }
+        val directCoordinator = InventoryUndoCoordinator()
+        directCoordinator.record(
+            InventoryUndoCommand.Trash(
+                entries = listOf(
+                    InventoryUndoCommand.TrashedEntry(item1Id, false, "Jacket", folderA),
+                    InventoryUndoCommand.TrashedEntry(item2Id, false, "Boots", folderB),
+                ),
+            ),
+        )
+
+        val directOutcome = directCoordinator.undo(directThrowing)
+        assertTrue(directOutcome is InventoryUndoOutcome.Applied)
+        val appliedDirect = directOutcome as InventoryUndoOutcome.Applied
+        assertEquals(1, appliedDirect.appliedCount)
+        assertEquals(1, appliedDirect.failedCount)
+        assertEquals(listOf("Direct restore to Folder B failed"), appliedDirect.failureDetails)
+        assertEquals(listOf("moveItem:$item1Id:$folderA"), directBase.calls)
+        assertFalse(directCoordinator.state.value.canUndo)
+        assertTrue(directCoordinator.state.value.canRedo)
+
+        // Case 2: Direct restore succeeds, fallbackRestore throws.
+        val missingParentId = UUID.fromString("00000000-0000-4000-8000-000000000099")
+        val fallbackBase = FakeInventoryUndoExecutor(
+            sampleInventory(item1Parent = trashId, item2Parent = trashId, subFolderParent = trashId),
+        )
+        val fallbackThrowing = object : InventoryUndoExecutor by fallbackBase {
+            override suspend fun restoreBulkFromTrash(
+                folderIds: List<UUID>,
+                itemIds: List<UUID>,
+            ): BulkInventoryResult = throw IOException("Fallback restore failed")
+        }
+        val fallbackCoordinator = InventoryUndoCoordinator()
+        fallbackCoordinator.record(
+            InventoryUndoCommand.Trash(
+                entries = listOf(
+                    InventoryUndoCommand.TrashedEntry(item1Id, false, "Jacket", folderA),
+                    InventoryUndoCommand.TrashedEntry(item2Id, false, "Boots", missingParentId),
+                    InventoryUndoCommand.TrashedEntry(subFolderId, true, "SubFolder", missingParentId),
+                ),
+            ),
+        )
+
+        val fallbackOutcome = fallbackCoordinator.undo(fallbackThrowing)
+        assertTrue(fallbackOutcome is InventoryUndoOutcome.Applied)
+        val appliedFallback = fallbackOutcome as InventoryUndoOutcome.Applied
+        assertEquals(1, appliedFallback.appliedCount)
+        assertEquals(2, appliedFallback.failedCount)
+        assertEquals(listOf("Fallback restore failed"), appliedFallback.failureDetails)
+        assertEquals(listOf("moveItem:$item1Id:$folderA"), fallbackBase.calls)
+        assertFalse(fallbackCoordinator.state.value.canUndo)
+        assertTrue(fallbackCoordinator.state.value.canRedo)
+    }
+
+    @Test
+    fun batchUndoAndRedoIsolateThrowingSubCommandsAndReportPartialProgress() = runTest {
+        val baseExecutor = FakeInventoryUndoExecutor(
+            sampleInventory(item1Parent = folderA, subFolderParent = folderB),
+        )
+        var failRename = true
+        var failMoveFolder = false
+        val throwingExecutor = object : InventoryUndoExecutor by baseExecutor {
+            override suspend fun renameItem(itemId: UUID, newName: String) {
+                if (failRename) {
+                    throw IOException("Rename undo failed")
+                }
+                baseExecutor.renameItem(itemId, newName)
+            }
+
+            override suspend fun moveFolder(folderId: UUID, destinationFolderId: UUID) {
+                if (failMoveFolder) {
+                    throw IOException("Move redo failed")
+                }
+                baseExecutor.moveFolder(folderId, destinationFolderId)
+            }
+        }
+
+        val coordinator = InventoryUndoCoordinator()
+        coordinator.record(
+            InventoryUndoCommand.Batch(
+                commands = listOf(
+                    InventoryUndoCommand.Rename(item1Id, false, "Old Jacket", "New Jacket"),
+                    InventoryUndoCommand.Move(
+                        entries = listOf(
+                            InventoryUndoCommand.MovedEntry(subFolderId, true, "SubFolder", folderA),
+                        ),
+                        destinationFolderId = folderB,
+                        destinationName = "Folder B",
+                    ),
+                ),
+            ),
+        )
+
+        // Undo runs in reverse order: Move succeeds, Rename throws.
+        val undoOutcome = coordinator.undo(throwingExecutor)
+        assertTrue(undoOutcome is InventoryUndoOutcome.Applied)
+        val appliedUndo = undoOutcome as InventoryUndoOutcome.Applied
+        assertFalse(appliedUndo.isRedo)
+        assertEquals(1, appliedUndo.appliedCount)
+        assertEquals(1, appliedUndo.failedCount)
+        assertEquals(listOf("Rename undo failed"), appliedUndo.failureDetails)
+        assertEquals(listOf("moveFolder:$subFolderId:$folderA"), baseExecutor.calls)
+        assertFalse(coordinator.state.value.canUndo)
+        assertTrue(coordinator.state.value.canRedo)
+
+        // Redo runs in forward order: Rename succeeds, Move throws.
+        baseExecutor.calls.clear()
+        failRename = false
+        failMoveFolder = true
+        val redoOutcome = coordinator.redo(throwingExecutor)
+        assertTrue(redoOutcome is InventoryUndoOutcome.Applied)
+        val appliedRedo = redoOutcome as InventoryUndoOutcome.Applied
+        assertTrue(appliedRedo.isRedo)
+        assertEquals(1, appliedRedo.appliedCount)
+        assertEquals(1, appliedRedo.failedCount)
+        assertEquals(listOf("Move redo failed"), appliedRedo.failureDetails)
+        assertEquals(listOf("renameItem:$item1Id:New Jacket"), baseExecutor.calls)
+        assertTrue(coordinator.state.value.canUndo)
+        assertFalse(coordinator.state.value.canRedo)
+    }
+
+    @Test
+    fun cancellationExceptionPropagatesOutOfMultiGroupMoveTrashAndBatchUndoAndRedo() = runTest {
+        // 1. Multi-group Move undo: second group throws CancellationException.
+        val moveBase = FakeInventoryUndoExecutor(
+            sampleInventory(item1Parent = subFolderId, item2Parent = subFolderId),
+        )
+        val moveCancelExecutor = object : InventoryUndoExecutor by moveBase {
+            override suspend fun moveItem(itemId: UUID, destinationFolderId: UUID) {
+                if (destinationFolderId == folderB) {
+                    throw CancellationException("move group cancelled")
+                }
+                moveBase.moveItem(itemId, destinationFolderId)
+            }
+        }
+        val moveCoordinator = InventoryUndoCoordinator()
+        moveCoordinator.record(
+            InventoryUndoCommand.Move(
+                entries = listOf(
+                    InventoryUndoCommand.MovedEntry(item1Id, false, "Jacket", folderA),
+                    InventoryUndoCommand.MovedEntry(item2Id, false, "Boots", folderB),
+                ),
+                destinationFolderId = subFolderId,
+                destinationName = "SubFolder",
+            ),
+        )
+        var moveCancelled = false
+        try {
+            val _ = moveCoordinator.undo(moveCancelExecutor)
+        } catch (_: CancellationException) {
+            moveCancelled = true
+        }
+        assertTrue(moveCancelled)
+        assertTrue(moveCoordinator.state.value.canUndo)
+
+        // 2. Trash undo: direct restore succeeds, fallback restore throws CancellationException.
+        val missingParentId = UUID.fromString("00000000-0000-4000-8000-000000000099")
+        val trashBase = FakeInventoryUndoExecutor(
+            sampleInventory(item1Parent = trashId, item2Parent = trashId),
+        )
+        val trashCancelExecutor = object : InventoryUndoExecutor by trashBase {
+            override suspend fun restoreFromTrash(itemId: UUID): UUID = throw CancellationException("fallback restore cancelled")
+        }
+        val trashCoordinator = InventoryUndoCoordinator()
+        trashCoordinator.record(
+            InventoryUndoCommand.Trash(
+                entries = listOf(
+                    InventoryUndoCommand.TrashedEntry(item1Id, false, "Jacket", folderA),
+                    InventoryUndoCommand.TrashedEntry(item2Id, false, "Boots", missingParentId),
+                ),
+            ),
+        )
+        var trashCancelled = false
+        try {
+            val _ = trashCoordinator.undo(trashCancelExecutor)
+        } catch (_: CancellationException) {
+            trashCancelled = true
+        }
+        assertTrue(trashCancelled)
+        assertTrue(trashCoordinator.state.value.canUndo)
+
+        // 3. Batch undo & redo: second sub-command throws CancellationException.
+        val batchBase = FakeInventoryUndoExecutor(
+            sampleInventory(item1Parent = folderA, subFolderParent = folderB),
+        )
+        var cancelRename = true
+        var cancelMove = false
+        val batchCancelExecutor = object : InventoryUndoExecutor by batchBase {
+            override suspend fun renameItem(itemId: UUID, newName: String) {
+                if (cancelRename) {
+                    throw CancellationException("batch undo cancelled")
+                }
+                batchBase.renameItem(itemId, newName)
+            }
+
+            override suspend fun moveFolder(folderId: UUID, destinationFolderId: UUID) {
+                if (cancelMove) {
+                    throw CancellationException("batch redo cancelled")
+                }
+                batchBase.moveFolder(folderId, destinationFolderId)
+            }
+        }
+        val batchCoordinator = InventoryUndoCoordinator()
+        batchCoordinator.record(
+            InventoryUndoCommand.Batch(
+                commands = listOf(
+                    InventoryUndoCommand.Rename(item1Id, false, "Old Jacket", "New Jacket"),
+                    InventoryUndoCommand.Move(
+                        entries = listOf(
+                            InventoryUndoCommand.MovedEntry(subFolderId, true, "SubFolder", folderA),
+                        ),
+                        destinationFolderId = folderB,
+                        destinationName = "Folder B",
+                    ),
+                ),
+            ),
+        )
+        var batchUndoCancelled = false
+        try {
+            val _ = batchCoordinator.undo(batchCancelExecutor)
+        } catch (_: CancellationException) {
+            batchUndoCancelled = true
+        }
+        assertTrue(batchUndoCancelled)
+        assertTrue(batchCoordinator.state.value.canUndo)
+
+        // Let batch undo succeed, then cancel during batch redo.
+        cancelRename = false
+        assertTrue(batchCoordinator.undo(batchCancelExecutor) is InventoryUndoOutcome.Applied)
+        cancelMove = true
+        var batchRedoCancelled = false
+        try {
+            val _ = batchCoordinator.redo(batchCancelExecutor)
+        } catch (_: CancellationException) {
+            batchRedoCancelled = true
+        }
+        assertTrue(batchRedoCancelled)
+        assertTrue(batchCoordinator.state.value.canRedo)
+    }
 }

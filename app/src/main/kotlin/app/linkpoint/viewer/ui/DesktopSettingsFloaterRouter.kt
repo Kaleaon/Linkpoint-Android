@@ -114,6 +114,14 @@ internal fun DesktopSettingsFloaterRouter(
                 titleTestTag = "desktop_settings_subscreen_title",
                 modifier = Modifier.testTag("desktop_settings_subscreen_header"),
             )
+            if (activeSubscreen == DesktopSettingsSubscreen.SOUND) {
+                SubViewBarHost(
+                    host = host,
+                    screenKey = ScreenSubViewRegistry.SCREEN_SOUND,
+                    hideOnLcars = false,
+                )
+                ThemedHorizontalDivider()
+            }
             Box(
                 modifier = Modifier
                     .weight(1f)

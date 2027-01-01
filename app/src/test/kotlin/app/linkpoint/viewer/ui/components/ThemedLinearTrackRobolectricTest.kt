@@ -1,11 +1,14 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertRangeInfoEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -161,5 +164,42 @@ class ThemedLinearTrackRobolectricTest {
             listOf(expectedLabel),
             matchingNodes.single().config.getOrNull(SemanticsProperties.ContentDescription),
         )
+    }
+
+    @Test
+    fun supportsGradientFillModifierAndClampedCeilingMarker() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ThemedLinearTrack(
+                    progress = 0.85f,
+                    fillBrush = Brush.horizontalGradient(listOf(Color.Green, Color.Red)),
+                    fillModifier = Modifier.testTag("gradient_track_fill"),
+                    markerFraction = 0.72f,
+                    markerColor = Color.White,
+                    contentDescription = "Ceiling track",
+                    stateDescription = "85 percent, over ceiling",
+                    modifier = Modifier.testTag("gradient_marker_track"),
+                )
+                ThemedLinearTrack(
+                    progress = 0.5f,
+                    markerFraction = Float.NaN,
+                    modifier = Modifier.testTag("nan_marker_track"),
+                )
+            }
+        }
+
+        val trackNode = composeRule.onNodeWithTag("gradient_marker_track")
+        val _ = trackNode
+            .assertIsDisplayed()
+            .assertRangeInfoEquals(ProgressBarRangeInfo(current = 0.85f, range = 0f..1f))
+            .assertContentDescriptionEquals("Ceiling track")
+        assertEquals(
+            "85 percent, over ceiling",
+            trackNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        val _ = composeRule.onNodeWithTag("gradient_track_fill").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("nan_marker_track")
+            .assertIsDisplayed()
+            .assertRangeInfoEquals(ProgressBarRangeInfo(current = 0.5f, range = 0f..1f))
     }
 }

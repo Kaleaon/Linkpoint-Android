@@ -144,6 +144,16 @@ internal fun TextureFetcher.requestForDistanceDeferred(
     }
     val hadPreview = completedMipData != null || mipCache.containsKey(usageKey)
     val decodeGate = if (highPriority) avatarDecodeGate else worldDecodeGate
+    val httpPriority = classifyTextureHttpPriority(
+        highPriority = highPriority,
+        isPreload = false,
+        targetMaxDimension = clampedTarget,
+        effectiveMaxDimension = usageMax,
+    )
+    // Promote any already-queued in-flight raw fetch for this UUID to the caller's priority.
+    inFlightRaw[id]?.let { existingRawFetch ->
+        val _ = existingRawFetch.priorityToken.promote(httpPriority)
+    }
     lateinit var job: Deferred<Result<TextureData>>
     job = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
         runCatching {
@@ -169,7 +179,16 @@ internal fun TextureFetcher.requestForDistanceDeferred(
                 isPartialTarget = cachedCompressed.isPreviewMip
                 cachedCompressed
             } else {
-                var rawBytes: ByteArray? = fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = false)
+                var rawFetch: TextureRawFetchResult? = fetchRawBytes(
+                    id = id,
+                    cacheKey = cacheKey,
+                    capturedCap = cap,
+                    reqGen = reqGen,
+                    isPreload = false,
+                    priority = httpPriority,
+                    targetMaxDimension = clampedTarget,
+                )
+                var rawBytes: ByteArray? = rawFetch!!.bytes
                 var stagedBytes = 0L
                 if (diskCache != null && diskCache.enabled) {
                     val rawSize = rawBytes!!.size.toLong()
@@ -177,15 +196,26 @@ internal fun TextureFetcher.requestForDistanceDeferred(
                         stagedBytes = rawSize
                     } else {
                         rawBytes = null
+                        rawFetch = null
                     }
                 }
                 try {
                     decodeGate.withPermit {
                         if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
-                        val bytesToDecode = rawBytes
-                            ?: readDiskCachedRaw(cacheKey)
-                            ?: fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = false)
+                        val fetched = rawFetch ?: readDiskCachedRaw(cacheKey)?.let {
+                            TextureRawFetchResult(bytes = it, isComplete = true, totalBytes = it.size.toLong(), fromPartialCache = false)
+                        } ?: fetchRawBytes(
+                            id = id,
+                            cacheKey = cacheKey,
+                            capturedCap = cap,
+                            reqGen = reqGen,
+                            isPreload = false,
+                            priority = httpPriority,
+                            targetMaxDimension = clampedTarget,
+                        )
                         rawBytes = null
+                        rawFetch = null
+                        val bytesToDecode = fetched.bytes
                         val effectiveMax = if (usage.isLuminanceBump) {
                             minOf(maxDimension.coerceAtLeast(1), LegacySurfaceMaterial.DEFAULT_LUMINANCE_MAX_DIM)
                         } else {
@@ -203,12 +233,19 @@ internal fun TextureFetcher.requestForDistanceDeferred(
                         }
                         val decodeStartNs = System.nanoTime()
                         DiagnosticsTrace.section("Linkpoint.TextureDecode") {
-                            val img = J2kDecoder.decode(
-                                bytesToDecode,
+                            val img = decodeWithPartialFallback(
+                                id = id,
+                                cacheKey = cacheKey,
+                                capturedCap = cap,
+                                reqGen = reqGen,
+                                priority = httpPriority,
+                                initial = fetched,
                                 discardLevels = discard,
-                                maxSourcePixels = maxSourcePixels,
+                                targetMaxDimension = effectiveTarget,
+                                isPreload = false,
+                                expectedDirGen = expectedDirGen,
                             )
-                            if (isPartialTarget && diskCache == null) {
+                            if (isPartialTarget && diskCache == null && fetched.isComplete) {
                                 retainedForMemPromotion = bytesToDecode
                             }
                             buildTextureData(
@@ -446,7 +483,16 @@ internal fun TextureFetcher.requestMipDeferred(
                 isPreview = cachedCompressed.isPreviewMip
                 cachedCompressed
             } else {
-                var rawBytes: ByteArray? = fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = true)
+                var rawFetch: TextureRawFetchResult? = fetchRawBytes(
+                    id = id,
+                    cacheKey = cacheKey,
+                    capturedCap = cap,
+                    reqGen = reqGen,
+                    isPreload = true,
+                    priority = TextureHttpPriority.PRELOAD,
+                    targetMaxDimension = clampedTarget,
+                )
+                var rawBytes: ByteArray? = rawFetch!!.bytes
                 var stagedBytes = 0L
                 if (diskCache != null && diskCache.enabled) {
                     val rawSize = rawBytes!!.size.toLong()
@@ -454,6 +500,7 @@ internal fun TextureFetcher.requestMipDeferred(
                         stagedBytes = rawSize
                     } else {
                         rawBytes = null
+                        rawFetch = null
                     }
                 }
                 try {
@@ -462,10 +509,20 @@ internal fun TextureFetcher.requestMipDeferred(
                         if (fullCache.containsKey(usageKey)) {
                             throw CancellationException("Preview mip superseded by full-resolution request")
                         }
-                        val bytesToDecode = rawBytes
-                            ?: readDiskCachedRaw(cacheKey)
-                            ?: fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = true)
+                        val fetched = rawFetch ?: readDiskCachedRaw(cacheKey)?.let {
+                            TextureRawFetchResult(bytes = it, isComplete = true, totalBytes = it.size.toLong(), fromPartialCache = false)
+                        } ?: fetchRawBytes(
+                            id = id,
+                            cacheKey = cacheKey,
+                            capturedCap = cap,
+                            reqGen = reqGen,
+                            isPreload = true,
+                            priority = TextureHttpPriority.PRELOAD,
+                            targetMaxDimension = clampedTarget,
+                        )
                         rawBytes = null
+                        rawFetch = null
+                        val bytesToDecode = fetched.bytes
                         val effectiveMax = if (usage.isLuminanceBump) {
                             minOf(maxDimension.coerceAtLeast(1), LegacySurfaceMaterial.DEFAULT_LUMINANCE_MAX_DIM)
                         } else {
@@ -483,12 +540,19 @@ internal fun TextureFetcher.requestMipDeferred(
                         }
                         val decodeStartNs = System.nanoTime()
                         DiagnosticsTrace.section("Linkpoint.TextureDecode") {
-                            val img = J2kDecoder.decode(
-                                bytesToDecode,
+                            val img = decodeWithPartialFallback(
+                                id = id,
+                                cacheKey = cacheKey,
+                                capturedCap = cap,
+                                reqGen = reqGen,
+                                priority = TextureHttpPriority.PRELOAD,
+                                initial = fetched,
                                 discardLevels = mipDiscard,
-                                maxSourcePixels = maxSourcePixels,
+                                targetMaxDimension = effectiveTarget,
+                                isPreload = true,
+                                expectedDirGen = expectedDirGen,
                             )
-                            if (isPreview && diskCache == null) {
+                            if (isPreview && diskCache == null && fetched.isComplete) {
                                 retainedForMemPromotion = bytesToDecode
                             }
                             buildTextureData(

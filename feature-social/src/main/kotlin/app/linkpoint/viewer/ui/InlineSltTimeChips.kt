@@ -23,7 +23,7 @@ import app.linkpoint.viewer.calendar.EventCalendarIntents
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -117,8 +117,7 @@ fun InlineSltTimeConversionChips(
                 extracted.matchedText,
                 localShort,
             )
-            ThemedChip(
-                selected = false,
+            ThemedActionChip(
                 onClick = {
                     if (onExportTime != null) {
                         onExportTime(extracted)

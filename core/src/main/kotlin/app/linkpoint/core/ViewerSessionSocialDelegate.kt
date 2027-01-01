@@ -36,6 +36,9 @@ internal class ViewerSessionSocialDelegate(
     override val friends: StateFlow<List<Friend>> get() = with(session) { _friends }
     override val outgoingFriendRequests: StateFlow<Set<UUID>> get() = with(session) { _outgoingFriendRequests }
     override val radarPresenceEvents: SharedFlow<RadarPresenceEvent> by lazy(LazyThreadSafetyMode.PUBLICATION) { with(session) { _radarPresenceEvents.asSharedFlow() } }
+    override fun setYoungAvatarAlertConfig(enabled: Boolean, maxDays: Int) = with(session) {
+        setYoungAvatarAlertConfigImpl(enabled, maxDays)
+    }
     override val lureReplyEvents: SharedFlow<LureReplyEvent> by lazy(LazyThreadSafetyMode.PUBLICATION) { with(session) { _lureReplyEvents.asSharedFlow() } }
     override val recentPeople: StateFlow<List<RecentPerson>> by lazy(LazyThreadSafetyMode.PUBLICATION) { with(session) { _recentPeople.asStateFlow() } }
     override val balance: StateFlow<Int?> get() = with(session) { _balance }
@@ -117,10 +120,22 @@ internal class ViewerSessionSocialDelegate(
     override fun setServerDmSyncEnabled(enabled: Boolean) = with(session) { setServerDmSyncEnabledImpl(enabled) }
     override fun ensureServerDmThreadLoaded(residentId: UUID) = with(session) { ensureServerDmThreadLoadedImpl(residentId) }
     override fun requestOlderServerDmPage(residentId: UUID) = with(session) { requestOlderServerDmPageImpl(residentId) }
-    override fun sendFriendRequest(toId: UUID, message: String) = with(session) { sendFriendRequestImpl(toId, message) }
-    override fun offerCallingCard(toId: UUID) = with(session) { offerCallingCardImpl(toId) }
-    override fun removeFriend(friendId: UUID) = with(session) { removeFriendImpl(friendId) }
-    override fun grantFriendRights(friendId: UUID, rightsMask: Int) = with(session) { grantFriendRightsImpl(friendId, rightsMask) }
+    override fun sendFriendRequest(toId: UUID, message: String) = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.SOCIAL_MUTATION)) return@with
+        sendFriendRequestImpl(toId, message)
+    }
+    override fun offerCallingCard(toId: UUID) = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.SOCIAL_MUTATION)) return@with
+        offerCallingCardImpl(toId)
+    }
+    override fun removeFriend(friendId: UUID) = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.SOCIAL_MUTATION)) return@with
+        removeFriendImpl(friendId)
+    }
+    override fun grantFriendRights(friendId: UUID, rightsMask: Int) = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.SOCIAL_MUTATION)) return@with
+        grantFriendRightsImpl(friendId, rightsMask)
+    }
     override fun findFriendOnMap(friendId: UUID) = with(session) { findFriendOnMapImpl(friendId) }
     override fun clearTrackedFriendLocation() = with(session) { clearTrackedFriendLocationImpl() }
     override fun requestFriendLocations(candidateIds: Collection<UUID>): Int = with(session) { requestFriendLocationsImpl(candidateIds) }
@@ -133,8 +148,14 @@ internal class ViewerSessionSocialDelegate(
         muteText: Boolean,
         muteVoice: Boolean,
     ): GroupModerationResult = with(session) { setGroupParticipantMuteImpl(groupId, targetAgentId, muteText, muteVoice) }
-    override fun sendChat(text: String, chatType: Int, channel: Int) = with(session) { sendChatImpl(text, chatType, channel) }
-    override fun setLocalChatTyping(typing: Boolean) = with(session) { setLocalChatTypingImpl(typing) }
+    override fun sendChat(text: String, chatType: Int, channel: Int) = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.LOCAL_CHAT)) return@with
+        sendChatImpl(text, chatType, channel)
+    }
+    override fun setLocalChatTyping(typing: Boolean) = with(session) {
+        if (typing && _guestHandoffActive.value) return@with
+        setLocalChatTypingImpl(typing)
+    }
     override fun searchDirectory(
         tab: GridSearchTab,
         query: String,
@@ -189,7 +210,10 @@ internal class ViewerSessionSocialDelegate(
         description: String,
         usingCustomInput: Boolean,
     ): PaymentSubmissionResult = with(session) { submitConfirmedPaymentImpl(targetId, targetName, amount, isResident, ownerName, description, usingCustomInput) }
-    override fun payObject(targetId: UUID, amount: Int, isResident: Boolean, description: String) = with(session) { payObjectImpl(targetId, amount, isResident, description) }
+    override fun payObject(targetId: UUID, amount: Int, isResident: Boolean, description: String) = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.PAYMENT)) return@with
+        payObjectImpl(targetId, amount, isResident, description)
+    }
     override fun updateAgentLanguage(language: String, isPublic: Boolean) = with(session) { updateAgentLanguageImpl(language, isPublic) }
     override suspend fun updateAccountMaturity(target: MaturityRating): Result<MaturityRating> = with(session) { updateAccountMaturityImpl(target) }
     override fun requestUserInfo() = with(session) { requestUserInfoImpl() }
@@ -207,12 +231,18 @@ internal class ViewerSessionSocialDelegate(
     override fun activateGroup(groupId: UUID?): Boolean = with(session) { activateGroupImpl(groupId) }
     override fun requestGroupProfile(groupId: UUID) = with(session) { requestGroupProfileImpl(groupId) }
     override suspend fun requestGroupProfileAsync(groupId: UUID): GroupProfile? = with(session) { requestGroupProfileAsyncImpl(groupId) }
-    override suspend fun joinGroup(groupId: UUID): Boolean = with(session) { joinGroupImpl(groupId) }
+    override suspend fun joinGroup(groupId: UUID): Boolean = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.SOCIAL_MUTATION)) return@with false
+        joinGroupImpl(groupId)
+    }
     override fun requestGroupNotices(groupId: UUID) = with(session) { requestGroupNoticesImpl(groupId) }
     override fun refreshGroupNoticeDigest(throttleMs: Long): Boolean = with(session) { refreshGroupNoticeDigestImpl(throttleMs) }
     override fun cancelGroupNoticeDigestRefresh() = with(session) { cancelGroupNoticeDigestRefreshImpl() }
     override fun requestGroupNoticeBody(noticeId: UUID) = with(session) { requestGroupNoticeBodyImpl(noticeId) }
-    override fun leaveGroup(groupId: UUID) = with(session) { leaveGroupImpl(groupId) }
+    override fun leaveGroup(groupId: UUID) = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.SOCIAL_MUTATION)) return@with
+        leaveGroupImpl(groupId)
+    }
     override fun setGroupAcceptNotices(groupId: UUID, acceptNotices: Boolean, listInProfile: Boolean) = with(session) { setGroupAcceptNoticesImpl(groupId, acceptNotices, listInProfile) }
     override fun requestGroupTitles(groupId: UUID) = with(session) { requestGroupTitlesImpl(groupId) }
     override fun updateGroupTitle(groupId: UUID, roleId: UUID) = with(session) { updateGroupTitleImpl(groupId, roleId) }
@@ -221,11 +251,20 @@ internal class ViewerSessionSocialDelegate(
         subject: String,
         body: String,
         attachment: InventoryItem?,
-    ) = with(session) { sendGroupNoticeImpl(groupId, subject, body, attachment) }
+    ) = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.SOCIAL_MUTATION)) return@with
+        sendGroupNoticeImpl(groupId, subject, body, attachment)
+    }
     override fun requestGroupMembers(groupId: UUID) = with(session) { requestGroupMembersImpl(groupId) }
     override fun requestGroupRoles(groupId: UUID) = with(session) { requestGroupRolesImpl(groupId) }
-    override fun inviteGroupMember(groupId: UUID, inviteeId: UUID, roleId: UUID) = with(session) { inviteGroupMemberImpl(groupId, inviteeId, roleId) }
-    override suspend fun ejectGroupMember(groupId: UUID, ejecteeId: UUID): Boolean = with(session) { ejectGroupMemberImpl(groupId, ejecteeId) }
+    override fun inviteGroupMember(groupId: UUID, inviteeId: UUID, roleId: UUID) = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.SOCIAL_MUTATION)) return@with
+        inviteGroupMemberImpl(groupId, inviteeId, roleId)
+    }
+    override suspend fun ejectGroupMember(groupId: UUID, ejecteeId: UUID): Boolean = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.SOCIAL_MUTATION)) return@with false
+        ejectGroupMemberImpl(groupId, ejecteeId)
+    }
     override suspend fun ejectGroupMembers(
         groupId: UUID,
         ejecteeIds: List<UUID>,
@@ -237,8 +276,14 @@ internal class ViewerSessionSocialDelegate(
         groupId: UUID,
         agentIds: List<UUID>,
         protectedOwnerIds: Set<UUID>,
-    ): Boolean = with(session) { banGroupMembersImpl(groupId, agentIds, protectedOwnerIds) }
-    override suspend fun unbanGroupMembers(groupId: UUID, agentIds: List<UUID>): Boolean = with(session) { groupAdmin.unbanGroupMembers(groupId, agentIds) }
+    ): Boolean = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.SOCIAL_MUTATION)) return@with false
+        banGroupMembersImpl(groupId, agentIds, protectedOwnerIds)
+    }
+    override suspend fun unbanGroupMembers(groupId: UUID, agentIds: List<UUID>): Boolean = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.SOCIAL_MUTATION)) return@with false
+        groupAdmin.unbanGroupMembers(groupId, agentIds)
+    }
     override fun requestGroupRoleMembers(groupId: UUID) = with(session) { groupAdmin.requestGroupRoleMembers(groupId) }
     override fun createGroupRole(
         groupId: UUID,
@@ -255,13 +300,22 @@ internal class ViewerSessionSocialDelegate(
         description: String,
         powers: Long,
         updateType: GroupRoleUpdateType,
-    ) = with(session) { updateGroupRoleImpl(groupId, roleId, name, title, description, powers, updateType) }
+    ) = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.SOCIAL_MUTATION)) return@with
+        updateGroupRoleImpl(groupId, roleId, name, title, description, powers, updateType)
+    }
     override fun deleteGroupRole(
         groupId: UUID,
         roleId: UUID,
         ownerRoleId: UUID,
-    ): Boolean = with(session) { deleteGroupRoleImpl(groupId, roleId, ownerRoleId) }
-    override fun updateGroupInfo(update: GroupInfoUpdate) = with(session) { groupAdmin.updateGroupInfo(update) }
+    ): Boolean = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.SOCIAL_MUTATION)) return@with false
+        deleteGroupRoleImpl(groupId, roleId, ownerRoleId)
+    }
+    override fun updateGroupInfo(update: GroupInfoUpdate) = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.SOCIAL_MUTATION)) return@with
+        groupAdmin.updateGroupInfo(update)
+    }
     override suspend fun createGroup(
         name: String,
         charter: String,
@@ -319,12 +373,24 @@ internal class ViewerSessionSocialDelegate(
         isObject: Boolean,
         flags: Long,
         muteType: MuteType?,
-    ) = with(session) { muteEntityImpl(id, name, isObject, flags, muteType) }
-    override fun muteByName(name: String) = with(session) { muteByNameImpl(name) }
-    override fun unmuteEntity(id: UUID, name: String) = with(session) { unmuteEntityImpl(id, name) }
+    ) = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.SOCIAL_MUTATION)) return@with
+        muteEntityImpl(id, name, isObject, flags, muteType)
+    }
+    override fun muteByName(name: String) = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.SOCIAL_MUTATION)) return@with
+        muteByNameImpl(name)
+    }
+    override fun unmuteEntity(id: UUID, name: String) = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.SOCIAL_MUTATION)) return@with
+        unmuteEntityImpl(id, name)
+    }
     override fun unmuteEntry(entry: MuteEntry) = with(session) { unmuteEntity(entry.id, entry.name) }
     override fun hasProfileFeedSupport(): Boolean = with(session) { _state.value == ConnectionState.CONNECTED && webProfileCredentials != null }
-    override fun deedObjectToGroup(localId: Long, groupId: UUID) = with(session) { deedObjectToGroupImpl(localId, groupId) }
+    override fun deedObjectToGroup(localId: Long, groupId: UUID) = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.SOCIAL_MUTATION)) return@with
+        deedObjectToGroupImpl(localId, groupId)
+    }
     override fun updateOwnProfile(
         about: String,
         profileUrl: String,
@@ -333,7 +399,10 @@ internal class ViewerSessionSocialDelegate(
         flImageId: UUID?,
         allowPublish: Boolean,
         maturePublish: Boolean,
-    ) = with(session) { updateOwnProfileImpl(about, profileUrl, imageId, flAbout, flImageId, allowPublish, maturePublish) }
+    ) = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.SOCIAL_MUTATION)) return@with
+        updateOwnProfileImpl(about, profileUrl, imageId, flAbout, flImageId, allowPublish, maturePublish)
+    }
     override suspend fun requestAvatarPicks(avatarId: UUID): List<AvatarPickSummary> = with(session) { requestAvatarPicksImpl(avatarId) }
     override suspend fun requestPickDetail(avatarId: UUID, pickId: UUID): AvatarPickDetail? = with(session) { requestPickDetailImpl(avatarId, pickId) }
     override fun savePick(
@@ -372,8 +441,14 @@ internal class ViewerSessionSocialDelegate(
     ): UUID = with(session) { saveClassifiedImpl(name, description, classifiedId, priceForListing, category, classifiedFlags, posGlobal, parcelId, snapshotId) }
     override fun deleteClassified(classifiedId: UUID) = with(session) { deleteClassifiedImpl(classifiedId) }
     override fun deedCurrentParcelToGroup(groupId: UUID) = with(session) { deedCurrentParcelToGroupImpl(groupId) }
-    override fun sendInstantMessage(toId: UUID, text: String, peerName: String?) = with(session) { sendInstantMessageImpl(toId, text, peerName) }
-    override fun setImTyping(toId: UUID, typing: Boolean) = with(session) { setImTypingImpl(toId, typing) }
+    override fun sendInstantMessage(toId: UUID, text: String, peerName: String?) = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.INSTANT_MESSAGE)) return@with
+        sendInstantMessageImpl(toId, text, peerName)
+    }
+    override fun setImTyping(toId: UUID, typing: Boolean) = with(session) {
+        if (typing && _guestHandoffActive.value) return@with
+        setImTypingImpl(toId, typing)
+    }
     override fun markLocalChatRead() = with(session) { markLocalChatReadImpl() }
     override fun markGroupChatRead(groupId: UUID) = with(session) { markGroupChatReadImpl(groupId) }
     override fun markAllGroupChatsRead() = with(session) { markAllGroupChatsReadImpl() }
@@ -381,14 +456,20 @@ internal class ViewerSessionSocialDelegate(
     override fun markGroupNoticesRead(groupId: UUID?) = with(session) { markGroupNoticesReadImpl(groupId) }
     override fun refreshChatUnreadState() = with(session) { refreshChatUnreadStateImpl() }
     override fun startGroupSession(groupId: UUID) = with(session) { startGroupSessionImpl(groupId) }
-    override fun sendGroupChat(groupId: UUID, text: String) = with(session) { sendGroupChatImpl(groupId, text) }
+    override fun sendGroupChat(groupId: UUID, text: String) = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.GROUP_CHAT)) return@with
+        sendGroupChatImpl(groupId, text)
+    }
     override fun leaveGroupSession(groupId: UUID) = with(session) { leaveGroupSessionImpl(groupId) }
     override fun startConferenceSession(
         participantIds: Collection<UUID>,
         title: String?,
         initialMessage: String,
     ): UUID? = with(session) { startConferenceSessionImpl(participantIds, title, initialMessage) }
-    override fun sendConferenceChat(conferenceSessionId: UUID, text: String) = with(session) { sendConferenceChatImpl(conferenceSessionId, text) }
+    override fun sendConferenceChat(conferenceSessionId: UUID, text: String) = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.CONFERENCE_CHAT)) return@with
+        sendConferenceChatImpl(conferenceSessionId, text)
+    }
     override fun acceptConferenceInvitation(invitation: PendingOffer.ConferenceInvitation) = with(session) { acceptConferenceInvitationImpl(invitation) }
     override fun declineConferenceInvitation(invitation: PendingOffer.ConferenceInvitation) = with(session) { declineConferenceInvitationImpl(invitation) }
     override fun leaveConferenceSession(conferenceSessionId: UUID) = with(session) { leaveConferenceSessionImpl(conferenceSessionId) }

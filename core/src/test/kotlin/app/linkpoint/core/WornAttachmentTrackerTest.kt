@@ -96,4 +96,63 @@ class WornAttachmentTrackerTest {
         assertTrue(reconciler.snapshotPendingUnknownPointItemIds().isEmpty())
         assertEquals(6, reconciler.resolvePointId(shared, scene, selfId))
     }
+
+    @Test
+    fun temporaryObjectsAtPointReturnsTemporaryRootsWhileItemIdsAtPointExcludesThem() {
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val persistentId = UUID.randomUUID()
+        val tempWithItemId = UUID.randomUUID()
+        val tracker = WornAttachmentTracker()
+
+        scene.putForTest(SimObject(localId = 100L, fullId = selfId, pcode = PCode.AVATAR))
+        scene.putForTest(
+            SimObject(
+                localId = 101L,
+                fullId = UUID.randomUUID(),
+                parentId = 100L,
+                attachmentPoint = 6,
+                attachItemId = persistentId,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 102L,
+                fullId = UUID.randomUUID(),
+                parentId = 100L,
+                attachmentPoint = 6,
+                attachItemId = tempWithItemId,
+                updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 103L,
+                fullId = UUID.randomUUID(),
+                parentId = 100L,
+                attachmentPoint = 6,
+                attachItemId = null,
+                updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 104L,
+                fullId = UUID.randomUUID(),
+                parentId = 100L,
+                attachmentPoint = AttachmentPoint.HUD_CENTER,
+                attachItemId = null,
+                updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+            ),
+        )
+
+        assertEquals(setOf(persistentId), tracker.itemIdsAtPoint(6, scene, selfId))
+        assertTrue(tracker.itemIdsAtPoint(AttachmentPoint.HUD_CENTER, scene, selfId).isEmpty())
+
+        val tempBody = tracker.temporaryObjectsAtPoint(6, scene, selfId)
+        assertEquals(setOf(102L, 103L), tempBody.map { it.localId }.toSet())
+
+        val tempHud = tracker.temporaryObjectsAtPoint(AttachmentPoint.HUD_CENTER, scene, selfId)
+        assertEquals(listOf(104L), tempHud.map { it.localId })
+    }
 }

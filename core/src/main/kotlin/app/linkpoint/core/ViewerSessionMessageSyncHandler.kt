@@ -815,7 +815,10 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             }
         } catch (_: IllegalArgumentException) { /* a damaged layer packet: keep what we have */ }
 
-        is Incoming.AvatarProperties -> profileWaits.remove(m.avatarId)?.complete(m)
+        is Incoming.AvatarProperties -> {
+            profileWaits.remove(m.avatarId)?.complete(m)
+            onAvatarPropertiesReceived(m)
+        }
 
         is Incoming.UserInfoReply -> {
             if (m.agentId == Messages.NULL_UUID || m.agentId == selfId) {
@@ -1433,7 +1436,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                     circuit?.send(Messages.agentDataUpdateRequest(selfId, sid))
                 }
                 val label = groupNames[m.groupId] ?: _groupProfiles.value[m.groupId]?.name ?: "group"
-                system("Joined $label")
+                system(SystemChatReason.JoinedGroup(label))
             } else {
                 _notices.tryEmit(ViewerNotice.Error("Could not join group", typedReason = SessionNoticeReason.GroupJoinFailed))
             }
@@ -1485,7 +1488,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                 if (_activeGroupId.value == m.groupId) _activeGroupId.value = null
                 // Publish group removal last so observers awaiting _groups never see stale dependent caches.
                 _groups.update { list -> list.filterNot { it.id == m.groupId } }
-                system("Left group")
+                system(SystemChatReason.LeftGroup)
             } else {
                 _notices.tryEmit(ViewerNotice.Error("Could not leave group", typedReason = SessionNoticeReason.GroupLeaveFailed))
             }
@@ -1498,7 +1501,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             pruneFriendLocations(listOf(exId))
             _trackedFriendLocation.update { tracked -> if (tracked?.friendId == exId) null else tracked }
             _friends.update { list -> list.filterNot { it.id == exId } }
-            system("Friendship with $exName ended")
+            system(SystemChatReason.FriendshipEnded(exName))
         }
 
         is Incoming.OfferCallingCard -> {
@@ -1543,7 +1546,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                 ?: _friends.value.firstOrNull { it.id == m.agentId }?.name
                 ?: _nearby.value.firstOrNull { it.id == m.agentId }?.name
                 ?: "Resident"
-            system("$accepterName accepted your calling card.")
+            system(SystemChatReason.CallingCardOfferAccepted(accepterName))
         }
 
         is Incoming.DeclineCallingCard -> {
@@ -1551,7 +1554,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                 ?: _friends.value.firstOrNull { it.id == m.agentId }?.name
                 ?: _nearby.value.firstOrNull { it.id == m.agentId }?.name
                 ?: "Resident"
-            system("$declinerName declined your calling card.")
+            system(SystemChatReason.CallingCardOfferDeclined(declinerName))
         }
 
         is Incoming.ChangeUserRights -> {
@@ -1678,13 +1681,13 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
         is Incoming.DeRezAck -> {
             val pending = pendingDeRezFolders.remove(m.transactionId)
             if (!m.success) {
-                val actionLabel = when (pending?.destFolderType) {
-                    14 -> "move object to Trash"
-                    16 -> "return object"
-                    6 -> "take object"
-                    else -> "derez object"
+                val actionKind = when (pending?.destFolderType) {
+                    14 -> DeRezActionKind.MOVE_TO_TRASH
+                    16 -> DeRezActionKind.RETURN_OBJECT
+                    6 -> DeRezActionKind.TAKE_OBJECT
+                    else -> DeRezActionKind.DEREZ_OBJECT
                 }
-                system("Could not $actionLabel: simulator rejected the request.")
+                system(SystemChatReason.DeRezRejected(actionKind))
             } else if (pending?.refreshLocalFolder != false) {
                 val folderType = pending?.destFolderType ?: 6
                 val target = pending?.destFolderId

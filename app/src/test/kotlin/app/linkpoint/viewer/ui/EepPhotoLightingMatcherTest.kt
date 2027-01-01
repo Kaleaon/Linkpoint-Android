@@ -26,7 +26,10 @@ class EepPhotoLightingMatcherTest {
         fresnelScale = 0.55f,
         fresnelOffset = 0.33f,
         blurMultiplier = 0.12f,
-        waveSpeed = 1.25f,
+        wave1DirectionX = 1.25f,
+        wave1DirectionY = -0.35f,
+        wave2DirectionX = 0.75f,
+        wave2DirectionY = -0.9f,
         useFourPhaseCycle = true,
         dayLengthHours = 8f,
         timeOfDayFraction = 0.37f,
@@ -116,7 +119,10 @@ class EepPhotoLightingMatcherTest {
         assertEquals(expected.fresnelScale, actual.fresnelScale, 0f)
         assertEquals(expected.fresnelOffset, actual.fresnelOffset, 0f)
         assertEquals(expected.blurMultiplier, actual.blurMultiplier, 0f)
-        assertEquals(expected.waveSpeed, actual.waveSpeed, 0f)
+        assertEquals(expected.wave1DirectionX, actual.wave1DirectionX, 0f)
+        assertEquals(expected.wave1DirectionY, actual.wave1DirectionY, 0f)
+        assertEquals(expected.wave2DirectionX, actual.wave2DirectionX, 0f)
+        assertEquals(expected.wave2DirectionY, actual.wave2DirectionY, 0f)
         assertEquals(expected.useFourPhaseCycle, actual.useFourPhaseCycle)
         assertEquals(expected.dayLengthHours, actual.dayLengthHours, 0f)
         assertEquals(expected.timeOfDayFraction, actual.timeOfDayFraction, 0f)
