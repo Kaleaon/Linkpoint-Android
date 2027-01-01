@@ -6,8 +6,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -16,6 +19,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.core.model.ParcelSelectionBounds
+import app.linkpoint.core.net.Messages
+import app.linkpoint.core.parcel.ParcelPropertiesRequestIntent
 import app.linkpoint.core.scene.MiniMapNavigation
 import app.linkpoint.core.scene.MiniMapObjectDot
 import app.linkpoint.core.scene.MiniMapSpatialPin
@@ -46,6 +53,7 @@ fun BoxScope.WorldMinimapHud(
     showHintLine: Boolean = true,
     minimapRestoreFocusRequester: FocusRequester? = null,
     onOpenAboutLand: () -> Unit = {},
+    onOpenAboutLandForInspectedParcel: ((ParcelInfo?) -> Unit)? = null,
     onOpenWorldMap: () -> Unit = {},
     onSelectPin: ((MiniMapSpatialPin) -> Unit)? = null,
     onLongPressDropPin: ((x: Float, y: Float) -> Unit)? = null,
@@ -89,6 +97,51 @@ fun BoxScope.WorldMinimapHud(
     val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
     val capabilityProfile by host.session.gridCapabilityProfile.collectAsStateWithLifecycle()
     val parcelOverlay by host.session.parcelOverlay.collectAsStateWithLifecycle()
+    val sessionInspectedParcel by host.session.inspectedParcel.collectAsStateWithLifecycle()
+    val inspectedParcelRevision by host.session.inspectedParcelPropertiesRevision.collectAsStateWithLifecycle()
+    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+    val groups by host.session.groups.collectAsStateWithLifecycle()
+    var pendingInspectionBaseRevision by remember { mutableLongStateOf(-1L) }
+    var inspectionQueryRequested by remember { mutableStateOf(false) }
+    val inspectedParcelLoading = inspectionQueryRequested &&
+        pendingInspectionBaseRevision >= 0L &&
+        inspectedParcelRevision <= pendingInspectionBaseRevision
+    val activeInspectedParcel = if (inspectionQueryRequested && !inspectedParcelLoading) {
+        sessionInspectedParcel
+    } else {
+        null
+    }
+    val activeInspectedOwnerId = activeInspectedParcel?.ownerId
+    val activeInspectedIsGroupOwned = activeInspectedParcel?.isGroupOwned == true
+    LaunchedEffect(activeInspectedOwnerId, activeInspectedIsGroupOwned, knownNames) {
+        val ownerId = activeInspectedOwnerId
+        if (!activeInspectedIsGroupOwned &&
+            ownerId != null &&
+            ownerId != Messages.NULL_UUID &&
+            knownNames[ownerId].isNullOrBlank()
+        ) {
+            host.session.requestAvatarNames(listOf(ownerId))
+        }
+    }
+    val inspectedParcelOwnerName = remember(activeInspectedParcel, knownNames, groups, rlvaCanShowNames, minimapMaskedResidentName) {
+        if (!rlvaCanShowNames) {
+            minimapMaskedResidentName
+        } else {
+            activeInspectedParcel?.let { parcel ->
+                if (parcel.isGroupOwned) {
+                    val validGroupId = parcel.groupId?.takeIf { it != Messages.NULL_UUID }
+                    validGroupId?.let { gid -> groups.firstOrNull { it.id == gid }?.name?.takeIf { it.isNotBlank() } }
+                        ?: parcel.ownerId?.takeIf { it != Messages.NULL_UUID }?.let { oid ->
+                            groups.firstOrNull { it.id == oid }?.name?.takeIf { it.isNotBlank() }
+                        }
+                } else {
+                    parcel.ownerId?.takeIf { it != Messages.NULL_UUID }?.let { oid ->
+                        knownNames[oid]?.takeIf { it.isNotBlank() }
+                    }
+                }
+            }
+        }
+    }
     val friendIds = remember(friends) { friends.mapTo(HashSet()) { it.id } }
     val chatRanges = remember(capabilityProfile.serverLimits) {
         MiniMapNavigation.resolveChatRanges(capabilityProfile.serverLimits)
@@ -112,6 +165,8 @@ fun BoxScope.WorldMinimapHud(
     }
     val regionHandle = region?.handle
     LaunchedEffect(regionHandle) {
+        inspectionQueryRequested = false
+        pendingInspectionBaseRevision = -1L
         host.recenterMiniMap()
     }
     val miniMapWaypointLabel = stringResource(FeatureSocialR.string.world_minimap_waypoint_label)
@@ -227,6 +282,40 @@ fun BoxScope.WorldMinimapHud(
         },
         onStopTracking = host::stopTrackingMiniMapAvatar,
         onOpenAboutLand = onOpenAboutLand,
+        onOpenAboutLandForInspectedParcel = { parcel ->
+            if (onOpenAboutLandForInspectedParcel != null) {
+                onOpenAboutLandForInspectedParcel(parcel)
+            } else {
+                host.setAboutLandTargetParcel(parcel)
+                onOpenAboutLand()
+            }
+        },
+        inspectedParcel = activeInspectedParcel,
+        inspectedParcelLoading = inspectedParcelLoading,
+        inspectedParcelOwnerName = inspectedParcelOwnerName,
+        onLongPressInspectParcel = { rx, ry ->
+            val bounds = ParcelSelectionBounds.fromDragPoints(rx, ry, rx, ry)
+            val revBefore = host.session.inspectedParcelPropertiesRevision.value
+            val sent = host.session.requestParcelProperties(
+                west = bounds.west,
+                south = bounds.south,
+                east = bounds.east,
+                north = bounds.north,
+                snapSelection = false,
+                intent = ParcelPropertiesRequestIntent.INSPECTED_PARCEL_QUERY,
+            )
+            if (sent) {
+                pendingInspectionBaseRevision = revBefore
+                inspectionQueryRequested = true
+            } else {
+                pendingInspectionBaseRevision = -1L
+                inspectionQueryRequested = false
+            }
+        },
+        onDismissInspectedParcel = {
+            inspectionQueryRequested = false
+            pendingInspectionBaseRevision = -1L
+        },
         onOpenWorldMap = {
             val regionName = region?.name?.trim().orEmpty()
             if (regionName.isNotEmpty()) {

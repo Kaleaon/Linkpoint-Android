@@ -1085,7 +1085,7 @@ _INLINE_LITERAL_LCARS_SHAPE_RE = re.compile(
 _PILL_999_DP_ARG_RE = re.compile(r"\b999(?:\.0+)?\.dp\b")
 _NON_ZERO_DP_LITERAL_RE = re.compile(r"\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b")
 _LCARS_CHROME_TOKENS_DECL_RE = re.compile(r"\bdata\s+class\s+LcarsChromeTokens\s*\(")
-_LCARS_TOKENS_FOR_DECL_RE = re.compile(r"\bfun\s+lcarsTokensFor\s*\(")
+_LCARS_TOKENS_FOR_DECL_RE = re.compile(r"\bfun\s+(?:lcarsTokensFor|resolveLcarsTokens)\s*\(")
 _UNSCALED_LCARS_CHROME_TOKENS_RE = re.compile(r"\bLcarsChromeTokens(?:\s*\.\s*Default|\s*\(\s*\))")
 _VIEWER_THEME_LCARS_CONST_DP_RE = re.compile(
     r"\b(?:const\s+)?(?:val|var)\s+LCARS_[A-Z0-9_]*\b[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
@@ -2530,8 +2530,8 @@ def _lcars_chrome_tokens_declaration_lines(source: str) -> set[int]:
 
 
 def _lcars_tokens_for_function_lines(source: str) -> set[int]:
-    """Return 1-based line numbers belonging to `fun lcarsTokensFor(...) { ... }`."""
-    if not source or "lcarsTokensFor" not in source:
+    """Return 1-based line numbers belonging to `fun lcarsTokensFor(...)` or `fun resolveLcarsTokens(...)`."""
+    if not source or ("lcarsTokensFor" not in source and "resolveLcarsTokens" not in source):
         return set()
     masked = mask_kotlin_strings_and_comments_fast(source)
     line_starts = _get_line_starts(source)
@@ -5087,7 +5087,7 @@ def check_ui_semantic_token_invariants(
                 if rel_theme != "LookTokenModels.kt":
                     unscaled_exempt_lines = (
                         _lcars_tokens_for_function_lines(source)
-                        if rel_theme == "LookResolver.kt"
+                        if rel_theme in ("LookResolver.kt", "LookLcarsTokenResolver.kt")
                         else frozenset()
                     )
                     violations.extend(

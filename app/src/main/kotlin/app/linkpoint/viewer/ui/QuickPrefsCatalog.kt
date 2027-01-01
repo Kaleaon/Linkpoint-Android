@@ -144,7 +144,29 @@ object QuickPrefsCatalog {
 
     val validPrefKeys: Set<String> = byPrefKey.keys
 
+    val developerOnlyPrefKeys: List<String> = entries
+        .filter { it.developerOnly }
+        .map { it.prefKey }
+
     fun findByPrefKey(prefKey: String): QuickPrefsCatalogEntry? = byPrefKey[prefKey.trim()]
+
+    fun isVisible(
+        entry: QuickPrefsCatalogEntry,
+        developerModeEnabled: Boolean,
+    ): Boolean = !entry.developerOnly || developerModeEnabled
+
+    fun visibleEntries(developerModeEnabled: Boolean): List<QuickPrefsCatalogEntry> = entries.filter { entry ->
+        isVisible(entry, developerModeEnabled)
+    }
+
+    fun visiblePinnedControls(
+        pinnedControls: List<QuickPrefsPinnedControl>,
+        developerModeEnabled: Boolean,
+    ): List<Pair<QuickPrefsPinnedControl, QuickPrefsCatalogEntry>> = pinnedControls.mapNotNull { pinned ->
+        findByPrefKey(pinned.prefKey)
+            ?.takeIf { entry -> isVisible(entry, developerModeEnabled) }
+            ?.let { entry -> pinned to entry }
+    }
 
     @Composable
     fun controlTypeSummary(
@@ -1557,6 +1579,9 @@ object QuickPrefsCatalog {
                 write = { host, v -> host.setPlayTypingAnimation(v) },
             ),
         ),
+    ) + buildGridsSocialAndAdvancedCatalogEntries()
+
+    private fun buildGridsSocialAndAdvancedCatalogEntries(): List<QuickPrefsCatalogEntry> = listOf(
         // ---- Grids & Navigation ----
         catalogEntry(
             prefKey = "auto_reconnect",
@@ -1659,10 +1684,12 @@ internal fun PinnedQuickPrefsSection(
     host: ViewerHost,
     pinnedControls: List<QuickPrefsPinnedControl>,
     modifier: Modifier = Modifier,
+    developerModeEnabled: Boolean = false,
 ) {
-    val resolved = pinnedControls.mapNotNull { pinned ->
-        QuickPrefsCatalog.findByPrefKey(pinned.prefKey)?.let { entry -> pinned to entry }
-    }
+    val resolved = QuickPrefsCatalog.visiblePinnedControls(
+        pinnedControls = pinnedControls,
+        developerModeEnabled = developerModeEnabled,
+    )
     if (resolved.isEmpty()) return
 
     val cs = MaterialTheme.colorScheme

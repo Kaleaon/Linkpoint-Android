@@ -25,13 +25,6 @@ fun PersonaChatRange.toLocalChatRange(): LocalChatRange = when (this) {
     PersonaChatRange.WHISPER -> LocalChatRange.WHISPER
 }
 
-/** Maps UI [LocalChatRange] to persisted [PersonaChatRange]. */
-fun LocalChatRange.toPersonaChatRange(): PersonaChatRange = when (this) {
-    LocalChatRange.SAY -> PersonaChatRange.SAY
-    LocalChatRange.SHOUT -> PersonaChatRange.SHOUT
-    LocalChatRange.WHISPER -> PersonaChatRange.WHISPER
-}
-
 /** Account/grid/session identity of the loaded Persona Studio state. */
 data class RoleplayPersonaSessionScope(val avatarId: UUID, val gridScope: String, val revision: Long)
 
