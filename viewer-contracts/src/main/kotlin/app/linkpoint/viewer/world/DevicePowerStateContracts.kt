@@ -127,12 +127,16 @@ data class DevicePowerState(
     /** True when [settingBatterySaver] or [effectiveBatterySaver] is active. */
     fun isEffectiveBatterySaver(settingBatterySaver: Boolean = false): Boolean = settingBatterySaver || effectiveBatterySaver
 
+    /** True when running unplugged with low battery (1..20%). */
+    val isLowUnpluggedBattery: Boolean
+        get() = !isCharging && batteryPercent in 1..LOW_BATTERY_THRESHOLD_PERCENT
+
     /** True when OS/app power saving, Game Mode Battery, PiP mode, thermal pressure, or low unplugged battery warrants 30 FPS eco pacing. */
     val isPowerConstrained: Boolean
         get() = effectiveBatterySaver ||
             inPictureInPicture ||
             isThermalProtectionActive ||
-            (!isCharging && batteryPercent in 1..LOW_BATTERY_THRESHOLD_PERCENT)
+            isLowUnpluggedBattery
 
     /** True when running unplugged on normal battery without thermal or power-save pressure. */
     val isUnpluggedNormal: Boolean
