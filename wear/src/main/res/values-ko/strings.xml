@@ -53,6 +53,13 @@
     <string name="wear_complication_offline_cd">Linkpoint 오프라인</string>
     <string name="wear_complication_offline_long">Linkpoint 오프라인</string>
     <string name="wear_complication_offline_short">오프</string>
+    <string name="wear_emote_clap">박수</string>
+    <string name="wear_emote_dance">춤추기</string>
+    <string name="wear_emote_laugh">웃기</string>
+    <string name="wear_emote_wave">손 흔들기</string>
+    <string name="wear_emotes_kind_gesture">제스처</string>
+    <string name="wear_emotes_no_gestures">로드된 제스처 없음</string>
+    <string name="wear_emotes_title">이모트</string>
     <plurals name="wear_friends_count">
         <item quantity="other">친구 %1$d명</item>
     </plurals>
@@ -65,10 +72,28 @@
     <string name="wear_im_reply_dictate">음성으로 답장</string>
     <string name="wear_im_reply_prompt">%1$s에게 답장</string>
     <string name="wear_im_title">읽지 않은 IM</string>
+    <string name="wear_local_chat_dictate">음성 입력</string>
+    <string name="wear_local_chat_dictate_prompt_say">로컬 채팅으로 말하기</string>
+    <string name="wear_local_chat_dictate_prompt_whisper">로컬 채팅으로 귓속말</string>
+    <string name="wear_local_chat_empty">최근 로컬 채팅 없음</string>
+    <string name="wear_local_chat_mode_say">모드: 말하기</string>
+    <string name="wear_local_chat_mode_whisper">모드: 귓속말</string>
+    <string name="wear_local_chat_quick_great_set">멋진 무대예요!</string>
+    <string name="wear_local_chat_quick_hi">모두 안녕하세요!</string>
+    <string name="wear_local_chat_title">로컬 채팅</string>
+    <string name="wear_local_chat_whisper_badge">귓속말</string>
     <string name="wear_nav_camera">카메라</string>
+    <string name="wear_nav_emotes">이모트</string>
+    <plurals name="wear_nav_emotes_count_summary">
+        <item quantity="other">제스처 %1$d개</item>
+    </plurals>
     <string name="wear_nav_im_reply">IM</string>
     <plurals name="wear_nav_im_unread_summary">
         <item quantity="other">미읽음 %1$d</item>
+    </plurals>
+    <string name="wear_nav_local_chat">로컬 채팅</string>
+    <plurals name="wear_nav_local_chat_count_summary">
+        <item quantity="other">메시지 %1$d개</item>
     </plurals>
     <string name="wear_nav_offers">요청</string>
     <plurals name="wear_nav_offers_count_summary">
@@ -86,6 +111,12 @@
     <plurals name="wear_nav_routines_count_summary">
         <item quantity="other">%1$d개 사용 가능</item>
     </plurals>
+    <string name="wear_off_wrist_away_no_sensor_hint">착용 감지 센서 없음</string>
+    <string name="wear_off_wrist_away_off">자동 자리 비움 · 꺼짐</string>
+    <string name="wear_off_wrist_away_on">자동 자리 비움 · 벗을 때 켜짐</string>
+    <string name="wear_off_wrist_away_tap_to_disable">탭하여 끄기</string>
+    <string name="wear_off_wrist_away_tap_to_enable">워치를 벗으면 자동 자리 비움</string>
+    <string name="wear_off_wrist_away_unavailable">자동 자리 비움 사용 불가</string>
     <string name="wear_offer_accept_cd">%2$s의 %1$s 수락</string>
     <string name="wear_offer_confirm_group_fee_body">L$%2$d로 %1$s에 가입하시겠습니까?</string>
     <string name="wear_offer_confirm_group_fee_title">유료 그룹에 가입할까요?</string>

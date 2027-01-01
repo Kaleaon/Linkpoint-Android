@@ -205,7 +205,7 @@ fun BuildStudioPbrScannerCard(
     }
 
     if (showPbrScannerDialog) {
-        CameraTextureCaptureDialog(
+        FeatureWorldToolsHostBridge.modals.CameraTextureCaptureDialog(
             mode = CameraCaptureMode.PBR_MATERIAL,
             maxDimension = session.localTextures.maxDimension,
             memoryTrimEvents = host.creativeToolTrimEvent,
@@ -274,7 +274,7 @@ fun AssetUploadCaptureDialogs(
     val cameraMaxDimension = host?.session?.localTextures?.maxDimension ?: LocalTextureRegistry.MAX_DIMENSION
 
     if (showCameraCaptureDialog) {
-        CameraTextureCaptureDialog(
+        FeatureWorldToolsHostBridge.modals.CameraTextureCaptureDialog(
             isConfirmBusy = isEncodingCameraPng,
             maxDimension = cameraMaxDimension,
             memoryTrimEvents = host?.creativeToolTrimEvent,

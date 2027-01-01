@@ -1010,7 +1010,7 @@ fun BomLayerManagerTab(
         val initialOverlay = SecondLifeUvOverlay.fromBakedSlot(targetSlot).let {
             if (it == SecondLifeUvOverlay.NONE) SecondLifeUvOverlay.HEAD else it
         }
-        LocalTextureSketchpadDialog(
+        FeatureInventoryHostBridge.modals.LocalTextureSketchpadDialog(
             host = host,
             displayName = "bom_${channelSpec?.shortLabel?.lowercase()?.replace(' ', '_') ?: targetSlot}_${System.currentTimeMillis() / 1000L}",
             initialUvOverlay = initialOverlay,
