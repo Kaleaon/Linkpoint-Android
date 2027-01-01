@@ -864,31 +864,36 @@ fun ParcelAdminScreen(host: ViewerHost) {
 
         ConfirmationDialogs(p = p, bannedList = bannedList)
 
-        activeTexturePickerTarget?.let { target ->
-            val currentDraft = draft ?: p?.let(ParcelEditDraft::fromParcel)
-            InventoryTexturePickerDialog(
-                host = host,
-                slot = ProfilePortraitSlot.SECOND_LIFE,
-                titleOverride = stringResource(
-                    if (target == ParcelTexturePickerTarget.MEDIA_TEXTURE) {
-                        R.string.settings_parcel_admin_media_texture_picker_title
-                    } else {
-                        R.string.settings_parcel_admin_search_snapshot_picker_title
-                    },
-                ),
-                onSelectTexture = { selectedUuid ->
-                    if (canManage && currentDraft != null) {
-                        draft = if (target == ParcelTexturePickerTarget.MEDIA_TEXTURE) {
-                            currentDraft.withMediaTextureId(selectedUuid)
-                        } else {
-                            currentDraft.withSnapshotId(selectedUuid)
-                        }
-                    }
-                    activeTexturePickerTarget = null
+        ParcelTexturePickerHost()
+    }
+}
+
+@Composable
+private fun ParcelAdminScreenState.ParcelTexturePickerHost() {
+    activeTexturePickerTarget?.let { target ->
+        val currentDraft = draft ?: p?.let(ParcelEditDraft::fromParcel)
+        InventoryTexturePickerDialog(
+            host = host,
+            slot = ProfilePortraitSlot.SECOND_LIFE,
+            titleOverride = stringResource(
+                if (target == ParcelTexturePickerTarget.MEDIA_TEXTURE) {
+                    R.string.settings_parcel_admin_media_texture_picker_title
+                } else {
+                    R.string.settings_parcel_admin_search_snapshot_picker_title
                 },
-                onDismiss = { activeTexturePickerTarget = null },
-            )
-        }
+            ),
+            onSelectTexture = { selectedUuid ->
+                if (canManage && currentDraft != null) {
+                    draft = if (target == ParcelTexturePickerTarget.MEDIA_TEXTURE) {
+                        currentDraft.withMediaTextureId(selectedUuid)
+                    } else {
+                        currentDraft.withSnapshotId(selectedUuid)
+                    }
+                }
+                activeTexturePickerTarget = null
+            },
+            onDismiss = { activeTexturePickerTarget = null },
+        )
     }
 }
 
