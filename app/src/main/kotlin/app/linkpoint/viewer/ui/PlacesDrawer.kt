@@ -1377,7 +1377,7 @@ private fun PlacesDrawerEmbeddedPanel(
             modifier = Modifier.fillMaxWidth(),
             widthPolicy = widthPolicy,
             fillMaxHeight = false,
-            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: ThemedToolPanel applies inner panel padding
+            contentPadding = PaddingValues(),
         ) {
             CompositionLocalProvider(LocalSnackbarHostState provides snack) {
                 content(

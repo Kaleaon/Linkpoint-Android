@@ -134,7 +134,7 @@ private fun PlacesHomeActionsBarContent(
         ThemedFlowActionRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
             horizontalSpacing = 6.dp,
             verticalSpacing = 4.dp,
         ) {
@@ -175,7 +175,7 @@ private fun PlacesHomeActionsBarContent(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(
                     text = viewerStringResource("world_map_teleport_home", "Teleport Home"),
                     maxLines = 1,
@@ -196,7 +196,7 @@ private fun PlacesHomeActionsBarContent(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(
                     text = viewerStringResource("world_map_set_home", "Set Home"),
                     maxLines = 1,

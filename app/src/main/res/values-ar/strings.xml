@@ -794,6 +794,7 @@
         <item quantity="many">تم لصق %1$d عنصرًا في %2$s.</item>
         <item quantity="other">تم لصق %1$d عنصرًا في %2$s.</item>
     </plurals>
+    <string name="inventory_copied_to_marketplace_notice">تم نسخ \"%1$s\" إلى قوائم المتجر.</string>
     <string name="inventory_dual_pane_disable_cd">إغلاق المخزون ثنائي الأجزاء</string>
     <string name="inventory_dual_pane_enable_cd">فتح المخزون ثنائي الأجزاء</string>
     <string name="inventory_empty_filtered">لا تطابق أي أصناف مع البحث الحالي أو التصفية.</string>
@@ -861,6 +862,7 @@
     <string name="inventory_marketplace_stock_synced_notice">تمت مزامنة المخزون لـ \"%1$s\" (%2$d في المخزون).</string>
     <string name="inventory_menu_close_all_windows">إغلاق جميع نوافذ المخزون</string>
     <string name="inventory_menu_new_window">نافذة مخزون جديدة</string>
+    <string name="inventory_moved_to_marketplace_notice">تم نقل \"%1$s\" إلى قوائم المتجر.</string>
     <string name="inventory_multi_select_clear">خالي</string>
     <plurals name="inventory_multi_select_count">
         <item quantity="zero">لم يتم تحديد أي عنصر (%1$d)</item>
@@ -1677,7 +1679,14 @@
     <string name="snapshot_preview_name_label">اسم الناصور</string>
     <string name="snapshot_preview_outfit_credits_empty">لم يتم العثور على ملابس أو ملحقات مرتداة لهذه اللقطة.</string>
     <string name="snapshot_preview_outfit_credits_hide_huds">إخفاء HUD (%1$d)</string>
-    <string name="snapshot_preview_outfit_credits_selected_count">تم تحديد %1$d من %2$d عناصر</string>
+    <plurals name="snapshot_preview_outfit_credits_selected_count">
+        <item quantity="zero">تم تحديد %1$d من %2$d عناصر</item>
+        <item quantity="one">تم تحديد %1$d من %2$d عنصر</item>
+        <item quantity="two">تم تحديد %1$d من %2$d عنصرين</item>
+        <item quantity="few">تم تحديد %1$d من %2$d عناصر</item>
+        <item quantity="many">تم تحديد %1$d من %2$d عنصراً</item>
+        <item quantity="other">تم تحديد %1$d من %2$d عنصر</item>
+    </plurals>
     <string name="snapshot_preview_outfit_credits_show_huds">إظهار HUD (%1$d)</string>
     <string name="snapshot_preview_outfit_credits_slot_creator">%1$s · %2$s</string>
     <string name="snapshot_preview_outfit_credits_unknown_creator">مصمم غير معروف</string>
