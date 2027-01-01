@@ -942,6 +942,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.ENUM_PALETTE_FAMILY_DAYLIGHT -> R.string.enum_palette_family_daylight
         ViewerHostStringKey.ENUM_PALETTE_FAMILY_DYNAMIC -> R.string.enum_palette_family_dynamic
         ViewerHostStringKey.ENUM_PALETTE_FAMILY_METAL_JEWEL -> R.string.enum_palette_family_metal_jewel
+        ViewerHostStringKey.ENUM_PALETTE_FAMILY_MODERN_DARK -> R.string.enum_palette_family_modern_dark
         ViewerHostStringKey.ENUM_PALETTE_FAMILY_TERMINAL_NEON -> R.string.enum_palette_family_terminal_neon
         ViewerHostStringKey.ENUM_SHADOW_POLICY_BEVEL -> ViewerThemeR.string.enum_shadow_policy_bevel
         ViewerHostStringKey.ENUM_SHADOW_POLICY_ELEVATED -> ViewerThemeR.string.enum_shadow_policy_elevated
