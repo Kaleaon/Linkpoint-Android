@@ -526,7 +526,7 @@ fun TeleportModalSheetContent(
                         ThemedButton(
                             onClick = onCancel,
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
                             variant = ThemedButtonVariant.TEXT,
                         ) {
                             Text(
@@ -571,7 +571,7 @@ fun TeleportModalSheetContent(
                     }
                 }
 
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(LocalLinkpointDensity.current.compactSpacing))
 
                 // Compact determinate progress bar
                 ThemedLinearTrack(
@@ -583,7 +583,7 @@ fun TeleportModalSheetContent(
 
                 // Compact milestone chips row (Resolve · Contact · Prepare · Arrive)
                 if (!isFailed) {
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(LocalLinkpointDensity.current.compactSpacing))
                     val milestoneThresholds = TELEPORT_MILESTONES.map { it.minPercent }
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
@@ -652,7 +652,7 @@ fun TeleportModalSheetContent(
                     val isMaturityRestricted = teleport.reasonCode == TeleportMessages.CODE_MATURITY_RESTRICTED
                     val errorMessage = teleport.error
                     if (!errorMessage.isNullOrBlank() && errorMessage != teleport.statusText) {
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(LocalLinkpointDensity.current.compactSpacing))
                         ThemedInlineStatusBanner(
                             message = errorMessage,
                             tone = StatusBadgeTone.ERROR,
@@ -667,7 +667,7 @@ fun TeleportModalSheetContent(
                         val maxLabel = accountMaturity.maxAllowed?.let {
                             stringResource(teleportMaturityLabelResId(it))
                         }
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(LocalLinkpointDensity.current.compactSpacing))
                         ThemedInlineStatusBanner(
                             message = if (maxLabel != null) {
                                 stringResource(
@@ -689,7 +689,7 @@ fun TeleportModalSheetContent(
                     }
                     val maturityErrorReason = accountMaturity.lastErrorReason
                     if (isMaturityRestricted && maturityErrorReason != null) {
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
                         ThemedInlineStatusBanner(
                             message = maturityErrorReason.formatLocalized(),
                             tone = StatusBadgeTone.ERROR,
@@ -700,7 +700,7 @@ fun TeleportModalSheetContent(
                     }
                     val autoRetry = teleport.autoRetry
                     if (autoRetry != null) {
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(LocalLinkpointDensity.current.compactSpacing))
                         ThemedInlineStatusBanner(
                             message = stringResource(
                                 R.string.teleport_auto_retry_countdown,
@@ -717,7 +717,7 @@ fun TeleportModalSheetContent(
                         )
                     }
                     if (!disconnectedNotice.isNullOrBlank()) {
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(LocalLinkpointDensity.current.compactSpacing))
                         ThemedInlineStatusBanner(
                             message = disconnectedNotice,
                             tone = StatusBadgeTone.ERROR,

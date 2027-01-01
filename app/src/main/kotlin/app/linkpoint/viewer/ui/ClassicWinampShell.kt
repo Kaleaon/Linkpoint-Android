@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -92,6 +93,7 @@ internal fun WinampClassicShell(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val highContrast = LocalHighContrastEnabled.current || state.look.highContrast
     val navShape = state.look.navIndicatorShape
     val spacingUnit = state.layout.spacingUnit
     val listSpacing = state.look.listSpacing
@@ -216,8 +218,10 @@ internal fun WinampClassicShell(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                         ) {
+                            val gripLineColor = if (highContrast) cs.primary else cs.primary.copy(alpha = 0.55f)
                             WinampGripLines(
-                                color = cs.primary.copy(alpha = 0.55f),
+                                color = gripLineColor,
+                                highContrast = highContrast,
                                 modifier = Modifier.weight(1f).height(8.dp),
                             )
                             Text(
@@ -229,7 +233,8 @@ internal fun WinampClassicShell(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             WinampGripLines(
-                                color = cs.primary.copy(alpha = 0.55f),
+                                color = gripLineColor,
+                                highContrast = highContrast,
                                 modifier = Modifier.weight(1f).height(8.dp),
                             )
                             Row(
@@ -403,12 +408,19 @@ private fun LiveWinampEqVisualizer(
 private fun WinampGripLines(
     color: Color,
     modifier: Modifier = Modifier,
+    highContrast: Boolean = false,
 ) {
     Canvas(modifier = modifier.clearAndSetSemantics {}) {
         val y1 = size.height * 0.25f
         val y2 = size.height * 0.75f
-        drawLine(color, Offset(0f, y1), Offset(size.width, y1), strokeWidth = 1.dp.toPx())
-        drawLine(color.copy(alpha = color.alpha * 0.65f), Offset(0f, y2), Offset(size.width, y2), strokeWidth = 1.dp.toPx())
+        val strokeWidth = if (highContrast) 1.5.dp.toPx() else 1.dp.toPx()
+        val secondaryColor = if (highContrast) {
+            color.copy(alpha = (color.alpha * 0.85f).coerceAtLeast(0.85f))
+        } else {
+            color.copy(alpha = color.alpha * 0.65f)
+        }
+        drawLine(color, Offset(0f, y1), Offset(size.width, y1), strokeWidth = strokeWidth)
+        drawLine(secondaryColor, Offset(0f, y2), Offset(size.width, y2), strokeWidth = strokeWidth)
     }
 }
 
@@ -427,6 +439,7 @@ private fun WinampTransportTabButton(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val tabInteractionSource = remember(destination) { MutableInteractionSource() }
     Box(
         modifier = modifier
@@ -452,12 +465,13 @@ private fun WinampTransportTabButton(
         contentAlignment = Alignment.Center,
     ) {
         // Miniature Winamp LED power pip at top-left
+        val unlitColor = if (highContrast) cs.outline else cs.outlineVariant.copy(alpha = 0.35f)
         Box(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(start = 3.dp, top = 1.dp)
                 .size(width = 7.dp, height = 3.dp)
-                .background(if (active) lp.ok else cs.outlineVariant.copy(alpha = 0.35f))
+                .background(if (active) lp.ok else unlitColor)
                 .testTag("winamp_tab_pip_${destination.testTagKey}"),
         )
         ShellVerticalRailItemContent(

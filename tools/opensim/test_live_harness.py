@@ -581,12 +581,14 @@ class ReportJunitTest(unittest.TestCase):
             self.assertIn("new_supported_op", out.getvalue())
 
     def test_report_junit_forwards_100ms_noise_floor_and_fails_multi_hundred_ms_regressions(self):
+        # Default MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS is 0.0ms -> proportional minDeltaRelCap floor (29 * 0.15 = 4.35ms).
         self.assertAlmostEqual(
             report_junit.resolve_latency_noise_floor(
                 29.0, default_min_delta=250.0, min_delta_rel_cap=0.15
             ),
             4.35,
         )
+        # Explicit min_abs_floor=100.0 is forwarded through the tools/opensim wrapper.
         self.assertAlmostEqual(
             report_junit.resolve_latency_noise_floor(
                 29.0, default_min_delta=250.0, min_delta_rel_cap=0.15, min_abs_floor=100.0
@@ -610,9 +612,9 @@ class ReportJunitTest(unittest.TestCase):
                 f.write(
                     '{\n'
                     '  "schemaVersion": 1,\n'
-                    '  "defaults": {"softThresholdPct": 50.0, "hardThresholdPct": 150.0, "minDeltaMs": 250.0, "minDeltaRelCap": 0.15, "minAbsNoiseFloorMs": 100.0},\n'
+                    '  "defaults": {"softThresholdPct": 50.0, "hardThresholdPct": 150.0, "minDeltaMs": 250.0, "minDeltaRelCap": 0.15},\n'
                     '  "metrics": {\n'
-                    '    "OpenSimLiveSessionTest.eventQueueGetDeliversAndRecoversFromTransientError::login": {"elapsedMs": 29.0, "allowUncappedNoiseFloor": true},\n'
+                    '    "OpenSimLiveSessionTest.eventQueueGetDeliversAndRecoversFromTransientError::login": {"elapsedMs": 29.0},\n'
                     '    "OpenSimLiveSessionTest.eventQueueGetDeliversAndRecoversFromTransientError::asset_fetch": {"elapsedMs": 500.0}\n'
                     '  }\n'
                     '}\n'
@@ -620,16 +622,15 @@ class ReportJunitTest(unittest.TestCase):
             report_path = os.path.join(latency, "live.json")
             summary_path = os.path.join(tmp, "summary.md")
 
-            # 29ms -> 102ms (+73ms) login jitter is within allowUncappedNoiseFloor (87.0ms) and
-            # 500ms -> 590ms (+90ms) asset_fetch jitter is within the 100.0ms minAbsNoiseFloorMs -> PASS
+            # 29ms -> 33ms (+4ms, within 4.35ms proportional floor) and 500ms -> 540ms (+40ms, within 75ms floor) -> PASS
             with open(report_path, "w", encoding="utf-8") as f:
                 f.write(
                     '{\n'
                     '  "suite": "OpenSimLiveSessionTest",\n'
                     '  "testName": "eventQueueGetDeliversAndRecoversFromTransientError",\n'
                     '  "operations": [\n'
-                    '    {"name": "login", "elapsedMs": 102.0},\n'
-                    '    {"name": "asset_fetch", "elapsedMs": 590.0}\n'
+                    '    {"name": "login", "elapsedMs": 33.0},\n'
+                    '    {"name": "asset_fetch", "elapsedMs": 540.0}\n'
                     '  ]\n'
                     '}\n'
                 )
@@ -649,7 +650,7 @@ class ReportJunitTest(unittest.TestCase):
                     '  "suite": "OpenSimLiveSessionTest",\n'
                     '  "testName": "eventQueueGetDeliversAndRecoversFromTransientError",\n'
                     '  "operations": [\n'
-                    '    {"name": "login", "elapsedMs": 102.0},\n'
+                    '    {"name": "login", "elapsedMs": 33.0},\n'
                     '    {"name": "asset_fetch", "elapsedMs": 1300.0}\n'
                     '  ]\n'
                     '}\n'

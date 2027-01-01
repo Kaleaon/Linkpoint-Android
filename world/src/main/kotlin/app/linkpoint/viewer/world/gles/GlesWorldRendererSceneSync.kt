@@ -959,6 +959,7 @@ internal fun GlesWorldRenderer.syncAnisotropy(tex: GlesTextureCache) {
     val _ = splitTransmissionThicknessGpuCache.setAnisotropy(targetAnisotropy)
     val _ = splitClearcoatGpuCache.setAnisotropy(targetAnisotropy)
     val _ = splitSheenGpuCache.setAnisotropy(targetAnisotropy)
+    val _ = diffuseTransmissionGpuCache.setAnisotropy(targetAnisotropy)
     val _ = envPasses?.setAnisotropy(targetAnisotropy)
 }
 
@@ -1039,28 +1040,19 @@ internal fun GlesWorldRenderer.scheduleBackgroundCullingIfStale(selfLocalId: Lon
     if (cullingParams.bypassBackgroundPrepCache) return
     val filter = resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, selfLocalId)
     val avatarQuality = resolveAvatarQualityPolicy()
-    bgPrepWorker.scheduleIfStale(
+    scheduleBackgroundCullingIfStale(
         cullingParams = cullingParams,
-        scene = session.scene,
         drawDistanceMeters = effectiveDrawDistanceMeters(),
         culler = frustumCuller,
         filter = filter,
         selfLocalId = selfLocalId,
         isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
-        waterHiddenLocalIds = waterHiddenLocalIds,
-        isAvatarJellyDolled = avatarTracker::isJellyDolled,
-        derenderedIds = assetBlacklist.objectAndAvatarIds,
-        selfAvatarId = session.selfId,
-        blacklistVersion = blacklistVersion.get(),
         minScreenSizePx = WorldRenderOptimization.resolveScreenSizeCullMinPx(
             deviceTier = deviceTier,
             thermalTier = framePacing.appliedThermalTier,
             batterySaverEnabled = effectiveBatterySaver,
         ),
         exemptLocalIds = selectedLocalIds,
-        priorVisibleLocalIds = lastVisibleCandidateIds,
-        meshDecodeVersion = meshes.decodeCompletionVersion,
-        isHeadRiggedMesh = meshes::peekIsHeadRigged,
         jellyDollStateVersion = avatarTracker.jellyDollStateVersion,
         crowdBudget = SharedCrowdBudgetPolicy.resolve(
             tierPolicy = RenderTierPolicy.forTier(deviceTier),
@@ -1068,6 +1060,18 @@ internal fun GlesWorldRenderer.scheduleBackgroundCullingIfStale(selfLocalId: Lon
             userMaxNonImpostorAvatars = maxNonImpostorAvatars,
         ),
         maxDrawnObjects = effectiveMaxDrawnObjects(),
+        occlusionConfig = buildOcclusionConfig(
+            filter = filter,
+            thermalTier = framePacing.appliedThermalTier,
+            batterySaverEnabled = effectiveBatterySaver,
+            budgetTier = currentBudget.tier,
+        ),
+        maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+        maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
+        alwaysShowFriends = avatarTracker.alwaysShowFriends,
+        avatarOverrides = avatarTracker.avatarOverrides,
+        avatarOverridesVersion = avatarTracker.avatarOverridesVersion,
+        waterHiddenLocalIds = waterHiddenLocalIds,
         reflectionCuller = reflectionCulling.reflectionFrustumCuller,
         waterHeight = session.region.value?.waterHeight ?: lighting.waterHeight,
         localProbeVolume = reflectionCulling.localProbeCullingVolume,
@@ -1075,20 +1079,6 @@ internal fun GlesWorldRenderer.scheduleBackgroundCullingIfStale(selfLocalId: Lon
         planarMirrorLocalId = reflectionCulling.activePlanarMirror?.localId,
         sunShadowVolume = reflectionCulling.sunShadowCullingVolume,
         projectorShadowFrustums = reflectionCulling.projectorShadowFrustums,
-        occlusionConfig = buildOcclusionConfig(
-            filter = filter,
-            thermalTier = framePacing.appliedThermalTier,
-            batterySaverEnabled = effectiveBatterySaver,
-            budgetTier = currentBudget.tier,
-        ),
-        friendAvatarIds = friendAvatarIds,
-        friendIdsVersion = friendIdsVersion.get(),
-        maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
-        maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
-        isRiggedMesh = meshes::peekIsRigged,
-        alwaysShowFriends = avatarTracker.alwaysShowFriends,
-        avatarOverrides = avatarTracker.avatarOverrides,
-        avatarOverridesVersion = avatarTracker.avatarOverridesVersion,
     )
 }
 
@@ -1136,8 +1126,6 @@ internal fun GlesWorldRenderer.syncSceneObjects(
         thermalTier = framePacing.appliedThermalTier,
         batterySaverEnabled = effectiveBatterySaver,
     )
-    val vpHeight = cullingParams.viewportHeightPx
-    val currentFov = cullingParams.fovYDegrees
     val exemptIds = selectedLocalIds
     val meshDecodeVer = meshes.decodeCompletionVersion
     val maxObjects = effectiveMaxDrawnObjects()
@@ -1163,110 +1151,58 @@ internal fun GlesWorldRenderer.syncSceneObjects(
         batterySaverEnabled = effectiveBatterySaver,
         budgetTier = budget.tier,
     )
-    val culling =
-        (
-            if (cullingParams.bypassBackgroundPrepCache) {
-                null
-            } else {
-                bgPrepWorker.peekIfFresh(
-                    sceneVersion = sceneVersion,
-                    camPos = camVec,
-                    drawDistanceMeters = drawDist,
-                    isMouselook = isMouselook,
-                    filter = filter,
-                    selfLocalId = selfLocalId,
-                    blacklistVersion = blVer,
-                    camForward = camForward,
-                    minScreenSizePx = minScreenSizePx,
-                    viewportHeightPx = vpHeight,
-                    fovYDegrees = currentFov,
-                    exemptLocalIds = exemptIds,
-                    meshDecodeVersion = meshDecodeVer,
-                    jellyDollStateVersion = jellyStateVer,
-                    cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
-                    maxDrawnObjects = maxObjects,
-                    minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
-                    reflectionEnabled = reflCuller != null,
-                    waterHeight = reflWaterHeight,
-                    localProbeLocalId = localProbeVol?.probeLocalId,
-                    planarMirrorLocalId = mirrorLocalId,
-                    friendIdsVersion = friendIdsVersion.get(),
-                    maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
-                    maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
-                    alwaysShowFriends = avatarTracker.alwaysShowFriends,
-                    avatarOverridesVersion = avatarOverridesVer,
-                    occlusionEnabled = occlusionEnabled,
-                    sunShadowVolume = sunShadowVol,
-                    projectorShadowFrustums = projectorFrustums,
-                )
-            }
-            ) ?: SharedSceneCuller.collectCandidates(
-            scene = session.scene,
-            camX = camVec.x,
-            camY = camVec.y,
-            camZ = camVec.z,
-            drawDistanceMeters = drawDist,
-            culler = culler,
-            filter = filter,
-            selfLocalId = selfLocalId,
-            isMouselook = isMouselook,
-            waterHiddenLocalIds = waterHiddenLocalIds,
-            isJellyDolled = avatarTracker::isJellyDolled,
-            derenderedIds = derenderedIds,
-            selfAvatarId = selfUuid,
-            minScreenSizePx = minScreenSizePx,
-            viewportHeightPx = vpHeight,
-            fovYDegrees = currentFov,
-            exemptLocalIds = exemptIds,
-            priorVisibleLocalIds = lastVisibleCandidateIds,
-            isHeadRiggedMesh = meshes::peekIsHeadRigged,
-            cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
-            reflectionCuller = reflCuller,
-            mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
-            localProbeVolume = localProbeVol,
-            planarMirrorCuller = mirrorCuller,
-            sunShadowVolume = sunShadowVol,
-            projectorShadowFrustums = projectorFrustums,
-            scratch = sceneCullerScratch,
-            occlusionConfig = buildOcclusionConfig(
-                filter = filter,
-                thermalTier = framePacing.appliedThermalTier,
-                batterySaverEnabled = effectiveBatterySaver,
-                budgetTier = budget.tier,
-            ),
-            friendAvatarIds = friendAvatarIds,
-            maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
-            maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
-            isRiggedMesh = meshes::peekIsRigged,
-            alwaysShowFriends = avatarTracker.alwaysShowFriends,
-            avatarOverrides = avatarTracker.avatarOverrides,
-        )
-    cubemapCapture.markSceneSynced(activeFrameCubemapToken)
-    val candidates = culling.candidates
-    val occludedLocalIds = culling.occludedLocalIds
-    val occludedCount = culling.occludedCount
-    lastVisibleCandidateIds.clear()
-    for (c in candidates) {
-        lastVisibleCandidateIds += c.obj.localId
-    }
-    val secondaryBudget = if (reflCuller != null || localProbeVol != null || mirrorCuller != null) {
-        SharedSceneCuller.DEFAULT_MAX_SECONDARY_REFLECTION_OBJECTS
-    } else {
-        0
-    }
     val shadowBudget =
         when {
             sunShadowVol != null -> reflectionCulling.sunShadowMaxCasters
             projectorFrustums.isNotEmpty() -> SharedSceneCuller.DEFAULT_MAX_SHADOW_ONLY_OBJECTS
             else -> 0
         }
-    val budgetedCandidates = SharedSceneCuller.selectDrawBudgetCandidates(
-        candidates = candidates,
+    val cullingOutcome = collectAndBudgetSceneCandidates(
+        cullingParams = cullingParams,
+        sceneVersion = sceneVersion,
+        drawDistanceMeters = drawDist,
+        culler = culler,
+        filter = filter,
+        selfLocalId = selfLocalId,
+        isMouselook = isMouselook,
+        derenderedIds = derenderedIds,
+        blacklistVersion = blVer,
+        selfAvatarId = selfUuid,
+        camForward = camForward,
+        minScreenSizePx = minScreenSizePx,
+        exemptLocalIds = exemptIds,
+        meshDecodeVersion = meshDecodeVer,
+        jellyDollStateVersion = jellyStateVer,
+        crowdBudget = crowdBudget,
         maxDrawnObjects = maxObjects,
-        minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
-        maxSecondaryReflectionObjects = secondaryBudget,
+        maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+        maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
+        alwaysShowFriends = avatarTracker.alwaysShowFriends,
+        avatarOverrides = avatarTracker.avatarOverrides,
+        avatarOverridesVersion = avatarOverridesVer,
+        occlusionEnabled = occlusionEnabled,
+        occlusionConfig = buildOcclusionConfig(
+            filter = filter,
+            thermalTier = framePacing.appliedThermalTier,
+            batterySaverEnabled = effectiveBatterySaver,
+            budgetTier = budget.tier,
+        ),
+        waterHiddenLocalIds = waterHiddenLocalIds,
+        reflectionCuller = reflCuller,
+        waterHeight = reflWaterHeight,
+        localProbeVolume = localProbeVol,
+        planarMirrorCuller = mirrorCuller,
+        planarMirrorLocalId = mirrorLocalId,
+        sunShadowVolume = sunShadowVol,
+        projectorShadowFrustums = projectorFrustums,
         maxShadowOnlyObjects = shadowBudget,
+        useNonDestructiveBackgroundPrepPeek = true,
     )
+    val culling = cullingOutcome.culling
+    val candidates = culling.candidates
+    val occludedLocalIds = culling.occludedLocalIds
+    val occludedCount = culling.occludedCount
+    val budgetedCandidates = cullingOutcome.budgetedCandidates
     reflectionCulling.recordReflectionOnlyCandidates(budgetedCandidates)
     val avatarsCount = culling.avatarsCount
     val attachmentsCount = culling.attachmentsCount
@@ -1294,7 +1230,7 @@ internal fun GlesWorldRenderer.syncSceneObjects(
     val effectiveLodFactor = effectiveWorldLodFactor(lodFactor, budget.lodScaleMultiplier, deviceTier)
     val lodFovDegrees = effectiveLodFovDegrees()
 
-    val totalKeepLimit = maxObjects + secondaryBudget + shadowBudget
+    val totalKeepLimit = maxObjects + cullingOutcome.secondaryBudget + cullingOutcome.shadowBudget
     for (c in budgetedCandidates) {
         if (keep.size >= totalKeepLimit) break
         val o = c.obj

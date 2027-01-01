@@ -384,7 +384,7 @@
     <string name="settings_background_exact_alarm_title">Wecker &amp; Erinnerungen</string>
     <string name="settings_background_exact_alarm_unavailable">Die Einstellungen für Wecker &amp; Erinnerungen konnten nicht automatisch geöffnet werden. Öffne die Android-Einstellungen, wähle Apps, dann Linkpoint und erlaube Wecker &amp; Erinnerungen.</string>
     <string name="settings_background_keep_wifi_on_summary_off">Ausschalten - lässt Android Wi-Fi im Leerlauf schlafen, um Batterie zu sparen</string>
-    <string name="settings_background_keep_wifi_on_summary_on">Aktiv - hält eine Wi-Fi-Sperre mit niedriger Latenz, während Sie eingeloggt sind, um Hintergrundverluste zu reduzieren</string>
+    <string name="settings_background_keep_wifi_on_summary_on">Aktiv — hält eine Wi-Fi-Sperre mit niedriger Latenz, solange Sie aktiv sind, Sprachanrufe führen oder die Verbindung wiederherstellen, und gibt sie im Leerlauf im Hintergrund frei</string>
     <string name="settings_background_keep_wifi_on_title">Halten Sie Wi-Fi wach, während Sie verbunden sind</string>
     <string name="settings_backup_auto_backup_summary">Nicht-geheime Viewer-Einstellungen in verschlüsselte Android-Auto-Sicherung und Geräteübertragung einbeziehen. Deaktivieren, um Einstellungen lokal zu behalten und den manuellen Export weiterhin zu nutzen.</string>
     <string name="settings_backup_auto_backup_title">Automatische Android-Einstellungssicherung</string>
