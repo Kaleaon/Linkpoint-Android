@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -720,7 +722,9 @@ fun Hud2dLayoutEditBanner(
             .testTag("world_hud_2d_edit_bar"),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             Row(
@@ -752,6 +756,7 @@ fun Hud2dLayoutEditBanner(
             }
             ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing, Alignment.End),
+                verticalSpacing = densityTokens.listSpacing,
             ) {
                 ThemedButton(
                     onClick = onResetLayout,

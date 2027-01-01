@@ -572,6 +572,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_off">关闭 — 不在本地聊天中向附近居民广播输入状态</string>
     <string name="settings_chat_send_local_typing_indicators_summary_on">开启 — 在本地聊天中向附近居民广播输入状态</string>
     <string name="settings_chat_send_local_typing_indicators_title">发送本地聊天输入状态</string>
+    <string name="settings_chat_text_colors_reset_undo">已将聊天文字颜色重置为主题默认值</string>
     <string name="settings_chat_text_colors_source_friends">好友</string>
     <string name="settings_chat_text_colors_source_group">群组</string>
     <string name="settings_chat_text_colors_source_im">私聊</string>
@@ -589,6 +590,9 @@
     <string name="settings_chat_translation_local_auto_title">自动翻译本地聊天</string>
     <string name="settings_chat_translation_manage_packs_action">管理离线语言包</string>
     <string name="settings_chat_translation_pack_delete">删除</string>
+    <string name="settings_chat_translation_pack_delete_confirm_action">删除</string>
+    <string name="settings_chat_translation_pack_delete_confirm_message">删除已下载的 %1$s 离线翻译模型？如需离线翻译，您需要重新下载。</string>
+    <string name="settings_chat_translation_pack_delete_confirm_title">删除离线语言包？</string>
     <string name="settings_chat_translation_pack_download">下载</string>
     <string name="settings_chat_translation_pack_downloaded">已下载 · 可离线使用</string>
     <string name="settings_chat_translation_pack_downloading">正在下载…</string>
@@ -876,6 +880,7 @@
     <string name="settings_graphics_progressive_draw_distance_interval_value">%1$d秒</string>
     <string name="settings_graphics_progressive_draw_distance_summary">登录或传送时从 32 米开始，逐步翻倍至目标绘制距离</string>
     <string name="settings_graphics_progressive_draw_distance_title">渐进式绘制距离</string>
+    <string name="settings_graphics_reset_undo">已将图形重置为 %1$s</string>
     <string name="settings_graphics_section_aurora_shaders">极光大气与着色器</string>
     <string name="settings_graphics_section_custom">自定义画质设置</string>
     <string name="settings_graphics_section_quality_speed">画质与速度（低至超高）</string>

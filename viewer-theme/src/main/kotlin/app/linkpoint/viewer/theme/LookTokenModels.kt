@@ -730,6 +730,7 @@ data class LcarsChromeTokens(
     val dialogSweepBodyVerticalPadding: Dp = 16.dp,
     val cardAccentBarWidth: Dp = 10.dp,
     val sweepDeskTitleBarEndPadding: Dp = 5.dp,
+    val pillInputEndClearance: Dp = 16.dp,
     val sweepDeskBottomCornerDelta: Dp = 8.dp,
     val floaterElbowBadgeMaxCapRadius: Dp = 24.dp,
     val toolHeaderHorizontalPadding: Dp = 12.dp,
@@ -818,6 +819,12 @@ data class LcarsChromeTokens(
         bottomStart = 6.dp,
         topEnd = 999.dp,
         bottomEnd = 999.dp,
+    ),
+    val multilineInputShape: Shape = RoundedCornerShape(
+        topStart = 6.dp,
+        bottomStart = 6.dp,
+        topEnd = 12.dp,
+        bottomEnd = 12.dp,
     ),
 ) {
     /**
@@ -1087,6 +1094,7 @@ data class ResolvedLook(
     val badgeShape: Shape,
     val chipShape: Shape,
     val inputShape: Shape,
+    val multilineInputShape: Shape = inputShape,
     val segShape: Shape,
     val navIndicatorShape: Shape,
     // Tonal surface roles (M3 surfaceDim / surfaceBright)

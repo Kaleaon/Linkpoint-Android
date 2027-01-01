@@ -65,7 +65,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -517,7 +517,7 @@ private fun ExperienceRowCard(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(LocalLinkpointLook.current.cardShape)
-                    .audioClickable(role = Role.Button, onClick = onInspect)
+                    .themedAudioClickable(shape = LocalLinkpointLook.current.cardShape, drawBorder = false, role = Role.Button, onClick = onInspect)
                     .semantics { contentDescription = inspectCd }
                     .padding(vertical = 2.dp)
                     .testTag("experience_inspect_$idStr"),

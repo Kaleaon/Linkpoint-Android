@@ -29,7 +29,7 @@ object ClickableSemanticsScanner {
         override fun toString(): String = "$filePath:$lineNumber: $reason -> ${line.trim()}"
     }
 
-    private val AUDIO_COMBINED_CLICKABLE_REGEX = Regex("""\.audioCombinedClickable\s*\(""")
+    private val AUDIO_COMBINED_CLICKABLE_REGEX = Regex("""\.(?:audioCombinedClickable|themedAudioCombinedClickable)\s*\(""")
     private val ROLE_ARG_REGEX = Regex("""\brole\s*=\s*([^\n,]+)""")
     private val ON_CLICK_LABEL_ARG_REGEX = Regex("""\bonClickLabel\s*=\s*([^\n,]+)""")
     private val ON_LONG_CLICK_ARG_REGEX = Regex("""\bonLongClick\s*=\s*([^\n,]+)""")

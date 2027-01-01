@@ -26,6 +26,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.LocalThemedSurfaceBackdropColor
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedFrostedGlassHost
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -257,6 +258,7 @@ fun LiveDesignPreviewCard(
     crtPausedByPowerPolicy: Boolean = false,
     glassPausedByPowerPolicy: Boolean = false,
     largeTypeEnabled: Boolean = false,
+    crtPausedByReducedMotion: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -277,7 +279,14 @@ fun LiveDesignPreviewCard(
     val previewShape = previewLook.cardShape
     val isPipBoy = chrome == NavChrome.PIP_BOY
     val supportsGlass = chrome.supportsGlassEffects()
-    val effectiveCrtEnabled = crtEffectsEnabled && !crtPausedByPowerPolicy && !highContrast && !reducedMotion
+    val crtStatus = resolveCrtStatus(
+        crtEffectsEnabled = crtEffectsEnabled,
+        crtPausedByPowerPolicy = crtPausedByPowerPolicy,
+        highContrast = highContrast,
+        reducedMotion = reducedMotion,
+        crtPausedByReducedMotion = crtPausedByReducedMotion,
+    )
+    val effectiveCrtEnabled = crtStatus == CrtStatus.ON
     val effectiveGlassEnabled = glassEffectsEnabled && !glassPausedByPowerPolicy && !highContrast
 
     val useEditorialInkRules = previewCardUsesEditorialInkRules(previewLook.previewCardChrome, chrome)
@@ -642,23 +651,23 @@ fun LiveDesignPreviewCard(
                                                 }
                                                 when {
                                                     isPipBoy -> {
-                                                        val crtPaused = crtPausedByPowerPolicy || (crtEffectsEnabled && (highContrast || reducedMotion))
                                                         SettingsAccentBadge(
                                                             text = stringResource(
-                                                                when {
-                                                                    crtPaused ->
+                                                                when (crtStatus) {
+                                                                    CrtStatus.PAUSED_POWER, CrtStatus.PAUSED_A11Y ->
                                                                         ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_paused", "CRT PAUSED")
 
-                                                                    effectiveCrtEnabled ->
+                                                                    CrtStatus.ON ->
                                                                         ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_on", "CRT ON")
 
-                                                                    else -> ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_off", "CRT OFF")
+                                                                    CrtStatus.OFF, CrtStatus.SUPPRESSED_VIEWPORT ->
+                                                                        ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_off", "CRT OFF")
                                                                 },
                                                             ),
-                                                            accent = when {
-                                                                crtPaused -> lp.warn
-                                                                effectiveCrtEnabled -> lp.ok
-                                                                else -> contentCs.onSurfaceVariant
+                                                            accent = when (crtStatus) {
+                                                                CrtStatus.PAUSED_POWER, CrtStatus.PAUSED_A11Y -> lp.warn
+                                                                CrtStatus.ON -> lp.ok
+                                                                CrtStatus.OFF, CrtStatus.SUPPRESSED_VIEWPORT -> contentCs.onSurfaceVariant
                                                             },
                                                         )
                                                     }
@@ -759,13 +768,12 @@ fun LiveDesignPreviewCard(
                         }
                     }
                 }
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier
-                        .fillMaxWidth()
                         .padding(horizontal = LocalLinkpointDensity.current.microSpacing)
                         .testTag("appearance_v3_profile_summary"),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = stringResource(FeatureSettingsR.string.settings_appearance_corners_value, stringResource(activeLayout.cornerProfile.labelRes)),

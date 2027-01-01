@@ -47,7 +47,7 @@ object LocaleFormatters {
         locale: Locale = Locale.getDefault(),
     ): String {
         val formatted = String.format(locale, "%.${decimals.coerceAtLeast(0)}f", value)
-        return applyTemplate(formatted, template, locale)
+        return applyTemplate(formatted, template, locale, numericValue = value)
     }
 
     /** Convenience overload for [Float] values. */
@@ -68,7 +68,7 @@ object LocaleFormatters {
         locale: Locale = Locale.getDefault(),
     ): String {
         val formatted = String.format(locale, "%+.${decimals.coerceAtLeast(0)}f", value)
-        return applyTemplate(formatted, template, locale)
+        return applyTemplate(formatted, template, locale, numericValue = value)
     }
 
     /** Convenience overload for [Float] values. */
@@ -549,13 +549,39 @@ object LocaleFormatters {
     private const val LTR_ARROW: String = "\u2192"
     private const val RTL_ARROW: String = "\u2190"
 
+    /**
+     * Localized templates come in two shapes: string templates (`"%1$s s"`, the historical
+     * contract — [formattedValue] already carries locale separators and the caller's decimal
+     * count) and numeric templates (`"%1$.1f s"`, e.g. `world_phototools_dof_rack_duration_seconds`
+     * in every locale). Feeding the pre-formatted String to a numeric conversion throws
+     * [java.util.IllegalFormatConversionException] (`f != String`), so when the template's first
+     * conversion is numeric and a [numericValue] is available, format the raw number and let the
+     * template's own precision/flags apply. String templates keep the exact prior behavior.
+     */
     private fun applyTemplate(
         formattedValue: String,
         template: String,
         locale: Locale,
-    ): String = if (template == "%s") {
-        formattedValue
-    } else {
-        String.format(locale, template, formattedValue)
+        numericValue: Double? = null,
+    ): String {
+        if (template == "%s") return formattedValue
+        val conversion = TEMPLATE_CONVERSION.findAll(template)
+            .firstOrNull { it.groupValues[1].isNotEmpty() }
+            ?.groupValues?.get(1)?.firstOrNull()
+        val argument: Any = when {
+            numericValue == null || conversion == null -> formattedValue
+            conversion in FLOATING_CONVERSIONS -> numericValue
+            conversion in INTEGER_CONVERSIONS -> numericValue.toLong()
+            else -> formattedValue
+        }
+        return String.format(locale, template, argument)
     }
+
+    // First printf conversion in a template: literal %% and %n are consumed as whole
+    // matches (empty capture group) so their second character cannot start a spurious
+    // conversion match; real conversions are %[argument_index$][flags][width][.precision]conversion.
+    private val TEMPLATE_CONVERSION: Regex =
+        Regex("""%%|%n|%(?:\d+\$)?[-+ 0,(#]*\d*(?:\.\d+)?([a-zA-Z])""")
+    private const val FLOATING_CONVERSIONS: String = "fFeEgGaA"
+    private const val INTEGER_CONVERSIONS: String = "doxX"
 }

@@ -2653,14 +2653,33 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         )
         gate_steps = workflow["jobs"]["opensim-live-gate"]["steps"]
         checkout_steps = [
-            step for step in gate_steps if str(step.get("uses") or "").startswith("actions/checkout@")
+            (idx, step)
+            for idx, step in enumerate(gate_steps)
+            if str(step.get("uses") or "").startswith("actions/checkout@")
         ]
         self.assertEqual(
             len(checkout_steps),
-            1,
-            f"Expected a single shallow actions/checkout step in opensim-live-gate, found {len(checkout_steps)}",
+            2,
+            f"Expected sparse + conditional full actions/checkout steps in opensim-live-gate, found {len(checkout_steps)}",
         )
-        self.assertEqual(checkout_steps[0].get("with", {}).get("fetch-depth"), 2)
+        sparse_idx, sparse_checkout = checkout_steps[0]
+        full_idx, full_checkout = checkout_steps[1]
+        decision_idx = next(idx for idx, step in enumerate(gate_steps) if step.get("id") == "decision")
+        self.assertLess(sparse_idx, decision_idx)
+        self.assertGreater(full_idx, decision_idx)
+
+        sparse_with = sparse_checkout.get("with", {})
+        self.assertIsNone(sparse_checkout.get("if"))
+        self.assertIs(sparse_with.get("persist-credentials"), False)
+        self.assertEqual(sparse_with.get("fetch-depth"), 2)
+        self.assertEqual(sparse_with.get("filter"), "blob:none")
+        self.assertEqual(str(sparse_with.get("sparse-checkout") or "").strip(), "tools/ci")
+
+        full_with = full_checkout.get("with", {})
+        self.assertEqual(full_checkout.get("if"), "steps.decision.outputs.run_opensim == 'true'")
+        self.assertIs(full_with.get("persist-credentials"), False)
+        self.assertEqual(full_with.get("fetch-depth"), 2)
+        self.assertNotIn("sparse-checkout", full_with)
 
         decision_steps = [step for step in gate_steps if step.get("id") == "decision"]
         self.assertEqual(len(decision_steps), 1)
@@ -3128,7 +3147,9 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         audit_text = (self.REPO_ROOT / ".github/workflows/pr-audit.yml").read_text(encoding="utf-8")
         self.assertIn("cron: '*/30 * * * *'", audit_text)
         self.assertNotIn("cron: '0 * * * *'", audit_text)
-        self.assertIn("cancel-in-progress: false", audit_text)
+        self.assertNotIn("  pull_request:\n", audit_text)
+        self.assertIn("  pull_request_review:\n", audit_text)
+        self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request_review' }}", audit_text)
         self.assertIn("workflow_dispatch:", audit_text)
         self.assertNotIn("workflow_run:", audit_text)
         self.assertNotIn("- CI", audit_text)

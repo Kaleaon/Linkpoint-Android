@@ -33,9 +33,9 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedCard
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import java.util.UUID
@@ -231,7 +231,8 @@ fun SavedOutfitLookbookCard(
                     Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .audioClickable(
+                        .themedAudioClickable(
+                            drawBorder = false,
                             role = Role.Button,
                             onClickLabel = stringResource(
                                 if (isExpanded) ViewerResourceBridge.stringResByName("outfits_collapse_contents_cd", "Hide outfit contents") else ViewerResourceBridge.stringResByName("outfits_expand_contents_cd", "Show outfit contents"),

@@ -95,10 +95,26 @@ import kotlin.math.sqrt
 
 private val WORLD_TOOLS_MENU_ICON = LinkpointIcons.Nav.TilesGrid
 private val WORLD_RELEASE_KEYS_ICON = LinkpointIcons.System.Unlocked
-private val WORLD_HUD_CLOCK_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+internal val WORLD_HUD_CLOCK_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
 
 /** Injectable clock for the World HUD live SLT clock chip so tests can drive deterministic time. */
 internal val LocalWorldHudClock = staticCompositionLocalOf<Clock> { Clock.systemDefaultZone() }
+
+/**
+ * Tracks the current [Instant] for a visible clock surface and suspends until the next minute
+ * boundary so background CPU wakeups occur only while a clock composable is actually visible.
+ */
+@Composable
+internal fun rememberLiveWorldHudClockInstant(hudClock: Clock): Instant {
+    var clockNow by remember(hudClock) { mutableStateOf(hudClock.instant()) }
+    LaunchedEffect(hudClock) {
+        while (true) {
+            clockNow = hudClock.instant()
+            delay(SecondLifeTime.millisUntilNextMinute(hudClock))
+        }
+    }
+    return clockNow
+}
 
 internal class WorldHudTopEssentialsPerfProbe {
     var chipsContentCompositions: Int = 0
@@ -228,13 +244,6 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
     )
     val clockDisplayMode by host.clockDisplayMode.collectAsStateWithLifecycle()
     val hudClock = LocalWorldHudClock.current
-    var clockNow by remember(hudClock) { mutableStateOf(hudClock.instant()) }
-    LaunchedEffect(hudClock) {
-        while (true) {
-            clockNow = hudClock.instant()
-            delay(SecondLifeTime.millisUntilNextMinute(hudClock))
-        }
-    }
     with(metrics) {
         val secondaryToolActive = activeTool in SECONDARY_WORLD_TOOLS ||
             complexityXRayEnabled || objectBudgetXRayEnabled || quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
@@ -251,6 +260,9 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             ),
             effectiveFontScale = effectiveFontScale,
             densityProfile = densityProfile,
+            clockDisplayMode = clockDisplayMode,
+            availableTopStartWidthDp = topStartAvailableWidth,
+            chipSpacingDp = topEssentialsSpacing,
         )
         // Script-captured controls need an escape control even when the user has scrolled
         // the regular HUD actions to the opposite end of the strip.
@@ -287,6 +299,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             }
         }
         val renderSltClockChip: @Composable () -> Unit = {
+            val clockNow = rememberLiveWorldHudClockInstant(hudClock)
             val sltTimeText = clockNow.atZone(SecondLifeTime.ZONE).format(WORLD_HUD_CLOCK_FORMATTER)
             val localTimeText = clockNow.atZone(hudClock.zone).format(WORLD_HUD_CLOCK_FORMATTER)
             val clockLabel = formatWorldHudClockChipLabel(
@@ -379,9 +392,6 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                         renderSltClockChip()
                     }
                 }
-            }
-            if (!isTabletViewport && clockDisplayMode != ClockDisplayMode.LOCAL) {
-                renderSltClockChip()
             }
             if (shouldShowVenueProfileHudChip(venueProfileState, activeTool)) {
                 val venueActive = activeTool == ActiveWorldTool.VENUE_PROFILE ||
@@ -1090,7 +1100,11 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     regionName = currentRegion?.name,
                                     onDisableLagMeter = { host.setShowLagMeter(false) },
                                     circuitPingRttMsProvider = { host.session.currentCircuit?.lastPingRttMs },
-                                    circuitPacketLossRatioProvider = { host.session.currentCircuit?.packetLossRatio },
+                                    circuitPacketLossRatioProvider = {
+                                        host.session.currentCircuit?.telemetrySnapshot()
+                                            ?.takeIf { it.hasUdpActivity }
+                                            ?.windowPacketLossRatio
+                                    },
                                     assetTelemetryProvider = host::assetPipelineTelemetrySnapshot,
                                     streamerStatsProvider = host::textureStreamerTelemetrySnapshot,
                                     networkTelemetryProvider = host::networkTelemetrySnapshot,

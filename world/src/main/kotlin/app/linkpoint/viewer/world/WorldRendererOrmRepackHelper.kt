@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
@@ -34,7 +35,8 @@ internal fun WorldRenderer.resolveOrmRepackForFace(
 ): ProgressiveOrmSelection<GpuTexture> {
     val mrXform = pbr?.mrTransform() ?: TextureTransform()
     val occXform = pbr?.occlusionTransform() ?: TextureTransform()
-    if (!isOrmRepackEligible(pbr, wantsExtendedPbr, mrId, occlusionId) || pbr == null || occlusionId == null) {
+    val allowExtendedPbr = RenderTierPolicy.forTier(deviceTier).allowExtendedPbr
+    if (!isOrmRepackEligible(pbr, wantsExtendedPbr, mrId, occlusionId, allowExtendedPbr) || pbr == null || occlusionId == null) {
         return ProgressiveOrmSelection(
             mrTexture = mrTex,
             occlusionTexture = occlusionTex,
@@ -97,6 +99,7 @@ internal fun WorldRenderer.peekOrmRepackForFace(
     mrTex = mrTex,
     occlusionTex = occlusionTex,
     secondaryTargetDim = secondaryTargetDim,
+    allowExtendedPbr = RenderTierPolicy.forTier(deviceTier).allowExtendedPbr,
 ) { key ->
     if (!ormRepackGpuCacheLazy.isInitialized()) return@peekOrmRepackSelection null
     val packedGpu = ormRepackGpuCache.peek(key) ?: return@peekOrmRepackSelection null
@@ -120,11 +123,12 @@ internal fun <T> peekOrmRepackSelection(
     mrTex: T?,
     occlusionTex: T?,
     secondaryTargetDim: Int,
+    allowExtendedPbr: Boolean = true,
     peekPackedOrm: (OrmRepackKey) -> Pair<T, TextureTransform>?,
 ): ProgressiveOrmSelection<T> {
     val mrXform = pbr?.mrTransform() ?: TextureTransform()
     val occXform = pbr?.occlusionTransform() ?: TextureTransform()
-    if (!isOrmRepackEligible(pbr, wantsExtendedPbr, mrId, occlusionId) || pbr == null || occlusionId == null) {
+    if (!isOrmRepackEligible(pbr, wantsExtendedPbr, mrId, occlusionId, allowExtendedPbr) || pbr == null || occlusionId == null) {
         return ProgressiveOrmSelection(
             mrTexture = mrTex,
             occlusionTexture = occlusionTex,
@@ -164,9 +168,44 @@ internal fun isOrmRepackEligible(
     wantsExtendedPbr: Boolean,
     mrId: UUID?,
     occlusionId: UUID?,
+    allowExtendedPbr: Boolean = true,
 ): Boolean {
-    if (!wantsExtendedPbr || pbr == null || occlusionId == null || pbr.occlusionStrength <= 0f) {
+    if (!allowExtendedPbr || !wantsExtendedPbr || pbr == null || occlusionId == null || pbr.occlusionStrength <= 0f) {
         return false
     }
     return !(mrId == occlusionId && pbr.mrTransform() == pbr.occlusionTransform())
+}
+
+/**
+ * Pure-Kotlin helper that resolves transmission and thickness texture IDs only when both
+ * secondary material maps and screen-space refraction are enabled by [tierPolicy].
+ */
+internal inline fun resolveRefractionTextureIds(
+    allowSecondaryMaps: Boolean,
+    tierPolicy: RenderTierPolicy,
+    rawTransmissionId: UUID?,
+    rawThicknessId: UUID?,
+    resolveSecondaryId: (UUID?) -> UUID?,
+): Pair<UUID?, UUID?> {
+    if (!allowSecondaryMaps || !tierPolicy.allowScreenSpaceRefraction) {
+        return null to null
+    }
+    return resolveSecondaryId(rawTransmissionId) to resolveSecondaryId(rawThicknessId)
+}
+
+/**
+ * Pure-Kotlin helper executed on runtime [RenderTierPolicy] transitions to flush CPU/GPU repack
+ * caches whose shaders are disabled on the new tier.
+ */
+internal inline fun flushDisabledPbrRepackCachesForTierPolicy(
+    tierPolicy: RenderTierPolicy,
+    flushOrmRepackCaches: () -> Unit,
+    flushRefractionRepackCaches: () -> Unit,
+) {
+    if (!tierPolicy.allowExtendedPbr) {
+        flushOrmRepackCaches()
+    }
+    if (!tierPolicy.allowScreenSpaceRefraction) {
+        flushRefractionRepackCaches()
+    }
 }

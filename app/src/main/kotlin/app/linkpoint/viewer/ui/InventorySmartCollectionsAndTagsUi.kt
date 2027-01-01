@@ -62,10 +62,10 @@ import app.linkpoint.viewer.ui.components.ThemedSelectableChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.linkpointSelectableChipGroup
+import app.linkpoint.viewer.ui.components.themedAudioCombinedClickable
 import java.util.UUID
 
 @StringRes
@@ -147,7 +147,9 @@ internal fun InventorySmartCollectionsStrip(
                 val chipModifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .linkpointBringIntoViewOnFocus()
-                    .audioCombinedClickable(
+                    .themedAudioCombinedClickable(
+                        shape = LocalLinkpointLook.current.badgeShape,
+                        drawBorder = false,
                         enabled = enabled,
                         role = Role.RadioButton,
                         onClickLabel = toggleLabel,

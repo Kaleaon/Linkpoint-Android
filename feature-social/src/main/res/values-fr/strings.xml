@@ -236,6 +236,9 @@
     <string name="group_notice_schedule_offline_hint">Envoie automatiquement si connecté ; affiche un rappel local hors ligne.</string>
     <string name="group_notice_schedule_zone_local">Local</string>
     <string name="group_notice_template_delete">Supprimer le modèle</string>
+    <string name="group_notice_template_delete_confirm_action">Supprimer</string>
+    <string name="group_notice_template_delete_confirm_message">Supprimer « %1$s » ? Ce modèle d\'annonce de groupe enregistré ne pourra pas être récupéré.</string>
+    <string name="group_notice_template_delete_confirm_title">Supprimer le modèle d\'annonce ?</string>
     <string name="group_notice_template_saved">Modèle enregistré pour ce groupe.</string>
     <string name="group_notice_templates_empty">Aucun modèle enregistré.</string>
     <string name="group_notice_templates_label">Modèles</string>
@@ -882,6 +885,9 @@
     <string name="venue_profile_complexity_k_arc">%1$d mille ARC</string>
     <string name="venue_profile_complexity_unlimited">Illimité</string>
     <string name="venue_profile_delete_cd">Supprimer le profil du lieu</string>
+    <string name="venue_profile_delete_confirm_action">Supprimer</string>
+    <string name="venue_profile_delete_confirm_message">Supprimer le profil de lieu enregistré pour « %1$s » ? Les réglages d\'éclairage, audio, graphismes et tenue enregistrés pour cette parcelle seront supprimés.</string>
+    <string name="venue_profile_delete_confirm_title">Supprimer le profil de lieu ?</string>
     <string name="venue_profile_device_caps_note">Les limites actives de niveau matériel, de données, de batterie ou thermiques de l’appareil restent appliquées comme plafonds.</string>
     <string name="venue_profile_graphics_custom">Personnalisé</string>
     <string name="venue_profile_graphics_value">%1$s · %2$d m affichage</string>

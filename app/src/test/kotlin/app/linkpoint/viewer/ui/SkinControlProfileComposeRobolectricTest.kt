@@ -58,11 +58,13 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.CheckboxControlStyle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.CrtStatus
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
+import app.linkpoint.viewer.theme.LocalCrtStatus
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -3950,6 +3952,49 @@ class SkinControlProfileComposeRobolectricTest {
                         thumbBounds.bottom <= trackBounds.bottom - 3.5.dp,
                 )
             }
+        }
+    }
+
+    @Test
+    fun pipBoyLoginBrandHeaderRendersPausedStatusAndSpokenTalkBackDescriptions() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var crtStatus by mutableStateOf(CrtStatus.ON)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("pipboy_green"),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                CompositionLocalProvider(
+                    LocalCrtStatus provides crtStatus,
+                    LocalCrtEffectsEnabled provides (crtStatus == CrtStatus.ON),
+                ) {
+                    Column(modifier = Modifier.width(320.dp)) {
+                        LoginBrandHeader(brandHeader = "Linkpoint")
+                    }
+                }
+            }
+        }
+
+        val cases = listOf(
+            Triple(CrtStatus.ON, R.string.shell_login_crt_on, R.string.shell_crt_status_on_cd),
+            Triple(CrtStatus.OFF, R.string.shell_login_crt_off, R.string.shell_crt_status_off_cd),
+            Triple(CrtStatus.PAUSED_POWER, R.string.shell_login_crt_paused, R.string.shell_crt_status_paused_power_cd),
+            Triple(CrtStatus.PAUSED_A11Y, R.string.shell_login_crt_paused, R.string.shell_crt_status_paused_a11y_cd),
+        )
+        for ((status, badgeRes, cdRes) in cases) {
+            composeRule.runOnUiThread { crtStatus = status }
+            composeRule.waitForIdle()
+            val expectedBadge = app.getString(badgeRes)
+            val expectedCd = app.getString(cdRes)
+            val badgeNode = composeRule.onNodeWithText(expectedBadge, useUnmergedTree = true)
+            val _ = badgeNode.assertIsDisplayed()
+            val descriptions = badgeNode
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.ContentDescription)
+                .orEmpty()
+            assertEquals("status=$status must expose spoken TalkBack description", listOf(expectedCd), descriptions)
         }
     }
 }

@@ -446,10 +446,12 @@ def _composite_config_cache_identity(step: dict) -> tuple[str, str, list[str]]:
     include_import = str(with_cfg.get("include-import-build-scripts") or "false").strip()
     include_shard_timings = str(with_cfg.get("include-shard-timings") or "false").strip()
     task_signature = str(with_cfg.get("task-signature") or "").strip()
+    extra_key_hash = str(with_cfg.get("extra-key-hash") or "").strip()
     key_suffix = str(with_cfg.get("key-suffix") or "").strip()
     base = (
         f"setup-gradle-config-cache:{key_version}:{scope}:"
-        f"import={include_import}:shard_timings={include_shard_timings}:tasks={task_signature}"
+        f"import={include_import}:shard_timings={include_shard_timings}:"
+        f"tasks={task_signature}:extra={extra_key_hash}"
     )
     if key_suffix:
         return scope, f"{base}:{key_suffix}", [f"{base}:"]
@@ -984,8 +986,29 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     self.assertNotIn("include-import-build-scripts", restore_with)
                 if job_id == "app-unit-tests":
                     self.assertEqual(str(restore_with.get("include-shard-timings")), "true")
+                    self.assertEqual(
+                        str(restore_with.get("extra-key-hash") or "").strip(),
+                        "${{ steps.app-test-list-hash.outputs.hash }}",
+                    )
+                    hash_step_indices = [
+                        i
+                        for i, s in enumerate(steps)
+                        if isinstance(s, dict) and s.get("id") == "app-test-list-hash"
+                    ]
+                    restore_step_idx = steps.index(config_restores[0])
+                    self.assertEqual(
+                        len(hash_step_indices),
+                        1,
+                        "app-unit-tests must define exactly one app-test-list-hash step",
+                    )
+                    self.assertLess(
+                        hash_step_indices[0],
+                        restore_step_idx,
+                        "app-unit-tests must compute app-test-list-hash before restore-config-cache",
+                    )
                 else:
                     self.assertNotIn("include-shard-timings", restore_with)
+                    self.assertNotIn("extra-key-hash", restore_with)
 
                 actual_extra_fallbacks = [
                     line.strip()
@@ -3602,6 +3625,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         )
         self.assertEqual(inputs["include-import-build-scripts"]["default"], "false")
         self.assertEqual(inputs["include-shard-timings"]["default"], "false")
+        self.assertEqual(inputs["extra-key-hash"]["default"], "")
         self.assertEqual(inputs["task-signature"]["default"], "")
         self.assertEqual(inputs["key-suffix"]["default"], "")
         self.assertEqual(inputs["encryption-key"]["default"], "")
@@ -3630,12 +3654,17 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "${{ inputs.include-shard-timings }}",
         )
         self.assertEqual(
+            compute_env.get("INPUT_EXTRA_KEY_HASH"),
+            "${{ inputs.extra-key-hash }}",
+        )
+        self.assertEqual(
             compute_env.get("INPUT_TASK_SIGNATURE"),
             "${{ inputs.task-signature }}",
         )
         compute_run = str(compute_step.get("run") or "")
         self.assertIn("INPUT_INCLUDE_SHARD_TIMINGS", compute_run)
         self.assertIn("SHARD_TIMINGS_HASH", compute_run)
+        self.assertIn("INPUT_EXTRA_KEY_HASH", compute_run)
         self.assertIn("INPUT_TASK_SIGNATURE", compute_run)
         self.assertIn("TASK_SIGNATURE_HASH", compute_run)
         self.assertIn("v2|v3|v4|v5", compute_run)
@@ -4042,6 +4071,190 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             enabled_b,
             "Updating tools/ci/app_test_shard_timings.json must rotate cache key when include-shard-timings=true",
         )
+
+    def test_setup_gradle_config_cache_extra_key_hash_and_app_test_list_hash(
+        self,
+    ) -> None:
+        action_path = (
+            REPO_ROOT / ".github" / "actions" / "setup-gradle-config-cache" / "action.yml"
+        )
+        action = _load_workflow(action_path)
+        compute_step = next(
+            s
+            for s in action["runs"]["steps"]
+            if isinstance(s, dict) and s.get("id") == "compute-key"
+        )
+        compute_run = str(compute_step["run"])
+
+        workflow = _load_workflow(REUSABLE_VERIFY_YML)
+        app_unit_steps = workflow["jobs"]["app-unit-tests"]["steps"]
+        hash_step = next(
+            s
+            for s in app_unit_steps
+            if isinstance(s, dict) and s.get("id") == "app-test-list-hash"
+        )
+        hash_run = str(hash_step["run"])
+
+        def compute_cache_key(*, extra_key_hash: str | None) -> str:
+            with tempfile.TemporaryDirectory() as tmp:
+                tmp_path = Path(tmp)
+                gh_output = tmp_path / "github_output.txt"
+                gh_env = tmp_path / "github_env.txt"
+                gh_output.write_text("", encoding="utf-8")
+                gh_env.write_text("", encoding="utf-8")
+                env = os.environ.copy()
+                env.pop("INPUT_EXTRA_KEY_HASH", None)
+                env.update(
+                    {
+                        "RUNNER_OS_VALUE": "Linux",
+                        "INPUT_SCOPE": "app-unit-tests-shard-0-of-4",
+                        "INPUT_KEY_VERSION": "v5",
+                        "INPUT_KEY_SUFFIX": "",
+                        "INPUT_EXTRA_RESTORE_KEYS": "",
+                        "INPUT_INCLUDE_IMPORT_BUILD_SCRIPTS": "false",
+                        "INPUT_INCLUDE_SHARD_TIMINGS": "true",
+                        "INPUT_TASK_SIGNATURE": ":app:testDebugUnitTest",
+                        "INPUT_ENCRYPTION_KEY": "",
+                        "BASE_CONFIG_HASH": "basehash1234567890",
+                        "IMPORT_BUILD_SCRIPTS_HASH": "",
+                        "SHARD_TIMINGS_HASH": "shardhash-aaa",
+                        "GITHUB_OUTPUT": str(gh_output),
+                        "GITHUB_ENV": str(gh_env),
+                        "GITHUB_REPOSITORY": "Kaleaon/Linkpoint-Android",
+                    }
+                )
+                if extra_key_hash is not None:
+                    env["INPUT_EXTRA_KEY_HASH"] = extra_key_hash
+                subprocess.run(
+                    ["bash", "-euo", "pipefail", "-c", compute_run],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                outputs = dict(
+                    line.split("=", 1)
+                    for line in gh_output.read_text(encoding="utf-8").splitlines()
+                    if "=" in line
+                )
+                return outputs["cache-key"]
+
+        def compute_test_list_hash(repo_dir: Path) -> str:
+            gh_output = repo_dir / "github_output.txt"
+            gh_output.write_text("", encoding="utf-8")
+            env = os.environ.copy()
+            env["GITHUB_OUTPUT"] = str(gh_output)
+            subprocess.run(
+                ["bash", "-euo", "pipefail", "-c", hash_run],
+                cwd=repo_dir,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            outputs = dict(
+                line.split("=", 1)
+                for line in gh_output.read_text(encoding="utf-8").splitlines()
+                if "=" in line
+            )
+            digest = outputs["hash"]
+            self.assertRegex(digest, r"^[0-9a-f]{64}$")
+            return digest
+
+        key_unset = compute_cache_key(extra_key_hash=None)
+        key_empty = compute_cache_key(extra_key_hash="")
+        self.assertEqual(
+            key_unset,
+            key_empty,
+            "Unset and empty extra-key-hash must produce identical cache keys without set -u failure",
+        )
+
+        key_non_empty_a = compute_cache_key(extra_key_hash="extrahash-aaa")
+        key_non_empty_b = compute_cache_key(extra_key_hash="extrahash-bbb")
+        self.assertNotEqual(
+            key_non_empty_a,
+            key_empty,
+            "Non-empty extra-key-hash must rotate CONFIG_HASH relative to empty extra-key-hash",
+        )
+        self.assertNotEqual(
+            key_non_empty_a,
+            key_non_empty_b,
+            "Different extra-key-hash values must produce distinct cache keys",
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo_dir = Path(tmp)
+            missing_dir_hash = compute_test_list_hash(repo_dir)
+
+            test_root = repo_dir / "app" / "src" / "test" / "kotlin" / "app" / "linkpoint"
+            test_root.mkdir(parents=True)
+            empty_dir_hash = compute_test_list_hash(repo_dir)
+            self.assertEqual(
+                missing_dir_hash,
+                empty_dir_hash,
+                "Missing and empty app/src/test/kotlin directories must both succeed with the empty-list digest",
+            )
+
+            alpha_test = test_root / "AlphaTest.kt"
+            alpha_test.write_text("class AlphaTest\n", encoding="utf-8")
+            hash_after_add = compute_test_list_hash(repo_dir)
+            key_after_add = compute_cache_key(extra_key_hash=hash_after_add)
+            self.assertNotEqual(hash_after_add, empty_dir_hash)
+            self.assertNotEqual(
+                key_after_add,
+                compute_cache_key(extra_key_hash=empty_dir_hash),
+                "Adding a *Test.kt file must rotate the config cache key",
+            )
+
+            # Content-only edit must keep the exact same hash and cache key.
+            alpha_test.write_text("class AlphaTest { /* updated body */ }\n", encoding="utf-8")
+            hash_after_edit = compute_test_list_hash(repo_dir)
+            self.assertEqual(
+                hash_after_edit,
+                hash_after_add,
+                "Editing existing *Test.kt file contents must not change the test list hash",
+            )
+            self.assertEqual(
+                compute_cache_key(extra_key_hash=hash_after_edit),
+                key_after_add,
+                "Editing existing *Test.kt file contents must preserve exact config cache hits",
+            )
+
+            # BenchmarkTest.kt and non-*Test.kt helper files must be excluded to match discoverKnownTestClassKeys.
+            bench_test = test_root / "AlphaBenchmarkTest.kt"
+            helper_file = test_root / "TestHelpers.kt"
+            bench_test.write_text("class AlphaBenchmarkTest\n", encoding="utf-8")
+            helper_file.write_text("object TestHelpers\n", encoding="utf-8")
+            self.assertEqual(
+                compute_test_list_hash(repo_dir),
+                hash_after_add,
+                "*BenchmarkTest.kt and non-*Test.kt files must not rotate the test list hash",
+            )
+
+            # Adding a second *Test.kt file must rotate the key.
+            beta_test = test_root / "BetaTest.kt"
+            beta_test.write_text("class BetaTest\n", encoding="utf-8")
+            hash_after_second_add = compute_test_list_hash(repo_dir)
+            key_after_second_add = compute_cache_key(extra_key_hash=hash_after_second_add)
+            self.assertNotEqual(hash_after_second_add, hash_after_add)
+            self.assertNotEqual(key_after_second_add, key_after_add)
+
+            # Renaming a *Test.kt file must rotate the key.
+            gamma_test = test_root / "GammaTest.kt"
+            beta_test.rename(gamma_test)
+            hash_after_rename = compute_test_list_hash(repo_dir)
+            key_after_rename = compute_cache_key(extra_key_hash=hash_after_rename)
+            self.assertNotEqual(hash_after_rename, hash_after_second_add)
+            self.assertNotEqual(key_after_rename, key_after_second_add)
+
+            # Deleting a *Test.kt file must rotate the key back to single-file hash.
+            gamma_test.unlink()
+            hash_after_delete = compute_test_list_hash(repo_dir)
+            self.assertEqual(hash_after_delete, hash_after_add)
+            self.assertNotEqual(
+                compute_cache_key(extra_key_hash=hash_after_delete),
+                key_after_rename,
+            )
 
     def test_setup_ccache_composite_action_exports_portable_env_and_restores_cache(self) -> None:
         action_path = REPO_ROOT / ".github" / "actions" / "setup-ccache" / "action.yml"

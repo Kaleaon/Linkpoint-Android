@@ -225,7 +225,7 @@ class BubbleChatActivity : ComponentActivity() {
                     LinkpointTheme(
                         palette = Palettes.byKey(paletteKey),
                         layout = activePack,
-                        crtEffectsEnabled = uiEffects.crtEffectsEnabled,
+                        crtEffectsEnabled = crtEffectsEnabled,
                         glassEffectsEnabled = uiEffects.glassEffectsEnabled,
                         decorativeMotionAllowed = uiEffects.decorativeAnimationsEnabled,
                         largeTypeEnabled = largeTypeEnabled,

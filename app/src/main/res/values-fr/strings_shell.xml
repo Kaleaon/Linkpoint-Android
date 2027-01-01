@@ -782,6 +782,11 @@
     <string name="shell_classic_start">Démarrer</string>
     <string name="shell_classic_start_menu">Démarrer le menu</string>
     <string name="shell_classic_winamp_status_online">Second Life · En ligne</string>
+    <string name="shell_crt_status_off_cd">Lignes de balayage CRT désactivées</string>
+    <string name="shell_crt_status_on_cd">Lignes de balayage CRT activées</string>
+    <string name="shell_crt_status_paused_a11y_cd">Lignes de balayage CRT mises en pause par le contraste élevé ou la réduction des animations</string>
+    <string name="shell_crt_status_paused_power_cd">Lignes de balayage CRT mises en pause par la gestion de la batterie ou de la température</string>
+    <string name="shell_crt_status_suppressed_viewport_cd">Lignes de balayage CRT désactivées sur la vue 3D</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // VERROUILLÉ</string>
     <string name="shell_design_pack_link">LIENS</string>
@@ -976,6 +981,7 @@
     <string name="shell_login_connecting">Connexion…</string>
     <string name="shell_login_crt_off">CRT:NON</string>
     <string name="shell_login_crt_on">CRT:OUI</string>
+    <string name="shell_login_crt_paused">CRT:PAUSE</string>
     <string name="shell_login_custom_region_or_slurl">Région personnalisée ou SLurl…</string>
     <string name="shell_login_delete_active_custom_grid_error">Déconnectez-vous ou annulez la reconnexion avant de supprimer une grille personnalisée active.</string>
     <string name="shell_login_destination">Destination: %1$s</string>
@@ -1189,8 +1195,10 @@
     <string name="shell_stargate_sector_cartography">Cartographie</string>
     <string name="shell_stargate_sector_command">Commandement</string>
     <string name="shell_stargate_sector_operations">Opérations</string>
+    <string name="shell_state_3d_off">3D ARRÊT</string>
     <string name="shell_state_off">ARRÊT</string>
     <string name="shell_state_on">MARCHE</string>
+    <string name="shell_state_paused">PAUSE</string>
     <string name="shell_subview_cache">Mémoire cache</string>
     <string name="shell_subview_destinations_categories">Catégories</string>
     <string name="shell_subview_destinations_featured">À la une</string>

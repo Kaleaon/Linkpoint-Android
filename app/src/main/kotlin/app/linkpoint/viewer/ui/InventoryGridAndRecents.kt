@@ -59,11 +59,11 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.audioCombinedClickable
-import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
+import app.linkpoint.viewer.ui.components.themedAudioClickable
+import app.linkpoint.viewer.ui.components.themedAudioCombinedClickable
+import app.linkpoint.viewer.ui.components.themedAudioToggleable
 
 internal const val INVENTORY_QUICK_RECENTS_LIMIT = 12
 private const val GRID_CARD_MAX_VISIBLE_TAGS = 2
@@ -134,7 +134,9 @@ internal fun InventoryQuickRecentsStrip(
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
                 .clip(LocalLinkpointLook.current.tileShape)
-                .audioClickable(
+                .themedAudioClickable(
+                    shape = LocalLinkpointLook.current.tileShape,
+                    drawBorder = false,
                     enabled = !busy,
                     role = Role.Button,
                     onClick = onToggleCollapsed,
@@ -200,7 +202,9 @@ private fun InventoryQuickRecentTile(
         modifier = Modifier
             .width(62.dp)
             .clip(LocalLinkpointLook.current.tileShape)
-            .audioClickable(
+            .themedAudioClickable(
+                shape = LocalLinkpointLook.current.tileShape,
+                drawBorder = false,
                 enabled = !busy,
                 role = Role.Button,
                 onClick = onClick,
@@ -277,7 +281,9 @@ internal fun FolderGridCard(
         Modifier
     }
     val interactionModifier = if (isMultiSelectMode) {
-        Modifier.audioToggleable(
+        Modifier.themedAudioToggleable(
+            shape = LocalLinkpointLook.current.cardShape,
+            drawBorder = false,
             value = isSelected,
             enabled = !busy,
             role = Role.Checkbox,
@@ -289,7 +295,9 @@ internal fun FolderGridCard(
             onValueChange = { onToggleSelect() },
         )
     } else {
-        Modifier.audioCombinedClickable(
+        Modifier.themedAudioCombinedClickable(
+            shape = LocalLinkpointLook.current.cardShape,
+            drawBorder = false,
             enabled = !busy,
             role = Role.Button,
             onClickLabel = stringResource(R.string.inventory_open_folder_action),
@@ -505,7 +513,9 @@ internal fun ItemGridCard(
         }
     }
     val interactionModifier = if (isMultiSelectMode) {
-        Modifier.audioToggleable(
+        Modifier.themedAudioToggleable(
+            shape = LocalLinkpointLook.current.cardShape,
+            drawBorder = false,
             value = isSelected,
             enabled = !busy,
             role = Role.Checkbox,
@@ -517,7 +527,9 @@ internal fun ItemGridCard(
             onValueChange = { onToggleSelect() },
         )
     } else {
-        Modifier.audioCombinedClickable(
+        Modifier.themedAudioCombinedClickable(
+            shape = LocalLinkpointLook.current.cardShape,
+            drawBorder = false,
             enabled = !busy,
             role = Role.Button,
             onClickLabel = stringResource(R.string.inventory_open_item_action),

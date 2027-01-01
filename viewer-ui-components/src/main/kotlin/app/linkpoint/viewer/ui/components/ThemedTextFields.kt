@@ -138,6 +138,9 @@ fun ThemedTextField(
         supportingText = supportingText,
         isError = isError,
         errorMessage = errorMessage,
+        singleLine = singleLine,
+        minLines = minLines,
+        maxLines = maxLines,
         shape = shape,
         accessibilityLabel = accessibilityLabel,
         retroContent = { retroModifier, mergedTextStyle, cursorColor, interactionSource, colors, decoration ->
@@ -263,6 +266,9 @@ fun ThemedTextField(
         supportingText = supportingText,
         isError = isError,
         errorMessage = errorMessage,
+        singleLine = singleLine,
+        minLines = minLines,
+        maxLines = maxLines,
         shape = shape,
         accessibilityLabel = accessibilityLabel,
         retroContent = { retroModifier, mergedTextStyle, cursorColor, interactionSource, colors, decoration ->
@@ -828,6 +834,24 @@ private typealias RetroTextFieldDecorationRenderer = @Composable (
     colors: TextFieldColors,
 ) -> Unit
 
+/**
+ * Resolves the effective [Shape] for [ThemedTextField] from [look] and the caller's line configuration.
+ * Multi-line fields (`!singleLine && (minLines > 1 || maxLines > 1)`) use [ResolvedLook.multilineInputShape]
+ * so tall LCARS editors keep bounded trailing corners clear of text, while single-line inputs preserve
+ * [ResolvedLook.inputShape].
+ */
+fun resolveThemedTextFieldShape(
+    look: ResolvedLook,
+    explicitShape: Shape?,
+    singleLine: Boolean,
+    minLines: Int,
+    maxLines: Int,
+): Shape = explicitShape ?: if (!singleLine && (minLines > 1 || maxLines > 1)) {
+    look.multilineInputShape
+} else {
+    look.inputShape
+}
+
 @Composable
 private fun ThemedTextFieldShell(
     modifier: Modifier,
@@ -838,6 +862,9 @@ private fun ThemedTextFieldShell(
     supportingText: (@Composable () -> Unit)?,
     isError: Boolean,
     errorMessage: String?,
+    singleLine: Boolean,
+    minLines: Int,
+    maxLines: Int,
     shape: Shape?,
     accessibilityLabel: String?,
     retroContent: @Composable (
@@ -876,7 +903,13 @@ private fun ThemedTextFieldShell(
         !useMacAquaDecoration &&
         (look.controlBorderWidth > OutlinedTextFieldDefaults.UnfocusedBorderThickness || highContrast)
     val useDecoratedPath = useRetroBevel || useFrostedDecoration || useMacAquaDecoration || useCustomOutlineThickness
-    val resolvedShape = shape ?: look.inputShape
+    val resolvedShape = resolveThemedTextFieldShape(
+        look = look,
+        explicitShape = shape,
+        singleLine = singleLine,
+        minLines = minLines,
+        maxLines = maxLines,
+    )
     val effectiveIsError = isError || !errorMessage.isNullOrBlank()
     val stateTokens = rememberThemedControlStateTokens(
         look = look,

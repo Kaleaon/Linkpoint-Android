@@ -38,7 +38,7 @@ class AvatarHealthUiContractTest {
 
     @Test
     fun avatarHealthSheetIncludesAllFiveRecoveryActionsLiveCountsPoliteStatusAndTouchTargets() {
-        val sheet = loadPackage("app", "app.linkpoint.viewer.ui", "AvatarHealthSheet")
+        val sheet = loadPackage("feature-world-tools", "app.linkpoint.viewer.ui", "AvatarHealthSheet")
         val requiredTags = listOf(
             "avatar_health_sheet",
             "avatar_health_diagnostic_strip",
