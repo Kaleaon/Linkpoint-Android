@@ -123,6 +123,7 @@ class LinkpointIconsTest {
                 LinkpointIcons.Comms.NotificationsActive,
                 LinkpointIcons.Comms.NotificationsMuted,
                 LinkpointIcons.Comms.Outbox,
+                LinkpointIcons.Comms.QuickReply,
                 LinkpointIcons.Comms.ReadReceipt,
                 LinkpointIcons.Comms.Reply,
                 LinkpointIcons.Comms.Send,
@@ -141,6 +142,7 @@ class LinkpointIconsTest {
                 LinkpointIcons.Inventory.FolderImport,
                 LinkpointIcons.Inventory.FolderOpen,
                 LinkpointIcons.Inventory.LabelOff,
+                LinkpointIcons.Inventory.LeafDot,
                 LinkpointIcons.Inventory.LslScript,
                 LinkpointIcons.Inventory.NoteAdd,
                 LinkpointIcons.Inventory.Notecard,
@@ -199,6 +201,7 @@ class LinkpointIconsTest {
                 LinkpointIcons.Media.VideoOff,
                 LinkpointIcons.Media.VoiceMic,
                 LinkpointIcons.Media.VoiceMicOff,
+                LinkpointIcons.Media.VolumeLow,
                 LinkpointIcons.Media.VolumeMuted,
                 LinkpointIcons.Media.VolumeOn,
                 LinkpointIcons.Nav.ArrowDownward,
@@ -248,6 +251,7 @@ class LinkpointIconsTest {
                 LinkpointIcons.Status.ScriptsDisabled,
                 LinkpointIcons.Status.SecurityAlert,
                 LinkpointIcons.Status.SecurityFailed,
+                LinkpointIcons.Status.SuccessCircle,
                 LinkpointIcons.Status.SyncProblem,
                 LinkpointIcons.Status.Warning,
                 LinkpointIcons.Status.WarningAmber,
@@ -339,7 +343,7 @@ class LinkpointIconsTest {
             )
 
         assertEquals(LinkpointIcons.ICON_COUNT, allIcons.size)
-        assertEquals(323, LinkpointIcons.ICON_COUNT)
+        assertEquals(327, LinkpointIcons.ICON_COUNT)
         allIcons.forEach { vector ->
             assertTrue("Expected non-empty ImageVector name", vector.name.isNotBlank())
             assertTrue(

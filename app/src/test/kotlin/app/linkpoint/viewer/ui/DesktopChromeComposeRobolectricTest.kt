@@ -279,7 +279,8 @@ class DesktopChromeComposeRobolectricTest {
             taskbarBounds.height >= expectedAdaptation.taskbar.height - 1.dp,
         )
 
-        // All 6 menus exist
+        // All 7 menus exist
+        assertEquals(7, DesktopMenuId.entries.size)
         DesktopMenuId.entries.forEach { menu ->
             val _ = composeRule.onNodeWithTag("desktop_menu_header_${menu.testTagKey}").assertIsDisplayed()
         }
@@ -11562,6 +11563,71 @@ class DesktopChromeComposeRobolectricTest {
         val brutalistDockStyle = readTextStyle(brutalistDockLabel, "Brutalist dock button")
         assertEquals(brutalistLook.monoFontFamily, brutalistDockStyle.fontFamily)
         assertEquals(FontWeight.Bold, brutalistDockStyle.fontWeight)
+    }
+
+    @Test
+    fun desktopMenuBar_avatarMenuDisplaysRecoveryCommandsDispatchesActionsAndReleasesFocus() {
+        val actions = mutableListOf<DesktopMenuAction>()
+        var focusReleases = 0
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.ALL.first(),
+            ) {
+                Box(Modifier.size(width = 1280.dp, height = 800.dp)) {
+                    DesktopMenuBar(
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                isConnected = true,
+                                onMenuAction = { actions += it },
+                                onReleaseMenuFocus = { focusReleases++ },
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_avatar").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_avatar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_avatar_appearance").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_avatar_force_rebake")
+            .assertIsDisplayed()
+            .assertTextContains("Ctrl+Alt+R")
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_avatar_reset_skeleton").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_avatar_force_rebake").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(DesktopMenuAction.ForceAppearanceRebake), actions)
+        assertEquals(1, focusReleases)
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_avatar").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_avatar_reset_skeleton").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(DesktopMenuAction.ForceAppearanceRebake, DesktopMenuAction.ResetSkeleton),
+            actions,
+        )
+        assertEquals(2, focusReleases)
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_avatar").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_avatar_appearance").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(
+                DesktopMenuAction.ForceAppearanceRebake,
+                DesktopMenuAction.ResetSkeleton,
+                DesktopMenuAction.OpenOutfits,
+            ),
+            actions,
+        )
     }
 
     private fun readTextStyle(

@@ -34,5 +34,6 @@ class QuickPrefsCatalogLocalLightsTest {
         assertEquals("Auto", slider.valueFormatter(-1f, Locale.US))
         assertEquals("Off (0)", slider.valueFormatter(0f, Locale.US))
         assertEquals("12", slider.valueFormatter(12f, Locale.US))
+        assertNotNull("max_local_lights must define readPolicyState", slider.readPolicyState)
     }
 }
