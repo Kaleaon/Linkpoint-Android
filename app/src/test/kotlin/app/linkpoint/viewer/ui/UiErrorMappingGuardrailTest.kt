@@ -175,6 +175,122 @@ class UiErrorMappingGuardrailTest {
     }
 
     @Test
+    fun legacyUiAndControllerAllowlistsAreBurnedDownToZero() {
+        assertTrue(
+            "LEGACY_RAW_MESSAGE_ALLOWLIST must remain empty: ${UiErrorMappingScanner.LEGACY_RAW_MESSAGE_ALLOWLIST}",
+            UiErrorMappingScanner.LEGACY_RAW_MESSAGE_ALLOWLIST.isEmpty(),
+        )
+        assertTrue(
+            "LEGACY_CONTROLLER_RAW_MESSAGE_ALLOWLIST must remain empty: ${UiErrorMappingScanner.LEGACY_CONTROLLER_RAW_MESSAGE_ALLOWLIST}",
+            UiErrorMappingScanner.LEGACY_CONTROLLER_RAW_MESSAGE_ALLOWLIST.isEmpty(),
+        )
+    }
+
+    @Test
+    fun typedErrorProducersHaveNoUnallowlistedRawThrowableMessageLeaks() {
+        val files = UiErrorMappingScanner.resolveTypedErrorProducerFiles()
+        assertTrue(
+            "Expected ViewerSessionAccountPreferencesHandler.kt in typed error producer scan",
+            files.any { (path, _) -> path.endsWith("ViewerSessionAccountPreferencesHandler.kt") },
+        )
+        val migratedProducers = setOf(
+            "core/src/main/kotlin/app/linkpoint/core/ViewerSessionAccountPreferencesHandler.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/QuickReplyToastController.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostMcpController.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/McpBridgeService.kt",
+        )
+        val stillAllowlisted = migratedProducers.intersect(UiErrorMappingScanner.LEGACY_TYPED_ERROR_RAW_MESSAGE_ALLOWLIST.keys)
+        assertTrue(
+            "Migrated typed error producers must not be allowlisted: $stillAllowlisted",
+            stillAllowlisted.isEmpty(),
+        )
+        val report = UiErrorMappingScanner.scanTypedErrorProducers(files)
+        assertTrue(report.formatFailures(), report.isClean)
+    }
+
+    @Test
+    fun localizationHelpersHaveNoUnallowlistedVerbatimDetailLeaks() {
+        val files = UiErrorMappingScanner.resolveLocalizationHelperFiles()
+        assertTrue(
+            "Expected AccountPrivacySettingsPanel.kt in localization helper scan",
+            files.any { (path, _) -> path.endsWith("AccountPrivacySettingsPanel.kt") },
+        )
+        assertTrue(
+            "Expected McpBridgeService.kt in localization helper scan",
+            files.any { (path, _) -> path.endsWith("McpBridgeService.kt") },
+        )
+        val migratedHelpers = setOf(
+            "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AccountPrivacySettingsPanel.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/McpBridgeService.kt",
+        )
+        val stillAllowlisted = migratedHelpers.intersect(UiErrorMappingScanner.LEGACY_LOCALIZATION_VERBATIM_DETAIL_ALLOWLIST.keys)
+        assertTrue(
+            "Migrated localization helpers must not be allowlisted: $stillAllowlisted",
+            stillAllowlisted.isEmpty(),
+        )
+        val report = UiErrorMappingScanner.scanLocalizationHelpers(files)
+        assertTrue(report.formatFailures(), report.isClean)
+    }
+
+    @Test
+    fun scannerCatchesRawThrowableMessageInTypedErrorConstructors() {
+        val sample =
+            """
+            package app.linkpoint.core
+            class SampleHandler {
+                fun directLeak(): Any = try {
+                    work()
+                } catch (e: Exception) {
+                    AccountMaturityError.UpdateFailed(e.message)
+                }
+                fun indirectLeak(): Any = try {
+                    work()
+                } catch (e: Exception) {
+                    val detail = e.message?.takeIf { it.isNotBlank() }
+                    McpRuntimeFailureReason.ServerStartFailed(detail = detail)
+                }
+                fun cleanTypedError(): Any = try {
+                    work()
+                } catch (e: Exception) {
+                    val _ = Log.w("SampleHandler", "Failed: ${'$'}{e.message}", e)
+                    AccountMaturityError.UpdateFailed
+                }
+            }
+            """.trimIndent()
+
+        val violations = UiErrorMappingScanner.scanTypedErrorProducerSource("SampleHandler.kt", sample)
+        assertEquals(listOf(6, 12), violations.map { it.lineNumber })
+        assertTrue(violations.all { it.kind == ViolationKind.RAW_MESSAGE_IN_TYPED_ERROR })
+    }
+
+    @Test
+    fun scannerCatchesVerbatimDetailInLocalizationHelpers() {
+        val sample =
+            """
+            package app.linkpoint.viewer.ui
+            fun AccountMaturityError.badLocalize(): String = when (this) {
+                is AccountMaturityError.UpdateFailed -> detail ?: "fallback"
+                AccountMaturityError.NotConnected -> "not connected"
+            }
+            fun badBlockLocalize(error: UserInfoError): String = when (error) {
+                is UserInfoError.UpdateFailed -> {
+                    val clean = error.detail?.trim()
+                    clean ?: "fallback"
+                }
+                UserInfoError.NotConnected -> "not connected"
+            }
+            fun cleanLocalize(error: AccountMaturityError): String = when (error) {
+                AccountMaturityError.UpdateFailed -> "localized failure"
+                AccountMaturityError.NotConnected -> "not connected"
+            }
+            """.trimIndent()
+
+        val violations = UiErrorMappingScanner.scanLocalizationSource("SampleLocalized.kt", sample)
+        assertEquals(listOf(3, 8), violations.map { it.lineNumber })
+        assertTrue(violations.all { it.kind == ViolationKind.VERBATIM_DETAIL_IN_LOCALIZATION })
+    }
+
+    @Test
     fun scannerRejectsStaleAllowlistEntryWhenFileBecomesClean() {
         val tempDir = File.createTempFile("ui_error_guardrail_", "")
         assertTrue(tempDir.delete())

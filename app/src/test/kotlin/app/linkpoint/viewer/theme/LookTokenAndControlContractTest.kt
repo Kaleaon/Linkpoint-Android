@@ -3813,9 +3813,19 @@ class LookTokenAndControlContractTest {
             )
             when {
                 pack.look.card == CardStyle.CAP -> {
+                    val scale = when (LookResolver.densityTokensFor(pack).densityProfile) {
+                        DensityProfile.COMPACT -> 0.90f
+                        DensityProfile.STANDARD -> 1.00f
+                        DensityProfile.COMFORTABLE -> 1.15f
+                    }
                     assertEquals(
-                        "${pack.key} CAP trailing side sheet shader must preserve asymmetric 24dp/10dp leading radii",
-                        SurfaceCornerRadii(topStart = 24.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 10.dp),
+                        "${pack.key} CAP trailing side sheet shader must preserve density-scaled asymmetric 24dp/10dp leading radii",
+                        SurfaceCornerRadii(
+                            topStart = 24.dp * scale,
+                            topEnd = 0.dp,
+                            bottomEnd = 0.dp,
+                            bottomStart = 10.dp * scale,
+                        ),
                         sideRadii,
                     )
                 }

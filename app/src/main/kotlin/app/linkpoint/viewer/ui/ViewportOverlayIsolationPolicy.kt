@@ -106,3 +106,57 @@ internal fun shouldShowBuildMarqueeOverlay(
 ): Boolean = activeTool == ActiveWorldTool.BUILD_STUDIO &&
     (buildBoxSelectMode || buildCopySelectionMode || hasBuildMarqueeRect) &&
     isolationState.allows(ViewportOverlayTier.CAPTURE_CHROME)
+
+internal fun shouldShowHudPrecisionLoupeOverlay(
+    hudLoupeActive: Boolean,
+    isolationState: ViewportOverlayIsolationState,
+): Boolean = hudLoupeActive &&
+    isolationState.allows(ViewportOverlayTier.CAPTURE_CHROME) &&
+    !isolationState.hudEditLayoutMode &&
+    !isolationState.isInPip
+
+internal fun shouldShowViewportHoverTooltipOverlay(
+    anyOverlayOpen: Boolean,
+    pointerCaptured: Boolean,
+    isolationState: ViewportOverlayIsolationState,
+): Boolean = !anyOverlayOpen &&
+    !pointerCaptured &&
+    isolationState.allows(ViewportOverlayTier.CAPTURE_CHROME)
+
+internal fun shouldShowStylusHoverReticleOverlay(
+    anyOverlayOpen: Boolean,
+    isolationState: ViewportOverlayIsolationState,
+): Boolean = !anyOverlayOpen &&
+    isolationState.allows(ViewportOverlayTier.CAPTURE_CHROME)
+
+internal fun shouldShowViewportGizmoOverlay(
+    activeTool: ActiveWorldTool,
+    anyOverlayOpen: Boolean,
+    isolationState: ViewportOverlayIsolationState,
+): Boolean = !anyOverlayOpen &&
+    (
+        activeTool == ActiveWorldTool.BUILD_STUDIO ||
+            activeTool == ActiveWorldTool.POSER ||
+            activeTool == ActiveWorldTool.TERRAIN_SCULPT
+        ) &&
+    isolationState.allows(ViewportOverlayTier.CAPTURE_CHROME)
+
+internal fun shouldShowTerrainSculptTopStatusPill(
+    activeTool: ActiveWorldTool,
+    anyOverlayOpen: Boolean,
+    isolationState: ViewportOverlayIsolationState,
+): Boolean = activeTool == ActiveWorldTool.TERRAIN_SCULPT &&
+    !anyOverlayOpen &&
+    isolationState.allows(ViewportOverlayTier.CAPTURE_CHROME)
+
+internal fun shouldShowMouselookRecaptureHint(
+    anyOverlayOpen: Boolean,
+    mouselookRecapturePromptVisible: Boolean,
+    pointerCaptured: Boolean,
+    isMouselook: Boolean,
+    isolationState: ViewportOverlayIsolationState,
+): Boolean = !anyOverlayOpen &&
+    mouselookRecapturePromptVisible &&
+    !pointerCaptured &&
+    isMouselook &&
+    isolationState.allows(ViewportOverlayTier.CAPTURE_CHROME)

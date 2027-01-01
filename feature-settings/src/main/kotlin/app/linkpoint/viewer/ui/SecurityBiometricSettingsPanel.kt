@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -43,11 +42,11 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSingleSelectChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -142,33 +141,29 @@ fun SecurityBiometricSettingsPanel(
         if (paymentConfirmEnabled) {
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
             ThemedSectionTitle(stringResource(FeatureSettingsR.string.settings_security_threshold_section_title))
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-            ) {
-                for (preset in BiometricGatePolicy.THRESHOLD_PRESETS_LINDEN) {
-                    ThemedChip(
-                        selected = paymentThreshold == preset,
-                        onClick = {
-                            host.setBiometricPaymentThresholdLinden(preset)
-                            customThresholdInput = preset.toString()
+            ThemedSingleSelectChipGroup(
+                options = BiometricGatePolicy.THRESHOLD_PRESETS_LINDEN,
+                isSelected = { paymentThreshold == it },
+                onSelect = { preset ->
+                    host.setBiometricPaymentThresholdLinden(preset)
+                    customThresholdInput = preset.toString()
+                },
+                optionLabel = { preset ->
+                    Text(
+                        if (preset == 0) {
+                            stringResource(FeatureSettingsR.string.settings_security_threshold_preset_all)
+                        } else {
+                            viewerStringResource("settings_security_threshold_preset_amount", "L\$ %1\$d", preset)
                         },
-                        label = {
-                            Text(
-                                if (preset == 0) {
-                                    stringResource(FeatureSettingsR.string.settings_security_threshold_preset_all)
-                                } else {
-                                    viewerStringResource("settings_security_threshold_preset_amount", "L\$ %1\$d", preset)
-                                },
-                            )
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("settings_biometric_threshold_preset_$preset"),
                     )
-                }
-            }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                optionModifier = { preset ->
+                    Modifier.testTag("settings_biometric_threshold_preset_$preset")
+                },
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),

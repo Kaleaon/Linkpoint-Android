@@ -55,6 +55,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SegmentedMeter
+import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -325,27 +326,32 @@ fun SoundExplorerSection(
             .testTag("sound_explorer_section"),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = stringResource(FeatureWorldToolsR.string.world_sound_explorer_title),
-                style = MaterialTheme.typography.labelLarge,
-            )
-            Text(
-                text = pluralStringResource(
-                    FeatureWorldToolsR.plurals.world_sound_explorer_summary,
-                    activeChannelCount,
-                    activeChannelCount,
-                    entries.size,
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.testTag("sound_explorer_summary"),
-            )
-        }
+        ThemedAdaptiveKeyValueRow(
+            labelWeight = 0.55f,
+            valueWeight = 0.45f,
+            rowVerticalAlignment = Alignment.CenterVertically,
+            stackWidthThreshold = 260.dp,
+            label = { labelModifier ->
+                Text(
+                    text = stringResource(FeatureWorldToolsR.string.world_sound_explorer_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = labelModifier,
+                )
+            },
+            value = { valueModifier ->
+                Text(
+                    text = pluralStringResource(
+                        FeatureWorldToolsR.plurals.world_sound_explorer_summary,
+                        activeChannelCount,
+                        activeChannelCount,
+                        entries.size,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = valueModifier.testTag("sound_explorer_summary"),
+                )
+            },
+        )
 
         FlowRow(
             modifier = Modifier.fillMaxWidth(),

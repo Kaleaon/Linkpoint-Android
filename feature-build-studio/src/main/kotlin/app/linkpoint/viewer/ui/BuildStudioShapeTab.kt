@@ -4,7 +4,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -40,6 +39,7 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
+import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -276,54 +276,69 @@ fun BuildStudioShapeTab(
                     style = MaterialTheme.typography.bodySmall,
                     color = contentCs.onSurfaceVariant,
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = stringResource(BuildStudioR.string.world_build_studio_shape_foliage_kind_label),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = contentCs.onSurfaceVariant,
-                    )
-                    Text(
-                        text = kindLabel,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = contentCs.onSurface,
-                        modifier = Modifier.testTag("build_shape_foliage_kind"),
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = stringResource(BuildStudioR.string.world_build_foliage_species_label),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = contentCs.onSurfaceVariant,
-                    )
-                    Text(
-                        text = speciesName,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = contentCs.onSurface,
-                        modifier = Modifier.testTag("build_shape_foliage_species"),
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = stringResource(BuildStudioR.string.world_build_studio_shape_foliage_canopy_label),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = contentCs.onSurfaceVariant,
-                    )
-                    Text(
-                        text = canopyStyleLabel,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = contentCs.onSurface,
-                        modifier = Modifier.testTag("build_shape_foliage_canopy"),
-                    )
-                }
+                ThemedAdaptiveKeyValueRow(
+                    labelWeight = 0.4f,
+                    valueWeight = 0.6f,
+                    stackWidthThreshold = 260.dp,
+                    label = { labelModifier ->
+                        Text(
+                            text = stringResource(BuildStudioR.string.world_build_studio_shape_foliage_kind_label),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = contentCs.onSurfaceVariant,
+                            modifier = labelModifier,
+                        )
+                    },
+                    value = { valueModifier ->
+                        Text(
+                            text = kindLabel,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = contentCs.onSurface,
+                            modifier = valueModifier.testTag("build_shape_foliage_kind"),
+                        )
+                    },
+                )
+                ThemedAdaptiveKeyValueRow(
+                    labelWeight = 0.4f,
+                    valueWeight = 0.6f,
+                    stackWidthThreshold = 260.dp,
+                    label = { labelModifier ->
+                        Text(
+                            text = stringResource(BuildStudioR.string.world_build_foliage_species_label),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = contentCs.onSurfaceVariant,
+                            modifier = labelModifier,
+                        )
+                    },
+                    value = { valueModifier ->
+                        Text(
+                            text = speciesName,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = contentCs.onSurface,
+                            modifier = valueModifier.testTag("build_shape_foliage_species"),
+                        )
+                    },
+                )
+                ThemedAdaptiveKeyValueRow(
+                    labelWeight = 0.4f,
+                    valueWeight = 0.6f,
+                    stackWidthThreshold = 260.dp,
+                    label = { labelModifier ->
+                        Text(
+                            text = stringResource(BuildStudioR.string.world_build_studio_shape_foliage_canopy_label),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = contentCs.onSurfaceVariant,
+                            modifier = labelModifier,
+                        )
+                    },
+                    value = { valueModifier ->
+                        Text(
+                            text = canopyStyleLabel,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = contentCs.onSurface,
+                            modifier = valueModifier.testTag("build_shape_foliage_canopy"),
+                        )
+                    },
+                )
             }
         }
         return

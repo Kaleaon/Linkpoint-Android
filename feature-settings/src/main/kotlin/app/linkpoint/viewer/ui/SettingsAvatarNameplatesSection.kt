@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -13,7 +10,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.scene.AvatarGroupTitleMode
 import app.linkpoint.core.scene.AvatarNameplateDefaults
@@ -34,10 +30,10 @@ import app.linkpoint.viewer.setHighlightFriendsNameplates
 import app.linkpoint.viewer.setShowOwnNameplate
 import app.linkpoint.viewer.showOwnNameplate
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
+import app.linkpoint.viewer.ui.components.ThemedSingleSelectChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
@@ -62,6 +58,14 @@ fun settingsAvatarNameplatesPanelDescriptor(): SettingsPanelDescriptor = Setting
         "contact",
         "sets",
         "own",
+    ),
+    sectionTitleResIds = listOf(
+        FeatureSettingsR.string.settings_avatar_nameplates_visibility_label,
+        FeatureSettingsR.string.settings_avatar_nameplates_fade_label,
+        FeatureSettingsR.string.settings_avatar_nameplates_group_titles_label,
+        FeatureSettingsR.string.settings_avatar_nameplates_show_own_title,
+        FeatureSettingsR.string.settings_avatar_nameplates_highlight_friends_title,
+        FeatureSettingsR.string.settings_avatar_nameplates_contact_set_colors_title,
     ),
     category = SettingsPanelCategory.ACCOUNT_SAFETY,
     defaultExpanded = false,
@@ -146,33 +150,29 @@ fun SettingsAvatarNameplatesPanel(
             style = MaterialTheme.typography.labelLarge,
             color = if (briefEnabled) cs.onSurface else cs.onSurfaceVariant,
         )
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-        ) {
-            for (seconds in AvatarNameplateDefaults.BRIEF_DURATION_OPTIONS_SECONDS) {
-                ThemedChip(
-                    selected = avatarNameplateBriefSeconds == seconds,
-                    onClick = { host.setAvatarNameplateBriefSeconds(seconds) },
-                    enabled = briefEnabled,
-                    label = {
-                        Text(
-                            viewerPluralStringResource(
-                                "settings_overhead_chat_bubbles_fade_seconds",
-                                "%1\$d second",
-                                "%1\$d seconds",
-                                seconds,
-                                seconds,
-                            ),
-                        )
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("settings_avatar_nameplate_fade_${seconds}s"),
+        ThemedSingleSelectChipGroup(
+            options = AvatarNameplateDefaults.BRIEF_DURATION_OPTIONS_SECONDS,
+            isSelected = { avatarNameplateBriefSeconds == it },
+            onSelect = { host.setAvatarNameplateBriefSeconds(it) },
+            optionLabel = { seconds ->
+                Text(
+                    viewerPluralStringResource(
+                        "settings_overhead_chat_bubbles_fade_seconds",
+                        "%1\$d second",
+                        "%1\$d seconds",
+                        seconds,
+                        seconds,
+                    ),
                 )
-            }
-        }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = briefEnabled,
+            optionModifier = { seconds ->
+                Modifier.testTag("settings_avatar_nameplate_fade_${seconds}s")
+            },
+            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+        )
 
         val controlsEnabled = avatarNameplateMode.isEnabled
         val stateTokens = rememberThemedControlStateTokens()
