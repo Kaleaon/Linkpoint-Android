@@ -29,7 +29,7 @@ class ViewerSessionGuestHandoffGuardTest {
     fun guestHandoffBlocksPaymentsChatTeleportsInventoryAndSocialBeforeNetworkTx() = runBlocking {
         FakeSim().use { sim ->
             val scope = liveIoTestScope()
-            val session = ViewerSession(noHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(noHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(
                     LoginResult(

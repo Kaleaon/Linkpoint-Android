@@ -39,6 +39,7 @@ class AndroidLibraryConventionPluginTest {
         assertTrue(result.output, result.output.contains("BUILD SUCCESSFUL"))
 
         val pureJvm = parseReport(File(fixture, "pure-jvm-lib/build/probe.txt"))
+        assertEquals("true", pureJvm["hasKotlinCompileLimiterPlugin"])
         assertEquals("false", pureJvm["includeAndroidResources"])
         assertEquals("512m", pureJvm["maxHeapSize"])
         assertEquals("150", pureJvm["forkEvery"])
@@ -50,6 +51,7 @@ class AndroidLibraryConventionPluginTest {
         assertEquals("false", pureJvm["hasPureJvmTask"])
 
         val robolectric = parseReport(File(fixture, "robolectric-lib/build/probe.txt"))
+        assertEquals("true", robolectric["hasKotlinCompileLimiterPlugin"])
         assertEquals("true", robolectric["includeAndroidResources"])
         assertEquals("1536m", robolectric["maxHeapSize"])
         assertEquals("300", robolectric["forkEvery"])

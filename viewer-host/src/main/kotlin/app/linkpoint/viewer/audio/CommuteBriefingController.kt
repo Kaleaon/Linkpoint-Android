@@ -26,8 +26,13 @@ data class CommuteBriefingStrings(
     val noUpdatesAnnouncement: String = "You are all caught up. No unread chat summaries right now.",
     val privacyHiddenAnnouncement: String = "Privacy Shield is active. Private messages are hidden.",
     val redactedSpokenStrings: PrivacyShieldRedactedSpokenStrings = PrivacyShieldRedactedSpokenStrings(),
+    val redactedResidentName: String = PrivacyShieldPolicy.DEFAULT_REDACTED_RESIDENT_NAME,
+    val redactedSummaryNotice: String = DEFAULT_REDACTED_SUMMARY_NOTICE,
 ) {
     companion object {
+        const val DEFAULT_REDACTED_SUMMARY_NOTICE: String =
+            "Unread chat summary hidden while resident names are restricted"
+
         fun fromContext(context: Context): CommuteBriefingStrings {
             val localized = LocalizedContextProvider.wrap(context)
             return CommuteBriefingStrings(
@@ -40,6 +45,7 @@ data class CommuteBriefingStrings(
                 noUpdatesAnnouncement = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_NO_UPDATES)),
                 privacyHiddenAnnouncement = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.AUTO_MEDIA_COMMUTE_BRIEFING_PRIVACY_HIDDEN)),
                 redactedSpokenStrings = PrivacyShieldRedactedSpokenStrings.fromContext(context),
+                redactedResidentName = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.CHAT_AI_RESIDENT_FALLBACK)),
             )
         }
     }
@@ -83,6 +89,7 @@ class CommuteBriefingController(
     private val stringsProvider: () -> CommuteBriefingStrings = { CommuteBriefingStrings() },
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val sessionEpochProvider: () -> Long = { 0L },
+    private val isHideNamesActive: () -> Boolean = { false },
 ) {
     private val lock = Any()
     private val entries = ArrayList<CommuteBriefingEntry>()
@@ -92,6 +99,7 @@ class CommuteBriefingController(
     private var isPlaying: Boolean = false
     private var generation: Long = 0L
     private var queueSessionEpoch: Long = Long.MIN_VALUE
+    private var queueHideNames: Boolean = false
 
     private val _state = MutableStateFlow(CommuteBriefingState())
     val state: StateFlow<CommuteBriefingState> = _state.asStateFlow()
@@ -117,7 +125,13 @@ class CommuteBriefingController(
         val capturedGeneration: Long
         synchronized(lock) {
             val currentEpoch = sessionEpochProvider()
-            if (isActive && isPaused && currentIndex in entries.indices && queueSessionEpoch == currentEpoch) {
+            val currentHideNames = isHideNamesActive()
+            if (isActive &&
+                isPaused &&
+                currentIndex in entries.indices &&
+                queueSessionEpoch == currentEpoch &&
+                queueHideNames == currentHideNames
+            ) {
                 isPaused = false
                 isPlaying = true
                 generation += 1L
@@ -130,10 +144,12 @@ class CommuteBriefingController(
                     privacyShieldActive = isPrivacyShieldActive(),
                     hideLocation = isHideLocationActive(),
                     strings = stringsProvider(),
+                    hideNames = currentHideNames,
                 )
                 entries.clear()
                 entries.addAll(built)
                 queueSessionEpoch = currentEpoch
+                queueHideNames = currentHideNames
                 currentIndex = 0
                 if (entries.isEmpty()) {
                     isActive = false
@@ -297,6 +313,7 @@ class CommuteBriefingController(
             privacyShieldActive: Boolean,
             hideLocation: Boolean,
             strings: CommuteBriefingStrings = CommuteBriefingStrings(),
+            hideNames: Boolean = false,
         ): List<CommuteBriefingEntry> {
             val readyDigests = digestStates.entries
                 .mapNotNull { (threadKey, uiState) ->
@@ -334,6 +351,9 @@ class CommuteBriefingController(
                     val spoken = formatDigestForSpeech(
                         digest = digest,
                         hideLocation = hideLocation,
+                        hideNames = hideNames,
+                        redactedResidentName = strings.redactedResidentName,
+                        redactedSummaryNotice = strings.redactedSummaryNotice,
                     )
                     if (spoken.isBlank()) continue
                     val subtitle = when (channel) {
@@ -385,65 +405,107 @@ class CommuteBriefingController(
         fun formatDigestForSpeech(
             digest: ChatDigestResult,
             hideLocation: Boolean,
-        ): String = digest.bullets
-            .take(MAX_BULLETS_PER_THREAD)
-            .mapNotNull { bullet -> formatBullet(bullet, hideLocation) }
-            .joinToString(". ")
+            hideNames: Boolean = false,
+            redactedResidentName: String = PrivacyShieldPolicy.DEFAULT_REDACTED_RESIDENT_NAME,
+            redactedSummaryNotice: String = CommuteBriefingStrings.DEFAULT_REDACTED_SUMMARY_NOTICE,
+        ): String {
+            val cleanResident = redactedResidentName.trim().ifEmpty {
+                PrivacyShieldPolicy.DEFAULT_REDACTED_RESIDENT_NAME
+            }
+            val cleanNotice = redactedSummaryNotice.trim().ifEmpty {
+                CommuteBriefingStrings.DEFAULT_REDACTED_SUMMARY_NOTICE
+            }
+            return digest.bullets
+                .take(MAX_BULLETS_PER_THREAD)
+                .mapNotNull { bullet ->
+                    formatBullet(
+                        bullet = bullet,
+                        hideLocation = hideLocation,
+                        hideNames = hideNames,
+                        redactedResidentName = cleanResident,
+                        redactedSummaryNotice = cleanNotice,
+                    )
+                }
+                .let { formatted -> if (hideNames) formatted.distinct() else formatted }
+                .joinToString(". ")
+        }
 
-        private fun formatBullet(bullet: ChatDigestBullet, hideLocation: Boolean): String? = when (bullet) {
-            is ChatDigestBullet.Mention -> {
-                val sender = bullet.senderName?.trim()?.takeIf { it.isNotEmpty() }
-                val snippet = bullet.snippet.trim()
-                if (snippet.isEmpty()) {
-                    null
-                } else if (sender != null) {
-                    "$sender mentioned you: $snippet"
-                } else {
-                    snippet
+        private fun formatBullet(
+            bullet: ChatDigestBullet,
+            hideLocation: Boolean,
+            hideNames: Boolean,
+            redactedResidentName: String,
+            redactedSummaryNotice: String,
+        ): String? {
+            fun resolveSender(rawSender: String?): String? {
+                val trimmed = rawSender?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+                return if (hideNames) redactedResidentName else trimmed
+            }
+
+            return when (bullet) {
+                is ChatDigestBullet.Mention -> {
+                    val sender = resolveSender(bullet.senderName)
+                    val snippet = bullet.snippet.trim()
+                    if (snippet.isEmpty()) {
+                        null
+                    } else if (sender != null) {
+                        "$sender mentioned you: $snippet"
+                    } else {
+                        snippet
+                    }
+                }
+
+                is ChatDigestBullet.TeleportWithRegion -> {
+                    val sender = resolveSender(bullet.senderName)
+                    val region = if (hideLocation) null else bullet.regionHint.trim().takeIf { it.isNotEmpty() }
+                    when {
+                        sender != null && region != null -> "$sender shared a teleport to $region"
+                        sender != null -> "$sender shared a teleport link"
+                        region != null -> "Teleport link shared to $region"
+                        else -> "Teleport link shared"
+                    }
+                }
+
+                is ChatDigestBullet.Teleport -> {
+                    val sender = resolveSender(bullet.senderName)
+                    if (sender != null) "$sender shared a teleport link" else "Teleport link shared"
+                }
+
+                is ChatDigestBullet.Question -> {
+                    val sender = resolveSender(bullet.senderName)
+                    val snippet = bullet.snippet.trim()
+                    if (snippet.isEmpty()) {
+                        null
+                    } else if (sender != null) {
+                        "$sender asked: $snippet"
+                    } else {
+                        snippet
+                    }
+                }
+
+                is ChatDigestBullet.SpeakerTurn -> {
+                    val sender = resolveSender(bullet.senderName)
+                    val snippet = bullet.snippet.trim()
+                    if (snippet.isEmpty()) {
+                        null
+                    } else if (sender != null) {
+                        "$sender: $snippet"
+                    } else {
+                        snippet
+                    }
+                }
+
+                is ChatDigestBullet.RawText -> {
+                    val trimmed = bullet.text.trim()
+                    if (trimmed.isEmpty()) {
+                        null
+                    } else if (hideNames) {
+                        redactedSummaryNotice
+                    } else {
+                        trimmed
+                    }
                 }
             }
-
-            is ChatDigestBullet.TeleportWithRegion -> {
-                val sender = bullet.senderName?.trim()?.takeIf { it.isNotEmpty() }
-                val region = if (hideLocation) null else bullet.regionHint.trim().takeIf { it.isNotEmpty() }
-                when {
-                    sender != null && region != null -> "$sender shared a teleport to $region"
-                    sender != null -> "$sender shared a teleport link"
-                    region != null -> "Teleport link shared to $region"
-                    else -> "Teleport link shared"
-                }
-            }
-
-            is ChatDigestBullet.Teleport -> {
-                val sender = bullet.senderName?.trim()?.takeIf { it.isNotEmpty() }
-                if (sender != null) "$sender shared a teleport link" else "Teleport link shared"
-            }
-
-            is ChatDigestBullet.Question -> {
-                val sender = bullet.senderName?.trim()?.takeIf { it.isNotEmpty() }
-                val snippet = bullet.snippet.trim()
-                if (snippet.isEmpty()) {
-                    null
-                } else if (sender != null) {
-                    "$sender asked: $snippet"
-                } else {
-                    snippet
-                }
-            }
-
-            is ChatDigestBullet.SpeakerTurn -> {
-                val sender = bullet.senderName?.trim()?.takeIf { it.isNotEmpty() }
-                val snippet = bullet.snippet.trim()
-                if (snippet.isEmpty()) {
-                    null
-                } else if (sender != null) {
-                    "$sender: $snippet"
-                } else {
-                    snippet
-                }
-            }
-
-            is ChatDigestBullet.RawText -> bullet.text.trim().takeIf { it.isNotEmpty() }
         }
     }
 }

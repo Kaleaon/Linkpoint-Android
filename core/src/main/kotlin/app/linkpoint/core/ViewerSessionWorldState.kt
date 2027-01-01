@@ -263,6 +263,9 @@ internal class ViewerSessionWorldState(
     /** When the current root region last sent RegionHandshake (destination entered, movement may still settle). */
     @Volatile var lastRegionHandshakeAt = 0L
 
+    /** Last RegionHandshake packet received from the active root region (retained on child demotion). */
+    @Volatile var lastRegionHandshake: Received? = null
+
     @Volatile var capsJob: Job? = null
     var activeTouchGrab: ActiveTouchGrab? = null
     var standUpLatchUntilMs = 0L
@@ -612,6 +615,11 @@ internal var ViewerSession.lastRegionHandshakeAt: Long
     get() = worldState.lastRegionHandshakeAt
     set(value) {
         worldState.lastRegionHandshakeAt = value
+    }
+internal var ViewerSession.lastRegionHandshake: Received?
+    get() = worldState.lastRegionHandshake
+    set(value) {
+        worldState.lastRegionHandshake = value
     }
 internal var ViewerSession.capsJob: Job?
     get() = worldState.capsJob

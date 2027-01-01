@@ -963,9 +963,11 @@ fun Prefs.commitLslLocalIncludeFolderUri(uri: String?): LslFolderCommit {
     return if (restored) LslFolderCommit.RESTORED else LslFolderCommit.UNCERTAIN
 }
 
-/** Other persisted consumers may reference the same content URI (including restored settings). */
+/** Other persisted consumers may reference the same content URI (including restored settings and saved accounts). */
 fun Prefs.hasNotificationToneReference(uri: String): Boolean = sp.all.any { (key, value) ->
     key.startsWith(Prefs.KEY_NOTIFY_TONE_PREFIX) && value is String && Prefs.normalizeNotificationToneUri(value) == uri
+} || loadSavedAccounts().any { profile ->
+    Prefs.normalizeNotificationToneUri(profile.notificationToneUri) == uri
 }
 
 private fun extractNotificationToneContentUri(raw: String?): String? {
