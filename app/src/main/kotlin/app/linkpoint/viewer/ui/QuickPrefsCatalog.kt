@@ -1605,6 +1605,9 @@ object QuickPrefsCatalog {
                 write = { host, v -> host.setChatLogsEnabled(v) },
             ),
         ),
+    ) + buildAdvancedAndStorageCatalogEntries()
+
+    private fun buildAdvancedAndStorageCatalogEntries(): List<QuickPrefsCatalogEntry> = listOf(
         // ---- Advanced & Storage ----
         catalogEntry(
             prefKey = "performance_monitor_enabled",

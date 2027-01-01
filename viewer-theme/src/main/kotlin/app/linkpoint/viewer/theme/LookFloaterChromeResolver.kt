@@ -702,53 +702,29 @@ fun resolveFloaterChromeInternal(
         separatorWidth = if (elbowBadgeVisible) LCARS_ELBOW_SEPARATOR_WIDTH else 0.dp,
     )
 
-    val isBevelActionButton = isTitlebarChrome || isBevelFrame
-    val actionButtonStyle = when {
-        isBevelActionButton -> FloaterActionButtonStyle.BEVEL
-        isSweepDesk || isPspXmbChrome -> FloaterActionButtonStyle.PILL
-        isMacAquaChrome -> FloaterActionButtonStyle.TRAFFIC_LIGHT
-        else -> FloaterActionButtonStyle.OUTLINED
-    }
-    val actionButtonSize = if (isBevelActionButton) 28.dp else 24.dp
-    val actionButtonShape = when {
-        isBevelActionButton || isSharpFlatOverlay || isGeometricStepped || isSwissGrid || isBrutalist -> RectangleShape
-
-        isChamferFrame -> {
-            val cutSize = layout.cornerSmall.coerceAtLeast(4.dp)
-            resolveChamferShape(layout = layout, cyberpunkCutSize = cutSize, symmetricCutSize = cutSize)
-        }
-
-        isPspXmbChrome -> RoundedCornerShape(999.dp)
-
-        isWinampClassicChrome -> RoundedCornerShape(effectiveControlRadius.coerceAtLeast(2.dp))
-
-        effectiveControlRadius <= 0.dp -> RectangleShape
-
-        else -> RoundedCornerShape(effectiveControlRadius)
-    }
-    val actionButtonBackground = if (isBevelActionButton) windowSurface else Color.Transparent
-    val actionButtonForeground = if (isBevelActionButton) {
-        ColorContrast.bestOnColor(
-            container = windowSurface,
-            preferred = colorScheme.onSurface,
-            alternate = colorScheme.onBackground,
-            minRatio = textFloor,
-        )
-    } else {
-        titleBarForeground
-    }
-    val actionButtonBorderWidth = if (isBevelActionButton || isBorderlessTonal) 0.dp else 1.dp
-    val actionButtonUseBevel = isBevelActionButton
-    val actionButtonAlpha = if (isBevelActionButton || isBrutalist) {
-        1f
-    } else {
-        resolveActionButtonAlpha(
-            foreground = actionButtonForeground,
-            background = if (highContrast) opaqueTitleBarBackground else titleBarBackground,
-            preferredAlpha = if (isWinampClassicChrome) 0.92f else 0.85f,
-            minRatio = textFloor,
-        )
-    }
+    val actionButtonChrome = resolveFloaterActionButtonChrome(
+        isTitlebarChrome = isTitlebarChrome,
+        isBevelFrame = isBevelFrame,
+        isSweepDesk = isSweepDesk,
+        isPspXmbChrome = isPspXmbChrome,
+        isMacAquaChrome = isMacAquaChrome,
+        isSharpFlatOverlay = isSharpFlatOverlay,
+        isGeometricStepped = isGeometricStepped,
+        isSwissGrid = isSwissGrid,
+        isBrutalist = isBrutalist,
+        isChamferFrame = isChamferFrame,
+        isWinampClassicChrome = isWinampClassicChrome,
+        isBorderlessTonal = isBorderlessTonal,
+        layout = layout,
+        effectiveControlRadius = effectiveControlRadius,
+        windowSurface = windowSurface,
+        colorScheme = colorScheme,
+        titleBarForeground = titleBarForeground,
+        titleBarBackground = titleBarBackground,
+        opaqueTitleBarBackground = opaqueTitleBarBackground,
+        highContrast = highContrast,
+        textFloor = textFloor,
+    )
 
     return ResolvedFloaterChrome(
         isActive = isActive,
@@ -796,14 +772,106 @@ fun resolveFloaterChromeInternal(
         titleCapRadius = effectiveTitleCapRadius,
         accentBand = sweep.accentBand,
         elbowBadge = elbowBadge,
-        actionButtonStyle = actionButtonStyle,
-        actionButtonSize = actionButtonSize,
-        actionButtonShape = actionButtonShape,
-        actionButtonBackground = actionButtonBackground,
-        actionButtonForeground = actionButtonForeground,
-        actionButtonBorderWidth = actionButtonBorderWidth,
-        actionButtonUseBevel = actionButtonUseBevel,
-        actionButtonAlpha = actionButtonAlpha,
+        actionButtonStyle = actionButtonChrome.style,
+        actionButtonSize = actionButtonChrome.size,
+        actionButtonShape = actionButtonChrome.shape,
+        actionButtonBackground = actionButtonChrome.background,
+        actionButtonForeground = actionButtonChrome.foreground,
+        actionButtonBorderWidth = actionButtonChrome.borderWidth,
+        actionButtonUseBevel = actionButtonChrome.useBevel,
+        actionButtonAlpha = actionButtonChrome.alpha,
+    )
+}
+
+private data class FloaterActionButtonChrome(
+    val style: FloaterActionButtonStyle,
+    val size: Dp,
+    val shape: Shape,
+    val background: Color,
+    val foreground: Color,
+    val borderWidth: Dp,
+    val useBevel: Boolean,
+    val alpha: Float,
+)
+
+private fun resolveFloaterActionButtonChrome(
+    isTitlebarChrome: Boolean,
+    isBevelFrame: Boolean,
+    isSweepDesk: Boolean,
+    isPspXmbChrome: Boolean,
+    isMacAquaChrome: Boolean,
+    isSharpFlatOverlay: Boolean,
+    isGeometricStepped: Boolean,
+    isSwissGrid: Boolean,
+    isBrutalist: Boolean,
+    isChamferFrame: Boolean,
+    isWinampClassicChrome: Boolean,
+    isBorderlessTonal: Boolean,
+    layout: LayoutPack,
+    effectiveControlRadius: Dp,
+    windowSurface: Color,
+    colorScheme: ColorScheme,
+    titleBarForeground: Color,
+    titleBarBackground: Color,
+    opaqueTitleBarBackground: Color,
+    highContrast: Boolean,
+    textFloor: Double,
+): FloaterActionButtonChrome {
+    val isBevelActionButton = isTitlebarChrome || isBevelFrame
+    val actionButtonStyle = when {
+        isBevelActionButton -> FloaterActionButtonStyle.BEVEL
+        isSweepDesk || isPspXmbChrome -> FloaterActionButtonStyle.PILL
+        isMacAquaChrome -> FloaterActionButtonStyle.TRAFFIC_LIGHT
+        else -> FloaterActionButtonStyle.OUTLINED
+    }
+    val actionButtonSize = if (isBevelActionButton) 28.dp else 24.dp
+    val actionButtonShape = when {
+        isBevelActionButton || isSharpFlatOverlay || isGeometricStepped || isSwissGrid || isBrutalist -> RectangleShape
+
+        isChamferFrame -> {
+            val cutSize = layout.cornerSmall.coerceAtLeast(4.dp)
+            resolveChamferShape(layout = layout, cyberpunkCutSize = cutSize, symmetricCutSize = cutSize)
+        }
+
+        isPspXmbChrome -> RoundedCornerShape(999.dp)
+
+        isWinampClassicChrome -> RoundedCornerShape(effectiveControlRadius.coerceAtLeast(2.dp))
+
+        effectiveControlRadius <= 0.dp -> RectangleShape
+
+        else -> RoundedCornerShape(effectiveControlRadius)
+    }
+    val actionButtonBackground = if (isBevelActionButton) windowSurface else Color.Transparent
+    val actionButtonForeground = if (isBevelActionButton) {
+        ColorContrast.bestOnColor(
+            container = windowSurface,
+            preferred = colorScheme.onSurface,
+            alternate = colorScheme.onBackground,
+            minRatio = textFloor,
+        )
+    } else {
+        titleBarForeground
+    }
+    val actionButtonBorderWidth = if (isBevelActionButton || isBorderlessTonal) 0.dp else 1.dp
+    val actionButtonAlpha = if (isBevelActionButton || isBrutalist) {
+        1f
+    } else {
+        resolveActionButtonAlpha(
+            foreground = actionButtonForeground,
+            background = if (highContrast) opaqueTitleBarBackground else titleBarBackground,
+            preferredAlpha = if (isWinampClassicChrome) 0.92f else 0.85f,
+            minRatio = textFloor,
+        )
+    }
+    return FloaterActionButtonChrome(
+        style = actionButtonStyle,
+        size = actionButtonSize,
+        shape = actionButtonShape,
+        background = actionButtonBackground,
+        foreground = actionButtonForeground,
+        borderWidth = actionButtonBorderWidth,
+        useBevel = isBevelActionButton,
+        alpha = actionButtonAlpha,
     )
 }
 

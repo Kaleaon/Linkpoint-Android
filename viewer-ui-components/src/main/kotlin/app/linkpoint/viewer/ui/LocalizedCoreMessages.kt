@@ -863,35 +863,35 @@ fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): LocalizedM
         if (isNewShape) UiComponentsR.string.core_notice_save_new_shape_failed else UiComponentsR.string.core_notice_save_shape_failed,
     )
 
-    is SessionNoticeReason.CofSyncFailed -> LocalizedStringSpec(
-        when (kind) {
-            CofSyncFailureKind.SAVE_LINK -> UiComponentsR.string.core_notice_cof_sync_save_link_failed
-            CofSyncFailureKind.REFRESH_AFTER_CREATE -> UiComponentsR.string.core_notice_cof_sync_refresh_failed
-            CofSyncFailureKind.SAVE_LAYER_ORDER -> UiComponentsR.string.core_notice_cof_sync_layer_order_failed
-            CofSyncFailureKind.LOAD_BEFORE_UPDATE -> UiComponentsR.string.core_notice_cof_sync_load_failed
-            CofSyncFailureKind.DELETE_LINK -> UiComponentsR.string.core_notice_cof_sync_delete_link_failed
-        },
-    )
+    is SessionNoticeReason.CofSyncFailed -> LocalizedStringSpec(kind.toStringRes())
 
     SessionNoticeReason.GesturesDisabled ->
         LocalizedStringSpec(UiComponentsR.string.core_notice_gestures_disabled)
 
-    is SessionNoticeReason.GuestHandoffBlocked -> LocalizedStringSpec(
-        when (action) {
-            GuestHandoffBlockedAction.PAYMENT -> UiComponentsR.string.core_notice_guest_handoff_blocked_payment
-            GuestHandoffBlockedAction.LOCAL_CHAT -> UiComponentsR.string.core_notice_guest_handoff_blocked_local_chat
-            GuestHandoffBlockedAction.INSTANT_MESSAGE -> UiComponentsR.string.core_notice_guest_handoff_blocked_instant_message
-            GuestHandoffBlockedAction.GROUP_CHAT -> UiComponentsR.string.core_notice_guest_handoff_blocked_group_chat
-            GuestHandoffBlockedAction.CONFERENCE_CHAT -> UiComponentsR.string.core_notice_guest_handoff_blocked_conference_chat
-            GuestHandoffBlockedAction.INVENTORY_MUTATION -> UiComponentsR.string.core_notice_guest_handoff_blocked_inventory_mutation
-            GuestHandoffBlockedAction.SOCIAL_MUTATION -> UiComponentsR.string.core_notice_guest_handoff_blocked_social_mutation
-            GuestHandoffBlockedAction.TELEPORT -> UiComponentsR.string.core_notice_guest_handoff_blocked_teleport
-            GuestHandoffBlockedAction.BUILD_MUTATION -> UiComponentsR.string.core_notice_guest_handoff_blocked_build_mutation
-        },
-    )
+    is SessionNoticeReason.GuestHandoffBlocked -> LocalizedStringSpec(action.toStringRes())
 
     is SessionNoticeReason.Generic ->
         LocalizedStringSpec(UiComponentsR.string.core_notice_generic_detail, listOf(detail))
+}
+
+private fun CofSyncFailureKind.toStringRes(): Int = when (this) {
+    CofSyncFailureKind.SAVE_LINK -> UiComponentsR.string.core_notice_cof_sync_save_link_failed
+    CofSyncFailureKind.REFRESH_AFTER_CREATE -> UiComponentsR.string.core_notice_cof_sync_refresh_failed
+    CofSyncFailureKind.SAVE_LAYER_ORDER -> UiComponentsR.string.core_notice_cof_sync_layer_order_failed
+    CofSyncFailureKind.LOAD_BEFORE_UPDATE -> UiComponentsR.string.core_notice_cof_sync_load_failed
+    CofSyncFailureKind.DELETE_LINK -> UiComponentsR.string.core_notice_cof_sync_delete_link_failed
+}
+
+private fun GuestHandoffBlockedAction.toStringRes(): Int = when (this) {
+    GuestHandoffBlockedAction.PAYMENT -> UiComponentsR.string.core_notice_guest_handoff_blocked_payment
+    GuestHandoffBlockedAction.LOCAL_CHAT -> UiComponentsR.string.core_notice_guest_handoff_blocked_local_chat
+    GuestHandoffBlockedAction.INSTANT_MESSAGE -> UiComponentsR.string.core_notice_guest_handoff_blocked_instant_message
+    GuestHandoffBlockedAction.GROUP_CHAT -> UiComponentsR.string.core_notice_guest_handoff_blocked_group_chat
+    GuestHandoffBlockedAction.CONFERENCE_CHAT -> UiComponentsR.string.core_notice_guest_handoff_blocked_conference_chat
+    GuestHandoffBlockedAction.INVENTORY_MUTATION -> UiComponentsR.string.core_notice_guest_handoff_blocked_inventory_mutation
+    GuestHandoffBlockedAction.SOCIAL_MUTATION -> UiComponentsR.string.core_notice_guest_handoff_blocked_social_mutation
+    GuestHandoffBlockedAction.TELEPORT -> UiComponentsR.string.core_notice_guest_handoff_blocked_teleport
+    GuestHandoffBlockedAction.BUILD_MUTATION -> UiComponentsR.string.core_notice_guest_handoff_blocked_build_mutation
 }
 
 fun SessionNoticeReason.formatLocalized(context: Context): String = toSpec().resolve(context)

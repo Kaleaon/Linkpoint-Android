@@ -1207,54 +1207,82 @@ private fun DrawScope.drawProjectedWorldLabels(
                 ),
             )
         } else {
-            val alphaByte = (label.textColorArgb ushr 24) and 0xFF
-            if (alphaByte == 0) continue
-            val textColor = hoverColorCache.resolve(label.textColorArgb)
-            val hoverLayout = textMeasurer.measure(
-                text = AnnotatedString(label.text),
-                style = hoverTextStyle,
-                overflow = TextOverflow.Ellipsis,
-                maxLines = 6,
-                constraints = Constraints(maxWidth = maxTextWidthPx),
-            )
-            val pillW = hoverLayout.size.width.toFloat() + padH * 2f
-            val pillH = hoverLayout.size.height.toFloat() + padV * 2f
-            val left = (label.screenX - pillW * 0.5f)
-                .coerceIn(minLeftBound, (size.width - safeRightPx - edgeInset - pillW).coerceAtLeast(minLeftBound))
-            val top = (label.screenY - pillH)
-                .coerceIn(minTopBound, (size.height - safeBottomPx - edgeInset - pillH).coerceAtLeast(minTopBound))
-            val hoverCornerRadiusPx = if (hoverLayout.lineCount <= 2) {
-                minOf(pillH * 0.5f, maxHoverCornerPx * 1.5f)
-            } else {
-                minOf(pillH * 0.5f, maxHoverCornerPx)
-            }
-            drawProjectedLabelFrame(
-                frameStyle = frameStyle,
-                framePath = framePath,
-                left = left,
-                top = top,
-                width = pillW,
-                height = pillH,
+            drawProjectedHoverLabel(
+                label = label,
+                config = config,
+                padH = padH,
+                padV = padV,
+                edgeInset = edgeInset,
+                minLeftBound = minLeftBound,
+                minTopBound = minTopBound,
+                maxTextWidthPx = maxTextWidthPx,
+                maxHoverCornerPx = maxHoverCornerPx,
                 chamferCutPx = chamferCutPx,
-                cornerRadiusPx = hoverCornerRadiusPx,
-                fillColor = hoverFill,
-                borderColor = pillBorderColor,
-                borderWidthPx = labelBorderWidth,
-                useAeroGloss = frameStyle.useAeroGloss,
-                useFrostedGlass = frameStyle.useFrostedGlass,
-                useAquaPorcelain = frameStyle.useAquaPorcelain,
-                glassEnabled = glassEnabled,
-            )
-            drawText(
-                textLayoutResult = hoverLayout,
-                color = textColor,
-                topLeft = Offset(
-                    x = left + (pillW - hoverLayout.size.width) * 0.5f,
-                    y = top + padV,
-                ),
+                labelBorderWidth = labelBorderWidth,
             )
         }
     }
+}
+
+private fun DrawScope.drawProjectedHoverLabel(
+    label: ProjectedWorldLabel,
+    config: ProjectedWorldLabelDrawConfig,
+    padH: Float,
+    padV: Float,
+    edgeInset: Float,
+    minLeftBound: Float,
+    minTopBound: Float,
+    maxTextWidthPx: Int,
+    maxHoverCornerPx: Float,
+    chamferCutPx: Float,
+    labelBorderWidth: Float,
+) {
+    val alphaByte = (label.textColorArgb ushr 24) and 0xFF
+    if (alphaByte == 0) return
+    val textColor = config.hoverColorCache.resolve(label.textColorArgb)
+    val hoverLayout = config.textMeasurer.measure(
+        text = AnnotatedString(label.text),
+        style = config.hoverTextStyle,
+        overflow = TextOverflow.Ellipsis,
+        maxLines = 6,
+        constraints = Constraints(maxWidth = maxTextWidthPx),
+    )
+    val pillW = hoverLayout.size.width.toFloat() + padH * 2f
+    val pillH = hoverLayout.size.height.toFloat() + padV * 2f
+    val left = (label.screenX - pillW * 0.5f)
+        .coerceIn(minLeftBound, (size.width - config.safeRightPx - edgeInset - pillW).coerceAtLeast(minLeftBound))
+    val top = (label.screenY - pillH)
+        .coerceIn(minTopBound, (size.height - config.safeBottomPx - edgeInset - pillH).coerceAtLeast(minTopBound))
+    val hoverCornerRadiusPx = if (hoverLayout.lineCount <= 2) {
+        minOf(pillH * 0.5f, maxHoverCornerPx * 1.5f)
+    } else {
+        minOf(pillH * 0.5f, maxHoverCornerPx)
+    }
+    drawProjectedLabelFrame(
+        frameStyle = config.frameStyle,
+        framePath = config.framePath,
+        left = left,
+        top = top,
+        width = pillW,
+        height = pillH,
+        chamferCutPx = chamferCutPx,
+        cornerRadiusPx = hoverCornerRadiusPx,
+        fillColor = config.hoverFill,
+        borderColor = config.pillBorderColor,
+        borderWidthPx = labelBorderWidth,
+        useAeroGloss = config.frameStyle.useAeroGloss,
+        useFrostedGlass = config.frameStyle.useFrostedGlass,
+        useAquaPorcelain = config.frameStyle.useAquaPorcelain,
+        glassEnabled = config.glassEnabled,
+    )
+    drawText(
+        textLayoutResult = hoverLayout,
+        color = textColor,
+        topLeft = Offset(
+            x = left + (pillW - hoverLayout.size.width) * 0.5f,
+            y = top + padV,
+        ),
+    )
 }
 
 @Composable

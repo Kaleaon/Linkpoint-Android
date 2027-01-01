@@ -800,45 +800,13 @@ fun NotificationAlertsAndTonesPanel(
     }
 
     fun openDndGuardedIncomingVoiceCallChannelSettings() {
-        val activeRevision = incomingVoiceCallChannelRevision
-            .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
-        val toneUri = incomingVoiceCallRingtoneUri
-        var openVipChannel = false
-        launchChannelSettingsAsync(
+        launchDndGuardedIncomingVoiceCallChannelSettings(
             scope = scope,
-            context = ctx,
-            ensureChannelOnIo = {
-                val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
-                if (nm != null) {
-                    app.linkpoint.viewer.voice.VoiceCallNotifications.ensureChannels(
-                        context = ctx,
-                        nm = nm,
-                        incomingRevision = activeRevision,
-                        incomingToneUri = toneUri,
-                    )
-                }
-                val currentRev = host.incomingVoiceCallChannelRevision.value
-                    .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
-                val standardBypass = queryChannelCanBypassDnd(
-                    appContext,
-                    app.linkpoint.viewer.voice.VoiceCallNotifications.incomingCallChannelId(currentRev),
-                )
-                val vipBypass = queryChannelCanBypassDnd(
-                    appContext,
-                    app.linkpoint.viewer.voice.VoiceCallNotifications.incomingCallChannelId(
-                        revision = currentRev,
-                        isVipCaller = true,
-                    ),
-                )
-                openVipChannel = vipBypass == true && standardBypass != true
-            },
-            buildIntent = {
-                app.linkpoint.viewer.voice.VoiceCallNotifications.buildIncomingChannelSettingsIntent(
-                    packageName = ctx.packageName,
-                    revision = host.incomingVoiceCallChannelRevision.value,
-                    isVipCaller = openVipChannel,
-                )
-            },
+            ctx = ctx,
+            appContext = appContext,
+            host = host,
+            incomingVoiceCallChannelRevision = incomingVoiceCallChannelRevision,
+            incomingVoiceCallRingtoneUri = incomingVoiceCallRingtoneUri,
             ioDispatcher = ioDispatcher,
         )
     }
@@ -1304,6 +1272,58 @@ fun NotificationAlertsAndTonesPanel(
     }
 
     NotificationDndRotationGuardDialog(coordinator = tonePickerCoordinator)
+}
+
+private fun launchDndGuardedIncomingVoiceCallChannelSettings(
+    scope: kotlinx.coroutines.CoroutineScope,
+    ctx: Context,
+    appContext: Context,
+    host: ViewerHost,
+    incomingVoiceCallChannelRevision: Int,
+    incomingVoiceCallRingtoneUri: String?,
+    ioDispatcher: CoroutineDispatcher,
+) {
+    val activeRevision = incomingVoiceCallChannelRevision
+        .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
+    val toneUri = incomingVoiceCallRingtoneUri
+    var openVipChannel = false
+    launchChannelSettingsAsync(
+        scope = scope,
+        context = ctx,
+        ensureChannelOnIo = {
+            val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
+            if (nm != null) {
+                app.linkpoint.viewer.voice.VoiceCallNotifications.ensureChannels(
+                    context = ctx,
+                    nm = nm,
+                    incomingRevision = activeRevision,
+                    incomingToneUri = toneUri,
+                )
+            }
+            val currentRev = host.incomingVoiceCallChannelRevision.value
+                .coerceAtLeast(app.linkpoint.viewer.voice.VoiceCallNotifications.DEFAULT_INCOMING_CALL_CHANNEL_REVISION)
+            val standardBypass = queryChannelCanBypassDnd(
+                appContext,
+                app.linkpoint.viewer.voice.VoiceCallNotifications.incomingCallChannelId(currentRev),
+            )
+            val vipBypass = queryChannelCanBypassDnd(
+                appContext,
+                app.linkpoint.viewer.voice.VoiceCallNotifications.incomingCallChannelId(
+                    revision = currentRev,
+                    isVipCaller = true,
+                ),
+            )
+            openVipChannel = vipBypass == true && standardBypass != true
+        },
+        buildIntent = {
+            app.linkpoint.viewer.voice.VoiceCallNotifications.buildIncomingChannelSettingsIntent(
+                packageName = ctx.packageName,
+                revision = host.incomingVoiceCallChannelRevision.value,
+                isVipCaller = openVipChannel,
+            )
+        },
+        ioDispatcher = ioDispatcher,
+    )
 }
 
 @Composable
