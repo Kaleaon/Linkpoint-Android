@@ -315,12 +315,30 @@ class FriendsParityAndTieredActionsRobolectricTest {
         assertTrue("Utilities section must precede moderation divider", utilitiesBounds.bottom <= dividerBounds.top)
         assertTrue("Moderation divider must precede Moderation section", dividerBounds.bottom <= moderationBounds.top)
 
-        // All existing action and permission test tags remain intact.
-        val expectedTags = listOf(
+        // Social actions are visible by default; secondary accordions start collapsed.
+        val socialTags = listOf(
             "friend_im_$aliceId",
             "friend_offer_tp_$aliceId",
             "friend_request_tp_$aliceId",
             "friend_locate_map_$aliceId",
+        )
+        socialTags.forEach { tag ->
+            val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
+        }
+        composeRule.onNodeWithTag("friend_pay_$aliceId").assertDoesNotExist()
+        composeRule.onNodeWithTag("friend_remove_$aliceId").assertDoesNotExist()
+        composeRule.onNodeWithTag("friend_right_online_$aliceId").assertDoesNotExist()
+
+        // Expand Utilities, Moderation, and Permissions accordions.
+        val _ = composeRule.onNodeWithTag("friend_detail_utilities_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("friend_detail_moderation_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("friend_detail_permissions_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // All existing action and permission test tags remain intact once expanded.
+        val expectedExpandedTags = listOf(
             "friend_pay_$aliceId",
             "friend_share_$aliceId",
             "friend_profile_$aliceId",
@@ -332,7 +350,7 @@ class FriendsParityAndTieredActionsRobolectricTest {
             "friend_right_map_$aliceId",
             "friend_right_modify_$aliceId",
         )
-        expectedTags.forEach { tag ->
+        expectedExpandedTags.forEach { tag ->
             val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
         }
 
@@ -548,6 +566,9 @@ class FriendsParityAndTieredActionsRobolectricTest {
         val _ = composeRule.onNodeWithTag("friend_row_$aliceId").performClick()
         composeRule.waitForIdle()
 
+        val _ = composeRule.onNodeWithTag("friend_detail_permissions_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
         val detailMapSwitch = composeRule.onNodeWithTag("friend_right_map_$aliceId")
         val _ = detailMapSwitch.performScrollTo().assertIsDisplayed().assertIsEnabled()
 
@@ -716,6 +737,9 @@ class FriendsParityAndTieredActionsRobolectricTest {
         }
 
         val _ = composeRule.onNodeWithTag("friend_row_$aliceId").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("friend_detail_permissions_toggle").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("friend_right_online_$aliceId")
