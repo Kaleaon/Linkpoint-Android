@@ -982,6 +982,7 @@ internal fun SettingsAdvancedRlvaPanel(
                     val stackInputAndButton = rlvaFontScale >= 1.5f || maxWidth < COMPACT_ACTION_ROW_STACK_MIN_WIDTH
                     MovableReflowRowOrColumn(
                         useRow = !stackInputAndButton,
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalSpacing = rlvaSpacing,
                         verticalSpacing = rlvaSpacing,
                         rowVerticalAlignment = Alignment.CenterVertically,
@@ -1002,9 +1003,7 @@ internal fun SettingsAdvancedRlvaPanel(
                                 } else {
                                     null
                                 },
-                                modifier =
-                                fieldModifier
-                                    .testTag("settings_rlva_trusted_owner_input"),
+                                modifier = fieldModifier.testTag("settings_rlva_trusted_owner_input"),
                             )
                         },
                         secondaryContent = { buttonModifier ->

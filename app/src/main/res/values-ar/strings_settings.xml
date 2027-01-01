@@ -1298,12 +1298,12 @@
     <string name="settings_parcel_admin_highlight_owner_label">المالك</string>
     <string name="settings_parcel_admin_highlight_selected">تمييز المحدد (%1$d)</string>
     <plurals name="settings_parcel_admin_highlight_selected_label">
-        <item quantity="zero">%1$d ملاك</item>
-        <item quantity="one">%1$d ملاك</item>
-        <item quantity="two">%1$d ملاك</item>
+        <item quantity="zero">%1$d مالك</item>
+        <item quantity="one">مالك واحد (%1$d)</item>
+        <item quantity="two">مالكان (%1$d)</item>
         <item quantity="few">%1$d ملاك</item>
-        <item quantity="many">%1$d ملاك</item>
-        <item quantity="other">%1$d ملاك</item>
+        <item quantity="many">%1$d مالكًا</item>
+        <item quantity="other">%1$d مالك</item>
     </plurals>
     <string name="settings_parcel_admin_keep_editing">متابعة التعديل</string>
     <string name="settings_parcel_admin_keep_local_edits">الاحتفاظ بالتعديلات المحلية</string>

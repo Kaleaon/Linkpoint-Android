@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -359,6 +360,13 @@ fun RezStudioPlanWizardDialog(
         }
     }
 
+    val hasModifyMaterialParamsCapability = remember(capabilities) {
+        rezSession.hasModifyMaterialParamsCapability
+    }
+    val hasRenderMaterialsCapability = remember(capabilities) {
+        rezSession.hasRenderMaterialsCapability
+    }
+
     val reconcilePreview = remember(
         coordinator,
         effectiveProject,
@@ -370,13 +378,17 @@ fun RezStudioPlanWizardDialog(
         accountScope,
         sceneRevision,
         manifestRefreshRevision,
+        uploadLocalTextures,
+        hasModifyMaterialParamsCapability,
+        hasRenderMaterialsCapability,
     ) {
         effectiveProject?.let { project ->
             if (verifiedManifest != null) {
-                coordinator.planReconciliation(
+                coordinator.planPredictedReconciliation(
                     project = project,
                     manifest = verifiedManifest,
                     provenance = effectiveManifestProvenance,
+                    uploadBundledAssets = uploadLocalTextures,
                 )
             } else {
                 null
@@ -384,12 +396,26 @@ fun RezStudioPlanWizardDialog(
         }
     }
 
-    val hasModifyMaterialParamsCapability = remember(capabilities) {
-        rezSession.hasModifyMaterialParamsCapability
+    val blockedInPlaceUpdateCount = (outcome as? StudioPlanRezOutcome.Blocked)
+        ?.preflight
+        ?.blockers
+        ?.filterIsInstance<StudioPlanPreflightBlocker.InPlaceUpdateApprovalRequired>()
+        ?.maxOfOrNull { it.updateCount }
+        ?: 0
+    val effectiveUpdateInPlaceCount = maxOf(
+        reconcilePreview?.updateCount ?: 0,
+        blockedInPlaceUpdateCount,
+    )
+    var lastObservedUpdateInPlaceCount by remember(effectiveProject, bindExternalToExistingManifest) {
+        mutableIntStateOf(effectiveUpdateInPlaceCount)
     }
-    val hasRenderMaterialsCapability = remember(capabilities) {
-        rezSession.hasRenderMaterialsCapability
+    LaunchedEffect(effectiveUpdateInPlaceCount) {
+        if (effectiveUpdateInPlaceCount > lastObservedUpdateInPlaceCount) {
+            confirmInPlaceUpdates = false
+        }
+        lastObservedUpdateInPlaceCount = effectiveUpdateInPlaceCount
     }
+
     val uploadPlan = remember(
         effectiveProject,
         hasModifyMaterialParamsCapability,
@@ -849,23 +875,32 @@ fun RezStudioPlanWizardDialog(
                     if (result is StudioPlanRezOutcome.Completed) {
                         val summaryMsg = if (result.updatedCount > 0 || result.skippedCount > 0) {
                             val totalSynced = result.rezzedCount + result.updatedCount + result.skippedCount
-                            resources.getQuantityString(
-                                ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_reconciled_summary", "Synced %1\$d prim (%2\$d updated, %3\$d skipped).", "Synced %1\$d prims (%2\$d updated, %3\$d skipped)."),
-                                totalSynced,
+                            ViewerResourceBridge.getQuantityStringByName(
+                                context = context,
+                                name = "world_build_rez_studio_plan_reconciled_summary",
+                                fallbackOne = "Synced %1\$d prim (%2\$d updated, %3\$d skipped).",
+                                fallbackOther = "Synced %1\$d prims (%2\$d updated, %3\$d skipped).",
+                                quantity = totalSynced,
                                 totalSynced,
                                 result.updatedCount,
                                 result.skippedCount,
                             )
                         } else if (result.linked) {
-                            resources.getQuantityString(
-                                ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_completed_linked", "Rezzed and linked %1\$d prim.", "Rezzed and linked %1\$d prims."),
-                                result.rezzedCount,
+                            ViewerResourceBridge.getQuantityStringByName(
+                                context = context,
+                                name = "world_build_rez_studio_plan_completed_linked",
+                                fallbackOne = "Rezzed and linked %1\$d prim.",
+                                fallbackOther = "Rezzed and linked %1\$d prims.",
+                                quantity = result.rezzedCount,
                                 result.rezzedCount,
                             )
                         } else {
-                            resources.getQuantityString(
-                                ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_completed_unlinked", "Rezzed %1\$d prim.", "Rezzed %1\$d prims."),
-                                result.rezzedCount,
+                            ViewerResourceBridge.getQuantityStringByName(
+                                context = context,
+                                name = "world_build_rez_studio_plan_completed_unlinked",
+                                fallbackOne = "Rezzed %1\$d prim.",
+                                fallbackOther = "Rezzed %1\$d prims.",
+                                quantity = result.rezzedCount,
                                 result.rezzedCount,
                             )
                         }
@@ -873,9 +908,12 @@ fun RezStudioPlanWizardDialog(
                             if (result.deletedCount > 0) {
                                 append(' ')
                                 append(
-                                    resources.getQuantityString(
-                                        ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_completed_deleted", "Deleted %1\$d removed prim in-world.", "Deleted %1\$d removed prims in-world."),
-                                        result.deletedCount,
+                                    ViewerResourceBridge.getQuantityStringByName(
+                                        context = context,
+                                        name = "world_build_rez_studio_plan_completed_deleted",
+                                        fallbackOne = "Deleted %1\$d removed prim in-world.",
+                                        fallbackOther = "Deleted %1\$d removed prims in-world.",
+                                        quantity = result.deletedCount,
                                         result.deletedCount,
                                     ),
                                 )
@@ -883,9 +921,12 @@ fun RezStudioPlanWizardDialog(
                             if (result.untrackedCount > 0) {
                                 append(' ')
                                 append(
-                                    resources.getQuantityString(
-                                        ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_completed_untracked", "Untracked %1\$d removed prim from the sync manifest.", "Untracked %1\$d removed prims from the sync manifest."),
-                                        result.untrackedCount,
+                                    ViewerResourceBridge.getQuantityStringByName(
+                                        context = context,
+                                        name = "world_build_rez_studio_plan_completed_untracked",
+                                        fallbackOne = "Untracked %1\$d removed prim from the sync manifest.",
+                                        fallbackOther = "Untracked %1\$d removed prims from the sync manifest.",
+                                        quantity = result.untrackedCount,
                                         result.untrackedCount,
                                     ),
                                 )
@@ -896,9 +937,12 @@ fun RezStudioPlanWizardDialog(
                                 if (result.failedMaterialPrimCount > 0) {
                                     append(' ')
                                     append(
-                                        resources.getQuantityString(
-                                            ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_warning_failed_materials", "Material updates failed on %1\$d prim.", "Material updates failed on %1\$d prims."),
-                                            result.failedMaterialPrimCount,
+                                        ViewerResourceBridge.getQuantityStringByName(
+                                            context = context,
+                                            name = "world_build_rez_studio_plan_warning_failed_materials",
+                                            fallbackOne = "Material updates failed on %1\$d prim.",
+                                            fallbackOther = "Material updates failed on %1\$d prims.",
+                                            quantity = result.failedMaterialPrimCount,
                                             result.failedMaterialPrimCount,
                                         ),
                                     )
@@ -906,9 +950,12 @@ fun RezStudioPlanWizardDialog(
                                 if (result.failedMediaPrimCount > 0) {
                                     append(' ')
                                     append(
-                                        resources.getQuantityString(
-                                            ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_warning_failed_media", "Media updates failed on %1\$d prim.", "Media updates failed on %1\$d prims."),
-                                            result.failedMediaPrimCount,
+                                        ViewerResourceBridge.getQuantityStringByName(
+                                            context = context,
+                                            name = "world_build_rez_studio_plan_warning_failed_media",
+                                            fallbackOne = "Media updates failed on %1\$d prim.",
+                                            fallbackOther = "Media updates failed on %1\$d prims.",
+                                            quantity = result.failedMediaPrimCount,
                                             result.failedMediaPrimCount,
                                         ),
                                     )
@@ -916,9 +963,12 @@ fun RezStudioPlanWizardDialog(
                                 if (result.skippedFlagFinalizationCount > 0) {
                                     append(' ')
                                     append(
-                                        resources.getQuantityString(
-                                            ViewerResourceBridge.pluralResByName("world_build_rez_studio_plan_warning_skipped_flag_finalizations", "Physics/temporary flags were skipped on %1\$d prim.", "Physics/temporary flags were skipped on %1\$d prims."),
-                                            result.skippedFlagFinalizationCount,
+                                        ViewerResourceBridge.getQuantityStringByName(
+                                            context = context,
+                                            name = "world_build_rez_studio_plan_warning_skipped_flag_finalizations",
+                                            fallbackOne = "Physics/temporary flags were skipped on %1\$d prim.",
+                                            fallbackOther = "Physics/temporary flags were skipped on %1\$d prims.",
+                                            quantity = result.skippedFlagFinalizationCount,
                                             result.skippedFlagFinalizationCount,
                                         ),
                                     )
@@ -1021,6 +1071,8 @@ fun RezStudioPlanWizardDialog(
     val hasResumableSession = effectiveProject != null &&
         (verifiedManifest != null || outcome?.persistedManifest != null)
     val showResumeAction = isResumableOutcome && hasResumableSession
+    val showRetryForInPlaceApproval = blockedInPlaceUpdateCount > 0 && effectiveProject != null
+    val showConfirmAction = outcome == null || showResumeAction || showRetryForInPlaceApproval
 
     ThemedDialog(
         title = stringResource(BuildStudioR.string.world_build_rez_studio_plan_title),
@@ -1063,8 +1115,8 @@ fun RezStudioPlanWizardDialog(
                 }
             }
         },
-        confirmButton = if (!isRunning && (outcome == null || showResumeAction)) {
-            if (!showResumeAction && connectionState != ConnectionState.CONNECTED && onQueueOfflineBuild != null && effectiveProject != null) {
+        confirmButton = if (!isRunning && showConfirmAction) {
+            if (!showResumeAction && !showRetryForInPlaceApproval && connectionState != ConnectionState.CONNECTED && onQueueOfflineBuild != null && effectiveProject != null) {
                 {
                     ThemedButton(
                         onClick = queueOffline,
@@ -1078,8 +1130,7 @@ fun RezStudioPlanWizardDialog(
                     }
                 }
             } else {
-                val updateInPlaceCount = reconcilePreview?.updateCount ?: 0
-                val inPlaceUpdatesApproved = updateInPlaceCount == 0 || confirmInPlaceUpdates
+                val inPlaceUpdatesApproved = effectiveUpdateInPlaceCount == 0 || confirmInPlaceUpdates
                 val uploadFeeReady = if (!uploadLocalTextures || unpromotedUploadableAssetCount == 0) {
                     true
                 } else {
@@ -1153,7 +1204,7 @@ fun RezStudioPlanWizardDialog(
                         onResolveConflict = { resolution -> startRez(resolution) },
                     )
                 }
-                if ((outcome == null || showResumeAction) && effectiveProject != null && preflight != null) {
+                if (showConfirmAction && effectiveProject != null && preflight != null) {
                     if (outcome == null && importedFromExternalPicker && matchingExternalManifest != null) {
                         ThemedHorizontalDivider()
                         RezStudioPlanExternalImportSection(
@@ -1172,11 +1223,10 @@ fun RezStudioPlanWizardDialog(
                         isReconcilingExistingBuild = reconcilePreview != null,
                     )
 
-                    val updateInPlaceCount = reconcilePreview?.updateCount ?: 0
-                    if (updateInPlaceCount > 0) {
+                    if (effectiveUpdateInPlaceCount > 0) {
                         ThemedHorizontalDivider()
                         RezStudioPlanUpdateInPlaceSection(
-                            updateCount = updateInPlaceCount,
+                            updateCount = effectiveUpdateInPlaceCount,
                             confirmed = confirmInPlaceUpdates,
                             onConfirmedChange = { confirmInPlaceUpdates = it },
                         )

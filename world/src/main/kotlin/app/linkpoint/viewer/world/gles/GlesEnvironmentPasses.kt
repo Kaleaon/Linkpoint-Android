@@ -332,6 +332,7 @@ class GlesEnvironmentPasses(
         get() = weatherVbo != 0 || weatherIbo != 0
 
     // ---- Directional Sun/Moon Shadow Map (ES 3.0) ----
+    internal var shadowPassGlOps: GlesShadowPassGlOps = DefaultGlesShadowPassGlOps
     internal var shadowFbo = 0
     internal var shadowDepthTex = 0
     internal var shadowDummyTex = 0

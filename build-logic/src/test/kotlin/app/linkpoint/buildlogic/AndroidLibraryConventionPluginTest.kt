@@ -91,6 +91,7 @@ class AndroidLibraryConventionPluginTest {
         assertEquals("false", pureJvmCompose["hasSharedRobolectricConfig"])
         assertEquals("false", pureJvmCompose["hasRobolectricLimiterPlugin"])
         assertEquals("false", pureJvmCompose["hasPureJvmTask"])
+        assertEquals("core.conf,viewer-data.conf", pureJvmCompose["stabilityConfigFiles"])
 
         val robolectricCompose = parseReport(File(fixture, "robolectric-compose-lib/build/probe.txt"))
         assertEquals("true", robolectricCompose["composeEnabled"])
@@ -119,6 +120,7 @@ class AndroidLibraryConventionPluginTest {
         )
         assertEquals("false", robolectricCompose["pureJvmHasRobolectricOfflineProvider"])
         assertEquals("true", robolectricCompose["debugTestDependsOnPureJvmTask"])
+        assertEquals("core.conf,world.conf", robolectricCompose["stabilityConfigFiles"])
     }
 
     @Test
@@ -184,15 +186,31 @@ class AndroidLibraryConventionPluginTest {
             lifecycle = "2.9.0"
             """.trimIndent() + "\n",
         )
-        File(fixture, "compose_stability.conf").writeText("// Empty stability config for TestKit fixture.\n")
+        val stabilityDir = File(fixture, "config/compose-stability").apply { check(mkdirs()) }
+        listOf(
+            "core.conf",
+            "world.conf",
+            "viewer-contracts.conf",
+            "viewer-data.conf",
+            "media-audio.conf",
+            "viewer-host.conf",
+            "viewer-theme.conf",
+            "viewer-ui-state.conf",
+        ).forEach { name ->
+            File(stabilityDir, name).writeText("// Empty stability config for TestKit fixture.\n")
+        }
         val robolectricCacheDir = File(fixture, "build/shared-robolectric").apply { check(mkdirs()) }
 
         File(fixture, "settings.gradle").writeText(
             """
             rootProject.name = 'android-library-convention-test'
-            include ':pure-jvm-lib', ':robolectric-lib', ':pure-jvm-compose-lib', ':robolectric-compose-lib'
+            include ':core', ':viewer-data', ':world', ':pure-jvm-lib', ':robolectric-lib', ':pure-jvm-compose-lib', ':robolectric-compose-lib'
             """.trimIndent() + "\n",
         )
+        listOf("core", "viewer-data", "world").forEach { stub ->
+            val stubDir = File(fixture, stub).apply { check(mkdirs()) }
+            File(stubDir, "build.gradle").writeText("// Empty stub upstream module.\n")
+        }
         File(fixture, "build.gradle").writeText(
             """
             configurations {
@@ -217,8 +235,20 @@ class AndroidLibraryConventionPluginTest {
 
         writeModule(fixture, "pure-jvm-lib", applyCompose = false, applyRobolectric = false)
         writeModule(fixture, "robolectric-lib", applyCompose = false, applyRobolectric = true)
-        writeModule(fixture, "pure-jvm-compose-lib", applyCompose = true, applyRobolectric = false)
-        writeModule(fixture, "robolectric-compose-lib", applyCompose = true, applyRobolectric = true)
+        writeModule(
+            fixture,
+            "pure-jvm-compose-lib",
+            applyCompose = true,
+            applyRobolectric = false,
+            projectDeps = listOf("implementation project(':core')", "implementation project(':viewer-data')"),
+        )
+        writeModule(
+            fixture,
+            "robolectric-compose-lib",
+            applyCompose = true,
+            applyRobolectric = true,
+            projectDeps = listOf("implementation project(':core')", "api project(':world')"),
+        )
         return fixture
     }
 
@@ -227,6 +257,7 @@ class AndroidLibraryConventionPluginTest {
         name: String,
         applyCompose: Boolean,
         applyRobolectric: Boolean,
+        projectDeps: List<String> = emptyList(),
     ) {
         val moduleDir = File(root, name).apply { check(mkdirs()) }
         check(File(moduleDir, "src/test/kotlin").mkdirs())
@@ -242,11 +273,17 @@ class AndroidLibraryConventionPluginTest {
             } else {
                 ""
             }
+        val depsBlock =
+            if (projectDeps.isEmpty()) {
+                ""
+            } else {
+                "dependencies {\n" + projectDeps.joinToString("\n") { "    $it" } + "\n}\n"
+            }
         File(moduleDir, "build.gradle").writeText(
             """
             plugins {
             $basePlugin$robolectricLine}
-            tasks.register('probeConfig') {
+            ${depsBlock}tasks.register('probeConfig') {
                 def outFile = layout.buildDirectory.file('probe.txt')
                 def testTask = tasks.named('testDebugUnitTest', Test)
                 def pureJvmTask = tasks.names.contains('testDebugJvmUnitTest') ? tasks.named('testDebugJvmUnitTest', Test) : null
@@ -257,6 +294,9 @@ class AndroidLibraryConventionPluginTest {
                 def hasLimiterPlugin = pluginManager.hasPlugin('linkpoint.robolectric-test-limiter')
                 def hasComposePlugin = pluginManager.hasPlugin('org.jetbrains.kotlin.plugin.compose')
                 def hasKotlinCompileLimiterPlugin = pluginManager.hasPlugin('linkpoint.kotlin-compile-limiter')
+                def stabilityConfigFiles = hasComposePlugin
+                    ? project.extensions.getByName('composeCompiler').stabilityConfigurationFiles.get().collect { it.asFile.name }.join(',')
+                    : ''
                 outputs.file(outFile)
                 doLast {
                     def t = testTask.get()
@@ -273,6 +313,7 @@ class AndroidLibraryConventionPluginTest {
                         "hasRobolectricOfflineProvider=" + providers.contains('RobolectricOfflineArgProvider'),
                         "hasSharedRobolectricConfig=" + hasSharedConfig,
                         "hasRobolectricLimiterPlugin=" + hasLimiterPlugin,
+                        "stabilityConfigFiles=" + stabilityConfigFiles,
                         "hasPureJvmTask=" + (pureJvmTask != null),
                         "debugTestDependsOnPureJvmTask=" + depNames.contains('testDebugJvmUnitTest'),
                     ]
@@ -357,6 +398,8 @@ class FakeAndroidLibraryPlugin : Plugin<Project> {
     override fun apply(target: Project) {
         val state = FakeAndroidLibraryState(target)
         target.extensions.add("fakeAndroidLibraryState", state)
+        target.configurations.maybeCreate("api")
+        target.configurations.maybeCreate("implementation")
 
         val testTask = target.tasks.register("testDebugUnitTest", GradleTestTask::class.java)
 

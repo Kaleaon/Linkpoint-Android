@@ -629,4 +629,223 @@ class ResponsiveTwoPaneMovableGuardrailTest {
             ResponsiveTwoPaneMovableScanner.scanUiSource("SingleBranchContainerScreen.kt", singleBranchContainerSwap).isEmpty(),
         )
     }
+
+    @Test
+    fun scannerFlagsMissingExplicitLayoutKeyOnMovableTwoPaneLayout() {
+        val missingKeyLayout =
+            """
+            @Composable
+            fun MissingKeyLayoutScreen(isExpanded: Boolean) {
+                MovableTwoPaneLayout(
+                    primaryContent = { mod -> Box(mod) },
+                    secondaryContent = { mod -> Box(mod) },
+                ) { primary, secondary ->
+                    if (isExpanded) {
+                        Row(Modifier.fillMaxSize()) {
+                            primary(Modifier.weight(1f))
+                            secondary(Modifier.weight(1f))
+                        }
+                    } else {
+                        Column(Modifier.fillMaxSize()) {
+                            primary(Modifier.fillMaxWidth())
+                            secondary(Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val guardedLayout =
+            """
+            @Composable
+            fun GuardedLayoutScreen(isExpanded: Boolean) {
+                MovableTwoPaneLayout(
+                    primaryContent = { mod -> Box(mod) },
+                    secondaryContent = { mod -> Box(mod) },
+                    layoutKey = isExpanded,
+                ) { primary, secondary ->
+                    if (isExpanded) {
+                        Row(Modifier.fillMaxSize()) {
+                            primary(Modifier.weight(1f))
+                            secondary(Modifier.weight(1f))
+                        }
+                    } else {
+                        Column(Modifier.fillMaxSize()) {
+                            primary(Modifier.fillMaxWidth())
+                            secondary(Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val missingViolations = ResponsiveTwoPaneMovableScanner.scanUiSource(
+            "MissingKeyLayoutScreen.kt",
+            missingKeyLayout,
+        )
+        assertTrue(
+            "Expected missing layoutKey violation on MovableTwoPaneLayout, got: $missingViolations",
+            missingViolations.any { it.contains("MovableTwoPaneLayout") && it.contains("layoutKey") },
+        )
+        assertTrue(
+            "Expected MovableTwoPaneLayout with explicit layoutKey to pass guardrail",
+            ResponsiveTwoPaneMovableScanner.scanUiSource("GuardedLayoutScreen.kt", guardedLayout).isEmpty(),
+        )
+    }
+
+    @Test
+    fun scannerFlagsDuplicatedLazyListAndLazyGridStatesAndAcceptsHoistedStates() {
+        val duplicatedLazyList =
+            """
+            @Composable
+            fun DuplicatedLazyListScreen(isWide: Boolean) {
+                if (isWide) {
+                    LazyColumn(state = rememberLazyListState()) {
+                        item { Text("Wide") }
+                    }
+                } else {
+                    LazyColumn(state = rememberLazyListState()) {
+                        item { Text("Narrow") }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val duplicatedLazyGrid =
+            """
+            @Composable
+            fun DuplicatedLazyGridScreen(isWide: Boolean) {
+                if (isWide) {
+                    LazyVerticalGrid(columns = GridCells.Fixed(2), state = rememberLazyGridState()) {
+                        item { Text("Wide") }
+                    }
+                } else {
+                    LazyVerticalGrid(columns = GridCells.Fixed(1), state = rememberLazyGridState()) {
+                        item { Text("Narrow") }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val hoistedLazyStates =
+            """
+            @Composable
+            fun HoistedLazyStatesScreen(isWide: Boolean) {
+                val listState = rememberLazyListState()
+                val gridState = rememberLazyGridState()
+                if (isWide) {
+                    LazyVerticalGrid(columns = GridCells.Fixed(2), state = gridState) {
+                        item { Text("Wide") }
+                    }
+                } else {
+                    LazyColumn(state = listState) {
+                        item { Text("Narrow") }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val listViolations = ResponsiveTwoPaneMovableScanner.scanUiSource("DuplicatedLazyListScreen.kt", duplicatedLazyList)
+        assertTrue(
+            "Expected duplicated rememberLazyListState() to fail guardrail, got: $listViolations",
+            listViolations.any { it.contains("rememberLazyListState()") },
+        )
+        val gridViolations = ResponsiveTwoPaneMovableScanner.scanUiSource("DuplicatedLazyGridScreen.kt", duplicatedLazyGrid)
+        assertTrue(
+            "Expected duplicated rememberLazyGridState() to fail guardrail, got: $gridViolations",
+            gridViolations.any { it.contains("rememberLazyGridState()") },
+        )
+        assertTrue(
+            "Expected hoisted lazy scroll states to satisfy guardrail",
+            ResponsiveTwoPaneMovableScanner.scanUiSource("HoistedLazyStatesScreen.kt", hoistedLazyStates).isEmpty(),
+        )
+    }
+
+    @Test
+    fun scannerFlagsBasicTextFieldThemedSearchTextFieldAndFoldablePostureFlags() {
+        val basicTextFieldBranch =
+            """
+            @Composable
+            fun BasicTextFieldBranchScreen(isBook: Boolean) {
+                if (isBook) {
+                    Row(Modifier.fillMaxWidth()) {
+                        BasicTextField(value = "", onValueChange = {}, modifier = Modifier.weight(1f))
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth()) {
+                        BasicTextField(value = "", onValueChange = {}, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val themedSearchBranch =
+            """
+            @Composable
+            fun ThemedSearchBranchScreen(isCompact: Boolean) {
+                if (isCompact) {
+                    Column(Modifier.fillMaxWidth()) {
+                        ThemedSearchTextField(value = "", onValueChange = {}, modifier = Modifier.fillMaxWidth())
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth()) {
+                        ThemedSearchTextField(value = "", onValueChange = {}, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val isTwoPaneBranch =
+            """
+            @Composable
+            fun IsTwoPaneBranchScreen(isTwoPane: Boolean) {
+                if (isTwoPane) {
+                    Row(Modifier.fillMaxSize()) {
+                        PrimaryPane()
+                        SecondaryPane()
+                    }
+                } else {
+                    Column(Modifier.fillMaxSize()) {
+                        PrimaryPane()
+                        SecondaryPane()
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val isTabletopBranch =
+            """
+            @Composable
+            fun IsTabletopBranchScreen(isTabletop: Boolean) {
+                if (isTabletop) {
+                    Column(Modifier.fillMaxSize()) {
+                        PrimaryPane()
+                        SecondaryPane()
+                    }
+                } else {
+                    Row(Modifier.fillMaxSize()) {
+                        PrimaryPane()
+                        SecondaryPane()
+                    }
+                }
+            }
+            """.trimIndent()
+
+        assertFalse(
+            "Expected width/posture-branched BasicTextField and isBook split to fail guardrail",
+            ResponsiveTwoPaneMovableScanner.scanUiSource("BasicTextFieldBranchScreen.kt", basicTextFieldBranch).isEmpty(),
+        )
+        assertFalse(
+            "Expected width-branched ThemedSearchTextField to fail guardrail",
+            ResponsiveTwoPaneMovableScanner.scanUiSource("ThemedSearchBranchScreen.kt", themedSearchBranch).isEmpty(),
+        )
+        assertFalse(
+            "Expected unguarded isTwoPane split to fail guardrail",
+            ResponsiveTwoPaneMovableScanner.scanUiSource("IsTwoPaneBranchScreen.kt", isTwoPaneBranch).isEmpty(),
+        )
+        assertFalse(
+            "Expected unguarded isTabletop split to fail guardrail",
+            ResponsiveTwoPaneMovableScanner.scanUiSource("IsTabletopBranchScreen.kt", isTabletopBranch).isEmpty(),
+        )
+    }
 }

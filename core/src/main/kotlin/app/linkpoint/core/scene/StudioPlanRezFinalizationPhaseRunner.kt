@@ -148,8 +148,9 @@ internal class StudioPlanRezFinalizationPhaseRunner(
                         val liveObj = session.scene.findByFullId(expectedFullId)
                             ?.takeIf { it.fullId == expectedFullId && session.scene.get(it.localId)?.fullId == expectedFullId }
                         if (liveObj == null) {
+                            val localOccupant = removed.manifestRecord.lastGridLocalId?.let { session.scene.get(it) }
                             if (removed.isLiveInScene ||
-                                removed.manifestRecord.lastGridLocalId?.let { session.scene.get(it) } != null
+                                (localOccupant != null && (localOccupant.fullId == null || localOccupant.fullId == expectedFullId))
                             ) {
                                 continue
                             }
