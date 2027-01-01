@@ -84,6 +84,8 @@ fun resolveThemedInlineStatusBannerColors(
     lp: LinkpointColors,
     highContrast: Boolean = false,
     cardStyle: CardStyle? = null,
+    usesWireframeChromePolicy: Boolean = false,
+    neutralBorderColor: Color = cs.outlineVariant,
 ): ThemedInlineStatusBannerColors {
     val isTonal = cardStyle == CardStyle.TONAL
     val tonalBase = if (isTonal) {
@@ -93,7 +95,11 @@ fun resolveThemedInlineStatusBannerColors(
     }
     return when (tone) {
         StatusBadgeTone.ERROR -> ThemedInlineStatusBannerColors(
-            containerColor = cs.subtleContainerTint(ContainerTone.ERROR, highContrast = highContrast),
+            containerColor = cs.subtleContainerTint(
+                tone = ContainerTone.ERROR,
+                highContrast = highContrast,
+                brutalist = usesWireframeChromePolicy,
+            ),
             borderColor = cs.error,
             contentColor = cs.error,
         )
@@ -129,18 +135,37 @@ fun resolveThemedInlineStatusBannerColors(
         )
 
         StatusBadgeTone.PRIMARY -> ThemedInlineStatusBannerColors(
-            containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, highContrast = highContrast),
+            containerColor = cs.subtleContainerTint(
+                tone = ContainerTone.PRIMARY,
+                highContrast = highContrast,
+                brutalist = usesWireframeChromePolicy,
+            ),
             borderColor = cs.primary,
             contentColor = cs.primary,
         )
 
         StatusBadgeTone.NEUTRAL -> ThemedInlineStatusBannerColors(
             containerColor = if (isTonal) tonalBase else cs.surfaceContainerLow,
-            borderColor = cs.outlineVariant,
+            borderColor = neutralBorderColor,
             contentColor = cs.onSurfaceVariant,
         )
     }
 }
+
+fun resolveThemedInlineStatusBannerColors(
+    tone: StatusBadgeTone,
+    look: ResolvedLook,
+    cs: ColorScheme,
+    lp: LinkpointColors,
+): ThemedInlineStatusBannerColors = resolveThemedInlineStatusBannerColors(
+    tone = tone,
+    cs = cs,
+    lp = lp,
+    highContrast = look.highContrast,
+    cardStyle = look.look.card,
+    usesWireframeChromePolicy = look.usesWireframeChromePolicy,
+    neutralBorderColor = look.wireframeInactiveBorderColor(cs),
+)
 
 @Immutable
 data class ThemedInlineStatusBannerSurfaceStyle(
@@ -174,10 +199,9 @@ fun resolveThemedInlineStatusBannerSurfaceStyle(
 ): ThemedInlineStatusBannerSurfaceStyle {
     val colors = resolveThemedInlineStatusBannerColors(
         tone = tone,
+        look = look,
         cs = colorScheme,
         lp = linkpointColors,
-        highContrast = look.highContrast,
-        cardStyle = look.look.card,
     )
     val usesCardRule = look.look.card == CardStyle.RULE || look.look.card == CardStyle.QUIET
     val borderColor = if (look.look.card == CardStyle.TONAL && !look.highContrast) null else colors.borderColor
@@ -207,12 +231,7 @@ fun resolveThemedInlineStatusBannerForegroundColors(
     }
     val hasFrostedEnvelope = inFrostedHost && look.frostedCardEnvelope.isNotEmpty()
     val isRuleOrQuietCard = look.look.card == CardStyle.RULE || look.look.card == CardStyle.QUIET
-    val shouldCalibrateAgainstHost = !hasFrostedEnvelope && (isRuleOrQuietCard || hostBackdropColor != null)
-    val isTonalOpaqueTone = look.look.card == CardStyle.TONAL &&
-        !hasFrostedEnvelope &&
-        containerColor != Color.Unspecified &&
-        (tone == StatusBadgeTone.WARNING || tone == StatusBadgeTone.POSITIVE || tone == StatusBadgeTone.NEUTRAL)
-    val effectiveBannerBackground = if (shouldCalibrateAgainstHost) {
+    val effectiveBannerBackground = if (!hasFrostedEnvelope) {
         val normalizedContainer = containerColor.takeIf { it != Color.Unspecified }?.let { raw ->
             resolveThemedSurfaceContainerColor(
                 look = look,
@@ -260,14 +279,6 @@ fun resolveThemedInlineStatusBannerForegroundColors(
             )
         }
 
-        isTonalOpaqueTone -> {
-            ColorContrast.ensureMinContrast(
-                fg = rawContentColor,
-                bg = containerColor.copy(alpha = 1f),
-                minRatio = look.textFloor,
-            )
-        }
-
         else -> rawContentColor
     }
     val rawIconTint = when (tone) {
@@ -289,14 +300,6 @@ fun resolveThemedInlineStatusBannerForegroundColors(
             ColorContrast.ensureMinContrast(
                 fg = rawIconTint,
                 bg = effectiveBannerBackground,
-                minRatio = look.chromeFloor,
-            )
-        }
-
-        isTonalOpaqueTone -> {
-            ColorContrast.ensureMinContrast(
-                fg = rawIconTint,
-                bg = containerColor.copy(alpha = 1f),
                 minRatio = look.chromeFloor,
             )
         }
