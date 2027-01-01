@@ -244,6 +244,9 @@
     <string name="group_notice_schedule_offline_hint">Отправляется автоматически при подключении; при отсутствии сети показывает локальное напоминание.</string>
     <string name="group_notice_schedule_zone_local">Местное</string>
     <string name="group_notice_template_delete">Удалить шаблон</string>
+    <string name="group_notice_template_delete_confirm_action">Удалить</string>
+    <string name="group_notice_template_delete_confirm_message">Удалить «%1$s»? Этот сохранённый шаблон группового уведомления невозможно восстановить.</string>
+    <string name="group_notice_template_delete_confirm_title">Удалить шаблон уведомления?</string>
     <string name="group_notice_template_saved">Шаблон сохранён для этой группы.</string>
     <string name="group_notice_templates_empty">Сохранённых шаблонов пока нет.</string>
     <string name="group_notice_templates_label">Шаблоны</string>
@@ -915,6 +918,9 @@
     <string name="venue_profile_complexity_k_arc">%1$d тыс. ARC</string>
     <string name="venue_profile_complexity_unlimited">Без ограничений</string>
     <string name="venue_profile_delete_cd">Удалить профиль площадки</string>
+    <string name="venue_profile_delete_confirm_action">Удалить</string>
+    <string name="venue_profile_delete_confirm_message">Удалить сохранённый профиль площадки для «%1$s»? Сохранённые настройки освещения, звука, графики и наряда для этого участка будут удалены.</string>
+    <string name="venue_profile_delete_confirm_title">Удалить профиль площадки?</string>
     <string name="venue_profile_device_caps_note">Активные ограничения устройства по классу оборудования, трафику, батарее и нагреву продолжают действовать как верхний предел.</string>
     <string name="venue_profile_graphics_custom">Пользовательские</string>
     <string name="venue_profile_graphics_value">%1$s · прорисовка %2$d м</string>
