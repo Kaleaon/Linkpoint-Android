@@ -81,6 +81,11 @@ class BuildStudioFoliageComposeRobolectricTest {
             }
         }
 
+        val _ = composeRule.onNodeWithTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.CREATE_FOLIAGE))
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
         // Verify 48dp minimum touch targets, radio group semantics, and default Oak selection
         val hasSelectableGroupAncestor = hasAnyAncestor(
             SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup),
@@ -179,6 +184,11 @@ class BuildStudioFoliageComposeRobolectricTest {
                 }
             }
         }
+
+        val _ = composeRule.onNodeWithTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.CREATE_FOLIAGE))
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("build_rez_tree").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("build_rez_foliage_random").performScrollTo().assertIsNotEnabled()

@@ -88,6 +88,7 @@ internal fun SnapshotPreviewOutfitCreditsSection(
 
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
+        enabled = enabled,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("snapshot_preview_outfit_credits_editor"),

@@ -1,0 +1,441 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.LayoutInfo
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.model.TerrainInfo
+import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.tools.CardinalBearing
+import app.linkpoint.core.tools.RouteGuidance
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.audio.ParcelAudioState
+import app.linkpoint.viewer.audio.StreamStatus
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.mapCartographicPalette
+import app.linkpoint.viewer.ui.components.ParcelAudioBarContent
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+class MultiLineContainerTileShapeComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun estateTerrainPbrUnavailableNoteUsesTileShapeUnderM3Expressive() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val session = app.host.session
+        setSessionField(session, "_state", ConnectionState.CONNECTED)
+        setSessionField(
+            session,
+            "_region",
+            RegionInfo(
+                name = "Terrain Region",
+                access = 13,
+                handle = 1L,
+                terrain = TerrainInfo(
+                    detailTextureIds = listOf(
+                        UUID.fromString("aaaaaaaa-1111-1111-1111-111111111111"),
+                        UUID.fromString("bbbbbbbb-2222-2222-2222-222222222222"),
+                        UUID.fromString("cccccccc-3333-3333-3333-333333333333"),
+                        UUID.fromString("dddddddd-4444-4444-4444-444444444444"),
+                    ),
+                    startHeights = floatArrayOf(10f, 12f, 14f, 16f),
+                    heightRanges = floatArrayOf(40f, 42f, 44f, 46f),
+                ),
+            ),
+        )
+        setSessionField(session, "_capabilities", emptyMap<String, String>())
+
+        var tileShape: Shape? = null
+        var badgeShape: Shape? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.M3_EXPRESSIVE,
+            ) {
+                val look = LocalLinkpointLook.current
+                tileShape = look.tileShape
+                badgeShape = look.badgeShape
+                Column(
+                    modifier = Modifier
+                        .width(360.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    EstateTerrainTabContent(
+                        host = app.host,
+                        isConnected = true,
+                        canEdit = true,
+                        disconnectedMsg = "Disconnected",
+                        onStatus = {},
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("estate_terrain_mode_pbr")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val expectedTile = requireNotNull(tileShape)
+        val pillBadge = requireNotNull(badgeShape)
+        assertEquals(RoundedCornerShape(999.dp), pillBadge)
+        assertNotEquals(pillBadge, expectedTile)
+
+        val noteNode = composeRule.onNodeWithTag("estate_terrain_pbr_unavailable_note", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val appliedShapes = collectNodeShapes(noteNode.layoutInfo)
+        assertTrue(
+            "estate_terrain_pbr_unavailable_note must use tileShape ($expectedTile), found $appliedShapes",
+            appliedShapes.contains(expectedTile),
+        )
+        assertFalse(
+            "estate_terrain_pbr_unavailable_note must not use pill badgeShape ($pillBadge), found $appliedShapes",
+            appliedShapes.contains(pillBadge),
+        )
+    }
+
+    @Test
+    fun parcelAudioBarAlertBannerUsesTileShapeUnderM3Expressive() {
+        var tileShape: Shape? = null
+        var badgeShape: Shape? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.M3_EXPRESSIVE,
+            ) {
+                val look = LocalLinkpointLook.current
+                tileShape = look.tileShape
+                badgeShape = look.badgeShape
+                Box(modifier = Modifier.width(320.dp)) {
+                    ParcelAudioBarContent(
+                        audioState = ParcelAudioState(
+                            activeMusicUrl = "https://radio.example.com/live",
+                            music = StreamStatus.ERROR,
+                            musicMessage = "Parcel music stream is currently unreachable; retrying shortly.",
+                        ),
+                        audioSettings = AudioSettings(musicOn = true, musicVolume = 0.7f),
+                        compact = false,
+                        onPrimaryAction = {},
+                        onToggleMusicMute = {},
+                        onVolumeChange = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expectedTile = requireNotNull(tileShape)
+        val pillBadge = requireNotNull(badgeShape)
+        assertEquals(RoundedCornerShape(999.dp), pillBadge)
+        assertNotEquals(pillBadge, expectedTile)
+
+        val alertNode = composeRule.onNodeWithTag("parcel_audio_bar_alert", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val appliedShapes = collectNodeShapes(alertNode.layoutInfo)
+        assertTrue(
+            "parcel_audio_bar_alert must use tileShape ($expectedTile), found $appliedShapes",
+            appliedShapes.contains(expectedTile),
+        )
+        assertFalse(
+            "parcel_audio_bar_alert must not use pill badgeShape ($pillBadge), found $appliedShapes",
+            appliedShapes.contains(pillBadge),
+        )
+    }
+
+    @Test
+    fun worldMapTileBadgeUsesTileShapeWhileInnerStatusPillKeepsChipShapeUnderM3Expressive() {
+        var tileShape: Shape? = null
+        var chipShape: Shape? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.M3_EXPRESSIVE,
+            ) {
+                val look = LocalLinkpointLook.current
+                val mapPalette = LocalLinkpoint.current.mapCartographicPalette(highContrast = false)
+                tileShape = look.tileShape
+                chipShape = look.chipShape
+                Box(modifier = Modifier.size(160.dp)) {
+                    WorldMapTileBadges(
+                        gx = 1000,
+                        gy = 1000,
+                        tileRegionName = "Ahern",
+                        isOnline = true,
+                        resolvedAccess = 13,
+                        block = null,
+                        tileSizePx = 160f,
+                        mapPalette = mapPalette,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expectedTile = requireNotNull(tileShape)
+        val pillChip = requireNotNull(chipShape)
+        assertEquals(RoundedCornerShape(999.dp), pillChip)
+        assertNotEquals(pillChip, expectedTile)
+
+        val outerBadgeNode = composeRule.onNodeWithTag("map_tile_badge_1000_1000", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val outerShapes = collectNodeShapes(outerBadgeNode.layoutInfo)
+        assertTrue(
+            "map_tile_badge outer container must use tileShape ($expectedTile), found $outerShapes",
+            outerShapes.contains(expectedTile),
+        )
+        assertFalse(
+            "map_tile_badge outer container must not use pill chipShape ($pillChip), found $outerShapes",
+            outerShapes.contains(pillChip),
+        )
+
+        val innerStatusNode = composeRule.onNodeWithTag("map_tile_status_1000_1000", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val innerShapes = collectNodeShapes(innerStatusNode.layoutInfo)
+        assertTrue(
+            "map_tile_status inner single-line pill must retain chipShape ($pillChip), found $innerShapes",
+            innerShapes.contains(pillChip),
+        )
+    }
+
+    @Test
+    fun worldMapMiniStatusChipUsesTileShapeWhenMultiRowAndAlignsBorderUnderM3Expressive() {
+        val drawDist = MutableStateFlow(128f)
+        val nearby = MutableStateFlow<List<NearbyAvatar>>(emptyList())
+        var tileStatus by mutableStateOf(WorldMapTileStatus.LIVE)
+        var routeGuidance by mutableStateOf<RouteGuidance?>(null)
+        var tileShape: Shape? = null
+        var chipShape: Shape? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.M3_EXPRESSIVE,
+                highContrastOverride = true,
+            ) {
+                val look = LocalLinkpointLook.current
+                tileShape = look.tileShape
+                chipShape = look.chipShape
+                WorldMapMiniStatusChip(
+                    drawDistanceMetersFlow = drawDist,
+                    nearbyFlow = nearby,
+                    tileStatus = tileStatus,
+                    routeGuidance = routeGuidance,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expectedTile = requireNotNull(tileShape)
+        val pillChip = requireNotNull(chipShape)
+        assertEquals(RoundedCornerShape(999.dp), pillChip)
+        assertNotEquals(pillChip, expectedTile)
+
+        // Single-row LIVE state keeps pill chipShape.
+        val liveNode = composeRule.onNodeWithTag("map_mini_status_chip", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val liveShapes = collectNodeShapes(liveNode.layoutInfo)
+        assertTrue(
+            "Single-row map_mini_status_chip must use chipShape ($pillChip), found $liveShapes",
+            liveShapes.contains(pillChip),
+        )
+
+        // Two-row CDN_UNREACHABLE state switches to tileShape and aligns its border with tileShape.
+        composeRule.runOnUiThread { tileStatus = WorldMapTileStatus.CDN_UNREACHABLE }
+        composeRule.waitForIdle()
+        val unavailableNode = composeRule.onNodeWithTag("map_mini_status_chip", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val unavailableShapes = collectNodeShapes(unavailableNode.layoutInfo)
+        assertTrue(
+            "CDN_UNREACHABLE map_mini_status_chip must use tileShape ($expectedTile), found $unavailableShapes",
+            unavailableShapes.contains(expectedTile),
+        )
+        assertFalse(
+            "CDN_UNREACHABLE map_mini_status_chip must not use pill chipShape ($pillChip), found $unavailableShapes",
+            unavailableShapes.contains(pillChip),
+        )
+        val unavailableBorders = unavailableNode.observedBorders()
+        assertTrue("CDN_UNREACHABLE map_mini_status_chip must render a border in high-contrast mode", unavailableBorders.isNotEmpty())
+        unavailableBorders.forEach { border ->
+            assertEquals(
+                "CDN_UNREACHABLE border must stay aligned with tileShape",
+                expectedTile,
+                border.shape,
+            )
+        }
+
+        // Two-row route guidance state also uses tileShape.
+        composeRule.runOnUiThread {
+            tileStatus = WorldMapTileStatus.LIVE
+            routeGuidance = RouteGuidance(
+                nextRegionName = "Morris",
+                nextGridX = 1001,
+                nextGridY = 1000,
+                bearing = CardinalBearing.EAST,
+                remainingCrossings = 2,
+                remainingDistanceMeters = 512,
+            )
+        }
+        composeRule.waitForIdle()
+        val guidanceNode = composeRule.onNodeWithTag("map_mini_status_chip", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val guidanceShapes = collectNodeShapes(guidanceNode.layoutInfo)
+        assertTrue(
+            "Route-guidance map_mini_status_chip must use tileShape ($expectedTile), found $guidanceShapes",
+            guidanceShapes.contains(expectedTile),
+        )
+        assertFalse(
+            "Route-guidance map_mini_status_chip must not use pill chipShape ($pillChip), found $guidanceShapes",
+            guidanceShapes.contains(pillChip),
+        )
+    }
+
+    @Test
+    fun bomLayerRowUsesTileShapeWhileInnerOrderBadgeKeepsBadgeShapeUnderM3Expressive() {
+        val layer1Id = UUID.fromString("aaaaaaaa-1111-1111-1111-111111111111")
+        val layer2Id = UUID.fromString("bbbbbbbb-2222-2222-2222-222222222222")
+        val stack = WearableSlotStack(
+            wearableType = WearableType.SHIRT,
+            layers = listOf(
+                WornWearable(wearableType = WearableType.SHIRT, itemId = layer1Id, name = "Base Tee"),
+                WornWearable(wearableType = WearableType.SHIRT, itemId = layer2Id, name = "Jacket Overlay"),
+            ),
+            allowsStacking = true,
+            targetBakeLabels = listOf("Upper Body"),
+        )
+        var tileShape: Shape? = null
+        var badgeShape: Shape? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.M3_EXPRESSIVE,
+            ) {
+                val look = LocalLinkpointLook.current
+                tileShape = look.tileShape
+                badgeShape = look.badgeShape
+                Box(modifier = Modifier.width(360.dp)) {
+                    WearableSlotStackCard(
+                        stack = stack,
+                        onAddLayer = {},
+                        onClearSlot = {},
+                        onMoveLayer = { _, _ -> },
+                        onRemoveLayer = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expectedTile = requireNotNull(tileShape)
+        val pillBadge = requireNotNull(badgeShape)
+        assertEquals(RoundedCornerShape(999.dp), pillBadge)
+        assertNotEquals(pillBadge, expectedTile)
+
+        val rowNode = composeRule.onNodeWithTag("bom_layer_row_$layer1Id", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val rowShapes = collectNodeShapes(rowNode.layoutInfo)
+        assertTrue(
+            "BoM layer row must inherit tileShape ($expectedTile), found $rowShapes",
+            rowShapes.contains(expectedTile),
+        )
+        assertFalse(
+            "BoM layer row must not apply pill badgeShape ($pillBadge), found $rowShapes",
+            rowShapes.contains(pillBadge),
+        )
+
+        // Inner single-line order badge ("#1 Base") retains ThemedSurfaceRole.BADGE -> badgeShape.
+        val orderTextNode = composeRule.onNodeWithText("#1 Base", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val orderBadgeShapes = collectAncestorShapesUntil(orderTextNode.layoutInfo, stopAt = rowNode.layoutInfo)
+        assertTrue(
+            "BoM inner order badge must retain badgeShape ($pillBadge), found $orderBadgeShapes",
+            orderBadgeShapes.contains(pillBadge),
+        )
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> setSessionField(session: ViewerSession, fieldName: String, value: T) {
+        val field = ViewerSession::class.java.getDeclaredField(fieldName)
+        field.isAccessible = true
+        (field.get(session) as MutableStateFlow<T>).value = value
+    }
+
+    private fun collectAncestorShapesUntil(start: LayoutInfo, stopAt: LayoutInfo): List<Shape> = buildList {
+        var current: LayoutInfo? = start
+        while (current != null && current != stopAt) {
+            addAll(collectNodeShapes(current))
+            current = current.parentInfo
+        }
+    }
+
+    private fun collectNodeShapes(layoutInfo: LayoutInfo): List<Shape> = buildList {
+        layoutInfo.getModifierInfo().forEach { info ->
+            val mod = info.modifier
+            var clazz: Class<*>? = mod.javaClass
+            while (clazz != null && clazz != Any::class.java) {
+                clazz.declaredFields
+                    .filter { field -> field.name == "shape" && Shape::class.java.isAssignableFrom(field.type) }
+                    .forEach { field ->
+                        field.isAccessible = true
+                        (field.get(mod) as? Shape)?.let(::add)
+                    }
+                clazz = clazz.superclass
+            }
+        }
+    }
+}

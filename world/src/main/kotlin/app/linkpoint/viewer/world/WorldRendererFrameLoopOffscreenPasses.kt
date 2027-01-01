@@ -820,7 +820,7 @@ internal fun WorldRendererFrameLoopDelegate.renderMonoOffscreenPassesAndMainView
                     planarMirrorLastLocalId = null
                     planarMirrorFramesSinceRedraw = 0
                     if (FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(
-                            shadowDetail = shadowDetail,
+                            shadowDetail = effectiveShadowDetail,
                             deviceTier = deviceTier,
                             powerPolicy = powerPolicy,
                             allowPlanarMirrors = currentBudget.allowPlanarMirrors,
