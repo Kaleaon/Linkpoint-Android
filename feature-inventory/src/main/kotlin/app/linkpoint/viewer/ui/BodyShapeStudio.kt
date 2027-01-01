@@ -626,14 +626,12 @@ fun BodyShapeStudioContent(
                         host = host,
                         tagPrefix = "shape_studio",
                         showAutoStandToggle = true,
+                        embeddedInAccordion = true,
                     )
                     BodyShapeHeightCalibrationCard(metrics = liveHeightMetrics)
                     BodyShapePresetChipsRow(
                         selectedPresetId = selectedPresetId,
-                        enabled = BodyShapeEditorLogic.canEditBodyShapeSliders(
-                            hydrated = editorState.hydrated,
-                            isSyncInProgress = isSyncInProgress,
-                        ),
+                        enabled = BodyShapeEditorLogic.canEditBodyShapeSliders(editorState.hydrated, isSyncInProgress),
                         onSelectPreset = ::handleApplyPreset,
                     )
                     val blendStateDesc = if (editorState.morphBlend.active) {
@@ -932,55 +930,15 @@ fun BodyShapeStudioContent(
         }
     }
     Box(modifier = if (unifiedScroll) modifier.fillMaxWidth() else modifier.fillMaxSize()) {
-        MovableTwoPaneLayout(
-            primaryContent = { controlsModifier ->
-                LazyColumn(
-                    modifier = controlsModifier.testTag("shape_studio_controls_column"),
-                    contentPadding = listContentPadding,
-                    verticalArrangement = Arrangement.spacedBy(listSpacing),
-                ) {
-                    controlsItems()
-                }
-            },
-            secondaryContent = { slidersModifier ->
-                LazyColumn(
-                    state = shapeListState,
-                    modifier = slidersModifier.testTag("shape_studio_list"),
-                    contentPadding = listContentPadding,
-                    verticalArrangement = Arrangement.spacedBy(listSpacing),
-                ) {
-                    if (!useTwoColumnLayout) {
-                        controlsItems()
-                    }
-                    sliderItems()
-                }
-            },
-            layoutKey = useTwoColumnLayout,
-        ) { controlsPane, slidersPane ->
-            if (useTwoColumnLayout) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("body_shape_two_column"),
-                    horizontalArrangement = Arrangement.spacedBy(listSpacing),
-                ) {
-                    controlsPane(
-                        Modifier
-                            .weight(0.42f)
-                            .fillMaxHeight(),
-                    )
-                    slidersPane(
-                        Modifier
-                            .weight(0.58f)
-                            .fillMaxHeight(),
-                    )
-                }
-            } else {
-                slidersPane(
-                    if (unifiedScroll) Modifier.fillMaxWidth().heightIn(max = 360.dp) else Modifier.fillMaxSize(),
-                )
-            }
-        }
+        BodyShapeStudioTwoPaneContainer(
+            shapeListState = shapeListState,
+            listContentPadding = listContentPadding,
+            listSpacing = listSpacing,
+            useTwoColumnLayout = useTwoColumnLayout,
+            unifiedScroll = unifiedScroll,
+            controlsItems = controlsItems,
+            sliderItems = sliderItems,
+        )
         if (hostSnack == null) {
             LinkpointSnackbarHost(
                 hostState = fallbackSnack,
@@ -1003,6 +961,67 @@ fun BodyShapeStudioContent(
                 preview = preview,
                 onDismiss = xmlTransfer.onDismissPreview,
                 onApply = xmlTransfer.onApplyPreview,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BodyShapeStudioTwoPaneContainer(
+    shapeListState: androidx.compose.foundation.lazy.LazyListState,
+    listContentPadding: PaddingValues,
+    listSpacing: androidx.compose.ui.unit.Dp,
+    useTwoColumnLayout: Boolean,
+    unifiedScroll: Boolean,
+    controlsItems: LazyListScope.() -> Unit,
+    sliderItems: LazyListScope.() -> Unit,
+) {
+    MovableTwoPaneLayout(
+        primaryContent = { controlsModifier ->
+            LazyColumn(
+                modifier = controlsModifier.testTag("shape_studio_controls_column"),
+                contentPadding = listContentPadding,
+                verticalArrangement = Arrangement.spacedBy(listSpacing),
+            ) {
+                controlsItems()
+            }
+        },
+        secondaryContent = { slidersModifier ->
+            LazyColumn(
+                state = shapeListState,
+                modifier = slidersModifier.testTag("shape_studio_list"),
+                contentPadding = listContentPadding,
+                verticalArrangement = Arrangement.spacedBy(listSpacing),
+            ) {
+                if (!useTwoColumnLayout) {
+                    controlsItems()
+                }
+                sliderItems()
+            }
+        },
+        layoutKey = useTwoColumnLayout,
+    ) { controlsPane, slidersPane ->
+        if (useTwoColumnLayout) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("body_shape_two_column"),
+                horizontalArrangement = Arrangement.spacedBy(listSpacing),
+            ) {
+                controlsPane(
+                    Modifier
+                        .weight(0.42f)
+                        .fillMaxHeight(),
+                )
+                slidersPane(
+                    Modifier
+                        .weight(0.58f)
+                        .fillMaxHeight(),
+                )
+            }
+        } else {
+            slidersPane(
+                if (unifiedScroll) Modifier.fillMaxWidth().heightIn(max = 360.dp) else Modifier.fillMaxSize(),
             )
         }
     }

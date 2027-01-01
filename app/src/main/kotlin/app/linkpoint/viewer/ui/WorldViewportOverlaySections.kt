@@ -144,6 +144,10 @@ internal fun WorldScreenState.WorldStandardHudOverlayHost(
                 activeDragGuide = active2dDragGuide,
                 trailingDrawerClearanceDp = base.trailingDrawerClearance,
                 imeBottomInsetDp = base.unconsumedHudImeBottomInsetDp,
+                sideToolbarStartClearanceDp = base.sideToolbarReserves.leftReservedWidthDp,
+                sideToolbarEndClearanceDp = base.sideToolbarReserves.rightReservedWidthDp,
+                leftToolbarKeepOutBoundsDp = base.sideToolbarReserves.leftRailBounds,
+                rightToolbarKeepOutBoundsDp = base.sideToolbarReserves.rightRailBounds,
             )
         }
         WorldArOrStandardHudContent(
@@ -421,28 +425,28 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
         !hudEditLayoutMode
     val leftRailButtons = hudToolbarLayout.buttonsFor(HudToolbarDockEdge.LEFT)
     val rightRailButtons = hudToolbarLayout.buttonsFor(HudToolbarDockEdge.RIGHT)
-    val sideRailsVisible = shouldShowWorldSideToolbarDockRails(
+    val sideRailsReserveActive = shouldReserveWorldSideToolbarEdgeBands(
         zenMode = zenMode,
         hasSelectedPick = pick != null,
         isOneHandedActive = effectiveOneHandedMode.isActive,
-        hud2dEditLayoutMode = hud2dEditLayoutMode,
         showArPassthroughHud = showArPassthroughHud,
-        anyOverlayOpen = anyOverlayOpen,
+        anyOverlayOpen = anyNon2dEditOverlayOpen,
         dockedViewportHostActive = dockedViewportHostActive,
     )
-    LaunchedEffect(sideRailsVisible, leftRailButtons.isEmpty(), rightRailButtons.isEmpty()) {
-        if (!sideRailsVisible || leftRailButtons.isEmpty()) {
+    LaunchedEffect(sideRailsReserveActive, leftRailButtons.isEmpty(), rightRailButtons.isEmpty()) {
+        if (!sideRailsReserveActive || leftRailButtons.isEmpty()) {
             leftToolbarRailWidthPx = 0
             leftToolbarRailHeightPx = 0
         }
-        if (!sideRailsVisible || rightRailButtons.isEmpty()) {
+        if (!sideRailsReserveActive || rightRailButtons.isEmpty()) {
             rightToolbarRailWidthPx = 0
             rightToolbarRailHeightPx = 0
         }
     }
     val chatBarLook = LocalLinkpointLook.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val sideToolbarReserves = resolveWorldSideToolbarEdgeBandReserves(
-        visible = sideRailsVisible,
+        visible = sideRailsReserveActive,
         viewportWidthDp = maxWidth,
         viewportHeightDp = maxHeight,
         leftButtonCount = leftRailButtons.size,
@@ -461,6 +465,7 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
         measuredRightWidthDp = with(density) { rightToolbarRailWidthPx.toDp() },
         measuredRightHeightDp = with(density) { rightToolbarRailHeightPx.toDp() },
         foldableSafePanes = foldableSafePanes,
+        isRtl = isRtl,
     )
     val measuredTaskbarToggleWidthDp = with(density) { desktopCameraHudTaskbarWidthPx.toDp() }.let { measured ->
         if (measured > 0.dp) measured else Dp.Unspecified
@@ -583,7 +588,6 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
     } else {
         0.dp
     }
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     return WorldHudBaseMetrics(
         maxWidth = maxWidth,
         maxHeight = maxHeight,
@@ -1085,6 +1089,7 @@ private fun WorldScreenState.rememberWorldHudLayoutMetrics(
     } else {
         minimapClusters.desktopTaskbarOnlyObstacles
     }
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val active2dClusterLayout = solveActive2dClusterLayout(
         viewportWidthDp = base.maxWidth,
         viewportHeightDp = base.maxHeight,
@@ -1118,6 +1123,7 @@ private fun WorldScreenState.rememberWorldHudLayoutMetrics(
         sideToolbarRailObstacles = base.sideToolbarReserves.activeRailObstacleRects,
         sideToolbarStartClearanceDp = base.sideToolbarReserves.leftReservedWidthDp,
         sideToolbarEndClearanceDp = base.sideToolbarReserves.rightReservedWidthDp,
+        isRtl = isRtl,
     )
     val oneHandedLayout = if (base.effectiveOneHandedMode.isActive) {
         WorldHudSlotLayout.solveOneHandedSlots(
@@ -1554,6 +1560,7 @@ private fun WorldScreenState.resolveSoundRadarObstacleRects(
             hudTopClearance = hudTopClearance,
             topBannerLayout = minimapClusters.minimapClearance.topBannerLayout,
             measuredBannerHeight = measuredBannerHeightDp,
+            isRtl = isRtl,
         )
     } else {
         null
@@ -1569,11 +1576,7 @@ private fun WorldScreenState.resolveSoundRadarObstacleRects(
             minimapBudget = minimapClusters.minimapClearance.minimapBudget,
             extraHorizontalInsetDp = base.extraHudPadH,
             minimapEndPadding = macroDesktop.minimapDensityTokens.listSpacing,
-            sideToolbarEndClearanceDp = if (isRtl) {
-                base.sideToolbarReserves.leftReservedWidthDp
-            } else {
-                base.sideToolbarReserves.rightReservedWidthDp
-            },
+            sideToolbarEndClearanceDp = base.sideToolbarReserves.rightReservedWidthDp,
             isRtl = isRtl,
         )
     } else {
@@ -1647,5 +1650,6 @@ private fun WorldScreenState.resolveSoundRadarObstacleRects(
         measuredBannerHeightDp = measuredBannerHeightDp.value,
         topBannerLayout = minimapClusters.minimapClearance.topBannerLayout,
         voiceCaptionsBottomLayout = base.voiceCaptionsBottomLayout,
+        isRtl = isRtl,
     )
 }
