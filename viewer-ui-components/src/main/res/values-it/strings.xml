@@ -541,9 +541,15 @@
     <string name="camera_permission_recovery_eep_lighting_title">Accesso fotocamera per luce EEP</string>
     <string name="camera_permission_recovery_pose_body">L\'autorizzazione della fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e acquisire pose del corpo ed espressioni facciali dal vivo.</string>
     <string name="camera_permission_recovery_texture_body">L\'autorizzazione della fotocamera è disattivata. Apri le impostazioni di Android per consentire l\'accesso alla fotocamera e scattare foto di texture.</string>
+    <string name="chat_im_inbox_filter_all">Tutto</string>
     <string name="chat_im_inbox_filter_clear_cd">Cancella filtro conversazioni</string>
     <string name="chat_im_inbox_filter_empty">Nessuna conversazione corrisponde a \"%1$s\".</string>
+    <string name="chat_im_inbox_filter_pinned">Fissate</string>
     <string name="chat_im_inbox_filter_reset">Cancella filtro</string>
+    <string name="chat_im_inbox_filter_saved">Salvati</string>
+    <string name="chat_im_inbox_filter_snoozed">Posticipate</string>
+    <string name="chat_im_inbox_filter_unread">Non letti</string>
+    <string name="chat_im_inbox_filters_cd">Filtri posta in arrivo</string>
     <string name="chat_inline_search_clear_cd">Cancella ricerca</string>
     <plurals name="chat_inline_search_match_announcement">
         <item quantity="one">Risultato %1$d di %2$d</item>

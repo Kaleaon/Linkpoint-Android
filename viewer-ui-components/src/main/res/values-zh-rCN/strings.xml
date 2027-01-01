@@ -529,9 +529,15 @@
     <string name="camera_permission_recovery_eep_lighting_title">EEP 光照匹配的相机权限</string>
     <string name="camera_permission_recovery_pose_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而实时捕捉身体姿势和面部表情。</string>
     <string name="camera_permission_recovery_texture_body">相机权限已关闭。请打开 Android 设置以允许访问相机，从而拍摄贴图照片。</string>
+    <string name="chat_im_inbox_filter_all">全部</string>
     <string name="chat_im_inbox_filter_clear_cd">清除会话筛选</string>
     <string name="chat_im_inbox_filter_empty">没有匹配 \"%1$s\" 的会话。</string>
+    <string name="chat_im_inbox_filter_pinned">已置顶</string>
     <string name="chat_im_inbox_filter_reset">清除筛选</string>
+    <string name="chat_im_inbox_filter_saved">已保存</string>
+    <string name="chat_im_inbox_filter_snoozed">稍后提醒</string>
+    <string name="chat_im_inbox_filter_unread">未读</string>
+    <string name="chat_im_inbox_filters_cd">收件箱筛选器</string>
     <string name="chat_inline_search_clear_cd">清除搜索词</string>
     <plurals name="chat_inline_search_match_announcement">
         <item quantity="other">第 %1$d / %2$d 个匹配项</item>
