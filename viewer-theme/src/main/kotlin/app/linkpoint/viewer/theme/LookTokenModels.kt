@@ -1227,6 +1227,9 @@ data class ResolvedLook(
     // Mac Aqua horizontal pinstripe contrast-verified foreground tokens
     val macAquaPinstripeForeground: Color = Color.Unspecified,
     val macAquaPinstripeSecondaryForeground: Color = Color.Unspecified,
+    // Resolved ColorScheme neutral outline tokens for Terminal CRT border normalization
+    val neutralOutlineColor: Color = Color.Unspecified,
+    val neutralOutlineVariantColor: Color = Color.Unspecified,
 ) {
     /**
      * Typed chamfer geometry policy derived from [look] and [layoutKey]:
@@ -1334,14 +1337,26 @@ data class ResolvedLook(
      */
     fun emphasisBorderWidth(preferredWidth: Dp = 2.dp): Dp = if (usesWireframeHudChrome) controlBorderWidth else preferredWidth
 
+    private fun isNeutralOutlineColor(candidate: Color): Boolean {
+        if (candidate == Color.Transparent || candidate == Color.Unspecified) return false
+        val matchesOutline = neutralOutlineColor != Color.Unspecified &&
+            (candidate == neutralOutlineColor || (neutralOutlineColor.alpha > 0f && candidate == neutralOutlineColor.copy(alpha = 1f)))
+        val matchesOutlineVariant = neutralOutlineVariantColor != Color.Unspecified &&
+            (candidate == neutralOutlineVariantColor || (neutralOutlineVariantColor.alpha > 0f && candidate == neutralOutlineVariantColor.copy(alpha = 1f)))
+        return matchesOutline || matchesOutlineVariant
+    }
+
     /**
      * Resolves an interactive border [color] against [cardContrastSurface], [panelSurface], an
      * optional [containerColor], and any [extraBackgrounds] (composited over [cardContrastSurface]
      * when translucent), raising translucent alpha or lightness to meet WCAG 2.1 SC 1.4.11
      * (`>= 3.0:1`) unless [enforceContrast] is `false` (for WCAG-exempt disabled states) or
-     * [color] is transparent. When [clampOpaque] is `true` (default when [containerColor] or
-     * [extraBackgrounds] is provided), opaque borders that fall below `3.0:1` are also
-     * lightness-clamped.
+     * [color] is transparent. When [normalizeNeutralOutline] is `true` and [chromeProfile] is
+     * [ChromeProfile.TERMINAL_CRT], neutral [neutralOutlineColor] (`ColorScheme.outline`) and
+     * [neutralOutlineVariantColor] (`ColorScheme.outlineVariant`) inputs are remapped to
+     * [controlBorder] (phosphor `primary`) before contrast clamping. When [clampOpaque] is `true`
+     * (default when [containerColor] or [extraBackgrounds] is provided), opaque borders that fall
+     * below `3.0:1` are also lightness-clamped.
      */
     fun resolveInteractiveBorderColor(
         color: Color,
@@ -1349,6 +1364,7 @@ data class ResolvedLook(
         containerColor: Color? = null,
         extraBackgrounds: List<Color> = emptyList(),
         clampOpaque: Boolean = highContrast || usesWireframeChromePolicy || containerColor != null || extraBackgrounds.isNotEmpty(),
+        normalizeNeutralOutline: Boolean = true,
     ): Color {
         val normalizedColor = if (
             usesWireframeChromePolicy &&
@@ -1363,6 +1379,15 @@ data class ResolvedLook(
         }
         if (!enforceContrast || normalizedColor == Color.Transparent || normalizedColor == Color.Unspecified) {
             return normalizedColor
+        }
+        val effectiveColor = if (
+            normalizeNeutralOutline &&
+            chromeProfile == ChromeProfile.TERMINAL_CRT &&
+            isNeutralOutlineColor(normalizedColor)
+        ) {
+            controlBorder
+        } else {
+            normalizedColor
         }
         val minRatio = if (highContrast) LookResolver.HIGH_CONTRAST_CHROME_FLOOR else ColorContrast.WCAG_AA_CHROME
         fun normalizeExtraBackground(candidate: Color): Color? = candidate
@@ -1394,21 +1419,21 @@ data class ResolvedLook(
             listOf(cardContrastSurface, panelSurface)
         }
         val resolved = ColorContrast.resolveInteractiveBorderColor(
-            borderColor = normalizedColor,
+            borderColor = effectiveColor,
             backgrounds = backgrounds,
             minRatio = minRatio,
             clampOpaque = clampOpaque,
         )
         if (
             resolvedExtras.isNotEmpty() &&
-            (clampOpaque || normalizedColor.alpha < 1f) &&
-            normalizedColor.alpha > 0f &&
+            (clampOpaque || effectiveColor.alpha < 1f) &&
+            effectiveColor.alpha > 0f &&
             resolvedExtras.any { bg ->
                 ColorContrast.compositedContrastRatio(resolved, bg) < minRatio
             }
         ) {
             return ColorContrast.resolveInteractiveBorderColor(
-                borderColor = normalizedColor,
+                borderColor = effectiveColor,
                 backgrounds = resolvedExtras,
                 minRatio = minRatio,
                 clampOpaque = clampOpaque,
@@ -1445,6 +1470,7 @@ data class ResolvedLook(
         extraBackgrounds: List<Color> = emptyList(),
         clampOpaque: Boolean = highContrast || usesWireframeChromePolicy || containerColor != null || extraBackgrounds.isNotEmpty(),
         enforceMinWidth: Boolean = true,
+        normalizeNeutralOutline: Boolean = true,
     ): BorderStroke {
         val stroke = BorderStroke(
             if (enforceMinWidth && color != Color.Transparent) width.coerceAtLeast(controlBorderWidth) else width,
@@ -1454,6 +1480,7 @@ data class ResolvedLook(
                 containerColor = containerColor,
                 extraBackgrounds = extraBackgrounds,
                 clampOpaque = clampOpaque,
+                normalizeNeutralOutline = normalizeNeutralOutline,
             ),
         )
         return if (!enforceContrast) markContrastExemptBorder(stroke) else stroke
