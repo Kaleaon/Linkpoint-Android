@@ -1556,7 +1556,7 @@ private fun AreaSearchFilterStrip(
                                 text = activeFilterCount.toString(),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = cs.onPrimary,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 1.dp),
                             )
                         }
                     }

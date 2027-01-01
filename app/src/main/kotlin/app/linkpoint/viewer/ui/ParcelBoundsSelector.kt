@@ -349,7 +349,7 @@ internal fun ParcelBoundsSelectorSection(
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
-                        .padding(horizontal = 4.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.microSpacing)
                         .testTag("parcel_grid_zoom_label"),
                 )
                 ThemedButton(
@@ -377,7 +377,7 @@ internal fun ParcelBoundsSelectorSection(
                     .testTag("parcel_grid_reset"),
             ) {
                 Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(stringResource(R.string.settings_parcel_bounds_reset))
             }
         }
@@ -757,7 +757,7 @@ internal fun ParcelBoundsSelectorSection(
                     useDefaultBorder = northBadgeStyle.useDefaultBorder,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .padding(6.dp),
+                        .padding(LocalLinkpointDensity.current.compactSpacing),
                     shape = northBadgeStyle.shape,
                     containerColor = northBadgeStyle.containerColor,
                 ) {
@@ -765,7 +765,7 @@ internal fun ParcelBoundsSelectorSection(
                         text = stringResource(R.string.world_map_mini_north),
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = cs.inverseOnSurface,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
                     )
                 }
             }

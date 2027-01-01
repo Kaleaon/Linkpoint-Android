@@ -84,7 +84,7 @@ internal fun MapInspectorTeleportHeader(
             ) {
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                 ) {
                     Text(
                         text = headerTitle,
@@ -111,7 +111,7 @@ internal fun MapInspectorTeleportHeader(
                         .testTag("map_open_places_button"),
                 ) {
                     Icon(LinkpointIcons.Action.Favorite, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(R.string.world_map_places))
                 }
             }
@@ -129,7 +129,7 @@ internal fun MapInspectorTeleportHeader(
                         .testTag("map_open_places_button"),
                 ) {
                     Icon(LinkpointIcons.Action.Favorite, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(R.string.world_map_places))
                 }
             }
