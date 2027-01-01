@@ -776,6 +776,9 @@ object AvatarAnimations {
 
     /** True when [activeAnimations] includes any simulator ground-sit animation. */
     fun isGroundSitting(activeAnimations: Collection<UUID>): Boolean = activeAnimations.any { it in SIT_GROUND_IDS }
+
+    /** True when [activeAnimations] includes any built-in prim or ground sit animation. */
+    fun isSitting(activeAnimations: Collection<UUID>): Boolean = activeAnimations.any { it in SIT_IDS || it in SIT_GROUND_IDS }
     private val FLY_IDS = setOf(
         FLY_ID, // ANIM_AGENT_FLY
     )

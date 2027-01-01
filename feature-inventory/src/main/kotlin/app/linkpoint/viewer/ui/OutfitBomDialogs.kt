@@ -133,8 +133,11 @@ fun SaveOutfitDialogHost(
                 } catch (e: Exception) {
                     onStatus(
                         OutfitStatusMessage(
-                            text = e.message?.takeIf { it.isNotBlank() }
-                                ?: context.getString(UiComponentsR.string.settings_outfits_save_failed),
+                            text = e.toUserFacingError(
+                                context = context,
+                                fallbackResId = UiComponentsR.string.settings_outfits_save_failed,
+                                logTag = "OutfitBomDialogs",
+                            ),
                             isError = true,
                         ),
                     )
