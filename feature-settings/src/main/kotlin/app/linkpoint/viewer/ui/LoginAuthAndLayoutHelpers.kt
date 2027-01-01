@@ -165,27 +165,26 @@ fun autoLoginFromOfflineHub(
     )
 }
 
-fun formatBiometricUnlockErrorMessage(
-    context: android.content.Context,
+fun formatBiometricUnlockErrorUiText(
     outcome: BiometricUnlockOutcome,
     errorCode: Int?,
-): String? = when (outcome) {
+): UiText? = when (outcome) {
     BiometricUnlockOutcome.UNLOCKED -> null
 
     BiometricUnlockOutcome.NOT_FOUND ->
-        context.getString(FeatureSettingsR.string.shell_login_biometric_not_found)
+        UiText.StringResource(FeatureSettingsR.string.shell_login_biometric_not_found)
 
     BiometricUnlockOutcome.CANCELLED ->
-        context.getString(FeatureSettingsR.string.shell_login_biometric_cancelled)
+        UiText.StringResource(FeatureSettingsR.string.shell_login_biometric_cancelled)
 
     BiometricUnlockOutcome.UNAVAILABLE ->
-        context.getString(FeatureSettingsR.string.shell_login_biometric_unavailable)
+        UiText.StringResource(FeatureSettingsR.string.shell_login_biometric_unavailable)
 
     // Vendor errString is unlocalized system text; show the localized
     // reason category for the error code instead (c726 audit item 4).
-    BiometricUnlockOutcome.FAILED -> context.getString(
+    BiometricUnlockOutcome.FAILED -> UiText.StringResource(
         FeatureSettingsR.string.shell_login_biometric_failed,
-        context.getString(
+        UiText.StringResource(
             when (BiometricGatePolicy.failureReasonFor(errorCode)) {
                 BiometricUnlockFailureReason.LOCKOUT ->
                     FeatureSettingsR.string.shell_login_biometric_failed_lockout
@@ -202,6 +201,12 @@ fun formatBiometricUnlockErrorMessage(
         ),
     )
 }
+
+fun formatBiometricUnlockErrorMessage(
+    context: android.content.Context,
+    outcome: BiometricUnlockOutcome,
+    errorCode: Int?,
+): String? = formatBiometricUnlockErrorUiText(outcome, errorCode)?.asString(context)
 
 fun launchSavedAccountUnlock(
     prefs: Prefs,
