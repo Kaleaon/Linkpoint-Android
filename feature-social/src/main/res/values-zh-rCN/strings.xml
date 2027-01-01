@@ -681,6 +681,15 @@
     <string name="social_presence_vip_skip_auto_reply_summary">不向星标 VIP 好友发送忙碌自动回复</string>
     <string name="social_presence_vip_skip_auto_reply_title">对 VIP 好友跳过忙碌自动回复</string>
     <string name="social_profile_add_pick_here">将当前位置添加到精选</string>
+    <plurals name="social_profile_age_days">
+        <item quantity="other">%1$d天</item>
+    </plurals>
+    <plurals name="social_profile_age_months">
+        <item quantity="other">%1$d个月</item>
+    </plurals>
+    <plurals name="social_profile_age_years">
+        <item quantity="other">%1$d年</item>
+    </plurals>
     <string name="social_profile_classified_ad_default_title">分类广告</string>
     <string name="social_profile_classified_auto_renew_suffix">" · 自动续期"</string>
     <string name="social_profile_classified_details">分类广告详情</string>
@@ -706,6 +715,7 @@
     <string name="social_profile_error_save_pick">无法保存精选地点。</string>
     <string name="social_profile_extras_auto_renew_weekly">每周自动续订</string>
     <string name="social_profile_extras_born">出生日期:%1$s</string>
+    <string name="social_profile_extras_born_with_age">出生日期:%1$s（%2$s）</string>
     <string name="social_profile_extras_classified_default">分类广告</string>
     <string name="social_profile_extras_copy_uuid">复制 UUID</string>
     <string name="social_profile_extras_delete_classified_cd">删除分类广告</string>
@@ -732,6 +742,9 @@
     <string name="social_profile_loading_pick_details">正在加载精选详情…</string>
     <string name="social_profile_new_classified_listing">新建分类广告</string>
     <string name="social_profile_new_pick">新建精选地点</string>
+    <string name="social_profile_payment_info_none">未登记付款信息</string>
+    <string name="social_profile_payment_info_on_file">已登记付款信息</string>
+    <string name="social_profile_payment_info_used">已使用付款信息</string>
     <string name="social_profile_pick_default_name">我的精选</string>
     <string name="social_profile_pick_details">精选地点详情</string>
     <string name="social_profile_pick_fallback_name">精选地点</string>
