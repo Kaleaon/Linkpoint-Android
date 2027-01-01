@@ -34,6 +34,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.data.vramBudgetMb
+import app.linkpoint.viewer.host.AppViewerHostBridge
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
@@ -42,6 +43,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,6 +61,11 @@ class EffectiveVramBudgetComposeRobolectricTest {
     val composeRule = createComposeRule()
 
     private val createdHosts = mutableListOf<ViewerHost>()
+
+    @Before
+    fun installHostBridge() {
+        AppViewerHostBridge.installIfNeeded()
+    }
 
     @After
     fun tearDown() {
