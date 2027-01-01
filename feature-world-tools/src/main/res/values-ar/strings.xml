@@ -2231,6 +2231,7 @@
     <string name="world_lsl_script_editor_symbol_insert_cd">إدراج %1$s</string>
     <string name="world_lsl_script_editor_target_selector_cd">هدف المصرّف: %1$s</string>
     <string name="world_lsl_script_editor_upload_anyway">الرفع على أي حال</string>
+    <string name="world_map_legend_layer_active_route">المسار النشط</string>
     <string name="world_map_legend_layer_adult_events">فعاليات للبالغين</string>
     <string name="world_map_legend_layer_general_events">فعاليات عامة</string>
     <string name="world_map_legend_layer_infohubs">مراكز المعلومات والنقل</string>
@@ -2238,6 +2239,7 @@
     <string name="world_map_legend_layer_moderate_events">فعاليات متوسطة</string>
     <string name="world_map_legend_layer_people">الأشخاص</string>
     <string name="world_map_legend_layer_photo_memories">ذكريات الصور</string>
+    <string name="world_map_legend_layer_visited_regions">المناطق التي تمت زيارتها</string>
     <string name="world_media_filter_action_add">إضافة</string>
     <string name="world_media_filter_action_allow_once">السماح مرة واحدة</string>
     <string name="world_media_filter_action_always_allow">السماح دائمًا للنطاق</string>

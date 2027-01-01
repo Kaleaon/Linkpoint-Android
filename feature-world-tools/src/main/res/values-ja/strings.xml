@@ -1986,6 +1986,7 @@
     <string name="world_lsl_script_editor_symbol_insert_cd">%1$s を挿入</string>
     <string name="world_lsl_script_editor_target_selector_cd">コンパイラターゲット: %1$s</string>
     <string name="world_lsl_script_editor_upload_anyway">そのままアップロード</string>
+    <string name="world_map_legend_layer_active_route">有効なルート</string>
     <string name="world_map_legend_layer_adult_events">アダルトイベント</string>
     <string name="world_map_legend_layer_general_events">一般イベント</string>
     <string name="world_map_legend_layer_infohubs">インフォハブとテレハブ</string>
@@ -1993,6 +1994,7 @@
     <string name="world_map_legend_layer_moderate_events">モデレートイベント</string>
     <string name="world_map_legend_layer_people">人々</string>
     <string name="world_map_legend_layer_photo_memories">フォトメモリー</string>
+    <string name="world_map_legend_layer_visited_regions">訪問済みリージョン</string>
     <string name="world_media_filter_action_add">追加</string>
     <string name="world_media_filter_action_allow_once">今回のみ許可</string>
     <string name="world_media_filter_action_always_allow">このドメインを常に許可</string>
