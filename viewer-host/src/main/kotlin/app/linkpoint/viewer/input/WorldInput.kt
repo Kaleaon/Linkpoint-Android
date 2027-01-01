@@ -1249,11 +1249,12 @@ class WorldInputController(
             }
         }
 
-        // Live rebind capture mode in Settings takes priority, while exempting Esc/Back and Tab.
+        // Live rebind capture mode in Settings takes priority, while exempting bare Esc/Back and Tab.
         val capture = captureListener
         if (capture != null) {
             if (isModifierOnly(keyCode)) return false
-            if (!isGamepad && (keyCode == KeyEvent.KEYCODE_ESCAPE || keyCode == KeyEvent.KEYCODE_BACK)) {
+            val isUnmodifiedEscape = keyCode == KeyEvent.KEYCODE_ESCAPE && !shift && !ctrl && !alt
+            if (!isGamepad && (isUnmodifiedEscape || keyCode == KeyEvent.KEYCODE_BACK)) {
                 if (action == KeyEvent.ACTION_DOWN && repeatCount == 0) {
                     val cancel = captureCancelListener
                     if (cancel != null) {

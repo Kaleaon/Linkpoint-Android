@@ -8,4 +8,5 @@
 <full-backup-content>
     <include domain="sharedpref" path="locale_prefs.xml" />
     <include domain="file" path="auto_backup_settings.json" />
+    <include domain="file" path="auto_backup_resident_stores.zip" />
 </full-backup-content>

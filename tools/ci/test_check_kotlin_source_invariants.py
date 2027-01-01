@@ -60,6 +60,7 @@ from check_kotlin_source_invariants import (
     find_stale_robolectric_native_graphics_allowlist_notices,
     find_themed_bottom_sheet_archetype_violations,
     find_unguarded_compose_focus_requester_violations,
+    find_wear_non_voice_live_token_violations,
     find_width_in_before_fractional_fill_max_width,
     find_world_hud_drawer_scope_violations,
     find_world_hud_pane_window_class_violations,
@@ -7745,6 +7746,36 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 ),
                 f"Expected stale unshaped_modal_exempt_files violation, got: {stale_hits}",
             )
+
+    def test_wear_non_voice_live_token_invariant(self) -> None:
+        bad_src = "val c = palette.voiceLive\nval onC = palette.onVoiceLive\n"
+        self.assertEqual(
+            [],
+            find_wear_non_voice_live_token_violations(
+                bad_src,
+                "wear/src/main/kotlin/app/linkpoint/wear/ui/WearOverviewScreen.kt",
+            ),
+        )
+        self.assertEqual(
+            [],
+            find_wear_non_voice_live_token_violations(
+                bad_src,
+                "wear/src/main/kotlin/app/linkpoint/wear/tile/LinkpointTileService.kt",
+            ),
+        )
+        self.assertEqual(
+            [],
+            find_wear_non_voice_live_token_violations(
+                bad_src,
+                "wear/src/main/kotlin/app/linkpoint/wear/ui/WearStatusPalette.kt",
+            ),
+        )
+        hits = find_wear_non_voice_live_token_violations(
+            bad_src,
+            "wear/src/main/kotlin/app/linkpoint/wear/ui/WearOffersScreen.kt",
+        )
+        self.assertEqual(2, len(hits))
+        self.assertTrue(all("voiceLive" in h or "onVoiceLive" in h for h in hits))
 
 
 if __name__ == "__main__":

@@ -1408,7 +1408,7 @@ private fun PoserPublishAndCaptureSection(
         }
         ThemedAlertDialog(
             onDismissRequest = { showExportPoseFormatDialog.value = false },
-            title = { Text(stringResource(R.string.world_poser_export_pose_dialog_title)) },
+            title = stringResource(R.string.world_poser_export_pose_dialog_title),
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                     Text(stringResource(R.string.world_poser_export_pose_dialog_body))

@@ -339,6 +339,7 @@ internal fun GlesWorldRenderer.syncWaterPrims(nowMs: Long) {
         drawDistanceMeters = effectiveDrawDistanceMeters(),
         lodFactor = effectiveLodFactor(),
         fovDegrees = effectiveLodFovDegrees(),
+        maxFovZoomMultiplier = resolveFovZoomPolicy().maxZoomMultiplier,
         deviceTier = deviceTier,
         budgetTier = currentBudget.tier,
         batterySaver = effectiveBatterySaver,

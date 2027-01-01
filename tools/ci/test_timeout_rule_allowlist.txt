@@ -918,7 +918,6 @@ world/src/test/kotlin/app/linkpoint/viewer/world/ArSpatialInspectorModelsTest.kt
 world/src/test/kotlin/app/linkpoint/viewer/world/ArrayGhostOverlayRendererTest.kt
 world/src/test/kotlin/app/linkpoint/viewer/world/AvatarBoneStagingBufferTest.kt
 world/src/test/kotlin/app/linkpoint/viewer/world/AvatarHealthSkeletonResetTest.kt
-world/src/test/kotlin/app/linkpoint/viewer/world/AvatarKinematicsAndGroundingTest.kt
 world/src/test/kotlin/app/linkpoint/viewer/world/AvatarNameplateModesTest.kt
 world/src/test/kotlin/app/linkpoint/viewer/world/AvatarPelvisOffsetCoordinatorTest.kt
 world/src/test/kotlin/app/linkpoint/viewer/world/AvatarReskinDistancePolicyTest.kt

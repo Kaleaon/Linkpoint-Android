@@ -833,6 +833,7 @@ class ParcelVenueProfileController(
             val matchedPreset = WorldRenderOptimization.matchingWorldPreset(
                 snapshot = graphics,
                 activeBackend = host.renderBackendStatus.value.activeBackend,
+                maxAllowedTextureDimension = host.maxAllowedTextureDimension,
             )
             val audio = host.audioSettings.value
             val venueSnapshot = ParcelVenueSnapshot(

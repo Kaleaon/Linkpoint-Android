@@ -67,6 +67,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             neighborTrimCooldown.clear()
             enclosingLocalProbeObj = null
             localProbeAmbiance.reset()
+            offscreenPassCoordinator.reset()
             bgPrepWorker.invalidate()
             frameTelemetry.resetWindow()
             skipFrameStats.reset()
@@ -654,7 +655,8 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         retainedDrawCache.invalidate()
     }
     val effectiveLodFov = effectiveLodFovDegrees()
-    if (fovLodSyncDebouncer.shouldTriggerSync(effectiveLodFov, nowNanos)) {
+    val fovZoomPolicy = resolveFovZoomPolicy()
+    if (fovLodSyncDebouncer.shouldTriggerSync(effectiveLodFov, nowNanos, fovZoomPolicy)) {
         forceSync = true
     }
     val jellyDollStateVer = avatarTracker.jellyDollStateVersion
@@ -694,7 +696,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             lastSyncedLegacyMaterialCompletionVersion = legacyMaterialVer
             lastSyncNanos = nowNanos
             forceSync = false
-            fovLodSyncDebouncer.recordSynced(effectiveLodFov, nowNanos)
+            fovLodSyncDebouncer.recordSynced(effectiveLodFov, nowNanos, fovZoomPolicy)
             syncSceneObjects(selfAv?.localId, nowNanos)
             if (!frozen) {
                 val _ = patchActiveMovingTransforms(nowNanos)
@@ -849,6 +851,7 @@ internal fun GlesWorldRenderer.patchMovedDrawnTransforms(movedIds: LongArray, no
     val projectorFrustums = reflectionCulling.projectorShadowFrustums
     val effectiveLodFactor = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier, deviceTier)
     val lodFovDegrees = effectiveLodFovDegrees()
+    val maxFovZoomMultiplier = resolveFovZoomPolicy().maxZoomMultiplier
     val avatarQuality = resolveAvatarQualityPolicy()
     for (i in movedIds.indices) {
         val localId = movedIds[i]
@@ -917,6 +920,7 @@ internal fun GlesWorldRenderer.patchMovedDrawnTransforms(movedIds: LongArray, no
                 objectLodFactor,
                 currentLod = d.meshLod,
                 fovDegrees = lodFovDegrees,
+                maxFovZoomMultiplier = maxFovZoomMultiplier,
             )
             if (desiredLod != d.meshLod) {
                 forceSync = true
@@ -1229,6 +1233,7 @@ internal fun GlesWorldRenderer.syncSceneObjects(
     val canGpuSkin = gpuSkinningEnabled && useEs3Pipeline && glContext.supportsHardwareSkinning
     val effectiveLodFactor = effectiveWorldLodFactor(lodFactor, budget.lodScaleMultiplier, deviceTier)
     val lodFovDegrees = effectiveLodFovDegrees()
+    val maxFovZoomMultiplier = resolveFovZoomPolicy().maxZoomMultiplier
 
     val totalKeepLimit = maxObjects + cullingOutcome.secondaryBudget + cullingOutcome.shadowBudget
     for (c in budgetedCandidates) {
@@ -1248,6 +1253,7 @@ internal fun GlesWorldRenderer.syncSceneObjects(
                     objectLodFactor,
                     currentLod = drawn[o.localId]?.meshLod,
                     fovDegrees = lodFovDegrees,
+                    maxFovZoomMultiplier = maxFovZoomMultiplier,
                 )
             } else {
                 null
