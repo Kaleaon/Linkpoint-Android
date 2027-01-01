@@ -130,7 +130,7 @@ fun resolveShadedFloaterOuterHeightDp(
     layout: LayoutPack,
 ): Dp {
     val chrome = look.resolveFloaterChrome(isActive = true, isShaded = true)
-    val isSharpBevel = LookResolver.isSharpBevel(layout) || chrome.isBevelFrame
+    val isSharpBevel = !chrome.isWinampClassicChrome && (LookResolver.isSharpBevel(layout) || chrome.isBevelFrame)
     val sharpBevelFrameInset = resolveFloaterSharpBevelFrameInset(
         look = look,
         layout = layout,

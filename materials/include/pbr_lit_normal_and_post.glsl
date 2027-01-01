@@ -1,5 +1,12 @@
         vec3 worldNormal = getWorldNormalVector();
         vec3 postAdd = vec3(0.0);
+        float postDiffuseTransmissionScale = 1.0;
+#if !defined(TERRAIN_SKIP_LOCAL_BOX_PROBE) && !defined(PBR_LIT_SUBSURFACE)
+        postDiffuseTransmissionScale *= (1.0 - material.diffuseTransmission);
+#endif
+#ifdef PBR_LIT_REFRACTIVE
+        postDiffuseTransmissionScale *= (1.0 - material.transmission);
+#endif
         // Spot-light projector postLighting term (design §6, E-3 material
         // pass, session 246; pinned spotLightF.glsl + deferredUtil.glsl at
         // cf58687). Accumulated into postAdd and written to postLightingColor
@@ -47,7 +54,7 @@
                     materialParams.uProjLightSpaceMatrix,
                     0.0,
                     worldNormal,
-                    material.baseColor.rgb,
+                    material.baseColor.rgb * postDiffuseTransmissionScale,
                     material.metallic,
                     material.roughness,
                     material.ambientOcclusion,
@@ -80,7 +87,7 @@
                     materialParams.uProjLightSpaceMatrix1,
                     0.5,
                     worldNormal,
-                    material.baseColor.rgb,
+                    material.baseColor.rgb * postDiffuseTransmissionScale,
                     material.metallic,
                     material.roughness,
                     material.ambientOcclusion,
@@ -96,7 +103,7 @@
         float amblitDot = min(abs(dot(worldNormal, materialParams.uAmblitLightDir)), 1.0) * 0.5;
         float amblitFactor = 1.0 - amblitDot * amblitDot;
         vec3 amblitTerm = materialParams.uAmblitGrey * amblitFactor * materialParams.uAmblitWeight
-            * (material.baseColor.rgb / 3.14159265)
+            * (material.baseColor.rgb / 3.14159265) * postDiffuseTransmissionScale
             * (1.0 - material.metallic) * material.ambientOcclusion;
         postAdd += amblitTerm;
 #if !defined(TERRAIN_SKIP_LOCAL_BOX_PROBE) && !defined(PBR_LIT_SKIP_LOCAL_BOX_PROBE)

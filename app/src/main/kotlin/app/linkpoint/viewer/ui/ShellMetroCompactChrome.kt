@@ -710,3 +710,96 @@ fun MetroCompactAppBarRow(
         }
     }
 }
+
+@Composable
+internal fun MetroUltraCompactWorldOverflowActions(
+    state: ShellChromeState,
+    modifier: Modifier = Modifier,
+) {
+    val host = state.host
+    val headerActionController = rememberHeaderActionIconsController()
+    val pocketModeEnabled = host.pocketModeEnabled.collectAsStateWithLifecycle().value
+    val privacyShield = host.privacyShieldState.collectAsStateWithLifecycle().value
+    val unreadNotificationCount = host.session.unreadNotificationCount.collectAsStateWithLifecycle().value
+    val doNotDisturb = host.session.doNotDisturb.collectAsStateWithLifecycle().value
+    val allFoldedBudget = MetroCompactAppBarWidthBudget(
+        availableWidthDp = 0.dp,
+        remainingStatusWidthDp = 0.dp,
+        preferBalanceOnlyStatus = true,
+        slotVisibility = HeaderActionSlotVisibility(
+            showPocketModePill = false,
+            showPrivacyShieldPill = false,
+            showSoundButton = false,
+            showNotificationsButton = false,
+            showAccountHubButton = false,
+        ),
+        foldedPocketMode = pocketModeEnabled,
+        foldedPrivacyShield = privacyShield.isActive,
+        foldedSound = true,
+        foldedNotifications = true,
+        foldedAccountHub = true,
+    )
+    val foldedHeaderActions = metroFoldedHeaderOverflowActions(
+        state = state,
+        budget = allFoldedBudget,
+        privacyShield = privacyShield,
+        unreadNotificationCount = unreadNotificationCount,
+        doNotDisturb = doNotDisturb,
+        onOpenSound = headerActionController::openSoundSheet,
+        onOpenAccountHub = headerActionController::openAccountHub,
+    )
+    val balanceLabel = "${state.balance} · ${stringResource(ViewerResourceBridge.stringResByName("shell_root_refresh_balance"))}"
+    val actions = buildList {
+        if (state.balance.isNotBlank()) {
+            add(
+                OverflowMenuAction(
+                    label = balanceLabel,
+                    icon = LinkpointIcons.System.Wallet,
+                    onClick = state.onOpenBalance,
+                    testTag = "metro_appbar_action_balance",
+                    playInteractionSound = false,
+                ),
+            )
+        }
+        addAll(foldedHeaderActions)
+    }
+    val unreadLabel = if (unreadNotificationCount > 0) {
+        pluralStringResource(
+            ViewerResourceBridge.pluralResByName("shell_tab_unread_count"),
+            unreadNotificationCount,
+            unreadNotificationCount,
+        )
+    } else {
+        null
+    }
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HeaderActionIcons(
+            state = state,
+            forceCollapseSecondary = true,
+            slotVisibility = allFoldedBudget.slotVisibility,
+            controller = headerActionController,
+        )
+        ThemedOverflowActionMenu(
+            actions = actions,
+            contentDescription = stringResource(ViewerResourceBridge.stringResByName("tab_more")),
+            triggerTestTag = "metro_appbar_more_button",
+            stateDescription = unreadLabel,
+            triggerBadge = if (unreadNotificationCount > 0) {
+                {
+                    ShellTabBadge(
+                        count = unreadNotificationCount,
+                        destination = NavDestination.MORE,
+                        modifier = Modifier.clearAndSetSemantics {
+                            testTag = "metro_appbar_more_badge"
+                        },
+                    )
+                }
+            } else {
+                null
+            },
+        )
+    }
+}

@@ -4320,7 +4320,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val palette = Palettes.byKey("win95_classic")
         val cases = listOf(
             Triple(LayoutPacks.WIN95, true, 4.dp),
-            Triple(LayoutPacks.WINAMP, true, 1.25.dp),
+            Triple(LayoutPacks.WINAMP, false, 0.dp),
             Triple(LayoutPacks.SKEUOMORPH, false, 0.dp),
             Triple(LayoutPacks.MAC_AQUA, false, 0.dp),
             Triple(LayoutPacks.POLISHED, false, 0.dp),
@@ -4332,7 +4332,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                 extra = buildLinkpointExtraColors(palette, layout),
             )
             val chrome = look.resolveFloaterChrome(isActive = true, isShaded = false)
-            val isSharpBevel = LookResolver.isSharpBevel(layout) || chrome.isBevelFrame
+            val isSharpBevel = !chrome.isWinampClassicChrome && (LookResolver.isSharpBevel(layout) || chrome.isBevelFrame)
             assertEquals("${layout.key} isSharpBevel mismatch", expectedSharp, isSharpBevel)
             assertEquals(
                 "${layout.key} sharp-bevel frame inset mismatch",
@@ -4357,7 +4357,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         )
         val cases = listOf(
             LayoutPacks.WIN95 to 8.dp,
-            LayoutPacks.WINAMP to 2.5.dp,
+            LayoutPacks.WINAMP to 0.dp,
             genericSharpBevel to 4.dp,
             LayoutPacks.POLISHED to 0.dp,
             LayoutPacks.SKEUOMORPH to 0.dp,
@@ -4463,7 +4463,6 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
     fun sharpBevelFloatersInsetTitlebarAndBodyWithoutStackedTitlebarBevelAcrossWin95AndWinamp() {
         val packConfigs = listOf(
             Triple(LayoutPacks.WIN95, "win95_classic", 4.dp),
-            Triple(LayoutPacks.WINAMP, "ink", 1.25.dp),
         )
         var activeLayout by mutableStateOf(packConfigs.first().first)
         var activePaletteKey by mutableStateOf(packConfigs.first().second)
@@ -4608,7 +4607,6 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
     fun sharpBevelFloatersPreserveOuter3DBevelDuringMoveAndResizeDragsAcrossWin95AndWinamp() {
         val packConfigs = listOf(
             LayoutPacks.WIN95 to "win95_classic",
-            LayoutPacks.WINAMP to "ink",
         )
         var activeLayout by mutableStateOf(packConfigs.first().first)
         var activePaletteKey by mutableStateOf(packConfigs.first().second)

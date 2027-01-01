@@ -215,6 +215,60 @@ class GlesConstrainedShaderProfileTest {
     }
 
     @Test
+    fun `CONSTRAINED ES 3_0 SKY_CLOUDS compiles 1-tap shader and STANDARD ES 3_0 branches on uCloudQuality`() {
+        assertTrue(
+            "SKY_CLOUDS must be registered as profile-sensitive for runtime tier switching",
+            GlesShaderProgramId.SKY_CLOUDS in GlesShaderCatalog.PROFILE_SENSITIVE_PROGRAM_IDS,
+        )
+
+        val constrainedClouds = GlesShaderCatalog.shaderPair(
+            GlesShaderProgramId.SKY_CLOUDS,
+            useEs3 = true,
+            profile = GlesShaderProfile.CONSTRAINED,
+        )
+        assertEquals("CONSTRAINED SKY_CLOUDS must emit gles30_low label", "gles30_low", constrainedClouds.glslVersionLabel)
+        val constrainedFs = constrainedClouds.fragmentSource
+        assertFalse("CONSTRAINED SKY_CLOUDS must omit uCloudQuality uniform", constrainedFs.contains("uniform float uCloudQuality;"))
+        assertFalse("CONSTRAINED SKY_CLOUDS must omit multi-tap disturbance fetches", constrainedFs.contains("disturbance"))
+        val constrainedMain = constrainedFs.substringAfter("void main()")
+        assertEquals(
+            "CONSTRAINED SKY_CLOUDS main() must invoke cloudNoise exactly once",
+            1,
+            Regex("\\bcloudNoise\\(").findAll(constrainedMain).count(),
+        )
+        assertTrue(
+            "CONSTRAINED SKY_CLOUDS must preserve uLinearOutput HDR tone-map guard",
+            constrainedFs.contains("if (uLinearOutput < 0.5) {\n        color = toneMapSky(color);\n    }"),
+        )
+
+        val standardClouds = GlesShaderCatalog.shaderPair(
+            GlesShaderProgramId.SKY_CLOUDS,
+            useEs3 = true,
+            profile = GlesShaderProfile.STANDARD,
+        )
+        assertEquals("STANDARD SKY_CLOUDS must emit gles30 label", "gles30", standardClouds.glslVersionLabel)
+        val standardFs = standardClouds.fragmentSource
+        assertTrue("STANDARD SKY_CLOUDS must declare uCloudQuality uniform", standardFs.contains("uniform float uCloudQuality;"))
+        assertTrue(
+            "STANDARD SKY_CLOUDS must branch on uCloudQuality > 0.5",
+            Regex("if \\(uCloudQuality > 0\\.5\\)").findAll(standardFs).count() == 2,
+        )
+        assertTrue("STANDARD SKY_CLOUDS must retain 7-tap disturbance path", standardFs.contains("disturbance2"))
+        assertTrue("STANDARD SKY_CLOUDS must include 1-tap fallback path", standardFs.contains("alpha2 = clamp(alpha1 * 0.6, 0.0, 1.0);"))
+        assertTrue(
+            "STANDARD SKY_CLOUDS must preserve uLinearOutput HDR tone-map guard",
+            standardFs.contains("if (uLinearOutput < 0.5) {\n        color = toneMapSky(color);\n    }"),
+        )
+
+        val es2Clouds = GlesShaderCatalog.shaderPair(
+            GlesShaderProgramId.SKY_CLOUDS,
+            useEs3 = false,
+            profile = GlesShaderProfile.STANDARD,
+        )
+        assertFalse("ES 2.0 SKY_CLOUDS must not declare uCloudQuality", es2Clouds.fragmentSource.contains("uCloudQuality"))
+    }
+
+    @Test
     fun `resolveGlesMaxPointLights caps at 8 on CONSTRAINED ES 3_0 and 24 on STANDARD and HIGH_END`() {
         assertEquals(8, GlesShaderCatalog.maxPointLights(isEs3 = true, profile = GlesShaderProfile.CONSTRAINED))
         assertEquals(24, GlesShaderCatalog.maxPointLights(isEs3 = true, profile = GlesShaderProfile.STANDARD))

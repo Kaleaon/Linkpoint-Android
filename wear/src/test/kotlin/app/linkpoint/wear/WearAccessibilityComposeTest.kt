@@ -2,7 +2,9 @@ package app.linkpoint.wear
 
 import android.content.ActivityNotFoundException
 import android.content.Context
+import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
@@ -362,8 +364,10 @@ class WearAccessibilityComposeTest {
     fun `outfits active card and radar rows expose non-interactive merged semantics`() {
         val activeId = "44444444-4444-4444-4444-444444444444"
         var destination by mutableStateOf(WearDestination.OUTFITS)
+        var backDispatcher: OnBackPressedDispatcher? = null
 
         composeRule.setContent {
+            backDispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             WearCompanionScreen(
                 snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern"),
                 savedOutfits = WearOutfitsSnapshot(
@@ -390,9 +394,7 @@ class WearAccessibilityComposeTest {
             .assertNonInteractiveReadOnlyContainer()
 
         // Navigate back to overview and open Radar.
-        composeRule.onNode(hasScrollAction())
-            .performScrollToNode(hasTestTag(WearCompanionTestTags.BACK_CHIP))
-        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).performClick()
+        composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
         composeRule.waitForIdle()
 
         composeRule.onNode(hasScrollAction())

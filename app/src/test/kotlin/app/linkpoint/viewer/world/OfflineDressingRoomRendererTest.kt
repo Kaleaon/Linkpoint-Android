@@ -13,6 +13,7 @@ import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.image.J2kNativeDecoder
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureMemoryTier
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.scene.AlphaMode
@@ -888,7 +889,7 @@ class OfflineDressingRoomRendererTest {
 
         val keys = collectDressingRoomTextureKeys(snapshot, materials)
         assertTrue(DressingRoomTextureKey(sharedId, TextureColorSpace.SRGB) in keys)
-        assertTrue(DressingRoomTextureKey(sharedId, TextureColorSpace.LINEAR) in keys)
+        assertTrue(DressingRoomTextureKey(sharedId, TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL) in keys)
         assertTrue(DressingRoomTextureKey(normalOnlyId, TextureColorSpace.LINEAR) in keys)
         assertFalse(DressingRoomTextureKey(normalOnlyId, TextureColorSpace.SRGB) in keys)
         assertTrue(DressingRoomTextureKey(emissiveId, TextureColorSpace.SRGB) in keys)
@@ -914,12 +915,12 @@ class OfflineDressingRoomRendererTest {
 
         assertEquals(4, cache.size)
         val sharedColor = cache.colorTexture(sharedId)
-        val sharedLinear = cache.linearTexture(sharedId)
+        val sharedNormal = cache.normalTexture(sharedId)
         assertNotNull(sharedColor)
-        assertNotNull(sharedLinear)
-        assertNotSame(sharedColor, sharedLinear)
+        assertNotNull(sharedNormal)
+        assertNotSame(sharedColor, sharedNormal)
         assertEquals(Texture.InternalFormat.SRGB8_A8, sharedColor?.format)
-        assertEquals(Texture.InternalFormat.RGBA8, sharedLinear?.format)
+        assertEquals(Texture.InternalFormat.RGBA8, sharedNormal?.format)
 
         assertNull(cache.colorTexture(normalOnlyId))
         assertEquals(Texture.InternalFormat.RGBA8, cache.linearTexture(normalOnlyId)?.format)
@@ -937,14 +938,14 @@ class OfflineDressingRoomRendererTest {
         assertEquals(2, evicted.size)
         assertEquals(2, cache.size)
         assertNull(cache.colorTexture(sharedId))
-        assertNull(cache.linearTexture(sharedId))
+        assertNull(cache.normalTexture(sharedId))
 
         val destroyed = ArrayList<FakeGpuTexture>()
         cache.destroyAll { tex -> val _ = destroyed.add(tex) }
         assertEquals(2, destroyed.size)
         assertEquals(0, cache.size)
         assertNull(cache.colorTexture(sharedId))
-        assertNull(cache.linearTexture(sharedId))
+        assertNull(cache.normalTexture(sharedId))
     }
 
     private data class FakeGpuTexture(
@@ -2389,7 +2390,7 @@ class OfflineDressingRoomRendererTest {
 
         val keys = collectDressingRoomTextureKeys(snapshot, loaded.materials)
         assertTrue(DressingRoomTextureKey(bakedUpperId, TextureColorSpace.SRGB) in keys)
-        assertTrue(DressingRoomTextureKey(bakedUpperId, TextureColorSpace.LINEAR) in keys)
+        assertTrue(DressingRoomTextureKey(bakedUpperId, TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL) in keys)
         assertTrue(DressingRoomTextureKey(bakedLowerId, TextureColorSpace.LINEAR) in keys)
         assertTrue(DressingRoomTextureKey(bakedSkirtId, TextureColorSpace.LINEAR) in keys)
         for (sentinel in listOf(
@@ -2412,14 +2413,14 @@ class OfflineDressingRoomRendererTest {
         }
 
         val upperColor = gpuCache.colorTexture(bakedUpperId)
-        val upperLinear = gpuCache.linearTexture(bakedUpperId)
+        val upperNormal = gpuCache.normalTexture(bakedUpperId)
         val lowerLinear = gpuCache.linearTexture(bakedLowerId)
         val skirtLinear = gpuCache.linearTexture(bakedSkirtId)
         assertNotNull(upperColor)
-        assertNotNull(upperLinear)
-        assertNotSame(upperColor, upperLinear)
+        assertNotNull(upperNormal)
+        assertNotSame(upperColor, upperNormal)
         assertEquals(Texture.InternalFormat.SRGB8_A8, upperColor?.format)
-        assertEquals(Texture.InternalFormat.RGBA8, upperLinear?.format)
+        assertEquals(Texture.InternalFormat.RGBA8, upperNormal?.format)
         assertEquals(Texture.InternalFormat.RGBA8, lowerLinear?.format)
         assertEquals(Texture.InternalFormat.RGBA8, skirtLinear?.format)
         assertNull(gpuCache.linearTexture(AvatarTextureSlots.BOM_UPPER))
@@ -2776,7 +2777,7 @@ class OfflineDressingRoomRendererTest {
         assertTrue(DressingRoomTextureKey(bakedUpperId, TextureColorSpace.LINEAR) in keys)
         assertTrue(DressingRoomTextureKey(overrideBaseId, TextureColorSpace.SRGB) in keys)
         assertFalse(DressingRoomTextureKey(overrideBaseId, TextureColorSpace.LINEAR) in keys)
-        assertTrue(DressingRoomTextureKey(overrideNormalId, TextureColorSpace.LINEAR) in keys)
+        assertTrue(DressingRoomTextureKey(overrideNormalId, TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL) in keys)
         assertFalse(DressingRoomTextureKey(overrideNormalId, TextureColorSpace.SRGB) in keys)
         assertTrue(DressingRoomTextureKey(overrideMrId, TextureColorSpace.LINEAR) in keys)
         assertFalse(DressingRoomTextureKey(overrideMrId, TextureColorSpace.SRGB) in keys)
@@ -3476,7 +3477,7 @@ class OfflineDressingRoomRendererTest {
         val keys = collectDressingRoomTextureKeys(snapshot, emptyMap()).toList()
         val bomIdx = keys.indexOf(DressingRoomTextureKey(bomHeadId, TextureColorSpace.SRGB))
         val diffuseIdx = keys.indexOf(DressingRoomTextureKey(diffuseTexId, TextureColorSpace.SRGB))
-        val normIdx = keys.indexOf(DressingRoomTextureKey(legacyNormId, TextureColorSpace.LINEAR))
+        val normIdx = keys.indexOf(DressingRoomTextureKey(legacyNormId, TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL))
         val specIdx = keys.indexOf(DressingRoomTextureKey(legacySpecId, TextureColorSpace.LINEAR))
         assertTrue(bomIdx >= 0)
         assertTrue(diffuseIdx >= 0)

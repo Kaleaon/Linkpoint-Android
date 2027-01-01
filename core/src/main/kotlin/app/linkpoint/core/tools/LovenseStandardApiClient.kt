@@ -4,6 +4,7 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.effectiveResponseCap
 import app.linkpoint.core.net.readBoundedBytes
+import app.linkpoint.core.util.LocaleCollation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -404,7 +405,7 @@ class LovenseStandardApiClient internal constructor(
 
             else -> Unit
         }
-        return out.sortedBy { it.displayName.lowercase() }
+        return out.sortedWith(compareBy(LocaleCollation.stringComparator()) { it.displayName })
     }
 
     private fun parseSingleToy(fallbackId: String, obj: JsonObject): LovenseToy {

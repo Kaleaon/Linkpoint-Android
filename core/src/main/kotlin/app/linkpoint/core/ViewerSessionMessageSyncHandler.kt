@@ -520,6 +520,10 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             AgentUpdateCoordinator.lookAtToYaw(m.lookAt)?.let(::applySessionBodyYaw)
             agentUpdateCoordinator.clearCameraPose()
             seedCurrentRegionMapBlock()
+            if (pendingFlyAfterTeleportArrival) {
+                pendingFlyAfterTeleportArrival = false
+                engageFlightOnTeleportArrivalIfAllowed()
+            }
             sendAgentUpdate()
             val selfId = agentIdBacking
             val sid = sessionIdBacking
@@ -681,6 +685,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             lastTeleportProgressMessage = ""
             AgentUpdateCoordinator.lookAtToYaw(m.lookAt)?.let(::applySessionBodyYaw)
             agentUpdateCoordinator.clearCameraPose()
+            pendingFlyAfterTeleportArrival = false
             resetNavigationAndSitState(clearFlight = true, clearSeatedState = true)
             advanceSimulatorAnimationEpoch()
             val newPos = if (m.position.size >= 3) Vec3(m.position[0], m.position[1], m.position[2]) else null
@@ -689,6 +694,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                 _agentPosition.value = newPos
                 updateRegionBorderMonitor(newPos)
             }
+            engageFlightOnTeleportArrivalIfAllowed()
             syncSimulatorAlwaysRun()
             sendAgentUpdate()
             if (_teleportSession.value != null) {
@@ -956,7 +962,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                 }
                 localOneShotAnimationCoordinator.onLocalAnimationsUpdated(
                     sequencedAnims,
-                    sourcesUnambiguous = m.animationSourcesComplete && m.animationSources.isEmpty() &&
+                    packetValid = m.animationSourcesComplete &&
                         (m.animationSequences.isNotEmpty() || m.animations.isEmpty()),
                     packetCurrent = { sourceCircuit != null && circuit === sourceCircuit },
                 )
@@ -1034,7 +1040,15 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
 
         is Incoming.AttachedSound -> {
             if (isMuted(m.objectId, propertyFlag = MuteFlags.OBJECT_SOUNDS) || isMuted(m.ownerId, propertyFlag = MuteFlags.OBJECT_SOUNDS)) return
-            _soundEvents.tryEmit(app.linkpoint.core.audio.SoundEvent.Attached(m.soundId, m.objectId, m.gain.coerceIn(0f, 1f), m.flags))
+            _soundEvents.tryEmit(
+                app.linkpoint.core.audio.SoundEvent.Attached(
+                    soundId = m.soundId,
+                    objectId = m.objectId,
+                    gain = m.gain.coerceIn(0f, 1f),
+                    flags = m.flags,
+                    ownerId = m.ownerId.takeUnless { it == Messages.NULL_UUID },
+                ),
+            )
         }
 
         is Incoming.AttachedSoundGainChange -> {

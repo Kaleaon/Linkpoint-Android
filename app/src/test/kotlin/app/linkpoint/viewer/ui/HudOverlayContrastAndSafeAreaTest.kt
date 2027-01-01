@@ -3158,4 +3158,163 @@ class HudOverlayContrastAndSafeAreaTest {
             failures.isEmpty(),
         )
     }
+
+    @Test
+    fun terminalAndPipBoyProjectedBubblesPreservePrimaryWireframeBordersAcrossModes() {
+        val terminalPacks = listOf(LayoutPacks.TERMINAL, LayoutPacks.PIP_BOY)
+        val failures = mutableListOf<String>()
+        var distinctHighContrastChatCount = 0
+        var distinctRecentVoiceCount = 0
+
+        for (pack in terminalPacks) {
+            for (palette in Palettes.ALL) {
+                for (highContrast in listOf(false, true)) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
+                    val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                    assertTrue("${pack.key} must resolve as command prompt chrome", look.isCommandPromptChrome)
+                    val expectedFloor = if (highContrast) ColorContrast.WCAG_HIGH_CONTRAST_CHROME else ColorContrast.WCAG_AA_CHROME
+
+                    for (glassEnabled in listOf(true, false)) {
+                        val effectiveGlassEnabled = glassEnabled && !highContrast
+                        val expectedBorderAlpha = if (effectiveGlassEnabled) {
+                            look.hudOverlayBorderAlpha.coerceIn(0f, 1f)
+                        } else {
+                            1f
+                        }
+                        val frameStyle = resolveProjectedWorldLabelFrameStyle(
+                            layout = pack,
+                            look = look,
+                            colorScheme = cs,
+                            extraColors = extra,
+                            glassEnabled = glassEnabled,
+                        )
+
+                        for (bubbleOpacity in listOf(0.80f, 0.40f)) {
+                            val tag = "${pack.key}/${palette.key}(hc=$highContrast,glass=$glassEnabled,op=$bubbleOpacity)"
+                            val bubbleChrome = resolveProjectedBubbleChromeColors(
+                                frameStyle = frameStyle,
+                                colorScheme = cs,
+                                extraColors = extra,
+                                look = look,
+                                clampedBubbleOpacity = bubbleOpacity,
+                                glassEnabled = glassEnabled,
+                            )
+
+                            val expectedChatBorder = resolveProjectedOverlayBorderColor(
+                                rawBorder = frameStyle.borderColor.copy(alpha = 1f),
+                                fillColor = bubbleChrome.chatBubbleBaseFill,
+                                minRatio = look.chromeFloor,
+                                borderAlpha = expectedBorderAlpha,
+                            )
+                            if (bubbleChrome.chatBubbleBorderBaseColor != expectedChatBorder) {
+                                failures += "$tag/chat: expected wireframe border $expectedChatBorder, got ${bubbleChrome.chatBubbleBorderBaseColor}"
+                            }
+                            if (!effectiveGlassEnabled && bubbleChrome.chatBubbleBorderBaseColor.alpha != 1f) {
+                                failures += "$tag/chat: expected opaque 1.0f border, got alpha=${bubbleChrome.chatBubbleBorderBaseColor.alpha}"
+                            }
+                            val chatBackdrops = resolveProjectedOverlayBackdropEnvelope(bubbleChrome.chatBubbleBaseFill)
+                            val maxAchievableChatContrast = maxOf(
+                                chatBackdrops.minOf { ColorContrast.contrastRatio(ColorContrast.BLACK, it) },
+                                chatBackdrops.minOf { ColorContrast.contrastRatio(ColorContrast.WHITE, it) },
+                            )
+                            val chatContrastTarget = if (!effectiveGlassEnabled || palette.key.startsWith("terminal_") || palette.key.startsWith("pipboy_")) {
+                                expectedFloor
+                            } else {
+                                minOf(expectedFloor, maxAchievableChatContrast)
+                            }
+                            for (bg in chatBackdrops) {
+                                val ratio = ColorContrast.compositedContrastRatio(bubbleChrome.chatBubbleBorderBaseColor, bg)
+                                if (ratio < chatContrastTarget - 0.01) {
+                                    failures += "$tag/chat: border contrast ${"%.2f".format(ratio)}:1 < ${"%.2f".format(chatContrastTarget)}:1"
+                                }
+                            }
+                            if (highContrast) {
+                                val trackOutlineChatBorder = resolveProjectedOverlayBorderColor(
+                                    rawBorder = extra.trackOutline,
+                                    fillColor = bubbleChrome.chatBubbleBaseFill,
+                                    minRatio = look.chromeFloor,
+                                ).copy(alpha = expectedBorderAlpha)
+                                if (bubbleChrome.chatBubbleBorderBaseColor != trackOutlineChatBorder) {
+                                    distinctHighContrastChatCount++
+                                }
+                            }
+
+                            val voiceBackdrops = resolveProjectedOverlayBackdropEnvelope(bubbleChrome.voiceBubbleBaseFill)
+                            val expectedVoiceRecentBorder = resolveProjectedOverlayBorderColor(
+                                rawBorder = frameStyle.borderColor.copy(alpha = 1f),
+                                backgrounds = voiceBackdrops,
+                                minRatio = look.chromeFloor,
+                            )
+                            if (bubbleChrome.voiceBubbleRecentBorderColor != expectedVoiceRecentBorder) {
+                                failures += "$tag/voiceRecent: expected wireframe border $expectedVoiceRecentBorder, got ${bubbleChrome.voiceBubbleRecentBorderColor}"
+                            }
+                            for (bg in voiceBackdrops) {
+                                val ratio = ColorContrast.compositedContrastRatio(bubbleChrome.voiceBubbleRecentBorderColor, bg)
+                                if (ratio < expectedFloor - 0.01) {
+                                    failures += "$tag/voiceRecent: border contrast ${"%.2f".format(ratio)}:1 < ${"%.2f".format(expectedFloor)}:1"
+                                }
+                            }
+                            val trackOutlineVoiceBorder = resolveProjectedOverlayBorderColor(
+                                rawBorder = extra.trackOutline,
+                                backgrounds = voiceBackdrops,
+                                minRatio = look.chromeFloor,
+                            )
+                            if (bubbleChrome.voiceBubbleRecentBorderColor != trackOutlineVoiceBorder) {
+                                distinctRecentVoiceCount++
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Verify non-terminal packs continue using extra.trackOutline in High Contrast mode.
+        val defaultPack = LayoutPacks.DEFAULT
+        val defaultPalette = Palettes.ALL.first()
+        val defaultCs = buildLinkpointColorScheme(defaultPalette, defaultPack, highContrast = true)
+        val defaultExtra = buildLinkpointExtraColors(defaultPalette, defaultPack, defaultCs, highContrast = true)
+        val defaultLook = LookResolver.resolve(defaultPack, defaultCs, defaultExtra, highContrast = true)
+        val defaultFrame = resolveProjectedWorldLabelFrameStyle(
+            layout = defaultPack,
+            look = defaultLook,
+            colorScheme = defaultCs,
+            extraColors = defaultExtra,
+            glassEnabled = true,
+        )
+        val defaultBubble = resolveProjectedBubbleChromeColors(
+            frameStyle = defaultFrame,
+            colorScheme = defaultCs,
+            extraColors = defaultExtra,
+            look = defaultLook,
+            clampedBubbleOpacity = 0.80f,
+            glassEnabled = true,
+        )
+        val expectedDefaultChatBorder = resolveProjectedOverlayBorderColor(
+            rawBorder = defaultExtra.trackOutline,
+            fillColor = defaultBubble.chatBubbleBaseFill,
+            minRatio = defaultLook.chromeFloor,
+        ).copy(alpha = 1f)
+        assertEquals(expectedDefaultChatBorder, defaultBubble.chatBubbleBorderBaseColor)
+        val expectedDefaultVoiceRecent = resolveProjectedOverlayBorderColor(
+            rawBorder = defaultExtra.trackOutline,
+            backgrounds = resolveProjectedOverlayBackdropEnvelope(defaultBubble.voiceBubbleBaseFill),
+            minRatio = defaultLook.chromeFloor,
+        )
+        assertEquals(expectedDefaultVoiceRecent, defaultBubble.voiceBubbleRecentBorderColor)
+
+        assertTrue(
+            "Expected High Contrast Terminal/Pip-Boy chat borders to differ from trackOutline",
+            distinctHighContrastChatCount > 0,
+        )
+        assertTrue(
+            "Expected Terminal/Pip-Boy recent voice borders to differ from trackOutline",
+            distinctRecentVoiceCount > 0,
+        )
+        assertTrue(
+            "Terminal/Pip-Boy projected bubble wireframe border failures (${failures.size}):\n" +
+                failures.take(25).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
 }

@@ -616,7 +616,7 @@ fun resolveSurfaceAndBorderTokens(
     val shadowPolicy = layout.shadowPolicy
     val elevatedChrome = shadowPolicy == ShadowPolicy.ELEVATED
     val cardShadowElevation = resolveCardShadowElevation(layout, highContrast = highContrast)
-    val flatOverlayChrome = LookResolver.isFlatOverlayChrome(layout)
+    val flatOverlayChrome = LookResolver.isFlatOverlayChrome(layout, highContrast = highContrast)
     val overlayShadowPolicy = if (flatOverlayChrome) ShadowPolicy.NONE else shadowPolicy
     val chromeShadowElevation = resolveChromeShadowElevation(
         overlayShadowPolicy = overlayShadowPolicy,

@@ -604,6 +604,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
     fun win95ClassicShell_preservesLegacyChromeWhenDesktopModeDisabled() {
         composeRule.setContent {
             LinkpointTheme(
@@ -1164,6 +1165,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun winampClassicShell_routesDesktopModeThroughWinampChassisWithBeveledMenuAndTaskbar() {
         testHost().networkMonitor.setOnlineStatus(true)
         val toggledFloaters = mutableListOf<String>()
@@ -2312,6 +2314,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun desktopMenuBars_expandFluidlyAt15xAnd20xFontScalesAcrossDefaultWinampAndWin95() {
         var fontScale by mutableFloatStateOf(1.0f)
         var activeChrome by mutableStateOf(NavChrome.BOTTOM_DOCK)
@@ -2518,6 +2521,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun floaterWindowFrame_expandsActiveAndShadedTitlebarsAtHighFontScalesWith48dpCaptionButtons() {
         var fontScale by mutableFloatStateOf(1.0f)
         var shaded by mutableStateOf(false)
@@ -2910,6 +2914,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun winampClassicShell_desktopMenuBarExpandsAtLargeFontScale() {
         var fontScale by mutableFloatStateOf(1.0f)
 
@@ -2959,6 +2964,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
     fun frutigerAeroDesktopShell_rendersStartOrbAndGlossWithCleanOpaqueFallback() {
         var glassEnabled by mutableStateOf(true)
         var selectedDestinations = mutableListOf<NavDestination>()
@@ -3186,6 +3192,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
     fun brutalistDesktopChrome_resolvesPanelBorderOneDpActiveControlsAndSquareFocusIndicator() {
         val palette = Palettes.byKey("ink")
 
@@ -3460,6 +3467,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
     fun brutalistDesktopChrome_enforcesSharpZeroRadiusZeroTrackingZeroShadowAcrossAllPaletteCornerStyles() {
         val palettesByStyle = listOf(
             DesktopCornerStyle.SHARP,
@@ -3582,6 +3590,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun desktopWorkspaceShell_bindsTaskbarCamHudToViewerHostWithSingleToggle() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -4335,8 +4344,20 @@ class DesktopChromeComposeRobolectricTest {
 
         // Taskbar focus indicator, pills, CAM HUD toggle, and dock buttons render and respond to clicks
         val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("desktop_menu_bar_stargate_divider").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("desktop_taskbar_stargate_divider").assertIsDisplayed()
+        val menuDividerBounds = composeRule.onNodeWithTag("desktop_menu_bar_stargate_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected desktop_menu_bar_stargate_divider height ~4.dp, got ${menuDividerBounds.height}",
+            menuDividerBounds.height in 3.5.dp..4.5.dp,
+        )
+        val taskbarDividerBounds = composeRule.onNodeWithTag("desktop_taskbar_stargate_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected desktop_taskbar_stargate_divider height ~4.dp, got ${taskbarDividerBounds.height}",
+            taskbarDividerBounds.height in 3.5.dp..4.5.dp,
+        )
         val stripBounds = composeRule.onNodeWithTag("stargate_chevron_strip")
             .assertIsDisplayed()
             .getBoundsInRoot()
@@ -4602,6 +4623,70 @@ class DesktopChromeComposeRobolectricTest {
             composeRule.onNodeWithTag("desktop_taskbar_stargate_divider").assertDoesNotExist()
             composeRule.onNodeWithTag("desktop_floater_pill_stargate_lock_inventory", useUnmergedTree = true).assertDoesNotExist()
             composeRule.onNodeWithTag("desktop_floater_pill_stargate_lock_chat", useUnmergedTree = true).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun stargateDesktopBarTacticalDividers_renderAtFourDpWithClearedSemanticsAcrossLtrRtlLightDarkAndHighContrast() {
+        val darkPalette = Palettes.byKey("stargate_atlantis")
+        val lightPalette = Palettes.ALL.first { it.light }
+        var activePalette by mutableStateOf(darkPalette)
+        var activeDirection by mutableStateOf(LayoutDirection.Ltr)
+        var activeHighContrast by mutableStateOf(false)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides activeDirection) {
+                LinkpointTheme(
+                    palette = activePalette,
+                    layout = LayoutPacks.STARGATE,
+                    highContrastOverride = activeHighContrast,
+                ) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.STARGATE_COMMAND,
+                            state = makeDesktopState(
+                                isWide = true,
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    clockText = "14:25",
+                                    floaters = defaultDesktopFloaters(),
+                                    dockButtons = defaultDesktopDockButtons(),
+                                ),
+                            ),
+                        ) {
+                            Text("Stargate Desktop Body")
+                        }
+                    }
+                }
+            }
+        }
+
+        val matrix = listOf(
+            Triple(darkPalette, LayoutDirection.Ltr, false),
+            Triple(darkPalette, LayoutDirection.Rtl, false),
+            Triple(lightPalette, LayoutDirection.Ltr, false),
+            Triple(lightPalette, LayoutDirection.Rtl, true),
+            Triple(darkPalette, LayoutDirection.Ltr, true),
+        )
+        for ((palette, direction, highContrast) in matrix) {
+            composeRule.runOnUiThread {
+                activePalette = palette
+                activeDirection = direction
+                activeHighContrast = highContrast
+            }
+            composeRule.waitForIdle()
+            for (tag in listOf("desktop_menu_bar_stargate_divider", "desktop_taskbar_stargate_divider")) {
+                val node = composeRule.onNodeWithTag(tag)
+                val bounds = node.assertIsDisplayed().getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Expected $tag height ~4.dp for ${palette.key}/$direction/hc=$highContrast, got ${bounds.height}",
+                    bounds.height in 3.5.dp..4.5.dp,
+                )
+                val config = node.fetchSemanticsNode().config
+                assertNull("Expected cleared ContentDescription on $tag", config.getOrNull(SemanticsProperties.ContentDescription))
+                assertNull("Expected cleared Text on $tag", config.getOrNull(SemanticsProperties.Text))
+                assertNull("Expected cleared Role on $tag", config.getOrNull(SemanticsProperties.Role))
+            }
         }
     }
 
@@ -5664,6 +5749,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
     @GraphicsMode(GraphicsMode.Mode.LEGACY)
     fun desktopTaskbarPillsAndDockButtonsEmitModeAwareSemanticAudioCues() {
         val capturedSounds = mutableListOf<UiInteractionSound>()
@@ -7569,6 +7655,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun polishedAndPspXmbDesktopShellsAvoidFloatingFrostedCapsuleChromeAndPreserveAdaptationShapes() {
         val cases = listOf(
             Triple(LayoutPacks.POLISHED, Palettes.byKey("material_design_dark"), 12.dp),
@@ -7687,6 +7774,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun pspXmbDesktopShellExposesSilkWaveBackdropAndFallsBackToSolidFillInHighContrast() {
         var highContrast by mutableStateOf(false)
         var capturedView: View? = null
@@ -7768,6 +7856,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun orbitalHudDesktopShellRetainsFloatingFrostedCapsuleOverlayAndInsets() {
         var glassEnabled by mutableStateOf(true)
         var capturedOverlayInsetsTop = 0.dp
@@ -7981,6 +8070,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun frostedCapsuleDesktopBars_clearSemicircularEndcapsAcrossDensitiesAndBalanceTaskbarAt1024Dp() {
         val floaters = defaultDesktopFloaters().map { floater ->
             if (floater.id == "inventory") {
@@ -8097,6 +8187,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
     fun frostedCapsuleDesktopBars_keepScrolledMenuAndDockViewportsInsideEndcapClearance() {
         composeRule.setContent {
             CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
@@ -8152,6 +8243,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun nonCapsuleDesktopBars_preserveBaseHorizontalPadding() {
         composeRule.setContent {
             LinkpointTheme(
@@ -9695,22 +9787,24 @@ class DesktopChromeComposeRobolectricTest {
             backgroundElement,
         )
         val colorField = backgroundElement!!.javaClass.declaredFields.firstOrNull { it.name == "color" }
-        if (colorField != null) {
-            colorField.isAccessible = true
-            val rawColor = colorField.get(backgroundElement)
-            val resolvedColor = when (rawColor) {
-                is Color -> rawColor
-                is Long -> Color(rawColor.toULong())
-                else -> null
-            }
-            assertNotNull("$testTag BackgroundElement must expose a Color value", resolvedColor)
-            assertEquals(
-                "$testTag BackgroundElement must be opaque under LayoutPacks.RETRO_OS",
-                1f,
-                resolvedColor!!.alpha,
-                0.001f,
-            )
+        assertNotNull(
+            "$testTag BackgroundElement must expose color",
+            colorField,
+        )
+        colorField!!.isAccessible = true
+        val rawColor = colorField.get(backgroundElement)
+        val resolvedColor = when (rawColor) {
+            is Color -> rawColor
+            is Long -> Color(rawColor.toULong())
+            else -> null
         }
+        assertNotNull("$testTag BackgroundElement must expose a Color value", resolvedColor)
+        assertEquals(
+            "$testTag BackgroundElement must be opaque under LayoutPacks.RETRO_OS",
+            1f,
+            resolvedColor!!.alpha,
+            0.001f,
+        )
         val bevels = modifiers.filterIsInstance<Bevel3DFrameElement>()
         assertEquals(
             "$testTag must install exactly one Bevel3DFrameElement under LayoutPacks.RETRO_OS",

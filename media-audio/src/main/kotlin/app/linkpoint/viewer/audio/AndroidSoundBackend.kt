@@ -450,11 +450,21 @@ class AndroidSoundBackend private constructor(
     /** Called (on any thread) when a one-shot has finished, so the scene can free the channel. */
     @Volatile var onFinished: (Int) -> Unit = {}
 
+    /** Called (on any thread) when a looping channel wraps from the end of its buffer back to the start. */
+    @Volatile var onLoopWrapped: (Int) -> Unit = {}
+
+    override fun setOnLoopWrapped(listener: (Int) -> Unit): Boolean {
+        onLoopWrapped = listener
+        return binauralEnabled || spatialAudioEngine.maxVoices > 0
+    }
+
     init {
         spatialAudioEngine.setOnVoiceFinished { onSpatialVoiceFinished(it) }
+        spatialAudioEngine.setOnVoiceLoopWrapped { onSpatialVoiceLoopWrapped(it) }
         spatializerMonitor.setOnActiveChanged { onSpatializerActiveChanged(it) }
         if (binauralEnabled && mixer != null) {
             mixer.onChannelFinished = { onBinauralChannelFinished(it) }
+            mixer.onChannelLoopWrapped = { onBinauralChannelLoopWrapped(it) }
         }
     }
 

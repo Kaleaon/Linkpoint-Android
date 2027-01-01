@@ -456,7 +456,7 @@ fun MinimapBottomControls(
     }
     val zoomChip: @Composable (Modifier) -> Unit = { chipModifier ->
         ThemedHudChip(
-            label = state.zoom.label,
+            label = state.spanLabel,
             onClick = onCycleZoom,
             accent = cs.primary,
             modifier = chipModifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("minimap_zoom_button"),

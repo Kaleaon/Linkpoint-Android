@@ -277,16 +277,24 @@ class OutfitsLookbookElevationRobolectricTest {
             composeRule.waitForIdle()
             assertNotNull("Reset Skeleton must dispatch pendingSkeletonReset request", host.pendingSkeletonReset.value)
 
-            // WORN sub-view renders 3 grouped panels with accurate per-group counts.
+            // WORN sub-view renders 3 grouped accordion panels with accurate per-group counts.
             val _ = composeRule.onNode(hasScrollToNodeAction())
                 .performScrollToNode(hasTestTag("worn_group_body_shape"))
-            val _ = composeRule.onNodeWithTag("worn_group_body_shape_header").assertTextContains("Body & Shape (2)")
+            val _ = composeRule.onNodeWithTag("worn_group_body_shape_header").assertTextContains("Body & Shape")
+            val _ = composeRule.onNodeWithTag("worn_group_body_shape_header").assertTextContains("2")
             val _ = composeRule.onNode(hasScrollToNodeAction())
                 .performScrollToNode(hasTestTag("worn_group_clothing_layers"))
-            val _ = composeRule.onNodeWithTag("worn_group_clothing_layers_header").assertTextContains("Clothing & Layers (1)")
+            val _ = composeRule.onNodeWithTag("worn_group_clothing_layers_header").assertTextContains("Clothing & Layers")
+            val _ = composeRule.onNodeWithTag("worn_group_clothing_layers_header").assertTextContains("1")
             val _ = composeRule.onNode(hasScrollToNodeAction())
                 .performScrollToNode(hasTestTag("worn_group_attachments_huds"))
-            val _ = composeRule.onNodeWithTag("worn_group_attachments_huds_header").assertTextContains("Attachments & Worn HUDs (1)")
+            val _ = composeRule.onNodeWithTag("worn_group_attachments_huds_header").assertTextContains("Attachments & Worn HUDs")
+            val _ = composeRule.onNodeWithTag("worn_group_attachments_huds_header").assertTextContains("1")
+
+            // Attachments & Worn HUDs is collapsed by default per declutter contract; expand it to inspect HUD row.
+            composeRule.onNodeWithTag("cof_attachment_touch_$hudLinkId").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("worn_group_attachments_huds_header").performClick()
+            composeRule.waitForIdle()
 
             // Live HUD row displays inline HUD badge and enabled inline Touch button (>= 48dp).
             val _ = composeRule.onNode(hasScrollToNodeAction())
