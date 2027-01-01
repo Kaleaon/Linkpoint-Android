@@ -53,7 +53,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt::ProfileExtra
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileScreen.kt::ProfileScreen 711
 app/src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsDrawer.kt::QuickPrefsDrawer 783
 app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt::Main 801
-app/src/main/kotlin/app/linkpoint/viewer/ui/RootHeaderActions.kt::HeaderActionIcons 884
+app/src/main/kotlin/app/linkpoint/viewer/ui/RootHeaderActions.kt::HeaderActionIcons 875
 app/src/main/kotlin/app/linkpoint/viewer/ui/RootOrbitalShell.kt::OrbitalHudShell 696
 app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt::SharedMediaSheet 879
 app/src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewFlickrSection.kt::SnapshotPreviewFlickrSection 800
@@ -129,7 +129,6 @@ feature-social/src/main/kotlin/app/linkpoint/viewer/ui/PocketModeCommuterDeck.kt
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/PostGroupNoticeDialogContent.kt::PostGroupNoticeDialogContent 571
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt::WorldChatBar 963
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt::WorldMinimapOverlay 769
-feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/AltMonitorSheet.kt::AltMonitorSheetContent 632
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/AvatarHealthSheet.kt::AvatarHealthSheet 780
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/DofTapFocusReticleOverlay.kt::DofTapFocusReticleOverlay 584
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt::EepEditorDialog 849

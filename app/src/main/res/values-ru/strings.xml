@@ -65,6 +65,8 @@
     <string name="chat_composer_hint_shout">Кричать региону (или /tp, /home…)</string>
     <string name="chat_composer_hint_whisper">Шептать рядом (или /tp, /home…)</string>
     <string name="chat_composer_send_cd">Отправить</string>
+    <string name="chat_composer_sending_as">Отправка от имени %1$s</string>
+    <string name="chat_composer_sending_as_with_role">Отправка от имени %1$s (%2$s)</string>
     <string name="chat_im_switcher_more_cd">Другие беседы (%1$d)</string>
     <string name="chat_keyword_alert_state_a11y">Найдено ключевое слово</string>
     <string name="chat_link_clipboard_link_label">Ссылка</string>
@@ -76,6 +78,7 @@
     <string name="chat_link_open_link">Открыть ссылку</string>
     <string name="chat_link_open_specific_link">Открыть ссылку: %1$s</string>
     <string name="combat_settings_validation_error">Перед применением введите корректные числовые значения в допустимых пределах.</string>
+    <string name="commerce_linden_payment_paying_from">Оплата с аккаунта</string>
     <string name="contact_sheet_action_confirm_upload_sl">Подтвердить загрузку (L$%1$d)</string>
     <plurals name="contact_sheet_action_save_all_frames">
         <item quantity="one">Сохранить %1$d кадр</item>
@@ -1861,6 +1864,7 @@
     <string name="thumbnail_upload_confirm_btn_fee">Загрузить за L$%1$d</string>
     <string name="thumbnail_upload_confirm_btn_free">Загрузить (Бесплатно)</string>
     <string name="thumbnail_upload_confirm_insufficient">Недостаточно средств L$ (не хватает L$%1$d).</string>
+    <string name="topbar_account_identity_cd">Активный аккаунт: %1$s (%2$s)</string>
     <string name="transactions_buy_linden">Купить L$</string>
     <string name="transactions_no_matches">Нет переводов, соответствующих текущему фильтру.</string>
     <string name="transactions_receipt_amount">Сумма: %1$s</string>

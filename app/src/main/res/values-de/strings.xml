@@ -63,6 +63,8 @@
     <string name="chat_composer_hint_shout">In die Region rufen (oder /tp, /home…)</string>
     <string name="chat_composer_hint_whisper">In der Nähe flüstern (oder /tp, /home…)</string>
     <string name="chat_composer_send_cd">Senden</string>
+    <string name="chat_composer_sending_as">Senden als %1$s</string>
+    <string name="chat_composer_sending_as_with_role">Senden als %1$s (%2$s)</string>
     <string name="chat_im_switcher_more_cd">Weitere Unterhaltungen (%1$d)</string>
     <string name="chat_keyword_alert_state_a11y">Stichwortalarm ausgelöst</string>
     <string name="chat_link_clipboard_link_label">Link</string>
@@ -74,6 +76,7 @@
     <string name="chat_link_open_link">Link öffnen</string>
     <string name="chat_link_open_specific_link">Link öffnen: %1$s</string>
     <string name="combat_settings_validation_error">Geben Sie vor dem Anwenden gültige Zahlenwerte innerhalb der zulässigen Bereiche ein.</string>
+    <string name="commerce_linden_payment_paying_from">Zahlung von</string>
     <string name="contact_sheet_action_confirm_upload_sl">Hochladen bestätigen (L$%1$d)</string>
     <plurals name="contact_sheet_action_save_all_frames">
         <item quantity="one">%1$d Bild speichern</item>
@@ -1745,6 +1748,7 @@
     <string name="thumbnail_upload_confirm_btn_fee">Für L$%1$d hochladen</string>
     <string name="thumbnail_upload_confirm_btn_free">Hochladen (Kostenlos)</string>
     <string name="thumbnail_upload_confirm_insufficient">Unzureichendes L$-Guthaben (es fehlen L$%1$d).</string>
+    <string name="topbar_account_identity_cd">Aktives Konto: %1$s (%2$s)</string>
     <string name="transactions_buy_linden">L$ kaufen</string>
     <string name="transactions_no_matches">Keine Überweisungen entsprechen dem aktuellen Filter.</string>
     <string name="transactions_receipt_amount">Betrag: %1$s</string>
