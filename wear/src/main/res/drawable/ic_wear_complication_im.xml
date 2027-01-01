@@ -1,0 +1,15 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="16dp"
+    android:height="16dp"
+    android:tint="#FFFFFFFF"
+    android:viewportWidth="16"
+    android:viewportHeight="16">
+    <!-- Chat bubble outline (comms.chat, 16dp monochrome, 1.75 stroke) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M13.5,9.75a1.5,1.5 0,0 1,-1.5 1.5H5.25L2.5,13.75V4a1.5,1.5 0,0 1,1.5 -1.5h8a1.5,1.5 0,0 1,1.5 1.5v5.75z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.75" />
+</vector>

@@ -117,7 +117,7 @@ internal fun PipBoyConsoleShell(
         useStartRail = compactPolicy.useStartRail,
         selectedDestination = state.selectedDestination,
     )
-    val collapseHeaderToSingleLine = compactPolicy.collapseHeaderToSingleLine || isCompactWorldMode
+    val collapseHeaderToSingleLine = rememberShouldCollapseShellHeader(compactPolicy, state) || isCompactWorldMode
     // When compact height suppresses the start rail on non-World tabs (both narrow viewports
     // below 560dp and wide tabletop/keypad postures), keep the restored navigation dock and make
     // telemetry available on demand below the compact header rather than permanently shrinking
@@ -335,11 +335,8 @@ internal fun PipBoyConsoleShell(
                             },
                         ) {
                             ShellHeaderRow(
-                                state = if (collapseHeaderToSingleLine && !state.isCompactHeight) {
-                                    state.copy(isCompactHeight = true)
-                                } else {
-                                    state
-                                },
+                                state = state,
+                                collapseToSingleLine = collapseHeaderToSingleLine,
                                 titleText = "[ ${state.title} ]",
                                 titleSemanticText = state.title,
                                 subtitleText = state.subtitle.uppercase(),

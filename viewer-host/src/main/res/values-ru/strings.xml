@@ -201,6 +201,12 @@
     <string name="quick_routine_battery_saver_step_1">Дальность прорисовки 64 м</string>
     <string name="quick_routine_battery_saver_step_2">Скрыть миникарту</string>
     <string name="quick_routine_battery_saver_summary">Низкая графика, дальность 64 м и скрытая миникарта</string>
+    <string name="quick_routine_charger_restore_name">Восстановление при зарядке</string>
+    <string name="quick_routine_charger_restore_step_0">Возобновить 3D · Авто FPS · Баланс</string>
+    <string name="quick_routine_charger_restore_step_1">Дальность 128 м</string>
+    <string name="quick_routine_charger_restore_step_2">Показать миникарту</string>
+    <string name="quick_routine_charger_restore_step_3">Средняя графика</string>
+    <string name="quick_routine_charger_restore_summary">Возобновить 3D, средняя графика, авто FPS, сбалансированный трафик и дальность 128 м</string>
     <string name="quick_routine_club_arrival_name">Прибытие в клуб</string>
     <string name="quick_routine_club_arrival_step_0">Статус «В сети»</string>
     <string name="quick_routine_club_arrival_step_1">Графика площадки</string>
@@ -211,6 +217,16 @@
     <string name="quick_routine_commute_mode_step_1">Низкая графика</string>
     <string name="quick_routine_commute_mode_step_2">Включить голосовое чтение</string>
     <string name="quick_routine_commute_mode_summary">Статус «Нет на месте», низкая графика и голосовое чтение в дороге</string>
+    <string name="quick_routine_critical_3d_pause_name">Критическая пауза 3D</string>
+    <string name="quick_routine_critical_3d_pause_step_0">Пауза 3D · 24 FPS · Ультра-трафик</string>
+    <string name="quick_routine_critical_3d_pause_step_1">Дальность 32 м</string>
+    <string name="quick_routine_critical_3d_pause_step_2">Скрыть миникарту</string>
+    <string name="quick_routine_critical_3d_pause_summary">Пауза 3D в карманном режиме, лимит 24 FPS, ультра-экономия и дальность 32 м</string>
+    <string name="quick_routine_low_battery_endurance_name">Экономия при низком заряде</string>
+    <string name="quick_routine_low_battery_endurance_step_0">Низкая графика · 30 FPS · Строгий трафик</string>
+    <string name="quick_routine_low_battery_endurance_step_1">Дальность 64 м</string>
+    <string name="quick_routine_low_battery_endurance_step_2">Скрыть миникарту</string>
+    <string name="quick_routine_low_battery_endurance_summary">Низкая графика, дальность 64 м, лимит 30 FPS и строгая экономия трафика</string>
     <string name="quick_routine_photo_studio_step_2">Журнальная поза</string>
     <string name="quick_routine_photo_studio_step_3">Ясная погода</string>
     <string name="quick_routine_privacy_shield_name">Щит приватности</string>
@@ -389,6 +405,7 @@
     <string name="shell_subview_offline_grid_status">Статус</string>
     <string name="shell_subview_outfits_appearance_short">ВИД</string>
     <string name="shell_subview_parcel_access_short">ДОСТ</string>
+    <string name="shell_subview_parcel_environment_short">ОКР</string>
     <string name="shell_subview_parcel_estate_short">ВЛАД</string>
     <string name="shell_subview_parcel_experiences_short">ОПЫТ</string>
     <string name="shell_subview_parcel_general_short">ОБЩ</string>

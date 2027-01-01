@@ -666,9 +666,6 @@ class UiRatchetedTokenAllowlists:
     legacy_literal_content_padding_allowlist: Mapping[str, int]
     legacy_literal_spacer_allowlist: Mapping[str, int]
     draw_round_rect_non_chamfer_allowlist: Mapping[str, int]
-    legacy_ad_hoc_max_width_breakpoint_allowlist: Mapping[str, int]
-    legacy_fixed_height_container_allowlist: Mapping[str, int]
-    legacy_ungated_multi_button_row_allowlist: Mapping[str, int]
     inline_spacing_override_allowlist: Mapping[str, int]
 
 
@@ -677,9 +674,6 @@ _RATCHETED_ALLOWLIST_MAP_KEYS = (
     "legacy_literal_content_padding_allowlist",
     "legacy_literal_spacer_allowlist",
     "draw_round_rect_non_chamfer_allowlist",
-    "legacy_ad_hoc_max_width_breakpoint_allowlist",
-    "legacy_fixed_height_container_allowlist",
-    "legacy_ungated_multi_button_row_allowlist",
     "inline_spacing_override_allowlist",
 )
 
@@ -692,9 +686,6 @@ def default_ui_ratcheted_token_allowlists() -> UiRatchetedTokenAllowlists:
         legacy_literal_content_padding_allowlist={},
         legacy_literal_spacer_allowlist={},
         draw_round_rect_non_chamfer_allowlist={},
-        legacy_ad_hoc_max_width_breakpoint_allowlist={},
-        legacy_fixed_height_container_allowlist={},
-        legacy_ungated_multi_button_row_allowlist={},
         inline_spacing_override_allowlist={},
     )
 
@@ -755,9 +746,6 @@ def load_ui_ratcheted_token_allowlists(
             legacy_literal_content_padding_allowlist=parsed_maps["legacy_literal_content_padding_allowlist"],
             legacy_literal_spacer_allowlist=parsed_maps["legacy_literal_spacer_allowlist"],
             draw_round_rect_non_chamfer_allowlist=parsed_maps["draw_round_rect_non_chamfer_allowlist"],
-            legacy_ad_hoc_max_width_breakpoint_allowlist=parsed_maps["legacy_ad_hoc_max_width_breakpoint_allowlist"],
-            legacy_fixed_height_container_allowlist=parsed_maps["legacy_fixed_height_container_allowlist"],
-            legacy_ungated_multi_button_row_allowlist=parsed_maps["legacy_ungated_multi_button_row_allowlist"],
             inline_spacing_override_allowlist=parsed_maps["inline_spacing_override_allowlist"],
         ),
         errors,
@@ -4458,9 +4446,6 @@ def check_ui_semantic_token_invariants(
     observed_literal_content_padding: dict[str, list[str]] = {}
     observed_literal_spacer: dict[str, list[str]] = {}
     observed_draw_round_rect: dict[str, list[str]] = {}
-    observed_ad_hoc_max_width: dict[str, list[str]] = {}
-    observed_fixed_height: dict[str, list[str]] = {}
-    observed_ungated_multi_button_row: dict[str, list[str]] = {}
     observed_inline_spacing_overrides: dict[str, list[str]] = {}
 
     for ui_key, source in ui_sources.items():
@@ -4818,10 +4803,18 @@ def check_ui_semantic_token_invariants(
             observed_non_spacing_waivers.setdefault(marker, set()).add(rel_ui)
 
         # Promoted zero-allowlist checks: literal CornerRadius(<n>.dp.toPx()), fixed .width(>=100.dp),
-        # ad-hoc maxHeight breakpoints, and raw LocalWindowInfo.current.containerSize dp breakpoints
+        # ad-hoc maxWidth/maxHeight breakpoints, fixed .height(>=40.dp) containers, un-gated
+        # multi-button Rows, and raw LocalWindowInfo.current.containerSize dp breakpoints
         violations.extend(find_literal_corner_radius_violations(source, display))
         violations.extend(find_fixed_width_container_violations(source, display))
+        violations.extend(find_ad_hoc_max_width_breakpoint_violations(source, display, rel_ui=rel_ui))
         violations.extend(find_ad_hoc_max_height_breakpoint_violations(source, display, rel_ui=rel_ui))
+        violations.extend(find_fixed_height_container_violations(source, display))
+        hr_row_hits, legacy_row_hits = find_ungated_multi_button_row_violations(
+            source, display, rel_ui=rel_ui
+        )
+        violations.extend(hr_row_hits)
+        violations.extend(legacy_row_hits)
         violations.extend(
             find_raw_window_container_size_breakpoint_violations(
                 source,
@@ -4831,7 +4824,7 @@ def check_ui_semantic_token_invariants(
             )
         )
 
-        # Promoted ratcheted checks: spacing, responsive layout, drawRoundRect, multi-button rows, inline overrides
+        # Promoted ratcheted checks: spacing, drawRoundRect, inline overrides
         pad_hits = find_literal_padding_violations(source, display)
         if pad_hits:
             observed_literal_padding.setdefault(rel_ui, []).extend(pad_hits)
@@ -4844,18 +4837,6 @@ def check_ui_semantic_token_invariants(
         drr_hits = find_unguarded_draw_round_rect_violations(source, display)
         if drr_hits:
             observed_draw_round_rect.setdefault(rel_ui, []).extend(drr_hits)
-        mw_hits = find_ad_hoc_max_width_breakpoint_violations(source, display, rel_ui=rel_ui)
-        if mw_hits:
-            observed_ad_hoc_max_width.setdefault(rel_ui, []).extend(mw_hits)
-        fh_hits = find_fixed_height_container_violations(source, display)
-        if fh_hits:
-            observed_fixed_height.setdefault(rel_ui, []).extend(fh_hits)
-        hr_row_hits, legacy_row_hits = find_ungated_multi_button_row_violations(
-            source, display, rel_ui=rel_ui
-        )
-        violations.extend(hr_row_hits)
-        if legacy_row_hits:
-            observed_ungated_multi_button_row.setdefault(rel_ui, []).extend(legacy_row_hits)
         override_hits = find_inline_spacing_override_markers(source, display)
         if override_hits:
             observed_inline_spacing_overrides.setdefault(rel_ui, []).extend(override_hits)
@@ -4996,36 +4977,6 @@ def check_ui_semantic_token_invariants(
             display_prefix_for_key=_display_for_ui_key,
             strict_manifest_checks=strict_manifest_checks,
             prune_stale_entries=True,
-        )
-    )
-    violations.extend(
-        _evaluate_ratcheted_count_map(
-            observed_ad_hoc_max_width,
-            ratcheted_allowlists.legacy_ad_hoc_max_width_breakpoint_allowlist,
-            allowlist_name="legacy_ad_hoc_max_width_breakpoint_allowlist",
-            label="ad-hoc maxWidth breakpoint",
-            display_prefix_for_key=_display_for_ui_key,
-            strict_manifest_checks=strict_manifest_checks,
-        )
-    )
-    violations.extend(
-        _evaluate_ratcheted_count_map(
-            observed_fixed_height,
-            ratcheted_allowlists.legacy_fixed_height_container_allowlist,
-            allowlist_name="legacy_fixed_height_container_allowlist",
-            label="fixed .height(>=40.dp) container",
-            display_prefix_for_key=_display_for_ui_key,
-            strict_manifest_checks=strict_manifest_checks,
-        )
-    )
-    violations.extend(
-        _evaluate_ratcheted_count_map(
-            observed_ungated_multi_button_row,
-            ratcheted_allowlists.legacy_ungated_multi_button_row_allowlist,
-            allowlist_name="legacy_ungated_multi_button_row_allowlist",
-            label="un-gated multi-button Row",
-            display_prefix_for_key=_display_for_ui_key,
-            strict_manifest_checks=strict_manifest_checks,
         )
     )
     violations.extend(
@@ -5493,19 +5444,38 @@ def find_raw_clickable_themed_surface_or_card_violations(source: str, rel_path: 
     return violations
 
 
+def _has_interactive_themed_surface_call(masked: str) -> bool:
+    if "ThemedClickableSurface(" in masked or "ThemedToggleableSurface(" in masked:
+        return True
+    for match in _THEMED_SURFACE_OR_CARD_CALL_RE.finditer(masked):
+        if match.group(1) != "ThemedSurface":
+            continue
+        close_idx = _find_matching_paren_masked(masked, match.end() - 1)
+        if close_idx == -1:
+            continue
+        args = masked[match.end() : close_idx]
+        if (
+            _extract_named_arg_from_call(args, "onClick").strip()
+            or _extract_named_arg_from_call(args, "onCheckedChange").strip()
+        ):
+            return True
+    return False
+
+
 def find_shared_component_missing_themed_interactive_state_violations(
     source: str,
     rel_path: str,
     *,
     rel_ui: str,
 ) -> list[str]:
-    """Verify audited shared interactive component wrappers wire themedInteractiveState."""
+    """Verify audited shared interactive component wrappers wire themedInteractiveState or interactive ThemedSurface."""
     if rel_ui not in SHARED_COMPONENT_THEMED_INTERACTIVE_STATE_FILES:
         return []
     masked = mask_kotlin_strings_and_comments_fast(source)
-    if "themedInteractiveState(" not in masked:
+    if "themedInteractiveState(" not in masked and not _has_interactive_themed_surface_call(masked):
         return [
-            f"{rel_path}:1: audited shared interactive component {rel_ui} must wire themedInteractiveState(...)"
+            f"{rel_path}:1: audited shared interactive component {rel_ui} must wire themedInteractiveState(...) "
+            f"or interactive ThemedSurface(...)"
         ]
     return []
 
@@ -5692,7 +5662,7 @@ _BRUTALIST_UI_WASH_KNOWN_SUB_OPAQUE_ALPHAS = frozenset(
 )
 _BRUTALIST_UI_WASH_COPY_ALPHA_RE = re.compile(
     r"\.copy\s*\(\s*alpha\s*=\s*(?:if\s*\([^)]*\)\s*)?"
-    r"(?:(0?\.\d+)[fF]?|([A-Z][A-Z0-9_]*_ALPHA)\b|([a-z][A-Za-z0-9_]*Fraction)\b)"
+    r"(?:(0?\.\d+)[fF]?|([A-Z][A-Z0-9_]*_ALPHA)\b|([a-z][A-Za-z0-9_]*(?:Fraction|Alpha))\b)"
 )
 _BRUTALIST_TINTED_HELPER_CALL_RE = re.compile(
     r"\b(resolve(?:TintedSurface|StatusBadge|StatusCard)Colors)\s*\("
@@ -5726,6 +5696,18 @@ _BRUTALIST_UI_WASH_HAIRLINE_RE = re.compile(
 )
 _BRUTALIST_UI_WASH_CANVAS_DRAW_RE = re.compile(r"(?:\bdraw[A-Z]\w*\s*\(|\bCanvas\s*\()")
 _BRUTALIST_UI_WASH_CANVAS_COMPOSABLE_RE = re.compile(r"\bCanvas\s*\(")
+_BRUTALIST_MODIFIER_ALPHA_DISABLED_RE = re.compile(
+    r"(?:\bstateTokens\.disabledAlpha\b|\bdisabledAlpha\b|\bHIGH_CONTRAST_DISABLED_ALPHA\b|\bDISABLED_ALPHA\b)"
+)
+_BRUTALIST_MODIFIER_ALPHA_SKIN_PROP_RE = re.compile(
+    r"\bchrome\.[A-Za-z_][A-Za-z0-9_]*Alpha\b"
+)
+_BRUTALIST_MODIFIER_ALPHA_PURE_BINARY_IF_RE = re.compile(
+    r"^if\s*\([^)]*\)\s*(?:0(?:\.0+)?|1(?:\.0+)?)[fF]?\s+else\s+(?:0(?:\.0+)?|1(?:\.0+)?)[fF]?$"
+)
+_BRUTALIST_MODIFIER_ALPHA_INLINE_EXEMPTION_RE = re.compile(
+    r"//\s*guardrail-allow-modifier-alpha:\s*\S"
+)
 
 
 def _extract_brutalist_wash_alpha_constants(masked: str) -> dict[str, float]:
@@ -5787,14 +5769,17 @@ def _has_sub_opaque_copy_alpha(source: str) -> bool:
 
 
 def find_unguarded_brutalist_ui_wash_violations(source: str, display_path: str) -> list[str]:
-    """Flag unguarded sub-opaque `.copy(alpha = ...)` washes and unguarded tinted helper calls.
+    """Flag unguarded sub-opaque `.copy(alpha = ...)`, `Modifier.alpha(...)`, and tinted helper calls.
 
     Feature UI files under `app/src/main/kotlin/app/linkpoint/viewer/ui/` and shared UI component
     files must route translucent fills and borders through Brutalist-aware helpers
     (`themedSurfaceTint`, `themedBorderTint`, `themedSubtleContainerTint`,
-    `brutalistAwareSurfaceTint`, `brutalistAwareBorderColor`) and pass `brutalist = ...` when
-    calling `resolveTintedSurfaceColors` / `resolveStatusBadgeColors` / `resolveStatusCardColors`,
-    rendering their `containerColor` through `ThemedSurface` rather than raw `.background(...)`.
+    `brutalistAwareSurfaceTint`, `brutalistAwareBorderColor`), avoid unguarded sub-opaque
+    `Modifier.alpha(...)` washes (using opaque semantic state styling,
+    `Modifier.themedEnabledState(...)`, or explicit `ChromeProfile.BRUTALIST` guards), and pass
+    `brutalist = ...` when calling `resolveTintedSurfaceColors` / `resolveStatusBadgeColors` /
+    `resolveStatusCardColors`, rendering their `containerColor` through `ThemedSurface` rather than
+    raw `.background(...)`.
     """
     has_copy_alpha = ".copy" in source and "alpha" in source
     has_tinted_helper = (
@@ -5802,18 +5787,21 @@ def find_unguarded_brutalist_ui_wash_violations(source: str, display_path: str) 
         or "resolveStatusBadgeColors" in source
         or "resolveStatusCardColors" in source
     )
-    if not has_copy_alpha and not has_tinted_helper:
+    has_modifier_alpha = ".alpha" in source
+    if not has_copy_alpha and not has_tinted_helper and not has_modifier_alpha:
         return []
     masked = mask_kotlin_strings_and_comments_fast(source)
     file_alpha_constants = _extract_brutalist_wash_alpha_constants(masked)
     raw_lines = _get_raw_lines(source)
     masked_lines = _get_masked_lines(source)
+    line_starts = _get_line_starts(source)
     violations: list[str] = []
     n_lines = len(masked_lines)
     in_color_resolver_fn = False
     in_skin_only_fn = False
     fn_start_idx = 0
     fn_uses_tinted_helper = False
+    fn_headers: list[tuple[int, bool]] = []
     if has_tinted_helper:
         for match in _BRUTALIST_TINTED_HELPER_CALL_RE.finditer(masked):
             # Skip function declarations (`fun resolveTintedSurfaceColors(...)`).
@@ -5845,6 +5833,7 @@ def find_unguarded_brutalist_ui_wash_violations(source: str, display_path: str) 
                 and _BRUTALIST_UI_WASH_RESOLVER_FN_RE.search(mline) is not None
             )
             fn_uses_tinted_helper = False
+            fn_headers.append((idx, in_skin_only_fn))
         if has_tinted_helper and _BRUTALIST_TINTED_HELPER_CALL_RE.search(mline) is not None:
             if re.search(r"\bfun\s+resolve(?:TintedSurface|StatusBadge|StatusCard)Colors\s*\(", mline) is None:
                 fn_uses_tinted_helper = True
@@ -5907,6 +5896,68 @@ def find_unguarded_brutalist_ui_wash_violations(source: str, display_path: str) 
                 f"brutalistAwareBorderColor): {raw_line}"
             )
             break
+    if has_modifier_alpha and ".alpha" in masked:
+        reported_mod_alpha_lines: set[int] = set()
+        for match in _MODIFIER_ALPHA_CALL_START_RE.finditer(masked):
+            open_idx = match.end() - 1
+            close_idx = _find_matching_delimiter(masked, open_idx, "(", ")")
+            if close_idx <= open_idx:
+                continue
+            raw_arg = masked[open_idx + 1 : close_idx].strip()
+            stripped_num = raw_arg.rstrip("fF")
+            try:
+                literal_alpha = float(stripped_num)
+            except ValueError:
+                literal_alpha = None
+            if literal_alpha is not None and (literal_alpha <= 0.0 or literal_alpha >= 1.0):
+                continue
+            if _BRUTALIST_MODIFIER_ALPHA_PURE_BINARY_IF_RE.match(raw_arg) is not None:
+                continue
+            if _BRUTALIST_MODIFIER_ALPHA_DISABLED_RE.search(raw_arg) is not None:
+                continue
+            if _is_verified_transient_alpha_animation(masked, raw_arg):
+                continue
+            line_idx = _line_index_for_offset(line_starts, match.start())
+            if line_idx in reported_mod_alpha_lines:
+                continue
+            enclosing_fn_start = 0
+            enclosing_skin_only = False
+            for hdr_idx, hdr_skin_only in fn_headers:
+                if hdr_idx <= line_idx:
+                    enclosing_fn_start = hdr_idx
+                    enclosing_skin_only = hdr_skin_only
+                else:
+                    break
+            if enclosing_skin_only:
+                continue
+            if _SIMPLE_IDENT_RE.match(raw_arg) is not None:
+                fn_prefix = "\n".join(masked_lines[enclosing_fn_start:line_idx])
+                val_m = re.search(rf"\bval\s+{re.escape(raw_arg)}\b[^=\n]*=([^\n]+)", fn_prefix)
+                if val_m is not None:
+                    rhs = val_m.group(1)
+                    if (
+                        _BRUTALIST_MODIFIER_ALPHA_DISABLED_RE.search(rhs) is not None
+                        or _BRUTALIST_MODIFIER_ALPHA_SKIN_PROP_RE.search(rhs) is not None
+                    ):
+                        continue
+            guard_start = max(enclosing_fn_start, line_idx - 24)
+            win_start = max(enclosing_fn_start, line_idx - 4)
+            win_end = min(n_lines, line_idx + 4)
+            guard_window_masked = "\n".join(masked_lines[guard_start:win_end])
+            window_raw = "\n".join(raw_lines[win_start:win_end])
+            if (
+                _BRUTALIST_UI_WASH_GUARD_RE.search(guard_window_masked) is not None
+                or _INLINE_CONTAINER_ALPHA_EXEMPTION_RE.search(window_raw) is not None
+                or _BRUTALIST_MODIFIER_ALPHA_INLINE_EXEMPTION_RE.search(window_raw) is not None
+            ):
+                continue
+            reported_mod_alpha_lines.add(line_idx)
+            raw_line = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
+            violations.append(
+                f"{display_path}:{line_idx + 1}: unguarded sub-opaque Modifier.alpha({raw_arg}) UI wash "
+                f"(use opaque semantic state styling, Modifier.themedEnabledState(...), or guard against "
+                f"ChromeProfile.BRUTALIST): {raw_line}"
+            )
     return violations
 
 

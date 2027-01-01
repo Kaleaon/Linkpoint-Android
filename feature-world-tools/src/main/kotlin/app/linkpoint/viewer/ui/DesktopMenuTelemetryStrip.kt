@@ -14,6 +14,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -29,8 +34,11 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.DesktopBarForegroundColors
 import app.linkpoint.viewer.ui.components.DesktopStatusActionButton
+import app.linkpoint.viewer.ui.components.LocalTelemetryPauseController
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.TelemetryPausedBadge
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 fun shouldShowDesktopMenuUnreadTrigger(
     navChrome: NavChrome,
@@ -38,6 +46,8 @@ fun shouldShowDesktopMenuUnreadTrigger(
 ): Boolean = moreBadgeCount > 0 &&
     navChrome != NavChrome.WIN95_CLASSIC &&
     navChrome != NavChrome.FRUTIGER_AERO
+
+fun shouldShowDesktopMenuClock(navChrome: NavChrome): Boolean = navChrome != NavChrome.WIN95_CLASSIC
 
 @Composable
 fun DesktopMenuTelemetryStrip(
@@ -66,6 +76,8 @@ fun DesktopMenuTelemetryStrip(
         )
     }
     val telemetry = state.telemetry
+    val telemetryPause = LocalTelemetryPauseController.current
+    val isTelemetryPaused = telemetryPause.isPaused
     val isConnected = telemetry?.connectionState == ConnectionState.CONNECTED
     val regionName = telemetry?.regionName?.trim()?.takeIf { it.isNotEmpty() && isConnected } ?: "—"
     val maturity = telemetry?.regionMaturity?.trim()?.takeIf { it.isNotEmpty() && isConnected }
@@ -90,7 +102,7 @@ fun DesktopMenuTelemetryStrip(
     val showRegion = telemetryLayout?.showRegion ?: true
     val regionMaxWidth = telemetryLayout?.regionMaxWidth ?: DESKTOP_MENU_REGION_WIDE_MAX_WIDTH
     val showFps = telemetryLayout?.showFps ?: true
-    val showClock = telemetryLayout?.showClock ?: true
+    val showClock = (telemetryLayout?.showClock ?: true) && shouldShowDesktopMenuClock(state.layout.navChrome)
     val showUnreadButton = telemetryLayout?.showUnreadTrigger ?: showUnreadTrigger
     Row(
         modifier = Modifier
@@ -190,6 +202,44 @@ fun DesktopMenuTelemetryStrip(
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("desktop_status_fps"),
+            )
+        }
+        if (isTelemetryPaused) {
+            TelemetryPausedBadge(
+                compact = true,
+                modifier = Modifier.testTag("desktop_status_telemetry_paused_badge"),
+            )
+        }
+        val pauseToggleCd = stringResource(
+            if (isTelemetryPaused) {
+                UiComponentsR.string.telemetry_resume_live_cd
+            } else {
+                UiComponentsR.string.telemetry_pause_live_cd
+            },
+        )
+        val pauseToggleStateDesc = stringResource(
+            if (isTelemetryPaused) {
+                UiComponentsR.string.telemetry_state_paused
+            } else {
+                UiComponentsR.string.telemetry_state_live
+            },
+        )
+        DesktopStatusActionButton(
+            onClick = { telemetryPause.toggle() },
+            shape = controlShape,
+            modifier = Modifier
+                .testTag("desktop_status_telemetry_pause_toggle")
+                .semantics {
+                    contentDescription = pauseToggleCd
+                    toggleableState = ToggleableState(isTelemetryPaused)
+                    stateDescription = pauseToggleStateDesc
+                },
+        ) {
+            Icon(
+                imageVector = if (isTelemetryPaused) LinkpointIcons.Media.Play else LinkpointIcons.Media.Pause,
+                contentDescription = null,
+                tint = if (isTelemetryPaused) balanceColor else secondaryTelemetryColor,
+                modifier = Modifier.size(16.dp),
             )
         }
         if (showClock) {

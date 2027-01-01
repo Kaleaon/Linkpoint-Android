@@ -21,6 +21,10 @@ import app.linkpoint.viewer.world.gles.GlesTerrainAndWaterShaders.evalPbrLightF0
  * Keeps the fragment sampler count strictly within the OpenGL ES 3.0 minimum of 16 texture units
  * (units 0..15) by preserving the 12 core units (0..8, 10, 11, 13) and reallocating units 9, 12,
  * 14, and 15 to `uClearcoatMap`, `uClearcoatNormalMap`, `uSheenMap`, and `uAnisotropyMap`.
+ * Unit 12 (`uClearcoatNormalMap`) is multiplexed between `KHR_materials_clearcoat` normal maps
+ * (`uExtMapFlags.y > 0.5`) and `KHR_materials_specular` maps (`uExtMapFlags.y <= 0.5 &&
+ * uSpecularMapParams.x > 0.5 && uSpecularMapParams.w > 0.5`) so extended PBR faces preserve
+ * specular textures without exceeding the 16-sampler budget.
  *
  * Base [GlesLitShaders.primLitShader] and [GlesLitShaders.riggedMeshShader] remain completely
  * untouched. On ES 2.0 or [GlesShaderProfile.CONSTRAINED], these entry points delegate cleanly
@@ -92,6 +96,7 @@ internal object GlesLitExtShaders {
             uniform vec4 uPbrParams;
             uniform vec4 uPbrMapFlags;
             uniform vec4 uPbrMapFlipY;
+            uniform vec4 uSpecularMapParams;
             uniform float uNormalScale;
             uniform float uOcclusionStrength;
             uniform float uIor;
@@ -122,6 +127,8 @@ internal object GlesLitExtShaders {
             uniform vec2 uKhrEmissiveRot;
             uniform vec4 uKhrOcclusionXform;
             uniform vec2 uKhrOcclusionRot;
+            uniform vec4 uKhrSpecularXform;
+            uniform vec2 uKhrSpecularRot;
             uniform vec4 uKhrClearcoatXform;
             uniform vec2 uKhrClearcoatRot;
             uniform vec4 uKhrClearcoatNormalXform;
@@ -561,6 +568,15 @@ internal object GlesLitExtShaders {
                     vec2 occSampleUv = vec2(occUv.x, mix(occUv.y, 1.0 - occUv.y, uPbrMapFlipY.w));
                     occSample = ${d.texFn}(uOcclusionMap, occSampleUv).r;
                 }
+                vec4 specTex = vec4(1.0);
+                if (uPbrParams.z > 0.5 && uLegacySpecularMode <= 0.5 && uExtMapFlags.y <= 0.5 && uSpecularMapParams.x > 0.5 && uSpecularMapParams.w > 0.5) {
+                    vec2 specUv = khrUv(vUv, uKhrSpecularXform, uKhrSpecularRot);
+                    vec2 specSampleUv = vec2(specUv.x, mix(specUv.y, 1.0 - specUv.y, uSpecularMapParams.y));
+                    specTex = ${d.texFn}(uClearcoatNormalMap, specSampleUv);
+                    if (uSpecularMapParams.z > 0.5 && floor(uSpecularMapParams.w + 0.5) >= 1.5) {
+                        specTex.rgb = srgbToLinear(clamp(specTex.rgb, 0.0, 1.0));
+                    }
+                }
                 if (vWorldPos.z < uWaterClipZ) discard;
                 if (uAlphaCutoff > 0.0 && base.a < uAlphaCutoff) discard;
                 vec3 lDir = normalize(uLightDir);
@@ -588,6 +604,15 @@ internal object GlesLitExtShaders {
                     float iorRatio = (clampedIor - 1.0) / (clampedIor + 1.0);
                     vec3 specularColorFactor = max(uGltfSpecular.rgb, vec3(0.0));
                     float specularFactor = clamp(uGltfSpecular.a, 0.0, 1.0);
+                    if (uLegacySpecularMode <= 0.5 && uExtMapFlags.y <= 0.5 && uSpecularMapParams.x > 0.5 && uSpecularMapParams.w > 0.5) {
+                        float specMask = floor(uSpecularMapParams.w + 0.5);
+                        if (specMask >= 1.5) {
+                            specularColorFactor *= specTex.rgb;
+                        }
+                        if (mod(specMask, 2.0) > 0.5) {
+                            specularFactor *= specTex.a;
+                        }
+                    }
                     float ndv = max(dot(n, viewDir), 0.0);
                     float iridFactor = (uLegacySpecularMode > 0.5) ? 0.0 : clamp(uIridescenceParams.x, 0.0, 1.0);
                     float iridThickness = max(uIridescenceParams.z, 0.0);

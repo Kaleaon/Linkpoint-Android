@@ -278,6 +278,7 @@ internal class AvatarRenderer(
         maxAvatarDistanceMeters: Float? = null,
         isolatedLocalId: Long? = null,
         avatarVisibilityFilter: AvatarVisibilityFilter? = null,
+        worldDrawDistanceMeters: Float? = null,
     ) = coordinator.updatePoses(
         scene = scene,
         dt = dt,
@@ -312,6 +313,7 @@ internal class AvatarRenderer(
         maxAvatarDistanceMeters = maxAvatarDistanceMeters,
         isolatedLocalId = isolatedLocalId,
         avatarVisibilityFilter = avatarVisibilityFilter,
+        worldDrawDistanceMeters = worldDrawDistanceMeters,
     )
 
     fun updatePoses(
@@ -349,6 +351,7 @@ internal class AvatarRenderer(
         maxAvatarDistanceMeters: Float? = null,
         isolatedLocalId: Long? = null,
         avatarVisibilityFilter: AvatarVisibilityFilter? = null,
+        worldDrawDistanceMeters: Float? = null,
     ) = coordinator.updatePoses(
         all = all,
         scene = scene,
@@ -384,6 +387,7 @@ internal class AvatarRenderer(
         maxAvatarDistanceMeters = maxAvatarDistanceMeters,
         isolatedLocalId = isolatedLocalId,
         avatarVisibilityFilter = avatarVisibilityFilter,
+        worldDrawDistanceMeters = worldDrawDistanceMeters,
     )
 
     fun resetRemoteVertexMorphToNeutral(avatarLocalId: Long): Boolean = coordinator.resetRemoteVertexMorphToNeutral(avatarLocalId)
@@ -1388,10 +1392,26 @@ internal class AvatarRenderer(
     }
 
     fun clear() {
+        clearInternal(destroySkinningBuffers = true)
+    }
+
+    /**
+     * Release all Kotlin pose, scratch, and staging state without destroying pooled Filament
+     * `SkinningBuffer` slabs (called during stalled-engine CPU-only emergency teardown).
+     */
+    fun clearCpuOnly() {
+        clearInternal(destroySkinningBuffers = false)
+    }
+
+    private fun clearInternal(destroySkinningBuffers: Boolean) {
         pendingBoundsBySlice.clear()
         inBatchedSkinningFrame = false
         boneStaging.clear()
-        skinningAtlas.clear()
+        if (destroySkinningBuffers) {
+            skinningAtlas.clear()
+        } else {
+            skinningAtlas.clearCpuOnly()
+        }
         cpuSkinScratch.clear()
         cpuPaletteScratch = null
         coordinator.clear()

@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -66,7 +64,9 @@ import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
@@ -347,10 +347,10 @@ fun PoserDrawer(
                 modifier = Modifier.testTag("poser_mirror_switch"),
             )
 
-            Row(
+            LinkpointHorizontalScrollStrip(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                    .testTag("poser_symmetry_strip"),
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1025,44 +1025,46 @@ internal fun PoserSpatialStepperRow(
     onIncrease: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = cs.onSurface,
-            modifier = Modifier.weight(1f),
-        )
-        ThemedIconButton(
-            onClick = onDecrease,
-            modifier = Modifier.size(48.dp).testTag("${tagPrefix}_dec"),
-        ) {
-            Icon(
-                LinkpointIcons.Action.Decrease,
-                contentDescription = stringResource(R.string.world_poser_spatial_dec_cd, label),
-                modifier = Modifier.size(18.dp),
+    val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    AdaptiveContentActionRow(
+        horizontalSpacing = spacing,
+        content = {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurface,
+                modifier = Modifier.weight(1f),
             )
-        }
-        Text(
-            text = formattedValue,
-            style = MaterialTheme.typography.labelMedium,
-            color = cs.onSurfaceVariant,
-            modifier = Modifier.testTag("${tagPrefix}_value"),
-        )
-        ThemedIconButton(
-            onClick = onIncrease,
-            modifier = Modifier.size(48.dp).testTag("${tagPrefix}_inc"),
-        ) {
-            Icon(
-                LinkpointIcons.Action.Add,
-                contentDescription = stringResource(R.string.world_poser_spatial_inc_cd, label),
-                modifier = Modifier.size(18.dp),
+        },
+        actions = {
+            ThemedIconButton(
+                onClick = onDecrease,
+                modifier = Modifier.size(48.dp).testTag("${tagPrefix}_dec"),
+            ) {
+                Icon(
+                    LinkpointIcons.Action.Decrease,
+                    contentDescription = stringResource(R.string.world_poser_spatial_dec_cd, label),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Text(
+                text = formattedValue,
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("${tagPrefix}_value"),
             )
-        }
-    }
+            ThemedIconButton(
+                onClick = onIncrease,
+                modifier = Modifier.size(48.dp).testTag("${tagPrefix}_inc"),
+            ) {
+                Icon(
+                    LinkpointIcons.Action.Add,
+                    contentDescription = stringResource(R.string.world_poser_spatial_inc_cd, label),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        },
+    )
 }
 
 @Composable
@@ -1408,7 +1410,7 @@ private fun PoserPublishAndCaptureSection(
         }
         ThemedAlertDialog(
             onDismissRequest = { showExportPoseFormatDialog.value = false },
-            title = { Text(stringResource(R.string.world_poser_export_pose_dialog_title)) },
+            title = stringResource(R.string.world_poser_export_pose_dialog_title),
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                     Text(stringResource(R.string.world_poser_export_pose_dialog_body))

@@ -15,6 +15,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -108,9 +109,16 @@ fun BuildStudioSheet(
         externalTransformSyncRevision = externalTransformSyncRevision,
         externalStatusBanner = externalStatusBanner,
     )
+    DisposableEffect(state.sectionState) {
+        onDispose { state.sectionState.reset() }
+    }
+    val handleClose: () -> Unit = {
+        state.sectionState.reset()
+        onClose()
+    }
     val requestClose: () -> Unit = {
         if (state.canDismissNow()) {
-            onClose()
+            handleClose()
         }
     }
 
@@ -158,7 +166,7 @@ fun BuildStudioSheet(
                 onSelectTab = onSelectTab,
                 onLinkSelected = onLinkSelected,
                 onClearMultiSelect = onClearMultiSelect,
-                onClose = onClose,
+                onClose = handleClose,
                 onCaptureViewportBitmap = onCaptureViewportBitmap,
                 onStartFaceDropper = onStartFaceDropper,
                 selectionModes = selectionModes,
@@ -238,7 +246,7 @@ fun BuildStudioSheet(
 
     BuildStudioSheetModals(
         state = state,
-        onClose = onClose,
+        onClose = handleClose,
     )
 }
 
@@ -514,6 +522,7 @@ private fun BuildStudioActiveTabContent(
                 foliageSelection = foliageSelection,
                 selectionModes = selectionModes,
                 rezPlatformSizeMeters = rezPlatformSizeMeters,
+                sectionState = state.sectionState,
                 onStatus = state::setStatus,
             )
         }
@@ -542,6 +551,7 @@ private fun BuildStudioActiveTabContent(
                     onBufferedMetadataDirtyChange = { state.hasBufferedObjectMetadataEdits = it },
                     selectedReferenceLocalId = selectedReferenceLocalId,
                     onSelectReferenceLocalId = onSelectReferenceLocalId,
+                    sectionState = state.sectionState,
                 )
             }
         }
@@ -557,6 +567,7 @@ private fun BuildStudioActiveTabContent(
                     onOpenGroupPicker = { state.showGroupPickerState.value = true },
                     onOpenDeedConfirm = { state.showDeedConfirmState.value = true },
                     onOpenBulkContentPermissions = { state.showBulkContentPermissions = true },
+                    sectionState = state.sectionState,
                     onStatus = state::setStatus,
                 )
             }
@@ -585,6 +596,7 @@ private fun BuildStudioActiveTabContent(
                             base.copy(params = nextParams, sculpt = nextSculpt)
                         }
                     },
+                    sectionState = state.sectionState,
                     onStatus = state::setStatus,
                     host = host,
                 )
@@ -652,6 +664,7 @@ private fun BuildStudioActiveTabContent(
                     onStatus = { msg, isError -> state.setStatus(msg, isError) },
                     host = host,
                 ),
+                sectionState = state.sectionState,
             )
         }
 
@@ -693,6 +706,7 @@ private fun BuildStudioActiveTabContent(
                         onStatus = { msg, isError -> state.setStatus(msg, isError) },
                         host = host,
                     ),
+                    sectionState = state.sectionState,
                 )
             }
         }
@@ -770,6 +784,7 @@ private fun BuildStudioActiveTabContent(
                     },
                     onRequestDeleteItem = { state.pendingDeleteItem = it },
                     onOpenBulkContentPermissions = { state.showBulkContentPermissions = true },
+                    sectionState = state.sectionState,
                     onStatus = { msg, isError -> state.setStatus(msg, isError) },
                 )
             }
@@ -781,6 +796,7 @@ private fun BuildStudioActiveTabContent(
                 effectiveSelectedIds = state.effectiveSelectedIds,
                 rootLocalId = state.rootLocalId,
                 isConnected = state.isConnected && state.rlvaAllowsEdit,
+                sectionState = state.sectionState,
                 onExecuteAlign = { mode, axis, edge, anchorToRoot ->
                     executeBuildStudioAlign(
                         backend = state.backend,

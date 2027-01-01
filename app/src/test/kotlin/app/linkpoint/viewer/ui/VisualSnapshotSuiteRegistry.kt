@@ -34,6 +34,49 @@ interface VisualSnapshotSuiteSpec {
             VisualSnapshotTestSupport.invariantConfigNameForSnapshot(it)
         }
 
+    /**
+     * Snapshot filenames in this suite that explicitly enforce
+     * [VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS] (0.2% perceptual diff threshold),
+     * including sub-1440dp desktop workspace/floater captures.
+     */
+    val strictDesktopSnapshotFileNames: Set<String>
+        get() = emptySet()
+
+    /**
+     * Returns [VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS] if [fileName] is registered in
+     * [strictDesktopSnapshotFileNames], or `null` to defer to viewport-width defaults.
+     */
+    fun strictDesktopRoborazziOptionsOrNull(fileName: String): RoborazziOptions? = if (fileName in strictDesktopSnapshotFileNames) {
+        VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS
+    } else {
+        null
+    }
+
+    /**
+     * Resolves the effective [RoborazziOptions.CompareOptions] for [fileName] at [viewportWidthDp],
+     * applying [VisualSnapshotTestSupport.DESKTOP_COMPARE_OPTIONS] for any snapshot in
+     * [strictDesktopSnapshotFileNames] or any viewport `>= 1440dp` wide.
+     */
+    fun compareOptionsForSnapshot(
+        fileName: String,
+        viewportWidthDp: Float = 0f,
+    ): RoborazziOptions.CompareOptions = if (fileName in strictDesktopSnapshotFileNames) {
+        VisualSnapshotTestSupport.DESKTOP_COMPARE_OPTIONS
+    } else {
+        VisualSnapshotTestSupport.defaultCompareOptionsForViewport(viewportWidthDp)
+    }
+
+    /**
+     * Resolves the effective [RoborazziOptions] for [fileName] at [viewportWidthDp], applying
+     * [VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS] for any snapshot in
+     * [strictDesktopSnapshotFileNames] or any viewport `>= 1440dp` wide.
+     */
+    fun roborazziOptionsForSnapshot(
+        fileName: String,
+        viewportWidthDp: Float = 0f,
+    ): RoborazziOptions = strictDesktopRoborazziOptionsOrNull(fileName)
+        ?: VisualSnapshotTestSupport.defaultSnapshotOptionsForViewport(viewportWidthDp)
+
     /** Returns true if [fileName] belongs to this suite's filename namespace. */
     fun ownsSnapshotFile(fileName: String): Boolean = fileName in expectedSnapshotFileNames
 }
@@ -287,7 +330,7 @@ object VisualSnapshotTestSupport {
         filePath: String? = null,
         file: File? = null,
         captureSnapshot: Boolean = true,
-        roborazziOptions: RoborazziOptions = DEFAULT_SNAPSHOT_OPTIONS,
+        roborazziOptions: RoborazziOptions = defaultSnapshotOptionsForViewport(config.viewportWidthDp),
         collectFailures: MutableList<String>? = null,
     ): List<LayoutInvariantViolation> {
         if (entry.id == "cache") {

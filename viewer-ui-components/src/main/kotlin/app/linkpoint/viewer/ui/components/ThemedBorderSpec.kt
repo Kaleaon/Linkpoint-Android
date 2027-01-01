@@ -35,6 +35,7 @@ fun resolveThemedBorderSpec(
     containerColor: Color? = null,
     enforceMinWidth: Boolean = true,
     allowOnTonal: Boolean = false,
+    normalizeNeutralOutline: Boolean = true,
 ): ThemedBorderSpec {
     val suppressForRetroBevel = !allowOnRetroBevel && look.usesRetroBevelChrome()
     val suppressForTonal = shouldSuppressTonalSurfaceBorder(
@@ -47,6 +48,7 @@ fun resolveThemedBorderSpec(
             color = color,
             enforceContrast = enforceContrast,
             containerColor = containerColor,
+            normalizeNeutralOutline = normalizeNeutralOutline,
         )
 
         containerColor != null -> look.resolveInteractiveBorderColor(
@@ -54,6 +56,7 @@ fun resolveThemedBorderSpec(
             enforceContrast = enforceContrast,
             containerColor = containerColor,
             clampOpaque = true,
+            normalizeNeutralOutline = normalizeNeutralOutline,
         )
 
         else -> look.controlBorder

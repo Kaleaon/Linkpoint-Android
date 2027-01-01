@@ -760,7 +760,7 @@ private fun AutoReplaceDeleteListDialog(
 ) {
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(FeatureSettingsR.string.settings_auto_replace_delete_list_title)) },
+        title = stringResource(FeatureSettingsR.string.settings_auto_replace_delete_list_title),
         text = {
             Text(
                 stringResource(
@@ -805,7 +805,7 @@ private fun NewAutoReplaceListDialog(
 
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(FeatureSettingsR.string.settings_auto_replace_new_list_dialog_title)) },
+        title = stringResource(FeatureSettingsR.string.settings_auto_replace_new_list_dialog_title),
         text = {
             ThemedTextField(
                 value = name,
@@ -868,17 +868,13 @@ private fun AutoReplaceEntryEditorDialog(
 
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        title = {
-            Text(
-                stringResource(
-                    if (request.originalKeyword == null) {
-                        FeatureSettingsR.string.settings_auto_replace_add_entry_dialog_title
-                    } else {
-                        FeatureSettingsR.string.settings_auto_replace_edit_entry_dialog_title
-                    },
-                ),
-            )
-        },
+        title = stringResource(
+            if (request.originalKeyword == null) {
+                FeatureSettingsR.string.settings_auto_replace_add_entry_dialog_title
+            } else {
+                FeatureSettingsR.string.settings_auto_replace_edit_entry_dialog_title
+            },
+        ),
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),

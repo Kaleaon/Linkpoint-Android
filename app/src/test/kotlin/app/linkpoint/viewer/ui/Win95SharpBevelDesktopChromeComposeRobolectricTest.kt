@@ -141,6 +141,7 @@ class Win95SharpBevelDesktopChromeComposeRobolectricTest {
         val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
         assertInsetInsideBounds("win95_start_button", taskbarBounds)
         assertInsetInsideBounds("desktop_taskbar_cam_hud_toggle", taskbarBounds)
+        assertInsetInsideBounds("win95_taskbar_clock_tray", taskbarBounds)
 
         for (tag in listOf("desktop_status_balance", "desktop_status_theme_trigger")) {
             val node = composeRule.onNodeWithTag(tag)

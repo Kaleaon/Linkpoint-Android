@@ -2,6 +2,7 @@ package app.linkpoint.core
 
 import app.linkpoint.core.appearance.AppearanceBakeCoordinator
 import app.linkpoint.core.cache.DiskByteCache
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.chat.ChatOutboundOptions
 import app.linkpoint.core.env.SettingsAssetFetcher
 import app.linkpoint.core.inventory.InventoryRepository
@@ -715,7 +716,17 @@ class ViewerSession private constructor(
         val footprint = info.budgetFootprint ?: return null
         val position = _agentPosition.value ?: return null
         if (!footprint.contains(position)) return null
-        return ParcelBudgetScope(resident, regionInfo.handle, info.localId, _parcelPropertiesRevision.value, footprint)
+        val activeGridKey = _gridCapabilityProfile.value.gridCacheKey
+            .takeIf { it.isNotBlank() && it != GridCacheKey.DEFAULT }
+            ?: capabilitySeparator.activeGridKey()
+        return ParcelBudgetScope(
+            agentId = resident,
+            regionHandle = regionInfo.handle,
+            localId = info.localId,
+            revision = _parcelPropertiesRevision.value,
+            footprint = footprint,
+            gridKey = GridCacheKey.sanitize(activeGridKey),
+        )
     }
 
     /** Group/estate authority for individual return categories is not established by canManageParcel. */

@@ -4,6 +4,8 @@ import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
+import app.linkpoint.core.model.SpendCategory
+import app.linkpoint.core.model.SpendCategoryClassifier
 import java.io.BufferedWriter
 import java.io.File
 import java.io.OutputStream
@@ -31,6 +33,7 @@ data class LindenLedgerRecord(
     val simulatorMessage: String = "",
     val balanceAfter: Int? = null,
     val timestampMs: Long,
+    val categoryOverride: SpendCategory? = null,
 ) {
     fun toPaymentNotice(displayId: Long): PaymentNotice = PaymentNotice(
         id = displayId,
@@ -45,6 +48,7 @@ data class LindenLedgerRecord(
         simulatorMessage = simulatorMessage,
         balanceAfter = balanceAfter,
         timestampMs = timestampMs,
+        categoryOverride = categoryOverride,
     )
 
     companion object {
@@ -64,6 +68,7 @@ data class LindenLedgerRecord(
             simulatorMessage = notice.simulatorMessage,
             balanceAfter = notice.balanceAfter,
             timestampMs = notice.timestampMs,
+            categoryOverride = notice.categoryOverride,
         )
     }
 }
@@ -178,6 +183,35 @@ class LindenLedgerStore(
             writeAllLocked(accountDir, ordered)
             enforceGlobalByteCapLocked()
             loadAllLocked(accountDir)
+        }
+    }
+
+    /**
+     * Persists a manual [SpendCategory] override (or `null` to revert to automatic classification)
+     * for [recordKey] in place, returning the updated list of records for [accountKey].
+     */
+    fun updateCategoryOverride(
+        accountKey: String,
+        recordKey: String,
+        category: SpendCategory?,
+    ): List<LindenLedgerRecord> = synchronized(lock) {
+        val accountDir = dirForAccount(accountKey)
+        val existing = loadAllLocked(accountDir)
+        var modified = false
+        val updated = existing.map { record ->
+            if (record.recordKey == recordKey && record.categoryOverride != category) {
+                modified = true
+                record.copy(categoryOverride = category)
+            } else {
+                record
+            }
+        }
+        if (modified) {
+            writeAllLocked(accountDir, updated)
+            enforceGlobalByteCapLocked()
+            loadAllLocked(accountDir)
+        } else {
+            existing
         }
     }
 
@@ -343,7 +377,7 @@ class LindenLedgerStore(
         const val DEFAULT_MAX_RECORDS = 5_000
         const val DEFAULT_MAX_TOTAL_BYTES: Long = 8L * 1024L * 1024L
         internal const val LEDGER_FILENAME = "ledger.tsv"
-        const val CSV_HEADER = "timestamp,direction,status,counterparty,owner,amount,balance_after,description"
+        const val CSV_HEADER = "timestamp,direction,status,counterparty,owner,amount,balance_after,description,category"
 
         private val csvTimeFmt: DateTimeFormatter =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT)
@@ -373,20 +407,28 @@ class LindenLedgerStore(
             return sb.toString()
         }
 
-        fun encodeRecord(r: LindenLedgerRecord): String = listOf(
-            esc(r.recordKey),
-            r.timestampMs.toString(),
-            r.direction.name,
-            r.status.name,
-            r.targetId?.toString().orEmpty(),
-            esc(r.targetName),
-            if (r.isResident) "1" else "0",
-            esc(r.ownerName.orEmpty()),
-            r.amount.toString(),
-            r.balanceAfter?.toString().orEmpty(),
-            esc(r.description),
-            esc(r.simulatorMessage),
-        ).joinToString("\t")
+        fun encodeRecord(r: LindenLedgerRecord): String {
+            val baseColumns = listOf(
+                esc(r.recordKey),
+                r.timestampMs.toString(),
+                r.direction.name,
+                r.status.name,
+                r.targetId?.toString().orEmpty(),
+                esc(r.targetName),
+                if (r.isResident) "1" else "0",
+                esc(r.ownerName.orEmpty()),
+                r.amount.toString(),
+                r.balanceAfter?.toString().orEmpty(),
+                esc(r.description),
+                esc(r.simulatorMessage),
+            )
+            val categoryOverride = r.categoryOverride
+            return if (categoryOverride != null) {
+                (baseColumns + categoryOverride.name).joinToString("\t")
+            } else {
+                baseColumns.joinToString("\t")
+            }
+        }
 
         fun decodeRecord(line: String): LindenLedgerRecord? {
             if (line.isBlank()) return null
@@ -405,6 +447,7 @@ class LindenLedgerStore(
             val balanceAfter = parts[9].takeIf { it.isNotBlank() }?.toIntOrNull()
             val description = unesc(parts[10])
             val simulatorMessage = unesc(parts[11])
+            val categoryOverride = parts.getOrNull(12)?.let { SpendCategory.fromWireName(unesc(it)) }
             return LindenLedgerRecord(
                 recordKey = key,
                 direction = direction,
@@ -418,6 +461,7 @@ class LindenLedgerStore(
                 simulatorMessage = simulatorMessage,
                 balanceAfter = balanceAfter,
                 timestampMs = timestampMs,
+                categoryOverride = categoryOverride,
             )
         }
 
@@ -452,6 +496,7 @@ class LindenLedgerStore(
                     .atZone(zoneId)
                     .format(csvTimeFmt)
                 val detail = notice.description.ifBlank { notice.simulatorMessage }
+                val resolvedCategory = SpendCategoryClassifier.resolve(notice).exportLabel
                 val row = listOf(
                     csvCell(ts),
                     csvCell(notice.direction.name),
@@ -461,6 +506,7 @@ class LindenLedgerStore(
                     notice.amount.toString(),
                     notice.balanceAfter?.toString().orEmpty(),
                     csvCell(detail),
+                    csvCell(resolvedCategory),
                 ).joinToString(",")
                 appendLine(row)
             }

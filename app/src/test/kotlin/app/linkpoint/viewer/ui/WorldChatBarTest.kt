@@ -1936,6 +1936,91 @@ class WorldChatBarTest {
     }
 
     @Test
+    fun frutigerAeroChatBarPreservesOuterBorderInHighContrastMode() {
+        val lightPalette = Palettes.ALL.first { it.light }
+        val darkPalette = Palettes.ALL.first { !it.light }
+        val aeroPack = LayoutPacks.FRUTIGER_AERO
+
+        for (palette in listOf(lightPalette, darkPalette)) {
+            val standardScheme = buildLinkpointColorScheme(palette, aeroPack, highContrast = false)
+            val standardExtra = buildLinkpointExtraColors(palette, aeroPack, highContrast = false)
+            val standardLook = LookResolver.resolve(aeroPack, standardScheme, standardExtra, highContrast = false)
+
+            val hcScheme = buildLinkpointColorScheme(palette, aeroPack, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, aeroPack, highContrast = true)
+            val highContrastLook = LookResolver.resolve(aeroPack, hcScheme, hcExtra, highContrast = true)
+
+            assertEquals(SurfaceTreatment.GLOSS, standardLook.surfaceTreatment)
+            assertEquals(SurfaceTreatment.STANDARD, highContrastLook.surfaceTreatment)
+
+            // Standard mode keeps the borderless gloss rim when unfocused with glass enabled.
+            val standardUnfocused = resolveWorldChatBarSurfaceConfig(
+                navChrome = aeroPack.navChrome,
+                look = standardLook,
+                inputFocused = false,
+                glassEnabled = true,
+                colorScheme = standardScheme,
+                extra = standardExtra,
+                highContrast = false,
+            )
+            assertNull(standardUnfocused.border)
+
+            // Explicit highContrast = true preserves the outer border even when look.highContrast is false.
+            val explicitHcUnfocused = resolveWorldChatBarSurfaceConfig(
+                navChrome = aeroPack.navChrome,
+                look = standardLook,
+                inputFocused = false,
+                glassEnabled = true,
+                colorScheme = hcScheme,
+                extra = hcExtra,
+                highContrast = true,
+            )
+            val expectedExplicitBorder = standardLook.borderStroke(color = standardLook.inputUnfocusedBorder)
+            assertEquals(standardLook.panelShape, explicitHcUnfocused.shape)
+            assertTrue(explicitHcUnfocused.applySurfaceTreatment)
+            assertEquals(expectedExplicitBorder, explicitHcUnfocused.border)
+            val explicitHcPolicy = resolveThemedSurfaceBackdropPolicy(
+                surfaceTreatment = LookResolver.effectiveSurfaceTreatment(aeroPack, highContrast = true),
+                colorScheme = hcScheme,
+                glassEnabled = true,
+                resolvedContainerColor = explicitHcUnfocused.containerColor,
+                defaultBorder = standardLook.panelBorder,
+                callerBorder = explicitHcUnfocused.border,
+                useDefaultBorder = false,
+                highContrast = true,
+            )
+            assertFalse(explicitHcPolicy.useShaderBackdrop)
+            assertEquals(expectedExplicitBorder, explicitHcPolicy.surfaceBorder)
+
+            // look.highContrast = true preserves the outer border even when highContrast parameter defaults to false.
+            val lookHcUnfocused = resolveWorldChatBarSurfaceConfig(
+                navChrome = aeroPack.navChrome,
+                look = highContrastLook,
+                inputFocused = false,
+                glassEnabled = true,
+                colorScheme = hcScheme,
+                extra = hcExtra,
+            )
+            val expectedLookBorder = highContrastLook.borderStroke(color = highContrastLook.inputUnfocusedBorder)
+            assertEquals(highContrastLook.panelShape, lookHcUnfocused.shape)
+            assertTrue(lookHcUnfocused.applySurfaceTreatment)
+            assertEquals(expectedLookBorder, lookHcUnfocused.border)
+            val lookHcPolicy = resolveThemedSurfaceBackdropPolicy(
+                surfaceTreatment = highContrastLook.surfaceTreatment,
+                colorScheme = hcScheme,
+                glassEnabled = true,
+                resolvedContainerColor = lookHcUnfocused.containerColor,
+                defaultBorder = highContrastLook.panelBorder,
+                callerBorder = lookHcUnfocused.border,
+                useDefaultBorder = false,
+                highContrast = true,
+            )
+            assertFalse(lookHcPolicy.useShaderBackdrop)
+            assertEquals(expectedLookBorder, lookHcPolicy.surfaceBorder)
+        }
+    }
+
+    @Test
     fun pspXmbNearbyChatToastsFallBackToOpaqueHighContrastSurfaceAndMeet7To1AcrossAll64Palettes() {
         val pack = LayoutPacks.PSP_XMB
         val chrome = LookResolver.worldChatChromeFor(pack.navChrome)

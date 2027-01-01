@@ -213,7 +213,12 @@ class WaterInteractiveMaterialsTest {
                 ?.filter { it.isNotEmpty() }
                 .orEmpty()
             assertFalse("${file.name} must keep ssr out of variantFilter", "ssr" in filteredTokens)
-            assertFalse("${file.name} must keep vsm out of variantFilter", "vsm" in filteredTokens)
+            if (file.name.contains("_low")) {
+                assertTrue("${file.name} must filter vsm in variantFilter", "vsm" in filteredTokens)
+                assertTrue("${file.name} must filter motionVectors in variantFilter", "motionVectors" in filteredTokens)
+            } else {
+                assertFalse("${file.name} must keep vsm out of variantFilter", "vsm" in filteredTokens)
+            }
         }
 
         for (file in unlitMaterials) {

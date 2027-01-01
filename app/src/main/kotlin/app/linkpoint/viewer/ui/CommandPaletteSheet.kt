@@ -51,7 +51,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -61,7 +60,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -89,6 +87,7 @@ import app.linkpoint.viewer.QuickRoutineStartResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -107,6 +106,7 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -774,7 +774,6 @@ internal fun CommandPaletteSheetContent(
         Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
             SectionHeading(
                 text = stringResource(R.string.world_command_palette_section_best_match),
-                color = cs.primary,
             )
             BestMatchCard(
                 match = topMatch,
@@ -797,7 +796,6 @@ internal fun CommandPaletteSheetContent(
         ) {
             SectionHeading(
                 text = stringResource(R.string.world_command_palette_section_recent),
-                color = cs.onSurfaceVariant,
             )
             GroupedCommandContainer {
                 recentMatches.forEachIndexed { idx, match ->
@@ -930,14 +928,12 @@ internal fun CommandPaletteSheetContent(
                     if (routineMatches.isNotEmpty()) {
                         SectionHeading(
                             text = stringResource(R.string.world_command_palette_section_quick_routines),
-                            color = cs.onSurfaceVariant,
                         )
                         movableRoutinesGroupContent()
                     }
                     if (actionMatches.isNotEmpty()) {
                         SectionHeading(
                             text = stringResource(R.string.world_command_palette_section_more_actions),
-                            color = cs.onSurfaceVariant,
                         )
                         for (match in actionMatches) {
                             key("action_${match.entry.id}") {
@@ -984,7 +980,6 @@ internal fun CommandPaletteSheetContent(
                             item(key = "routines_heading") {
                                 SectionHeading(
                                     text = stringResource(R.string.world_command_palette_section_quick_routines),
-                                    color = cs.onSurfaceVariant,
                                 )
                             }
                             item(key = "routines_group") {
@@ -995,7 +990,6 @@ internal fun CommandPaletteSheetContent(
                             item(key = "actions_heading") {
                                 SectionHeading(
                                     text = stringResource(R.string.world_command_palette_section_more_actions),
-                                    color = cs.onSurfaceVariant,
                                 )
                             }
                             items(
@@ -1047,7 +1041,8 @@ private fun CommandPaletteSearchBar(
     }
 
     val motion = rememberEffectiveLinkpointMotion()
-    val pulseScale = if (isListening && !motion.isMotionCollapsed) {
+    val allowVoiceHalo = look.chromeProfile != ChromeProfile.BRUTALIST && !look.highContrast
+    val pulseScale = if (isListening && allowVoiceHalo && !motion.isMotionCollapsed) {
         val transition = rememberInfiniteTransition(label = "micPulse")
         val animated by transition.animateFloat(
             initialValue = 0.96f,
@@ -1135,7 +1130,7 @@ private fun CommandPaletteSearchBar(
                         }
                         .testTag("command_palette_voice_button"),
                 ) {
-                    if (isListening) {
+                    if (isListening && look.chromeProfile != ChromeProfile.BRUTALIST && !look.highContrast) {
                         Box(
                             modifier = Modifier
                                 .size(38.dp)
@@ -1145,19 +1140,21 @@ private fun CommandPaletteSearchBar(
                                 .background(cs.primaryContainer),
                         )
                     }
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(look.buttonShape)
-                            .background(if (isListening) cs.error else cs.primaryContainer),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        shape = look.buttonShape,
+                        containerColor = if (isListening) cs.error else cs.primaryContainer,
+                        contentColor = if (isListening) cs.onError else cs.onPrimaryContainer,
+                        modifier = Modifier.size(38.dp),
                     ) {
-                        Icon(
-                            imageVector = if (isListening) LinkpointIcons.Action.Close else LinkpointIcons.Media.VoiceMic,
-                            contentDescription = null,
-                            tint = if (isListening) cs.onError else cs.onPrimaryContainer,
-                            modifier = Modifier.size(20.dp),
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isListening) LinkpointIcons.Action.Close else LinkpointIcons.Media.VoiceMic,
+                                contentDescription = null,
+                                tint = if (isListening) cs.onError else cs.onPrimaryContainer,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -1743,23 +1740,10 @@ private fun GroupedCommandContainer(
 }
 
 @Composable
-private fun SectionHeading(
-    text: String,
-    color: Color,
-) {
-    val configuration = LocalConfiguration.current
-    val activeLocale = remember(configuration) {
-        val locales = configuration.locales
-        if (!locales.isEmpty) locales[0] else Locale.getDefault()
-    }
-    Text(
-        text = text.uppercase(activeLocale),
-        style = MaterialTheme.typography.labelSmall,
-        color = color,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier
-            .padding(horizontal = 2.dp)
-            .semantics { heading() },
+private fun SectionHeading(text: String) {
+    ThemedSectionTitle(
+        title = text,
+        modifier = Modifier.padding(horizontal = 2.dp),
     )
 }
 

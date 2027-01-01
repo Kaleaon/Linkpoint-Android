@@ -34,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
 import app.linkpoint.core.scene.CameraMode
@@ -89,13 +90,16 @@ class WorldInlineSubViewOverlayTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun createTestHost(prefsName: String): ViewerHost {
+    private fun createTestHost(
+        prefsName: String,
+        tier: DeviceTier = DeviceTier.STANDARD,
+    ): ViewerHost {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val rawPrefs = app.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
         val _ = rawPrefs.edit().clear().commit()
         val key: SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
         val store = SecretStore(rawPrefs, alias = "${prefsName}_key") { key }
-        val prefs = Prefs(sp = rawPrefs, secrets = store)
+        val prefs = Prefs(sp = rawPrefs, deviceTierDefaults = DeviceTierDefaults.forTier(tier), secrets = store)
         prefs.mcpEnabled = false
         return ViewerHost(app, prefs)
     }
@@ -1228,7 +1232,7 @@ class WorldInlineSubViewOverlayTest {
     @Test
     fun gfxBatteryTileLocksUnderSystemPowerSaveAndGameModeWithoutMutatingPreference() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val powerManager = app.getSystemService(Context.POWER_SERVICE) as PowerManager
+        val powerManager = app.getSystemService(PowerManager::class.java)!!
         val host = createTestHost("inline_gfx_battery_policy_test")
         try {
             host.setBatterySaverEnabled(false)
@@ -1504,5 +1508,63 @@ class WorldInlineSubViewOverlayTest {
         }
         composeRule.onNodeWithTag("world_inline_gfx_shadows").assertDoesNotExist()
         composeRule.onNodeWithTag("world_inline_gfx_battery").assertDoesNotExist()
+    }
+
+    @Test
+    fun inlineGfxDrawDistanceChipShowsConstrainedTierCapAtFullGovernorWithoutMutatingPrefs() {
+        val host = createTestHost("world_inline_gfx_constrained_draw_cap", tier = DeviceTier.CONSTRAINED)
+        try {
+            host.renderBackendStatus.value = RenderBackendStatus(
+                requestedBackend = RenderEngineBackend.FILAMENT,
+                activeBackend = RenderEngineBackend.FILAMENT,
+                detectedGlesMajor = 3,
+                detectedGlesMinor = 2,
+            )
+            host.setBatterySaverEnabled(false)
+            host.setDrawDistanceMeters(128f)
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_WORLD, "gfx")
+            host.latestWorldStats.value = WorldStats(
+                thermalGovernor = ThermalGovernorTelemetry(
+                    budgetTier = "FULL",
+                    emaFrameTimeMs = 16.0f,
+                    targetFrameTimeMs = 16.67f,
+                    thermalPressure = "NONE",
+                    thermalHeadroom = null,
+                    thermalHeadroomTier = "NORMAL",
+                    effectiveBatterySaver = false,
+                    androidGameMode = "STANDARD",
+                    preferPowerEfficiency = false,
+                    gpuOverloaded = false,
+                ),
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    WorldInlineSubViewOverlayHost(
+                        host = host,
+                        worldSubView = "gfx",
+                        camMode = CameraMode.ORBIT,
+                        onSnapFront = {},
+                        onSelectOrbit = {},
+                        onSelectMouselook = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val drawNode = composeRule.onNodeWithTag("world_inline_gfx_draw")
+            val _ = drawNode
+                .assertIsEnabled()
+                .assertTextContains("64 m")
+                .assertContentDescriptionContains("Constrained tier", substring = true)
+            val _ = composeRule
+                .onNodeWithTag("world_inline_gfx_draw_policy_indicator", useUnmergedTree = true)
+                .assertIsDisplayed()
+
+            // Stored user preference remains untouched at 128m.
+            assertEquals(128f, host.drawDistanceMeters.value, 1e-3f)
+        } finally {
+            host.close()
+        }
     }
 }

@@ -51,6 +51,14 @@ FIXTURE_FILES = (
     "app/src/debug/res/xml/network_security_config.xml",
     "app/src/main/AndroidManifest.xml",
     "app/src/main/baseline-prof.txt",
+    # Mirrored design contracts: check_contract_provenance.py (run by the
+    # guardrails) requires all five in the fixture, or every fixture test
+    # fails on missing-contract errors masking the guardrail under test.
+    "app/src/main/design-tokens/canonical-tokens.json",
+    "app/src/main/design-tokens/icon-registry.v1.json",
+    "app/src/main/design-tokens/skin-contracts.v1.json",
+    "app/src/test/resources/navigation/navigation-taxonomy.v1.json",
+    "app/src/test/resources/screen-catalog.json",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidComposeLibraryConventionPlugin.kt",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPlugin.kt",
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidLibraryRobolectricConventionPlugin.kt",
@@ -249,6 +257,18 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (root / "app/src/main/kotlin/app/linkpoint/viewer/ui").mkdir(
                 parents=True, exist_ok=True
             )
+            host_dir = root / "app/src/main/kotlin/app/linkpoint/viewer/host"
+            host_dir.mkdir(parents=True, exist_ok=True)
+            (host_dir / "AppViewerUiNamedResources.kt").write_text(
+                "package app.linkpoint.viewer.host\n"
+                "\n"
+                "// Stub named viewer resource table for guardrail fixture tests.\n"
+                "internal object AppViewerUiNamedResources {\n"
+                "    fun resolveStringRes(name: String): Int? = null\n"
+                "    fun resolvePluralRes(name: String): Int? = null\n"
+                "}\n",
+                encoding="utf-8",
+            )
             (root / "world/src/main/kotlin").mkdir(
                 parents=True, exist_ok=True
             )
@@ -256,9 +276,25 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             allowlist_path = root / "tools/ci/source_scraping_test_allowlist.txt"
             allowlist_path.write_text(STUB_ALLOWLIST_HEADER, encoding="utf-8")
 
+            stranded_allowlist_path = root / "tools/ci/stranded_app_test_allowlist.txt"
+            stranded_allowlist_path.write_text(
+                "# Stub stranded app test allowlist for fixture tests.\n"
+                "app/src/test/kotlin/app/linkpoint/viewer/NoWallClockPollingGuardrailTest.kt\n"
+                "app/src/test/kotlin/app/linkpoint/viewer/ui/CatalogOverlayVisualSnapshotTest.kt\n",
+                encoding="utf-8",
+            )
+
             ime_branch_swaps_allowlist_path = root / "tools/ci/ime_branch_swaps_allowlist.txt"
             ime_branch_swaps_allowlist_path.write_text(
                 "# Stub IME branch swaps allowlist for fixture tests.\n",
+                encoding="utf-8",
+            )
+
+            composable_size_allowlist_path = (
+                root / "tools/ci/composable_function_size_allowlist.txt"
+            )
+            composable_size_allowlist_path.write_text(
+                "# Stub composable function size allowlist for fixture tests.\n",
                 encoding="utf-8",
             )
 

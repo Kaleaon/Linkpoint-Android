@@ -60,9 +60,11 @@ class RlvaAtmosphereWeatherEnforcementTest {
 
         val initialAurora = host.auroraSettings.value
         val initialWeather = host.weatherSettings.value
+        val initialSkyState = host.phototoolsSkyState.value
 
         host.auroraWeather.setAuroraSkyEnabled(!initialAurora.skyAuroraEnabled)
         host.auroraWeather.setAuroraSkyIntensity(0.95f)
+        host.auroraWeather.setPhototoolsWaterPreset("Clear Tropical")
         host.auroraWeather.setWeatherPreset(WeatherPreset.THUNDERSTORM)
         host.auroraWeather.updateWeatherSettings(
             WeatherPreset.LIGHT_RAIN.toSettings(shelterCullingEnabled = !initialWeather.shelterCullingEnabled)
@@ -71,10 +73,12 @@ class RlvaAtmosphereWeatherEnforcementTest {
         host.setAuroraGodRaysEnabled(!initialAurora.godRaysEnabled)
         host.setAuroraGodRaysIntensity(0.88f)
         host.setAuroraSkyForcePreview(!initialAurora.skyAuroraForcePreview)
+        host.setAuroraCloudsPaused(!initialAurora.cloudsPaused)
         host.setAuroraFogDensityMultiplier(1.75f)
 
         assertEquals(initialAurora, host.auroraSettings.value)
         assertEquals(initialWeather, host.weatherSettings.value)
+        assertEquals(initialSkyState, host.phototoolsSkyState.value)
     }
 
     @Test
@@ -91,13 +95,16 @@ class RlvaAtmosphereWeatherEnforcementTest {
         val targetSkyEnabled = !host.auroraSettings.value.skyAuroraEnabled
         val targetGodRaysEnabled = !host.auroraSettings.value.godRaysEnabled
         val targetForcePreview = !host.auroraSettings.value.skyAuroraForcePreview
+        val targetCloudsPaused = !host.auroraSettings.value.cloudsPaused
         val targetShelter = !host.weatherSettings.value.shelterCullingEnabled
 
         host.auroraWeather.setAuroraSkyEnabled(targetSkyEnabled)
         host.auroraWeather.setAuroraSkyIntensity(0.85f)
+        host.auroraWeather.setPhototoolsWaterPreset("Deep Ocean")
         host.setAuroraGodRaysEnabled(targetGodRaysEnabled)
         host.setAuroraGodRaysIntensity(0.65f)
         host.setAuroraSkyForcePreview(targetForcePreview)
+        host.setAuroraCloudsPaused(targetCloudsPaused)
         host.setAuroraFogDensityMultiplier(1.6f)
         host.auroraWeather.setWeatherPreset(WeatherPreset.THUNDERSTORM)
         host.auroraWeather.updateWeatherSettings(
@@ -111,7 +118,9 @@ class RlvaAtmosphereWeatherEnforcementTest {
         assertEquals(targetGodRaysEnabled, aurora.godRaysEnabled)
         assertEquals(0.65f, aurora.godRaysIntensity, 1e-4f)
         assertEquals(targetForcePreview, aurora.skyAuroraForcePreview)
+        assertEquals(targetCloudsPaused, aurora.cloudsPaused)
         assertEquals(1.6f, aurora.fogDensityMultiplier, 1e-4f)
+        assertEquals("Deep Ocean", host.phototoolsSkyState.value.activeWaterPreset)
 
         val weather = host.weatherSettings.value
         assertEquals(WeatherPreset.LIGHT_RAIN, weather.preset)

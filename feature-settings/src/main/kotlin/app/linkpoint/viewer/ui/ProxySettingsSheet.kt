@@ -14,7 +14,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -100,7 +99,6 @@ fun ProxySettingsSheet(
     modifier: Modifier = Modifier,
 ) {
     val savedConfig by host.proxyConfig.collectAsStateWithLifecycle()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val ctx = LocalContext.current
     val density = LocalLinkpointDensity.current
     val densityTokens = LocalLinkpointLook.current.densityTokens
@@ -156,8 +154,8 @@ fun ProxySettingsSheet(
         onDismissRequest = onDismiss,
         title = sheetTitle,
         subtitle = stringResource(FeatureSettingsR.string.settings_proxy_subtitle),
-        sheetState = sheetState,
         onClose = onDismiss,
+        canDismiss = !isTesting && !isApplying,
         closeTestTag = "proxy_settings_close_button",
         closeContentDescription = stringResource(FeatureSettingsR.string.settings_proxy_close_cd),
         scrollableBody = true,

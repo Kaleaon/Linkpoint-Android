@@ -393,6 +393,18 @@ class SceneStore(
         locallyStartedAnimations = locallyStartedAnimations,
     )
 
+    fun activeExternalAoSources(
+        avatarFullId: java.util.UUID?,
+        peekAnimation: (java.util.UUID) -> KeyframeAnim?,
+        locallyStartedAnimations: Set<java.util.UUID>,
+        activeWorldSourceIds: Set<java.util.UUID>,
+    ): ExternalAoDetectionResult = detectExternalAoSources(
+        avatarFullId = avatarFullId,
+        peekAnimation = peekAnimation,
+        locallyStartedAnimations = locallyStartedAnimations,
+        activeWorldSourceIds = activeWorldSourceIds,
+    )
+
     /**
      * An in-world (non-attachment, non-self) animation source currently driving an avatar via
      * [AvatarAppearanceState.animationSources]. [simObject] is null when the simulator reported
@@ -445,7 +457,7 @@ class SceneStore(
         val out = ArrayList<SimObject>(16)
         for (rid in roots) {
             val root = objects[rid] ?: continue
-            if (AttachmentPoint.isHud(root.attachmentPoint)) continue
+            if (root.attachmentPoint == 0 || AttachmentPoint.isHud(root.attachmentPoint)) continue
             collectLinksetSubtree(root, out)
         }
         return out
@@ -771,6 +783,7 @@ class SceneStore(
         pendingMedia.clear()
         avatarStates.clear()
         serverAvatarAnimations.clear()
+        avatarAnimationCorrelations.clear()
         localPreviewAnimations.clear()
         recentAvatarAnimations.clear()
         objectAnimations.clear()
@@ -992,6 +1005,7 @@ class SceneStore(
     )
 
     internal val serverAvatarAnimations = ConcurrentHashMap<java.util.UUID, ServerAvatarAnimState>()
+    internal val avatarAnimationCorrelations = ConcurrentHashMap<java.util.UUID, AvatarAnimationCorrelationState>()
     internal val localPreviewAnimations = ConcurrentHashMap<java.util.UUID, LocalPreviewAnimState>()
     internal val recentAvatarAnimations = ConcurrentHashMap<java.util.UUID, List<RecentAnimationEntry>>()
     internal val localPreviewSeqCounter = AtomicInteger(LOCAL_PREVIEW_SEQ_BASE)
@@ -1042,13 +1056,49 @@ class SceneStore(
      * The overlay stays active across incoming server `AvatarAnimation` packets until cleared via
      * [clearLocalPreviewAnimation] or [clear].
      */
-    fun setLocalPreviewAnimation(avatarId: java.util.UUID, animId: java.util.UUID) = setLocalPreviewAnimationHelper(avatarId, animId)
+    fun setLocalPreviewAnimation(
+        avatarId: java.util.UUID,
+        animId: java.util.UUID,
+        paused: Boolean = false,
+        scrubTimeSec: Float? = null,
+        playbackRate: Float = 1.0f,
+        loopOverride: Boolean? = null,
+    ) = setLocalPreviewAnimationHelper(
+        avatarId = avatarId,
+        animId = animId,
+        paused = paused,
+        scrubTimeSec = scrubTimeSec,
+        playbackRate = playbackRate,
+        loopOverride = loopOverride,
+    )
+
+    /**
+     * Update local-only playback transport controls (pause, scrub timestamp, playback speed, loop
+     * override) for the active preview animation on [avatarId] without re-triggering its sequence ID
+     * or emitting any simulator packet. Returns `true` when the state changed.
+     */
+    fun updateLocalPreviewAnimationTransport(
+        avatarId: java.util.UUID,
+        paused: Boolean,
+        scrubTimeSec: Float?,
+        playbackRate: Float = 1.0f,
+        loopOverride: Boolean? = null,
+    ): Boolean = updateLocalPreviewAnimationTransportHelper(
+        avatarId = avatarId,
+        paused = paused,
+        scrubTimeSec = scrubTimeSec,
+        playbackRate = playbackRate,
+        loopOverride = loopOverride,
+    )
 
     /** Clear any active local-only animation preview overlay for [avatarId], restoring server animations. */
     fun clearLocalPreviewAnimation(avatarId: java.util.UUID) = clearLocalPreviewAnimationHelper(avatarId)
 
     /** Active local-only preview animation UUID for [avatarId], or `null` if none is active. */
     fun localPreviewAnimation(avatarId: java.util.UUID): java.util.UUID? = localPreviewAnimations[avatarId]?.animId
+
+    /** Active local-only preview animation state including transport overrides for [avatarId], or `null`. */
+    fun localPreviewAnimationState(avatarId: java.util.UUID): LocalPreviewAnimState? = localPreviewAnimations[avatarId]
 
     /** Per-object animation state received via `ObjectAnimation` (High 30), keyed by object full UUID. */
     data class ObjectAnimationState(
@@ -1533,14 +1583,20 @@ class SceneStore(
         return false
     }
 
-    private fun reindexSingleAndDescendants(rootObj: SimObject) {
+    internal fun reindexSingleAndDescendants(
+        rootObj: SimObject,
+        movedIdsOut: MutableList<Long>? = null,
+    ) {
+        if (movedIdsOut != null) movedIdsOut += rootObj.localId
         updateSingleSpatialAndAnimesh(rootObj, refreshAnimeshRoot = true)
-        var frontier = childrenByParent[rootObj.localId]?.toList().orEmpty()
+        val childIds = childrenByParent[rootObj.localId] ?: return
+        var frontier = childIds.toList()
         var depth = 0
         while (frontier.isNotEmpty() && depth++ < 8) {
             val next = ArrayList<Long>()
             for (cid in frontier) {
                 val child = objects[cid] ?: continue
+                if (movedIdsOut != null) movedIdsOut += cid
                 updateSingleSpatialAndAnimesh(child, refreshAnimeshRoot = false)
                 childrenByParent[cid]?.let { next.addAll(it) }
             }

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
 import app.linkpoint.viewer.world.RenderSettingBounds
@@ -129,7 +130,12 @@ object SharedAvatarQualityPolicy {
         }
         val clampedUserAvatarDraw = RenderSettingBounds.clampAvatarDrawDistance(userAvatarDrawDistanceMeters)
         val userAvatarDrawLimit = if (clampedUserAvatarDraw > RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD) {
-            val requestedAvatarDraw = minOf(clampedUserAvatarDraw, clampedWorldDraw)
+            val tierCappedWorldDraw = if (tierPolicy.tier == DeviceTier.CONSTRAINED) {
+                minOf(clampedWorldDraw, DeviceTierDefaults.CONSTRAINED.drawDistanceMeters)
+            } else {
+                clampedWorldDraw
+            }
+            val requestedAvatarDraw = minOf(clampedUserAvatarDraw, tierCappedWorldDraw)
             if (safeAvatarDrawScale >= 0.999f) {
                 requestedAvatarDraw
             } else {

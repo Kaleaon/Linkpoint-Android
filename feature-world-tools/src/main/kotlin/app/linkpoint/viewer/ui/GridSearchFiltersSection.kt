@@ -13,6 +13,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -32,6 +34,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -41,6 +44,8 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
@@ -62,6 +67,45 @@ fun GridSearchScreenState.FilterControlsSection(
         fontScale = currentEffectiveFontScale(),
         supportsAdvancedFilters = supportsAdvancedFilters,
     )
+
+    if (tab == GridSearchTab.PEOPLE) {
+        val selectedStateLabel = viewerStringResource("a11y_state_selected", "Selected")
+        val notSelectedStateLabel = viewerStringResource("a11y_state_not_selected", "Not selected")
+        val scopeOptions = listOf(
+            ThemedSegmentedOption(
+                value = GridSearchPeopleScope.FRIENDS,
+                label = stringResource(GridSearchPeopleScope.FRIENDS.labelRes()),
+                stateDescription = if (peopleScope == GridSearchPeopleScope.FRIENDS) selectedStateLabel else notSelectedStateLabel,
+                testTag = "grid_search_people_scope_friends",
+            ),
+            ThemedSegmentedOption(
+                value = GridSearchPeopleScope.NEARBY,
+                label = stringResource(GridSearchPeopleScope.NEARBY.labelRes()),
+                stateDescription = if (peopleScope == GridSearchPeopleScope.NEARBY) selectedStateLabel else notSelectedStateLabel,
+                testTag = "grid_search_people_scope_nearby",
+            ),
+            ThemedSegmentedOption(
+                value = GridSearchPeopleScope.GRID,
+                label = stringResource(GridSearchPeopleScope.GRID.labelRes()),
+                stateDescription = if (peopleScope == GridSearchPeopleScope.GRID) selectedStateLabel else notSelectedStateLabel,
+                testTag = "grid_search_people_scope_grid",
+            ),
+        )
+        ThemedSegmentedSelector(
+            options = scopeOptions,
+            selectedValue = peopleScope,
+            onSelect = { nextScope ->
+                peopleScope = nextScope
+                statusMessage = null
+            },
+            role = Role.Tab,
+            fillMaxWidth = true,
+            scrollable = false,
+            minTouchTargetHeight = 48.dp,
+            containerTestTag = "grid_search_people_scope_bar",
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 
     // Measure panel width with onSizeChanged rather than BoxWithConstraints (SubcomposeLayout)
     // so IntrinsicSize.Min parents such as LCARS PanelSpineContainer can measure safely.
@@ -243,7 +287,7 @@ fun GridSearchScreenState.FilterControlsSection(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("grid_search_filter_reset"),
                     ) {
-                        Text(stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_reset_filters", "Reset")))
+                        Text(viewerStringResource("commerce_grid_search_reset_filters", "Reset"))
                     }
                     ThemedButton(
                         onClick = {
@@ -272,9 +316,9 @@ fun GridSearchScreenState.FilterControlsSection(
             horizontalSpacing = 6.dp,
         ) {
             ThemedChip(
-                label = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_maturity_g_short", "G")),
+                label = viewerStringResource("commerce_grid_search_maturity_g_short", "G"),
                 checked = includeGeneral,
-                accessibilityLabel = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_maturity_general", "General (G)")),
+                accessibilityLabel = viewerStringResource("commerce_grid_search_maturity_general", "General (G)"),
                 onClick = {
                     val next = updateMaturity(!includeGeneral, includeModerate, includeAdult)
                     if (query.isNotBlank() || searchState.hasSearched || tab == GridSearchTab.LAND_SALES) {
@@ -291,7 +335,7 @@ fun GridSearchScreenState.FilterControlsSection(
                     .testTag("grid_search_maturity_g"),
             )
             ThemedChip(
-                label = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_maturity_m_short", "M")),
+                label = viewerStringResource("commerce_grid_search_maturity_m_short", "M"),
                 checked = includeModerate && moderateAllowed,
                 enabled = moderateAllowed,
                 accessibilityLabel = stringResource(FeatureWorldToolsR.string.commerce_grid_search_maturity_moderate),
@@ -311,7 +355,7 @@ fun GridSearchScreenState.FilterControlsSection(
                     .testTag("grid_search_maturity_m"),
             )
             ThemedChip(
-                label = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_maturity_a_short", "A")),
+                label = viewerStringResource("commerce_grid_search_maturity_a_short", "A"),
                 checked = includeAdult && adultAllowed,
                 enabled = adultAllowed,
                 accessibilityLabel = stringResource(FeatureWorldToolsR.string.commerce_grid_search_maturity_adult),
@@ -454,7 +498,7 @@ fun GridSearchScreenState.FilterControlsSection(
             if (tab == GridSearchTab.PLACES) {
                 val regionLabel = regionFilter.ifBlank { anyLabel }
                 ThemedChip(
-                    label = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_region_chip", "Region: %1\$s"), regionLabel),
+                    label = viewerStringResource("commerce_grid_search_region_chip", "Region: %1\$s", regionLabel),
                     active = regionFilter.isNotBlank(),
                     stateDescription = regionLabel,
                     onClick = {
@@ -465,6 +509,10 @@ fun GridSearchScreenState.FilterControlsSection(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("grid_search_region_chip"),
                 )
+            }
+
+            if (tab == GridSearchTab.PLACES || tab == GridSearchTab.EVENTS || tab == GridSearchTab.GROUPS || tab == GridSearchTab.CLASSIFIEDS) {
+                InlineDirectorySortChip(searchState = searchState)
             }
         }
 
@@ -552,7 +600,7 @@ fun GridSearchScreenState.FilterControlsSection(
                         horizontalSpacing = 6.dp,
                     ) {
                         ThemedActionChip(
-                            label = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_event_day_previous", "Previous day")),
+                            label = viewerStringResource("commerce_grid_search_event_day_previous", "Previous day"),
                             enabled = canStepDays && eventDayOffset > GridSearchFilter.EVENT_DAY_OFFSET_MIN,
                             onClick = {
                                 val nextOffset = stepEventDayOffset(eventDayOffset, -1)
@@ -584,7 +632,7 @@ fun GridSearchScreenState.FilterControlsSection(
                                 .testTag("grid_search_event_day_today"),
                         )
                         ThemedActionChip(
-                            label = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_event_day_next", "Next day")),
+                            label = viewerStringResource("commerce_grid_search_event_day_next", "Next day"),
                             enabled = canStepDays && eventDayOffset < GridSearchFilter.EVENT_DAY_OFFSET_MAX,
                             onClick = {
                                 val nextOffset = stepEventDayOffset(eventDayOffset, 1)
@@ -621,12 +669,191 @@ fun GridSearchScreenState.FilterControlsSection(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("grid_search_exact_alarm_settings_button"),
                     ) {
-                        Text(stringResource(ViewerResourceBridge.stringResByName("event_reminder_exact_alarm_settings_action", "Allow Exact Alarms")))
+                        Text(viewerStringResource("event_reminder_exact_alarm_settings_action", "Allow Exact Alarms"))
                     }
                 }
             } else {
                 null
             },
         )
+    }
+}
+
+@Composable
+private fun GridSearchScreenState.InlineDirectorySortChip(
+    searchState: GridSearchState,
+) {
+    val selectedSortLabel = when (tab) {
+        GridSearchTab.PLACES -> stringResource(placesSortOrder.labelRes())
+        GridSearchTab.EVENTS -> stringResource(eventsSortOrder.labelRes())
+        GridSearchTab.GROUPS -> stringResource(groupsSortOrder.labelRes())
+        GridSearchTab.CLASSIFIEDS -> stringResource(classifiedsSortOrder.labelRes())
+        else -> return
+    }
+    val isNonDefaultSort = when (tab) {
+        GridSearchTab.PLACES -> placesSortOrder != GridSearchSortOrder.DWELL_DESC && placesSortOrder != GridSearchSortOrder.DEFAULT
+        GridSearchTab.EVENTS -> eventsSortOrder != GridSearchEventsSortOrder.SOONEST
+        GridSearchTab.GROUPS -> groupsSortOrder != GridSearchGroupsSortOrder.MEMBERS_DESC
+        GridSearchTab.CLASSIFIEDS -> classifiedsSortOrder != GridSearchClassifiedsSortOrder.LISTING_FEE_DESC
+        else -> false
+    }
+    val selectedStateLabel = viewerStringResource("a11y_state_selected", "Selected")
+    val notSelectedStateLabel = viewerStringResource("a11y_state_not_selected", "Not selected")
+    Box {
+        ThemedChip(
+            label = stringResource(FeatureWorldToolsR.string.commerce_grid_search_sort_chip, selectedSortLabel),
+            icon = LinkpointIcons.Action.Sort,
+            active = isNonDefaultSort,
+            stateDescription = selectedSortLabel,
+            onClick = { sortMenuOpen = true },
+            trailingContent = {
+                Icon(
+                    imageVector = LinkpointIcons.Nav.ArrowDropDown,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("grid_search_sort_chip"),
+        )
+        ThemedDropdownMenu(
+            expanded = sortMenuOpen,
+            onDismissRequest = { sortMenuOpen = false },
+            modifier = Modifier.testTag("grid_search_sort_menu"),
+        ) {
+            when (tab) {
+                GridSearchTab.PLACES -> {
+                    for (order in PLACES_SORT_OPTIONS) {
+                        val isSelected = placesSortOrder == order ||
+                            (placesSortOrder == GridSearchSortOrder.DEFAULT && order == GridSearchSortOrder.DWELL_DESC)
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(order.labelRes())) },
+                            trailingIcon = if (isSelected) {
+                                {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Status.Confirm,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            onClick = {
+                                sortMenuOpen = false
+                                val changed = placesSortOrder != order
+                                placesSortOrder = order
+                                if (changed && (query.isNotBlank() || searchState.hasSearched)) {
+                                    submitSearch(
+                                        targetTab = GridSearchTab.PLACES,
+                                        targetQueryStart = 0,
+                                        targetSortOrder = order,
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .semantics {
+                                    stateDescription = if (isSelected) selectedStateLabel else notSelectedStateLabel
+                                }
+                                .testTag("grid_search_sort_option_places_${order.name.lowercase()}"),
+                        )
+                    }
+                }
+
+                GridSearchTab.EVENTS -> {
+                    for (order in GridSearchEventsSortOrder.entries) {
+                        val isSelected = eventsSortOrder == order
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(order.labelRes())) },
+                            trailingIcon = if (isSelected) {
+                                {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Status.Confirm,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            onClick = {
+                                sortMenuOpen = false
+                                eventsSortOrder = order
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .semantics {
+                                    stateDescription = if (isSelected) selectedStateLabel else notSelectedStateLabel
+                                }
+                                .testTag("grid_search_sort_option_events_${order.name.lowercase()}"),
+                        )
+                    }
+                }
+
+                GridSearchTab.GROUPS -> {
+                    for (order in GridSearchGroupsSortOrder.entries) {
+                        val isSelected = groupsSortOrder == order
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(order.labelRes())) },
+                            trailingIcon = if (isSelected) {
+                                {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Status.Confirm,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            onClick = {
+                                sortMenuOpen = false
+                                groupsSortOrder = order
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .semantics {
+                                    stateDescription = if (isSelected) selectedStateLabel else notSelectedStateLabel
+                                }
+                                .testTag("grid_search_sort_option_groups_${order.name.lowercase()}"),
+                        )
+                    }
+                }
+
+                GridSearchTab.CLASSIFIEDS -> {
+                    for (order in GridSearchClassifiedsSortOrder.entries) {
+                        val isSelected = classifiedsSortOrder == order
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(order.labelRes())) },
+                            trailingIcon = if (isSelected) {
+                                {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Status.Confirm,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            onClick = {
+                                sortMenuOpen = false
+                                classifiedsSortOrder = order
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .semantics {
+                                    stateDescription = if (isSelected) selectedStateLabel else notSelectedStateLabel
+                                }
+                                .testTag("grid_search_sort_option_classifieds_${order.name.lowercase()}"),
+                        )
+                    }
+                }
+
+                else -> Unit
+            }
+        }
     }
 }

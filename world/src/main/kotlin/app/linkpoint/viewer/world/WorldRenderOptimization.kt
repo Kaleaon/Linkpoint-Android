@@ -10,6 +10,7 @@ import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.FilamentShadowType
 import app.linkpoint.core.scene.FilamentTaaBoxType
 import app.linkpoint.core.scene.FilamentTaaQualityPlan
 import app.linkpoint.core.scene.LegacyAlphaMode
@@ -145,12 +146,12 @@ object WorldRenderOptimization {
     const val MIN_DRAW_DISTANCE_METERS = RenderSettingBounds.MIN_DRAW_DISTANCE_METERS
     const val MAX_DRAW_DISTANCE_METERS = RenderSettingBounds.MAX_DRAW_DISTANCE_METERS
     const val DEFAULT_DRAW_DISTANCE_METERS = RenderSettingBounds.DEFAULT_DRAW_DISTANCE_METERS
-    const val MIN_EFFECTIVE_DRAW_DISTANCE_FLOOR_METERS = 64f
+    const val MIN_EFFECTIVE_DRAW_DISTANCE_FLOOR_METERS = RenderSettingBounds.MIN_EFFECTIVE_DRAW_DISTANCE_FLOOR_METERS
 
     const val MIN_DRAWN_OBJECTS = RenderSettingBounds.MIN_DRAWN_OBJECTS
     const val MAX_DRAWN_OBJECTS = RenderSettingBounds.MAX_DRAWN_OBJECTS
     const val DEFAULT_DRAWN_OBJECTS = RenderSettingBounds.DEFAULT_DRAWN_OBJECTS
-    const val MIN_EFFECTIVE_DRAWN_OBJECTS_FLOOR = 150
+    const val MIN_EFFECTIVE_DRAWN_OBJECTS_FLOOR = RenderSettingBounds.MIN_EFFECTIVE_DRAWN_OBJECTS_FLOOR
 
     const val MIN_LOD_FACTOR = RenderSettingBounds.MIN_LOD_FACTOR
     const val MAX_LOD_FACTOR = RenderSettingBounds.MAX_LOD_FACTOR
@@ -331,6 +332,7 @@ object WorldRenderOptimization {
         val capOptionalPostFx: Boolean = false,
         val upscalingQuality: FilamentQualityLevel = if (highQualityUpscaling) FilamentQualityLevel.ULTRA else FilamentQualityLevel.LOW,
         val upscalingSharpness: Float = if (highQualityUpscaling) DEFAULT_FSR_SHARPNESS else 0f,
+        val homogeneousScaling: Boolean = true,
     )
 
     /**
@@ -515,6 +517,37 @@ object WorldRenderOptimization {
         profileSsrEnabled: Boolean,
         usesLowTierLitMaterials: Boolean,
     ): Boolean = resolveEffectiveViewSsrEnabledImpl(profileSsrEnabled = profileSsrEnabled, usesLowTierLitMaterials = usesLowTierLitMaterials)
+
+    /**
+     * Enforce that Filament `View.shadowType` stays [FilamentShadowType.PCF] whenever shadows are
+     * unsupported or low-tier lit material bundles (`prim_lit_low`, `prim_lit_low_instanced`,
+     * `prim_lit_mask_low`, `prim_lit_mask_low_instanced`, `terrain_low`) are active on
+     * [DeviceTier.CONSTRAINED], since those bundles filter out `vsm` variants.
+     */
+    fun resolveEffectiveViewShadowType(
+        planShadowType: FilamentShadowType,
+        shadowsSupported: Boolean,
+        usesLowTierLitMaterials: Boolean,
+    ): FilamentShadowType = resolveEffectiveViewShadowTypeImpl(
+        planShadowType = planShadowType,
+        shadowsSupported = shadowsSupported,
+        usesLowTierLitMaterials = usesLowTierLitMaterials,
+    )
+
+    /**
+     * Enforce that Filament `View.motionVectorsOptions.enabled` stays `false` whenever temporal
+     * effects are suspended or low-tier lit material bundles are active on
+     * [DeviceTier.CONSTRAINED], since those bundles filter out `motionVectors` variants.
+     */
+    fun resolveEffectiveViewMotionVectorsEnabled(
+        taaMotionVectorsEnabled: Boolean,
+        usesLowTierLitMaterials: Boolean,
+        temporalSuspended: Boolean = false,
+    ): Boolean = resolveEffectiveViewMotionVectorsEnabledImpl(
+        taaMotionVectorsEnabled = taaMotionVectorsEnabled,
+        usesLowTierLitMaterials = usesLowTierLitMaterials,
+        temporalSuspended = temporalSuspended,
+    )
 
     /**
      * Resolve a single consistent Filament view dithering mode shared between `syncGlow()` and
@@ -828,10 +861,12 @@ object WorldRenderOptimization {
         snapshot: GraphicsQualitySnapshot,
         scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
         excludeAntiAliasing: Boolean = false,
+        maxAllowedTextureDimension: Int? = null,
     ): GraphicsPreset? = GraphicsPresetMatching.matchingPreset(
         snapshot,
         scope = scope,
         excludeAntiAliasing = excludeAntiAliasing,
+        maxAllowedTextureDimension = maxAllowedTextureDimension,
     )
 
     /**
@@ -842,10 +877,12 @@ object WorldRenderOptimization {
     fun matchingWorldPreset(
         snapshot: GraphicsQualitySnapshot,
         activeBackend: RenderEngineBackend = RenderEngineBackend.FILAMENT,
+        maxAllowedTextureDimension: Int? = null,
     ): GraphicsPreset? = matchingPreset(
         snapshot,
         scope = GraphicsPresetApplyScope.WORLD_ONLY,
         excludeAntiAliasing = activeBackend == RenderEngineBackend.OPENGL_ES,
+        maxAllowedTextureDimension = maxAllowedTextureDimension,
     )
 
     /**
@@ -855,10 +892,12 @@ object WorldRenderOptimization {
         snapshot: GraphicsQualitySnapshot,
         scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
         excludeAntiAliasing: Boolean = false,
+        maxAllowedTextureDimension: Int? = null,
     ): Int = GraphicsPresetMatching.nearestPresetLevel(
         snapshot,
         scope = scope,
         excludeAntiAliasing = excludeAntiAliasing,
+        maxAllowedTextureDimension = maxAllowedTextureDimension,
     )
 
     /**

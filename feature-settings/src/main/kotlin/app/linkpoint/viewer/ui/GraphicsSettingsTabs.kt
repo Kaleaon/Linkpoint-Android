@@ -19,17 +19,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.BOUNCE_LIGHT_OFF
 import app.linkpoint.core.scene.BOUNCE_LIGHT_STRONG
 import app.linkpoint.core.scene.BOUNCE_LIGHT_TINT
-import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.clampBounceLightLevel
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
@@ -65,18 +64,18 @@ import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.GraphicsPreset
+import app.linkpoint.viewer.world.GraphicsPresetApplyScope
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.SavedGraphicsPreset
 import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.WorldRenderOptimization
-import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
-import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import app.linkpoint.viewer.xr.XrRuntimeKind
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlin.math.roundToInt
-import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @Composable
 internal fun GraphicsSavedPresetsSection(
@@ -84,6 +83,8 @@ internal fun GraphicsSavedPresetsSection(
     state: GraphicsSettingsState,
     savedPresets: List<SavedGraphicsPreset>,
     activeSavedPreset: SavedGraphicsPreset?,
+    presetApplyScope: GraphicsPresetApplyScope,
+    savedPresetAvatarDiffers: Boolean,
     panelAccent: Color,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -147,7 +148,7 @@ internal fun GraphicsSavedPresetsSection(
                             selected = isCurrent,
                             role = Role.RadioButton,
                             accent = panelAccent,
-                            onClick = { host.applyGraphicsSnapshot(preset.snapshot) },
+                            onClick = { host.applyGraphicsSnapshot(preset.snapshot, scope = presetApplyScope) },
                             modifier = Modifier.testTag("settings_saved_preset_${preset.name.lowercase().replace(' ', '_')}"),
                         )
                         ThemedIconButton(
@@ -166,6 +167,18 @@ internal fun GraphicsSavedPresetsSection(
                     }
                 }
             }
+        }
+
+        if (savedPresetAvatarDiffers && activeSavedPreset != null) {
+            Text(
+                text = stringResource(
+                    FeatureSettingsR.string.settings_graphics_avatar_differs_from_saved_preset,
+                    activeSavedPreset.name,
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("settings_graphics_saved_preset_avatar_differs_notice"),
+            )
         }
     }
 }
@@ -273,8 +286,8 @@ internal fun GraphicsGeneralTabSection(
         modifier = Modifier.testTag("settings_pbr_materials_toggle"),
     )
     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-    val effectiveDrawDistance = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
-        userDrawDistanceMeters = drawDistanceMeters,
+    val effectiveDrawDistance = controlCap.effectiveDrawDistanceMeters(
+        rawDrawDistanceMeters = drawDistanceMeters,
         drawDistanceScale = activeGovernorBudget.drawDistanceScale,
     )
     val drawDistanceScaledDown = effectiveDrawDistance < drawDistanceMeters - 0.5f
@@ -346,8 +359,8 @@ internal fun GraphicsGeneralTabSection(
             sliderModifier = Modifier.testTag("settings_progressive_draw_distance_interval_slider"),
         )
     }
-    val effectiveMaxObjects = WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
-        userMaxDrawnObjects = maxDrawnObjects,
+    val effectiveMaxObjects = controlCap.effectiveMaxDrawnObjects(
+        rawMaxDrawnObjects = maxDrawnObjects,
         drawnObjectsScale = activeGovernorBudget.drawnObjectsScale,
     )
     val maxObjectsScaledDown = effectiveMaxObjects < maxDrawnObjects
@@ -426,265 +439,7 @@ internal fun GraphicsGeneralTabSection(
     GraphicsGeneralPromotedControls(
         host = host,
         controlCap = controlCap,
-    )
-}
-
-@Composable
-internal fun GraphicsMeshAvatarsTabSection(
-    host: ViewerHost,
-    lodFactor: Float,
-    deviceTier: DeviceTier,
-    runtimePolicy: GraphicsRuntimePolicyState,
-    onOpenAvatarRenderSettings: () -> Unit,
-) {
-    val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
-    val ignoreFovZoomForLods by host.ignoreFovZoomForLods.collectAsStateWithLifecycle()
-    val maxNonImpostorAvatars by host.maxNonImpostorAvatars.collectAsStateWithLifecycle()
-    val avatarLodFactor by host.avatarLodFactor.collectAsStateWithLifecycle()
-    val avatarPbrMaterialsMode by host.avatarPbrMaterialsMode.collectAsStateWithLifecycle()
-    val avatarDrawDistanceMeters by host.avatarDrawDistanceMeters.collectAsStateWithLifecycle()
-    val maxAttachmentsPerAvatar by host.maxAttachmentsPerAvatar.collectAsStateWithLifecycle()
-    val avatarPhysicsDetail by host.avatarPhysicsDetail.collectAsStateWithLifecycle()
-    val renderFriendsOnly by host.renderFriendsOnly.collectAsStateWithLifecycle()
-    val alwaysShowFriends by host.alwaysShowFriends.collectAsStateWithLifecycle()
-    val avatarOverrides by host.avatarOverrides.collectAsStateWithLifecycle()
-    val gpuSkinning by host.gpuSkinningEnabled.collectAsStateWithLifecycle()
-    val auroraSettings by host.auroraSettings.collectAsStateWithLifecycle()
-
-    val controlCap = runtimePolicy.capabilities
-    val effectiveBatterySaver = controlCap.batterySaverEnabled
-    val thermalProtectionActive = controlCap.thermalProtectionActive
-    val activeGovernorBudget = runtimePolicy.governorBudget
-    val avatarQualityState = rememberAvatarQualityUiState(
-        host = host,
-        controlCap = controlCap,
-        budget = activeGovernorBudget,
-    )
-    val activeCrowdBudget = remember(
-        controlCap.tierPolicy,
-        activeGovernorBudget,
-        maxNonImpostorAvatars,
-    ) {
-        SharedCrowdBudgetPolicy.resolve(
-            tierPolicy = controlCap.tierPolicy,
-            budget = activeGovernorBudget,
-            userMaxNonImpostorAvatars = maxNonImpostorAvatars,
-        )
-    }
-
-    val effectiveLod = WorldRenderOptimization.resolveEffectiveLodFactor(
-        userLodFactor = lodFactor,
-        lodScaleMultiplier = activeGovernorBudget.lodScaleMultiplier,
-    )
-    val lodScaledDown = effectiveLod < lodFactor - 0.01f
-    val lodBadgeLabel = controlCap.sliderGovernorBadgeKey(lodScaledDown)?.localizedLabel()
-    val lodEffectiveLabel = if (lodBadgeLabel != null) {
-        viewerStringResource(
-            "settings_graphics_slider_effective_value",
-            "%1\$s (active %2\$s)",
-            AccessibleControlsDefaults.formatSliderValue(lodFactor, SliderValueUnit.MULTIPLIER),
-            AccessibleControlsDefaults.formatSliderValue(effectiveLod, SliderValueUnit.MULTIPLIER),
-        )
-    } else {
-        null
-    }
-    ThemedLabeledSlider(
-        label = viewerStringResource("settings_graphics_lod_factor_label", "Object & Mesh Detail (LOD Factor)"),
-        summary = viewerStringResource("settings_graphics_lod_factor_summary", "Matches RenderVolumeLODFactor (0.5x–4.0x). Higher keeps distant mesh detail; lower boosts FPS"),
-        value = lodFactor,
-        onValueChange = { host.setLodFactor(it) },
-        valueRange = WorldRenderOptimization.MIN_LOD_FACTOR..WorldRenderOptimization.MAX_LOD_FACTOR,
-        unit = SliderValueUnit.MULTIPLIER,
-        valueFormatter = lodEffectiveLabel?.let { label -> { label } },
-        titleAccessory = lodBadgeLabel?.let { badgeLabel ->
-            {
-                BackendCapabilityBadge(
-                    label = badgeLabel,
-                    modifier = Modifier.testTag("settings_lod_factor_governor_badge"),
-                )
-            }
-        },
-        sliderModifier = Modifier.testTag("settings_lod_factor_slider"),
-    )
-    ThemedSwitchRow(
-        title = stringResource(FeatureSettingsR.string.settings_graphics_ignore_fov_zoom_for_lods_title),
-        summary = stringResource(FeatureSettingsR.string.settings_graphics_ignore_fov_zoom_for_lods_summary),
-        checked = ignoreFovZoomForLods,
-        onCheckedChange = { host.setIgnoreFovZoomForLods(it) },
-        modifier = Modifier.testTag("settings_ignore_fov_zoom_for_lods_switch"),
-    )
-    val clampedMaxArc = RenderSettingBounds.clampMaxAvatarComplexity(maxArc)
-    val maxArcUnlimitedLabel = viewerStringResource(
-        "settings_graphics_max_non_impostor_avatars_unlimited",
-        "Unlimited",
-    )
-    val effectiveMaxArc = WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(
-        userMaxAvatarComplexity = clampedMaxArc,
-        avatarComplexityScale = activeGovernorBudget.avatarComplexityScale,
-        deviceTier = deviceTier,
-    )
-    val maxArcScaledDown = (clampedMaxArc > 0 && effectiveMaxArc in 1 until clampedMaxArc) ||
-        (clampedMaxArc <= 0 && effectiveMaxArc > 0)
-    val maxArcBadgeLabel = controlCap.sliderGovernorBadgeKey(maxArcScaledDown)?.localizedLabel()
-    val maxArcEffectiveLabel = if (maxArcBadgeLabel != null) {
-        viewerStringResource(
-            "settings_graphics_slider_effective_value",
-            "%1\$s (active %2\$s)",
-            formatMaxAvatarComplexityLabel(clampedMaxArc, maxArcUnlimitedLabel),
-            formatMaxAvatarComplexityLabel(effectiveMaxArc, maxArcUnlimitedLabel),
-        )
-    } else {
-        null
-    }
-    ThemedLabeledSlider(
-        label = viewerStringResource("settings_graphics_max_arc_label", "Max Avatar Complexity (ARC)"),
-        summary = viewerStringResource("settings_graphics_max_arc_summary", "Residents exceeding this score render as tinted JellyDoll silhouettes to protect framerate"),
-        value = maxAvatarComplexityToSliderValue(clampedMaxArc),
-        onValueChange = { host.setMaxAvatarComplexity(sliderValueToMaxAvatarComplexity(it)) },
-        valueRange = MAX_AVATAR_COMPLEXITY_SLIDER_MIN..MAX_AVATAR_COMPLEXITY_SLIDER_MAX,
-        unit = SliderValueUnit.INTEGER,
-        valueFormatter = { sliderValue ->
-            val mapped = sliderValueToMaxAvatarComplexity(sliderValue)
-            if (mapped == clampedMaxArc && maxArcEffectiveLabel != null) {
-                maxArcEffectiveLabel
-            } else {
-                formatMaxAvatarComplexityLabel(mapped, maxArcUnlimitedLabel)
-            }
-        },
-        titleAccessory = maxArcBadgeLabel?.let { badgeLabel ->
-            {
-                BackendCapabilityBadge(
-                    label = badgeLabel,
-                    modifier = Modifier.testTag("settings_arc_governor_badge"),
-                )
-            }
-        },
-        sliderModifier = Modifier.testTag("settings_arc_slider"),
-    )
-    val effectiveMaxNonImpostors = activeCrowdBudget.maxNonImpostorAvatars
-    val maxNonImpostorsCapped = effectiveMaxNonImpostors in 1 until RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS &&
-        (maxNonImpostorAvatars <= 0 || effectiveMaxNonImpostors < maxNonImpostorAvatars)
-    val maxNonImpostorsBadgeLabel = controlCap.sliderGovernorBadgeKey(maxNonImpostorsCapped)?.localizedLabel()
-    MaxNonImpostorAvatarsSliderCard(
-        maxNonImpostorAvatars = maxNonImpostorAvatars,
-        onMaxNonImpostorAvatarsChange = host::setMaxNonImpostorAvatars,
-        safetyCeilingActive = deviceTier == DeviceTier.CONSTRAINED ||
-            thermalProtectionActive ||
-            effectiveBatterySaver ||
-            maxNonImpostorsCapped,
-        sliderTestTag = "settings_max_non_impostor_avatars_slider",
-        effectiveMaxNonImpostorAvatars = effectiveMaxNonImpostors.takeIf { maxNonImpostorsCapped },
-        governorBadgeLabel = maxNonImpostorsBadgeLabel,
-        badgeTestTag = "settings_max_non_impostor_avatars_governor_badge",
-    )
-    val avatarQuality = avatarQualityState.resolution
-    val avatarQualitySafetyCeilingActive = deviceTier == DeviceTier.CONSTRAINED ||
-        thermalProtectionActive ||
-        effectiveBatterySaver ||
-        activeGovernorBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL ||
-        avatarQuality.lodClampedBySafetyCeiling ||
-        avatarQuality.secondaryMapsClampedBySafetyCeiling ||
-        avatarQuality.attachmentsClampedBySafetyCeiling
-    AvatarQualityBudgetControls(
-        avatarLodFactor = avatarLodFactor,
-        onAvatarLodFactorChange = host::setAvatarLodFactor,
-        avatarPbrMaterialsMode = avatarPbrMaterialsMode,
-        onAvatarPbrMaterialsModeChange = host::setAvatarPbrMaterialsMode,
-        avatarDrawDistanceMeters = avatarDrawDistanceMeters,
-        onAvatarDrawDistanceMetersChange = host::setAvatarDrawDistanceMeters,
-        maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
-        onMaxAttachmentsPerAvatarChange = host::setMaxAttachmentsPerAvatar,
-        safetyCeilingActive = avatarQualitySafetyCeilingActive,
-        testTagPrefix = "settings",
-        avatarQuality = avatarQuality,
-        requestedAvatarLodFactor = avatarQualityState.requestedAvatarLodFactor,
-        effectiveWorldDrawDistanceMeters = avatarQualityState.effectiveWorldDrawDistanceMeters,
-        worldDrawDistanceScaledDown = avatarQualityState.worldDrawDistanceScaledDown,
-        governorBadgeLabel = controlCap.governorBadgeKey?.localizedLabel(),
-        pbrAutoDisabledForVulkan = controlCap.pbrAutoDisabledForVulkan,
-        pbrMaterialsBadgeKey = controlCap.pbrMaterialsBadgeKey,
-    )
-    ThemedLabeledSlider(
-        label = viewerStringResource("settings_graphics_avatar_physics_label", "Avatar Physics"),
-        summary = when {
-            avatarPhysicsDetail <= 0f -> viewerStringResource("settings_graphics_avatar_physics_summary_off", "Disabled (0%) — static collision volumes.")
-
-            thermalProtectionActive || effectiveBatterySaver ->
-                viewerStringResource("settings_graphics_avatar_physics_summary_scaled", "Active — automatically scaled down under battery saver or thermal limits.")
-
-            else -> viewerStringResource("settings_graphics_avatar_physics_summary", "Real-time bounce and sway simulation for avatar physics wearables (breast, belly, butt).")
-        },
-        value = avatarPhysicsDetail,
-        onValueChange = { host.setAvatarPhysicsDetail(it) },
-        valueRange = 0f..1f,
-        unit = SliderValueUnit.PERCENT,
-        sliderModifier = Modifier.testTag("settings_avatar_physics_slider"),
-    )
-    ThemedSwitchRow(
-        title = viewerStringResource("avatar_render_settings_show_friends_only_title", "Show Friends Only"),
-        summary = viewerStringResource("avatar_render_settings_show_friends_only_summary", "Hide non-friend avatars and their attachments while keeping self, friends, and the world visible."),
-        checked = renderFriendsOnly,
-        onCheckedChange = host::setRenderFriendsOnly,
-        modifier = Modifier.testTag("settings_show_friends_only_toggle"),
-    )
-    val friendsSummary = if (maxArc > 0) {
-        val arcLabel = "${(maxArc / 1_000f).roundToInt()}k"
-        viewerStringResource(
-            "avatar_render_settings_always_show_friends_summary",
-            "Prioritize friends in full detail above the %1\$s ARC limit, within active device crowd and safety limits",
-            arcLabel,
-        )
-    } else {
-        viewerStringResource("avatar_render_settings_always_show_friends_summary_unlimited", "Prioritize friends in full detail when the global ARC limit is active, within active device crowd and safety limits")
-    }
-    ThemedSwitchRow(
-        title = viewerStringResource("avatar_render_settings_always_show_friends_title", "Always show Friends normally"),
-        summary = friendsSummary,
-        checked = alwaysShowFriends,
-        onCheckedChange = host::setAlwaysShowFriends,
-        modifier = Modifier.testTag("settings_always_show_friends_toggle"),
-    )
-    ThemedButton(
-        onClick = onOpenAvatarRenderSettings,
-        variant = ThemedButtonVariant.OUTLINED,
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .testTag("settings_avatar_render_settings_button"),
-    ) {
-        Text(
-            if (avatarOverrides.isNotEmpty()) {
-                viewerStringResource(
-                    "avatar_render_settings_open_button_with_count",
-                    "Avatar Render Settings (%1\$d)",
-                    avatarOverrides.size,
-                )
-            } else {
-                viewerStringResource("avatar_render_settings_open_button", "Avatar Render Settings")
-            },
-        )
-    }
-    ThemedSwitchRow(
-        title = viewerStringResource("settings_graphics_hw_bone_skinning", "Hardware Bone Skinning (GPU)"),
-        summary = if (gpuSkinning) {
-            viewerStringResource("settings_graphics_hw_bone_skinning_summary_active", "Rigged avatars & Animesh skin on GPU via Filament's core prim materials")
-        } else {
-            viewerStringResource("settings_graphics_hw_bone_skinning_summary_off", "Off — CPU vertex skinning fallback for all rigged meshes")
-        },
-        checked = gpuSkinning,
-        onCheckedChange = { host.setGpuSkinningEnabled(it) },
-        modifier = Modifier.testTag("settings_gpu_skinning_toggle"),
-    )
-    ThemedSwitchRow(
-        title = viewerStringResource("settings_graphics_progressive_avatar_title", "Progressive Avatar Load-In"),
-        summary = viewerStringResource("settings_graphics_progressive_avatar_summary", "Streams your avatar, nearby residents, and worn attachments ahead of world scenery"),
-        checked = auroraSettings.progressiveAvatarStreaming,
-        onCheckedChange = host::setAuroraProgressiveAvatarStreaming,
-        modifier = Modifier.testTag("settings_progressive_avatar_toggle"),
-    )
-    AvatarLoadingSilhouetteSection(
-        selectedMode = auroraSettings.avatarLoadingSilhouetteMode,
-        onSelectMode = host::setAuroraAvatarLoadingSilhouetteMode,
+        runtimePolicy = runtimePolicy,
     )
 }
 
@@ -692,6 +447,7 @@ internal fun GraphicsMeshAvatarsTabSection(
 private fun LocalAndAttachedLightsBlock(
     renderAttachedLights: Boolean,
     maxLocalLights: Int,
+    localLightsState: LocalLightsControlState,
     onRenderAttachedLightsChange: (Boolean) -> Unit,
     onMaxLocalLightsChange: (Int) -> Unit,
 ) {
@@ -700,6 +456,22 @@ private fun LocalAndAttachedLightsBlock(
     val autoLabel = viewerStringResource("settings_graphics_max_local_lights_auto", "Auto")
     val offLabel = viewerStringResource("settings_graphics_max_local_lights_off", "Off (0)")
     val maxLabel = LocaleFormatters.formatInteger(RenderSettingBounds.MAX_MAX_LOCAL_LIGHTS)
+    val currentTargetLabel = when (clampedMaxLocalLights) {
+        RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO -> autoLabel
+        RenderSettingBounds.MAX_LOCAL_LIGHTS_OFF -> offLabel
+        else -> LocaleFormatters.formatInteger(clampedMaxLocalLights)
+    }
+    val capBadgeLabel = localLightsState.badgeKey?.localizedLabel()
+    val effectiveValueLabel = if (localLightsState.isCapped) {
+        viewerStringResource(
+            "settings_graphics_slider_effective_value",
+            "%1\$s (active %2\$s)",
+            currentTargetLabel,
+            LocaleFormatters.formatInteger(localLightsState.effectiveMaxLocalLights),
+        )
+    } else {
+        null
+    }
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         modifier = Modifier
@@ -764,19 +536,36 @@ private fun LocalAndAttachedLightsBlock(
                 steps = RenderSettingBounds.MAX_MAX_LOCAL_LIGHTS - RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO - 1,
                 unit = SliderValueUnit.INTEGER,
                 valueFormatter = { v ->
-                    when (val mapped = RenderSettingBounds.clampMaxLocalLights(v.roundToInt())) {
-                        RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO -> autoLabel
-                        RenderSettingBounds.MAX_LOCAL_LIGHTS_OFF -> offLabel
-                        else -> LocaleFormatters.formatInteger(mapped)
+                    val mapped = RenderSettingBounds.clampMaxLocalLights(v.roundToInt())
+                    if (mapped == clampedMaxLocalLights && effectiveValueLabel != null) {
+                        effectiveValueLabel
+                    } else {
+                        when (mapped) {
+                            RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO -> autoLabel
+                            RenderSettingBounds.MAX_LOCAL_LIGHTS_OFF -> offLabel
+                            else -> LocaleFormatters.formatInteger(mapped)
+                        }
                     }
                 },
                 titleAccessory = {
-                    ThemedChip(
-                        selected = clampedMaxLocalLights == RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO,
-                        onClick = { onMaxLocalLightsChange(RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO) },
-                        label = { Text(autoLabel) },
-                        modifier = Modifier.testTag("settings_max_local_lights_auto_chip"),
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                    ) {
+                        capBadgeLabel?.let { activeBadge ->
+                            BackendCapabilityBadge(
+                                label = activeBadge,
+                                modifier = Modifier.testTag("settings_max_local_lights_cap_badge"),
+                                mergeSemantics = true,
+                            )
+                        }
+                        ThemedChip(
+                            selected = clampedMaxLocalLights == RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO,
+                            onClick = { onMaxLocalLightsChange(RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO) },
+                            label = { Text(autoLabel) },
+                            modifier = Modifier.testTag("settings_max_local_lights_auto_chip"),
+                        )
+                    }
                 },
                 sliderModifier = Modifier.testTag("settings_max_local_lights_slider"),
             )
@@ -825,6 +614,17 @@ internal fun GraphicsLightingTabSection(
     val controlCap = runtimePolicy.capabilities
     val backendCap = controlCap.backend
     val effectiveShadowDetail = controlCap.effectiveShadowDetail(shadowDetail)
+    val windowSize = LocalWindowInfo.current.containerSize
+    val displayMetrics = LocalContext.current.resources.displayMetrics
+    val viewportWidthPx = if (windowSize.width > 0) windowSize.width else displayMetrics.widthPixels
+    val viewportHeightPx = if (windowSize.height > 0) windowSize.height else displayMetrics.heightPixels
+    val initialGpuOverloaded = remember(host) { host.latestWorldStats.value.gpuOverloaded == true }
+    val gpuOverloadedFlow = remember(host) {
+        host.latestWorldStats
+            .map { it.gpuOverloaded == true }
+            .distinctUntilChanged()
+    }
+    val gpuOverloaded by gpuOverloadedFlow.collectAsStateWithLifecycle(initialValue = initialGpuOverloaded)
 
     backendCap.statusLine?.let { statusText ->
         ThemedInlineStatusBanner(
@@ -853,6 +653,7 @@ internal fun GraphicsLightingTabSection(
     LocalAndAttachedLightsBlock(
         renderAttachedLights = renderAttachedLights,
         maxLocalLights = maxLocalLights,
+        localLightsState = runtimePolicy.localLights,
         onRenderAttachedLightsChange = host::setRenderAttachedLights,
         onMaxLocalLightsChange = host::setMaxLocalLights,
     )
@@ -863,6 +664,9 @@ internal fun GraphicsLightingTabSection(
         shadowScale = shadowScale,
         onSelectShadowDetail = { host.setShadowDetail(it) },
         onShadowScaleChange = { host.setShadowResolutionScale(it) },
+        viewportWidthPx = viewportWidthPx,
+        viewportHeightPx = viewportHeightPx,
+        gpuOverloaded = gpuOverloaded,
     )
     GraphicsLightingPromotedControls(
         host = host,
@@ -1091,13 +895,43 @@ internal fun GraphicsHardwareTabSection(
     val xrStatus = remember(ctx) { OpenXrSessionManager(ctx).status.value }
     val controlCap = runtimePolicy.capabilities
 
+    val effectiveVramMb = controlCap.effectiveVramBudgetMb(vramBudgetMb)
+    val vramCapped = effectiveVramMb < vramBudgetMb
+    val vramBadgeLabel = if (vramCapped) {
+        controlCap.vramBudgetBadgeKey?.localizedLabel()
+    } else {
+        null
+    }
+    val vramEffectiveLabel = if (vramCapped) {
+        viewerStringResource(
+            "settings_graphics_slider_effective_value",
+            "%1\$s (active %2\$s)",
+            AccessibleControlsDefaults.formatSliderValue(vramBudgetMb.toFloat(), SliderValueUnit.MEGABYTES),
+            AccessibleControlsDefaults.formatSliderValue(effectiveVramMb.toFloat(), SliderValueUnit.MEGABYTES),
+        )
+    } else {
+        null
+    }
+    val vramSummary = vramBudgetSummaryText(
+        summaryKey = if (vramCapped) controlCap.vramBudgetSummaryKey else VramBudgetSummaryKey.UNRESTRICTED,
+        maxAllowedVramMb = controlCap.maxAllowedVramBudgetMb,
+    )
     ThemedLabeledSlider(
         label = viewerStringResource("settings_graphics_vram_budget_label", "GPU Texture Memory (VRAM Budget)"),
-        summary = viewerStringResource("settings_graphics_vram_budget_summary", "Caps decoded GPU texture memory with LRU eviction for smooth mobile performance"),
+        summary = vramSummary,
         value = vramBudgetMb.toFloat(),
         onValueChange = { host.setVramBudgetMb(it.toInt()) },
         valueRange = 64f..1024f,
         unit = SliderValueUnit.MEGABYTES,
+        valueFormatter = vramEffectiveLabel?.let { label -> { label } },
+        titleAccessory = vramBadgeLabel?.let { badgeLabel ->
+            {
+                BackendCapabilityBadge(
+                    label = badgeLabel,
+                    modifier = Modifier.testTag("settings_vram_budget_badge"),
+                )
+            }
+        },
         sliderModifier = Modifier.testTag("settings_vram_slider"),
     )
     val textureBadgeLabel = controlCap.textureResolutionBadgeKey?.localizedLabel()
@@ -1309,7 +1143,7 @@ private fun stereoPreviewSummaryText(
 }
 
 @Composable
-private fun AvatarLoadingSilhouetteSection(
+internal fun AvatarLoadingSilhouetteSection(
     selectedMode: app.linkpoint.core.env.AvatarLoadingSilhouetteMode,
     onSelectMode: (app.linkpoint.core.env.AvatarLoadingSilhouetteMode) -> Unit,
 ) {

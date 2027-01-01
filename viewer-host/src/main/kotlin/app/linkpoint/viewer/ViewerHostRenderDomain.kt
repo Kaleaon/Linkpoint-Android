@@ -113,6 +113,7 @@ interface ViewerHostRenderDomain {
     fun cycleObjectBudgetMetric()
     val parcelLandResourcesReport: StateFlow<Pair<app.linkpoint.core.model.ParcelBudgetScope, LandResourcesReport>?>
     fun updateParcelLandResourcesReport(scope: app.linkpoint.core.model.ParcelBudgetScope, report: LandResourcesReport?)
+    fun clearParcelLandResourcesReport()
     val parcelBudgetSnapshotState: StateFlow<ParcelBudgetSnapshotState>
     fun requestParcelBudgetRefresh()
     var residentTextureBytesProvider: ((UUID) -> Long?)?
@@ -142,6 +143,28 @@ interface ViewerHostRenderDomain {
         delayMs: Long = 750L,
     ): Job
     suspend fun logoutForHandoff(timeoutMs: Long = 4_500L): Boolean
+    data class CapturedAbuseScreenshot(
+        val j2kBytes: ByteArray,
+        val thumbnailJpegBytes: ByteArray? = null,
+    ) {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is CapturedAbuseScreenshot) return false
+            return j2kBytes.contentEquals(other.j2kBytes) &&
+                (
+                    (thumbnailJpegBytes == null && other.thumbnailJpegBytes == null) ||
+                        (thumbnailJpegBytes != null && other.thumbnailJpegBytes != null && thumbnailJpegBytes.contentEquals(other.thumbnailJpegBytes))
+                    )
+        }
+
+        override fun hashCode(): Int {
+            var result = j2kBytes.contentHashCode()
+            result = 31 * result + (thumbnailJpegBytes?.contentHashCode() ?: 0)
+            return result
+        }
+    }
+
+    suspend fun captureAbuseReportScreenshotBundle(maxDimension: Int = 512): CapturedAbuseScreenshot?
     suspend fun captureAbuseReportScreenshotJ2k(maxDimension: Int = 512): ByteArray?
     fun clearRecentTeleportLocationsWithSnapshot(): Pair<String, List<TeleportHistoryEntry>>
     fun resolveLocalTextureData(localTextureId: UUID): TextureData?

@@ -78,6 +78,7 @@ import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
@@ -112,6 +113,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -351,6 +353,8 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         val _ = composeRule.onNodeWithTag("win95_start_button").assertIsFocused()
 
         val _ = composeRule.onNodeWithTag("win95_start_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_start_menu_item_more").performClick()
         composeRule.waitForIdle()
         assertEquals(NavDestination.MORE, selected)
 
@@ -3336,6 +3340,196 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertEquals(NavDestination.MAP, selected)
+    }
+
+    @Test
+    fun ultraCompact320x533dp_metroPivotShellWorldSuppressesTopHeaderAndExposesOverflowActions() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        val host = testHost()
+        kotlinx.coroutines.runBlocking {
+            host.errorRecoveryManager.setOnlineStatus(true)
+        }
+        host.closeNotificationDrawer()
+        host.setPocketModeEnabled(true)
+        host.setPrivacyShieldManualEnabled(true)
+        val _ = host.session.recordMissedVoiceCall(
+            IncomingVoiceCall(
+                callId = "metro-ultra-compact-world-call-1",
+                sessionId = UUID.randomUUID(),
+                callerId = UUID.randomUUID(),
+                callerName = "Ada Lovelace",
+            ),
+        )
+        var selected by mutableStateOf(NavDestination.WORLD)
+        var balanceClicks = 0
+        var topOsInset = 0.dp
+
+        try {
+            composeRule.setContent {
+                val layout = LayoutPacks.ALL.first { it.navChrome == NavChrome.TOP_PIVOT }
+                val density = LocalDensity.current
+                val chromeInsets = safeAreaChromeInsets()
+                topOsInset = with(density) { chromeInsets.getTop(this).toDp() }
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val isCompactHeight = maxHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT
+                        val isUltraCompactWidth = maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.TOP_PIVOT,
+                            state = makeState(
+                                isWide = maxWidth >= LpLayoutModel.NARROW_BREAKPOINT_DP.dp,
+                                isCompactHeight = isCompactHeight,
+                                isUltraCompactWidth = isUltraCompactWidth,
+                                selected = selected,
+                                onSelect = { selected = it },
+                                onOpenBalance = { balanceClicks++ },
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize().testTag("metro_ultra_compact_world_body")) {
+                                Text("Metro world body")
+                            }
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            kotlinx.coroutines.runBlocking {
+                host.errorRecoveryManager.setOnlineStatus(true)
+            }
+            composeRule.waitForIdle()
+
+            // Top ShellHeaderRow is suppressed on World in COMPACT_BAR mode; non-OS top chrome is 0.dp.
+            composeRule.onNodeWithTag("error_recovery_banner").assertDoesNotExist()
+            composeRule.onNodeWithTag("shell_header_title_slot").assertDoesNotExist()
+            val topBarBounds = composeRule.onNodeWithTag("shell_metro_pivot").getUnclippedBoundsInRoot()
+            val topChromeHeight = topBarBounds.height - topOsInset
+            assertTrue(
+                "Metro ultra-compact World non-OS top chrome height $topChromeHeight (total=${topBarBounds.height}, topOs=$topOsInset) must be 0.dp",
+                topChromeHeight <= 0.5.dp,
+            )
+
+            // Bottom tabs keep >= 48.dp targets alongside the trailing 48.dp World overflow menu trigger.
+            for (dest in NavDestination.COMPACT_ITEMS) {
+                val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
+                val bounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+                assertTrue("Metro compact tab ${dest.testTagKey} width ${bounds.width} >= 48.dp", bounds.width >= 47.5.dp)
+                assertTrue("Metro compact tab ${dest.testTagKey} height ${bounds.height} >= 48.dp", bounds.height >= 47.5.dp)
+            }
+
+            val moreBounds = composeRule.onNodeWithTag("metro_appbar_more_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue("Metro World overflow button width ${moreBounds.width} >= 48.dp", moreBounds.width >= 47.5.dp)
+            assertTrue("Metro World overflow button height ${moreBounds.height} >= 48.dp", moreBounds.height >= 47.5.dp)
+            assertTrue(
+                "Metro World overflow button right (${moreBounds.right}) must fit within 320.dp",
+                moreBounds.right <= 321.dp,
+            )
+
+            // Unread notification count rolls up onto the trailing overflow badge and stateDescription.
+            val _ = composeRule.onNodeWithTag("metro_appbar_more_badge", useUnmergedTree = true).assertExists()
+            val moreStateDesc = composeRule.onNodeWithTag("metro_appbar_more_button")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.StateDescription)
+                .orEmpty()
+            assertTrue(
+                "Expected metro_appbar_more_button stateDescription to include unread count, got '$moreStateDesc'",
+                moreStateDesc.contains("1"),
+            )
+
+            // Opening the overflow menu exposes World balance, safety pills, Sound, Notifications, and Account Hub.
+            val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("metro_appbar_action_balance").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("metro_appbar_action_pocket_mode").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("metro_appbar_action_privacy_shield").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("metro_appbar_action_sound").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("metro_appbar_action_notifications").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("metro_appbar_action_notifications_badge", useUnmergedTree = true).assertExists()
+            val _ = composeRule.onNodeWithTag("metro_appbar_action_account_hub").assertIsDisplayed()
+
+            val _ = composeRule.onNodeWithTag("metro_appbar_action_balance").performClick()
+            composeRule.waitForIdle()
+            assertEquals("Clicking World balance action must invoke onOpenBalance", 1, balanceClicks)
+
+            // Re-open overflow menu and verify Account Hub sheet opens from shell_metro_appbar.
+            val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("metro_appbar_action_account_hub").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("account_hub_sheet").assertIsDisplayed()
+
+            // Switching to CHAT restores ShellHeaderRow and removes the World overflow trigger.
+            composeRule.runOnUiThread {
+                selected = NavDestination.CHAT
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("shell_header_title_slot").assertExists()
+            composeRule.onNodeWithTag("metro_appbar_more_button").assertDoesNotExist()
+        } finally {
+            host.closeNotificationDrawer()
+            host.setPocketModeEnabled(false)
+            host.setPrivacyShieldManualEnabled(false)
+            host.session.markAllNotificationsRead()
+            host.session.clearReadNotifications()
+            kotlinx.coroutines.runBlocking {
+                host.errorRecoveryManager.setOnlineStatus(true)
+            }
+        }
+    }
+
+    @Test
+    fun ultraCompact320x533dp_metroPivotShellWorldRestoresHeaderForSubscreenAndKeepsErrorBannerOffline() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        val host = testHost()
+        kotlinx.coroutines.runBlocking {
+            host.errorRecoveryManager.setOnlineStatus(false)
+        }
+        var subscreenHeader by mutableStateOf<ShellSubscreenHeader?>(null)
+
+        try {
+            composeRule.setContent {
+                val layout = LayoutPacks.ALL.first { it.navChrome == NavChrome.TOP_PIVOT }
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val isCompactHeight = maxHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT
+                        val isUltraCompactWidth = maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.TOP_PIVOT,
+                            state = makeState(
+                                isWide = maxWidth >= LpLayoutModel.NARROW_BREAKPOINT_DP.dp,
+                                isCompactHeight = isCompactHeight,
+                                isUltraCompactWidth = isUltraCompactWidth,
+                                selected = NavDestination.WORLD,
+                                onSelect = {},
+                            ).copy(subscreenHeader = subscreenHeader),
+                        ) {
+                            Text("Metro world body")
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Offline ErrorRecoveryBanner stays visible inside ShellTopBarFrame even when ShellHeaderRow is hidden.
+            composeRule.onNodeWithTag("shell_header_title_slot").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("error_recovery_banner").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("metro_appbar_more_button").assertIsDisplayed()
+
+            // Hosted subscreen header restores ShellHeaderRow and hides the World-only overflow trigger.
+            kotlinx.coroutines.runBlocking {
+                host.errorRecoveryManager.setOnlineStatus(true)
+            }
+            composeRule.runOnUiThread {
+                subscreenHeader = ShellSubscreenHeader(title = "Parcel Details", onBack = {})
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("shell_header_title_slot").assertIsDisplayed()
+            composeRule.onNodeWithTag("metro_appbar_more_button").assertDoesNotExist()
+        } finally {
+            kotlinx.coroutines.runBlocking {
+                host.errorRecoveryManager.setOnlineStatus(true)
+            }
+        }
     }
 
     @Test

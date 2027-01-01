@@ -1,10 +1,15 @@
 package app.linkpoint.viewer.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -12,14 +17,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.env.Env
+import app.linkpoint.core.env.PhototoolsWaterPresets
 import app.linkpoint.core.env.Sky
+import app.linkpoint.core.env.Water
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -30,11 +39,24 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import kotlin.math.abs
+
+@StringRes
+internal fun waterPresetLabelRes(presetKey: String): Int = when (presetKey.trim().lowercase()) {
+    "default" -> R.string.world_phototools_water_preset_default
+    "clear tropical" -> R.string.world_phototools_water_preset_clear_tropical
+    "glass calm" -> R.string.world_phototools_water_preset_glass_calm
+    "deep ocean" -> R.string.world_phototools_water_preset_deep_ocean
+    "murky" -> R.string.world_phototools_water_preset_murky
+    else -> R.string.world_quick_prefs_sky_preset_region
+}
 
 @Composable
 internal fun PhototoolsEnvironmentTabContent(
@@ -56,6 +78,9 @@ internal fun PhototoolsEnvironmentTabContent(
     val cs = MaterialTheme.colorScheme
     var matchResetSignal by remember { mutableIntStateOf(0) }
 
+    fun resolveActiveWater(waterPreset: String = skyState.activeWaterPreset): Water = PhototoolsWaterPresets.resolveWaterForPreset(waterPreset)
+        ?: host.session.environment.value.sample(System.currentTimeMillis() / 1000.0).water
+
     fun applyCustomSun(
         azimuthDeg: Float,
         elevationDeg: Float,
@@ -67,8 +92,29 @@ internal fun PhototoolsEnvironmentTabContent(
                 azimuthDeg = azimuthDeg.toDouble(),
                 elevationDeg = elevationDeg.toDouble(),
             )
-        host.session.setFixedEnvironment(sky, Env.DEFAULT_WATER)
+        host.session.setFixedEnvironment(sky, resolveActiveWater())
     }
+
+    fun applyWaterPreset(preset: String) {
+        if (envLockedByRlva) return
+        host.auroraWeather.setPhototoolsWaterPreset(preset)
+        val resolvedWater = PhototoolsWaterPresets.resolveWaterForPreset(preset)
+        if (resolvedWater == null) {
+            if (skyState.activeAssetId == null && skyState.activePreset == "Region") {
+                val _ = host.session.clearFixedEnvironment()
+            } else {
+                val nowSeconds = System.currentTimeMillis() / 1000.0
+                val currentSky = host.session.environment.value.sample(nowSeconds).sky
+                val _ = host.session.clearFixedEnvironment()
+                val regionWater = host.session.environment.value.sample(nowSeconds).water
+                host.session.setFixedEnvironment(currentSky, regionWater, skyState.activeAssetId)
+            }
+        } else {
+            val currentSky = host.session.environment.value.sample(System.currentTimeMillis() / 1000.0).sky
+            host.session.setFixedEnvironment(currentSky, resolvedWater, skyState.activeAssetId)
+        }
+    }
+
     // Live EEP Sky Presets & Sun Positioning
     ThemedSectionTitle(
         title = stringResource(R.string.world_phototools_section_eep_sky),
@@ -121,27 +167,34 @@ internal fun PhototoolsEnvironmentTabContent(
                     when (preset) {
                         "Region" -> {
                             host.auroraWeather.setPhototoolsSkyPreset("Region")
-                            val _ = host.session.clearFixedEnvironment()
+                            val activeWater = PhototoolsWaterPresets.resolveWaterForPreset(skyState.activeWaterPreset)
+                            if (activeWater == null) {
+                                val _ = host.session.clearFixedEnvironment()
+                            } else {
+                                val _ = host.session.clearFixedEnvironment()
+                                val regionSky = host.session.environment.value.sample(System.currentTimeMillis() / 1000.0).sky
+                                host.session.setFixedEnvironment(regionSky, activeWater)
+                            }
                         }
 
                         "Midday" -> {
                             host.auroraWeather.setPhototoolsSkyPreset("Midday", azimuthDeg = 20f, elevationDeg = 76f)
-                            host.session.setFixedEnvironment(middaySky(), Env.DEFAULT_WATER)
+                            host.session.setFixedEnvironment(middaySky(), resolveActiveWater())
                         }
 
                         "Golden Hour" -> {
                             host.auroraWeather.setPhototoolsSkyPreset("Golden Hour", azimuthDeg = 245f, elevationDeg = 18f)
-                            host.session.setFixedEnvironment(goldenHourSky(), Env.DEFAULT_WATER)
+                            host.session.setFixedEnvironment(goldenHourSky(), resolveActiveWater())
                         }
 
                         "Sunset" -> {
                             host.auroraWeather.setPhototoolsSkyPreset("Sunset", azimuthDeg = 265f, elevationDeg = 6f)
-                            host.session.setFixedEnvironment(sunsetSky(), Env.DEFAULT_WATER)
+                            host.session.setFixedEnvironment(sunsetSky(), resolveActiveWater())
                         }
 
                         "Midnight" -> {
                             host.auroraWeather.setPhototoolsSkyPreset("Midnight", azimuthDeg = 180f, elevationDeg = -28f)
-                            host.session.setFixedEnvironment(midnightSky(), Env.DEFAULT_WATER)
+                            host.session.setFixedEnvironment(midnightSky(), resolveActiveWater())
                         }
                     }
                 },
@@ -179,6 +232,18 @@ internal fun PhototoolsEnvironmentTabContent(
             sliderModifier = Modifier.testTag("phototools_sun_elevation"),
         )
     }
+
+    PhototoolsWaterPresetSection(
+        activeWaterPreset = skyState.activeWaterPreset,
+        cloudsPaused = auroraSettings.cloudsPaused,
+        envLockedByRlva = envLockedByRlva,
+        onSelectWaterPreset = { applyWaterPreset(it) },
+        onCloudsPausedChange = { paused ->
+            if (!envLockedByRlva) {
+                host.setAuroraCloudsPaused(paused)
+            }
+        },
+    )
 
     val defaultAurora = remember { AuroraRenderSettings() }
     val atmosphereHasOverride = auroraSettings.skyAuroraForcePreview ||
@@ -367,6 +432,7 @@ internal fun PhototoolsEnvironmentTabContent(
         }
     }
 
+    val weatherControlsEnabled = controlCap.auroraWeatherEnabled && !envLockedByRlva
     ThemedAccordionSection(
         title = stringResource(R.string.world_phototools_aurora_dynamic_weather),
         icon = LinkpointIcons.World.Compass,
@@ -374,11 +440,46 @@ internal fun PhototoolsEnvironmentTabContent(
         onToggle = { onToggleAccordion("env_weather") },
         hasActiveOverride = weatherSettings.preset != WeatherPreset.CLEAR,
         activeBadgeTestTag = "phototools_accordion_active_env_weather",
-        headerAccessory = backendCap.auroraWeatherBadge?.let { badge ->
-            { BackendCapabilityBadge(badge) }
+        headerAccessory = controlCap.auroraWeatherBadgeKey?.let { badgeKey ->
+            {
+                BackendCapabilityBadge(
+                    label = badgeKey.localizedLabel(),
+                    mergeSemantics = true,
+                    modifier = Modifier.testTag("phototools_weather_capability_badge"),
+                )
+            }
         },
         modifier = Modifier.testTag("phototools_accordion_env_weather"),
     ) {
+        val weatherNoticeMessage = when (controlCap.auroraWeatherSummaryKey) {
+            AuroraWeatherSummaryKey.BATTERY_SAVER ->
+                stringResource(R.string.settings_graphics_phototools_weather_battery_saver_notice)
+
+            AuroraWeatherSummaryKey.OS_POWER_SAVER ->
+                stringResource(R.string.settings_graphics_phototools_weather_os_power_saver_notice)
+
+            AuroraWeatherSummaryKey.GAME_MODE_BATTERY ->
+                stringResource(R.string.settings_graphics_phototools_weather_game_mode_battery_notice)
+
+            AuroraWeatherSummaryKey.THERMAL_THROTTLING ->
+                stringResource(R.string.settings_graphics_phototools_weather_thermal_notice)
+
+            AuroraWeatherSummaryKey.CONSTRAINED_TIER ->
+                stringResource(
+                    R.string.settings_graphics_phototools_weather_constrained_notice,
+                    controlCap.auroraWeatherMaxDrops,
+                )
+
+            AuroraWeatherSummaryKey.AVAILABLE -> null
+        }
+        weatherNoticeMessage?.let { noticeMessage ->
+            ThemedInlineStatusBanner(
+                message = noticeMessage,
+                tone = StatusBadgeTone.NEUTRAL,
+                icon = LinkpointIcons.Status.Info,
+                modifier = Modifier.testTag("phototools_weather_cap_notice"),
+            )
+        }
         ThemedFlowActionRow(
             modifier = Modifier.selectableGroup(),
             horizontalSpacing = 6.dp,
@@ -386,9 +487,9 @@ internal fun PhototoolsEnvironmentTabContent(
             for (preset in WeatherPreset.entries) {
                 ThemedChip(
                     selected = weatherSettings.preset == preset,
-                    enabled = !envLockedByRlva,
+                    enabled = weatherControlsEnabled,
                     onClick = {
-                        if (!envLockedByRlva) {
+                        if (weatherControlsEnabled) {
                             host.auroraWeather.setWeatherPreset(preset)
                         }
                     },
@@ -401,9 +502,9 @@ internal fun PhototoolsEnvironmentTabContent(
             ThemedLabeledSlider(
                 label = stringResource(R.string.world_phototools_precipitation_intensity),
                 value = weatherSettings.intensity,
-                enabled = !envLockedByRlva,
+                enabled = weatherControlsEnabled,
                 onValueChange = {
-                    if (!envLockedByRlva) {
+                    if (weatherControlsEnabled) {
                         host.auroraWeather.updateWeatherSettings(weatherSettings.copy(intensity = it))
                     }
                 },
@@ -414,9 +515,9 @@ internal fun PhototoolsEnvironmentTabContent(
             ThemedLabeledSlider(
                 label = stringResource(R.string.world_phototools_wind_strength),
                 value = weatherSettings.windSpeed,
-                enabled = !envLockedByRlva,
+                enabled = weatherControlsEnabled,
                 onValueChange = {
-                    if (!envLockedByRlva) {
+                    if (weatherControlsEnabled) {
                         host.auroraWeather.updateWeatherSettings(weatherSettings.copy(windSpeed = it))
                     }
                 },
@@ -427,9 +528,9 @@ internal fun PhototoolsEnvironmentTabContent(
             ThemedLabeledSlider(
                 label = stringResource(R.string.world_phototools_lightning_activity),
                 value = weatherSettings.lightningFrequency,
-                enabled = !envLockedByRlva,
+                enabled = weatherControlsEnabled,
                 onValueChange = {
-                    if (!envLockedByRlva) {
+                    if (weatherControlsEnabled) {
                         host.auroraWeather.updateWeatherSettings(weatherSettings.copy(lightningFrequency = it))
                     }
                 },
@@ -441,9 +542,9 @@ internal fun PhototoolsEnvironmentTabContent(
                 title = stringResource(R.string.world_phototools_indoor_shelter_title),
                 summary = stringResource(R.string.world_phototools_indoor_shelter_summary),
                 checked = weatherSettings.shelterCullingEnabled,
-                enabled = !envLockedByRlva,
+                enabled = weatherControlsEnabled,
                 onCheckedChange = {
-                    if (!envLockedByRlva) {
+                    if (weatherControlsEnabled) {
                         host.auroraWeather.updateWeatherSettings(weatherSettings.copy(shelterCullingEnabled = it))
                     }
                 },
@@ -451,4 +552,95 @@ internal fun PhototoolsEnvironmentTabContent(
             )
         }
     }
+}
+
+@Composable
+private fun PhototoolsWaterPresetSection(
+    activeWaterPreset: String,
+    cloudsPaused: Boolean,
+    envLockedByRlva: Boolean,
+    onSelectWaterPreset: (String) -> Unit,
+    onCloudsPausedChange: (Boolean) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    ThemedHorizontalDivider()
+
+    // Inline EEP Water Preset Picker & Cloud Drift Pause
+    ThemedSectionTitle(
+        title = stringResource(R.string.world_phototools_section_water_preset),
+        fillMaxWidth = true,
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ThemedIconButton(
+            onClick = { onSelectWaterPreset(PhototoolsWaterPresets.stepPreset(activeWaterPreset, -1)) },
+            enabled = !envLockedByRlva,
+            modifier = Modifier.testTag("phototools_water_prev"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Nav.ChevronLeft,
+                contentDescription = stringResource(R.string.world_phototools_water_prev_cd),
+            )
+        }
+        ThemedSurface(
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 40.dp),
+            contentPadding = PaddingValues(
+                horizontal = densityTokens.cardPadding,
+                vertical = densityTokens.compactSpacing,
+            ),
+            enabled = !envLockedByRlva,
+        ) {
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(waterPresetLabelRes(activeWaterPreset)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (envLockedByRlva) cs.onSurface.copy(alpha = 0.38f) else cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("phototools_water_active_label"),
+                )
+            }
+        }
+        ThemedIconButton(
+            onClick = { onSelectWaterPreset(PhototoolsWaterPresets.stepPreset(activeWaterPreset, 1)) },
+            enabled = !envLockedByRlva,
+            modifier = Modifier.testTag("phototools_water_next"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Nav.ChevronRight,
+                contentDescription = stringResource(R.string.world_phototools_water_next_cd),
+            )
+        }
+    }
+    ThemedFlowActionRow(
+        modifier = Modifier.selectableGroup(),
+        horizontalSpacing = 6.dp,
+    ) {
+        for (preset in PhototoolsWaterPresets.PRESET_NAMES) {
+            ThemedChip(
+                selected = activeWaterPreset == preset,
+                enabled = !envLockedByRlva,
+                onClick = { onSelectWaterPreset(preset) },
+                label = { Text(stringResource(waterPresetLabelRes(preset))) },
+                modifier = Modifier.testTag("phototools_water_${preset.lowercase().replace(' ', '_')}"),
+            )
+        }
+    }
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_phototools_pause_clouds_title),
+        summary = stringResource(R.string.world_phototools_pause_clouds_summary),
+        checked = cloudsPaused,
+        enabled = !envLockedByRlva,
+        onCheckedChange = onCloudsPausedChange,
+        modifier = Modifier.testTag("phototools_pause_clouds"),
+    )
 }

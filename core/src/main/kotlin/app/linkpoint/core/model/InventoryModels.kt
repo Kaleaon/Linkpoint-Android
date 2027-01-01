@@ -681,3 +681,83 @@ data class InventoryLinkBatchResult(
     val succeededCount: Int get() = outcomes.count { it.succeeded }
     val failedCount: Int get() = outcomes.count { !it.succeeded }
 }
+
+/** Recipient target for a gift bundle delivery. */
+data class GiftBundleRecipient(
+    val agentId: UUID,
+    val displayName: String = "",
+)
+
+/** Request to assemble and deliver a named gift bundle folder to one or more recipients. */
+data class GiftBundleDeliveryRequest(
+    val folderName: String,
+    val folderIds: List<UUID> = emptyList(),
+    val itemIds: List<UUID> = emptyList(),
+    val recipients: List<GiftBundleRecipient>,
+    val notecardTitle: String? = null,
+    val notecardBody: String? = null,
+    val keepLocalCopy: Boolean = false,
+    val stagingParentFolderId: UUID? = null,
+)
+
+/** Execution phase of a gift bundle assembly and batch delivery operation. */
+enum class GiftBundleDeliveryPhase {
+    ASSEMBLING,
+    DELIVERING,
+    CLEANING_UP,
+}
+
+/** Live progress snapshot for gift bundle assembly and batch delivery. */
+data class GiftBundleDeliveryProgress(
+    val phase: GiftBundleDeliveryPhase,
+    val completedRecipients: Int,
+    val totalRecipients: Int,
+    val currentRecipientName: String = "",
+)
+
+/** Per-recipient outcome of a gift bundle delivery. */
+data class GiftBundleRecipientOutcome(
+    val recipientId: UUID,
+    val recipientName: String,
+    val succeeded: Boolean,
+    val offerSessionId: UUID? = null,
+    val error: String? = null,
+)
+
+/** Aggregated result of a gift bundle assembly and multi-recipient delivery. */
+data class GiftBundleDeliveryResult(
+    val stagingFolderId: UUID? = null,
+    val stagingFolderCleanedUp: Boolean = false,
+    val outcomes: List<GiftBundleRecipientOutcome> = emptyList(),
+    val assemblyError: String? = null,
+    val cleanupError: String? = null,
+) {
+    val succeededCount: Int get() = outcomes.count { it.succeeded }
+    val failedCount: Int get() = outcomes.count { !it.succeeded }
+    val totalRecipients: Int get() = outcomes.size
+    val allSucceeded: Boolean get() = assemblyError == null && outcomes.isNotEmpty() && failedCount == 0
+    val hasFailures: Boolean get() = assemblyError != null || failedCount > 0
+    val succeededRecipientIds: Set<UUID>
+        get() = outcomes.asSequence().filter { it.succeeded }.map { it.recipientId }.toSet()
+    val failedRecipientIds: Set<UUID>
+        get() = outcomes.asSequence().filterNot { it.succeeded }.map { it.recipientId }.toSet()
+    val errors: List<String>
+        get() = buildList {
+            assemblyError?.let { add(it) }
+            outcomes.forEach { outcome ->
+                if (!outcome.succeeded && !outcome.error.isNullOrBlank()) {
+                    val label = outcome.recipientName.ifBlank { outcome.recipientId.toString().take(8) }
+                    add("$label: ${outcome.error}")
+                }
+            }
+            cleanupError?.let { add(it) }
+        }
+
+    fun toBulkInventoryResult(): BulkInventoryResult = BulkInventoryResult(
+        succeeded = succeededCount,
+        failed = if (assemblyError != null && outcomes.isEmpty()) 1 else failedCount,
+        failedIds = failedRecipientIds,
+        succeededIds = succeededRecipientIds,
+        errors = errors,
+    )
+}

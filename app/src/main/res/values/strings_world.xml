@@ -11,12 +11,16 @@
     <string name="automation_banner_fallback_parcel">parcel</string>
     <string name="automation_banner_fallback_region">region</string>
     <string name="automation_banner_trigger_app_background">%1$s ran when app moved to background</string>
+    <string name="automation_banner_trigger_battery_at_least">%1$s ran when battery reached %2$d%%</string>
+    <string name="automation_banner_trigger_battery_below">%1$s ran when battery dropped to %2$d%%</string>
     <string name="automation_banner_trigger_battery_saver">%1$s ran when Battery Saver activated</string>
     <string name="automation_banner_trigger_bt_connected">%1$s ran when Bluetooth audio connected</string>
     <string name="automation_banner_trigger_bt_connected_device">%1$s ran when Bluetooth audio connected (%2$s)</string>
     <string name="automation_banner_trigger_bt_disconnected">%1$s ran when Bluetooth audio disconnected</string>
     <string name="automation_banner_trigger_car_connected">%1$s ran when Android Auto connected</string>
     <string name="automation_banner_trigger_car_disconnected">%1$s ran when Android Auto disconnected</string>
+    <string name="automation_banner_trigger_charger_connected">%1$s ran when charger connected</string>
+    <string name="automation_banner_trigger_charger_disconnected">%1$s ran when charger disconnected</string>
     <plurals name="automation_banner_trigger_crowd_count_high">
         <item quantity="one">%1$s ran when nearby crowd reached %2$d avatar</item>
         <item quantity="other">%1$s ran when nearby crowd reached %2$d avatars</item>
@@ -2197,6 +2201,8 @@
     <string name="world_phototools_passthrough_unavailable_backend">Camera Passthrough requires hardware Filament rendering with translucent blending.</string>
     <string name="world_phototools_passthrough_unavailable_no_camera">No camera hardware is available on this device for Camera Passthrough.</string>
     <string name="world_phototools_passthrough_unavailable_permission">Camera permission is required for Camera Passthrough.</string>
+    <string name="world_phototools_pause_clouds_summary">Freeze cloud drift while framing shots</string>
+    <string name="world_phototools_pause_clouds_title">Pause Clouds</string>
     <string name="world_phototools_precipitation_intensity">Precipitation Intensity</string>
     <string name="world_phototools_quality_aa_label">Anti-Aliasing</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA, and SSR are paused while Battery Saver is active.</string>
@@ -2221,6 +2227,7 @@
     <string name="world_phototools_section_camera_lens">Camera Lens &amp; Rig</string>
     <string name="world_phototools_section_capture_export">Capture &amp; Export</string>
     <string name="world_phototools_section_eep_sky">EEP Sky &amp; Lighting</string>
+    <string name="world_phototools_section_water_preset">Water Preset</string>
     <string name="world_phototools_shadows">Shadows</string>
     <string name="world_phototools_sky_aurora">Sky Aurora</string>
     <string name="world_phototools_sky_env_locked_rlva">Sky &amp; environment edits locked by RLVa (@setenv=n)</string>
@@ -2269,6 +2276,13 @@
     <string name="world_phototools_vignette_roundness">Roundness</string>
     <string name="world_phototools_vignette_summary">Zero-pass photographic edge darkening</string>
     <string name="world_phototools_vignette_title">Lens Vignette</string>
+    <string name="world_phototools_water_next_cd">Next water preset</string>
+    <string name="world_phototools_water_preset_clear_tropical">Clear Tropical</string>
+    <string name="world_phototools_water_preset_deep_ocean">Deep Ocean</string>
+    <string name="world_phototools_water_preset_default">Default</string>
+    <string name="world_phototools_water_preset_glass_calm">Glass Calm</string>
+    <string name="world_phototools_water_preset_murky">Murky</string>
+    <string name="world_phototools_water_prev_cd">Previous water preset</string>
     <string name="world_phototools_white_balance">White Balance</string>
     <string name="world_phototools_wind_strength">Wind Strength</string>
     <string name="world_physics_range_label">Physics Range</string>

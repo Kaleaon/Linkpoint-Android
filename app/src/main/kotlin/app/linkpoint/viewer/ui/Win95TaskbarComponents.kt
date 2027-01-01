@@ -1,0 +1,528 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.PopupProperties
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.ui.components.RetroBevelPolarity
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedPopup
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
+import app.linkpoint.viewer.ui.components.requestFocusSafely
+import app.linkpoint.viewer.ui.components.resolveWin95TitlebarGradientColors
+import app.linkpoint.viewer.ui.components.retroBevelChrome
+import app.linkpoint.viewer.ui.components.sharpBevelFrameInset
+import app.linkpoint.viewer.ui.components.themedInteractiveState
+
+private const val WIN95_CLASSIC_CLOCK_TRAY_MIN_EFFECTIVE_WIDTH_DP: Float = 600f
+private val WIN95_START_MENU_SIDEBAR_WIDTH: Dp = 28.dp
+private val WIN95_START_MENU_MIN_WIDTH: Dp = 224.dp
+private val WIN95_START_MENU_MAX_WIDTH: Dp = 300.dp
+
+/**
+ * Returns `true` when [Win95ClassicShell] has enough horizontal budget on a wide viewport to mount
+ * the trailing recessed taskbar clock tray without crowding navigation tabs. Compact phones always
+ * return `false`.
+ */
+internal fun shouldShowWin95ClassicTaskbarClockTray(
+    isWide: Boolean,
+    viewportWidthDp: Dp?,
+    fontScale: Float,
+): Boolean {
+    if (!isWide) return false
+    val widthDp = viewportWidthDp ?: return true
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    return (widthDp.value / safeFontScale) >= WIN95_CLASSIC_CLOCK_TRAY_MIN_EFFECTIVE_WIDTH_DP
+}
+
+/**
+ * Computes a single non-double-counted unread count for the Win95 recessed taskbar tray cue.
+ */
+internal fun resolveWin95TrayUnreadCount(state: ShellChromeState): Int {
+    val moreCount = state.badgeCount(NavDestination.MORE)
+    val directCount = state.badgeCount(NavDestination.CHAT) + state.badgeCount(NavDestination.FRIENDS)
+    return maxOf(moreCount, directCount).coerceAtLeast(0)
+}
+
+/**
+ * Shared Windows 95 Start button and anchored raised double-bevel Start menu popup used across
+ * both [Win95ClassicShell] and [DesktopTaskbar].
+ *
+ * Clicking `win95_start_button` toggles the Start menu popup and depresses the button with
+ * [RetroBevelPolarity.SUNKEN] while open (or while [NavDestination.MORE] is active).
+ */
+@Composable
+internal fun Win95StartButtonWithMenu(
+    state: ShellChromeState,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
+    var startMenuExpanded by remember { mutableStateOf(false) }
+    var anchorHeightPx by remember { mutableIntStateOf(0) }
+
+    val startSelected =
+        if (state.isWide) {
+            state.isWideDestinationActive(NavDestination.MORE)
+        } else {
+            state.navLayout.compactSelectionFor(state.selectedDestination) == NavDestination.MORE
+        }
+    val startActive = startSelected || startMenuExpanded
+    val startInteractionSource = remember { MutableInteractionSource() }
+    val startBevelPolarity = rememberRetroBevelPolarity(
+        look = state.look,
+        interactionSource = startInteractionSource,
+        selectedOrChecked = startActive,
+    )
+
+    Box(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .onSizeChanged { anchorHeightPx = it.height }
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .clip(RectangleShape)
+                .background(cs.surface)
+                .shellTabFocusRing(startInteractionSource, RectangleShape)
+                .retroBevelChrome(look = state.look, polarity = startBevelPolarity)
+                .semantics { selected = startActive }
+                .themedInteractiveState(
+                    interactionSource = startInteractionSource,
+                    enabled = true,
+                    shape = RectangleShape,
+                    pointerIcon = PointerIcon.Hand,
+                    drawBorder = false,
+                )
+                .audioClickable(
+                    interactionSource = startInteractionSource,
+                    indication = ripple(),
+                    role = Role.Button,
+                    sound = null,
+                    onClick = { startMenuExpanded = !startMenuExpanded },
+                )
+                .padding(horizontal = density.compactSpacing, vertical = density.microSpacing)
+                .testTag("win95_start_button"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Nav.TilesGrid,
+                contentDescription = null,
+                tint = cs.primary,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = stringResource(R.string.shell_classic_start),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = cs.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            ShellTabBadge(
+                count = state.badgeCount(NavDestination.MORE),
+                destination = NavDestination.MORE,
+                active = startActive,
+            )
+        }
+
+        if (startMenuExpanded) {
+            Win95StartMenuPopup(
+                state = state,
+                anchorHeightPx = anchorHeightPx,
+                onDismissRequest = { startMenuExpanded = false },
+            )
+        }
+    }
+}
+
+@Composable
+private fun Win95StartMenuPopup(
+    state: ShellChromeState,
+    anchorHeightPx: Int,
+    onDismissRequest: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val configuration = LocalConfiguration.current
+    val viewportWidthDp = state.viewportWidthDp ?: configuration.screenWidthDp.dp
+    val viewportHeightDp = configuration.screenHeightDp.dp
+    val popupMaxWidth = (viewportWidthDp - 16.dp).coerceIn(200.dp, WIN95_START_MENU_MAX_WIDTH)
+    val popupMinWidth = minOf(WIN95_START_MENU_MIN_WIDTH, popupMaxWidth)
+    val popupMaxHeight = (viewportHeightDp * 0.72f).coerceAtLeast(180.dp)
+    val titlebarColors = resolveWin95TitlebarGradientColors(
+        colorScheme = cs,
+        highContrast = state.look.highContrast,
+    )
+    val primaryDestinations = remember(state.navLayout.compactItems) {
+        state.navLayout.compactItems.filterNot { it == NavDestination.MORE }
+    }
+
+    ThemedPopup(
+        onDismissRequest = onDismissRequest,
+        alignment = Alignment.BottomStart,
+        offset = IntOffset(0, -anchorHeightPx),
+        properties = PopupProperties(
+            focusable = true,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true,
+        ),
+        playTransitionSound = true,
+        autoEmitOpen = true,
+        lifecycleKey = Unit,
+    ) {
+        val popupFocusRequester = remember { FocusRequester() }
+        LaunchedEffect(Unit) {
+            popupFocusRequester.requestFocusSafely()
+        }
+        Box(
+            modifier = Modifier
+                .widthIn(min = popupMinWidth, max = popupMaxWidth)
+                .heightIn(max = popupMaxHeight)
+                .background(cs.surface)
+                .retroBevelChrome(
+                    look = state.look,
+                    polarity = RetroBevelPolarity.RAISED,
+                    doubleBevel = true,
+                )
+                .sharpBevelFrameInset(look = state.look, layout = state.layout)
+                .focusRequester(popupFocusRequester)
+                .linkpointFocusable()
+                .testTag("win95_start_menu_popup"),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+            ) {
+                // Classic Windows 95 vertical branding sidebar
+                val menuDensity = LocalLinkpointDensity.current
+                Box(
+                    modifier = Modifier
+                        .width(WIN95_START_MENU_SIDEBAR_WIDTH)
+                        .fillMaxHeight()
+                        .background(Brush.verticalGradient(listOf(titlebarColors.end, titlebarColors.start)))
+                        .padding(vertical = menuDensity.listSpacing)
+                        .testTag("win95_start_menu_sidebar"),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    Text(
+                        text = stringResource(R.string.shell_classic_start_sidebar_brand),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = titlebarColors.content,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .clearAndSetSemantics {}
+                            .verticalRotatedCounterClockwise()
+                            .graphicsLayer { rotationZ = -90f },
+                    )
+                }
+
+                // Single flat grouped column with dividers (no nested cascading submenus)
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 2.dp),
+                ) {
+                    primaryDestinations.forEach { dest ->
+                        Win95StartMenuItem(
+                            label = localizedTabLabel(dest, useRailLabel = true),
+                            icon = dest.icon,
+                            selected = state.isDestinationActive(dest),
+                            badgeCount = state.badgeCount(dest),
+                            playInteractionSound = false,
+                            onClick = {
+                                onDismissRequest()
+                                state.onSelectDestination(dest)
+                            },
+                            modifier = Modifier.testTag("win95_start_menu_item_${dest.testTagKey}"),
+                        )
+                    }
+
+                    ThemedHorizontalDivider(modifier = Modifier.padding(horizontal = menuDensity.compactSpacing, vertical = 2.dp))
+
+                    Win95StartMenuItem(
+                        label = stringResource(R.string.shell_classic_menu_more_hub),
+                        icon = NavDestination.MORE.icon,
+                        selected = state.isDestinationActive(NavDestination.MORE),
+                        badgeCount = state.badgeCount(NavDestination.MORE),
+                        playInteractionSound = false,
+                        onClick = {
+                            onDismissRequest()
+                            state.onSelectDestination(NavDestination.MORE)
+                        },
+                        modifier = Modifier.testTag("win95_start_menu_item_more"),
+                    )
+
+                    ThemedHorizontalDivider(modifier = Modifier.padding(horizontal = menuDensity.compactSpacing, vertical = 2.dp))
+
+                    Win95StartMenuItem(
+                        label = stringResource(R.string.shell_desktop_theme_studio),
+                        icon = LinkpointIcons.System.ThemeStudio,
+                        selected = false,
+                        onClick = {
+                            onDismissRequest()
+                            state.onOpenAppearance()
+                        },
+                        modifier = Modifier.testTag("win95_start_menu_item_appearance"),
+                    )
+
+                    Win95StartMenuItem(
+                        label = stringResource(R.string.shell_classic_menu_balance),
+                        icon = LinkpointIcons.System.Wallet,
+                        selected = false,
+                        onClick = {
+                            onDismissRequest()
+                            state.onOpenBalance()
+                        },
+                        modifier = Modifier.testTag("win95_start_menu_item_balance"),
+                    )
+
+                    Win95StartMenuItem(
+                        label = stringResource(R.string.shell_root_my_profile),
+                        icon = LinkpointIcons.Avatar.Profile,
+                        selected = false,
+                        onClick = {
+                            onDismissRequest()
+                            state.onOpenMyProfile()
+                        },
+                        modifier = Modifier.testTag("win95_start_menu_item_profile"),
+                    )
+
+                    ThemedHorizontalDivider(modifier = Modifier.padding(horizontal = menuDensity.compactSpacing, vertical = 2.dp))
+
+                    Win95StartMenuItem(
+                        label = stringResource(R.string.shell_root_log_out),
+                        icon = LinkpointIcons.System.Logout,
+                        selected = false,
+                        onClick = {
+                            onDismissRequest()
+                            state.onLogout()
+                        },
+                        modifier = Modifier.testTag("win95_start_menu_item_logout"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Win95StartMenuItem(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    badgeCount: Int = 0,
+    playInteractionSound: Boolean = true,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val badgeLabel = formatShellBadgeCount(badgeCount)
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .clip(RectangleShape)
+            .background(if (selected) cs.surfaceContainerHigh else cs.surface)
+            .shellTabFocusRing(interactionSource, RectangleShape)
+            .themedInteractiveState(
+                interactionSource = interactionSource,
+                enabled = true,
+                shape = RectangleShape,
+                pointerIcon = PointerIcon.Hand,
+                drawBorder = false,
+            )
+            .audioClickable(
+                interactionSource = interactionSource,
+                indication = ripple(),
+                role = Role.Button,
+                sound = if (playInteractionSound) UiInteractionSound.BUTTON_TAP else null,
+                onClick = onClick,
+            )
+            .padding(horizontal = density.listSpacing, vertical = density.compactSpacing),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (selected) cs.primary else cs.onSurface,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            color = cs.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (badgeLabel != null) {
+            Box(
+                modifier = Modifier
+                    .background(cs.primary)
+                    .padding(horizontal = density.compactSpacing, vertical = 1.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = badgeLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.onPrimary,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Shared recessed Windows 95 taskbar system tray well displaying `clockText` (falling back to
+ * `"—"` when blank) and an optional compact unread indicator when [unreadCount] is positive.
+ */
+@Composable
+internal fun Win95TaskbarClockTray(
+    clockText: String,
+    unreadCount: Int,
+    look: ResolvedLook = LocalLinkpointLook.current,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
+    val resolvedClock = clockText.ifBlank { "—" }
+    val unreadLabel = formatShellBadgeCount(unreadCount)
+
+    Row(
+        modifier = modifier
+            .heightIn(min = 32.dp)
+            .clip(RectangleShape)
+            .background(cs.surface)
+            .retroBevelChrome(
+                look = look,
+                polarity = RetroBevelPolarity.SUNKEN,
+                doubleBevel = false,
+            )
+            .padding(horizontal = density.listSpacing, vertical = density.microSpacing)
+            .testTag("win95_taskbar_clock_tray"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+    ) {
+        if (unreadLabel != null) {
+            Row(
+                modifier = Modifier.testTag("win95_taskbar_tray_unread"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Comms.Notifications,
+                    contentDescription = null,
+                    tint = cs.primary,
+                    modifier = Modifier.size(12.dp),
+                )
+                Text(
+                    text = unreadLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.primary,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Text(
+            text = resolvedClock,
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = look.monoFontFamily),
+            fontWeight = FontWeight.Medium,
+            color = cs.onSurface,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.testTag("win95_taskbar_clock_text"),
+        )
+    }
+}
+
+private fun Modifier.verticalRotatedCounterClockwise(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(
+        constraints.copy(
+            minWidth = constraints.minHeight,
+            maxWidth = constraints.maxHeight,
+            minHeight = constraints.minWidth,
+            maxHeight = constraints.maxWidth,
+        ),
+    )
+    layout(placeable.height, placeable.width) {
+        placeable.place(
+            x = -(placeable.width - placeable.height) / 2,
+            y = (placeable.width - placeable.height) / 2,
+        )
+    }
+}

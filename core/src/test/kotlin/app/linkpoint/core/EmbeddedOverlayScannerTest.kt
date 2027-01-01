@@ -56,6 +56,53 @@ class EmbeddedOverlayScannerTest {
     }
 
     @Test
+    fun detectsThemedModalDialogDialogAndBasicAlertDialogInvocations() {
+        val source = """
+            package app.linkpoint.viewer.ui
+
+            // @Composable fun CommentedModal() { ThemedModalDialog(onDismissRequest = {}) {} }
+            private const val DOC = "Dialog(onDismissRequest = {}) BasicAlertDialog(onDismissRequest = {})"
+
+            @Composable
+            internal fun SampleThemedModalHost() {
+                ThemedModalDialog(onDismissRequest = {}) {}
+            }
+
+            @Composable
+            private fun SampleComposeDialogHost() {
+                Dialog(onDismissRequest = {}) {}
+            }
+
+            @Composable
+            internal fun SampleBasicAlertHost() {
+                BasicAlertDialog(onDismissRequest = {}) {}
+            }
+        """.trimIndent()
+
+        val discovered = EmbeddedOverlayScanner.scanSource("SampleModalsUi.kt", source)
+        assertEquals(
+            listOf(
+                "SampleModalsUi.kt#SampleThemedModalHost",
+                "SampleModalsUi.kt#SampleComposeDialogHost",
+                "SampleModalsUi.kt#SampleBasicAlertHost",
+            ),
+            discovered.map { it.key },
+        )
+        assertTrue(
+            "Expected ThemedModalDialog match reason",
+            "ThemedModalDialog" in discovered[0].matchReasons,
+        )
+        assertTrue(
+            "Expected Dialog match reason",
+            "Dialog" in discovered[1].matchReasons,
+        )
+        assertTrue(
+            "Expected BasicAlertDialog match reason",
+            "BasicAlertDialog" in discovered[2].matchReasons,
+        )
+    }
+
+    @Test
     fun detectsReceiverTypeAndInlineComposableDeclarations() {
         val source = """
             package app.linkpoint.viewer.ui

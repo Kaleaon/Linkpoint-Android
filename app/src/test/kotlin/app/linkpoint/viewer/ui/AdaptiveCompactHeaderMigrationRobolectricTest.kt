@@ -281,7 +281,7 @@ class AdaptiveCompactHeaderMigrationRobolectricTest {
             surfaceDisplayName = surfaceDisplayName,
             configName = configName,
             viewportWidthDp = 320f,
-            viewportHeightDp = 640f,
+            viewportHeightDp = 533f,
             fontScale = fontScale,
         ).filter { it.rule in guardedRules }
         assertTrue(
