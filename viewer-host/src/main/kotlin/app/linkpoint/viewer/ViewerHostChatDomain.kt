@@ -658,6 +658,7 @@ internal class ViewerHostChatDomainImpl(
     ).also {
         chatLogStoreRef = it
         MobileMaterialCompiler.updateMaxCacheBytes(prefs.deviceTierDefaults.filamatCacheMaxBytes)
+        SafPendingActionStore.updateMaxTotalBytes(prefs.deviceTierDefaults.safPendingActionMaxBytes)
     }
 
     /** Account-scoped persistent drafts for unsaved notecard edits (title/body only). */
@@ -670,6 +671,8 @@ internal class ViewerHostChatDomainImpl(
     /** Grid- and hashed-account-scoped persistent revision store for LSL/SLua scripts. */
     override val scriptRevisionStore = ScriptRevisionStore(
         rootDir = File(app.filesDir, ScriptRevisionStore.DIRECTORY_NAME),
+        maxRevisionsPerScript = prefs.deviceTierDefaults.scriptRevisionMaxRevisionsPerScript,
+        maxTotalBytes = prefs.deviceTierDefaults.scriptRevisionMaxBytes,
     ).also { runtime.scriptRevisionStoreRef = it }
 
     /** Grid- and account-scoped persistent store for group notice drafts, templates, and scheduled notices. */
@@ -680,7 +683,8 @@ internal class ViewerHostChatDomainImpl(
     /** Grid- and account-scoped persistent store for reusable merchant IM support reply templates. */
     override val merchantReplyTemplateStore = MerchantReplyTemplateStore(
         rootDir = MerchantReplyTemplateStore.defaultRootDir(app),
-    )
+        maxTotalBytes = prefs.deviceTierDefaults.merchantReplyTemplateMaxBytes,
+    ).also { runtime.merchantReplyTemplateStoreRef = it }
 
     override val merchantReplyTemplates = MerchantReplyTemplateController(
         store = merchantReplyTemplateStore,
