@@ -2,6 +2,10 @@
 <resources>
     <string name="a11y_state_collapsed">Свёрнуто</string>
     <string name="a11y_state_expanded">Развёрнуто</string>
+    <string name="a11y_state_not_selected">Не выбрано</string>
+    <string name="a11y_state_off">Выкл.</string>
+    <string name="a11y_state_on">Вкл.</string>
+    <string name="a11y_state_selected">Выбрано</string>
     <string name="action_cancel">Отмена</string>
     <string name="action_close">Закрыть</string>
     <string name="action_retry">Повторить</string>

@@ -70,7 +70,6 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/AttachmentUiControlsTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/AvatarComplexityContrastTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/AvatarHealthUiContractTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/BackupRestoreResetUiContractTest.kt
-app/src/test/kotlin/app/linkpoint/viewer/ui/BlockKeypadLogicTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/BlockedListLogicTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/BodyShapeEditorTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/BomLayerManagerLogicTest.kt

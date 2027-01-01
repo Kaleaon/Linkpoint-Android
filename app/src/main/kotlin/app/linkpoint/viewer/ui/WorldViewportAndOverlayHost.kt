@@ -242,10 +242,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         onRequestViewportFocus = { requestViewportFocus(clearComposeFocus = true) },
         onReleaseViewportFocusToHud = { releaseViewportFocusToHud() },
         onRecenterCamera = { renderer.cameraRig.resetToDefault(host.session.bodyYawRadians) },
-        onExitToChat = {
-            haltWorldInputs()
-            onFocusChat()
-        },
+        onExitToChat = { releaseViewportFocusAndFocusChat() },
         onDismissChatMiniFeed = { chatMiniFeedExpanded = false },
         onDismissHudEditLayoutMode = { hudEditLayoutMode = false },
         onExitHud2dEditLayoutMode = { exitHud2dEditLayoutMode() },
@@ -453,6 +450,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         performHaptic(HapticEffect.CHIP_TAP)
                         renderer.stopVideoRecording(app.linkpoint.viewer.world.VideoStopReason.USER_STOPPED)
                     },
+                    shellOverlayInsets = shellOverlayInsets,
                     modifier = Modifier.fillMaxSize(),
                 )
             }

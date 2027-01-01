@@ -66,6 +66,7 @@ import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.GraphicsPreset
+import app.linkpoint.viewer.world.GraphicsPresetApplyScope
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.SavedGraphicsPreset
@@ -87,6 +88,8 @@ internal fun GraphicsSavedPresetsSection(
     state: GraphicsSettingsState,
     savedPresets: List<SavedGraphicsPreset>,
     activeSavedPreset: SavedGraphicsPreset?,
+    presetApplyScope: GraphicsPresetApplyScope,
+    savedPresetAvatarDiffers: Boolean,
     panelAccent: Color,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -150,7 +153,7 @@ internal fun GraphicsSavedPresetsSection(
                             selected = isCurrent,
                             role = Role.RadioButton,
                             accent = panelAccent,
-                            onClick = { host.applyGraphicsSnapshot(preset.snapshot) },
+                            onClick = { host.applyGraphicsSnapshot(preset.snapshot, scope = presetApplyScope) },
                             modifier = Modifier.testTag("settings_saved_preset_${preset.name.lowercase().replace(' ', '_')}"),
                         )
                         ThemedIconButton(
@@ -169,6 +172,18 @@ internal fun GraphicsSavedPresetsSection(
                     }
                 }
             }
+        }
+
+        if (savedPresetAvatarDiffers && activeSavedPreset != null) {
+            Text(
+                text = stringResource(
+                    FeatureSettingsR.string.settings_graphics_avatar_differs_from_saved_preset,
+                    activeSavedPreset.name,
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("settings_graphics_saved_preset_avatar_differs_notice"),
+            )
         }
     }
 }
@@ -276,8 +291,8 @@ internal fun GraphicsGeneralTabSection(
         modifier = Modifier.testTag("settings_pbr_materials_toggle"),
     )
     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-    val effectiveDrawDistance = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
-        userDrawDistanceMeters = drawDistanceMeters,
+    val effectiveDrawDistance = controlCap.effectiveDrawDistanceMeters(
+        rawDrawDistanceMeters = drawDistanceMeters,
         drawDistanceScale = activeGovernorBudget.drawDistanceScale,
     )
     val drawDistanceScaledDown = effectiveDrawDistance < drawDistanceMeters - 0.5f
@@ -349,8 +364,8 @@ internal fun GraphicsGeneralTabSection(
             sliderModifier = Modifier.testTag("settings_progressive_draw_distance_interval_slider"),
         )
     }
-    val effectiveMaxObjects = WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
-        userMaxDrawnObjects = maxDrawnObjects,
+    val effectiveMaxObjects = controlCap.effectiveMaxDrawnObjects(
+        rawMaxDrawnObjects = maxDrawnObjects,
         drawnObjectsScale = activeGovernorBudget.drawnObjectsScale,
     )
     val maxObjectsScaledDown = effectiveMaxObjects < maxDrawnObjects
@@ -429,6 +444,7 @@ internal fun GraphicsGeneralTabSection(
     GraphicsGeneralPromotedControls(
         host = host,
         controlCap = controlCap,
+        runtimePolicy = runtimePolicy,
     )
 }
 
@@ -475,8 +491,8 @@ internal fun GraphicsMeshAvatarsTabSection(
         )
     }
 
-    val effectiveLod = WorldRenderOptimization.resolveEffectiveLodFactor(
-        userLodFactor = lodFactor,
+    val effectiveLod = controlCap.effectiveLodFactor(
+        rawLodFactor = lodFactor,
         lodScaleMultiplier = activeGovernorBudget.lodScaleMultiplier,
     )
     val lodScaledDown = effectiveLod < lodFactor - 0.01f
@@ -695,6 +711,7 @@ internal fun GraphicsMeshAvatarsTabSection(
 private fun LocalAndAttachedLightsBlock(
     renderAttachedLights: Boolean,
     maxLocalLights: Int,
+    localLightsState: LocalLightsControlState,
     onRenderAttachedLightsChange: (Boolean) -> Unit,
     onMaxLocalLightsChange: (Int) -> Unit,
 ) {
@@ -703,6 +720,22 @@ private fun LocalAndAttachedLightsBlock(
     val autoLabel = viewerStringResource("settings_graphics_max_local_lights_auto", "Auto")
     val offLabel = viewerStringResource("settings_graphics_max_local_lights_off", "Off (0)")
     val maxLabel = LocaleFormatters.formatInteger(RenderSettingBounds.MAX_MAX_LOCAL_LIGHTS)
+    val currentTargetLabel = when (clampedMaxLocalLights) {
+        RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO -> autoLabel
+        RenderSettingBounds.MAX_LOCAL_LIGHTS_OFF -> offLabel
+        else -> LocaleFormatters.formatInteger(clampedMaxLocalLights)
+    }
+    val capBadgeLabel = localLightsState.badgeKey?.localizedLabel()
+    val effectiveValueLabel = if (localLightsState.isCapped) {
+        viewerStringResource(
+            "settings_graphics_slider_effective_value",
+            "%1\$s (active %2\$s)",
+            currentTargetLabel,
+            LocaleFormatters.formatInteger(localLightsState.effectiveMaxLocalLights),
+        )
+    } else {
+        null
+    }
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         modifier = Modifier
@@ -767,19 +800,36 @@ private fun LocalAndAttachedLightsBlock(
                 steps = RenderSettingBounds.MAX_MAX_LOCAL_LIGHTS - RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO - 1,
                 unit = SliderValueUnit.INTEGER,
                 valueFormatter = { v ->
-                    when (val mapped = RenderSettingBounds.clampMaxLocalLights(v.roundToInt())) {
-                        RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO -> autoLabel
-                        RenderSettingBounds.MAX_LOCAL_LIGHTS_OFF -> offLabel
-                        else -> LocaleFormatters.formatInteger(mapped)
+                    val mapped = RenderSettingBounds.clampMaxLocalLights(v.roundToInt())
+                    if (mapped == clampedMaxLocalLights && effectiveValueLabel != null) {
+                        effectiveValueLabel
+                    } else {
+                        when (mapped) {
+                            RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO -> autoLabel
+                            RenderSettingBounds.MAX_LOCAL_LIGHTS_OFF -> offLabel
+                            else -> LocaleFormatters.formatInteger(mapped)
+                        }
                     }
                 },
                 titleAccessory = {
-                    ThemedChip(
-                        selected = clampedMaxLocalLights == RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO,
-                        onClick = { onMaxLocalLightsChange(RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO) },
-                        label = { Text(autoLabel) },
-                        modifier = Modifier.testTag("settings_max_local_lights_auto_chip"),
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                    ) {
+                        capBadgeLabel?.let { activeBadge ->
+                            BackendCapabilityBadge(
+                                label = activeBadge,
+                                modifier = Modifier.testTag("settings_max_local_lights_cap_badge"),
+                                mergeSemantics = true,
+                            )
+                        }
+                        ThemedChip(
+                            selected = clampedMaxLocalLights == RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO,
+                            onClick = { onMaxLocalLightsChange(RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO) },
+                            label = { Text(autoLabel) },
+                            modifier = Modifier.testTag("settings_max_local_lights_auto_chip"),
+                        )
+                    }
                 },
                 sliderModifier = Modifier.testTag("settings_max_local_lights_slider"),
             )
@@ -867,6 +917,7 @@ internal fun GraphicsLightingTabSection(
     LocalAndAttachedLightsBlock(
         renderAttachedLights = renderAttachedLights,
         maxLocalLights = maxLocalLights,
+        localLightsState = runtimePolicy.localLights,
         onRenderAttachedLightsChange = host::setRenderAttachedLights,
         onMaxLocalLightsChange = host::setMaxLocalLights,
     )

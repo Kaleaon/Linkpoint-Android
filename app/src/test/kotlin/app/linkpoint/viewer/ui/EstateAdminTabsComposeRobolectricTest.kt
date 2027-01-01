@@ -1405,4 +1405,66 @@ class EstateAdminTabsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("parcel_env_customize_btn").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("parcel_env_reset_btn").performScrollTo().assertIsNotEnabled()
     }
+
+    @Test
+    fun estateToolsSectionDangerRestartAccordionStartsCollapsedAndExpands() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val parcel = ParcelInfo(
+            localId = 44,
+            name = "Harbor Plaza",
+            description = "",
+            areaSqm = 1024,
+            ownerId = selfId,
+            maxPrims = 351,
+            totalPrims = 40,
+            musicUrl = "",
+            mediaUrl = "",
+        )
+        val region = RegionInfo(
+            name = "Harbor Cove",
+            access = 13,
+            handle = 0L,
+            regionFlags = 0L,
+            isEstateManager = true,
+        )
+        val _ = configureSession(
+            session = app.host.session,
+            connected = true,
+            agentId = selfId,
+            region = region,
+            settingsState = EstateSettingsState(
+                estateId = 100,
+                estateName = "Harbor Estate",
+                estateOwnerId = selfId,
+                loaded = true,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    EstateToolsSection(
+                        host = app.host,
+                        parcel = parcel,
+                        onFeedback = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("estate_restart_btn").assertDoesNotExist()
+        composeRule.onNodeWithTag("estate_cancel_restart_btn").assertDoesNotExist()
+
+        val _ = composeRule
+            .onNodeWithTag("estate_tools_danger_actions_accordion")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("estate_restart_btn").performScrollTo().assertIsDisplayed().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("estate_cancel_restart_btn").performScrollTo().assertIsDisplayed().assertIsEnabled()
+    }
 }

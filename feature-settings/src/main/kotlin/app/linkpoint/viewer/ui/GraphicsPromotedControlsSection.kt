@@ -15,7 +15,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
@@ -29,10 +28,13 @@ import app.linkpoint.viewer.world.RenderSettingBounds
 fun GraphicsGeneralPromotedControls(
     host: ViewerHost,
     controlCap: GraphicsControlCapabilities,
+    runtimePolicy: GraphicsRuntimePolicyState? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val effectsBudgetTier by host.effectsBudgetTier.collectAsStateWithLifecycle()
     val terrainTriplanarEnabled by host.terrainTriplanarEnabled.collectAsStateWithLifecycle()
+    val effectsBudgetState = runtimePolicy?.effectsBudget
+        ?: controlCap.resolveEffectsBudgetControlState(effectsBudgetTier)
 
     Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
         Row(
@@ -41,8 +43,12 @@ fun GraphicsGeneralPromotedControls(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             ThemedSectionTitle(viewerStringResource("settings_graphics_effects_budget_title", "Effects & Particles Budget"))
-            controlCap.effectsBudgetBadgeKey?.let { badgeKey ->
-                BackendCapabilityBadge(badgeKey.localizedLabel())
+            effectsBudgetState.badgeKey?.let { badgeKey ->
+                BackendCapabilityBadge(
+                    label = badgeKey.localizedLabel(),
+                    modifier = Modifier.testTag("settings_effects_budget_badge"),
+                    mergeSemantics = true,
+                )
             }
         }
         ThemedSegmentedSelector(
@@ -50,18 +56,20 @@ fun GraphicsGeneralPromotedControls(
                 ThemedSegmentedOption(
                     value = tier,
                     label = stringResource(effectsBudgetTierLabelRes(tier)),
+                    enabled = controlCap.isEffectsBudgetTierEnabled(tier),
                     testTag = "settings_effects_budget_${tier.key}",
                 )
             },
-            selectedValue = effectsBudgetTier,
+            selectedValue = effectsBudgetState.effectiveTier,
             onSelect = host::setEffectsBudgetTier,
             role = Role.RadioButton,
             compact = true,
         )
         Text(
-            text = viewerStringResource("settings_graphics_effects_budget_summary", "Controls particle density, volumetric effects, and water ripples subject to device limits."),
+            text = effectsBudgetSummaryText(effectsBudgetState),
             style = MaterialTheme.typography.labelSmall,
             color = cs.onSurfaceVariant,
+            modifier = Modifier.testTag("settings_effects_budget_summary"),
         )
     }
 
@@ -172,11 +180,4 @@ fun GraphicsHardwarePromotedControls(
             color = cs.onSurfaceVariant,
         )
     }
-}
-
-private fun effectsBudgetTierLabelRes(tier: EffectsBudgetTier): Int = when (tier) {
-    EffectsBudgetTier.LOW -> ViewerResourceBridge.stringResByName("settings_graphics_effects_budget_low", "Low")
-    EffectsBudgetTier.MEDIUM -> ViewerResourceBridge.stringResByName("settings_graphics_effects_budget_medium", "Med")
-    EffectsBudgetTier.HIGH -> ViewerResourceBridge.stringResByName("settings_graphics_effects_budget_high", "High")
-    EffectsBudgetTier.ULTRA -> ViewerResourceBridge.stringResByName("settings_graphics_effects_budget_ultra", "Ultra")
 }
