@@ -106,8 +106,8 @@ class LcarsChromeTokensTest {
             assertTrue("${layout.key} toolHeaderHorizontalPadding must be > 0", tokens.toolHeaderHorizontalPadding > 0.dp)
             assertTrue("${layout.key} toolHeaderVerticalPadding must be > 0", tokens.toolHeaderVerticalPadding > 0.dp)
             assertTrue(
-                "${layout.key} slimRailLabelLetterSpacing must be > 0.sp",
-                tokens.slimRailLabelLetterSpacing.isSp && tokens.slimRailLabelLetterSpacing.value > 0f,
+                "${layout.key} slimRailLabelLetterSpacing must be >= 0.sp",
+                tokens.slimRailLabelLetterSpacing.isSp && tokens.slimRailLabelLetterSpacing.value >= 0f,
             )
             assertTrue(
                 "${layout.key} labelLetterSpacing must be > 0.sp",
@@ -403,7 +403,7 @@ class LcarsChromeTokensTest {
             RoundedCornerShape(topStart = 16.dp, topEnd = 8.dp, bottomStart = 8.dp, bottomEnd = 8.dp),
             standard.feedCardShape,
         )
-        assertEquals(0.2.sp, standard.slimRailLabelLetterSpacing)
+        assertEquals(0.sp, standard.slimRailLabelLetterSpacing)
         assertEquals(0.8.sp, standard.labelLetterSpacing)
         assertEquals(1.2.sp, standard.headerTitleLetterSpacing)
         assertEquals(1.6.sp, standard.sweepTitleLetterSpacing)

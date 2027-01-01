@@ -2090,11 +2090,18 @@ class ArtDecoChromeTest {
                 .assertHeightIsEqualTo(6.dp)
         }
 
-        // Non-Art-Deco titleless sheet retains its subtle divider.
+        // Non-Art-Deco packs with DialogFooterDividerKind.NONE omit the untitled sheet footer divider.
         composeRule.runOnIdle {
             activePack = LayoutPacks.POLISHED
             highContrast = false
             reducedMotion = false
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("bottom_sheet_footer_divider").assertDoesNotExist()
+
+        // Terminal CRT preserves its subtle untitled sheet footer divider.
+        composeRule.runOnIdle {
+            activePack = LayoutPacks.TERMINAL
         }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("bottom_sheet_footer_divider")

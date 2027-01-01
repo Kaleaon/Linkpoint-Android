@@ -16,7 +16,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -260,9 +259,9 @@ fun ShoppingWishlistComparisonCard(
     val removeLabel = stringResource(FeatureInventoryR.string.commerce_wishlist_remove_item_cd, item.title)
 
     ThemedCard(
+        containerColor = if (isSkipped) cs.surfaceContainerLow else null,
         borderColor = borderColor,
         modifier = modifier
-            .alpha(if (isSkipped) 0.78f else 1f)
             .testTag("shopping_wishlist_card_${item.id}"),
     ) {
         val contentCs = MaterialTheme.colorScheme
@@ -283,7 +282,7 @@ fun ShoppingWishlistComparisonCard(
                         text = item.title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = contentCs.onSurface,
+                        color = if (isSkipped) contentCs.onSurfaceVariant else contentCs.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
