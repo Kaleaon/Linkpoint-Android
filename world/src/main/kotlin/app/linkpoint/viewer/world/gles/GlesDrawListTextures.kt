@@ -884,3 +884,48 @@ fun <T> spliceObjectItemsInScratch(
         regionHandle = key.regionHandle,
     )
 }
+
+/**
+ * Replaces all entries whose `(regionHandle, localId)` is in [replacedKeys] inside a flat
+ * [scratchItems] build list with [newItems] in a single compaction pass.
+ */
+fun <T> spliceObjectsBatchInScratch(
+    scratchItems: MutableList<GlesDrawItem<T>>,
+    replacedKeys: Set<RegionObjectKey>,
+    newItems: List<GlesDrawItem<T>>,
+) {
+    if (replacedKeys.isEmpty()) {
+        for (i in newItems.indices) {
+            val _ = scratchItems.add(newItems[i])
+        }
+        return
+    }
+    if (replacedKeys.size == 1) {
+        val key = replacedKeys.first()
+        spliceObjectItemsInScratch(
+            scratchItems = scratchItems,
+            localId = key.localId,
+            newItems = newItems,
+            regionHandle = key.regionHandle,
+        )
+        return
+    }
+    val keyLookup = RegionObjectKeyLookup(initialCapacity = (replacedKeys.size * 2).coerceAtLeast(16))
+    keyLookup.populate(replacedKeys)
+    var writeIdx = 0
+    for (readIdx in scratchItems.indices) {
+        val item = scratchItems[readIdx]
+        if (!keyLookup.contains(item.regionHandle, item.localId)) {
+            if (writeIdx != readIdx) {
+                scratchItems[writeIdx] = item
+            }
+            writeIdx++
+        }
+    }
+    for (trimIdx in scratchItems.size - 1 downTo writeIdx) {
+        val _ = scratchItems.removeAt(trimIdx)
+    }
+    for (i in newItems.indices) {
+        val _ = scratchItems.add(newItems[i])
+    }
+}
