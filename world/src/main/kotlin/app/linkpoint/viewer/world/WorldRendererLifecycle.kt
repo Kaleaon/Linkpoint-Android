@@ -13,6 +13,7 @@ import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.WaterRenderLayers
 import app.linkpoint.core.scene.sunShadowsEnabled
 import app.linkpoint.viewer.MemoryBudgetProfile
+import app.linkpoint.viewer.world.gles.DeferredSharedBufferRetirement
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.BackgroundGeometryWorker
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
@@ -546,6 +547,14 @@ internal fun WorldRenderer.bindFaceGeometry(
     builder.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, face.vb, face.ib, face.indexOffset, face.indexCount)
 }
 
+internal fun WorldRenderer.sweepRetiredJellyDollSilhouetteFaces(
+    activeFaces: Set<GpuFace>,
+): Int = DeferredSharedBufferRetirement.sweepPending(
+    current = jellyDollSilhouetteFaces,
+    pendingRetirement = pendingRetiredJellyDollSilhouetteFaces,
+    activeFaces = activeFaces,
+) { it.destroy(engine) }
+
 /**
  * Evicts cached geometry entries lacking retained [GpuFace.wireframeTriangleIndices] when
  * wireframe mode turns on so visible objects re-upload with triangle indices available.
@@ -559,18 +568,20 @@ internal fun WorldRenderer.invalidateGeometryCachesMissingWireframeIndices() {
     val _ = sculptCache.evictMatchingFaces(lacksWireframeIndices)
     val _ = meshCache.evictMatchingFaces(lacksWireframeIndices)
     val _ = riggedMeshCache.evictMatchingFaces(lacksWireframeIndices)
+    val _ = DeferredSharedBufferRetirement.retireIfMatching(
+        current = jellyDollSilhouetteFaces,
+        pendingRetirement = pendingRetiredJellyDollSilhouetteFaces,
+        predicate = lacksWireframeIndices,
+        setCurrent = { jellyDollSilhouetteFaces = it },
+    )
     val activeFaces = diagnosticsDelegate.collectActiveGpuFaces()
-    val currentJellyFaces = jellyDollSilhouetteFaces
-    if (currentJellyFaces != null && lacksWireframeIndices(currentJellyFaces) && currentJellyFaces.none { it in activeFaces }) {
-        currentJellyFaces.forEach { it.destroy(engine) }
-        jellyDollSilhouetteFaces = null
-    }
     val activeMorphBuffers = diagnosticsDelegate.collectActiveMorphTargetBuffers()
     val _ = primCache.sweepPending(activeFaces) { it.destroy(engine) }
     val _ = foliageCache.sweepPending(activeFaces) { it.destroy(engine) }
     val _ = sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
     val _ = meshCache.sweepPending(activeFaces) { it.destroy(engine) }
     val _ = riggedMeshCache.sweepPending(activeFaces) { it.destroy(engine) }
+    val _ = sweepRetiredJellyDollSilhouetteFaces(activeFaces)
     val _ = sharedAvatarMorphTargetBufferCache.sweepPending(activeMorphBuffers) { engine.destroyMorphTargetBuffer(it) }
 }
 
@@ -580,13 +591,20 @@ internal fun WorldRenderer.evictWireframeIndexBuffers() {
     for (d in drawn.values) {
         allFaces.addAll(d.faces)
     }
+    for (d in neighborDrawn.values) {
+        allFaces.addAll(d.faces)
+    }
     staticInstancePool.collectActiveFaces(allFaces)
     primCache.collectAllFaces(allFaces)
     foliageCache.collectAllFaces(allFaces)
     sculptCache.collectAllFaces(allFaces)
     meshCache.collectAllFaces(allFaces)
     riggedMeshCache.collectAllFaces(allFaces)
-    jellyDollSilhouetteFaces?.let { allFaces.addAll(it) }
+    DeferredSharedBufferRetirement.collectAll(
+        current = jellyDollSilhouetteFaces,
+        pendingRetirement = pendingRetiredJellyDollSilhouetteFaces,
+        out = allFaces,
+    )
     for (face in allFaces) {
         face.destroyWireframeIndexBuffer(engine)
     }
