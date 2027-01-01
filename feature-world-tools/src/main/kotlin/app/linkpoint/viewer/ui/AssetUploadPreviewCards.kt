@@ -1134,7 +1134,6 @@ fun ServerFeeQuoteTray(
                     text = badgeLabel,
                     tintColor = badgeTint,
                     tintAlpha = 0.14f,
-                    shape = MaterialTheme.shapes.extraSmall,
                     showBorder = true,
                     fontWeight = FontWeight.SemiBold,
                     softWrap = false,

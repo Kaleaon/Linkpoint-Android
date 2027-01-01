@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -121,5 +123,46 @@ class ShadowDetailSettingsBlockComposeRobolectricTest {
         composeRule.onNodeWithTag("settings_shadow_scale_cap_badge").assertDoesNotExist()
         val _ = composeRule.onNodeWithText("max 1536px", substring = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithText("Shadow map ceiling: 1536px", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun constrainedGles3EnablesSunMoonWithOneCascadeSummaryAndShadowScaleSlider() {
+        val gles3Status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+        val controlCap = resolveGraphicsControlCapabilities(
+            status = gles3Status,
+            deviceTier = DeviceTier.CONSTRAINED,
+            batterySaverEnabled = false,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("")) {
+                ShadowDetailSettingsBlock(
+                    backendCap = controlCap.backend,
+                    controlCap = controlCap,
+                    effectiveShadowDetail = controlCap.effectiveShadowDetail(1),
+                    shadowScale = 1.5f,
+                    onSelectShadowDetail = {},
+                    onShadowScaleChange = {},
+                    viewportWidthPx = 1080,
+                    viewportHeightPx = 1920,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("settings_shadow_detail_1").assertIsDisplayed().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("settings_shadow_detail_2").assertIsDisplayed().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithText(
+            "Sun/Moon shadows are limited to 1 cascade on constrained devices to protect framerate",
+            substring = true,
+        ).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("settings_shadow_scale_slider").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("settings_shadow_scale_cap_badge")
+            .assertIsDisplayed()
+            .assertTextContains("1024px cap", substring = true)
     }
 }

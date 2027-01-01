@@ -1179,6 +1179,8 @@ class WorldRenderer(
                 externalDisplayMirrorPacer.reset()
                 vsyncDirty = true
                 lastAppliedFov = -1.0
+                sunShadowsDirty = true
+                lastEnv = 0L
             }
         }
 

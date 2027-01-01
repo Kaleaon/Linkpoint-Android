@@ -385,8 +385,6 @@ class DressingRoomTextureCache<T : Any>(
 
     fun normalTextureIsRg8(id: UUID): Boolean = entryPixelFormats[DressingRoomTextureKey(id, TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL)] == TexturePixelFormat.RG8
 
-    fun pixelFormatFor(key: DressingRoomTextureKey): TexturePixelFormat? = entryPixelFormats[key]
-
     fun colorTextureRequiresShaderSrgbDecode(id: UUID): Boolean = entryRequiresShaderSrgbDecode[DressingRoomTextureKey(id, TextureColorSpace.SRGB, TextureUsage.SRGB_COLOR)]
         ?: colorRequiresShaderSrgbDecode
 
