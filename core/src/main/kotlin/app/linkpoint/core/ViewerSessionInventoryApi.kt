@@ -7,6 +7,7 @@ import app.linkpoint.core.inventory.LinkBulkProgress
 import app.linkpoint.core.inventory.LinkReplacementBatch
 import app.linkpoint.core.inventory.MarketplaceListing
 import app.linkpoint.core.inventory.MarketplaceListingsState
+import app.linkpoint.core.inventory.MarketplaceValidationReport
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.inventory.ParsedNotecard
@@ -119,6 +120,16 @@ interface ViewerSessionInventoryApi {
         listingFolderId: UUID,
         versionFolderId: UUID? = null,
     ): MarketplaceListing
+    suspend fun createMarketplaceListing(
+        listingFolderId: UUID,
+        versionFolderId: UUID? = null,
+        title: String? = null,
+    ): MarketplaceListing
+    suspend fun disassociateMarketplaceListing(listingId: Int)
+    suspend fun validateMarketplaceListingFolder(
+        listingFolderId: UUID,
+        versionFolderId: UUID? = null,
+    ): MarketplaceValidationReport
     fun setActiveInventoryPath(folderIds: Collection<UUID>)
     fun setActiveInventoryPath(paneId: String, folderIds: Collection<UUID>)
     fun clearActiveInventoryPath(paneId: String)

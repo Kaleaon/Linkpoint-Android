@@ -604,6 +604,7 @@
     <plurals name="inventory_clipboard_pasted_many">
         <item quantity="other">已将%1$d件物品粘贴到%2$s。</item>
     </plurals>
+    <string name="inventory_copied_to_marketplace_notice">已将“%1$s”复制到商城商品列表。</string>
     <string name="inventory_dual_pane_disable_cd">关闭双栏物品栏</string>
     <string name="inventory_dual_pane_enable_cd">打开双栏物品栏</string>
     <string name="inventory_empty_filtered">没有匹配当前搜索或过滤器的项目 。</string>
@@ -661,6 +662,7 @@
     <string name="inventory_marketplace_stock_synced_notice">已同步 \"%1$s\" 的库存（库存 %2$d）。</string>
     <string name="inventory_menu_close_all_windows">关闭所有物品栏窗口</string>
     <string name="inventory_menu_new_window">新建物品栏窗口</string>
+    <string name="inventory_moved_to_marketplace_notice">已将“%1$s”移动到商城商品列表。</string>
     <string name="inventory_multi_select_clear">清除</string>
     <plurals name="inventory_multi_select_count">
         <item quantity="other">选定 %1$d</item>
