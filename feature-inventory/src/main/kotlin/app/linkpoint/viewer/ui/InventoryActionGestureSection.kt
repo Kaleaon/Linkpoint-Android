@@ -15,7 +15,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
-import app.linkpoint.feature.inventory.R as FeatureInventoryR
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
@@ -23,6 +22,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.SafeListItem
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 @Composable
 internal fun InventoryActionGestureSection(
