@@ -614,6 +614,7 @@ fun collectSoundRadarHudObstacles(
     measuredBannerHeightDp: Float = 0f,
     topBannerLayout: TopBannerSlotLayout? = null,
     voiceCaptionsBottomLayout: VoiceCaptionsBottomLayout? = null,
+    isRtl: Boolean = false,
 ): List<HudRect> {
     if (!viewportWidthDp.isFinite() || !viewportHeightDp.isFinite() || viewportWidthDp <= 0f || viewportHeightDp <= 0f) {
         return emptyList()
@@ -659,6 +660,7 @@ fun collectSoundRadarHudObstacles(
                     trailingDrawerClearanceDp = trailingDrawerClearanceDp,
                     sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
                     sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
+                    isRtl = isRtl,
                 ),
             )
         }
@@ -693,6 +695,7 @@ fun collectSoundRadarHudObstacles(
                 voiceCaptionsBottomLayout = voiceCaptionsBottomLayout,
                 sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
                 sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
+                isRtl = isRtl,
             )
             val safeOffsetY = voiceCaptionsOffsetYDp.takeIf { it.isFinite() } ?: 0f
             val finalRect = if (safeOffsetY != 0f) {
@@ -780,6 +783,7 @@ fun collectSoundRadarHudObstacles(
                 trailingDrawerClearanceDp = trailingDrawerClearanceDp,
                 sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
                 sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
+                isRtl = isRtl,
             ),
         )
     }
@@ -808,6 +812,7 @@ fun collectSoundRadarHudObstacles(
                 trailingDrawerClearanceDp = trailingDrawerClearanceDp,
                 sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
                 sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
+                isRtl = isRtl,
             ),
         )
     }
@@ -841,6 +846,7 @@ fun collectSoundRadarHudObstacles(
                 topBannerLayout = topBannerLayout,
                 sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
                 sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
+                isRtl = isRtl,
             ),
         )
     }
