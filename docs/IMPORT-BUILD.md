@@ -60,7 +60,7 @@ This writes `/tmp/linkpoint-sync/import-build` and `/tmp/linkpoint-sync/tests-on
 OpenJPEG 2.5.3 is vendored as a deterministic sharded amalgamation:
 
 - `app/src/main/cpp/third_party/openjpeg/openjp2_internal.h` (shared internal headers and full upstream input SHA-256 manifest)
-- `app/src/main/cpp/third_party/openjpeg/openjp2_amalgam_01.c` .. `openjp2_amalgam_06.c` (6 balanced parallel C shards covering all 22 OpenJPEG translation units)
+- `app/src/main/cpp/third_party/openjpeg/openjp2_amalgam_01.c` .. `openjp2_amalgam_07.c` (7 balanced parallel C shards covering all 22 OpenJPEG translation units, with `t1.c` split across shards 06 and 07)
 - `app/src/main/cpp/third_party/openjpeg/openjpeg.h` (public OpenJPEG header)
 - `app/src/main/cpp/third_party/openjpeg/opj_config.h` (pinned version configuration header)
 - `app/src/main/cpp/third_party/openjpeg/LICENSE` (OpenJPEG BSD-2-Clause license)

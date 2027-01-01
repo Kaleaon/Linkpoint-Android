@@ -702,11 +702,19 @@ interface ViewerSessionWorldApi {
 
     /** Clears cached Pathfinding state (invoked on region change or disconnect). */
     fun resetPathfindingState()
+    suspend fun preflightLandPurchase(
+        billableArea: Int,
+        currencyBuy: Int = 0,
+        language: String = "en",
+        grid: app.linkpoint.core.login.Grid? = null,
+    ): LandPreflightState
     fun buyCurrentParcel(
         buyForGroup: Boolean = false,
         groupId: UUID? = null,
         covenantLoaded: Boolean = false,
         covenantAccepted: Boolean = false,
+        preflightState: LandPreflightState = LandPreflightState.NotApplicable,
+        tierIncreaseAccepted: Boolean = false,
     ): ParcelPurchaseSubmissionResult
     fun buyParcelPass(): ParcelPurchaseSubmissionResult
     fun reclaimCurrentParcel()

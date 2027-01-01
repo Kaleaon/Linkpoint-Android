@@ -410,15 +410,11 @@ private fun WinampGripLines(
     modifier: Modifier = Modifier,
     highContrast: Boolean = false,
 ) {
+    val secondaryColor = if (highContrast) color else color.copy(alpha = color.alpha * 0.65f)
     Canvas(modifier = modifier.clearAndSetSemantics {}) {
         val y1 = size.height * 0.25f
         val y2 = size.height * 0.75f
         val strokeWidth = if (highContrast) 1.5.dp.toPx() else 1.dp.toPx()
-        val secondaryColor = if (highContrast) {
-            color.copy(alpha = (color.alpha * 0.85f).coerceAtLeast(0.85f))
-        } else {
-            color.copy(alpha = color.alpha * 0.65f)
-        }
         drawLine(color, Offset(0f, y1), Offset(size.width, y1), strokeWidth = strokeWidth)
         drawLine(secondaryColor, Offset(0f, y2), Offset(size.width, y2), strokeWidth = strokeWidth)
     }

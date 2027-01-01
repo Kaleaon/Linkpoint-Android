@@ -18,12 +18,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -63,7 +66,10 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import app.linkpoint.feature.settings.R as FeatureSettingsR
+
+internal const val KEYWORD_ALERTS_PERSIST_DEBOUNCE_MS = 300L
 
 /**
  * Top-level Keyword Alerts panel in Settings for configuring custom chat keywords, avatar name
@@ -89,8 +95,73 @@ fun KeywordAlertsSettingsPanel(
     val config by host.keywordAlertConfig.collectAsStateWithLifecycle()
     val activeGrid by host.activeGrid.collectAsStateWithLifecycle()
     val (_, activeResidentName) = host.activeGridAndResident()
+    val accountKey = host.activeAccountKey()
     val toneUris by host.notificationToneUris.collectAsStateWithLifecycle()
     val revisions by host.notificationChannelRevisions.collectAsStateWithLifecycle()
+
+    var keywordsDraft by remember { mutableStateOf(config.rawKeywords) }
+    var negativeKeywordsDraft by remember { mutableStateOf(config.rawNegativeKeywords) }
+    var lastCommittedKeywords by remember { mutableStateOf(config.rawKeywords) }
+    var lastCommittedNegativeKeywords by remember { mutableStateOf(config.rawNegativeKeywords) }
+    var keywordsFocused by remember { mutableStateOf(false) }
+    var negativeKeywordsFocused by remember { mutableStateOf(false) }
+    var lastSyncedAccountKey by remember { mutableStateOf(accountKey) }
+
+    fun flushKeywordsDraft() {
+        if (keywordsDraft != lastCommittedKeywords) {
+            val toPersist = keywordsDraft
+            lastCommittedKeywords = toPersist
+            host.setKeywordAlertsList(toPersist)
+        }
+    }
+
+    fun flushNegativeKeywordsDraft() {
+        if (negativeKeywordsDraft != lastCommittedNegativeKeywords) {
+            val toPersist = negativeKeywordsDraft
+            lastCommittedNegativeKeywords = toPersist
+            host.setKeywordAlertsNegativeList(toPersist)
+        }
+    }
+
+    LaunchedEffect(keywordsDraft, host) {
+        if (keywordsDraft != lastCommittedKeywords) {
+            delay(KEYWORD_ALERTS_PERSIST_DEBOUNCE_MS)
+            flushKeywordsDraft()
+        }
+    }
+
+    LaunchedEffect(negativeKeywordsDraft, host) {
+        if (negativeKeywordsDraft != lastCommittedNegativeKeywords) {
+            delay(KEYWORD_ALERTS_PERSIST_DEBOUNCE_MS)
+            flushNegativeKeywordsDraft()
+        }
+    }
+
+    LaunchedEffect(accountKey, config.rawKeywords, config.rawNegativeKeywords, keywordsFocused, negativeKeywordsFocused) {
+        if (accountKey != lastSyncedAccountKey) {
+            lastSyncedAccountKey = accountKey
+            keywordsDraft = config.rawKeywords
+            lastCommittedKeywords = config.rawKeywords
+            negativeKeywordsDraft = config.rawNegativeKeywords
+            lastCommittedNegativeKeywords = config.rawNegativeKeywords
+        } else {
+            if (!keywordsFocused && config.rawKeywords != lastCommittedKeywords) {
+                keywordsDraft = config.rawKeywords
+                lastCommittedKeywords = config.rawKeywords
+            }
+            if (!negativeKeywordsFocused && config.rawNegativeKeywords != lastCommittedNegativeKeywords) {
+                negativeKeywordsDraft = config.rawNegativeKeywords
+                lastCommittedNegativeKeywords = config.rawNegativeKeywords
+            }
+        }
+    }
+
+    DisposableEffect(host) {
+        onDispose {
+            flushKeywordsDraft()
+            flushNegativeKeywordsDraft()
+        }
+    }
 
     val channel = BackgroundNotificationChannel.KEYWORD_ALERTS
     val storedTone = toneUris[channel]
@@ -109,6 +180,8 @@ fun KeywordAlertsSettingsPanel(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE) {
+                flushKeywordsDraft()
+                flushNegativeKeywordsDraft()
                 host.stopNotificationTonePreview()
             }
         }
@@ -167,13 +240,17 @@ fun KeywordAlertsSettingsPanel(
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.NOTIFICATIONS, presetGroup, cs, lp)
     val highlightStyle = resolveKeywordAlertStyle(config.highlightStyle)
     val previewKeywordsFallback = stringResource(FeatureSettingsR.string.settings_keyword_alerts_input_placeholder)
-    val previewMatcher = remember(config, host.session.selfName, previewKeywordsFallback) {
-        val previewConfig = if (config.rawKeywords.isBlank() && !config.includeAvatarName) {
-            config.copy(rawKeywords = previewKeywordsFallback)
-        } else if (config.rawKeywords.isBlank() && host.session.selfName.isNullOrBlank()) {
-            config.copy(rawKeywords = previewKeywordsFallback)
+    val previewMatcher = remember(config, keywordsDraft, negativeKeywordsDraft, host.session.selfName, previewKeywordsFallback) {
+        val draftConfig = config.copy(
+            rawKeywords = keywordsDraft,
+            rawNegativeKeywords = negativeKeywordsDraft,
+        )
+        val previewConfig = if (draftConfig.rawKeywords.isBlank() && !draftConfig.includeAvatarName) {
+            draftConfig.copy(rawKeywords = previewKeywordsFallback)
+        } else if (draftConfig.rawKeywords.isBlank() && host.session.selfName.isNullOrBlank()) {
+            draftConfig.copy(rawKeywords = previewKeywordsFallback)
         } else {
-            config
+            draftConfig
         }
         KeywordAlertMatcher.compile(previewConfig, host.session.selfName)
     }
@@ -196,7 +273,14 @@ fun KeywordAlertsSettingsPanel(
         AccountScopeBanner(
             residentName = activeResidentName,
             gridLabel = activeGrid.label,
-            onResetForAccount = { host.resetKeywordAlertSettingsForActiveAccount() },
+            onResetForAccount = {
+                host.resetKeywordAlertSettingsForActiveAccount()
+                val resetConfig = host.keywordAlertConfig.value
+                keywordsDraft = resetConfig.rawKeywords
+                lastCommittedKeywords = resetConfig.rawKeywords
+                negativeKeywordsDraft = resetConfig.rawNegativeKeywords
+                lastCommittedNegativeKeywords = resetConfig.rawNegativeKeywords
+            },
             modifier = Modifier.testTag("keyword_alerts_account_scope_banner"),
             resetButtonTestTag = "keyword_alerts_account_scope_reset",
         )
@@ -208,8 +292,8 @@ fun KeywordAlertsSettingsPanel(
             modifier = Modifier.testTag("settings_keyword_alerts_enabled_toggle"),
         )
         ThemedTextField(
-            value = config.rawKeywords,
-            onValueChange = host::setKeywordAlertsList,
+            value = keywordsDraft,
+            onValueChange = { keywordsDraft = it },
             label = { Text(stringResource(FeatureSettingsR.string.settings_keyword_alerts_input_label)) },
             placeholder = { Text(previewKeywordsFallback) },
             supportingText = { Text(stringResource(FeatureSettingsR.string.settings_keyword_alerts_input_hint)) },
@@ -217,11 +301,18 @@ fun KeywordAlertsSettingsPanel(
             maxLines = 4,
             modifier = Modifier
                 .fillMaxWidth()
+                .onFocusChanged { focusState ->
+                    val wasFocused = keywordsFocused
+                    keywordsFocused = focusState.isFocused
+                    if (wasFocused && !focusState.isFocused) {
+                        flushKeywordsDraft()
+                    }
+                }
                 .testTag("settings_keyword_alerts_input"),
         )
         ThemedTextField(
-            value = config.rawNegativeKeywords,
-            onValueChange = host::setKeywordAlertsNegativeList,
+            value = negativeKeywordsDraft,
+            onValueChange = { negativeKeywordsDraft = it },
             label = { Text(stringResource(FeatureSettingsR.string.settings_keyword_alerts_negative_label)) },
             placeholder = { Text(stringResource(FeatureSettingsR.string.settings_keyword_alerts_negative_placeholder)) },
             supportingText = { Text(stringResource(FeatureSettingsR.string.settings_keyword_alerts_negative_hint)) },
@@ -229,6 +320,13 @@ fun KeywordAlertsSettingsPanel(
             maxLines = 4,
             modifier = Modifier
                 .fillMaxWidth()
+                .onFocusChanged { focusState ->
+                    val wasFocused = negativeKeywordsFocused
+                    negativeKeywordsFocused = focusState.isFocused
+                    if (wasFocused && !focusState.isFocused) {
+                        flushNegativeKeywordsDraft()
+                    }
+                }
                 .testTag("settings_keyword_alerts_negative_input"),
         )
         ThemedSwitchRow(
