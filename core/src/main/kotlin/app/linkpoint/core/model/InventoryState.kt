@@ -712,6 +712,10 @@ data class InventoryState(
 
     fun isItemInSuitcase(item: InventoryItem): Boolean = isItemInSuitcaseHelper(item)
 
+    fun isInMarketplaceListings(folderId: UUID): Boolean = isInMarketplaceListingsHelper(folderId)
+
+    fun isItemInMarketplaceListings(item: InventoryItem): Boolean = isItemInMarketplaceListingsHelper(item)
+
     fun activeWornItemIds(
         wornWearables: Map<WearableType, List<WornWearable>> = emptyMap(),
         wornAttachmentIds: Set<UUID> = emptySet(),
@@ -783,9 +787,13 @@ data class InventoryState(
     fun searchFolders(
         query: String,
         includeTrash: Boolean = false,
-    ): List<InventoryFolder> = searchFoldersHelper(query = query, includeTrash = includeTrash)
+        scope: InventorySearchScope = InventorySearchScope.ALL,
+    ): List<InventoryFolder> = searchFoldersHelper(query = query, includeTrash = includeTrash, scope = scope)
 
-    fun searchLibraryFolders(query: String): List<InventoryFolder> = searchLibraryFoldersHelper(query)
+    fun searchLibraryFolders(
+        query: String,
+        scope: InventorySearchScope = InventorySearchScope.ALL,
+    ): List<InventoryFolder> = searchLibraryFoldersHelper(query = query, scope = scope)
 
     /** Count of known folders in the skeleton whose contents have not yet been loaded. */
     val unloadedFolderCount: Int
@@ -802,18 +810,21 @@ data class InventoryState(
         query: String,
         knownNames: Map<UUID, String> = emptyMap(),
         resolved: InventoryItem = resolveItem(item),
-    ): Boolean = matchesSearchQuery(item, PreparedInventoryQuery.from(query), knownNames, resolved)
+        scope: InventorySearchScope = InventorySearchScope.ALL,
+    ): Boolean = matchesSearchQuery(item, PreparedInventoryQuery.from(query), knownNames, resolved, scope)
 
     fun matchesSearchQuery(
         item: InventoryItem,
         preparedQuery: PreparedInventoryQuery,
         knownNames: Map<UUID, String> = emptyMap(),
         resolved: InventoryItem = resolveItem(item),
+        scope: InventorySearchScope = InventorySearchScope.ALL,
     ): Boolean = matchesSearchQueryHelper(
         item = item,
         preparedQuery = preparedQuery,
         knownNames = knownNames,
         resolved = resolved,
+        scope = scope,
     )
 
     fun recentItems(
@@ -823,6 +834,7 @@ data class InventoryState(
         sortOrder: InventorySortOrder = InventorySortOrder.NEWEST_FIRST,
         knownNames: Map<UUID, String> = emptyMap(),
         limit: Int = Int.MAX_VALUE,
+        scope: InventorySearchScope = InventorySearchScope.ALL,
     ): List<InventoryItem> = recentItemsHelper(
         minCreationDateSec = minCreationDateSec,
         assetTypes = assetTypes,
@@ -830,6 +842,7 @@ data class InventoryState(
         sortOrder = sortOrder,
         knownNames = knownNames,
         limit = limit,
+        scope = scope,
     )
 
     fun searchItems(
@@ -838,12 +851,14 @@ data class InventoryState(
         includeTrash: Boolean = false,
         sortOrder: InventorySortOrder = InventorySortOrder.NAME_ASC,
         knownNames: Map<UUID, String> = emptyMap(),
+        scope: InventorySearchScope = InventorySearchScope.ALL,
     ): List<InventoryItem> = searchItems(
         preparedQuery = PreparedInventoryQuery.from(query),
         assetTypes = assetTypes,
         includeTrash = includeTrash,
         sortOrder = sortOrder,
         knownNames = knownNames,
+        scope = scope,
     )
 
     fun searchItems(
@@ -852,12 +867,14 @@ data class InventoryState(
         includeTrash: Boolean = false,
         sortOrder: InventorySortOrder = InventorySortOrder.NAME_ASC,
         knownNames: Map<UUID, String> = emptyMap(),
+        scope: InventorySearchScope = InventorySearchScope.ALL,
     ): List<InventoryItem> = searchItemsHelper(
         preparedQuery = preparedQuery,
         assetTypes = assetTypes,
         includeTrash = includeTrash,
         sortOrder = sortOrder,
         knownNames = knownNames,
+        scope = scope,
     )
 
     fun eligibleMoveTargets(movingFolderId: UUID? = null): List<InventoryFolder> = eligibleMoveTargetsHelper(movingFolderId)

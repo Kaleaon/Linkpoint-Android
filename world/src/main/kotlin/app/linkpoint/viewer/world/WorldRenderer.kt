@@ -2,14 +2,11 @@ package app.linkpoint.viewer.world
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.os.Handler
-import android.os.Looper
 import android.view.Choreographer
 import android.view.Display
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import app.linkpoint.core.DeviceTier
-import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.env.AuroraAtmosphereFrame
@@ -17,40 +14,26 @@ import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.WeatherFrame
 import app.linkpoint.core.env.WeatherSettings
-import app.linkpoint.core.parcel.BanLineMode
 import app.linkpoint.core.scene.*
 import app.linkpoint.core.terrain.HeightmapSnapshot
 import app.linkpoint.viewer.MemoryBudgetProfile
+import app.linkpoint.viewer.world.gles.DeferredSharedBufferRetirement
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
-import app.linkpoint.viewer.world.shared.AvatarQualityResolution
-import app.linkpoint.viewer.world.shared.ClearcoatIridescencePackCache
-import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.FreezeFrameClock
-import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.MainThreadMarshal
-import app.linkpoint.viewer.world.shared.OrmRepackCache
 import app.linkpoint.viewer.world.shared.OwnedDrawnGeometryTracker
 import app.linkpoint.viewer.world.shared.ReadyPackedGeometry
 import app.linkpoint.viewer.world.shared.RendererScratchLifecycleCoordinator
-import app.linkpoint.viewer.world.shared.SecondaryPassVisibilityVolumes
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
-import app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
-import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedMorphTargetBufferCache
 import app.linkpoint.viewer.world.shared.SharedParticleStepCoordinator
 import app.linkpoint.viewer.world.shared.SharedPendingRayTarget
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
-import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
-import app.linkpoint.viewer.world.shared.SharedWaterPrimSyncCache
-import app.linkpoint.viewer.world.shared.SplitClearcoatPackCache
-import app.linkpoint.viewer.world.shared.SplitSheenPackCache
-import app.linkpoint.viewer.world.shared.SplitSpecularPackCache
-import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessPackCache
 import app.linkpoint.viewer.world.shared.ThrottledPssSampler
 import app.linkpoint.viewer.world.shared.VirtualAccessibilityTarget
 import app.linkpoint.viewer.world.shared.WindowFrameMetricsBridge
@@ -144,26 +127,16 @@ class WorldRenderer(
     val activeFilamentApi: FilamentBackendApi = engineInitResult.activeApi
     val vulkanFallbackReason: RenderFallbackReason? = engineInitResult.fallbackReason
     val isAsynchronousModeEnabled: Boolean = engineInitResult.asynchronousModeEnabled
+    internal val capabilities = WorldRendererCapabilities(context, activeFilamentApi)
+    internal val postProcessingSupported: Boolean =
+        activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
+            RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context)
     internal val renderer: Renderer = engine.createRenderer()
     internal val scene: Scene = engine.createScene()
     internal val view: View = engine.createView()
-    internal val secondaryViews: SecondaryFilamentViewPool<View> = SecondaryFilamentViewPool(
-        createView = { engine.createView() },
-        configureView = { role, secondaryView ->
-            environmentDelegate.syncSecondaryViewFromPrimary(role, secondaryView)
-        },
-        destroyView = { secondaryView ->
-            secondaryView.colorGrading = null
-            secondaryView.scene = null
-            secondaryView.camera = null
-            secondaryView.renderTarget = null
-            engine.destroyView(secondaryView)
-        },
-        isTeardownAbandoned = { teardownAbandoned },
-    )
+    internal val secondaryViews: SecondaryFilamentViewPool<View> = createSecondaryViews()
     internal val cameraEntity = EntityManager.get().create()
     internal val camera: Camera = engine.createCamera(cameraEntity)
-    internal val mainHandler = Handler(Looper.getMainLooper())
     internal val pendingSwapChainDrainRunnable: Runnable = Runnable {
         if (!destroyed) {
             swapChainCoordinator.drainPending()
@@ -226,30 +199,8 @@ class WorldRenderer(
     internal var lastRetiredReclaimNanos: Long = 0L
     internal val textureDestroyer = FilamentTextureDestroyer(engine)
     internal val materials = createMaterials(preloadedCorePayloads, deferOptionalMaterials)
-
-    /**
-     * False only on software OpenGL ES renderers (SwiftShader/llvmpipe/Android emulator), where
-     * `Texture.generateMipmaps(engine)` (notably `glGenerateMipmap(GL_TEXTURE_2D_ARRAY)` on
-     * `SRGB8_A8` terrain detail arrays) stalls/wedges Filament's OpenGL ES backend thread during
-     * multi-teleport soaks. Vulkan and real OpenGL ES GPUs keep full GPU mipmap generation.
-     */
-    internal val gpuMipmapGenerationSupported: Boolean =
-        activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
-            RenderBackendProbe.isGpuMipmapGenerationSupportedOnOpenGlEs(context)
-
-    /**
-     * False only on software OpenGL ES renderers (SwiftShader/llvmpipe/Android emulator), where
-     * Filament's heavy `shadingModel : lit` PBR materials (`prim_lit*`, `terrain`) wedge
-     * `FEngine::loop` on the first populated world frame. Routing prims, avatars, hidden faces,
-     * and terrain chunks to the existing lightweight unlit diffuse materials (`prim`, `prim_mask`,
-     * `prim_blend`) with sRGB output avoids compiling or drawing `prim_lit`/`terrain` on
-     * SwiftShader while keeping Vulkan and real OpenGL ES GPUs 100% unchanged.
-     */
-    internal val litMaterialSupported: Boolean =
-        activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
-            RenderBackendProbe.isLitMaterialSupportedOnOpenGlEs(context)
-
     internal val gpuTextures = createGpuTextures(textureFetcher)
+    internal val syntheticPbrFormatProfile: SyntheticPbrFormatProfile = probeSyntheticPbrFormatProfile(engine)
     internal val textureFetcherRef = textureFetcher
     val lighting = Lighting()
     // The flat-colour skybox is handed directly to ReflectionsManager below, which
@@ -278,45 +229,12 @@ class WorldRenderer(
     internal val texAnimUvScratch = FloatArray(TextureAnimParams.UV_SCRATCH_SIZE)
     internal var texAnimFrameCounter = 0L
     internal val multiFaceBlendDrawn = ArrayList<Drawn>()
-
-    internal fun syncMultiFaceBlendTracking(d: Drawn) {
-        if (d.blendOrderEntity != 0 && d.blendOrderFaceIndices.size >= 2) {
-            if (d.blendOrderTrackIndex < 0) {
-                d.blendOrderTrackIndex = multiFaceBlendDrawn.size
-                multiFaceBlendDrawn.add(d)
-            }
-        } else {
-            untrackMultiFaceBlendDrawn(d)
-        }
-    }
-
-    internal fun untrackMultiFaceBlendDrawn(d: Drawn) {
-        val idx = d.blendOrderTrackIndex
-        if (idx < 0) return
-        val lastIdx = multiFaceBlendDrawn.size - 1
-        if (idx <= lastIdx) {
-            if (idx != lastIdx) {
-                val moved = multiFaceBlendDrawn[lastIdx]
-                multiFaceBlendDrawn[idx] = moved
-                moved.blendOrderTrackIndex = idx
-            }
-            val _ = multiFaceBlendDrawn.removeAt(lastIdx)
-        }
-        d.blendOrderTrackIndex = -1
-    }
-
-    internal fun clearMultiFaceBlendTracking() {
-        for (i in 0 until multiFaceBlendDrawn.size) {
-            multiFaceBlendDrawn[i].blendOrderTrackIndex = -1
-        }
-        multiFaceBlendDrawn.clear()
-    }
     internal val initialPosedBoundsScratch = FloatArray(MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE)
     internal val cpuSkinRequiredIds = HashSet<Long>()
     internal var hasPendingStreams = false
-    internal val framePacing = SharedFramePacingCoordinator(deviceTier = deviceTier)
     internal val frameTelemetry = FramePacingTelemetry(
         gpuDurationSource = FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
+        drawTelemetryScope = FramePerformanceTelemetry.DRAW_SCOPE_CULLED_CPU_ESTIMATE,
     )
     internal val frameMetricsBridge = WindowFrameMetricsBridge(frameTelemetry) { currentVSyncDecision.targetFps }
     internal val pssSampler = ThrottledPssSampler(frameTelemetry)
@@ -328,6 +246,10 @@ class WorldRenderer(
     internal var frameSwapPhaseNs: Long = 0L
     internal var cachedDrawnDrawCalls: Int = 0
     internal var cachedDrawnTriangleCount: Int = 0
+    internal var cachedShadowCasterDrawCalls: Int = 0
+    internal var cachedShadowCasterTriangleCount: Int = 0
+    internal var hasVisibleCandidateSnapshot: Boolean = false
+    internal var lastDrawLoadCameraSignature: Long = Long.MIN_VALUE
     internal val frameDrawLoad = FilamentDrawLoadAccumulator()
     internal val currentBudget: AdaptiveFrameGovernor.BudgetSnapshot get() = framePacing.currentBudget
 
@@ -340,110 +262,20 @@ class WorldRenderer(
     internal var cachedHeightmapSnapshot: HeightmapSnapshot? = null
     internal var cachedHeightmapSnapshotVersion: Int = -1
 
-    /**
-     * Punctual light entities (design §6, E-3 renderer remainder): localId →
-     * Filament entity, with the last applied spec per localId so a sync only
-     * re-issues what moved (same applied-spec pattern as [Drawn.applied]).
-     * A point↔spot flip has no `LightManager.setType`, so it destroys and
-     * recreates the entity. Shadow-slot transitions toggle in place via
-     * `LightManager.setShadowCaster` and `LightManager.setShadowOptions` —
-     * tracked in [appliedLightShadow], [appliedLightShadowMapSize], and
-     * [appliedLightShadowContactShadows] beside the spec.
-     */
-    internal val lightEntities = HashMap<Long, Int>()
-    internal val appliedLightSpecs = HashMap<Long, FilamentLightSpec>()
-    internal val appliedLightShadow = HashMap<Long, Boolean>()
-    internal val appliedLightShadowMapSize = HashMap<Long, Int>()
-    internal val appliedLightShadowContactShadows = HashMap<Long, Boolean>()
-
-    /**
-     * Light fade state (design §6, E-3 fade): the [NearbyLightFader] holds
-     * the viewer's per-light fade times; [appliedLightVisibility] is the
-     * last visibility uploaded per entity, so a sync only re-issues the
-     * intensity when the fade moved. [lastLightRegionHandle] resets the
-     * fader on region change — localIds are per-region, and a reused id
-     * must not inherit the old region's fade state.
-     */
-    internal val lightFader = NearbyLightFader()
-    internal val lightSyncGate = LightSyncGate()
-    internal val appliedLightVisibility = HashMap<Long, Float>()
-    internal val lightCandidatesScratch = ArrayList<LightCandidate>()
-    internal val budgetedLightCandidatesScratch = ArrayList<LightCandidate>()
-    internal val lightBudgetScratch = LocalLightBudgeter.Scratch()
-    internal var lastBudgetedLightIds = LongArray(LocalLightBudgeter.DEFAULT_FILAMENT_MAX_LOCAL_LIGHTS)
-    internal var lastBudgetedLightCount = 0
-    internal val sceneCullerScratch = SharedSceneCuller.Scratch()
-    internal val fadedLightsScratch = ArrayList<FadedNearbyLight>()
-    internal val nearbyLightsScratch = ArrayList<NearbyLight>()
-    internal val lightSpecsScratch = ArrayList<FilamentLightSpec>()
-    internal val projectorInputsScratch = HashMap<Long, Triple<Quat, Vec3, LightImageParams>>()
-    internal val residentProjectorTexturesScratch = HashMap<UUID, GpuTexture>()
-    internal val projectorCandidatesScratch = ArrayList<ProjectorCandidate>()
-    internal val shadowCandidateSpecsScratch = ArrayList<FilamentLightSpec>()
-    internal val previousShadowWinnersScratch = HashSet<Long>()
-    internal val lightVisibilityByIdScratch = HashMap<Long, Float>()
-    internal val keepLightsScratch = HashSet<Long>()
-    internal val staleLightsScratch = ArrayList<Long>()
+    private var _lightState: WorldRendererLightState? = WorldRendererLightState()
+    internal val lightState: WorldRendererLightState
+        get() = _lightState ?: WorldRendererLightState().also { _lightState = it }
+    internal var lastLightRegionHandle = 0L
     internal val legacyBumpCacheLazy = lazy(LazyThreadSafetyMode.NONE) {
-        FilamentLegacyBumpCache(
-            engine = engine,
-            gpuTextures = gpuTextures,
-            textureDestroyer = textureDestroyer,
-        )
+        FilamentLegacyBumpCache(engine = engine, gpuTextures = gpuTextures, textureDestroyer = textureDestroyer)
     }
-    internal val legacyBumpCache: FilamentLegacyBumpCache by legacyBumpCacheLazy
-    internal val splitSpecularPackCache: SplitSpecularPackCache
-        get() = sharedPool.splitSpecularPackCache
     internal val splitSpecularGpuCacheLazy = lazy(LazyThreadSafetyMode.NONE) { createSplitSpecularGpuCache() }
-    internal val splitSpecularGpuCache: FilamentSplitSpecularCache by splitSpecularGpuCacheLazy
-
-    internal val splitTransmissionThicknessPackCache: SplitTransmissionThicknessPackCache
-        get() = sharedPool.splitTransmissionThicknessPackCache
     internal val splitTransmissionThicknessGpuCacheLazy = lazy(LazyThreadSafetyMode.NONE) { createSplitTransmissionThicknessGpuCache() }
-    internal val splitTransmissionThicknessGpuCache: FilamentSplitTransmissionThicknessCache
-        by splitTransmissionThicknessGpuCacheLazy
-
-    internal fun splitTransmissionThicknessGpuBytes(): Long = if (splitTransmissionThicknessGpuCacheLazy.isInitialized()) {
-        splitTransmissionThicknessGpuCache.estimatedGpuBytes
-    } else {
-        0L
-    }
-
-    internal val splitClearcoatPackCache: SplitClearcoatPackCache
-        get() = sharedPool.splitClearcoatPackCache
     internal val splitClearcoatGpuCacheLazy = lazy(LazyThreadSafetyMode.NONE) { createSplitClearcoatGpuCache() }
-    internal val splitClearcoatGpuCache: FilamentSplitClearcoatCache
-        by splitClearcoatGpuCacheLazy
-
-    internal fun splitClearcoatGpuBytes(): Long = if (splitClearcoatGpuCacheLazy.isInitialized()) {
-        splitClearcoatGpuCache.estimatedGpuBytes
-    } else {
-        0L
-    }
-
-    internal val splitSheenPackCache: SplitSheenPackCache
-        get() = sharedPool.splitSheenPackCache
     internal val splitSheenGpuCacheLazy = lazy(LazyThreadSafetyMode.NONE) { createSplitSheenGpuCache() }
-    internal val splitSheenGpuCache: FilamentSplitSheenCache
-        by splitSheenGpuCacheLazy
-
-    internal fun splitSheenGpuBytes(): Long = if (splitSheenGpuCacheLazy.isInitialized()) {
-        splitSheenGpuCache.estimatedGpuBytes
-    } else {
-        0L
-    }
-
-    internal val ormRepackPackCache: OrmRepackCache
-        get() = sharedPool.ormRepackPackCache
     internal val ormRepackGpuCacheLazy = lazy(LazyThreadSafetyMode.NONE) { createOrmRepackGpuCache() }
-    internal val ormRepackGpuCache: FilamentOrmRepackCache
-        by ormRepackGpuCacheLazy
-
-    internal val clearcoatIridescencePackCache: ClearcoatIridescencePackCache
-        get() = sharedPool.clearcoatIridescencePackCache
     internal val clearcoatIridescenceGpuCacheLazy = lazy(LazyThreadSafetyMode.NONE) { createClearcoatIridescenceGpuCache() }
-    internal val clearcoatIridescenceGpuCache: FilamentClearcoatIridescenceCache
-        by clearcoatIridescenceGpuCacheLazy
+    internal val diffuseTransmissionGpuCacheLazy = lazy(LazyThreadSafetyMode.NONE) { createDiffuseTransmissionGpuCache() }
 
     private var _gpuMemoryBreakdown: app.linkpoint.viewer.world.shared.GpuMemoryBreakdown? = app.linkpoint.viewer.world.shared.GpuMemoryBreakdown()
     internal val gpuMemoryBreakdown: app.linkpoint.viewer.world.shared.GpuMemoryBreakdown
@@ -451,17 +283,6 @@ class WorldRenderer(
 
     internal fun totalTrackedGpuTextureBytes(): Long = computeGpuMemoryBreakdown().textureBytes
 
-    internal var lastLightRegionHandle = 0L
-    internal val pendingTrim = PendingTrimSignal()
-    internal val pendingDeviceTier = PendingDeviceTierSignal()
-    internal val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()
-    internal val trimDispatcher = RenderThreadTrimDispatcher(
-        pendingTrim = pendingTrim,
-        mainHandler = mainHandler,
-        isStarted = { started },
-        isDestroyed = { destroyed },
-        onDrainStopped = { drainPendingTrim(fromStoppedHandler = true) },
-    )
     internal val primCache = createPrimCache()
     internal val foliageCache = createFoliageCache()
     internal val meshCache = createMeshCache()
@@ -469,6 +290,11 @@ class WorldRenderer(
     internal val riggedCompactedJointBounds = HashMap<RiggedMeshCacheKey, MeshSkinner.JointBounds>()
     internal val sharedAvatarMorphTargetBufferCache = SharedMorphTargetBufferCache<MorphTargetBuffer>()
     internal var jellyDollSilhouetteFaces: List<GpuFace>? = null
+    private var _pendingRetiredJellyDollSilhouetteFaces: MutableSet<GpuFace>? =
+        DeferredSharedBufferRetirement.newPendingSet()
+    internal val pendingRetiredJellyDollSilhouetteFaces: MutableSet<GpuFace>
+        get() = _pendingRetiredJellyDollSilhouetteFaces
+            ?: DeferredSharedBufferRetirement.newPendingSet<GpuFace>().also { _pendingRetiredJellyDollSilhouetteFaces = it }
     internal val riggedMeshCache = createRiggedMeshCache()
     internal val sculptCache = createSculptCache()
     internal val particleStepCoordinator = SharedParticleStepCoordinator()
@@ -497,64 +323,25 @@ class WorldRenderer(
     internal val _liveDofFocusDistanceMeters = MutableStateFlow(CinematicLookSettings.DEFAULT.dofFocusDistanceMeters)
     override val liveDofFocusDistanceMeters: StateFlow<Float> =
         _liveDofFocusDistanceMeters.asStateFlow()
-    internal val neutralFallbackColorGrading: ColorGrading = ColorGrading.Builder()
-        .toneMapper(ToneMapper.Generic())
-        .build(engine)
-    internal var appliedColorGrading: ColorGrading? = null
-    internal var appliedColorGradingKey: WorldRenderOptimization.ColorGradingBuildKey? = null
-    internal var lastColorGradingInputChangeNanos: Long? = null
-    internal val lookCompareDelegate = WorldLookCompareDelegate(neutralFallbackColorGrading)
-    internal var appliedCinematicGrade: ResolvedCinematicGrade? = null
-    internal var appliedColorGradingProfile: WorldRenderOptimization.ColorGradingOutputProfile? = null
-
-    // Afterlight-study interior light state (render thread only):
-    // dominant-colour bounce tint smoother + eye-adaptation machine,
-    // advanced on the ~1/s environment cadence in syncEnvironment.
-    internal val bounceLight = BounceLight()
-    internal val localProbeAmbiance = LocalReflectionProbeAmbiance()
-    internal val adaptiveExposure = AdaptiveExposure()
-    internal var adaptiveExposureEv: Float = 0f
+    internal val postProcessState = WorldRendererPostProcessState(
+        engine = engine,
+        usesLowTierLitMaterials = materials.usesLowTierLitMaterials,
+    )
     internal var appliedDofEnabled: Boolean = false
-    internal var appliedDofFocusDistanceMeters: Float = Float.NaN
-    internal var appliedDofInitialized: Boolean = false
     internal var appliedDofPlan: FilamentDepthOfFieldPlan? = null
-    internal var appliedVignettePlan: FilamentVignettePlan? = null
     internal var appliedPostProcessingEnabled: Boolean? = null
-    internal var appliedCameraExposurePlan: FilamentCameraExposurePlan? = null
-    internal var lastInteriorSyncNanos: Long = 0L
-    internal var lastWeatherShelterCheckNs: Long = 0L
-    internal var cachedWeatherSheltered: Boolean = false
-    internal var appliedLightningBoost: Float = 0f
-    internal var appliedSunIntensity: Float = SUN_INTENSITY
-
-    /**
-     * Killer Frost water prims (studio-plan water prims, Phase 5 track,
-     * steps (c)+(d)): draws the surface water for marked prims and owns
-     * their entities; the prims' own faces are hidden in [refreshTextures]
-     * via [waterHiddenLocalIds]. Synced from [syncObjects].
-     */
+    internal var appliedPostProcessPlan: FilamentPostProcessPlan? = null
+    internal var appliedQualityPostOptions: WorldRenderOptimization.QualityPostOptionsProfile? = null
+    internal var appliedResolvedTaaOptions: FilamentTaaQualityPlan? = null
+    internal var appliedResolvedSsaoOptions: ResolvedWorldViewSsaoOptions? = null
+    internal var appliedBloomEnabled: Boolean = false
     internal val waterPrimRenderer = WaterPrimRenderer(engine, scene, materials, gpuTextures)
-
-    /**
-     * The refraction screen-sample pass (studio-plan water prims, Phase 5
-     * track, step (c)+(d)): renders the scene without water into a half-res
-     * offscreen target for water.mat to sample later. Resized in
-     * [surfaceChanged], rendered in [doFrame] before the main view, destroyed
-     * in [destroy]. water.mat samples it with the resolved R/D/P offset
-     * (see [app.linkpoint.core.scene.WaterPrimRefraction]); the texture is
-     * bound in [syncEnvironment].
-     */
     internal val refractionPass = RefractionPass(engine, scene, camera, textureDestroyer = textureDestroyer)
     internal val sceneDepthPass = SceneDepthPass(engine, scene, camera, textureDestroyer = textureDestroyer)
     internal val godRaysPass = GodRaysPass(engine, scene, camera, materials, textureDestroyer = textureDestroyer)
-    internal val visionSphereOverlay = VisionSphereOverlayRenderer(engine, scene, materials)
     internal val projectorShadowPass = ProjectorShadowPass(engine, scene, textureDestroyer = textureDestroyer)
     internal val projectorGoboAtlasPass = ProjectorGoboAtlasPass(engine, { materials.ensureProjectorGoboBlitMaterial() }, textureDestroyer)
-    internal val cubemapGgxPrefilterPass = CubemapGgxPrefilterPass(
-        engine = engine,
-        materialProvider = { materials.probeGgxPrefilter },
-        textureDestroyer = textureDestroyer,
-    )
+    internal val cubemapGgxPrefilterPass = CubemapGgxPrefilterPass(engine = engine, materialProvider = { materials.probeGgxPrefilter }, textureDestroyer = textureDestroyer)
     internal val localProbeCapturePass = LocalProbeCapturePass(
         engine = engine,
         scene = scene,
@@ -563,77 +350,11 @@ class WorldRenderer(
         sharedPrefilterPass = cubemapGgxPrefilterPass,
         isVulkanBackend = activeFilamentApi == FilamentBackendApi.VULKAN,
     )
-    internal val planarMirrorPass = PlanarMirrorPass(
-        engine = engine,
-        scene = scene,
-        textureDestroyer = textureDestroyer,
-        gpuMipmapsSupported = gpuMipmapGenerationSupported,
-    )
-    internal val waterPlanarReflectionPass = WaterPlanarReflectionPass(
-        engine = engine,
-        scene = scene,
-        textureDestroyer = textureDestroyer,
-        gpuMipmapsSupported = gpuMipmapGenerationSupported,
-    )
-    internal var enclosingLocalProbeObj: SimObject? = null
-    internal var activeLocalProbes: List<SimObject> = emptyList()
-    internal val activeProbeSelectionScratch = ActiveProbeSelectionScratch(LocalProbeCapturePass.MAX_CACHED_PROBES)
-    internal val activeBoxProbeSetTracker = ActiveBoxProbeSetTracker(LocalProbeCapturePass.MAX_CACHED_PROBES)
-    internal val probeCaptureCandidatesScratch = ArrayList<LocalProbeCaptureScheduler.ProbeCaptureCandidate>(LocalProbeCapturePass.MAX_CACHED_PROBES)
-    internal val boundLocalBoxProbeIdsScratch = HashSet<Long>(LocalProbeCapturePass.MAX_CACHED_PROBES * 2)
-    internal val localProbeTransformScratch = FloatArray(7)
-    internal val localProbeDiffuseShScratch = FloatArray(IblDiffuseShBindingLogic.COEFF_COUNT)
-    internal val objectLocalProbePosScratch = FloatArray(3)
-    internal var activeLocalProbeTexture: Texture? = null
-    internal var activeLocalProbeSh: FloatArray? = null
-    internal var planarMirrorTargetValid: Boolean = false
-    internal var planarMirrorWasActive: Boolean = false
-    internal var planarMirrorLastLocalId: Long? = null
-    internal var planarMirrorLastPose: CameraPose? = null
-    internal var planarMirrorFramesSinceRedraw: Int = 0
-    internal var planarMirrorLastStructuralVersion: Long = -1L
-    internal var planarMirrorLastMatrix: FloatArray? = null
-    internal var waterPlanarReflectionTargetValid: Boolean = false
-    internal var waterPlanarReflectionWasActive: Boolean = false
-    internal var waterPlanarReflectionLastWaterHeight: Float = Float.NaN
-    internal var waterPlanarReflectionLastPose: CameraPose? = null
-    internal var waterPlanarReflectionFramesSinceRedraw: Int = 0
-    internal var waterPlanarReflectionLastStructuralVersion: Long = -1L
-    internal var waterPlanarReflectionLastMatrix: FloatArray? = null
-    internal var activeBoundProjectors: List<SpotProjector> = emptyList()
-    internal var activeProjectorFrustums: List<FrustumCuller> = emptyList()
-    internal val secondaryPassVisibility = SecondaryPassVisibilityVolumes()
-    internal var activeProjectorShadowSlotSize: Int = ProjectorShadowPass.SHADOW_MAP_SIZE
-    internal var projectorShadowEnabledThisFrame: Boolean = false
-    internal var projectorShadowTargetValid: Boolean = false
-    internal var projectorShadowWasActive: Boolean = false
-    internal var projectorShadowLastProjectors: List<SpotProjector> = emptyList()
-    internal var projectorShadowFramesSinceRedraw: Int = 0
-    internal var projectorShadowLastStructuralVersion: Long = -1L
-    internal var projectorShadowSceneMotionDirty: Boolean = false
-    internal var projectorShadowAvatarMoved: Boolean = false
-    internal val scopedProjectorNativeHandlesScratch = HashSet<Long>()
-    internal val boundProjectorIdsScratch = HashSet<Long>()
-    internal val boundProjectorTexturesScratch = ArrayList<Texture?>(ProjectorShadowPass.MAX_ATLAS_SLOTS)
-    internal val boundProjectorSrgbScratch = ArrayList<Boolean>(ProjectorShadowPass.MAX_ATLAS_SLOTS)
-
-    /**
-     * The per-eye refraction passes for the stereoscopic preview (same
-     * track): one [RefractionPass] per eye, each rendering the
-     * behind-water scene from its eye's pose into its own target at half
-     * the eye viewport — so the water in each half of the split screen
-     * samples the scene from its own eye instead of the last mono-pass
-     * texture. Same scene and camera as the mono pass (the pass reads
-     * whatever pose the camera holds when it renders); resized in
-     * [surfaceChanged], rendered + bound per eye in [doFrame], destroyed
-     * in [destroy]. The cubemap capture has no per-eye pass and keeps
-     * sampling the mono texture. Extra memory is two quarter-res
-     * targets; the pass render itself is unavoidable — each eye needs
-     * its own behind-water scene.
-     */
+    internal val planarMirrorPass = PlanarMirrorPass(engine = engine, scene = scene, textureDestroyer = textureDestroyer, gpuMipmapsSupported = gpuMipmapGenerationSupported)
+    internal val waterPlanarReflectionPass = WaterPlanarReflectionPass(engine = engine, scene = scene, textureDestroyer = textureDestroyer, gpuMipmapsSupported = gpuMipmapGenerationSupported)
     internal var refractionPassLeft: RefractionPass? = null
     internal var refractionPassRight: RefractionPass? = null
-    internal val refractionGuardBandSync = RefractionGuardBandSync()
+    internal val offscreenState = WorldRendererOffscreenState(this)
 
     /**
      * Attach a background-prepared optional material on the Filament main thread.
@@ -658,39 +379,8 @@ class WorldRenderer(
         materials.cancelPendingWarmups()
     }
 
-    /** LocalIds whose faces are hidden because the prim is drawn as water (see [syncWaterPrims]). */
-    internal var waterHiddenLocalIds: Set<Long> = emptySet()
-    internal val waterPrimSyncCache = SharedWaterPrimSyncCache(
-        includeDisplacers = true,
-        computeUnderwater = true,
-    )
     internal val avatarRenderer = AvatarRenderer(engine, animFetcher, sharedPool)
-    internal val scratchLifecycleCoordinator = RendererScratchLifecycleCoordinator().apply {
-        register(
-            onMemoryTrim = { tier ->
-                if (tier.isAggressive) {
-                    avatarRenderer.trimBoneStagingBuffers()
-                }
-            },
-            onRegionChange = {
-                avatarRenderer.trimBoneStagingBuffers()
-            },
-            onDestroy = {
-                avatarRenderer.trimBoneStagingBuffers()
-            },
-        )
-        register(
-            onMemoryTrim = {
-                bgPrepWorker.invalidate()
-            },
-            onRegionChange = {
-                bgPrepWorker.invalidate()
-            },
-            onDestroy = {
-                bgPrepWorker.shutdown()
-            },
-        )
-    }
+    internal val scratchLifecycleCoordinator: RendererScratchLifecycleCoordinator = createScratchLifecycleCoordinator()
     internal val avatarRevealCoordinator = SharedAvatarRevealCoordinator()
     internal val pendingRiggedAttachmentOwners = HashSet<Long>()
 
@@ -714,82 +404,18 @@ class WorldRenderer(
      */
     internal val sunEntity = EntityManager.get().create()
     internal val lm get() = engine.lightManager
-
-    /**
-     * Applied sun shadow state (design §6, E-7): the last shadow options
-     * the sun entity was given, and the last `setShadowCaster` value.
-     * Both start null so the first [syncEnvironment] applies the options
-     * and the toggle once; afterwards the options are re-applied only
-     * when they moved past [SUN_SPLIT_APPLY_EPSILON] and the toggle is
-     * re-issued only when the enabled state flipped.
-     */
-    internal var appliedSunShadowOptions: SunShadowOptions? = null
-    internal var appliedSunShadowCaster: Boolean? = null
-    internal var appliedSunCascades: Int = 0
-    internal var appliedSunMaxMapSize: Int = 0
-    internal var appliedSunContactShadows: Boolean? = null
-    internal var appliedSunShadowFar: Float = Float.NaN
-    internal var refractionPassActiveNow: Boolean = false
-    internal var monoRefractionTargetValid: Boolean = false
-    internal var monoRefractionLastPose: CameraPose? = null
-    internal var monoRefractionFramesSinceRedraw: Int = 0
-    internal var monoRefractionLastWaterBoundsCount: Int = -1
-    internal var sceneDepthTargetValid: Boolean = false
-    internal var sceneDepthWasActive: Boolean = false
-    internal var sceneDepthLastPose: CameraPose? = null
-    internal var sceneDepthFramesSinceRedraw: Int = 0
-    internal var leftRefractionTargetValid: Boolean = false
-    internal var leftRefractionWasActive: Boolean = false
-    internal var leftRefractionLastPose: CameraPose? = null
-    internal var leftRefractionFramesSinceRedraw: Int = 0
-    internal var rightRefractionTargetValid: Boolean = false
-    internal var rightRefractionWasActive: Boolean = false
-    internal var rightRefractionLastPose: CameraPose? = null
-    internal var rightRefractionFramesSinceRedraw: Int = 0
-    internal var stereoRefractionWidth: Int = 0
-    internal var stereoRefractionHeight: Int = 0
-    internal var appliedPostProcessPlan: FilamentPostProcessPlan? = null
-    internal var appliedViewQualityPlan: FilamentViewQualityPlan? = null
-    internal var appliedQualityPostOptions: WorldRenderOptimization.QualityPostOptionsProfile? = null
-    internal var appliedResolvedTaaOptions: FilamentTaaQualityPlan? = null
-    internal var appliedResolvedSsaoOptions: ResolvedWorldViewSsaoOptions? = null
-    internal var appliedSsctLightDirection: FloatArray? = null
-    internal var appliedViewDithering: FilamentDithering? = null
-    internal var appliedUsesLowTierLitMaterials: Boolean = materials.usesLowTierLitMaterials
-    internal var appliedQualityPostRequiresPost: Boolean = false
-    internal var appliedDynamicResolutionEnabled: Boolean = false
-    internal var appliedDynamicResolutionFsrActive: Boolean = false
-    internal var appliedBloomEnabled: Boolean = false
-    internal var appliedViewFogPlan: FilamentViewFogPlan? = null
     internal var latestEnvSample: EnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
     internal var latestAuroraFrame: AuroraAtmosphereFrame? = null
     internal val sharedTerrainPbrResources = createSharedTerrainPbrResources()
     internal val terrain = createTerrainRenderer()
     internal val terrainCoordinator = MultiRegionTerrainCoordinator(root = terrain)
-
-    internal fun effectiveTerrainMaxTextureDimension(): Int = if (gpuMipmapGenerationSupported) {
-        textureFetcherRef.maxDimension
-    } else {
-        minOf(textureFetcherRef.maxDimension, TERRAIN_PBR_ARRAY_DIMENSION_CONSTRAINED)
-    }
     internal val particleBatches = ArrayList<FilamentParticleBatchSlot>()
     internal val particleSceneIrradiance = FloatArray(3) { 1f }
     internal var activeParticleSceneDepthTexture: Texture? = null
     internal var hasActiveParticlesThisFrame: Boolean = false
 
-    internal fun findParticleBatchSlot(textureId: UUID, blendMode: Int): FilamentParticleBatchSlot? {
-        for (i in 0 until particleBatches.size) {
-            val slot = particleBatches[i]
-            if (slot.blendMode == blendMode && slot.textureId == textureId) return slot
-        }
-        return null
-    }
-
     /** Active 3D Area Search beacon rendered as a translucent glowing sky column. */
     @Volatile override var activeBeacon: WorldBeacon? = null
-
-    internal val cubemapCapture = CubemapCaptureCoordinator()
-    internal var activeFrameCubemapToken: CubemapCaptureCoordinator.FrameToken = CubemapCaptureCoordinator.FrameToken.NONE
 
     /** Optional 360-degree cubemap face pose override while capturing a panorama. */
     @Volatile override var cubemapPoseOverride: CameraPose? = null
@@ -850,8 +476,6 @@ class WorldRenderer(
             }
         }
 
-    internal val lastVisibleCandidateIds = HashSet<Long>()
-
     override fun residentBytesForTexture(id: UUID): Long? = gpuTextures.residentBytesForTexture(id)
 
     override fun textureConsoleSnapshot(maxEntries: Int): TextureConsoleSnapshot = gpuTextures.textureConsoleSnapshot(maxEntries)
@@ -860,7 +484,15 @@ class WorldRenderer(
     internal val arrayGhostOverlayRenderer = FilamentArrayGhostOverlayRenderer()
     internal val parcelHighlightOverlayRenderer = FilamentParcelHighlightOverlayRenderer(session)
     internal val renderMetadataOverlayRenderer = FilamentRenderMetadataOverlayRenderer(session)
-    internal var lastAppliedWireframeMode: Boolean = false
+    internal val parcelOverlayEntities = ArrayList<Int>()
+    internal val parcelOverlayFaces = ArrayList<GpuFace>()
+    internal var beaconFace: GpuFace? = null
+    internal val categoryBeaconEntities = ArrayList<Int>()
+    internal val categoryBeaconMaterials = java.util.EnumMap<BeaconCategory, MaterialInstance>(BeaconCategory::class.java)
+    internal var objectUpdateBlipFace: GpuFace? = null
+    private var _overlayState: WorldRendererOverlayState? = WorldRendererOverlayState()
+    internal val overlayState: WorldRendererOverlayState
+        get() = _overlayState ?: WorldRendererOverlayState().also { _overlayState = it }
 
     override fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) {
         renderDebugFilter = transform(renderDebugFilter)
@@ -880,6 +512,9 @@ class WorldRenderer(
         )
         forceSync = true
     }
+
+    internal override fun isEffectiveThermalThrottlingActive(): Boolean = appliedThermalTier != ThermalHeadroomTier.NORMAL ||
+        displayPowerMonitor.telemetry.value.powerState.thermalThrottling
 
     protected override fun resolveEffectiveStereoPreviewActive(): Boolean = isEffectiveStereoPreviewActive()
 
@@ -965,35 +600,6 @@ class WorldRenderer(
         get() = freezeFrameClock.elapsedSeconds
     internal val envTimeSeconds: Float
         get() = freezeFrameClock.envTimeSeconds
-    internal var beaconEntity: Int = 0
-    internal var lastParcelOverlayVersion: Int = -1
-    internal var lastParcelTerrainVersion: Int = -1
-    internal var lastParcelShowPropertyLines: Boolean = false
-    internal var lastParcelShowLandOwners: Boolean = false
-    internal var lastParcelBanLineMode: BanLineMode = BanLineMode.HIDE
-    internal var lastParcelAvatarCellX: Int = -1
-    internal var lastParcelAvatarCellY: Int = -1
-    internal val parcelOverlayEntities = ArrayList<Int>()
-    internal val parcelOverlayFaces = ArrayList<GpuFace>()
-
-    @Volatile internal var parcelOverlayGeometryBytes: Long = 0L
-    internal var beaconFace: GpuFace? = null
-    internal var beaconMaterial: MaterialInstance? = null
-    internal var beaconUsesCustomFilamat = false
-    internal var beaconAddedToScene = false
-    internal val categoryBeaconEntities = ArrayList<Int>()
-    internal val categoryBeaconInScene = ArrayList<Boolean>()
-    internal val categoryBeaconAssignedCategory = ArrayList<BeaconCategory?>()
-    internal val categoryBeaconMaterials = java.util.EnumMap<BeaconCategory, MaterialInstance>(BeaconCategory::class.java)
-    internal val categoryBeaconCustomFilamat = java.util.EnumMap<BeaconCategory, Boolean>(BeaconCategory::class.java)
-    internal val categoryBeaconCollector = CategoryBeaconCollector()
-    internal var objectUpdateBlipFace: GpuFace? = null
-    internal val objectUpdateBlipEntities = ArrayList<Int>()
-    internal val objectUpdateBlipInScene = ArrayList<Boolean>()
-    internal val objectUpdateBlipAssignedKind = ArrayList<ObjectUpdateBlipKind?>()
-    internal val objectUpdateBlipMaterials =
-        java.util.EnumMap<ObjectUpdateBlipKind, MaterialInstance>(ObjectUpdateBlipKind::class.java)
-    internal val objectUpdateBlipScratch = ArrayList<ObjectUpdateBlip>(64)
 
     /** Optional listener notified of camera pose each frame for Ears-at-Camera 3D audio. */
     @Volatile override var onCameraPoseUpdated: ((pose: CameraPose) -> Unit)? = null
@@ -1005,41 +611,22 @@ class WorldRenderer(
      * (via [SwapChain.setFrameCompletedCallback] dispatched on [mainHandler]).
      */
     internal val firstFrameGate = FirstFrameSignalGate()
+    internal val regionFirstFrameGate = RegionFirstFrameSignalGate()
     var onFirstFrameRendered: (() -> Unit)?
         get() = firstFrameGate.onFirstFrameRendered
         set(value) {
             firstFrameGate.onFirstFrameRendered = value
         }
-    internal val directCallbackExecutor: java.util.concurrent.Executor = java.util.concurrent.Executor { it.run() }
     internal val firstFrameCompletedRunnable: Runnable = Runnable {
         if (destroyed) return@Runnable
         if (firstFrameGate.onBackendFrameCompleted()) {
             app.linkpoint.viewer.world.shared.WorldFrameTrace.first3DFrame {}
         }
-    }
-    internal val swapChainFrameScheduledRunnable: Runnable = Runnable {
-        if (destroyed) return@Runnable
-        val _ = gpuCompletionTracker.onFrameScheduled(System.nanoTime())
-    }
-    internal val swapChainFrameCompletedRunnable: Runnable = Runnable {
-        if (destroyed) return@Runnable
-        val _ = gpuCompletionTracker.onFrameCompleted(System.nanoTime())
-        if (!firstFrameGate.hasCompleted) {
-            val _ = mainHandler.post(firstFrameCompletedRunnable)
+        if (regionFirstFrameGate.onBackendFrameCompleted()) {
+            app.linkpoint.viewer.world.shared.WorldFrameTrace.regionFirst3DFrame {}
         }
     }
-    internal val firstFrameCallbackTracker = FirstFrameSwapChainCallbackTracker<SwapChain>(
-        attachCallback = { sc ->
-            sc.setFrameScheduledCallback(directCallbackExecutor, swapChainFrameScheduledRunnable)
-            sc.setFrameCompletedCallback(directCallbackExecutor, swapChainFrameCompletedRunnable)
-        },
-        detachCallback = { sc ->
-            sc.setFrameScheduledCallback(null, null)
-            sc.setFrameCompletedCallback(null, null)
-            gpuCompletionTracker.reset()
-        },
-        cancelPendingRunnable = { mainHandler.removeCallbacks(firstFrameCompletedRunnable) },
-    )
+    internal val firstFrameCallbackTracker: FirstFrameSwapChainCallbackTracker<SwapChain> = createFirstFrameCallbackTracker()
     internal val monoOffscreenTargetSize = MonoOffscreenTargetSizeCoordinator()
 
     internal fun clearFirstFrameCallback() {
@@ -1091,87 +678,6 @@ class WorldRenderer(
     @Volatile override var glowOn: Boolean = GLOW_DEFAULT
 
     @Volatile internal var qualityPostDirty: Boolean = true
-
-    /**
-     * False only on software OpenGL ES renderers (SwiftShader/llvmpipe/Android
-     * emulator), where Filament's post-processing programs fail to compile and
-     * abort the process (FXAA in Publish #645, `blitLow` in Publish #646). The
-     * whole post-processing stage, dynamic-resolution upscaling, screen-space
-     * refraction, and the HUD's translucent final blit stay off there; Vulkan
-     * and real GPUs keep them. Resolved once at construction: the renderer
-     * identity cannot change for this engine's life.
-     */
-    internal val postProcessingSupported: Boolean = !isSoftwareGlRenderer
-
-    /**
-     * User dynamic-sky IBL toggle, hard-gated off where post-processing cannot
-     * run (Publish #650): the reflections cubemap rebuild, its GPU GGX
-     * prefilter passes, the local-probe capture, and the custom water
-     * refraction pass are all offscreen multi-pass renders through the same
-     * translator that wedged the soak at teleport-cycle-1 with shadows,
-     * post-processing, and GPU skinning already gated. The flat-colour
-     * skybox, ambient/directional lighting, and analytic water paths -- the
-     * existing dynamicSkyIbl-off / shadowDetail-0 fallbacks -- stand alone
-     * there; Vulkan and real GPUs keep every pass.
-     */
-    internal val effectiveDynamicSkyIbl: Boolean
-        get() = dynamicSkyIbl && postProcessingSupported
-
-    /**
-     * False only on software OpenGL ES renderers (SwiftShader/llvmpipe/Android
-     * emulator), where Filament's GPU-skinning variant -- first reached through
-     * the built-in depth/shadow material, "Filament Default Material" -- exceeds
-     * the 256-vector vertex uniform budget and aborts the process
-     * (Publish #648). System avatar bodies and rigged meshes then take the
-     * existing CPU skinning path, which renders the same posed geometry with
-     * no skinning variant in any pass; Vulkan and real GPUs keep GPU skinning.
-     * Resolved once at construction, like [postProcessingSupported].
-     */
-    internal val gpuSkinningSupported: Boolean =
-        activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
-            RenderBackendProbe.isGpuSkinningSupportedOnOpenGlEs(context)
-
-    /**
-     * False only on software OpenGL ES renderers, where `CONFIG_MAX_INSTANCES` uniform arrays can
-     * exceed the 256 vertex uniform vector cap; static prims render individually instead.
-     */
-    internal val staticInstancingSupported: Boolean =
-        activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
-            RenderBackendProbe.isStaticInstancingSupportedOnOpenGlEs(context)
-
-    /** User GPU-skinning toggle, hard-gated off where the variant cannot compile. */
-    internal val effectiveGpuSkinningEnabled: Boolean
-        get() = gpuSkinningEnabled && gpuSkinningSupported
-
-    /**
-     * False only on software OpenGL ES renderers (SwiftShader/llvmpipe/Android
-     * emulator), where Filament shadow mapping -- CSM cascades and spot maps
-     * drawn through the built-in depth material, shadow-sampling variants in
-     * every lit material, and screen-space contact shadows -- hangs the
-     * process under the translator (Publish #649: teleport-cycle-3, then no
-     * logcat for 114 s until the instrumentation run was killed). Sun/spot
-     * shadow detail resolves to 0 there, the view never enables shadowing,
-     * and no renderable casts or receives shadows, so no depth or
-     * shadow-sampling variant is ever compiled; Vulkan and real GPUs keep
-     * shadows. Resolved once at construction, like [postProcessingSupported].
-     */
-    internal val shadowsSupported: Boolean =
-        activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
-            RenderBackendProbe.isShadowsSupportedOnOpenGlEs(context)
-
-    /**
-     * False only on software OpenGL ES renderers (SwiftShader/llvmpipe/Android emulator), where
-     * eager background `Material.compile(HIGH, ...)` floods Filament's compiler thread with 180+
-     * GLSL variant compilations (including `SKINNING` and `SHADOW_RECEIVER` variants) and wedges
-     * or aborts the multi-teleport soak. Resolved once at construction, like [shadowsSupported].
-     */
-    internal val shaderVariantWarmupSupported: Boolean =
-        activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
-            RenderBackendProbe.isShaderVariantWarmupSupportedOnOpenGlEs(context)
-
-    /** User shadow detail, hard-gated to 0 where shadow mapping cannot run. */
-    internal val effectiveShadowDetail: Int
-        get() = WorldRenderOptimization.resolveEffectiveShadowDetail(shadowDetail, shadowsSupported)
 
     override fun onStereoPreviewEnabledChanged(enabled: Boolean) {
         qualityPostDirty = true
@@ -1331,44 +837,6 @@ class WorldRenderer(
                 forceSync = true
             }
         }
-
-    internal fun resolveAvatarQualityPolicy(
-        budget: AdaptiveFrameGovernor.BudgetSnapshot = currentBudget,
-    ): AvatarQualityResolution = SharedAvatarQualityPolicy.resolve(
-        tierPolicy = RenderTierPolicy.forTier(deviceTier),
-        budget = budget,
-        worldLodFactor = lodFactor,
-        userAvatarLodFactor = avatarLodFactor,
-        worldPbrMaterialsEnabled = effectivePbrMaterialsEnabled(),
-        userAvatarPbrMaterialsMode = avatarPbrMaterialsMode,
-        worldDrawDistanceMeters = drawDistanceMeters,
-        userAvatarDrawDistanceMeters = avatarDrawDistanceMeters,
-        rlvaMaxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
-        userMaxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
-        batterySaverEnabled = effectiveBatterySaver,
-        thermalProtectionActive = appliedThermalTier == ThermalHeadroomTier.THROTTLED,
-        pbrAutoDisabledForVulkan = pbrAutoDisabledForVulkan,
-    )
-
-    internal fun isPbrEnabledForObject(o: SimObject): Boolean {
-        if (deviceTier == DeviceTier.CONSTRAINED) return false
-        val attachRoot = session.scene.attachmentRoot(o)
-        return if (attachRoot != null && !AttachmentPoint.isHud(attachRoot.attachmentPoint)) {
-            resolveAvatarQualityPolicy().avatarPbrEnabled
-        } else {
-            effectivePbrMaterialsEnabled()
-        }
-    }
-
-    internal fun resolveExtendedPbrPassesAllowed(o: SimObject, hud: Boolean = false): Boolean {
-        if (hud || o.isAvatar) return true
-        val attachRoot = session.scene.attachmentRoot(o)
-        return if (attachRoot != null && !AttachmentPoint.isHud(attachRoot.attachmentPoint)) {
-            resolveAvatarQualityPolicy().avatarPbrExtendedPassesAllowed
-        } else {
-            true
-        }
-    }
 
     /**
      * Interior bounce-light level (Afterlight study; core/scene/InteriorLight.kt).
@@ -1578,10 +1046,6 @@ class WorldRenderer(
     // ---- HUD state (multi-HUD anchored compositor; rendered by [hudRenderer]) ---------------
     internal val hudRenderer = createHudRenderer()
 
-    override fun setViewportTouchSuppressed(suppressed: Boolean) = applyViewportTouchSuppressed(suppressed)
-
-    override fun setViewportHoverSuppressed(suppressed: Boolean) = applyViewportHoverSuppressed(suppressed)
-
     internal fun canShowHuds(): Boolean = hudControls.canShowHud()
 
     internal val hudStateRevision: Long get() = hudControls.hudStateRevision
@@ -1600,7 +1064,6 @@ class WorldRenderer(
 
     internal val displayPowerMonitor = DevicePowerDisplayMonitor(context)
 
-    @Volatile internal var vsyncDirty: Boolean = true
     internal val appliedThermalTier: ThermalHeadroomTier get() = framePacing.appliedThermalTier
     internal val effectiveBatterySaver: Boolean get() = framePacing.effectiveBatterySaver
     internal var appliedPostFxCapped: Boolean = false
@@ -1660,7 +1123,6 @@ class WorldRenderer(
     @Volatile override var stats = WorldStats(engineLabel = activeFilamentApi.engineLabel)
         internal set
 
-    @Volatile internal var started = false
     internal var aspect = 1.0
 
     internal val sharedTexturePooledListener: (UUID, app.linkpoint.viewer.world.shared.SharedTextureEntry) -> Unit = { id, _ ->
@@ -1676,20 +1138,9 @@ class WorldRenderer(
     // ---- surface and frame loop ---------------------------------------------------------------
 
     override fun attach(sv: WorldSurfaceView) = frameLoopDelegate.attach(sv)
-    override fun cancelActiveTouchGestures() = frameLoopDelegate.cancelActiveTouchGestures()
-    override fun clearViewportHover() = frameLoopDelegate.clearViewportHover()
     override val supportsExternalPresentationDisplay: Boolean = true
 
     override val supportsCameraPassthrough: Boolean
-        get() = postProcessingSupported
-
-    /**
-     * ARCore 6DoF in-Filament passthrough runs on both hardware Vulkan and hardware OpenGL ES
-     * backends via a lazily-created offscreen EGL 1.4 context and [android.hardware.HardwareBuffer]
-     * ring bridged into Filament's external [com.google.android.filament.Stream]. Software OpenGL
-     * ES (`!postProcessingSupported`) falls back to 2D CameraX.
-     */
-    internal val arCorePassthroughSupported: Boolean
         get() = postProcessingSupported
 
     override val supportsArCorePassthrough: Boolean
@@ -1701,22 +1152,7 @@ class WorldRenderer(
 
     @Volatile override var onArCoreSessionError: ((String) -> Unit)? = null
 
-    @Volatile internal var arCorePassthroughRequested: Boolean = false
-
-    @Volatile internal var arCoreLiveLightMatchRequested: Boolean = false
-
-    @Volatile internal var arCoreResetAnchorRequested: Boolean = false
-
-    @Volatile internal var pendingArCoreTapX: Float = Float.NaN
-
-    @Volatile internal var pendingArCoreTapY: Float = Float.NaN
-    internal var arCoreEglBridge: ArCoreEglFrameBridge? = null
-    internal var arCoreSceneLayer: ArCoreFilamentSceneLayer? = null
-    internal var arCoreSessionActive: Boolean = false
-    internal var arCoreConsecutiveTransferErrors: Int = 0
-    internal var arCoreCustomProjection: DoubleArray? = null
-    internal var arCoreLightingOverrideActive: Boolean = false
-    internal var lastReportedArCoreTracking: ArCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE
+    internal val arCoreState = WorldRendererArCoreState()
 
     override fun setArCorePassthroughConfig(
         enabled: Boolean,
@@ -1761,7 +1197,6 @@ class WorldRenderer(
         onSurfaceReadyChanged: ((ready: Boolean, widthPx: Int, heightPx: Int) -> Unit)?,
     ) = frameLoopDelegate.attachExternalDisplay(surfaceView, display, onSurfaceReadyChanged)
     override fun detachExternalDisplay() = frameLoopDelegate.detachExternalDisplay()
-    override fun start() = frameLoopDelegate.start()
     override fun stop() = frameLoopDelegate.stop()
 
     @Volatile var teardownAbandoned: Boolean = false
@@ -1795,12 +1230,6 @@ class WorldRenderer(
     internal val externalSurfaceCallback: SurfaceHolder.Callback = createExternalSurfaceCallback()
 
     internal var lastAvatarEyeHeight: Float = AvatarRig.eyeOffsetZ(AvatarRig.REST_HEIGHT)
-    internal val camPos = FloatArray(3)
-
-    /** Cast a picking ray from screen pixel coordinates ([xPx], [yPx]) against the live scene. */
-    fun pickAtScreen(xPx: Float, yPx: Float, widthPx: Int = viewportWidth, heightPx: Int = viewportHeight): PickHit? = viewportPicker.pickAtScreen(xPx, yPx, widthPx, heightPx)
-
-    override fun pickAtScreen(xPx: Float, yPx: Float): PickHit? = pickAtScreen(xPx, yPx, viewportWidth, viewportHeight)
 
     /** Cast a picking ray from screen pixel coordinates ([xPx], [yPx]) against the region heightmap. */
     fun pickTerrainAtScreen(xPx: Float, yPx: Float, widthPx: Int = viewportWidth, heightPx: Int = viewportHeight): Vec3? = viewportPicker.pickTerrainAtScreen(xPx, yPx, widthPx, heightPx)
@@ -1833,6 +1262,17 @@ class WorldRenderer(
             }
         }
 
+    /** Mirror of Second Life's `IgnoreFOVZoomForLODs` (false = scale mesh LOD by camera FOV zoom). */
+    @Volatile override var ignoreFovZoomForLods: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                forceSync = true
+            }
+        }
+
+    internal val fovLodSyncDebouncer = FovLodSyncDebouncer()
+
     /** `RenderAvatarPhysicsLODFactor` (0f..1f, wired from Settings → Graphics → Mesh & Avatars). */
     override var avatarPhysicsDetail: Float
         get() = avatarRenderer.avatarPhysicsDetail
@@ -1856,34 +1296,60 @@ class WorldRenderer(
     internal var lastEnv = 0L
     internal var lastSyncedDynamicSkyIbl: Boolean? = null
 
-    internal val shouldUseArCoreBackdrop: Boolean
-        get() = arCorePassthroughRequested &&
-            arCorePassthroughSupported &&
-            !stereoPreviewEnabled &&
-            cubemapPoseOverride == null &&
-            isArCoreAllowedOnRenderThread()
-
     // ---- 3D render diagnostics & tap-to-inspect ------------------------------------------------
 
-    override fun trimMemory(aggressive: Boolean) {
-        trimMemory(if (aggressive) MemoryTrimTier.AGGRESSIVE else MemoryTrimTier.NORMAL)
+    override fun isCameraPassthroughActiveForTouch(): Boolean = isFilamentCameraPassthroughActiveForTouch()
+
+    override fun onCameraPassthroughDrag(panDx: Float, panDy: Float, viewHeight: Int) = handleFilamentPassthroughDrag(panDx, panDy, viewHeight)
+
+    override fun onCameraPassthroughPinch(pinchRatio: Float) = handleFilamentPassthroughPinch(pinchRatio)
+
+    override fun onCameraPassthroughRecenterTap() = handleFilamentPassthroughRecenterTap()
+
+    override fun onCameraPassthroughTap(x: Float, y: Float) = handleFilamentPassthroughTap(x, y)
+
+    override fun onStartResetBackendPacer() {
+        externalDisplayMirrorPacer.reset()
     }
 
-    override fun trimMemory(tier: MemoryTrimTier) {
-        trimDispatcher.requestTrim(tier)
+    override fun onStartLifecycleMonitoring() {
+        frameTelemetry.resetWindow()
+        skipFrameStats.reset()
+        displayPowerMonitor.start(attachedSurface?.display)
+        frameMetricsBridge.attach(attachedSurface)
+        pssSampler.start()
     }
 
-    fun memoryResidencySnapshot(): app.linkpoint.viewer.RendererMemoryResidency = diagnosticsDelegate.memoryResidencySnapshot()
-    override fun updateDeviceTier(tier: DeviceTier) = diagnosticsDelegate.updateDeviceTier(tier)
-    override fun invalidateGpuCaches(
-        flushTextures: Boolean,
-        flushGeometry: Boolean,
-        flushMedia: Boolean,
-    ) = diagnosticsDelegate.invalidateGpuCaches(flushTextures, flushGeometry, flushMedia)
+    override fun postStartFrameCallback() {
+        Choreographer.getInstance().postFrameCallback(this)
+    }
+
+    override fun isEffectiveStereoPreviewActiveForWidth(width: Int): Boolean = isEffectiveStereoPreviewActive(width)
+
+    override fun backgroundPrepWorker(): app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker = bgPrepWorker
+
+    override fun isAvatarJellyDolled(localId: Long): Boolean = avatarRenderer.isJellyDolled(localId)
+
+    override fun collectVirtualAccessibilityNodes(viewWidth: Int, viewHeight: Int): List<VirtualWorldNode> = buildVirtualAccessibilityNodes(viewWidth, viewHeight)
+
+    override fun onDrainPendingTrimWhenStopped() = drainPendingTrim(fromStoppedHandler = true)
+
+    override fun computeResidencyGpuMemoryBreakdown(
+        out: app.linkpoint.viewer.world.shared.GpuMemoryBreakdown,
+    ): app.linkpoint.viewer.world.shared.GpuMemoryBreakdown = computeGpuMemoryBreakdown(
+        out = out,
+        includeShadowAndPassBuffers = false,
+    )
+
+    override fun currentDrawnObjectCount(): Int = drawn.size
+
+    override fun applyResolvedBudgetOnRenderThread(budget: MemoryBudgetProfile) = diagnosticsDelegate.applyResolvedBudgetOnRenderThread(budget)
+
     override fun evictTextures(ids: Collection<UUID>) = diagnosticsDelegate.evictTextures(ids)
     override fun evictLocalTextures() = diagnosticsDelegate.evictLocalTextures()
     override fun evictMeshes(ids: Collection<UUID>) = diagnosticsDelegate.evictMeshes(ids)
     override fun evictLocalMeshes() = diagnosticsDelegate.evictLocalMeshes()
+    internal fun onRegionChangedBeforeSync(regionHandle: Long): Boolean = diagnosticsDelegate.onRegionChangedBeforeSync(regionHandle)
     override fun captureSceneDiagnostics(
         includeMeshIntegrityCheck: Boolean,
         includeAllRegionObjects: Boolean,

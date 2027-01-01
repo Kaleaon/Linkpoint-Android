@@ -6,6 +6,7 @@ import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.viewer.ParcelVenueLocation
 import app.linkpoint.viewer.ParcelVenueUiState
+import app.linkpoint.viewer.data.ClockDisplayMode
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.ParcelVenueKey
 import app.linkpoint.viewer.data.ParcelVenueProfile
@@ -231,12 +232,12 @@ class WorldHudSlotArchitectureTest {
         assertFalse(crowdedDpad800.actionClusterBounds.overlaps(crowdedChat800))
         assertTrue(crowdedDpad800.movementPadBounds.bottom <= crowdedChat800.top)
 
-        // True tablets (840x1200dp, 1280x800dp) preserve tablet top chips (with AudioMuteHudChip), 3-button toolbar, and 680dp chat bar.
+        // True tablets (840x1200dp, 1280x800dp) include the tablet-only SLT clock chip beyond compact phone essentials, 3-button toolbar, and 680dp chat bar.
         for ((w, h) in listOf(840f to 1200f, 1280f to 800f)) {
             val top = WorldHudSlotLayout.solveTopSlots(viewportWidthDp = w, viewportHeightDp = h)
             val phoneTop = WorldHudSlotLayout.solveTopSlots(viewportWidthDp = 844f, viewportHeightDp = 390f)
             assertTrue(
-                "Tablet ${w.toInt()}x${h.toInt()} top-start essentials width (${top.topStartContentWidthDp}) must include tablet AudioMuteHudChip beyond phone (${phoneTop.topStartContentWidthDp})",
+                "Tablet ${w.toInt()}x${h.toInt()} top-start essentials width (${top.topStartContentWidthDp}) must include tablet SLT_CLOCK chip beyond phone (${phoneTop.topStartContentWidthDp})",
                 top.topStartContentWidthDp > phoneTop.topStartContentWidthDp,
             )
             val bottom = WorldHudSlotLayout.solveBottomSlots(viewportWidthDp = w, viewportHeightDp = h)
@@ -542,8 +543,8 @@ class WorldHudSlotArchitectureTest {
             "QuickPrefsDrawer must expose Master Audio Mute toggle for 2-tap access",
             "quick_prefs_audio_master_mute" in quickPrefsSrc,
         )
-        assertTrue(
-            "VoiceControlsSheet must expose Master Audio Mute toggle for 2-tap access from Voice chip",
+        assertFalse(
+            "VoiceControlsSheet must not duplicate Master Audio Mute toggle (owned by UnifiedSoundSheet)",
             "voice_master_audio_mute" in voiceSrc,
         )
         assertTrue(
@@ -859,7 +860,7 @@ class WorldHudSlotArchitectureTest {
         val phoneChips = defaultTopEssentialsChips(isTabletViewport = false)
         assertEquals(
             listOf(
-                DefaultTopEssentialsChip.VOICE,
+                DefaultTopEssentialsChip.SOUND,
                 DefaultTopEssentialsChip.QUICK_PREFS,
                 DefaultTopEssentialsChip.TOOLS_MENU,
             ),
@@ -873,8 +874,7 @@ class WorldHudSlotArchitectureTest {
         val tabletChips = defaultTopEssentialsChips(isTabletViewport = true)
         assertEquals(
             listOf(
-                DefaultTopEssentialsChip.AUDIO_MUTE,
-                DefaultTopEssentialsChip.VOICE,
+                DefaultTopEssentialsChip.SOUND,
                 DefaultTopEssentialsChip.QUICK_PREFS,
                 DefaultTopEssentialsChip.TOOLS_MENU,
                 DefaultTopEssentialsChip.SLT_CLOCK,
@@ -909,25 +909,67 @@ class WorldHudSlotArchitectureTest {
             assertTrue(comfortableWidths[i] < scaledWidths[i])
         }
 
-        for (profile in app.linkpoint.viewer.theme.DensityProfile.entries) {
-            val portrait = WorldHudSlotLayout.defaultChromeCoverageFraction(
-                viewportWidthDp = 390f,
-                viewportHeightDp = 844f,
-                densityProfile = profile,
+        for (mode in ClockDisplayMode.entries) {
+            assertEquals(
+                tabletChips.map { it.estimatedWidthDp(clockDisplayMode = mode) },
+                estimateDefaultTopStartChipWidthsDp(isTabletViewport = true, clockDisplayMode = mode),
             )
-            assertTrue(
-                "Expected default HUD chrome coverage <= 15% on 390x844dp under $profile, got ${portrait * 100f}%",
-                portrait <= 0.15f,
-            )
-            val landscape = WorldHudSlotLayout.defaultChromeCoverageFraction(
-                viewportWidthDp = 844f,
-                viewportHeightDp = 390f,
-                densityProfile = profile,
-            )
-            assertTrue(
-                "Expected default HUD chrome coverage <= 15% on 844x390dp under $profile, got ${landscape * 100f}%",
-                landscape <= 0.15f,
-            )
+            for (profile in app.linkpoint.viewer.theme.DensityProfile.entries) {
+                val portrait = WorldHudSlotLayout.defaultChromeCoverageFraction(
+                    viewportWidthDp = 390f,
+                    viewportHeightDp = 844f,
+                    densityProfile = profile,
+                    clockDisplayMode = mode,
+                )
+                assertTrue(
+                    "Expected default HUD chrome coverage <= 15% on 390x844dp under $profile ($mode), got ${portrait * 100f}%",
+                    portrait <= 0.15f,
+                )
+                val landscape = WorldHudSlotLayout.defaultChromeCoverageFraction(
+                    viewportWidthDp = 844f,
+                    viewportHeightDp = 390f,
+                    densityProfile = profile,
+                    clockDisplayMode = mode,
+                )
+                assertTrue(
+                    "Expected default HUD chrome coverage <= 15% on 844x390dp under $profile ($mode), got ${landscape * 100f}%",
+                    landscape <= 0.15f,
+                )
+
+                // Compact 360x640 phone top bar must have zero horizontal overflow at 1.0x font scale.
+                val compact360 = WorldHudSlotLayout.solveTopSlots(
+                    viewportWidthDp = 360f,
+                    viewportHeightDp = 640f,
+                    densityProfile = profile,
+                    clockDisplayMode = mode,
+                )
+                val compact360Bounds = requireNotNull(compact360.topStartBounds)
+                val modeledPhoneStripWidth = estimateDefaultTopEssentialsStripWidthDp(
+                    isTabletViewport = false,
+                    densityProfile = profile,
+                    clockDisplayMode = mode,
+                ).value
+                assertTrue(
+                    "Compact 360x640 phone top bar ($profile, $mode) must not overflow available width (${compact360Bounds.width}dp), got ${modeledPhoneStripWidth}dp",
+                    modeledPhoneStripWidth <= compact360Bounds.width + 1e-3f,
+                )
+
+                // Constrained tablet top bar beside a 340dp docked side drawer must stay on one 48dp row.
+                val constrainedTablet = WorldHudSlotLayout.solveTopSlots(
+                    viewportWidthDp = 800f,
+                    viewportHeightDp = 1280f,
+                    trailingOcclusionWidthDp = 364f,
+                    densityProfile = profile,
+                    clockDisplayMode = mode,
+                )
+                val constrainedTabletBounds = requireNotNull(constrainedTablet.topStartBounds)
+                assertEquals(
+                    "Constrained 800x1280 tablet top bar ($profile, $mode) must stay on one 48dp row without wrapping to 102dp",
+                    48f,
+                    constrainedTabletBounds.height,
+                    1e-3f,
+                )
+            }
         }
 
         val viewports = listOf(
@@ -1199,6 +1241,7 @@ private fun WorldHudSlotLayout.defaultChromeCoverageFraction(
     densityProfile: DensityProfile = DensityProfile.STANDARD,
     fontScale: Float = 1f,
     desktopCameraHudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    clockDisplayMode: ClockDisplayMode = ClockDisplayMode.LOCAL,
 ): Float {
     if (viewportWidthDp <= 0f || viewportHeightDp <= 0f) return 1f
     val viewportArea = viewportWidthDp * viewportHeightDp
@@ -1207,6 +1250,7 @@ private fun WorldHudSlotLayout.defaultChromeCoverageFraction(
         viewportHeightDp = viewportHeightDp,
         densityProfile = densityProfile,
         fontScale = fontScale,
+        clockDisplayMode = clockDisplayMode,
     )
     val bottom = solveBottomSlots(
         viewportWidthDp = viewportWidthDp,

@@ -16,6 +16,10 @@ val hasWorldTestFixtures =
     !isImportBuild && rootProjectDir.dir("world/src/testFixtures").asFile.isDirectory
 val hasViewerUiStateTestFixtures =
     !isImportBuild && rootProjectDir.dir("viewer-ui-state/src/testFixtures").asFile.isDirectory
+val hasViewerDataTestFixtures =
+    !isImportBuild && rootProjectDir.dir("viewer-data/src/testFixtures").asFile.isDirectory
+val hasViewerHostTestFixtures =
+    !isImportBuild && rootProjectDir.dir("viewer-host/src/testFixtures").asFile.isDirectory
 val hasFeatureInventoryTestSources =
     !isImportBuild && layout.projectDirectory.dir("src/test").asFile.isDirectory
 
@@ -29,11 +33,8 @@ dependencies {
     implementation(project(":viewer-ui-state"))
     implementation(project(":viewer-ui-components"))
     implementation(project(":viewer-host-ui"))
-    implementation(project(":feature-build-studio"))
     implementation(project(":core"))
-    implementation(project(":world"))
     implementation(project(":viewer-data"))
-    implementation(project(":media-audio"))
     implementation(project(":viewer-host"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
@@ -43,7 +44,6 @@ dependencies {
     implementation(libs.androidx.core)
     implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.lifecycle.runtime.compose)
-    implementation(libs.camerax.view)
     implementation(libs.kotlinx.coroutines.android)
     if (hasFeatureInventoryTestSources) {
         if (hasCoreTestFixtures) {
@@ -54,6 +54,12 @@ dependencies {
         }
         if (hasViewerUiStateTestFixtures) {
             testImplementation(testFixtures(project(":viewer-ui-state")))
+        }
+        if (hasViewerDataTestFixtures) {
+            testImplementation(testFixtures(project(":viewer-data")))
+        }
+        if (hasViewerHostTestFixtures) {
+            testImplementation(testFixtures(project(":viewer-host")))
         }
         testImplementation(platform(libs.compose.bom))
         testImplementation(libs.junit)

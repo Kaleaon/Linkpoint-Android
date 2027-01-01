@@ -16,7 +16,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
 
@@ -139,19 +138,14 @@ class MobileNetworkHandoverAndDisconnectUiTest {
 
     @Test
     fun shellsAndScreensExposeRecoveryBannersCancelAndReconnectControls() {
-        val rootDir =
-            listOf(File("."), File("..")).first {
-                File(it, "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").exists()
-            }
-        val hostSrc = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer")
-        val rootSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
-        val designPackSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val hostSrc = KotlinPackageSourceLookup.readPackageSourceAcrossModules("app.linkpoint.viewer")
+        val rootSrc = KotlinPackageSourceLookup.readPackageSourceAcrossModules("app.linkpoint.viewer.ui")
+        val designPackSrc = rootSrc
         val recoverySrc =
-            File(
-                rootDir,
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/ErrorRecoveryComponents.kt",
+            KotlinPackageSourceLookup.resolveAppSourceFile(
+                "src/main/kotlin/app/linkpoint/viewer/ui/ErrorRecoveryComponents.kt",
             ).readText()
-        val loginSrc = KotlinPackageSourceLookup.readPackageSource("feature-settings", "app.linkpoint.viewer.ui")
+        val loginSrc = rootSrc
 
         // ViewerHost wires monitor, recovery manager, reconnect-aware ViewerService retention/stop on DISCONNECTED, and login cancel.
         assertTrue(hostSrc.contains("networkMonitor = networkMonitor"))
@@ -163,17 +157,21 @@ class MobileNetworkHandoverAndDisconnectUiTest {
         assertTrue(hostSrc.contains("fun dismissDisconnectNotice()"))
         assertTrue(hostSrc.contains("fun retryActiveRecovery()"))
 
-        // Root keeps Main mounted during RECONNECTING, passes safeTopBarPadding to ErrorRecoveryBanner in Zen mode, and shows Cancel on ConnectingScreen.
+        // Root keeps Main mounted during RECONNECTING, renders ShellTopBarFrame (which wraps ErrorRecoveryBanner with safe top padding) in Zen mode when active, and shows Cancel on ConnectingScreen.
         assertTrue(rootSrc.contains("ConnectionState.RECONNECTING"))
-        assertTrue(rootSrc.contains("ErrorRecoveryBanner(host, modifier = Modifier.safeTopBarPadding())"))
+        assertTrue(rootSrc.contains("val zenErrorBannerActive = rememberErrorRecoveryBannerActive(host)"))
+        assertTrue(rootSrc.contains("if (zenErrorBannerActive)"))
+        assertTrue(rootSrc.contains("ShellTopBarFrame(host = host)"))
         assertTrue(rootSrc.contains("connecting_cancel_button"))
         assertTrue(rootSrc.contains("host.cancelLogin()"))
 
         val primitivesSrc =
             listOf(
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/ShellChromePrimitives.kt",
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/ShellHeaderFrames.kt",
-            ).joinToString("\n") { File(rootDir, it).readText() }
+                "src/main/kotlin/app/linkpoint/viewer/ui/ShellChromePrimitives.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ShellHeaderFrames.kt",
+            ).joinToString("\n") {
+                KotlinPackageSourceLookup.resolveAppSourceFile(it).readText()
+            }
         // ShellTopBarFrame renders ErrorRecoveryBanner(host) in the Scaffold topBar slot and all 4 DesignPackShells mount it.
         assertTrue(primitivesSrc.contains("ErrorRecoveryBanner(host)"))
         val topBarBannerOccurrences =

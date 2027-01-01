@@ -97,7 +97,7 @@ fun QuickRoutinesSection(
             ThemedButton(
                 onClick = { showStudio = true },
                 variant = ThemedButtonVariant.TEXT,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("quick_routines_manage_button"),
@@ -146,7 +146,7 @@ fun QuickRoutinesSection(
                     ThemedButton(
                         onClick = { host.resetMcpKillSwitch() },
                         variant = ThemedButtonVariant.TEXT,
-                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("quick_routines_kill_switch_reset_button"),
@@ -191,7 +191,7 @@ fun QuickRoutinesSection(
                                 containerColor = cs.errorContainer,
                                 contentColor = cs.onErrorContainer,
                             ),
-                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = 6.dp),
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("quick_routine_stop_button"),
@@ -222,7 +222,7 @@ fun QuickRoutinesSection(
                                 ThemedButton(
                                     onClick = { host.undoLastQuickRoutine() },
                                     variant = ThemedButtonVariant.OUTLINED,
-                                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("quick_routine_undo_button"),
@@ -233,7 +233,7 @@ fun QuickRoutinesSection(
                             ThemedButton(
                                 onClick = { host.dismissQuickRoutineStatus() },
                                 variant = ThemedButtonVariant.TEXT,
-                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("quick_routine_dismiss_button"),
@@ -297,7 +297,7 @@ fun QuickRoutinesSection(
                                 ThemedButton(
                                     onClick = { host.startQuickRoutine(targetRoutine) },
                                     variant = ThemedButtonVariant.OUTLINED,
-                                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("quick_routine_retry_button"),
@@ -309,7 +309,7 @@ fun QuickRoutinesSection(
                                 ThemedButton(
                                     onClick = { host.undoLastQuickRoutine() },
                                     variant = ThemedButtonVariant.OUTLINED,
-                                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("quick_routine_undo_button"),
@@ -320,7 +320,7 @@ fun QuickRoutinesSection(
                             ThemedButton(
                                 onClick = { host.dismissQuickRoutineStatus() },
                                 variant = ThemedButtonVariant.TEXT,
-                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("quick_routine_dismiss_button"),
@@ -391,7 +391,7 @@ fun QuickRoutinesSection(
                                 ThemedButton(
                                     onClick = { host.startQuickRoutine(targetRoutine) },
                                     variant = ThemedButtonVariant.OUTLINED,
-                                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("quick_routine_retry_button"),
@@ -403,7 +403,7 @@ fun QuickRoutinesSection(
                                 ThemedButton(
                                     onClick = { host.undoLastQuickRoutine() },
                                     variant = ThemedButtonVariant.OUTLINED,
-                                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("quick_routine_undo_button"),
@@ -414,7 +414,7 @@ fun QuickRoutinesSection(
                             ThemedButton(
                                 onClick = { host.dismissQuickRoutineStatus() },
                                 variant = ThemedButtonVariant.TEXT,
-                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("quick_routine_dismiss_button"),

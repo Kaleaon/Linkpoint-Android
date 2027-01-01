@@ -184,6 +184,249 @@ class HeadingSemanticsContractTest {
     }
 
     @Test
+    fun zeroPlainTextTitleSlotThemedAlertDialogCallsInProduction() {
+        val sampleWithViolations = """
+            ThemedAlertDialog(
+                onDismissRequest = {},
+                title = { Text("Plain Single Line") },
+                confirmButton = {},
+            )
+            ThemedAlertDialog(
+                onDismissRequest = {},
+                title = {
+                    Text(
+                        text = stringResource(R.string.example),
+                    )
+                },
+                confirmButton = {},
+            )
+            ThemedAlertDialog(
+                onDismissRequest = {},
+                title = "Formatted String Title",
+                confirmButton = {},
+            )
+            ThemedAlertDialog(
+                onDismissRequest = {},
+                title = {
+                    Row { Text("Custom Composite Header") }
+                },
+                confirmButton = {},
+            )
+        """.trimIndent()
+        assertEquals(
+            "Scanner must detect single-line and multi-line plain-text title slots without false positives",
+            listOf(3, 8),
+            findPlainTextTitleSlotThemedAlertDialogLines(sampleWithViolations),
+        )
+
+        val repoRoot = listOf(File("."), File(".."))
+            .firstOrNull { File(it, "settings.gradle.kts").isFile }
+            ?: error("Could not locate repository root containing settings.gradle.kts from ${File(".").absolutePath}")
+
+        val productionMainDirs = repoRoot.listFiles()
+            .orEmpty()
+            .filter { it.isDirectory && !it.name.startsWith(".") && it.name != "build" }
+            .map { File(it, "src/main/kotlin") }
+            .filter { it.isDirectory }
+            .sortedBy { it.path }
+
+        assertTrue(
+            "Expected production src/main/kotlin directories under ${repoRoot.absolutePath}",
+            productionMainDirs.isNotEmpty(),
+        )
+
+        val violations = mutableListOf<String>()
+        for (mainDir in productionMainDirs) {
+            mainDir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .sortedBy { it.relativeTo(repoRoot).path }
+                .forEach { file ->
+                    val source = file.readText()
+                    if (!source.contains("ThemedAlertDialog(")) return@forEach
+                    val relPath = file.relativeTo(repoRoot).path.replace('\\', '/')
+                    for (lineNumber in findPlainTextTitleSlotThemedAlertDialogLines(source)) {
+                        violations += "$relPath:$lineNumber"
+                    }
+                }
+        }
+
+        assertEquals(
+            "Expected 0 production ThemedAlertDialog calls passing title = { Text(...) } " +
+                "(use ThemedAlertDialog(title = ...) so PanelChromeStyle.formatTitle and TalkBack contentDescription apply):\n" +
+                violations.joinToString("\n"),
+            emptyList<String>(),
+            violations,
+        )
+    }
+
+    private fun findPlainTextTitleSlotThemedAlertDialogLines(source: String): List<Int> {
+        val violations = mutableListOf<Int>()
+        val target = "ThemedAlertDialog"
+        var i = 0
+        while (i < source.length) {
+            val next = skipNonCode(source, i)
+            if (next != i) {
+                i = next
+                continue
+            }
+            if (source.startsWith(target, i) &&
+                (i == 0 || !isIdentChar(source[i - 1])) &&
+                (i + target.length >= source.length || !isIdentChar(source[i + target.length]))
+            ) {
+                val before = source.substring(0, i).trimEnd()
+                val isDeclaration = before.endsWith("fun") &&
+                    (before.length == 3 || !isIdentChar(before[before.length - 4]))
+                var j = i + target.length
+                while (j < source.length && source[j].isWhitespace()) j++
+                if (!isDeclaration && j < source.length && source[j] == '(') {
+                    val closeParen = findMatchingDelimiter(source, j, '(', ')')
+                    if (closeParen > j) {
+                        findPlainTextTitleParamOffset(source, j + 1, closeParen)?.let { offset ->
+                            violations += lineNumberAt(source, offset)
+                        }
+                        i = j + 1
+                        continue
+                    }
+                }
+            }
+            i++
+        }
+        return violations
+    }
+
+    private fun findPlainTextTitleParamOffset(source: String, start: Int, end: Int): Int? {
+        var i = start
+        var parenDepth = 0
+        var braceDepth = 0
+        while (i < end) {
+            val next = skipNonCode(source, i)
+            if (next != i) {
+                i = next
+                continue
+            }
+            when (source[i]) {
+                '(' -> parenDepth++
+                ')' -> if (parenDepth > 0) parenDepth--
+                '{' -> braceDepth++
+                '}' -> if (braceDepth > 0) braceDepth--
+            }
+            if (parenDepth == 0 && braceDepth == 0 &&
+                source.startsWith("title", i) &&
+                (i == start || !isIdentChar(source[i - 1])) &&
+                (i + 5 >= end || !isIdentChar(source[i + 5]))
+            ) {
+                var j = i + 5
+                while (j < end && source[j].isWhitespace()) j++
+                if (j < end && source[j] == '=') {
+                    j++
+                    while (j < end && source[j].isWhitespace()) j++
+                    if (j < end && source[j] == '{') {
+                        val closeBrace = findMatchingDelimiter(source, j, '{', '}')
+                        if (closeBrace in (j + 1) until end) {
+                            val body = source.substring(j + 1, closeBrace).trim()
+                            if (isSingleTextCall(body)) {
+                                return i
+                            }
+                        }
+                    }
+                }
+            }
+            i++
+        }
+        return null
+    }
+
+    private fun isSingleTextCall(body: String): Boolean {
+        val prefixes = listOf("Text", "androidx.compose.material3.Text")
+        for (prefix in prefixes) {
+            if (!body.startsWith(prefix)) continue
+            var j = prefix.length
+            while (j < body.length && body[j].isWhitespace()) j++
+            if (j < body.length && body[j] == '(') {
+                val closeParen = findMatchingDelimiter(body, j, '(', ')')
+                if (closeParen == body.lastIndex) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private fun findMatchingDelimiter(source: String, openIndex: Int, openChar: Char, closeChar: Char): Int {
+        var depth = 0
+        var i = openIndex
+        while (i < source.length) {
+            val next = skipNonCode(source, i)
+            if (next != i) {
+                i = next
+                continue
+            }
+            when (source[i]) {
+                openChar -> depth++
+
+                closeChar -> {
+                    depth--
+                    if (depth == 0) return i
+                }
+            }
+            i++
+        }
+        return -1
+    }
+
+    private fun skipNonCode(source: String, index: Int): Int {
+        if (index + 1 < source.length && source[index] == '/' && source[index + 1] == '/') {
+            val nl = source.indexOf('\n', index + 2)
+            return if (nl == -1) source.length else nl + 1
+        }
+        if (index + 1 < source.length && source[index] == '/' && source[index + 1] == '*') {
+            val end = source.indexOf("*/", index + 2)
+            return if (end == -1) source.length else end + 2
+        }
+        if (source.startsWith("\"\"\"", index)) {
+            val end = source.indexOf("\"\"\"", index + 3)
+            return if (end == -1) source.length else end + 3
+        }
+        if (source[index] == '"') {
+            var i = index + 1
+            while (i < source.length) {
+                if (source[i] == '\\') {
+                    i += 2
+                } else if (source[i] == '"') {
+                    return i + 1
+                } else {
+                    i++
+                }
+            }
+            return source.length
+        }
+        if (source[index] == '\'') {
+            var i = index + 1
+            while (i < source.length) {
+                if (source[i] == '\\') {
+                    i += 2
+                } else if (source[i] == '\'') {
+                    return i + 1
+                } else {
+                    i++
+                }
+            }
+            return source.length
+        }
+        return index
+    }
+
+    private fun isIdentChar(ch: Char): Boolean = ch.isLetterOrDigit() || ch == '_'
+
+    private fun lineNumberAt(source: String, offset: Int): Int {
+        var line = 1
+        for (idx in 0 until offset.coerceAtMost(source.length)) {
+            if (source[idx] == '\n') line++
+        }
+        return line
+    }
+
+    @Test
     fun systemSheetsAndCoreScreensExposeProgrammaticHeadings() {
         val systemDialogSource = loadPackage("app", "app.linkpoint.viewer.ui")
         val containerFn = systemDialogSource
@@ -217,9 +460,11 @@ class HeadingSemanticsContractTest {
             minHeadings = 2,
             description = "attach linkpointHeading() to brandHeader and auto-reconnect title",
         )
-        assertScreenExposesProgrammaticHeadings(
-            screenFile = "LoginStartupOverlay.kt",
-            description = "attach linkpointHeading() to overlayTitle",
+        val loginStartupOverlaySource = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginStartupOverlay.kt")
+        assertTrue(
+            "LoginStartupOverlay.kt must delegate its overlayTitle heading to ThemedScreenHeader",
+            loginStartupOverlaySource.contains("ThemedScreenHeader(") &&
+                loginStartupOverlaySource.contains("title = overlayTitle"),
         )
         assertScreenExposesProgrammaticHeadings(
             screenFile = "ChatScreen.kt",

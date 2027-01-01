@@ -1,26 +1,36 @@
 package app.linkpoint.viewer.world
 
 import android.opengl.GLES20
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.env.AuroraAtmosphere
 import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.gles.GlesContextManager
 import app.linkpoint.viewer.world.gles.GlesFramebufferInvalidationPolicy
 import app.linkpoint.viewer.world.gles.GlesPostBloomPass
 import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesRenderScaleController
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
+import app.linkpoint.viewer.world.gles.GlesSoftwareRendererCapabilities
+import app.linkpoint.viewer.world.gles.GlesWorldRenderer
 import app.linkpoint.viewer.world.gles.MAX_GL_ERROR_DRAIN_ITERATIONS
+import app.linkpoint.viewer.world.gles.resolveActiveRenderResolutionProfile
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import sun.misc.Unsafe
 import kotlin.math.roundToInt
 
 /**
@@ -850,7 +860,8 @@ class GlesScaledSceneFboTest {
         assertTrue(rendererSrc.contains("drawDistanceMeters = effectiveDrawDistanceMeters()"))
 
         // Requirement 2: thermalPressure and gpuOverloaded forwarded via SharedFramePacingCoordinator.
-        assertTrue(rendererSrc.contains("SharedFramePacingCoordinator(deviceTier = deviceTier)"))
+        val baseEngineSrc = loadPackage("world", "app.linkpoint.viewer.world")
+        assertTrue((rendererSrc + "\n" + baseEngineSrc).contains("SharedFramePacingCoordinator(deviceTier = deviceTier)"))
         assertTrue(rendererSrc.contains("framePacing.recordRenderedFrame("))
         assertTrue(rendererSrc.contains("thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure"))
         assertTrue(rendererSrc.contains("gpuOverloaded = framePacing.isGpuOverloaded"))
@@ -1344,5 +1355,214 @@ class GlesScaledSceneFboTest {
             ),
         )
         assertEquals(0, zeroLimitCalls)
+    }
+
+    private fun allocateGlesRendererForResolutionTest(
+        glMajorVersion: Int = 3,
+        softwareRendererCaps: GlesSoftwareRendererCapabilities = GlesSoftwareRendererCapabilities.HARDWARE_DEFAULT,
+        postBloomPass: GlesPostBloomPass? = null,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        dynamicResolutionEnabled: Boolean = true,
+        pictureInPictureMode: Boolean = false,
+        batterySaverEnabled: Boolean = false,
+        thermalThrottling: Boolean = false,
+        renderDebugFilter: RenderDebugFilter = RenderDebugFilter(),
+    ): GlesWorldRenderer {
+        val unsafeField = Unsafe::class.java.getDeclaredField("theUnsafe").apply { isAccessible = true }
+        val unsafe = unsafeField.get(null) as Unsafe
+        val glContext = unsafe.allocateInstance(GlesContextManager::class.java) as GlesContextManager
+        setDeclaredField(glContext, "glMajorVersion", glMajorVersion)
+
+        val powerMonitor = unsafe.allocateInstance(DevicePowerDisplayMonitor::class.java) as DevicePowerDisplayMonitor
+        val telemetryFlow = MutableStateFlow(
+            DisplayPowerTelemetry(
+                powerState = DevicePowerState(
+                    appBatterySaver = batterySaverEnabled,
+                    thermalThrottling = thermalThrottling,
+                    inPictureInPicture = pictureInPictureMode,
+                ),
+            ),
+        )
+        setDeclaredField(powerMonitor, "_telemetry", telemetryFlow)
+        setDeclaredField(powerMonitor, "telemetry", telemetryFlow.asStateFlow())
+
+        val framePacing = SharedFramePacingCoordinator(deviceTier = deviceTier)
+        val _ = framePacing.syncDisplayTelemetry(
+            telemetry = telemetryFlow.value,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.FPS_60,
+            batterySaverEnabled = batterySaverEnabled,
+            forceSync = true,
+        )
+
+        val renderer = unsafe.allocateInstance(GlesWorldRenderer::class.java) as GlesWorldRenderer
+        setDeclaredField(renderer, "deviceTier", deviceTier)
+        setDeclaredField(renderer, "glContext", glContext)
+        setDeclaredField(renderer, "softwareRendererCaps", softwareRendererCaps)
+        setDeclaredField(renderer, "postBloomPass", postBloomPass)
+        setDeclaredField(renderer, "displayPowerMonitor", powerMonitor)
+        setDeclaredField(renderer, "framePacing", framePacing)
+        setDeclaredField(renderer, "drawDistanceMeters", 128f)
+        setDeclaredField(renderer, "maxDrawnObjects", 1200)
+        setDeclaredField(renderer, "dynamicResolutionEnabled", dynamicResolutionEnabled)
+        setDeclaredField(renderer, "batterySaverEnabled", batterySaverEnabled)
+        setDeclaredField(renderer, "pictureInPictureMode", pictureInPictureMode)
+        setDeclaredField(renderer, "renderDebugFilter", renderDebugFilter)
+        setDeclaredField(renderer, "projectedLabels", null)
+        setDeclaredField(renderer, "renderScaleDirty", false)
+        setDeclaredField(renderer, "renderScaleController", GlesRenderScaleController())
+        return renderer
+    }
+
+    private fun setDeclaredField(target: Any, name: String, value: Any?) {
+        var cls: Class<*>? = target.javaClass
+        while (cls != null) {
+            try {
+                val field = cls.getDeclaredField(name)
+                field.isAccessible = true
+                field.set(target, value)
+                return
+            } catch (_: NoSuchFieldException) {
+                cls = cls.superclass
+            }
+        }
+        error("Field '$name' not found on ${target.javaClass.name}")
+    }
+
+    @Test
+    fun resolveActiveRenderResolutionProfileRespectsRenderDebugFilterDisable() {
+        val renderer = allocateGlesRendererForResolutionTest(
+            glMajorVersion = 3,
+            postBloomPass = null,
+            dynamicResolutionEnabled = true,
+            renderDebugFilter = RenderDebugFilter(enableDynamicResolution = true),
+        )
+
+        val enabledProfile = renderer.resolveActiveRenderResolutionProfile()
+        assertTrue(
+            "Healthy ES 3.0 context with null startup postBloomPass should allow dynamic resolution",
+            enabledProfile.enabled,
+        )
+        assertTrue(enabledProfile.minScale < 1.0f)
+
+        renderer.renderDebugFilter = RenderDebugFilter(enableDynamicResolution = false)
+        val disabledProfile = renderer.resolveActiveRenderResolutionProfile()
+        assertFalse(
+            "RenderDebugFilter(enableDynamicResolution = false) must disable GLES dynamic resolution",
+            disabledProfile.enabled,
+        )
+        assertEquals(1.0f, disabledProfile.maxScale, 1e-4f)
+    }
+
+    @Test
+    fun resolveActiveRenderResolutionProfileForcesNativeScaleOnUnsupportedOffscreenContexts() {
+        // Software GL renderer (!allowOffscreenPostProcessing) forces native 1.0x even under PiP/battery/thermal/constrained tier.
+        val softwareRenderer = allocateGlesRendererForResolutionTest(
+            glMajorVersion = 3,
+            softwareRendererCaps = GlesSoftwareRendererCapabilities.HARDWARE_DEFAULT.copy(
+                allowOffscreenPostProcessing = false,
+                isSoftwareRenderer = true,
+            ),
+            deviceTier = DeviceTier.CONSTRAINED,
+            dynamicResolutionEnabled = true,
+            pictureInPictureMode = true,
+            batterySaverEnabled = true,
+            thermalThrottling = true,
+        )
+        val softwareProfile = softwareRenderer.resolveActiveRenderResolutionProfile()
+        assertFalse(softwareProfile.enabled)
+        assertEquals(1.0f, softwareProfile.minScale, 1e-4f)
+        assertEquals(1.0f, softwareProfile.maxScale, 1e-4f)
+        assertFalse(softwareProfile.highQualityUpscaling)
+        assertTrue(softwareProfile.capOptionalPostFx)
+
+        // OpenGL ES 2.0 context (!useEs3Pipeline) forces native 1.0x even under PiP and battery saver.
+        val es2Renderer = allocateGlesRendererForResolutionTest(
+            glMajorVersion = 2,
+            dynamicResolutionEnabled = true,
+            pictureInPictureMode = true,
+            batterySaverEnabled = true,
+        )
+        val es2Profile = es2Renderer.resolveActiveRenderResolutionProfile()
+        assertFalse(es2Profile.enabled)
+        assertEquals(1.0f, es2Profile.minScale, 1e-4f)
+        assertEquals(1.0f, es2Profile.maxScale, 1e-4f)
+
+        // Broken offscreen FBO (postBloomPass.isFboBroken == true) forces native 1.0x even under PiP and battery saver.
+        val brokenPost = GlesPostBloomPass(isEs3 = true)
+        setDeclaredField(brokenPost, "fboBroken", true)
+        val brokenFboRenderer = allocateGlesRendererForResolutionTest(
+            glMajorVersion = 3,
+            postBloomPass = brokenPost,
+            dynamicResolutionEnabled = true,
+            pictureInPictureMode = true,
+            batterySaverEnabled = true,
+        )
+        val brokenProfile = brokenFboRenderer.resolveActiveRenderResolutionProfile()
+        assertFalse(brokenProfile.enabled)
+        assertEquals(1.0f, brokenProfile.minScale, 1e-4f)
+        assertEquals(1.0f, brokenProfile.maxScale, 1e-4f)
+
+        // Healthy ES 3.0 hardware context with non-broken FBO still allows PiP/battery scaling.
+        val healthyPost = GlesPostBloomPass(isEs3 = true)
+        val healthyRenderer = allocateGlesRendererForResolutionTest(
+            glMajorVersion = 3,
+            postBloomPass = healthyPost,
+            dynamicResolutionEnabled = true,
+            pictureInPictureMode = true,
+        )
+        val healthyProfile = healthyRenderer.resolveActiveRenderResolutionProfile()
+        assertTrue(healthyProfile.enabled)
+        assertTrue(healthyProfile.maxScale < 1.0f)
+    }
+
+    @Test
+    fun renderDebugFilterChangeMarksRenderScaleDirtyAndUpdatesScaleImmediately() {
+        val renderer = allocateGlesRendererForResolutionTest(
+            glMajorVersion = 3,
+            dynamicResolutionEnabled = true,
+            renderDebugFilter = RenderDebugFilter(enableDynamicResolution = true),
+        )
+        val controller = GlesRenderScaleController(
+            minTransitionCooldownNanos = 500_000_000L,
+            minScaleUpCooldownNanos = 1_500_000_000L,
+        )
+        val targetMs = 16.67f
+        val t0 = 1_000_000_000L
+
+        // Step down under overload while dynamic resolution is enabled.
+        val scaledDown = controller.update(
+            profile = renderer.resolveActiveRenderResolutionProfile(),
+            isEs3 = renderer.useEs3Pipeline,
+            fboBroken = renderer.postBloomPass?.isFboBroken == true,
+            emaFrameTimeMs = targetMs * 1.40f,
+            targetFrameTimeMs = targetMs,
+            nowNanos = t0,
+            forceImmediate = false,
+        )
+        assertTrue("Expected sub-native scale under overload, got $scaledDown", scaledDown < 1.0f)
+
+        // Reassigning an equal filter does not mark renderScaleDirty.
+        renderer.renderScaleDirty = false
+        renderer.renderDebugFilter = RenderDebugFilter(enableDynamicResolution = true)
+        assertFalse(renderer.renderScaleDirty)
+
+        // Disabling dynamic resolution via RenderDebugFilter marks renderScaleDirty = true.
+        renderer.renderDebugFilter = RenderDebugFilter(enableDynamicResolution = false)
+        assertTrue(renderer.renderScaleDirty)
+
+        // Consuming renderScaleDirty as forceImmediate restores 1.00f immediately inside the cooldown window.
+        val forceImmediate = renderer.renderScaleDirty
+        renderer.renderScaleDirty = false
+        val restoredScale = controller.update(
+            profile = renderer.resolveActiveRenderResolutionProfile(),
+            isEs3 = renderer.useEs3Pipeline,
+            fboBroken = renderer.postBloomPass?.isFboBroken == true,
+            emaFrameTimeMs = targetMs * 1.40f,
+            targetFrameTimeMs = targetMs,
+            nowNanos = t0 + 16_000_000L,
+            forceImmediate = forceImmediate,
+        )
+        assertEquals(1.00f, restoredScale, 1e-4f)
     }
 }

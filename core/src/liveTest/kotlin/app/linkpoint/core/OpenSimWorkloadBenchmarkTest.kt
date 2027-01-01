@@ -16,6 +16,7 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.AvatarAppearanceResolver
@@ -154,7 +155,8 @@ class OpenSimWorkloadBenchmarkTest {
 
     private class ConnectedAccount(
         val credential: AccountCredential,
-        val http: UrlConnectionHttp,
+        val http: Http,
+        val timingHttp: CapabilityTimingHttp?,
         val scope: CoroutineScope,
         val session: ViewerSession,
     )
@@ -503,11 +505,14 @@ class OpenSimWorkloadBenchmarkTest {
         try {
             val loginStartNs = System.nanoTime()
             var primarySceneEntryNs: Long? = null
-            for (account in accountsToConnect) {
-                val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            for ((index, account) in accountsToConnect.withIndex()) {
+                val rawHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+                val timingHttp = if (index == 0) CapabilityTimingHttp(rawHttp) else null
+                val sessionHttp: Http = timingHttp ?: rawHttp
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
-                val loginResult = loginPatiently(http, url, account, startRegion)
+                val session = ViewerSession(sessionHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val loginResult = loginPatiently(rawHttp, url, account, startRegion)
+                timingHttp?.seedUrl?.set(loginResult.seedCapability)
                 session.connect(loginResult)
                 assertEquals(ConnectionState.CONNECTED, session.state.value)
                 val _ = eventually(what = "region handshake for ${account.name}") {
@@ -516,7 +521,7 @@ class OpenSimWorkloadBenchmarkTest {
                 if (primarySceneEntryNs == null) {
                     primarySceneEntryNs = System.nanoTime()
                 }
-                connected += ConnectedAccount(account, http, scope, session)
+                connected += ConnectedAccount(account, sessionHttp, timingHttp, scope, session)
             }
             val loginDurationNs = System.nanoTime() - loginStartNs
             val loginDurationMs = LiveLatencyRecorder.nanosToElapsedMs(loginDurationNs)
@@ -530,9 +535,10 @@ class OpenSimWorkloadBenchmarkTest {
 
             val primary = connected.first()
             val s = primary.session
-            val _ = recorder.measure("capabilities", recorder.budgets.capabilitiesMs) {
+            val caps = recorder.measure("capabilities", recorder.budgets.capabilitiesMs) {
                 eventually(what = "capabilities") { s.capabilities.value.takeIf { "GetTexture" in it } }
             }
+            primary.timingHttp?.updateCapabilities(caps)
 
             val streamSettleNs =
                 if (canonicalTier.usesMultiAvatarSession) {
@@ -644,7 +650,11 @@ class OpenSimWorkloadBenchmarkTest {
             }
             val texDecodeNs = System.nanoTime() - texStartNs
             val texDecodeMs = LiveLatencyRecorder.nanosToElapsedMs(texDecodeNs)
-            recorder.recordOperationNanos("get_texture", texDecodeNs, recorder.budgets.getTextureMs)
+            recorder.recordCapabilityLatencyNanos(
+                capability = "GetTexture",
+                elapsedNanos = texDecodeNs,
+                samplesMs = primary.timingHttp?.getTextureSamplesMs?.toList().orEmpty(),
+            )
 
             var meshDecodeNs = 0L
             var meshDecodeMs = 0.0
@@ -656,7 +666,11 @@ class OpenSimWorkloadBenchmarkTest {
                 }
                 meshDecodeNs = System.nanoTime() - meshStartNs
                 meshDecodeMs = LiveLatencyRecorder.nanosToElapsedMs(meshDecodeNs)
-                recorder.recordOperationNanos("get_mesh2", meshDecodeNs, recorder.budgets.getMesh2Ms)
+                recorder.recordCapabilityLatencyNanos(
+                    capability = "GetMesh2",
+                    elapsedNanos = meshDecodeNs,
+                    samplesMs = primary.timingHttp?.getMesh2SamplesMs?.toList().orEmpty(),
+                )
             }
 
             val sculptStartNs = System.nanoTime()
@@ -1100,13 +1114,14 @@ class OpenSimWorkloadBenchmarkTest {
                             eventually(timeoutMs = 60_000, what = "arrival in $targetRegion") {
                                 s.region.value?.takeIf { it.name == targetRegion }
                             }
-                        val _ =
+                        val targetCaps =
                             eventually(timeoutMs = 30_000, what = "GetTexture capability in $targetRegion") {
                                 s.capabilities.value.takeIf { "GetTexture" in it }
                             }
+                        primary.timingHttp?.updateCapabilities(targetCaps)
                         val tpElapsedNs = System.nanoTime() - tpStartNs
                         teleportTotalDurationNs += tpElapsedNs
-                        teleportDurationsMs += (tpElapsedNs / 1_000_000L).coerceAtLeast(0L)
+                        teleportDurationsMs += LiveLatencyRecorder.nanosToSampleMs(tpElapsedNs)
                         teleportCount++
                         recorder.recordCircuit(s.currentCircuit)
                         sampleCurrentRegionTextures(targetRegion)
@@ -1116,11 +1131,14 @@ class OpenSimWorkloadBenchmarkTest {
             }
 
             if (teleportCount > 0) {
+                val teleportBudgetMs = recorder.budgets.interRegionTeleportMs
                 recorder.recordOperationNanos(
                     name = "inter_region_teleport",
                     elapsedNanos = teleportTotalDurationNs / teleportCount,
-                    budgetMs = recorder.budgets.interRegionTeleportMs,
+                    budgetMs = teleportBudgetMs,
                     samplesMs = teleportDurationsMs,
+                    p50BudgetMs = teleportBudgetMs,
+                    p95BudgetMs = teleportBudgetMs,
                 )
             }
 
@@ -1222,16 +1240,17 @@ class OpenSimWorkloadBenchmarkTest {
                             eventually(timeoutMs = 60_000, what = "border crossing into $targetRegion") {
                                 s.region.value?.takeIf { it.name == targetRegion }
                             }
-                        val _ =
+                        val targetCaps =
                             eventually(timeoutMs = 30_000, what = "GetTexture capability in $targetRegion") {
                                 s.capabilities.value.takeIf { "GetTexture" in it }
                             }
+                        primary.timingHttp?.updateCapabilities(targetCaps)
                     } finally {
                         s.setMovement(forward = 0, strafe = 0, yaw = yaw, fly = true)
                     }
                     val crossElapsedNs = System.nanoTime() - crossStartNs
                     borderCrossingTotalDurationNs += crossElapsedNs
-                    borderCrossingDurationsMs += (crossElapsedNs / 1_000_000L).coerceAtLeast(0L)
+                    borderCrossingDurationsMs += LiveLatencyRecorder.nanosToSampleMs(crossElapsedNs)
                     borderCrossingCount++
                     recorder.recordCircuit(s.currentCircuit)
                     sampleCrossingRegionTextures(targetRegion)
@@ -1258,11 +1277,15 @@ class OpenSimWorkloadBenchmarkTest {
             }
 
             if (borderCrossingCount > 0) {
+                val borderCrossingBudgetMs =
+                    canonicalTier.crossingBudgetMs.takeIf { it > 0L } ?: recorder.budgets.borderCrossingMs
                 recorder.recordOperationNanos(
                     name = "border_crossing",
                     elapsedNanos = borderCrossingTotalDurationNs / borderCrossingCount,
-                    budgetMs = canonicalTier.crossingBudgetMs.takeIf { it > 0L } ?: recorder.budgets.borderCrossingMs,
+                    budgetMs = borderCrossingBudgetMs,
                     samplesMs = borderCrossingDurationsMs,
+                    p50BudgetMs = borderCrossingBudgetMs,
+                    p95BudgetMs = borderCrossingBudgetMs,
                 )
             }
             recorder.recordCircuit(s.currentCircuit)

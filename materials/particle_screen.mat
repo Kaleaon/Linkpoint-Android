@@ -7,7 +7,7 @@ material {
     blending : screen,
     culling : none,
     depthWrite : false,
-    variantFilter : [ shadowReceiver, skinning, vsm, stereo, motionVectors ],
+    variantFilter : [ shadowReceiver, skinning, vsm, stereo, motionVectors, fog ],
     parameters : [
 //!include pbr_water_fog_params.glsl
 //!include pbr_aerial_fog_params.glsl

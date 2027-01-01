@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowLayoutInfo
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.AdaptiveSplitCockpitTokens
 import app.linkpoint.viewer.theme.effectiveFontScale
 import kotlin.math.roundToInt
 
@@ -185,7 +186,13 @@ const val WIDE_RAIL_MIN_WIDTH_DP = LpLayoutModel.NARROW_BREAKPOINT_DP.toFloat()
 const val PORTRAIT_TABLET_SPLIT_MIN_WIDTH_DP = 768f
 const val PORTRAIT_TABLET_SPLIT_MIN_HEIGHT_DP = 900f
 const val TABLET_HUD_MIN_WIDTH_DP = 800f
-const val WIDE_SPLIT_MIN_WIDTH_DP = 840f
+const val WIDE_SPLIT_MIN_WIDTH_DP = AdaptiveSplitCockpitTokens.WIDE_LAYOUT_MIN_WIDTH_DP
+const val ADAPTIVE_SPLIT_MIN_PANE_WIDTH_DP = AdaptiveSplitCockpitTokens.MIN_PANE_WIDTH_DP
+const val ADAPTIVE_SPLIT_MAX_PANE_WIDTH_DP = AdaptiveSplitCockpitTokens.MAX_PANE_WIDTH_DP
+const val ADAPTIVE_SPLIT_PREFERRED_PANE_FRACTION = AdaptiveSplitCockpitTokens.PREFERRED_PANE_FRACTION
+const val ADAPTIVE_SPLIT_MAX_VIEWPORT_FRACTION = AdaptiveSplitCockpitTokens.MAX_VIEWPORT_FRACTION
+val ADAPTIVE_SPLIT_MIN_PANE_WIDTH: Dp = ADAPTIVE_SPLIT_MIN_PANE_WIDTH_DP.dp
+val ADAPTIVE_SPLIT_MAX_PANE_WIDTH: Dp = ADAPTIVE_SPLIT_MAX_PANE_WIDTH_DP.dp
 const val BOOK_WIDE_NAV_CHROME_MIN_WIDTH_DP = 840f
 const val DESKTOP_FLOATERS_MIN_WIDTH_DP = 1440f
 const val COMPACT_HEIGHT_MIN_DP = 480f
@@ -1170,6 +1177,116 @@ tailrec fun Context.findActivity(): Activity? = when (this) {
 
 const val SPLIT_COCKPIT_WORLD_WEIGHT: Float = 0.56f
 const val SPLIT_COCKPIT_DOCKED_WEIGHT: Float = 0.44f
+
+/**
+ * Deterministic bounded geometry for `SplitCockpitMode.WIDE_HORIZONTAL` splits.
+ *
+ * - [primaryWidthDp] is the full leading pane width in dp (including any [floatingStartInsetDp]
+ *   overlaid by a floating start navigation rail).
+ * - [secondaryWidthDp] is the bounded trailing pane width in dp, clamped to
+ *   `[320dp, min(420dp, 50% of unobstructed span)]` around the canonical `36%` target.
+ * - [unobstructedPrimaryWidthDp] is the leading pane width clear of the floating start rail.
+ * - [primaryWeight] and [secondaryWeight] are normalized positive weights (`sum == 1f`) over
+ *   the available pane span (`containerWidthDp - dividerWidthDp - trailingRailWidthDp`).
+ */
+data class WideHorizontalSplitGeometry(
+    val primaryWidthDp: Float,
+    val secondaryWidthDp: Float,
+    val unobstructedPrimaryWidthDp: Float,
+    val primaryWeight: Float,
+    val secondaryWeight: Float,
+)
+
+/**
+ * Pure, deterministic geometry resolver for `SplitCockpitMode.WIDE_HORIZONTAL` splits.
+ *
+ * Computes the secondary pane width as [preferredSecondaryFraction] (`36%`) of the unobstructed
+ * post-rail span (`containerWidthDp - dividerWidthDp - trailingRailWidthDp - floatingStartInsetDp`),
+ * clamping it between [minSecondaryWidthDp] (`320dp`) and `min(maxSecondaryWidthDp,
+ * unobstructedSpan * maxSecondaryViewportFraction)` (`min(420dp, 50% of span)`).
+ *
+ * Guards all inputs against zero, negative, out-of-range, or non-finite values so callers never
+ * divide by zero or emit invalid Compose constraints.
+ */
+fun resolveWideHorizontalSplitGeometry(
+    containerWidthDp: Float,
+    floatingStartInsetDp: Float = 0f,
+    dividerWidthDp: Float = 0f,
+    trailingRailWidthDp: Float = 0f,
+    preferredSecondaryFraction: Float = ADAPTIVE_SPLIT_PREFERRED_PANE_FRACTION,
+    minSecondaryWidthDp: Float = ADAPTIVE_SPLIT_MIN_PANE_WIDTH_DP,
+    maxSecondaryWidthDp: Float = ADAPTIVE_SPLIT_MAX_PANE_WIDTH_DP,
+    maxSecondaryViewportFraction: Float = ADAPTIVE_SPLIT_MAX_VIEWPORT_FRACTION,
+): WideHorizontalSplitGeometry {
+    val safePreferred = if (preferredSecondaryFraction.isFinite()) {
+        preferredSecondaryFraction.coerceIn(0f, 1f)
+    } else {
+        ADAPTIVE_SPLIT_PREFERRED_PANE_FRACTION
+    }
+    val fallbackSecondaryWeight = safePreferred.coerceIn(0.01f, 0.99f)
+    val fallbackPrimaryWeight = 1f - fallbackSecondaryWeight
+    if (!containerWidthDp.isFinite() || containerWidthDp <= 0f) {
+        return WideHorizontalSplitGeometry(
+            primaryWidthDp = 0f,
+            secondaryWidthDp = 0f,
+            unobstructedPrimaryWidthDp = 0f,
+            primaryWeight = fallbackPrimaryWeight,
+            secondaryWeight = fallbackSecondaryWeight,
+        )
+    }
+    val safeDivider = if (dividerWidthDp.isFinite()) dividerWidthDp.coerceAtLeast(0f) else 0f
+    val safeTrailingRail = if (trailingRailWidthDp.isFinite()) trailingRailWidthDp.coerceAtLeast(0f) else 0f
+    val availablePaneSpan = (containerWidthDp - safeDivider - safeTrailingRail).coerceAtLeast(0f)
+    if (availablePaneSpan <= 0f) {
+        return WideHorizontalSplitGeometry(
+            primaryWidthDp = 0f,
+            secondaryWidthDp = 0f,
+            unobstructedPrimaryWidthDp = 0f,
+            primaryWeight = fallbackPrimaryWeight,
+            secondaryWeight = fallbackSecondaryWeight,
+        )
+    }
+    val safeStartInset = if (
+        floatingStartInsetDp.isFinite() &&
+        floatingStartInsetDp > 0f &&
+        floatingStartInsetDp < availablePaneSpan
+    ) {
+        floatingStartInsetDp
+    } else {
+        0f
+    }
+    val unobstructedSpan = availablePaneSpan - safeStartInset
+    val safeMaxFraction = if (maxSecondaryViewportFraction.isFinite()) {
+        maxSecondaryViewportFraction.coerceIn(0f, 1f)
+    } else {
+        ADAPTIVE_SPLIT_MAX_VIEWPORT_FRACTION
+    }
+    val safeMinWidth = if (minSecondaryWidthDp.isFinite()) {
+        minSecondaryWidthDp.coerceAtLeast(0f)
+    } else {
+        ADAPTIVE_SPLIT_MIN_PANE_WIDTH_DP
+    }
+    val safeMaxWidth = if (maxSecondaryWidthDp.isFinite()) {
+        maxSecondaryWidthDp.coerceAtLeast(safeMinWidth)
+    } else {
+        maxOf(ADAPTIVE_SPLIT_MAX_PANE_WIDTH_DP, safeMinWidth)
+    }
+    val maxByViewport = unobstructedSpan * safeMaxFraction
+    val upperBound = minOf(safeMaxWidth, maxByViewport)
+    val lowerBound = minOf(safeMinWidth, upperBound)
+    val secondaryWidthDp = (unobstructedSpan * safePreferred).coerceIn(lowerBound, upperBound)
+    val unobstructedPrimaryWidthDp = (unobstructedSpan - secondaryWidthDp).coerceAtLeast(0f)
+    val primaryWidthDp = safeStartInset + unobstructedPrimaryWidthDp
+    val primaryWeight = (primaryWidthDp / availablePaneSpan).coerceIn(0f, 1f)
+    val secondaryWeight = (secondaryWidthDp / availablePaneSpan).coerceIn(0f, 1f)
+    return WideHorizontalSplitGeometry(
+        primaryWidthDp = primaryWidthDp,
+        secondaryWidthDp = secondaryWidthDp,
+        unobstructedPrimaryWidthDp = unobstructedPrimaryWidthDp,
+        primaryWeight = primaryWeight,
+        secondaryWeight = secondaryWeight,
+    )
+}
 
 /**
  * Resolves the column count (1..[maxColumns]) for a width-driven adaptive tile grid.

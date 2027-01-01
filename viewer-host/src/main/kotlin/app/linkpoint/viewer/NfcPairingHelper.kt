@@ -8,6 +8,7 @@ import android.nfc.NfcAdapter
 import android.nfc.Tag
 import android.nfc.tech.Ndef
 import android.nfc.tech.NdefFormatable
+import android.util.Log
 import androidx.core.content.IntentCompat
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.SlurlParser
@@ -24,13 +25,19 @@ object DefaultNfcAvailabilityChecker : NfcAvailabilityChecker {
     }.getOrDefault(false)
 }
 
+/** Typed NFC I/O failure stage so UI can render localized copy without leaking raw exception text. */
+enum class NfcIoErrorKind {
+    WRITE_FAILED,
+    FORMAT_FAILED,
+}
+
 /** Outcome of writing a pairing URI record to an NFC NDEF tag. */
 sealed interface NfcWriteResult {
     data object Success : NfcWriteResult
     data object InvalidPayload : NfcWriteResult
     data object TagNotWritable : NfcWriteResult
     data class TagTooSmall(val requiredBytes: Int, val maxBytes: Int) : NfcWriteResult
-    data class IoError(val message: String) : NfcWriteResult
+    data class IoError(val kind: NfcIoErrorKind = NfcIoErrorKind.WRITE_FAILED) : NfcWriteResult
 }
 
 /**
@@ -106,7 +113,10 @@ object NfcPairingHelper {
                     NfcWriteResult.Success
                 }
             } catch (e: Exception) {
-                NfcWriteResult.IoError(e.message ?: "NFC write failed")
+                val _ = runCatching {
+                    Log.w("NfcPairingHelper", "NFC write failed (${e::class.java.simpleName}): ${e.message}", e)
+                }
+                NfcWriteResult.IoError(NfcIoErrorKind.WRITE_FAILED)
             } finally {
                 val _ = runCatching { ndef.close() }
             }
@@ -118,7 +128,10 @@ object NfcPairingHelper {
             formatable.format(message)
             NfcWriteResult.Success
         } catch (e: Exception) {
-            NfcWriteResult.IoError(e.message ?: "NFC format failed")
+            val _ = runCatching {
+                Log.w("NfcPairingHelper", "NFC format failed (${e::class.java.simpleName}): ${e.message}", e)
+            }
+            NfcWriteResult.IoError(NfcIoErrorKind.FORMAT_FAILED)
         } finally {
             val _ = runCatching { formatable.close() }
         }

@@ -327,7 +327,7 @@ class LcarsSubViewBarVisibilityRobolectricTest {
 
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("themed_segmented_subview_bar").assertIsDisplayed()
-        assertEquals(8, BuildStudioTab.entries.size)
+        assertEquals(10, BuildStudioTab.entries.size)
         for (tab in BuildStudioTab.entries) {
             val tag = "build_tab_${tab.name.lowercase()}"
             val node = composeRule.onNodeWithTag(tag)
@@ -1036,5 +1036,323 @@ class LcarsSubViewBarVisibilityRobolectricTest {
             baselineMoreHeight,
             hiddenChatMoreHeight,
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun wideLcarsChatRendersTrailingUtilityStripWithParityAndHidesOnOpenThread() {
+        val host = testHost()
+        val originalChatSelection = host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_CHAT] ?: "local"
+        val originalLocalAuto = host.chatTranslationLocalAuto.value
+        val originalImTarget = host.imTarget.value
+        val originalConferenceTarget = host.conferenceTarget.value
+        val originalGroupTarget = host.groupTarget.value
+
+        var selectedDestination by mutableStateOf(NavDestination.CHAT)
+        var hostedScreenKey by mutableStateOf(ScreenSubViewRegistry.SCREEN_CHAT)
+
+        try {
+            host.chatNavigationState.clearAll()
+            host.imTarget.value = null
+            host.conferenceTarget.value = null
+            host.groupTarget.value = null
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsLayout()) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                            state = makeLcarsState(
+                                isWide = true,
+                                selected = selectedDestination,
+                                onSelect = { selectedDestination = it },
+                            ),
+                        ) {
+                            Column(Modifier.fillMaxSize()) {
+                                SubViewBarHost(
+                                    host = host,
+                                    screenKey = hostedScreenKey,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Wide LCARS rail hosts Chat tabs, suppresses segmented bar, and renders trailing utility strip.
+            val _ = composeRule.onNodeWithTag("shell_lcars_rail").assertExists()
+            val _ = composeRule.onNodeWithTag("lcars_subview_group_chat").assertExists()
+            composeRule.onNodeWithTag("themed_segmented_subview_bar").assertDoesNotExist()
+            composeRule.onNodeWithTag("chat_tab_local").assertDoesNotExist()
+            composeRule.onNodeWithTag("chat_tab_messages").assertDoesNotExist()
+            composeRule.onNodeWithTag("chat_tab_groups").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("subview_rail_hosted_trailing_bar", useUnmergedTree = true)
+                .assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("themed_segmented_subview_bar_trailing", useUnmergedTree = true)
+                .assertIsDisplayed()
+
+            // Local sub-view exposes Presence, Local search, and More menu (Auto-translate + Chat logs) >= 48dp.
+            val presenceBounds = composeRule.onNodeWithTag("presence_status_chip")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected >= 48.dp touch target height for presence_status_chip, was ${presenceBounds.height}",
+                presenceBounds.height >= 48.dp,
+            )
+            val searchBounds = composeRule.onNodeWithTag("local_chat_search_button")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected >= 48.dp touch target width for local_chat_search_button, was ${searchBounds.width}",
+                searchBounds.width >= 48.dp,
+            )
+            assertTrue(
+                "Expected >= 48.dp touch target height for local_chat_search_button, was ${searchBounds.height}",
+                searchBounds.height >= 48.dp,
+            )
+            val moreNode = composeRule.onNodeWithTag("chat_chrome_more_button").assertIsDisplayed()
+            val moreBounds = moreNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected >= 48.dp touch target width for chat_chrome_more_button, was ${moreBounds.width}",
+                moreBounds.width >= 48.dp,
+            )
+            assertTrue(
+                "Expected >= 48.dp touch target height for chat_chrome_more_button, was ${moreBounds.height}",
+                moreBounds.height >= 48.dp,
+            )
+
+            val _ = moreNode.performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("local_chat_auto_translate_chip").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("chat_open_logs_chip").assertIsDisplayed()
+            // Close menu by toggling auto-translate.
+            val _ = composeRule.onNodeWithTag("local_chat_auto_translate_chip").performClick()
+            composeRule.waitForIdle()
+            assertEquals(!originalLocalAuto, host.chatTranslationLocalAuto.value)
+
+            // Switching to IM list view hides local-only controls while keeping Presence and Chat logs.
+            composeRule.runOnUiThread {
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("presence_status_chip").assertIsDisplayed()
+            composeRule.onNodeWithTag("local_chat_search_button").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("chat_chrome_more_button").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("local_chat_auto_translate_chip").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("chat_open_logs_chip").assertIsDisplayed()
+
+            // Opening an IM thread hides the trailing utility strip completely.
+            composeRule.runOnUiThread {
+                host.imTarget.value = UUID.randomUUID() to "Alice"
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("subview_rail_hosted_trailing_bar", useUnmergedTree = true).assertDoesNotExist()
+            composeRule.onNodeWithTag("themed_segmented_subview_bar_trailing", useUnmergedTree = true)
+                .assertDoesNotExist()
+
+            // Opening a Conference thread also hides the trailing utility strip completely.
+            composeRule.runOnUiThread {
+                host.imTarget.value = null
+                host.conferenceTarget.value = UUID.randomUUID() to "Team Conf"
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("subview_rail_hosted_trailing_bar", useUnmergedTree = true).assertDoesNotExist()
+
+            // Switching to Groups list restores trailing controls without local-only actions.
+            composeRule.runOnUiThread {
+                host.conferenceTarget.value = null
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("subview_rail_hosted_trailing_bar", useUnmergedTree = true)
+                .assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("presence_status_chip").assertIsDisplayed()
+            composeRule.onNodeWithTag("local_chat_search_button").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("chat_chrome_more_button").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("local_chat_auto_translate_chip").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("chat_open_logs_chip").assertIsDisplayed()
+
+            // Opening a Group thread hides the trailing utility strip completely.
+            composeRule.runOnUiThread {
+                host.groupTarget.value = UUID.randomUUID() to "Builders"
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("subview_rail_hosted_trailing_bar", useUnmergedTree = true).assertDoesNotExist()
+
+            // Non-Chat rail-hosted screen emits neither segmented bar nor trailing strip.
+            composeRule.runOnUiThread {
+                host.groupTarget.value = null
+                selectedDestination = NavDestination.MAP
+                hostedScreenKey = ScreenSubViewRegistry.SCREEN_MAP
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("lcars_subview_group_map").assertExists()
+            composeRule.onNodeWithTag("themed_segmented_subview_bar").assertDoesNotExist()
+            composeRule.onNodeWithTag("subview_rail_hosted_trailing_bar", useUnmergedTree = true).assertDoesNotExist()
+        } finally {
+            host.setChatTranslationLocalAuto(originalLocalAuto)
+            host.imTarget.value = originalImTarget
+            host.conferenceTarget.value = originalConferenceTarget
+            host.groupTarget.value = originalGroupTarget
+            host.chatNavigationState.clearAll()
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, originalChatSelection)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun compactHeightWideLcarsKeepsAllFourChatUtilitiesReachable() {
+        val host = testHost()
+        val originalChatSelection = host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_CHAT] ?: "local"
+        val originalImTarget = host.imTarget.value
+        val originalConferenceTarget = host.conferenceTarget.value
+        val originalGroupTarget = host.groupTarget.value
+
+        try {
+            host.chatNavigationState.clearAll()
+            host.imTarget.value = null
+            host.conferenceTarget.value = null
+            host.groupTarget.value = null
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsLayout()) {
+                    Box(Modifier.size(width = 640.dp, height = 360.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                            state = makeLcarsState(
+                                isWide = true,
+                                selected = NavDestination.CHAT,
+                                onSelect = {},
+                            ),
+                        ) {
+                            Column(Modifier.fillMaxSize()) {
+                                SubViewBarHost(
+                                    host = host,
+                                    screenKey = ScreenSubViewRegistry.SCREEN_CHAT,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Compact-height wide LCARS keeps start rail hosting Chat tabs and renders trailing utility strip.
+            val _ = composeRule.onNodeWithTag("shell_lcars_rail").assertExists()
+            val _ = composeRule.onNodeWithTag("lcars_subview_group_chat").assertExists()
+            composeRule.onNodeWithTag("themed_segmented_subview_bar").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("subview_rail_hosted_trailing_bar", useUnmergedTree = true)
+                .assertIsDisplayed()
+
+            val presenceBounds = composeRule.onNodeWithTag("presence_status_chip")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected >= 48.dp touch target height for presence_status_chip in compact-height wide LCARS, was ${presenceBounds.height}",
+                presenceBounds.height >= 48.dp,
+            )
+            val searchBounds = composeRule.onNodeWithTag("local_chat_search_button")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected >= 48.dp touch target height for local_chat_search_button in compact-height wide LCARS, was ${searchBounds.height}",
+                searchBounds.height >= 48.dp,
+            )
+            val moreNode = composeRule.onNodeWithTag("chat_chrome_more_button").assertIsDisplayed()
+            val moreBounds = moreNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected >= 48.dp touch target height for chat_chrome_more_button in compact-height wide LCARS, was ${moreBounds.height}",
+                moreBounds.height >= 48.dp,
+            )
+            val _ = moreNode.performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("local_chat_auto_translate_chip").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("chat_open_logs_chip").assertIsDisplayed()
+        } finally {
+            host.imTarget.value = originalImTarget
+            host.conferenceTarget.value = originalConferenceTarget
+            host.groupTarget.value = originalGroupTarget
+            host.chatNavigationState.clearAll()
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, originalChatSelection)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun wideLcarsBookClampedTrailingStripCollapsesInlineUtilitiesIntoMoreMenu() {
+        val host = testHost()
+        val originalChatSelection = host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_CHAT] ?: "local"
+        val originalImTarget = host.imTarget.value
+        val originalConferenceTarget = host.conferenceTarget.value
+        val originalGroupTarget = host.groupTarget.value
+
+        try {
+            host.chatNavigationState.clearAll()
+            host.imTarget.value = null
+            host.conferenceTarget.value = null
+            host.groupTarget.value = null
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsLayout()) {
+                    Box(Modifier.size(width = 600.dp, height = 900.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                            state = makeLcarsState(
+                                isWide = true,
+                                selected = NavDestination.CHAT,
+                                onSelect = {},
+                            ),
+                        ) {
+                            Column(Modifier.fillMaxSize()) {
+                                SubViewBarHost(
+                                    host = host,
+                                    screenKey = ScreenSubViewRegistry.SCREEN_CHAT,
+                                    bookMaxWidthDp = 360.dp,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("shell_lcars_rail").assertExists()
+            val _ = composeRule.onNodeWithTag("lcars_subview_group_chat").assertExists()
+            composeRule.onNodeWithTag("themed_segmented_subview_bar").assertDoesNotExist()
+            val stripBounds = composeRule.onNodeWithTag("subview_rail_hosted_trailing_bar", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected book-clamped trailing strip width <= 360.dp, was ${stripBounds.width}",
+                stripBounds.width <= 360.dp,
+            )
+
+            // Narrow book-clamped width collapses Presence and Search into chat_chrome_more_button.
+            composeRule.onNodeWithTag("presence_status_chip").assertDoesNotExist()
+            val moreNode = composeRule.onNodeWithTag("chat_chrome_more_button").assertIsDisplayed()
+            val moreBounds = moreNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected >= 48.dp touch target height for chat_chrome_more_button, was ${moreBounds.height}",
+                moreBounds.height >= 48.dp,
+            )
+            val _ = moreNode.performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("chat_chrome_presence_action").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("local_chat_search_button").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("local_chat_auto_translate_chip").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("chat_open_logs_chip").assertIsDisplayed()
+        } finally {
+            host.imTarget.value = originalImTarget
+            host.conferenceTarget.value = originalConferenceTarget
+            host.groupTarget.value = originalGroupTarget
+            host.chatNavigationState.clearAll()
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, originalChatSelection)
+        }
     }
 }

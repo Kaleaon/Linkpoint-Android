@@ -187,6 +187,7 @@ fun rememberCompactNavBarNeedsOverflowScroll(
     inlineIconReservedWidthDp: Dp = 0.dp,
     inlineBadgeReservedWidthDp: Dp = 0.dp,
     perTabInlineReservedWidthDp: ((NavDestination) -> Dp)? = null,
+    trailingReservedWidthDp: Dp = 0.dp,
 ): Boolean {
     if (items.isEmpty() || availableWidthDp <= 0.dp) return false
     val density = LocalDensity.current
@@ -199,6 +200,7 @@ fun rememberCompactNavBarNeedsOverflowScroll(
         leadingReservedWidthDp = leadingReservedWidthDp,
         inlineIconReservedWidthDp = inlineIconReservedWidthDp,
         inlineBadgeReservedWidthDp = inlineBadgeReservedWidthDp,
+        trailingReservedWidthDp = trailingReservedWidthDp,
     )
     val textBudgetPx = with(density) { textBudgetDp.toPx() }.toInt()
     val perTabExtraReservedPx = items.map { dest ->
@@ -331,7 +333,9 @@ fun Modifier.railTabFullLabelSemantics(
  *
  * Non-scrollable narrow compact bars (`< 400.dp`, or `< 480.dp` for monospace/Terminal bars)
  * resolve [NavDestination.compactShortLabelRes] while preserving full [NavDestination.labelRes]
- * in TalkBack semantics and in scrollable or wide-rail layouts.
+ * in TalkBack semantics and in scrollable or wide-rail layouts. Callers outside compact tab
+ * strips (such as overflow menus or status strips) can pass `allowCompactShortLabel = false`
+ * to always resolve [NavDestination.labelRes] with the requested [casing].
  */
 @Composable
 fun localizedTabLabel(
@@ -339,10 +343,11 @@ fun localizedTabLabel(
     casing: ShellTabLabelCasing = ShellTabLabelCasing.DEFAULT,
     useRailLabel: Boolean = false,
     useMonospaceShortLabelThreshold: Boolean = LocalLinkpointLayout.current.usesMonospaceCompactNavLabels(),
+    allowCompactShortLabel: Boolean = true,
 ): String {
     val windowWidthDp = LocalCompactNavBarAvailableWidth.current ?: rememberCompactNavBarAvailableWidthDp()
     val isScrollable = LocalCompactNavBarScrollable.current ?: rememberShouldScrollCompactNavBar()
-    val useCompactShortLabel = shouldUseCompactShortTabLabel(
+    val useCompactShortLabel = allowCompactShortLabel && shouldUseCompactShortTabLabel(
         windowWidthDp = windowWidthDp,
         isScrollable = isScrollable,
         useRailLabel = useRailLabel,

@@ -114,7 +114,7 @@ class ThemeAndLayoutTest {
         assertEquals("lcars_blue", Palettes.byKey("lcars-blue").key)
         assertEquals("metro_magenta", Palettes.byKey("metro-magenta").key)
         assertEquals(PaletteFamily.CONSOLE_AMBER, Palettes.byKey("lcars_blue").family())
-        assertEquals(PaletteFamily.TERMINAL_NEON, Palettes.byKey("metro_magenta").family())
+        assertEquals(PaletteFamily.MODERN_DARK, Palettes.byKey("metro_magenta").family())
         assertEquals("Expected all 60 canonical palette aliases in schema v4", 60, Palettes.ALIASES.size)
         for ((alias, target) in Palettes.ALIASES) {
             assertEquals("Palette alias '$alias' must resolve to '$target'", target, Palettes.resolveKey(alias))
@@ -133,16 +133,16 @@ class ThemeAndLayoutTest {
     fun d206WarnOnSurf2LiftAndPriEscapes() {
         val expected = mapOf(
             "aero" to mapOf("pri" to 0xFF106289L, "onpri" to 0xFFFFFFFFL),
-            "nouveau" to mapOf("sec2" to 0xFF8C502FL, "info" to 0xFF8C502FL, "warn" to 0xFF8C502FL, "onwarn" to 0xFFFFFFFFL),
+            "nouveau" to mapOf("sec2" to 0xFF8A4E35L, "info" to 0xFF8C502FL, "warn" to 0xFF8C502FL, "onwarn" to 0xFFFFFFFFL),
             "calm" to mapOf("sec2" to 0xFF345968L, "info" to 0xFF345968L, "warn" to 0xFF506E87L, "onwarn" to 0xFFFFFFFFL),
             "forest" to mapOf("sec2" to 0xFFA4B99DL, "info" to 0xFFA4B99DL, "warn" to 0xFFA4B99DL, "onwarn" to 0xFF000000L),
             "rose" to mapOf("sec2" to 0xFFF0C4D4L, "info" to 0xFFF0C4D4L, "warn" to 0xFFF5D06BL, "onwarn" to 0xFF261B00L),
             "slatec" to mapOf("sec2" to 0xFF8EE8FFL, "info" to 0xFF8EE8FFL, "warn" to 0xFF92BCCBL, "onwarn" to 0xFF000000L),
-            "slateg" to mapOf("sec2" to 0xFFB8CEC8L, "info" to 0xFFB8CEC8L, "warn" to 0xFFACB7C1L, "onwarn" to 0xFF000000L),
+            "slateg" to mapOf("sec2" to 0xFFB3CBC7L, "info" to 0xFFB8CEC8L, "warn" to 0xFFACB7C1L, "onwarn" to 0xFF000000L),
             "solarpunk" to mapOf(
-                "pri" to 0xFF1D7B43L,
+                "pri" to 0xFF1F7D40L,
                 "onpri" to 0xFFFFFFFFL,
-                "sec2" to 0xFF90630DL,
+                "sec2" to 0xFF8C6309L,
                 "info" to 0xFF90630DL,
                 "warn" to 0xFF90630DL,
                 "onwarn" to 0xFFFFFFFFL,
@@ -331,7 +331,7 @@ class ThemeAndLayoutTest {
         val pipboy = Palettes.byKey("pipboy_green")
         assertEquals(0xFF021207L, pipboy.c.getValue("bg"))
         assertEquals(0xFF062613L, pipboy.c.getValue("surf"))
-        assertEquals(0xFF2BFF6AL, pipboy.c.getValue("pri"))
+        assertEquals(0xFF00FF69L, pipboy.c.getValue("pri"))
         assertEquals(0xFFA8FFBEL, pipboy.c.getValue("ink"))
 
         val paper = Palettes.byKey("paper")
@@ -630,6 +630,7 @@ class ThemeAndLayoutTest {
                 // Pre-clamped opaque muted semantic tokens (16sp Light wide tabs & muted normal text >= 4.5:1)
                 assertEquals("$tag mutedTabOnBackground must be opaque", 1f, extra.mutedTabOnBackground.alpha, 0.001f)
                 assertContrast("$tag mutedTabOnBackground vs background", extra.mutedTabOnBackground, scheme.background, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$tag mutedTabOnBackground vs surfaceContainerLow", extra.mutedTabOnBackground, scheme.surfaceContainerLow, ColorContrast.WCAG_AA_TEXT)
                 assertEquals("$tag mutedOnSurface must be opaque", 1f, extra.mutedOnSurface.alpha, 0.001f)
                 assertContrast("$tag mutedOnSurface vs surfaceContainerLowest", extra.mutedOnSurface, scheme.surfaceContainerLowest, ColorContrast.WCAG_AA_TEXT)
                 assertContrast("$tag mutedOnSurface vs surfaceContainerLow", extra.mutedOnSurface, scheme.surfaceContainerLow, ColorContrast.WCAG_AA_TEXT)
@@ -855,12 +856,14 @@ class ThemeAndLayoutTest {
         val terminalNeon = Palettes.ALL.filter { it.family() == PaletteFamily.TERMINAL_NEON }
         val consoleAmber = Palettes.ALL.filter { it.family() == PaletteFamily.CONSOLE_AMBER }
         val metalJewel = Palettes.ALL.filter { it.family() == PaletteFamily.METAL_JEWEL }
+        val modernDark = Palettes.ALL.filter { it.family() == PaletteFamily.MODERN_DARK }
         val daylight = Palettes.ALL.filter { it.family() == PaletteFamily.DAYLIGHT }
 
-        // Exact 64-palette schema v4 family partition: 18 / 10 / 19 / 17
-        assertEquals(18, terminalNeon.size)
+        // Exact 64-palette canonical family partition: 12 / 10 / 17 / 8 / 17
+        assertEquals(12, terminalNeon.size)
         assertEquals(10, consoleAmber.size)
-        assertEquals(19, metalJewel.size)
+        assertEquals(17, metalJewel.size)
+        assertEquals(8, modernDark.size)
         assertEquals(17, daylight.size)
         assertTrue(daylight.all { it.light })
 
@@ -1647,7 +1650,7 @@ class ThemeAndLayoutTest {
     }
 
     @Test
-    fun softCardPacksResolveFourDpStartAccentBarWithTransparentDefaultAndContrastCalibration() {
+    fun softCardPacksResolveThreeDpStartAccentBarWithTransparentDefaultAndContrastCalibration() {
         val softPacks = listOf(
             LayoutPacks.POLISHED,
             LayoutPacks.ORBITAL,
@@ -1669,7 +1672,7 @@ class ThemeAndLayoutTest {
                 val look = LookResolver.resolve(pack, scheme, extra)
                 val tag = "${pack.key}x${palette.key}"
 
-                assertEquals("$tag cardAccentBarWidth must be 4.dp", 4.dp, look.cardAccentBarWidth)
+                assertEquals("$tag cardAccentBarWidth must be 3.dp", 3.dp, look.cardAccentBarWidth)
                 assertEquals("$tag cardAccentBarColor must stay Transparent", Color.Transparent, look.cardAccentBarColor)
                 assertEquals("$tag cardAccentOutlineWidth must stay 0.dp", 0.dp, look.cardAccentOutlineWidth)
                 assertEquals("$tag cardTopRuleWidth must stay 0.dp", 0.dp, look.cardTopRuleWidth)
@@ -2802,15 +2805,15 @@ class ThemeAndLayoutTest {
                         DesktopHeaderStyle.GLASS,
                         lgDa.windowChrome.headerStyle,
                     )
-                    assertEquals(28.dp, lgDa.windowChrome.titleBarHeight)
+                    assertEquals(26.dp, lgDa.windowChrome.titleBarHeight)
                     assertEquals(DesktopCornerStyle.ROUNDED, lgDa.windowChrome.cornerStyle)
-                    assertEquals(22.dp, lgDa.windowChrome.panelRadius)
-                    assertEquals(999.dp, lgDa.windowChrome.controlRadius)
-                    assertEquals(32.dp, lgDa.menuBar.height)
-                    assertEquals(999.dp, lgDa.taskbar.buttonRadius)
-                    assertEquals(999.dp, lgDa.taskbar.quickChatBorderRadius)
-                    assertEquals(22.dp, lgDa.cameraHud.panelRadius)
-                    assertEquals(999.dp, lgDa.cameraHud.buttonRadius)
+                    assertEquals(18.dp, lgDa.windowChrome.panelRadius)
+                    assertEquals(14.dp, lgDa.windowChrome.controlRadius)
+                    assertEquals(28.dp, lgDa.menuBar.height)
+                    assertEquals(14.dp, lgDa.taskbar.buttonRadius)
+                    assertEquals(14.dp, lgDa.taskbar.quickChatBorderRadius)
+                    assertEquals(18.dp, lgDa.cameraHud.panelRadius)
+                    assertEquals(14.dp, lgDa.cameraHud.buttonRadius)
                     assertFalse("LIQUID_GLASS layout must disable LCARS sweep elbow bar", lgDa.sweep.showElbowBar)
                 }
 
@@ -4252,10 +4255,15 @@ class ThemeAndLayoutTest {
                 paletteEffects = palette.effects,
                 paletteDesktopAdaptation = palette.desktopAdaptation,
             )
+            val structuralAdaptation = look.desktopAdaptation.copy(
+                windowChrome = look.desktopAdaptation.windowChrome.copy(shadow = m3.desktopAdaptation.windowChrome.shadow),
+                menuBar = look.desktopAdaptation.menuBar.copy(dropdownShadow = m3.desktopAdaptation.menuBar.dropdownShadow),
+                cameraHud = look.desktopAdaptation.cameraHud.copy(shadow = m3.desktopAdaptation.cameraHud.shadow),
+            )
             assertEquals(
                 "Palette ${palette.key} must not hijack M3_EXPRESSIVE desktopAdaptation",
                 m3.desktopAdaptation,
-                look.desktopAdaptation,
+                structuralAdaptation,
             )
             val chrome = look.resolveFloaterChrome(isActive = true, isShaded = false)
             assertFalse("Palette ${palette.key} must not enable sweep desk on M3_EXPRESSIVE", chrome.isSweepDesk)
@@ -4583,10 +4591,36 @@ class ThemeAndLayoutTest {
                     paletteDesktopAdaptation = palette.desktopAdaptation,
                 )
                 val tag = "${pack.key} × ${palette.key}"
+                val structuralAdaptation = resolved.desktopAdaptation.copy(
+                    windowChrome = resolved.desktopAdaptation.windowChrome.copy(
+                        shadow = pack.desktopAdaptation.windowChrome.shadow,
+                    ),
+                    menuBar = resolved.desktopAdaptation.menuBar.copy(
+                        dropdownShadow = pack.desktopAdaptation.menuBar.dropdownShadow,
+                    ),
+                    cameraHud = resolved.desktopAdaptation.cameraHud.copy(
+                        shadow = pack.desktopAdaptation.cameraHud.shadow,
+                    ),
+                )
                 assertEquals(
                     "$tag must resolve invariant pack-owned DesktopAdaptation",
                     pack.desktopAdaptation,
-                    resolved.desktopAdaptation,
+                    structuralAdaptation,
+                )
+                assertEquals(
+                    "$tag windowChrome shadow enabled must follow pack policy",
+                    pack.desktopAdaptation.windowChrome.shadow.enabled,
+                    resolved.desktopAdaptation.windowChrome.shadow.enabled,
+                )
+                assertEquals(
+                    "$tag menuBar dropdownShadow enabled must follow pack policy",
+                    pack.desktopAdaptation.menuBar.dropdownShadow.enabled,
+                    resolved.desktopAdaptation.menuBar.dropdownShadow.enabled,
+                )
+                assertEquals(
+                    "$tag cameraHud shadow enabled must follow pack policy",
+                    pack.desktopAdaptation.cameraHud.shadow.enabled,
+                    resolved.desktopAdaptation.cameraHud.shadow.enabled,
                 )
 
                 val activeChrome = resolved.resolveFloaterChrome(isActive = true, isShaded = false)
@@ -4681,6 +4715,18 @@ class ThemeAndLayoutTest {
             assertEquals("WIN95 direct resolveFloaterChrome ($foreignKey) active fill must stay primary", win95Cs.primary, activeWin95.titleBarBackground)
             assertEquals("WIN95 direct resolveFloaterChrome ($foreignKey) inactive fill must stay secondary", win95Cs.secondary, inactiveWin95.titleBarBackground)
         }
+    }
+
+    @Test
+    fun winampClassicPaletteMatchesCanonicalLedGreenPrimaryAndOkTokens() {
+        val winampPalette = Palettes.byKey("winamp_classic")
+        assertEquals("winamp_classic pri must be canonical #00F160", 0xFF00F160L, winampPalette.c["pri"])
+        assertEquals("winamp_classic ok must be canonical #00F160", 0xFF00F160L, winampPalette.c["ok"])
+
+        val winampCs = buildLinkpointColorScheme(winampPalette, LayoutPacks.WINAMP)
+        val winampExtra = buildLinkpointExtraColors(winampPalette, LayoutPacks.WINAMP, winampCs)
+        assertEquals("winamp_classic colorScheme.primary must be #00F160", Color(0xFF00F160), winampCs.primary)
+        assertEquals("winamp_classic extra.ok must be #00F160", Color(0xFF00F160), winampExtra.ok)
     }
 
     @Test

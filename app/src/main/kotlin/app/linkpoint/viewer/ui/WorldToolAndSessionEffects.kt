@@ -150,6 +150,7 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
                 showLightRadius = buildGridSettings.showLightRadius,
                 showHiddenSelection = buildGridSettings.showHiddenSelection,
                 referenceObjectLocalId = resolvedReferenceLocalId,
+                editAxisAtRoot = buildGridSettings.editAxisAtRoot,
             ),
         )
     }
@@ -198,6 +199,23 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
         baseTimeoutMs = 2_400L,
         onDismiss = { terrainSculptUndoFeedback = null },
     )
+}
+
+@Composable
+internal fun WorldScreenState.SyncTimelapseRecordingState() {
+    LaunchedEffect(renderer) {
+        renderer.videoRecordingState.collect { snapshot ->
+            val timelapseActive = snapshot.isRecording && snapshot.isTimelapseMode
+            if (isTimelapseRecordingActive != timelapseActive) {
+                isTimelapseRecordingActive = timelapseActive
+            }
+        }
+    }
+    DisposableEffect(renderer) {
+        onDispose {
+            isTimelapseRecordingActive = false
+        }
+    }
 }
 
 @Composable

@@ -66,6 +66,7 @@ import app.linkpoint.core.sim.LocalScenePrim
 import app.linkpoint.core.sim.StudioProjectRecoveryResult
 import app.linkpoint.core.sim.StudioProjectRecoveryStatus
 import app.linkpoint.core.tools.PairingPayloadCodec
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.LocalGridService
 import app.linkpoint.viewer.LocalGridStatus
@@ -245,11 +246,17 @@ internal fun applyLocalGridServiceToggle(
     if (run) {
         try {
             context.startForegroundService(intent)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             prefs.localGridEnabled = false
             LocalGridRuntime.update(
                 LocalGridStatus.Failed(
-                    e.message ?: context.getString(R.string.settings_local_region_service_start_failed),
+                    e.toUserFacingError(
+                        context = context,
+                        fallbackResId = R.string.settings_local_region_service_start_failed,
+                        logTag = "OfflineGridCards",
+                    ),
                 ),
             )
         }
@@ -395,7 +402,7 @@ internal fun OfflineGridServerHeroCard(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(
                         stringResource(
                             if (isRunning) R.string.offline_grid_stop_grid_btn else R.string.offline_grid_start_grid_btn,
@@ -416,7 +423,7 @@ internal fun OfflineGridServerHeroCard(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(R.string.offline_grid_account_setup_btn))
                 }
             }
@@ -1046,7 +1053,7 @@ internal fun OfflineGridAssetUploadCard(
                 .testTag("offline_grid_asset_add_button"),
         ) {
             Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
             Text(stringResource(R.string.offline_grid_asset_add_btn))
         }
 
@@ -1174,7 +1181,7 @@ internal fun OfflineGridAssetUploadCard(
                                 .testTag("offline_grid_asset_upload_${asset.id}"),
                         ) {
                             Icon(LinkpointIcons.System.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                             Text(stringResource(R.string.offline_grid_asset_upload_btn))
                         }
                     },
@@ -1231,7 +1238,7 @@ internal fun OfflineGridAssetUploadCard(
 }
 
 @Composable
-private fun OfflineGridAssetUploadFeeDialog(
+internal fun OfflineGridAssetUploadFeeDialog(
     pending: PendingStagedAssetUpload,
     balanceLinden: Int?,
     busy: Boolean,
@@ -1247,6 +1254,7 @@ private fun OfflineGridAssetUploadFeeDialog(
     ThemedDialog(
         title = stringResource(R.string.offline_grid_asset_fee_confirm_title),
         onDismissRequest = onDismiss,
+        canDismiss = !busy,
         modifier = Modifier.testTag("offline_grid_asset_fee_confirm_dialog"),
     ) {
         val contentCs = MaterialTheme.colorScheme
@@ -1407,8 +1415,7 @@ internal fun OfflineGridPfsProjectPanel(
     val tierDefaults = remember(ctx) { LocalGridRuntime.resolveDeviceTierDefaults(ctx) }
     LaunchedEffect(ctx.filesDir, tierDefaults.tier) {
         recoveryStatus = withContext(Dispatchers.IO) {
-            runCatching { onInspectProjectRecovery(ctx.filesDir, tierDefaults) }
-                .onFailure { if (it is CancellationException) throw it }
+            runCatchingCancellable { onInspectProjectRecovery(ctx.filesDir, tierDefaults) }
                 .getOrDefault(recoveryStatus)
         }
     }
@@ -1449,9 +1456,14 @@ internal fun OfflineGridPfsProjectPanel(
                         pfsNoticeIsError = false
                     },
                     onFailure = { err ->
+                        if (err is CancellationException) throw err
                         pfsNotice = ctx.getString(
                             R.string.shell_dest_pfs_failed,
-                            err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error),
+                            err.toUserFacingError(
+                                context = ctx,
+                                fallbackResId = R.string.shell_dest_unknown_error,
+                                logTag = "OfflineGridCards",
+                            ),
                         )
                         pfsNoticeIsError = true
                     },
@@ -1490,9 +1502,14 @@ internal fun OfflineGridPfsProjectPanel(
                         pfsNoticeIsError = false
                     },
                     onFailure = { err ->
+                        if (err is CancellationException) throw err
                         pfsNotice = ctx.getString(
                             R.string.shell_dest_pfs_failed,
-                            err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error),
+                            err.toUserFacingError(
+                                context = ctx,
+                                fallbackResId = R.string.shell_dest_unknown_error,
+                                logTag = "OfflineGridCards",
+                            ),
                         )
                         pfsNoticeIsError = true
                     },
@@ -1545,8 +1562,7 @@ internal fun OfflineGridPfsProjectPanel(
                                         onScenePrimsUpdated(prims)
                                     }
                                     recoveryStatus = withContext(Dispatchers.IO) {
-                                        runCatching { onInspectProjectRecovery(ctx.filesDir, tierDefaults) }
-                                            .onFailure { if (it is CancellationException) throw it }
+                                        runCatchingCancellable { onInspectProjectRecovery(ctx.filesDir, tierDefaults) }
                                             .getOrDefault(recoveryStatus)
                                     }
                                     pfsNotice = ctx.getString(
@@ -1557,9 +1573,14 @@ internal fun OfflineGridPfsProjectPanel(
                                     pfsNoticeIsError = false
                                 },
                                 onFailure = { err ->
+                                    if (err is CancellationException) throw err
                                     pfsNotice = ctx.getString(
                                         R.string.shell_dest_pfs_failed,
-                                        err.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.shell_dest_unknown_error),
+                                        err.toUserFacingError(
+                                            context = ctx,
+                                            fallbackResId = R.string.shell_dest_unknown_error,
+                                            logTag = "OfflineGridCards",
+                                        ),
                                     )
                                     pfsNoticeIsError = true
                                 },

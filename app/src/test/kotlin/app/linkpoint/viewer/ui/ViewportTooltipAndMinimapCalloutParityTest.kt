@@ -354,4 +354,41 @@ class ViewportTooltipAndMinimapCalloutParityTest : TimedUnitTest() {
             failures.isEmpty(),
         )
     }
+
+    @Test
+    fun sharpBevelHoverTooltipCalibratesOuterBevelAgainstFillInNormalAndHighContrast() {
+        val sharpBevelPacks = listOf(LayoutPacks.WIN95, LayoutPacks.WINAMP)
+        val failures = mutableListOf<String>()
+
+        for (pack in sharpBevelPacks) {
+            for (highContrast in listOf(false, true)) {
+                for (palette in representativePalettes) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
+                    val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                    val style = resolveViewportHoverTooltipFrameStyle(pack, look, cs, extra)
+
+                    assertEquals(
+                        "${pack.key}/${palette.key}(hc=$highContrast): bevelHighContrast mismatch",
+                        highContrast,
+                        style.bevelHighContrast,
+                    )
+
+                    val bevelColors = resolveTooltipSharpBevelColors(style)
+                    val opaqueFill = style.fillColor.copy(alpha = 1f)
+                    val calibratedEdge = if (style.bevelIsLight) bevelColors.outerDark else bevelColors.outerLight
+                    val ratio = ColorContrast.contrastRatio(calibratedEdge, opaqueFill)
+                    if (ratio < look.chromeFloor - 0.01) {
+                        failures += "${pack.key}/${palette.key}(hc=$highContrast, light=${style.bevelIsLight}): " +
+                            "calibrated bevel edge contrast ${"%.2f".format(ratio)}:1 < ${look.chromeFloor}:1"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Sharp bevel tooltip contrast calibration failures:\n" + failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
 }

@@ -11,7 +11,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
@@ -369,6 +368,9 @@ fun resolveThemedIconButtonContainerStyle(
     primary: Color,
     stateTokens: ThemedControlStateTokens? = null,
 ): ThemedIconButtonContainerStyle {
+    val highContrast = look.highContrast || stateTokens?.highContrast == true
+    val textFloor = ColorContrast.textFloor(highContrast)
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
     val usesActiveFallbackContainer = activeContainer && baseColors.containerColor == Color.Transparent
     val activeContainerColor = if (usesActiveFallbackContainer) {
         secondaryContainer
@@ -377,7 +379,22 @@ fun resolveThemedIconButtonContainerStyle(
     }
     val usesCustomContentColor = hasCustomColors && baseColors.contentColor != defaultColors.contentColor
     val activeContentColor = if (usesActiveFallbackContainer && !usesCustomContentColor) {
-        onSecondaryContainer
+        val opaqueActiveContainer = opaqueOverBackground(activeContainerColor, look.cardContrastSurface)
+        if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
+            ColorContrast.bestOnGlossedColor(
+                base = opaqueActiveContainer,
+                highlight = look.specularHighlight,
+                preferred = onSecondaryContainer,
+                alternate = null,
+                minRatio = textFloor,
+            )
+        } else {
+            ColorContrast.ensureMinContrast(
+                fg = onSecondaryContainer,
+                bg = opaqueActiveContainer,
+                minRatio = textFloor,
+            )
+        }
     } else {
         baseColors.contentColor
     }
@@ -388,11 +405,21 @@ fun resolveThemedIconButtonContainerStyle(
     } else {
         baseColors.disabledContainerColor
     }
-    val borderColor = if (activeContainer && (look.look.card != CardStyle.TONAL || look.highContrast)) {
+    val borderColor = if (activeContainer && (look.look.card != CardStyle.TONAL || highContrast)) {
+        val calibratedBorder = ColorContrast.resolveInteractiveBorderColor(
+            borderColor = primary,
+            backgrounds = listOf(look.cardContrastSurface, look.panelSurface).distinct(),
+            minRatio = chromeFloor,
+            clampOpaque = true,
+        )
         if (enabled) {
-            primary
+            calibratedBorder
         } else {
-            stateTokens?.buttonOutlinedDisabledBorderColor ?: if (look.chromeProfile == ChromeProfile.BRUTALIST || look.highContrast) primary else primary.copy(alpha = 0.38f)
+            stateTokens?.buttonOutlinedDisabledBorderColor ?: if (look.usesWireframeChromePolicy || highContrast) {
+                calibratedBorder
+            } else {
+                calibratedBorder.copy(alpha = 0.38f)
+            }
         }
     } else {
         null

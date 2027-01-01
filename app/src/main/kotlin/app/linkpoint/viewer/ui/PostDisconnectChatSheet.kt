@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -11,7 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -23,10 +24,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -53,14 +54,15 @@ import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import java.util.UUID
 
 internal enum class PostDisconnectChatTab {
@@ -372,23 +374,30 @@ internal fun PostDisconnectChatSheet(
                                 totalCount = imThreads.size,
                                 activeIndex = activeImIndex,
                             )
-                            ThemedFlowActionRow(
+                            val imOptions = partitionedIm.inline.map { threadIndex ->
+                                val thread = imThreads[threadIndex]
+                                ThemedSegmentedOption(
+                                    value = thread.key as String?,
+                                    label = thread.title,
+                                    icon = LinkpointIcons.Avatar.Profile,
+                                    testTag = "post_disconnect_chat_thread_${thread.key}",
+                                )
+                            }
+                            Row(
                                 modifier = Modifier
-                                    .selectableGroup()
+                                    .fillMaxWidth()
                                     .testTag("post_disconnect_chat_im_threads"),
-                                horizontalSpacing = 6.dp,
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                for (threadIndex in partitionedIm.inline) {
-                                    val thread = imThreads[threadIndex]
-                                    ThemedChip(
-                                        label = thread.title,
-                                        icon = LinkpointIcons.Avatar.Profile,
-                                        selected = thread.key == selectedImThreadKey,
-                                        role = Role.Tab,
-                                        onClick = { selectedImThreadKey = thread.key },
-                                        modifier = Modifier.testTag("post_disconnect_chat_thread_${thread.key}"),
-                                    )
-                                }
+                                ThemedSegmentedSelector(
+                                    options = imOptions,
+                                    selectedValue = selectedImThreadKey,
+                                    onSelect = { if (it != null) selectedImThreadKey = it },
+                                    modifier = Modifier.weight(1f),
+                                    scrollable = true,
+                                    compact = true,
+                                )
                                 if (partitionedIm.overflow.isNotEmpty()) {
                                     val overflowActions = partitionedIm.overflow.map { threadIndex ->
                                         val thread = imThreads[threadIndex]
@@ -418,23 +427,30 @@ internal fun PostDisconnectChatSheet(
                                 totalCount = groupThreads.size,
                                 activeIndex = activeGroupIndex,
                             )
-                            ThemedFlowActionRow(
+                            val groupOptions = partitionedGroups.inline.map { threadIndex ->
+                                val thread = groupThreads[threadIndex]
+                                ThemedSegmentedOption(
+                                    value = thread.key as String?,
+                                    label = thread.title,
+                                    icon = LinkpointIcons.Avatar.NearbyGroup,
+                                    testTag = "post_disconnect_chat_thread_${thread.key}",
+                                )
+                            }
+                            Row(
                                 modifier = Modifier
-                                    .selectableGroup()
+                                    .fillMaxWidth()
                                     .testTag("post_disconnect_chat_group_threads"),
-                                horizontalSpacing = 6.dp,
+                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                for (threadIndex in partitionedGroups.inline) {
-                                    val thread = groupThreads[threadIndex]
-                                    ThemedChip(
-                                        label = thread.title,
-                                        icon = LinkpointIcons.Avatar.NearbyGroup,
-                                        selected = thread.key == selectedGroupThreadKey,
-                                        role = Role.Tab,
-                                        onClick = { selectedGroupThreadKey = thread.key },
-                                        modifier = Modifier.testTag("post_disconnect_chat_thread_${thread.key}"),
-                                    )
-                                }
+                                ThemedSegmentedSelector(
+                                    options = groupOptions,
+                                    selectedValue = selectedGroupThreadKey,
+                                    onSelect = { if (it != null) selectedGroupThreadKey = it },
+                                    modifier = Modifier.weight(1f),
+                                    scrollable = true,
+                                    compact = true,
+                                )
                                 if (partitionedGroups.overflow.isNotEmpty()) {
                                     val overflowActions = partitionedGroups.overflow.map { threadIndex ->
                                         val thread = groupThreads[threadIndex]
@@ -517,34 +533,10 @@ internal fun PostDisconnectChatSheet(
             }
 
             val retainedFriendIds = rememberFriendIds(host)
-            if (isUnifiedChromeScroll) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(spacing),
-                ) {
-                    headerChrome()
-                    TranscriptList(
-                        messages = displayedMessages,
-                        emptyMessage = emptyMessage,
-                        clipboardLabel = clipboardLabel,
-                        rowTestTagPrefix = rowPrefix,
-                        readOnly = true,
-                        onCopiedMessage = {
-                            copiedConfirmation = true
-                            copiedAnnouncement = copiedText
-                        },
-                        selfId = selfId,
-                        chatFontSize = chatDisplayPrefs.chatFontSize,
-                        showChatTimestamps = chatDisplayPrefs.showChatTimestamps,
-                        showChatTimestampSeconds = chatDisplayPrefs.showChatTimestampSeconds,
-                        clockDisplayMode = chatDisplayPrefs.clockDisplayMode,
-                        chatTextColors = chatDisplayPrefs.chatTextColors,
-                        friendIds = retainedFriendIds,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    footerChrome()
-                }
-            } else if (useUnifiedCompactList) {
+            val transcriptListState = rememberLazyListState()
+            val movableHeaderChrome = rememberMovableSlot { headerChrome() }
+            val movableFooterChrome = rememberMovableSlot { footerChrome() }
+            val movableTranscript = rememberMovableSlot<Triple<Modifier, (@Composable () -> Unit)?, (@Composable () -> Unit)?>> { (listModifier, slotHeader, slotFooter) ->
                 TranscriptList(
                     messages = displayedMessages,
                     emptyMessage = emptyMessage,
@@ -556,50 +548,45 @@ internal fun PostDisconnectChatSheet(
                         copiedAnnouncement = copiedText
                     },
                     selfId = selfId,
-                    headerContent = headerChrome,
-                    footerContent = footerChrome,
+                    listState = transcriptListState,
+                    headerContent = slotHeader,
+                    footerContent = slotFooter,
                     chatFontSize = chatDisplayPrefs.chatFontSize,
                     showChatTimestamps = chatDisplayPrefs.showChatTimestamps,
                     showChatTimestampSeconds = chatDisplayPrefs.showChatTimestampSeconds,
                     clockDisplayMode = chatDisplayPrefs.clockDisplayMode,
                     chatTextColors = chatDisplayPrefs.chatTextColors,
                     friendIds = retainedFriendIds,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = listModifier,
                 )
+            }
+            if (isUnifiedChromeScroll) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(spacing),
+                ) {
+                    movableHeaderChrome()
+                    movableTranscript(Triple(Modifier.fillMaxWidth(), null, null))
+                    movableFooterChrome()
+                }
+            } else if (useUnifiedCompactList) {
+                movableTranscript(Triple(Modifier.fillMaxSize(), movableHeaderChrome, movableFooterChrome))
             } else {
                 Column(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(spacing),
                 ) {
-                    headerChrome()
+                    movableHeaderChrome()
 
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
                     ) {
-                        TranscriptList(
-                            messages = displayedMessages,
-                            emptyMessage = emptyMessage,
-                            clipboardLabel = clipboardLabel,
-                            rowTestTagPrefix = rowPrefix,
-                            readOnly = true,
-                            onCopiedMessage = {
-                                copiedConfirmation = true
-                                copiedAnnouncement = copiedText
-                            },
-                            selfId = selfId,
-                            chatFontSize = chatDisplayPrefs.chatFontSize,
-                            showChatTimestamps = chatDisplayPrefs.showChatTimestamps,
-                            showChatTimestampSeconds = chatDisplayPrefs.showChatTimestampSeconds,
-                            clockDisplayMode = chatDisplayPrefs.clockDisplayMode,
-                            chatTextColors = chatDisplayPrefs.chatTextColors,
-                            friendIds = retainedFriendIds,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                        movableTranscript(Triple(Modifier.fillMaxSize(), null, null))
                     }
 
-                    footerChrome()
+                    movableFooterChrome()
                 }
             }
         }

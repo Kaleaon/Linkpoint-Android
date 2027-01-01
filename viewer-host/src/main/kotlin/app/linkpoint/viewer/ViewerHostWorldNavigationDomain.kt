@@ -84,6 +84,7 @@ interface ViewerHostWorldNavigationDomain {
     val backgroundWorldTeardownActive: StateFlow<Boolean>
     val parcelBudgetFocusLocalId: StateFlow<Long?>
     fun setParcelBudgetFocusLocalId(localId: Long?)
+    fun clearParcelBudgetFocusLocalId()
     val telemetryVerbosity: MutableStateFlow<app.linkpoint.viewer.data.TelemetryVerbosity>
     val parcelBeatHub: app.linkpoint.viewer.audio.ParcelBeatHub
     val compactDensityEnabled: MutableStateFlow<Boolean>
@@ -230,6 +231,13 @@ interface ViewerHostWorldNavigationDomain {
     fun announceCurrentTrackNow(): Boolean
     fun pushPerformanceBookmarkToParcel(bookmark: StreamBookmark): Boolean
     fun removeSavedAccount(profile: SavedAccountProfile, alsoClearPassword: Boolean = true)
+    fun updateSavedAccountIdentity(
+        profile: SavedAccountProfile,
+        accentColorKey: String? = profile.accentColorKey,
+        roleBadge: String? = profile.roleBadge,
+        notificationToneUri: String? = profile.notificationToneUri,
+        useDistinctNotificationGroup: Boolean = profile.useDistinctNotificationGroup,
+    )
     fun queueOfflineStudioBuildSync(
         projectId: String,
         projectName: String,
@@ -599,6 +607,10 @@ internal class ViewerHostWorldNavigationDomainImpl(
         with(host) {
             _parcelBudgetFocusLocalId.value = localId
         }
+    }
+
+    override fun clearParcelBudgetFocusLocalId() {
+        _parcelBudgetFocusLocalId.value = null
     }
 
     /** Controls whether World 3D HUD overlays render plain-language labels or raw technical telemetry. */
@@ -1427,6 +1439,22 @@ internal class ViewerHostWorldNavigationDomainImpl(
 
     override fun removeSavedAccount(profile: SavedAccountProfile, alsoClearPassword: Boolean) = with(host) {
         removeSavedAccountImpl(profile, alsoClearPassword)
+    }
+
+    override fun updateSavedAccountIdentity(
+        profile: SavedAccountProfile,
+        accentColorKey: String?,
+        roleBadge: String?,
+        notificationToneUri: String?,
+        useDistinctNotificationGroup: Boolean,
+    ) = with(host) {
+        updateSavedAccountIdentityImpl(
+            profile = profile,
+            accentColorKey = accentColorKey,
+            roleBadge = roleBadge,
+            notificationToneUri = notificationToneUri,
+            useDistinctNotificationGroup = useDistinctNotificationGroup,
+        )
     }
 
     override fun queueOfflineStudioBuildSync(

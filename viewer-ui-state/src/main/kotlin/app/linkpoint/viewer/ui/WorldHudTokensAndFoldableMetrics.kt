@@ -4,6 +4,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.HudLayout
+import app.linkpoint.viewer.data.ClockDisplayMode
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.theme.DensityProfile
@@ -52,6 +53,7 @@ val HUD_COMPACT_JOYSTICK_DIAMETER: Dp = 96.dp
 val HUD_STANDARD_JOYSTICK_DIAMETER: Dp = 136.dp
 
 const val HUD_CHIP_ICON_SIZE_DP: Float = 16f
+const val HUD_SLT_CLOCK_BOTH_LABEL_WIDTH_DP: Float = 106f
 
 /**
  * Resolved start and top container insets for the top-essentials HUD cluster, shared by
@@ -84,14 +86,9 @@ enum class DefaultTopEssentialsChip(
     val tabletOnly: Boolean = false,
     val hasLeadingIcon: Boolean = true,
 ) {
-    AUDIO_MUTE(
-        testTag = "world_audio_mute_chip",
-        estimatedLabelWidthDp = 48f,
-        tabletOnly = true,
-    ),
-    VOICE(
-        testTag = "voice_cockpit_pill",
-        estimatedLabelWidthDp = 30f,
+    SOUND(
+        testTag = "world_sound_hud_pill",
+        estimatedLabelWidthDp = 32f,
     ),
     QUICK_PREFS(
         testTag = "world_quick_prefs_chip",
@@ -110,6 +107,27 @@ enum class DefaultTopEssentialsChip(
     ;
 
     /**
+     * Resolves the unscaled label width estimate in dp for the active [clockDisplayMode].
+     *
+     * [SLT_CLOCK] formats a 9-character `HH:mm SLT` label (`56dp`) in [ClockDisplayMode.LOCAL]
+     * and [ClockDisplayMode.SLT], and a 17-character `HH:mm SLT / HH:mm` label
+     * ([HUD_SLT_CLOCK_BOTH_LABEL_WIDTH_DP] = `106dp`) in [ClockDisplayMode.BOTH].
+     */
+    fun estimatedLabelWidthDp(
+        clockDisplayMode: ClockDisplayMode = ClockDisplayMode.LOCAL,
+    ): Float = when (this) {
+        SLT_CLOCK -> when (clockDisplayMode) {
+            ClockDisplayMode.LOCAL,
+            ClockDisplayMode.SLT,
+            -> estimatedLabelWidthDp
+
+            ClockDisplayMode.BOTH -> HUD_SLT_CLOCK_BOTH_LABEL_WIDTH_DP
+        }
+
+        else -> estimatedLabelWidthDp
+    }
+
+    /**
      * Estimates rendered chip width in dp from [ThemedHudChip]'s density-driven horizontal padding,
      * optional leading `16dp` icon and icon-to-label gap, and font-scaled label width, preserving
      * the `48dp` minimum touch-target floor.
@@ -117,6 +135,7 @@ enum class DefaultTopEssentialsChip(
     fun estimatedWidthDp(
         densityTokens: ResolvedDensityTokens = LookResolver.densityTokensFor(DensityProfile.STANDARD),
         fontScale: Float = 1f,
+        clockDisplayMode: ClockDisplayMode = ClockDisplayMode.LOCAL,
     ): Float {
         val safeFontScale = fontScale.takeIf { it.isFinite() }?.coerceAtLeast(0.5f) ?: 1f
         val iconChromeWidth = if (hasLeadingIcon) {
@@ -125,7 +144,7 @@ enum class DefaultTopEssentialsChip(
             0f
         }
         val chromeWidth = (densityTokens.hudChipHorizontalPadding.value * 2f) + iconChromeWidth
-        val labelWidth = estimatedLabelWidthDp * safeFontScale
+        val labelWidth = estimatedLabelWidthDp(clockDisplayMode = clockDisplayMode) * safeFontScale
         return (chromeWidth + labelWidth).coerceAtLeast(HUD_MIN_TOUCH_TARGET.value)
     }
 }
@@ -134,6 +153,32 @@ fun defaultTopEssentialsChips(isTabletViewport: Boolean): List<DefaultTopEssenti
     DefaultTopEssentialsChip.entries
 } else {
     DefaultTopEssentialsChip.entries.filterNot { it.tabletOnly }
+}
+
+/**
+ * Estimates the total single-row width in dp of the idle top-start essentials chip strip for
+ * [isTabletViewport], accounting for density tokens, font scaling, inter-chip spacing, and the
+ * active [clockDisplayMode].
+ */
+fun estimateDefaultTopEssentialsStripWidthDp(
+    isTabletViewport: Boolean,
+    densityProfile: DensityProfile = DensityProfile.STANDARD,
+    fontScale: Float = 1f,
+    clockDisplayMode: ClockDisplayMode = ClockDisplayMode.LOCAL,
+    spacingDp: Dp = 6.dp,
+): Dp {
+    val chips = defaultTopEssentialsChips(isTabletViewport = isTabletViewport)
+    if (chips.isEmpty()) return 0.dp
+    val densityTokens = LookResolver.densityTokensFor(densityProfile)
+    val chipsTotal = chips.sumOf { chip ->
+        chip.estimatedWidthDp(
+            densityTokens = densityTokens,
+            fontScale = fontScale,
+            clockDisplayMode = clockDisplayMode,
+        ).toDouble()
+    }.toFloat()
+    val gapsTotal = (chips.size - 1).coerceAtLeast(0) * spacingDp.value.coerceAtLeast(0f)
+    return (chipsTotal + gapsTotal).dp
 }
 
 val HUD_PERF_OVERLAY_MIN_WIDTH: Dp = 148.dp

@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.LcarsSweepBar
+import app.linkpoint.viewer.ui.components.StargateTacticalRuleDivider
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -43,7 +44,7 @@ fun DesktopBarViewportDividers(
 ) {
     if (lcarsSweepColors != null) {
         LcarsSweepBar(
-            height = 6.dp,
+            height = state.look.lcars.desktopBarSweepHeight,
             primaryColor = lcarsSweepColors.primarySweepColor,
             secondaryColor = lcarsSweepColors.secondarySweepColor,
             tertiaryColor = lcarsSweepColors.tertiarySweepColor,
@@ -54,9 +55,10 @@ fun DesktopBarViewportDividers(
         )
     }
     if (stargateDividerColor != null) {
-        ThemedHorizontalDivider(
-            thickness = chromeRuleWidth,
-            color = stargateDividerColor,
+        StargateTacticalRuleDivider(
+            surfaceBackground = barContainerColor,
+            accentColor = MaterialTheme.colorScheme.primary,
+            highContrast = state.look.highContrast,
             modifier = Modifier.testTag("${tagPrefix}_stargate_divider"),
         )
     }
@@ -110,6 +112,7 @@ fun DesktopTaskbarFrame(
     modifier: Modifier = Modifier,
     applySurfaceTreatment: Boolean = !isFloatingDock,
     surfaceModifier: Modifier = Modifier,
+    backdropColor: Color? = null,
     content: @Composable () -> Unit,
 ) {
     if (isFloatingDock) {
@@ -125,6 +128,7 @@ fun DesktopTaskbarFrame(
                 shadowElevation = shadowElevation,
                 applySurfaceTreatment = false,
                 allowNeutralCardFillNormalization = false,
+                backdropColor = backdropColor,
                 content = content,
             )
         }
@@ -140,6 +144,7 @@ fun DesktopTaskbarFrame(
             shadowElevation = shadowElevation,
             applySurfaceTreatment = applySurfaceTreatment,
             allowNeutralCardFillNormalization = false,
+            backdropColor = backdropColor,
             content = content,
         )
     }

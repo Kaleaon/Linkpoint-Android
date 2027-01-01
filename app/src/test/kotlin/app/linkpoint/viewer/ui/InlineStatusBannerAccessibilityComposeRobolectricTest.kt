@@ -321,7 +321,7 @@ class InlineStatusBannerAccessibilityComposeRobolectricTest {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    ConnectionSettingsPanel(
+                    CellularDataSaverSettingsPanel(
                         host = host,
                         presetGroup = PaletteFamily.entries.first(),
                     )

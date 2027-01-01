@@ -524,4 +524,109 @@ class EnvironmentPerFrameAnimationTest {
             assertEquals(frameTimes[i] * 2.5f, fastTimes[i], 1e-5f)
         }
     }
+
+    @Test
+    fun `cloud scroll freezes in place while cloudsPaused is true and resumes without jumping when unpaused`() {
+        val state = EnvironmentFrameAnimationState()
+        val scrollRate = doubleArrayOf(4.0, -2.0)
+        val basePosDensity = doubleArrayOf(0.5, 0.5, 0.8)
+        var lastX = 0f
+        var lastY = 0f
+
+        state.recordSync(
+            cloudScrollRate = scrollRate,
+            cloudPosDensity1 = basePosDensity,
+            waterFogDensity = 2.0,
+            waterFogMod = 0.25,
+            waterHeight = 20f,
+            eyeUnderwater = false,
+            timeSeconds = 1.0f,
+            onUpdateCloudScroll = { x, y, _ ->
+                lastX = x
+                lastY = y
+            },
+        )
+
+        // Advance 1.0s normally while unpaused.
+        val _ = state.stepFrame(
+            waterHeight = 20f,
+            cameraZ = 25f,
+            timeSeconds = 2.0f,
+            cloudInScene = true,
+            starInScene = false,
+            onUpdateCloudScroll = { x, y, _ ->
+                lastX = x
+                lastY = y
+            },
+            onUpdateStars = { _, _ -> },
+            onUpdateWater = { _, _ -> },
+            onFogChanged = { _, _ -> },
+            cloudsPaused = false,
+        )
+        val frozenDeltaX = state.cloudScrollDelta[0]
+        val frozenDeltaY = state.cloudScrollDelta[1]
+        assertEquals(0.04, frozenDeltaX, 1e-9)
+        assertEquals(-0.02, frozenDeltaY, 1e-9)
+        val frozenX = lastX
+        val frozenY = lastY
+
+        // Advance 10.0s across both stepFrame and recordSync while paused: delta must stay frozen (not advance or zero).
+        for (t in floatArrayOf(3.0f, 6.0f, 10.0f)) {
+            val _ = state.stepFrame(
+                waterHeight = 20f,
+                cameraZ = 25f,
+                timeSeconds = t,
+                cloudInScene = true,
+                starInScene = false,
+                onUpdateCloudScroll = { x, y, _ ->
+                    lastX = x
+                    lastY = y
+                },
+                onUpdateStars = { _, _ -> },
+                onUpdateWater = { _, _ -> },
+                onFogChanged = { _, _ -> },
+                cloudsPaused = true,
+            )
+            assertEquals("cloudScrollDelta[0] must freeze while paused", frozenDeltaX, state.cloudScrollDelta[0], 1e-9)
+            assertEquals("cloudScrollDelta[1] must freeze while paused", frozenDeltaY, state.cloudScrollDelta[1], 1e-9)
+            assertEquals(frozenX, lastX, 1e-6f)
+            assertEquals(frozenY, lastY, 1e-6f)
+        }
+
+        state.recordSync(
+            cloudScrollRate = scrollRate,
+            cloudPosDensity1 = basePosDensity,
+            waterFogDensity = 2.0,
+            waterFogMod = 0.25,
+            waterHeight = 20f,
+            eyeUnderwater = false,
+            timeSeconds = 12.0f,
+            onUpdateCloudScroll = { x, y, _ ->
+                lastX = x
+                lastY = y
+            },
+            cloudsPaused = true,
+        )
+        assertEquals("recordSync while paused must keep cloudScrollDelta frozen", frozenDeltaX, state.cloudScrollDelta[0], 1e-9)
+        assertEquals("recordSync while paused must keep cloudScrollDelta frozen", frozenDeltaY, state.cloudScrollDelta[1], 1e-9)
+
+        // Unpause at t = 12.5s: only the 0.5s since last paused tick (t = 12.0s) should accumulate, no 10.5s jump.
+        val _ = state.stepFrame(
+            waterHeight = 20f,
+            cameraZ = 25f,
+            timeSeconds = 12.5f,
+            cloudInScene = true,
+            starInScene = false,
+            onUpdateCloudScroll = { x, y, _ ->
+                lastX = x
+                lastY = y
+            },
+            onUpdateStars = { _, _ -> },
+            onUpdateWater = { _, _ -> },
+            onFogChanged = { _, _ -> },
+            cloudsPaused = false,
+        )
+        assertEquals(frozenDeltaX + 0.5 * scrollRate[0] / 100.0, state.cloudScrollDelta[0], 1e-9)
+        assertEquals(frozenDeltaY + 0.5 * scrollRate[1] / 100.0, state.cloudScrollDelta[1], 1e-9)
+    }
 }

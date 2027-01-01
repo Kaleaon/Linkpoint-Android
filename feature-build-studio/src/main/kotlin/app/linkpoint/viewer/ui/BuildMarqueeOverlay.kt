@@ -5,15 +5,23 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -21,9 +29,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
@@ -209,6 +221,39 @@ fun BuildMarqueeOverlay(
             else -> null
         }
         if (pillText != null) {
+            val shellOverlayInsets = LocalShellOverlayInsets.current
+            val topLeadingClearance = LocalShellTopLeadingClearance.current
+            val topCenterClearance = LocalShellTopCenterClearance.current
+            val composeDensity = LocalDensity.current
+            val layoutDirection = LocalLayoutDirection.current
+            val uncoveredSafeDrawingSides = resolveWorldHudSafeDrawingSides(
+                shellOverlayInsets = shellOverlayInsets,
+                layoutDirection = layoutDirection,
+            )
+            val filteredSafeDrawing = uncoveredSafeDrawingSides?.let { WindowInsets.safeDrawing.only(it) }
+            val topSafeAreaInsetDp = with(composeDensity) {
+                (filteredSafeDrawing?.getTop(this) ?: 0).toDp()
+            }
+            val safeDrawingStartDp = with(composeDensity) {
+                (
+                    if (layoutDirection == LayoutDirection.Rtl) {
+                        filteredSafeDrawing?.getRight(this, layoutDirection) ?: 0
+                    } else {
+                        filteredSafeDrawing?.getLeft(this, layoutDirection) ?: 0
+                    }
+                    ).toDp()
+            }
+            val safeDrawingEndDp = with(composeDensity) {
+                (
+                    if (layoutDirection == LayoutDirection.Rtl) {
+                        filteredSafeDrawing?.getLeft(this, layoutDirection) ?: 0
+                    } else {
+                        filteredSafeDrawing?.getRight(this, layoutDirection) ?: 0
+                    }
+                    ).toDp()
+            }
+            val overlayStartPaddingDp = safeDrawingStartDp + shellOverlayInsets.calculateStartPadding(layoutDirection)
+            val overlayEndPaddingDp = safeDrawingEndDp + shellOverlayInsets.calculateEndPadding(layoutDirection)
             HingeSafeOverlayFrame(
                 verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
                 horizontalAnchor = horizontalAnchor,
@@ -221,14 +266,45 @@ fun BuildMarqueeOverlay(
                 } else {
                     Modifier
                 }
+                var pillWidthPx by remember { mutableIntStateOf(0) }
+                val effectivePillWidthDp = if (pillWidthPx > 0) {
+                    with(composeDensity) { pillWidthPx.toDp() }
+                } else {
+                    280.dp
+                }
+                val effectiveTopPadding = maxOf(
+                    topLeadingClearance.resolveCenteredOverlayTopClearanceDp(
+                        baseTopClearanceDp = density.sectionSpacing,
+                        topSafeAreaInsetDp = topSafeAreaInsetDp,
+                        containerWidthDp = overlayMetrics.paneWidthDp,
+                        centeredWidthDp = effectivePillWidthDp,
+                        startPaddingDp = overlayStartPaddingDp,
+                        endPaddingDp = overlayEndPaddingDp,
+                        clearanceGapDp = density.listSpacing,
+                    ),
+                    topCenterClearance.resolveCenteredOverlayTopClearanceDp(
+                        baseTopClearanceDp = density.sectionSpacing,
+                        topSafeAreaInsetDp = topSafeAreaInsetDp,
+                        containerWidthDp = overlayMetrics.paneWidthDp,
+                        centeredWidthDp = effectivePillWidthDp,
+                        startPaddingDp = overlayStartPaddingDp,
+                        endPaddingDp = overlayEndPaddingDp,
+                        clearanceGapDp = density.listSpacing,
+                    ),
+                )
                 ThemedViewportOverlay(
                     contentColor = cs.onSurface,
                     shape = look.badgeShape,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .worldHudOverlayInsetPadding(LocalShellOverlayInsets.current)
-                        .padding(top = density.sectionSpacing)
+                        .worldHudOverlayInsetPadding(shellOverlayInsets)
+                        .padding(top = effectiveTopPadding)
                         .then(constrainedWidthModifier)
+                        .onSizeChanged { size ->
+                            if (size.width != pillWidthPx) {
+                                pillWidthPx = size.width
+                            }
+                        }
                         .testTag("build_selection_mode_pill"),
                 ) {
                     Row(

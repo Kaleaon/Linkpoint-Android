@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -78,13 +77,11 @@ import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
-import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalHingeSafeModalPaneMetrics
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableFocusController
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
-import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -100,13 +97,13 @@ import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
-import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.audioCombinedClickable
-import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.rememberHingeSafeModalPaneMetrics
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.themedAudioClickable
+import app.linkpoint.viewer.ui.components.themedAudioCombinedClickable
+import app.linkpoint.viewer.ui.components.themedAudioToggleable
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.world.shared.ProjectedScriptErrorBadge
 import kotlinx.coroutines.flow.StateFlow
@@ -326,6 +323,7 @@ fun ScriptDebugConsoleSheet(
             showBody = !collapsed,
             enableReaderTypographyToggle = true,
             compactBodyHeaderReserve = 420.dp,
+            headerActionCount = 2,
             headerActions = {
                 ThemedIconButton(
                     onClick = onClearAll,
@@ -859,7 +857,8 @@ fun ScriptDebugConsoleSheet(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .audioCombinedClickable(
+                                .themedAudioCombinedClickable(
+                                    drawBorder = false,
                                     role = Role.Button,
                                     onClickLabel = macroSendActionLabel,
                                     onLongClickLabel = macroDeleteActionLabel,
@@ -1331,7 +1330,8 @@ private fun ScriptDebugSwitchRow(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
-            .audioToggleable(
+            .themedAudioToggleable(
+                drawBorder = false,
                 value = checked,
                 role = Role.Switch,
                 onValueChange = onCheckedChange,
@@ -1443,7 +1443,7 @@ fun ProjectedScriptErrorOverlay(
                         .size(48.dp)
                         .clip(look.badgeShape)
                         .semantics { contentDescription = badgeCd }
-                        .audioClickable(role = Role.Button) { onSelectObject(item.objectId) }
+                        .themedAudioClickable(shape = look.badgeShape, drawBorder = false, role = Role.Button) { onSelectObject(item.objectId) }
                         .testTag("world_script_error_badge_${item.objectId}"),
                 ) {
                     val glassEnabled = LocalGlassEffectsEnabled.current
@@ -1475,57 +1475,5 @@ fun ProjectedScriptErrorOverlay(
                 }
             }
         }
-    }
-}
-
-/**
- * Adaptive `content-reader-sheet` entrypoint hosting [ScriptDebugConsoleSheet] inside
- * [ThemedBottomSheet] with [AdaptiveSheetArchetype.CONTENT_READER] for modal inspection flows.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ScriptOutputReaderSheet(
-    state: ScriptDebugState,
-    selectedObjectId: UUID?,
-    onSelectObjectTab: (UUID?) -> Unit,
-    canInspectObject: (UUID) -> Boolean,
-    onInspectObject: (UUID) -> Unit,
-    onMuteObject: (objectId: UUID, objectName: String) -> Unit,
-    onClearObject: (UUID) -> Unit,
-    onClearAll: () -> Unit,
-    mirrorToLocalChat: Boolean,
-    onToggleMirrorToLocalChat: (Boolean) -> Unit,
-    clearOnClose: Boolean,
-    onToggleClearOnClose: (Boolean) -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    ThemedBottomSheet(
-        onDismissRequest = onDismiss,
-        title = stringResource(FeatureWorldToolsR.string.world_lsl_console_title),
-        onClose = onDismiss,
-        closeTestTag = "script_output_reader_close_button",
-        enableReaderTypographyToggle = true,
-        scrollableBody = false,
-        archetype = AdaptiveSheetArchetype.CONTENT_READER,
-        modifier = modifier.testTag("script_output_reader_sheet"),
-    ) {
-        ScriptDebugConsoleSheet(
-            state = state,
-            selectedObjectId = selectedObjectId,
-            onSelectObjectTab = onSelectObjectTab,
-            canInspectObject = canInspectObject,
-            onInspectObject = onInspectObject,
-            onMuteObject = onMuteObject,
-            onClearObject = onClearObject,
-            onClearAll = onClearAll,
-            mirrorToLocalChat = mirrorToLocalChat,
-            onToggleMirrorToLocalChat = onToggleMirrorToLocalChat,
-            clearOnClose = clearOnClose,
-            onToggleClearOnClose = onToggleClearOnClose,
-            onClose = onDismiss,
-            embeddedInSheet = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
 }

@@ -73,6 +73,7 @@
     <string name="group_action_invite_member">Invite Member</string>
     <string name="group_action_new_role">New Role</string>
     <string name="group_action_refresh_bans">Refresh</string>
+    <string name="group_action_switch_title">Switch Title</string>
     <string name="group_action_unban">Unban</string>
     <string name="group_active_role_label">Active Role</string>
     <string name="group_assign_roles_empty">Loading group roles…</string>
@@ -95,7 +96,7 @@
         <item quantity="one">Unban %1$d resident</item>
         <item quantity="other">Unban %1$d residents</item>
     </plurals>
-    <string name="group_bans_cap_unavailable_body">This region does not advertise the GroupBanList capability, so group ban controls are disabled here.</string>
+    <string name="group_bans_cap_unavailable_body">This region does not support group ban lists, so group ban controls are disabled here.</string>
     <string name="group_bans_cap_unavailable_title">Group Ban List Unavailable</string>
     <string name="group_bans_empty">No residents are currently banned from this group.</string>
     <string name="group_bans_loading">Loading ban list…</string>
@@ -229,6 +230,9 @@
     <string name="group_notice_schedule_zone_local">Local</string>
     <string name="group_notice_schedule_zone_slt" translatable="false">SLT</string>
     <string name="group_notice_template_delete">Delete template</string>
+    <string name="group_notice_template_delete_confirm_action">Delete</string>
+    <string name="group_notice_template_delete_confirm_message">Delete \"%1$s\"? This saved group notice template cannot be recovered.</string>
+    <string name="group_notice_template_delete_confirm_title">Delete notice template?</string>
     <string name="group_notice_template_saved">Template saved for this group.</string>
     <string name="group_notice_templates_empty">No saved templates yet.</string>
     <string name="group_notice_templates_label">Templates</string>
@@ -346,6 +350,30 @@
     <string name="group_sort_alphabetical">Alphabetical</string>
     <string name="group_sort_recent_activity">Recent Activity</string>
     <string name="group_sort_unread_first">Unread First</string>
+    <string name="group_titles_action_assign_region">Assign to %1$s</string>
+    <string name="group_titles_action_clear_default">Clear default</string>
+    <string name="group_titles_action_clear_region">Clear region</string>
+    <string name="group_titles_action_set_default">Default</string>
+    <string name="group_titles_auto_switch_by_region">Auto-switch by region</string>
+    <string name="group_titles_badge_active">Active</string>
+    <string name="group_titles_badge_default">Default</string>
+    <string name="group_titles_empty_filter">No matching group titles found.</string>
+    <string name="group_titles_empty_none">No group role titles available yet.</string>
+    <string name="group_titles_filter_active">Active</string>
+    <string name="group_titles_filter_all">All</string>
+    <string name="group_titles_filter_assigned">Assigned</string>
+    <string name="group_titles_filter_assigned_count">Assigned (%1$d)</string>
+    <plurals name="group_titles_hydrating_hint">
+        <item quantity="one">Loading role titles for %1$d remaining group…</item>
+        <item quantity="other">Loading role titles for %1$d remaining groups…</item>
+    </plurals>
+    <string name="group_titles_no_active_group_subtitle">Clear worn group tag</string>
+    <string name="group_titles_no_active_group_title">No active group</string>
+    <string name="group_titles_region_label">Region: %1$s</string>
+    <string name="group_titles_region_unknown">—</string>
+    <string name="group_titles_reset_filters">Reset filters</string>
+    <string name="group_titles_search_clear_cd">Clear title search</string>
+    <string name="group_titles_search_placeholder">Search group, role title, or region…</string>
     <string name="inline_slt_time_chip_cd">%1$s in your local time: %2$s. Tap to export to calendar.</string>
     <string name="inline_slt_time_tomorrow">tomorrow</string>
     <string name="inline_slt_time_yesterday">yesterday</string>
@@ -484,6 +512,7 @@
     <string name="social_chat_auto_replace_banner_summary">Expanded “%1$s” → “%2$s”</string>
     <string name="social_chat_auto_replace_undo">Undo</string>
     <string name="social_chat_block_resident">Block Resident</string>
+    <string name="social_chat_clip_evidence">Clip to Evidence Locker</string>
     <string name="social_chat_copy_message">Copy Message</string>
     <string name="social_chat_emoji_category_animals">Animals</string>
     <string name="social_chat_emoji_category_gestures">Gestures</string>
@@ -497,6 +526,7 @@
     <string name="social_chat_emoji_recent_empty">No recent emojis yet</string>
     <string name="social_chat_emoji_search_clear_cd">Clear emoji search</string>
     <string name="social_chat_emoji_search_placeholder">Search emojis…</string>
+    <string name="social_chat_focus_camera">Focus Camera</string>
     <string name="social_chat_gesture_chip_cd">Insert gesture trigger %1$s (%2$s)</string>
     <string name="social_chat_gesture_play_cd">Play gesture %1$s now</string>
     <string name="social_chat_group_roster_block_personally">Block Personally</string>
@@ -534,13 +564,18 @@
     <string name="social_chat_history_next_cd">Next sent message</string>
     <string name="social_chat_history_recalling">Recalling sent message</string>
     <string name="social_chat_logs_loading">Loading chat logs…</string>
+    <string name="social_chat_look_at_last_chatter">Look at last chatter</string>
     <string name="social_chat_mention_chip_cd">Mention %1$s</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="one">Mention %1$s, %2$d meter away</item>
         <item quantity="other">Mention %1$s, %2$d meters away</item>
     </plurals>
     <string name="social_chat_open_profile">Open Profile</string>
+    <string name="social_chat_remove_bookmark">Remove bookmark</string>
+    <string name="social_chat_save_bookmark">Save bookmark</string>
     <string name="social_chat_send_im">Send IM</string>
+    <string name="social_chat_slash_command_chip_cd">Insert command %1$s (%2$s)</string>
+    <string name="social_chat_slash_command_hint_cd">Command syntax %1$s (%2$s)</string>
     <string name="social_chat_unblock_resident">Unblock Resident</string>
     <string name="social_contact_set_color_swatch_cd">Color swatch %1$d</string>
     <string name="social_contact_sets_alerts_muted">Alerts muted</string>
@@ -637,6 +672,13 @@
     </plurals>
     <string name="social_people_friend_rez_day_today">Rez day today</string>
     <string name="social_people_permissions">Permissions:</string>
+    <string name="social_people_permissions_granted_by_you">Granted by you</string>
+    <string name="social_people_permissions_granted_to_you">Granted to you</string>
+    <string name="social_people_permissions_none_granted">No permissions granted</string>
+    <string name="social_people_permissions_not_granted_to_you">Not granted to you</string>
+    <string name="social_people_permissions_received_from">Read-only permissions from %1$s</string>
+    <string name="social_people_permissions_received_state_granted">%1$s: granted to you</string>
+    <string name="social_people_permissions_received_state_not_granted">%1$s: not granted to you</string>
     <string name="social_people_radar_legend_you">You</string>
     <string name="social_people_this_resident_fallback">this resident</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Away and Busy trigger simulator presence animations and auto-reply at most once every 10 minutes per resident.</string>
@@ -680,6 +722,18 @@
     <string name="social_presence_vip_skip_auto_reply_summary">Do not send Busy auto-replies to starred VIP friends so urgent conversations continue smoothly</string>
     <string name="social_presence_vip_skip_auto_reply_title">Skip Busy auto-reply for VIP friends</string>
     <string name="social_profile_add_pick_here">Add Pick at Current Location</string>
+    <plurals name="social_profile_age_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <plurals name="social_profile_age_months">
+        <item quantity="one">%1$d month</item>
+        <item quantity="other">%1$d months</item>
+    </plurals>
+    <plurals name="social_profile_age_years">
+        <item quantity="one">%1$d year</item>
+        <item quantity="other">%1$d years</item>
+    </plurals>
     <string name="social_profile_classified_ad_default_title">Classified Ad</string>
     <string name="social_profile_classified_auto_renew_suffix">" · Auto-renew"</string>
     <string name="social_profile_classified_details">Classified Details</string>
@@ -707,6 +761,7 @@
     <string name="social_profile_error_save_pick">Could not save pick.</string>
     <string name="social_profile_extras_auto_renew_weekly">Auto-renew weekly</string>
     <string name="social_profile_extras_born">Born: %1$s</string>
+    <string name="social_profile_extras_born_with_age">Born: %1$s (%2$s)</string>
     <string name="social_profile_extras_classified_default">Classified</string>
     <string name="social_profile_extras_copy_uuid">Copy UUID</string>
     <string name="social_profile_extras_delete_classified_cd">Delete classified</string>
@@ -733,6 +788,9 @@
     <string name="social_profile_loading_pick_details">Loading pick details…</string>
     <string name="social_profile_new_classified_listing">New Classified Listing</string>
     <string name="social_profile_new_pick">New Pick</string>
+    <string name="social_profile_payment_info_none">No Payment Info On File</string>
+    <string name="social_profile_payment_info_on_file">Payment Info On File</string>
+    <string name="social_profile_payment_info_used">Payment Info Used</string>
     <string name="social_profile_pick_default_name">My Pick</string>
     <string name="social_profile_pick_details">Pick Details</string>
     <string name="social_profile_pick_fallback_name">Pick</string>
@@ -828,7 +886,10 @@
     <string name="social_voice_route_speaker">Speaker</string>
     <string name="social_voice_route_usb_headset">USB Headset</string>
     <string name="social_voice_route_wired_headset">Wired Headset</string>
+    <string name="social_voice_speaker_action_add_friend">Add Friend</string>
+    <string name="social_voice_speaker_action_im">IM</string>
     <string name="social_voice_speaker_audio_level_cd">%1$s audio level</string>
+    <string name="social_voice_speaker_more_actions_cd">More actions for %1$s</string>
     <string name="social_voice_speaker_mute_cd">Mute %1$s</string>
     <string name="social_voice_speaker_unmute_cd">Unmute %1$s</string>
     <string name="social_voice_speaker_volume_label">%1$s volume</string>
@@ -852,6 +913,9 @@
     <string name="venue_profile_complexity_k_arc">%1$dk ARC</string>
     <string name="venue_profile_complexity_unlimited">Unlimited</string>
     <string name="venue_profile_delete_cd">Delete venue profile</string>
+    <string name="venue_profile_delete_confirm_action">Delete</string>
+    <string name="venue_profile_delete_confirm_message">Delete the saved venue profile for \"%1$s\"? Saved lighting, audio, graphics, and outfit overrides for this parcel will be removed.</string>
+    <string name="venue_profile_delete_confirm_title">Delete venue profile?</string>
     <string name="venue_profile_device_caps_note">Active device hardware tier, data, battery, or thermal limits remain enforced as upper bounds.</string>
     <string name="venue_profile_graphics_custom">Custom</string>
     <string name="venue_profile_graphics_value">%1$s · %2$d m Draw</string>

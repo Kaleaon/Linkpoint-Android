@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import app.linkpoint.core.mcp.AutomationBatteryThreshold
 import app.linkpoint.core.mcp.AutomationCrowdThreshold
 import app.linkpoint.core.mcp.AutomationTriggerType
 import app.linkpoint.core.tools.ContactSet
@@ -109,6 +110,34 @@ fun TriggerParameterEditor(
                     onMatchValueChange = onMatchValueChange,
                     tagPrefix = "rule_schedule",
                     editorKey = editorKey,
+                )
+            }
+        }
+
+        AutomationTriggerType.BATTERY_BELOW -> {
+            ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                BatteryThresholdEditor(
+                    label = stringResource(UiComponentsR.string.automation_battery_threshold_label),
+                    value = AutomationBatteryThreshold.parseThreshold(
+                        matchValue,
+                        AutomationBatteryThreshold.DEFAULT_BELOW_PERCENT,
+                    ),
+                    onValueChange = { onMatchValueChange(it.toString()) },
+                    tagPrefix = "rule_battery",
+                )
+            }
+        }
+
+        AutomationTriggerType.BATTERY_AT_LEAST -> {
+            ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                BatteryThresholdEditor(
+                    label = stringResource(UiComponentsR.string.automation_battery_threshold_label),
+                    value = AutomationBatteryThreshold.parseThreshold(
+                        matchValue,
+                        AutomationBatteryThreshold.DEFAULT_AT_LEAST_PERCENT,
+                    ),
+                    onValueChange = { onMatchValueChange(it.toString()) },
+                    tagPrefix = "rule_battery",
                 )
             }
         }

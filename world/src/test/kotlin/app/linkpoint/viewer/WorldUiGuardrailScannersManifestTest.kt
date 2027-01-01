@@ -25,6 +25,12 @@ class WorldUiGuardrailScannersManifestTest {
     }
 
     @Test
+    fun statelessActionChipScannerPassesAcrossAllManifestRoots() {
+        val report = StatelessActionChipGuardrailScanner.scanRepository()
+        assertTrue(report.formatFailures(), report.isClean)
+    }
+
+    @Test
     fun worldScannersDetectViolationsInExtractedManifestUiRoots() {
         val tempRepo = File.createTempFile("world_manifest_scanners_", "")
         assertTrue(tempRepo.delete())

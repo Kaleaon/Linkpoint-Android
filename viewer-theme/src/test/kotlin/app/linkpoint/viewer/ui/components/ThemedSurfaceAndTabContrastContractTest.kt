@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.IconButtonColors
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
@@ -555,6 +556,269 @@ class ThemedSurfaceAndTabContrastContractTest {
 
         assertTrue(
             "Tonal tile stepping / fill normalization contrast failures (${failures.size}):\n" + failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun resolveThemedSurfaceTonalBadgeSteppingAndSameTierFillNormalizationAcrossAll64Palettes() {
+        assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (highContrast in listOf(false, true)) {
+            for (palette in Palettes.ALL) {
+                for (pack in LayoutPacks.ALL) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
+                    val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                    val tag = "${palette.key}/${pack.key}/hc=$highContrast"
+
+                    val badgeBase = resolveThemedSurfaceContainerColor(
+                        look = look,
+                        colorScheme = cs,
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = null,
+                        parentTonalTier = TonalSurfaceTier.BASE,
+                    )
+                    val badgeLow = resolveThemedSurfaceContainerColor(
+                        look = look,
+                        colorScheme = cs,
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = null,
+                        parentTonalTier = TonalSurfaceTier.LOW,
+                    )
+                    val badgeStandard = resolveThemedSurfaceContainerColor(
+                        look = look,
+                        colorScheme = cs,
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = null,
+                        parentTonalTier = TonalSurfaceTier.STANDARD,
+                    )
+                    val badgeHigh = resolveThemedSurfaceContainerColor(
+                        look = look,
+                        colorScheme = cs,
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = null,
+                        parentTonalTier = TonalSurfaceTier.HIGH,
+                    )
+                    val badgeHighest = resolveThemedSurfaceContainerColor(
+                        look = look,
+                        colorScheme = cs,
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = null,
+                        parentTonalTier = TonalSurfaceTier.HIGHEST,
+                    )
+
+                    assertEquals("$tag BADGE BASE must keep look.sectionSurface", look.sectionSurface, badgeBase)
+                    assertEquals("$tag BADGE STANDARD must keep look.sectionSurface", look.sectionSurface, badgeStandard)
+                    assertEquals("$tag BADGE HIGH must keep look.sectionSurface", look.sectionSurface, badgeHigh)
+                    assertEquals("$tag BADGE HIGHEST must keep look.sectionSurface", look.sectionSurface, badgeHighest)
+
+                    val explicitHighBadge = resolveThemedSurfaceContainerColor(
+                        look = look,
+                        colorScheme = cs,
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = cs.surfaceContainerHigh,
+                        parentTonalTier = TonalSurfaceTier.HIGH,
+                    )
+                    val explicitStdBadge = resolveThemedSurfaceContainerColor(
+                        look = look,
+                        colorScheme = cs,
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = cs.surfaceContainer,
+                        parentTonalTier = TonalSurfaceTier.STANDARD,
+                    )
+                    val explicitLowBadge = resolveThemedSurfaceContainerColor(
+                        look = look,
+                        colorScheme = cs,
+                        role = ThemedSurfaceRole.BADGE,
+                        containerColor = cs.surfaceContainerLow,
+                        parentTonalTier = TonalSurfaceTier.LOW,
+                    )
+
+                    if (pack.look.card == CardStyle.TONAL && !highContrast) {
+                        val highIsSemantic = isSemanticContainerRoleColor(cs.surfaceContainerHigh, cs)
+                        val stdIsSemantic = isSemanticContainerRoleColor(cs.surfaceContainer, cs)
+                        val lowIsSemantic = isSemanticContainerRoleColor(cs.surfaceContainerLow, cs)
+
+                        assertEquals("$tag BADGE LOW must step to surfaceContainer", cs.surfaceContainer, badgeLow)
+
+                        // Every parent tier must resolve to a distinct child tonal tier for default BADGE.
+                        for ((parentTier, resolvedFill, expectedChildTier) in listOf(
+                            Triple(TonalSurfaceTier.BASE, badgeBase, TonalSurfaceTier.LOW),
+                            Triple(TonalSurfaceTier.LOW, badgeLow, TonalSurfaceTier.STANDARD),
+                            Triple(TonalSurfaceTier.STANDARD, badgeStandard, TonalSurfaceTier.LOW),
+                            Triple(TonalSurfaceTier.HIGH, badgeHigh, TonalSurfaceTier.LOW),
+                            Triple(TonalSurfaceTier.HIGHEST, badgeHighest, TonalSurfaceTier.LOW),
+                        )) {
+                            val childTier = resolveThemedSurfaceChildTonalTier(
+                                look = look,
+                                colorScheme = cs,
+                                role = ThemedSurfaceRole.BADGE,
+                                containerColor = null,
+                                resolvedContainerColor = resolvedFill,
+                                parentTonalTier = parentTier,
+                            )
+                            assertEquals("$tag stepped $parentTier-parent BADGE child tier", expectedChildTier, childTier)
+                            assertNotEquals("$tag stepped $parentTier-parent BADGE must differ from parent tier", parentTier, childTier)
+                        }
+
+                        if (highIsSemantic) {
+                            assertEquals("$tag semantic-aliased surfaceContainerHigh BADGE must stay unchanged", cs.surfaceContainerHigh, explicitHighBadge)
+                        } else {
+                            assertEquals("$tag explicit surfaceContainerHigh BADGE in HIGH must normalize to sectionSurface", look.sectionSurface, explicitHighBadge)
+                            assertEquals(
+                                "$tag normalized HIGH-parent BADGE child tier must be LOW",
+                                TonalSurfaceTier.LOW,
+                                resolveThemedSurfaceChildTonalTier(
+                                    look = look,
+                                    colorScheme = cs,
+                                    role = ThemedSurfaceRole.BADGE,
+                                    containerColor = cs.surfaceContainerHigh,
+                                    resolvedContainerColor = explicitHighBadge,
+                                    parentTonalTier = TonalSurfaceTier.HIGH,
+                                ),
+                            )
+                        }
+                        if (stdIsSemantic) {
+                            assertEquals("$tag semantic-aliased surfaceContainer BADGE must stay unchanged", cs.surfaceContainer, explicitStdBadge)
+                        } else {
+                            assertEquals("$tag explicit surfaceContainer BADGE in STANDARD must normalize to sectionSurface", look.sectionSurface, explicitStdBadge)
+                            assertEquals(
+                                "$tag normalized STANDARD-parent BADGE child tier must be LOW",
+                                TonalSurfaceTier.LOW,
+                                resolveThemedSurfaceChildTonalTier(
+                                    look = look,
+                                    colorScheme = cs,
+                                    role = ThemedSurfaceRole.BADGE,
+                                    containerColor = cs.surfaceContainer,
+                                    resolvedContainerColor = explicitStdBadge,
+                                    parentTonalTier = TonalSurfaceTier.STANDARD,
+                                ),
+                            )
+                        }
+                        if (lowIsSemantic) {
+                            assertEquals("$tag semantic-aliased surfaceContainerLow BADGE must stay unchanged", cs.surfaceContainerLow, explicitLowBadge)
+                        } else {
+                            assertEquals("$tag explicit surfaceContainerLow BADGE in LOW must normalize to surfaceContainer", cs.surfaceContainer, explicitLowBadge)
+                            assertEquals(
+                                "$tag normalized LOW-parent BADGE child tier must be STANDARD",
+                                TonalSurfaceTier.STANDARD,
+                                resolveThemedSurfaceChildTonalTier(
+                                    look = look,
+                                    colorScheme = cs,
+                                    role = ThemedSurfaceRole.BADGE,
+                                    containerColor = cs.surfaceContainerLow,
+                                    resolvedContainerColor = explicitLowBadge,
+                                    parentTonalTier = TonalSurfaceTier.LOW,
+                                ),
+                            )
+                        }
+
+                        // Opt-out via allowNeutralCardFillNormalization = false must keep caller color unchanged.
+                        assertEquals(
+                            "$tag opt-out BADGE in HIGH must preserve surfaceContainerHigh",
+                            cs.surfaceContainerHigh,
+                            resolveThemedSurfaceContainerColor(
+                                look = look,
+                                colorScheme = cs,
+                                role = ThemedSurfaceRole.BADGE,
+                                containerColor = cs.surfaceContainerHigh,
+                                allowNeutralCardFillNormalization = false,
+                                parentTonalTier = TonalSurfaceTier.HIGH,
+                            ),
+                        )
+                        assertEquals(
+                            "$tag opt-out BADGE in LOW must preserve surfaceContainerLow",
+                            cs.surfaceContainerLow,
+                            resolveThemedSurfaceContainerColor(
+                                look = look,
+                                colorScheme = cs,
+                                role = ThemedSurfaceRole.BADGE,
+                                containerColor = cs.surfaceContainerLow,
+                                allowNeutralCardFillNormalization = false,
+                                parentTonalTier = TonalSurfaceTier.LOW,
+                            ),
+                        )
+
+                        // Translucent neutral fills must not be normalized.
+                        val translucentHigh = cs.surfaceContainerHigh.copy(alpha = 0.85f)
+                        assertEquals(
+                            "$tag translucent neutral BADGE fill must stay unchanged",
+                            translucentHigh,
+                            resolveThemedSurfaceContainerColor(
+                                look = look,
+                                colorScheme = cs,
+                                role = ThemedSurfaceRole.BADGE,
+                                containerColor = translucentHigh,
+                                parentTonalTier = TonalSurfaceTier.HIGH,
+                            ),
+                        )
+
+                        // Semantic container fills must never be normalized.
+                        for (semantic in listOf(cs.primaryContainer, cs.secondaryContainer, cs.tertiaryContainer, cs.errorContainer)) {
+                            assertEquals(
+                                "$tag semantic BADGE fill must stay unchanged",
+                                semantic,
+                                resolveThemedSurfaceContainerColor(
+                                    look = look,
+                                    colorScheme = cs,
+                                    role = ThemedSurfaceRole.BADGE,
+                                    containerColor = semantic,
+                                    parentTonalTier = TonalSurfaceTier.HIGH,
+                                ),
+                            )
+                        }
+
+                        // Content contrast on stepped and normalized BADGE surfaces must meet look.textFloor.
+                        val (steppedLowBadgeStyle, _) = resolveThemedSurfacePolicy(
+                            look = look,
+                            colorScheme = cs,
+                            glassEnabled = false,
+                            role = ThemedSurfaceRole.BADGE,
+                            parentTonalTier = TonalSurfaceTier.LOW,
+                        )
+                        val (normalizedHighBadgeStyle, _) = resolveThemedSurfacePolicy(
+                            look = look,
+                            colorScheme = cs,
+                            glassEnabled = false,
+                            role = ThemedSurfaceRole.BADGE,
+                            containerColor = cs.surfaceContainerHigh,
+                            parentTonalTier = TonalSurfaceTier.HIGH,
+                        )
+                        val (normalizedLowBadgeStyle, _) = resolveThemedSurfacePolicy(
+                            look = look,
+                            colorScheme = cs,
+                            glassEnabled = false,
+                            role = ThemedSurfaceRole.BADGE,
+                            containerColor = cs.surfaceContainerLow,
+                            parentTonalTier = TonalSurfaceTier.LOW,
+                        )
+                        val lowBadgeRatio = ColorContrast.contrastRatio(steppedLowBadgeStyle.contentColor, steppedLowBadgeStyle.containerColor)
+                        if (lowBadgeRatio < look.textFloor - epsilon) {
+                            failures += "$tag stepped LOW BADGE ratio=${"%.2f".format(lowBadgeRatio)} < ${look.textFloor}"
+                        }
+                        val normHighRatio = ColorContrast.contrastRatio(normalizedHighBadgeStyle.contentColor, normalizedHighBadgeStyle.containerColor)
+                        if (normHighRatio < look.textFloor - epsilon) {
+                            failures += "$tag normalized HIGH BADGE ratio=${"%.2f".format(normHighRatio)} < ${look.textFloor}"
+                        }
+                        val normLowRatio = ColorContrast.contrastRatio(normalizedLowBadgeStyle.contentColor, normalizedLowBadgeStyle.containerColor)
+                        if (normLowRatio < look.textFloor - epsilon) {
+                            failures += "$tag normalized LOW BADGE ratio=${"%.2f".format(normLowRatio)} < ${look.textFloor}"
+                        }
+                    } else {
+                        assertEquals("$tag non-tonal/HC BADGE LOW must keep look.sectionSurface", look.sectionSurface, badgeLow)
+                        assertEquals("$tag non-tonal/HC explicit BADGE in HIGH must keep surfaceContainerHigh", cs.surfaceContainerHigh, explicitHighBadge)
+                        assertEquals("$tag non-tonal/HC explicit BADGE in STANDARD must keep surfaceContainer", cs.surfaceContainer, explicitStdBadge)
+                        assertEquals("$tag non-tonal/HC explicit BADGE in LOW must keep surfaceContainerLow", cs.surfaceContainerLow, explicitLowBadge)
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Tonal badge stepping / fill normalization contrast failures (${failures.size}):\n" + failures.take(40).joinToString("\n"),
             failures.isEmpty(),
         )
     }
@@ -1449,5 +1713,231 @@ class ThemedSurfaceAndTabContrastContractTest {
             val style = resolveThemedTabRowStyle(look = look, colorScheme = cs)
             assertNull("DEFAULT (hc=$highContrast) indicatorHeight must be null", style.indicatorHeight)
         }
+    }
+
+    @Test
+    fun terminalWireframePacksEnforceDefaultBordersAndOpaqueSurfacesAcrossAll64Palettes() {
+        val terminalPacks = LayoutPacks.ALL.filter { LookResolver.chromeProfileFor(it) == ChromeProfile.TERMINAL_CRT }
+        assertTrue("Expected at least one TERMINAL_CRT layout pack", terminalPacks.isNotEmpty())
+        assertTrue("Expected LayoutPacks.TERMINAL in TERMINAL_CRT packs", terminalPacks.any { it.key == LayoutPacks.TERMINAL.key })
+
+        val failures = mutableListOf<String>()
+
+        for (highContrast in listOf(false, true)) {
+            for (palette in Palettes.ALL) {
+                for (pack in terminalPacks) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
+                    val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                    val tag = "${palette.key}/${pack.key}/hc=$highContrast"
+                    assertEquals("$tag must resolve TERMINAL_CRT", ChromeProfile.TERMINAL_CRT, look.chromeProfile)
+                    assertTrue("$tag must enable usesWireframeChromePolicy", look.usesWireframeChromePolicy)
+
+                    val subOpaqueFill = cs.primary.copy(alpha = 0.16f)
+
+                    for (role in ThemedSurfaceRole.entries) {
+                        val expectedDefaultBorder = when (role) {
+                            ThemedSurfaceRole.PANEL -> look.panelBorder
+                            ThemedSurfaceRole.VIEWPORT_OVERLAY -> look.viewportOverlayBorder
+                            ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE -> look.cardBorder
+                        }
+
+                        // 1. Default border enforced when allowBorderlessInBrutalist = false
+                        val enforcedStyle = resolveThemedSurfaceStyle(
+                            look = look,
+                            colorScheme = cs,
+                            role = role,
+                            useDefaultBorder = false,
+                            allowBorderlessInBrutalist = false,
+                        )
+                        if (enforcedStyle.border != expectedDefaultBorder) {
+                            failures += "$tag role=$role enforcedStyle border ${enforcedStyle.border} != $expectedDefaultBorder"
+                        }
+
+                        val enforcedBackdrop = resolveThemedSurfaceBackdropPolicy(
+                            surfaceTreatment = look.surfaceTreatment,
+                            colorScheme = cs,
+                            glassEnabled = false,
+                            resolvedContainerColor = subOpaqueFill,
+                            defaultBorder = expectedDefaultBorder,
+                            useDefaultBorder = false,
+                            highContrast = highContrast,
+                            minTextContrast = look.textFloor,
+                            minChromeContrast = look.chromeFloor,
+                            chromeProfile = look.chromeProfile,
+                            allowBorderlessInBrutalist = false,
+                        )
+                        if (enforcedBackdrop.surfaceBorder != expectedDefaultBorder) {
+                            failures += "$tag role=$role enforcedBackdrop border ${enforcedBackdrop.surfaceBorder} != $expectedDefaultBorder"
+                        }
+                        if (enforcedBackdrop.surfaceColor.alpha < 0.9999f) {
+                            failures += "$tag role=$role enforcedBackdrop kept sub-opaque alpha=${enforcedBackdrop.surfaceColor.alpha}"
+                        }
+
+                        // 2. Explicit opt-out stays borderless in Terminal mode
+                        val optOutStyle = resolveThemedSurfaceStyle(
+                            look = look,
+                            colorScheme = cs,
+                            role = role,
+                            useDefaultBorder = false,
+                            allowBorderlessInBrutalist = true,
+                        )
+                        if (optOutStyle.border != null) {
+                            failures += "$tag role=$role optOutStyle expected null border but got ${optOutStyle.border}"
+                        }
+                        val optOutBackdrop = resolveThemedSurfaceBackdropPolicy(
+                            surfaceTreatment = look.surfaceTreatment,
+                            colorScheme = cs,
+                            glassEnabled = false,
+                            resolvedContainerColor = enforcedStyle.containerColor,
+                            defaultBorder = expectedDefaultBorder,
+                            useDefaultBorder = false,
+                            highContrast = highContrast,
+                            minTextContrast = look.textFloor,
+                            minChromeContrast = look.chromeFloor,
+                            chromeProfile = look.chromeProfile,
+                            allowBorderlessInBrutalist = true,
+                        )
+                        if (optOutBackdrop.surfaceBorder != null) {
+                            failures += "$tag role=$role optOutBackdrop expected null border"
+                        }
+
+                        // 3. Translucent caller containerColor composites to alpha == 1f; Transparent stays Transparent
+                        val resolvedFill = resolveThemedSurfaceContainerColor(
+                            look = look,
+                            colorScheme = cs,
+                            role = role,
+                            containerColor = subOpaqueFill,
+                        )
+                        if (resolvedFill.alpha < 0.9999f) {
+                            failures += "$tag role=$role resolveThemedSurfaceContainerColor kept sub-opaque alpha=${resolvedFill.alpha}"
+                        }
+                        val transparentFill = resolveThemedSurfaceContainerColor(
+                            look = look,
+                            colorScheme = cs,
+                            role = role,
+                            containerColor = Color.Transparent,
+                        )
+                        if (transparentFill != Color.Transparent) {
+                            failures += "$tag role=$role resolveThemedSurfaceContainerColor altered Color.Transparent"
+                        }
+                    }
+
+                    // 4. Nested Aero gloss inset border fallback matches Brutalist wireframe policy
+                    val brutalistInset = resolveThemedSurfaceBackdropPolicy(
+                        surfaceTreatment = SurfaceTreatment.GLOSS,
+                        colorScheme = cs,
+                        glassEnabled = true,
+                        resolvedContainerColor = cs.surfaceContainer,
+                        defaultBorder = look.cardBorder,
+                        useDefaultBorder = true,
+                        inAeroGlossHost = true,
+                        highContrast = highContrast,
+                        chromeProfile = ChromeProfile.BRUTALIST,
+                    )
+                    val terminalInset = resolveThemedSurfaceBackdropPolicy(
+                        surfaceTreatment = SurfaceTreatment.GLOSS,
+                        colorScheme = cs,
+                        glassEnabled = true,
+                        resolvedContainerColor = cs.surfaceContainer,
+                        defaultBorder = look.cardBorder,
+                        useDefaultBorder = true,
+                        inAeroGlossHost = true,
+                        highContrast = highContrast,
+                        chromeProfile = ChromeProfile.TERMINAL_CRT,
+                    )
+                    if (terminalInset.surfaceBorder != brutalistInset.surfaceBorder) {
+                        failures += "$tag nested inset border mismatch: terminal=${terminalInset.surfaceBorder} vs brutalist=${brutalistInset.surfaceBorder}"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Terminal wireframe surface/backdrop failures (${failures.size}):\n${failures.take(30).joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun resolveThemedIconButtonContainerStyleReturnsSolidDisabledActiveBorderForWireframeProfiles() {
+        val wireframePacks = LayoutPacks.ALL.filter { LookResolver.chromeProfileFor(it).usesWireframeChromePolicy }
+        assertTrue(wireframePacks.any { LookResolver.chromeProfileFor(it) == ChromeProfile.BRUTALIST })
+        assertTrue(wireframePacks.any { LookResolver.chromeProfileFor(it) == ChromeProfile.TERMINAL_CRT })
+
+        val standardNonTonalPack = LayoutPacks.ALL.first {
+            LookResolver.chromeProfileFor(it) == ChromeProfile.STANDARD && it.look.card != CardStyle.TONAL
+        }
+        val transparentColors = IconButtonColors(
+            containerColor = Color.Transparent,
+            contentColor = Color.White,
+            disabledContainerColor = Color.Transparent,
+            disabledContentColor = Color.Gray,
+        )
+
+        for (palette in Palettes.ALL) {
+            for (pack in wireframePacks) {
+                for (highContrast in listOf(false, true)) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
+                    val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+
+                    val style = resolveThemedIconButtonContainerStyle(
+                        look = look,
+                        enabled = false,
+                        activeContainer = true,
+                        baseColors = transparentColors,
+                        defaultColors = transparentColors,
+                        hasCustomColors = false,
+                        secondaryContainer = cs.secondaryContainer,
+                        onSecondaryContainer = cs.onSecondaryContainer,
+                        primary = cs.primary,
+                        stateTokens = null,
+                    )
+                    assertEquals(
+                        "${palette.key}/${pack.key}/hc=$highContrast disabled active icon button must use solid primary border",
+                        cs.primary,
+                        style.borderColor,
+                    )
+                    assertEquals(1f, requireNotNull(style.borderColor).alpha, 0.0001f)
+                }
+            }
+        }
+
+        // Standard non-tonal pack keeps translucent 0.38f disabled border in standard contrast, solid in high contrast.
+        val samplePalette = Palettes.ALL.first()
+        val stdCs = buildLinkpointColorScheme(samplePalette, standardNonTonalPack, highContrast = false)
+        val stdExtra = buildLinkpointExtraColors(samplePalette, standardNonTonalPack, stdCs, highContrast = false)
+        val stdLook = LookResolver.resolve(standardNonTonalPack, stdCs, stdExtra, highContrast = false)
+        val stdStyle = resolveThemedIconButtonContainerStyle(
+            look = stdLook,
+            enabled = false,
+            activeContainer = true,
+            baseColors = transparentColors,
+            defaultColors = transparentColors,
+            hasCustomColors = false,
+            secondaryContainer = stdCs.secondaryContainer,
+            onSecondaryContainer = stdCs.onSecondaryContainer,
+            primary = stdCs.primary,
+            stateTokens = null,
+        )
+        assertEquals(stdCs.primary.copy(alpha = 0.38f), stdStyle.borderColor)
+
+        val hcCs = buildLinkpointColorScheme(samplePalette, standardNonTonalPack, highContrast = true)
+        val hcExtra = buildLinkpointExtraColors(samplePalette, standardNonTonalPack, hcCs, highContrast = true)
+        val hcLook = LookResolver.resolve(standardNonTonalPack, hcCs, hcExtra, highContrast = true)
+        val hcStyle = resolveThemedIconButtonContainerStyle(
+            look = hcLook,
+            enabled = false,
+            activeContainer = true,
+            baseColors = transparentColors,
+            defaultColors = transparentColors,
+            hasCustomColors = false,
+            secondaryContainer = hcCs.secondaryContainer,
+            onSecondaryContainer = hcCs.onSecondaryContainer,
+            primary = hcCs.primary,
+            stateTokens = null,
+        )
+        assertEquals(hcCs.primary, hcStyle.borderColor)
     }
 }

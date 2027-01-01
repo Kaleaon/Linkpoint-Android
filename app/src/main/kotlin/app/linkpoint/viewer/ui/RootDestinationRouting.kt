@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -41,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -60,10 +63,13 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isFinite
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.PrivacyShieldState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.media.ParcelVideoPlaybackState
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -82,8 +88,10 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedScreenHeader
+import app.linkpoint.viewer.ui.components.TopBarLocationCluster
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveCompactScreenHeaderHeightBounds
 import app.linkpoint.viewer.ui.components.resolveHorizontalSplitWorldPaneBounds
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 
@@ -99,11 +107,13 @@ internal fun RootSplitCockpitContent(
     containerMaxHeightPx: Float,
     worldWeight: Float,
     dockedWeight: Float,
+    wideHorizontalSecondaryWidthDp: Dp? = null,
     mountWorldViewport: Boolean,
     splitPaneTab: SplitCockpitPane,
     focusRequestNonce: Int = 0,
     onReturnFocusToViewport: (() -> Unit)? = null,
     onSelectSplitPaneTab: (SplitCockpitPane) -> Unit,
+    onOpenDockedPane: (SplitCockpitPane) -> Unit = onSelectSplitPaneTab,
     onCollapseSplitCockpit: () -> Unit,
     onNavigateToDestination: (NavDestination) -> Unit,
     onNavigateToMoreSubscreen: (String) -> Unit,
@@ -112,7 +122,42 @@ internal fun RootSplitCockpitContent(
 ) {
     val dockedNavDest = splitPaneTab.toDockedNavDestination()
     val moreSubscreenKey = splitPaneTab.toMoreSubscreenKey()
+    val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
+    val look = LocalLinkpointLook.current
+    val splitDividerThicknessDp = resolveThemedDividerStyle(
+        look = look,
+        style = ThemedDividerStyle.SINGLE,
+        highContrast = look.highContrast,
+    ).thickness
+    val floatingStartInsetDp = LocalShellOverlayInsets.current.calculateStartPadding(layoutDirection).value
+    val resolvedWideHorizontalGeometry = if (
+        splitMode == SplitCockpitMode.WIDE_HORIZONTAL &&
+        containerMaxWidthPx.isFinite() &&
+        containerMaxWidthPx > 0f
+    ) {
+        resolveWideHorizontalSplitGeometry(
+            containerWidthDp = with(density) { containerMaxWidthPx.toDp().value },
+            floatingStartInsetDp = floatingStartInsetDp,
+            dividerWidthDp = splitDividerThicknessDp.value,
+        )
+    } else {
+        null
+    }
+    val effectiveWideHorizontalSecondaryWidthDp = wideHorizontalSecondaryWidthDp?.takeIf {
+        splitMode == SplitCockpitMode.WIDE_HORIZONTAL && it.value.isFinite() && it > 0.dp
+    } ?: resolvedWideHorizontalGeometry?.secondaryWidthDp?.takeIf { it > 0f }?.dp
+    val wideHorizontalLeadingPaneWidthPx = when {
+        splitMode != SplitCockpitMode.WIDE_HORIZONTAL || !containerMaxWidthPx.isFinite() || containerMaxWidthPx <= 0f -> null
+
+        effectiveWideHorizontalSecondaryWidthDp != null -> {
+            val dividerPx = with(density) { splitDividerThicknessDp.toPx() }
+            val secondaryPx = with(density) { effectiveWideHorizontalSecondaryWidthDp.toPx() }
+            (containerMaxWidthPx - dividerPx - secondaryPx).coerceAtLeast(0f)
+        }
+
+        else -> null
+    }
     val isVerticalSplit = splitMode == SplitCockpitMode.TABLETOP || splitMode == SplitCockpitMode.PORTRAIT_STACKED
     val expandFullScreen: (() -> Unit)? =
         when {
@@ -157,6 +202,7 @@ internal fun RootSplitCockpitContent(
         tabletopFallbackSecondaryWeight = 0.5f,
         bookFallbackPrimaryWeight = 0.5f,
         bookFallbackSecondaryWeight = 0.5f,
+        wideHorizontalSecondaryWidthDp = effectiveWideHorizontalSecondaryWidthDp,
         primaryContent = { paneModifier ->
             val primaryOverlay = LocalShellOverlayInsets.current
             var primaryCoveredSafeAreaSides: WindowInsetsSides? = null
@@ -177,6 +223,7 @@ internal fun RootSplitCockpitContent(
                 containerHeightPx = containerMaxHeightPx,
                 worldWeight = effectiveSplitWeights.primaryWeight,
                 layoutDirection = layoutDirection,
+                leadingPaneWidthPx = wideHorizontalLeadingPaneWidthPx,
             )
             var measuredWorldPaneBounds by remember(horizontalSplitCockpitActive) {
                 mutableStateOf<SplitCockpitWorldPaneBounds?>(null)
@@ -220,7 +267,7 @@ internal fun RootSplitCockpitContent(
                 ) {
                     if (mountWorldViewport) {
                         worldViewport(true, false, toggleZen) {
-                            onSelectSplitPaneTab(SplitCockpitPane.CHAT)
+                            onOpenDockedPane(SplitCockpitPane.CHAT)
                         }
                     }
                 }
@@ -286,6 +333,24 @@ internal fun selectShellDestinationWithAudio(
     return resolved
 }
 
+internal fun shouldShowShellParcelAudioBar(
+    destination: NavDestination,
+    imeVisible: Boolean,
+    availableHeightDp: Dp,
+    audioState: ParcelAudioState,
+    voiceState: VoiceSessionState,
+    voicePttActive: Boolean,
+    parcelVideoState: ParcelVideoPlaybackState = ParcelVideoPlaybackState(),
+): Boolean {
+    if (!ParcelAudioBarLogic.shouldShowParcelAudioBar(imeVisible, availableHeightDp, audioState, parcelVideoState)) {
+        return false
+    }
+    if (destination == NavDestination.CHAT && shouldShowChatVoiceBar(voiceState = voiceState, pttActive = voicePttActive)) {
+        return false
+    }
+    return true
+}
+
 @Composable
 internal fun ShellBodyWithOverlayInsets(
     host: ViewerHost,
@@ -297,17 +362,23 @@ internal fun ShellBodyWithOverlayInsets(
 ) {
     val imeVisible = rememberImeVisible()
     val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
+    val voiceState by host.session.voice.state.collectAsStateWithLifecycle()
+    val voicePttActive by host.session.voice.pttActive.collectAsStateWithLifecycle()
     val parcelVideoState by host.parcelVideo.state.collectAsStateWithLifecycle()
     val popOutVideoUrl by host.parcelVideo.popOutVideoUrl.collectAsStateWithLifecycle()
     val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
     val overlayInsets = LocalShellOverlayInsets.current
     val topLeadingClearance = LocalShellTopLeadingClearance.current
+    val topCenterClearance = LocalShellTopCenterClearance.current
     val layoutDirection = LocalLayoutDirection.current
     val isWorld = destination == NavDestination.WORLD
-    val showParcelAudioBar = ParcelAudioBarLogic.shouldShowParcelAudioBar(
+    val showParcelAudioBar = shouldShowShellParcelAudioBar(
+        destination = destination,
         imeVisible = imeVisible,
         availableHeightDp = shellHeight,
         audioState = parcelAudioState,
+        voiceState = voiceState,
+        voicePttActive = voicePttActive,
         parcelVideoState = parcelVideoState,
     )
     popOutVideoUrl?.let { url ->
@@ -321,13 +392,37 @@ internal fun ShellBodyWithOverlayInsets(
     if (isWorld) {
         var parcelAudioOverlayBottomPx by remember { mutableIntStateOf(0) }
         var parcelAudioOverlayWidthPx by remember { mutableIntStateOf(0) }
+        var parcelAudioBarWidthPx by remember { mutableIntStateOf(0) }
         val density = LocalDensity.current
+        val layout = LocalLinkpointLayout.current
+        val look = LocalLinkpointLook.current
+        val highContrast = LocalHighContrastEnabled.current
+        val useStartRail = LocalShellCompactHeightPolicy.current.useStartRail
+        val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(rememberWindowWidthDp())
+        val splitDividerThicknessDp = resolveThemedDividerStyle(
+            look = look,
+            style = ThemedDividerStyle.SINGLE,
+            highContrast = highContrast,
+        ).thickness
         val worldOverlayStart = overlayInsets.calculateStartPadding(layoutDirection)
         val worldOverlayTop = overlayInsets.calculateTopPadding()
         val worldOverlayEnd = overlayInsets.calculateEndPadding(layoutDirection)
         val worldOverlayBottom = overlayInsets.calculateBottomPadding()
+        val isHorizontalSplit = isSplitCockpitOpen &&
+            (splitMode == SplitCockpitMode.BOOK || splitMode == SplitCockpitMode.WIDE_HORIZONTAL)
+        val useLiquidGlassWideCanopyCap = layout.navChrome == NavChrome.LIQUID_GLASS &&
+            (useStartRail || worldOverlayStart > 0.dp) &&
+            !isHorizontalSplit &&
+            bookLeadingPaneWidthDp == null &&
+            worldOverlayTop <= 0.dp
         val useTopLeadingClearanceForAudio = topLeadingClearance.isActive && worldOverlayTop <= 0.dp
-        val effectiveWorldTopInset = if (showParcelAudioBar && !useTopLeadingClearanceForAudio) {
+        val useTopCenterClearanceForAudio = (topCenterClearance.isActive && worldOverlayTop <= 0.dp) ||
+            useLiquidGlassWideCanopyCap
+        val effectiveWorldTopInset = if (
+            showParcelAudioBar &&
+            !useTopLeadingClearanceForAudio &&
+            !useTopCenterClearanceForAudio
+        ) {
             maxOf(worldOverlayTop, with(density) { parcelAudioOverlayBottomPx.toDp() })
         } else {
             worldOverlayTop
@@ -346,12 +441,47 @@ internal fun ShellBodyWithOverlayInsets(
         } else {
             topLeadingClearance
         }
+        val effectiveTopCenterClearance = if (showParcelAudioBar && useTopCenterClearanceForAudio) {
+            val measuredBottomDp = with(density) { parcelAudioOverlayBottomPx.toDp() }
+            val measuredAudioWidthDp = when {
+                parcelAudioBarWidthPx > 0 -> with(density) { parcelAudioBarWidthPx.toDp() }
+                topCenterClearance.occupiedWidthDp > 0.dp -> topCenterClearance.occupiedWidthDp
+                else -> LIQUID_GLASS_WIDE_CANOPY_MAX_WIDTH
+            }
+            val resolvedHeightDp = maxOf(topCenterClearance.heightDp, measuredBottomDp)
+            val resolvedWidthDp = maxOf(topCenterClearance.occupiedWidthDp, measuredAudioWidthDp)
+            if (resolvedHeightDp > 0.dp && resolvedWidthDp > 0.dp) {
+                ShellTopCenterClearance(
+                    heightDp = resolvedHeightDp,
+                    occupiedWidthDp = resolvedWidthDp,
+                    contentStartOffsetDp = if (topCenterClearance.isActive) {
+                        topCenterClearance.contentStartOffsetDp
+                    } else {
+                        worldOverlayStart
+                    },
+                    includesTopSafeArea = true,
+                )
+            } else {
+                topCenterClearance
+            }
+        } else {
+            topCenterClearance
+        }
         val topLeadingClearanceReporter = LocalShellTopLeadingClearanceReporter.current
+        val topCenterClearanceReporter = LocalShellTopCenterClearanceReporter.current
         if (useTopLeadingClearanceForAudio && showParcelAudioBar) {
             DisposableEffect(topLeadingClearanceReporter, effectiveTopLeadingClearance) {
                 topLeadingClearanceReporter?.invoke(effectiveTopLeadingClearance)
                 onDispose {
                     topLeadingClearanceReporter?.invoke(topLeadingClearance)
+                }
+            }
+        }
+        if (useTopCenterClearanceForAudio && showParcelAudioBar) {
+            DisposableEffect(topCenterClearanceReporter, effectiveTopCenterClearance) {
+                topCenterClearanceReporter?.invoke(effectiveTopCenterClearance)
+                onDispose {
+                    topCenterClearanceReporter?.invoke(topCenterClearance)
                 }
             }
         }
@@ -369,19 +499,11 @@ internal fun ShellBodyWithOverlayInsets(
             CompositionLocalProvider(
                 LocalShellOverlayInsets provides worldContentOverlayInsets,
                 LocalShellTopLeadingClearance provides effectiveTopLeadingClearance,
+                LocalShellTopCenterClearance provides effectiveTopCenterClearance,
             ) {
                 content()
             }
             if (showParcelAudioBar) {
-                val layout = LocalLinkpointLayout.current
-                val look = LocalLinkpointLook.current
-                val highContrast = LocalHighContrastEnabled.current
-                val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(rememberWindowWidthDp())
-                val splitDividerThicknessDp = resolveThemedDividerStyle(
-                    look = look,
-                    style = ThemedDividerStyle.SINGLE,
-                    highContrast = highContrast,
-                ).thickness
                 val leadingPaneWidthDp = resolveHorizontalSplitLeadingPaneWidthDp(
                     splitMode = splitMode,
                     isSplitCockpitOpen = isSplitCockpitOpen,
@@ -390,25 +512,24 @@ internal fun ShellBodyWithOverlayInsets(
                     dividerWidthDp = splitDividerThicknessDp,
                     floatingStartInsetDp = worldOverlayStart,
                 )
+                val useOrbitalWideCanopyCap = layout.navChrome == NavChrome.ORBITAL_HUD &&
+                    (useStartRail || worldOverlayStart > 0.dp)
                 val audioBarHorizontalMargin = if (LookResolver.usesFrostedCapsuleFloaterCorners(layout)) {
                     LpLayoutModel.geometryFor(layout.key).panelGapDp.dp
                 } else {
                     0.dp
                 }
-                val useStartRail = LocalShellCompactHeightPolicy.current.useStartRail
-                val useOrbitalWideCanopyCap = layout.navChrome == NavChrome.ORBITAL_HUD &&
-                    (useStartRail || worldOverlayStart > 0.dp)
-                val parcelAudioTopOffset = if (useTopLeadingClearanceForAudio) {
-                    topLeadingClearance.heightDp
-                } else {
-                    worldOverlayTop
+                val parcelAudioTopOffset = when {
+                    useTopLeadingClearanceForAudio -> topLeadingClearance.heightDp
+                    useTopCenterClearanceForAudio -> topCenterClearance.heightDp
+                    else -> worldOverlayTop
                 }
                 Box(
                     modifier = Modifier.bookLeadingPaneOverlayHost(
                         boxScope = this,
                         bookLeadingPaneWidthDp = leadingPaneWidthDp,
                         bookAlignment = Alignment.TopStart,
-                        defaultAlignment = Alignment.TopStart,
+                        defaultAlignment = if (useLiquidGlassWideCanopyCap) Alignment.TopCenter else Alignment.TopStart,
                         startOffsetDp = worldOverlayStart,
                         verticalSafeAreaSide = if (parcelAudioTopOffset <= 0.dp) WindowInsetsSides.Top else null,
                         applySafeAreaPadding = true,
@@ -425,10 +546,10 @@ internal fun ShellBodyWithOverlayInsets(
                         )
                         .padding(horizontal = audioBarHorizontalMargin)
                         .then(
-                            if (useOrbitalWideCanopyCap) {
-                                Modifier.widthIn(max = ORBITAL_WIDE_CANOPY_MAX_WIDTH)
-                            } else {
-                                Modifier
+                            when {
+                                useOrbitalWideCanopyCap -> Modifier.widthIn(max = ORBITAL_WIDE_CANOPY_MAX_WIDTH)
+                                useLiquidGlassWideCanopyCap -> Modifier.widthIn(max = LIQUID_GLASS_WIDE_CANOPY_MAX_WIDTH)
+                                else -> Modifier
                             },
                         )
                         .fillMaxWidth(),
@@ -436,7 +557,9 @@ internal fun ShellBodyWithOverlayInsets(
                     ParcelAudioBar(
                         host = host,
                         floatingOverlay = true,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onSizeChanged { parcelAudioBarWidthPx = it.width },
                     )
                 }
             }
@@ -490,6 +613,7 @@ internal fun RootDestinationBody(
     returnDestination: NavDestination?,
     toggleZen: () -> Unit,
     onExpandSplitCockpit: () -> Unit,
+    onOpenDockedPane: (SplitCockpitPane) -> Unit = { onExpandSplitCockpit() },
     onSelectDestination: (NavDestination) -> Unit,
     onReturnToDestination: (NavDestination) -> Unit,
     visibleNavDestinations: List<NavDestination>? = null,
@@ -572,11 +696,22 @@ internal fun RootDestinationBody(
                         measuredExpandChipWidth = with(density) { measuredExpandChipWidthPx.toDp() },
                     )
                     if (mountWorldViewport) {
+                        val splitCockpitAvailable = canSplit && !pocketModeEnabled
                         CompositionLocalProvider(
                             LocalWorldHudExtraBottomClearance provides collapsedVerticalExpandClearance,
                             LocalWorldHudExtraEndClearance provides collapsedHorizontalExpandClearance,
                         ) {
-                            worldViewport(true, isZen, toggleZen) { onSelectDestination(worldViewportExitDestination) }
+                            worldViewport(true, isZen, toggleZen) {
+                                if (shouldRouteChatTriggerToDockedCockpit(
+                                        currentDestination = currentDestination,
+                                        splitCockpitAvailable = splitCockpitAvailable,
+                                    )
+                                ) {
+                                    onOpenDockedPane(SplitCockpitPane.CHAT)
+                                } else {
+                                    onSelectDestination(worldViewportExitDestination)
+                                }
+                            }
                         }
                     }
                     if (!isZen && canSplit && !splitCockpitEnabled) {
@@ -774,6 +909,7 @@ internal fun TopOverlayStack(
     modifier: Modifier = Modifier,
     topChromeInsetDp: Dp = 0.dp,
     topLeadingClearance: ShellTopLeadingClearance = ShellTopLeadingClearance.Zero,
+    topCenterClearance: ShellTopCenterClearance = ShellTopCenterClearance.Zero,
     maxHeightDp: Dp = Dp.Unspecified,
     dismissedRestartId: String? = null,
     onDismissRestartId: ((String) -> Unit)? = null,
@@ -857,11 +993,20 @@ internal fun TopOverlayStack(
             startPaddingDp = safeStartDp,
             endPaddingDp = safeEndDp,
         )
-    val effectiveTopChromeInsetDp = if (intersectsLeadingClearance) {
-        maxOf(topChromeInsetDp, topLeadingClearance.heightDp)
-    } else {
-        topChromeInsetDp
-    }
+    val intersectsCenterClearance = topCenterClearance.isActive &&
+        doesCenteredOverlayIntersectCenterClearance(
+            containerWidthDp = windowWidthDp,
+            centeredWidthDp = topOverlayMaxWidth,
+            occupiedCenterWidthDp = topCenterClearance.occupiedWidthDp,
+            contentStartOffsetDp = topCenterClearance.contentStartOffsetDp,
+            startPaddingDp = safeStartDp,
+            endPaddingDp = safeEndDp,
+        )
+    val effectiveTopChromeInsetDp = maxOf(
+        topChromeInsetDp,
+        if (intersectsLeadingClearance) topLeadingClearance.heightDp else 0.dp,
+        if (intersectsCenterClearance) topCenterClearance.heightDp else 0.dp,
+    )
 
     Column(
         modifier = modifier
@@ -918,7 +1063,6 @@ internal fun TopOverlayStack(
             controller = host.quickReplyToasts,
             onSend = host::sendQuickReply,
             onOpen = host::openQuickReply,
-            draftStore = host.chatDrafts,
             sendUnavailableReason = quickReplySendUnavailableReason,
             applyTopInsetPadding = false,
             applyHorizontalPadding = false,
@@ -1110,7 +1254,10 @@ internal fun ShellHeaderRow(
     leadingContent: (@Composable () -> Unit)? = null,
     trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) },
     minHeight: Dp = state.packGeometry.toolbarHeightDp.dp,
-    collapseToSingleLine: Boolean = state.isCompactHeight,
+    collapseToSingleLine: Boolean = rememberShouldCollapseShellHeader(
+        rememberShellCompactHeightPolicy(state),
+        state,
+    ),
     titleTransform: (String) -> String = { it },
     subscreenTitleTransform: (String) -> String = { it },
     showInlineSubtitle: Boolean = true,
@@ -1160,34 +1307,101 @@ internal fun ShellHeaderRow(
             trailingActions()
         }
     }
-    ThemedScreenHeader(
-        title = effectiveTitleText,
-        subtitle = effectiveSubtitleText.ifBlank { null },
-        leadingContent = effectiveLeadingContent,
-        trailingActions = effectiveTrailingActions,
-        contentModifier = modifier,
-        titleSlotTestTag = "shell_header_title_slot",
-        applyDefaultContentPadding = false,
-        minHeight = minHeight,
-        collapseToSingleLine = compactHeight,
-        compactOnNarrowOrLargeFont = false,
-        showContainerBackground = false,
-        showDivider = false,
-        showHeadDecorators = false,
-        titleStyleOverride = titleStyle,
-        titleColorOverride = titleColor,
-        titleFontWeightOverride = titleFontWeight,
-        titleLetterSpacingOverride = titleLetterSpacing,
-        titleTextAlign = titleTextAlign,
-        titleContentDescription = if (subscreenHeader != null) null else titleContentDescription,
-        titleSemanticText = if (subscreenHeader != null) null else titleSemanticText,
-        titleTransformOverride = { it },
-        subtitleStyleOverride = subtitleStyle,
-        subtitleColorOverride = subtitleColor,
-        subtitleFontWeightOverride = subtitleFontWeight,
-        subtitleMaxLines = subtitleMaxLines,
-        subtitleMaxWidth = subtitleMaxWidth,
-    )
+    val parcelStatus = state.parcelStatus
+    val onOpenParcelStatus = state.onOpenParcelStatus
+    if (subscreenHeader == null && parcelStatus != null && onOpenParcelStatus != null) {
+        val density = LocalDensity.current
+        val scaledTitleLineHeightDp = with(density) {
+            val lineHeight = titleStyle.lineHeight
+            when {
+                lineHeight.isSp -> lineHeight.toDp()
+                titleStyle.fontSize.isSp -> titleStyle.fontSize.toDp() * 1.25f
+                else -> 0.dp
+            }
+        }
+        val compactHeightBounds = resolveCompactScreenHeaderHeightBounds(
+            minHeight = minHeight,
+            scaledTitleLineHeightDp = scaledTitleLineHeightDp,
+            compactMinHeightFloor = SHELL_COMPACT_HEADER_MIN_HEIGHT,
+            compactMaxHeightCeiling = SHELL_COMPACT_HEADER_MAX_HEIGHT,
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (compactHeight) {
+                        modifier.heightIn(
+                            min = compactHeightBounds.minHeight,
+                            max = compactHeightBounds.maxHeight,
+                        )
+                    } else {
+                        Modifier
+                            .heightIn(min = minHeight)
+                            .then(modifier)
+                    },
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            effectiveLeadingContent?.invoke()
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clipToBounds()
+                    .testTag("shell_header_title_slot"),
+            ) {
+                TopBarLocationCluster(
+                    snapshot = parcelStatus,
+                    titleText = effectiveTitleText,
+                    fallbackSubtitle = effectiveSubtitleText,
+                    onClick = onOpenParcelStatus,
+                    titleStyle = titleStyle,
+                    titleColor = titleColor,
+                    titleFontWeight = titleFontWeight,
+                    titleLetterSpacing = titleLetterSpacing,
+                    titleTextAlign = titleTextAlign,
+                    titleContentDescription = titleContentDescription,
+                    titleSemanticText = titleSemanticText,
+                    subtitleStyle = subtitleStyle,
+                    subtitleColor = subtitleColor,
+                    subtitleFontWeight = subtitleFontWeight,
+                    subtitleMaxWidth = subtitleMaxWidth,
+                    collapseToSingleLine = compactHeight,
+                    showInlineSubtitle = showInlineSubtitle,
+                )
+            }
+            Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.listSpacing))
+            effectiveTrailingActions()
+        }
+    } else {
+        ThemedScreenHeader(
+            title = effectiveTitleText,
+            subtitle = effectiveSubtitleText.ifBlank { null },
+            leadingContent = effectiveLeadingContent,
+            trailingActions = effectiveTrailingActions,
+            contentModifier = modifier,
+            titleSlotTestTag = "shell_header_title_slot",
+            applyDefaultContentPadding = false,
+            minHeight = minHeight,
+            collapseToSingleLine = compactHeight,
+            compactOnNarrowOrLargeFont = false,
+            showContainerBackground = false,
+            showDivider = false,
+            showHeadDecorators = false,
+            titleStyleOverride = titleStyle,
+            titleColorOverride = titleColor,
+            titleFontWeightOverride = titleFontWeight,
+            titleLetterSpacingOverride = titleLetterSpacing,
+            titleTextAlign = titleTextAlign,
+            titleContentDescription = if (subscreenHeader != null) null else titleContentDescription,
+            titleSemanticText = if (subscreenHeader != null) null else titleSemanticText,
+            titleTransformOverride = { it },
+            subtitleStyleOverride = subtitleStyle,
+            subtitleColorOverride = subtitleColor,
+            subtitleFontWeightOverride = subtitleFontWeight,
+            subtitleMaxLines = subtitleMaxLines,
+            subtitleMaxWidth = subtitleMaxWidth,
+        )
+    }
 }
 
 /** Dispatches the active [NavChrome] to its corresponding Linkpoint layout shell. */

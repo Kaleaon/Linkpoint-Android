@@ -3,11 +3,14 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -23,14 +26,47 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.CanonicalLayoutPacks
+import app.linkpoint.viewer.theme.ChromeProfile
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.resolveHighContrastHairlineWidth
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.math.sin
+
+internal fun resolveSegmentedBlocksLinearBorderColor(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    trackOutline: Color,
+): Color = if (look.chromeProfile == ChromeProfile.TERMINAL_CRT) {
+    look.wireframeInactiveBorderColor(colorScheme)
+} else {
+    trackOutline
+}
+
+internal fun resolveSegmentedBlocksCircularBorderColor(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    trackColor: Color,
+    trackOutline: Color,
+): Color {
+    if (look.chromeProfile != ChromeProfile.TERMINAL_CRT) return trackOutline
+    val opaqueTrack = trackColor.copy(alpha = 1f)
+    val wireframeBorder = look.wireframeInactiveBorderColor(colorScheme).copy(alpha = 1f)
+    val isLightTrack = ColorContrast.relativeLuminance(opaqueTrack) > 0.35
+    return ColorContrast.blend(
+        a = opaqueTrack,
+        b = wireframeBorder,
+        fraction = if (isLightTrack) 0.68f else 0.45f,
+    )
+}
 
 /**
  * Skin-native segmented-blocks linear progress indicator for `BOTTOM_TERMINAL` and `PIP_BOY`.
@@ -53,12 +89,17 @@ internal fun SkinSegmentedBlocksLinearProgressIndicator(
         durationMillis = 1100,
         label = "segmented_blocks_linear_progress",
     )
+    val borderColor = resolveSegmentedBlocksLinearBorderColor(
+        look = look,
+        colorScheme = cs,
+        trackOutline = lp.trackOutline,
+    )
     val colors = resolveSkinProgressColors(
         colorScheme = cs,
         specularHighlight = lp.specularHighlight,
         color = color,
         trackColor = trackColor,
-        borderColor = lp.trackOutline,
+        borderColor = borderColor,
         highContrast = highContrast,
         glassEnabled = false,
     )
@@ -145,12 +186,18 @@ internal fun SkinSegmentedBlocksCircularProgressIndicator(
         label = "segmented_blocks_circular_progress",
     )
     val activeStep = floor(phase * segmentCount).toInt().mod(segmentCount)
+    val borderColor = resolveSegmentedBlocksCircularBorderColor(
+        look = look,
+        colorScheme = cs,
+        trackColor = trackColor,
+        trackOutline = lp.trackOutline,
+    )
     val colors = resolveSkinProgressColors(
         colorScheme = cs,
         specularHighlight = lp.specularHighlight,
         color = color,
         trackColor = trackColor,
-        borderColor = lp.trackOutline,
+        borderColor = borderColor,
         highContrast = highContrast,
         glassEnabled = false,
     )
@@ -435,7 +482,7 @@ internal fun SkinSegmentedPillsCircularProgressIndicator(
 }
 
 /**
- * Skin-native chamfered HUD linear progress indicator for `CYBERPUNK` and `STARGATE_COMMAND`.
+ * Skin-native chamfered HUD linear progress indicator for `CYBERPUNK`.
  */
 @Composable
 internal fun SkinChamferedHudLinearProgressIndicator(
@@ -537,7 +584,7 @@ internal fun SkinChamferedHudLinearProgressIndicator(
 }
 
 /**
- * Skin-native chamfered HUD circular progress indicator for `CYBERPUNK` and `STARGATE_COMMAND`.
+ * Skin-native chamfered HUD circular progress indicator for `CYBERPUNK`.
  */
 @Composable
 internal fun SkinChamferedHudCircularProgressIndicator(
@@ -634,6 +681,222 @@ internal fun SkinChamferedHudCircularProgressIndicator(
     }
 }
 
+private class CachedProgressStroke {
+    private var lastWidthPx: Float = Float.NaN
+    private var lastCap: StrokeCap = StrokeCap.Butt
+    private var cached: Stroke = Stroke(width = 0f, cap = StrokeCap.Butt)
+
+    fun getOrCreate(widthPx: Float, cap: StrokeCap): Stroke {
+        if (lastWidthPx == widthPx && lastCap == cap) return cached
+        val stroke = Stroke(width = widthPx, cap = cap)
+        lastWidthPx = widthPx
+        lastCap = cap
+        cached = stroke
+        return stroke
+    }
+}
+
+/**
+ * Skin-native 7-chevron linear progress indicator for `STARGATE_COMMAND`.
+ */
+@Composable
+internal fun SkinStargateChevronsLinearProgressIndicator(
+    progress: (() -> Float)?,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = LocalLinkpoint.current.trackFill,
+) {
+    val look = LocalLinkpointLook.current
+    val lp = LocalLinkpoint.current
+    val cs = MaterialTheme.colorScheme
+    val highContrast = LocalHighContrastEnabled.current || look.highContrast
+    val reducedMotion = rememberReducedMotionEnabled()
+    val clampedProgress = clampProgressValue(progress)
+    val phase = rememberIndeterminateProgressPhase(
+        active = clampedProgress == null && !reducedMotion,
+        durationMillis = 1050,
+        label = "stargate_chevrons_linear_progress",
+    )
+    val colors = resolveSkinProgressColors(
+        colorScheme = cs,
+        specularHighlight = lp.specularHighlight,
+        color = color,
+        trackColor = trackColor,
+        borderColor = lp.trackOutline,
+        highContrast = highContrast,
+        glassEnabled = false,
+    )
+    val telemetry = CanonicalLayoutPacks.STARGATE_TELEMETRY
+    val chevronCount = telemetry.chevronCount
+    val borderWidth = if (highContrast) look.controlBorderWidth.coerceAtLeast(1.5.dp) else look.controlBorderWidth
+    val chevronPath = remember { Path() }
+    val segmentCache = remember { StargateChevronSegmentCache() }
+    val strokeCache = remember { CachedProgressStroke() }
+
+    Box(
+        modifier = modifier
+            .semantics(mergeDescendants = true) {
+                progressBarRangeInfo = progressRangeInfoFor(clampedProgress)
+            }
+            .defaultMinSize(minWidth = 240.dp, minHeight = 12.dp),
+    ) {
+        Canvas(
+            modifier = Modifier
+                .matchParentSize()
+                .clipToBounds()
+                .testTag(STARGATE_CHEVRONS_LINEAR_PROGRESS_TAG),
+        ) {
+            if (chevronCount <= 0 || size.width <= 0f || size.height <= 0f) return@Canvas
+            val segments = segmentCache.getOrCompute(
+                totalWidth = size.width,
+                count = chevronCount,
+                preferredGapPx = telemetry.chevronAccentPreferredGap.toPx(),
+                isRtl = layoutDirection == LayoutDirection.Rtl,
+            )
+            if (segments.isEmpty()) return@Canvas
+            val activeRange = resolveSegmentedProgressActiveRange(
+                segmentCount = chevronCount,
+                clampedProgress = clampedProgress,
+                indeterminatePhase = phase,
+                reducedMotion = reducedMotion,
+                windowSize = 2,
+            )
+            val maxTipPx = telemetry.chevronAccentMaxTip.toPx()
+            val rawBorderPx = borderWidth.toPx()
+
+            for (segment in segments) {
+                val left = segment.left
+                val segWidth = segment.width
+                if (segWidth <= 0f) continue
+                val strokePx = rawBorderPx.coerceAtMost(minOf(segWidth, size.height) / 2f)
+                val tip = maxTipPx.coerceAtMost(segWidth * telemetry.chevronAccentTipMaxWidthRatio)
+                chevronPath.rewind()
+                chevronPath.moveTo(left + tip, 0f)
+                chevronPath.lineTo(left + segWidth - tip, 0f)
+                chevronPath.lineTo(left + segWidth, size.height)
+                chevronPath.lineTo(left, size.height)
+                chevronPath.close()
+
+                val isFilled = activeRange.contains(segment.logicalIndex)
+                drawPath(
+                    path = chevronPath,
+                    color = if (isFilled) colors.activeFill else colors.trackFill,
+                )
+                if (strokePx > 0f) {
+                    drawPath(
+                        path = chevronPath,
+                        color = if (isFilled) colors.activeFill else colors.trackBorder,
+                        style = strokeCache.getOrCreate(strokePx, StrokeCap.Butt),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Skin-native 7-chevron gate ring circular progress indicator for `STARGATE_COMMAND`.
+ */
+@Composable
+internal fun SkinStargateChevronsCircularProgressIndicator(
+    progress: (() -> Float)?,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = LocalLinkpoint.current.trackFill,
+    strokeWidth: Dp = 4.dp,
+) {
+    val look = LocalLinkpointLook.current
+    val lp = LocalLinkpoint.current
+    val cs = MaterialTheme.colorScheme
+    val highContrast = LocalHighContrastEnabled.current || look.highContrast
+    val reducedMotion = rememberReducedMotionEnabled()
+    val clampedProgress = clampProgressValue(progress)
+    val chaseRotation = rememberIndeterminateRotationDegrees(
+        active = clampedProgress == null && !reducedMotion,
+        durationMillis = 1050,
+        label = "stargate_chevrons_circular_progress",
+    )
+    val colors = resolveSkinProgressColors(
+        colorScheme = cs,
+        specularHighlight = lp.specularHighlight,
+        color = color,
+        trackColor = trackColor,
+        borderColor = lp.trackOutline,
+        highContrast = highContrast,
+        glassEnabled = false,
+    )
+    val strokeCap = resolveThemedCircularProgressStrokeCap(look)
+    val tickWidth = if (highContrast) 1.5.dp else 1.dp
+    val primaryTickWidth = if (highContrast) 2.dp else 1.5.dp
+    val trackStrokeCache = remember { CachedProgressStroke() }
+    val activeStrokeCache = remember { CachedProgressStroke() }
+
+    Box(
+        modifier = modifier
+            .semantics(mergeDescendants = true) {
+                progressBarRangeInfo = progressRangeInfoFor(clampedProgress)
+            }
+            .defaultMinSize(minWidth = 40.dp, minHeight = 40.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(
+            modifier = Modifier
+                .matchParentSize()
+                .testTag(STARGATE_CHEVRONS_CIRCULAR_PROGRESS_TAG),
+        ) {
+            val minDim = size.minDimension
+            if (minDim <= 0f) return@Canvas
+            val radius = minDim / 2f
+            val strokePx = strokeWidth.toPx().coerceAtMost(radius * 0.42f).coerceAtLeast(2.dp.toPx())
+            val ringRadius = (radius - strokePx / 2f).coerceAtLeast(1f)
+            val arcDiameter = ringRadius * 2f
+            val arcTopLeft = Offset(center.x - ringRadius, center.y - ringRadius)
+            val arcSize = Size(arcDiameter, arcDiameter)
+
+            drawCircle(
+                color = colors.trackFill,
+                radius = ringRadius,
+                center = center,
+                style = trackStrokeCache.getOrCreate(strokePx, StrokeCap.Butt),
+            )
+            val tickPx = tickWidth.toPx()
+            val primaryTickPx = primaryTickWidth.toPx()
+            val innerTickR = (ringRadius - strokePx * 0.7f).coerceAtLeast(1f)
+            val outerTickR = (ringRadius + strokePx * 0.5f).coerceAtMost(radius)
+            val stepDeg = 360.0 / STARGATE_CHEVRON_COUNT
+            for (step in 0 until STARGATE_CHEVRON_COUNT) {
+                val rad = (-90.0 + step * stepDeg) * PI / 180.0
+                val cosA = cos(rad).toFloat()
+                val sinA = sin(rad).toFloat()
+                drawLine(
+                    color = colors.trackBorder,
+                    start = Offset(center.x + innerTickR * cosA, center.y + innerTickR * sinA),
+                    end = Offset(center.x + outerTickR * cosA, center.y + outerTickR * sinA),
+                    strokeWidth = if (step == 0) primaryTickPx else tickPx,
+                    cap = StrokeCap.Butt,
+                )
+            }
+
+            val arc = resolveCircularProgressArcGeometry(
+                clampedProgress = clampedProgress,
+                chaseRotationDegrees = chaseRotation,
+                reducedMotion = reducedMotion,
+            )
+            if (arc.sweepAngle > 0f) {
+                drawArc(
+                    color = colors.activeFill,
+                    startAngle = arc.startAngle,
+                    sweepAngle = arc.sweepAngle,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    style = activeStrokeCache.getOrCreate(strokePx, strokeCap),
+                )
+            }
+        }
+    }
+}
+
 /**
  * Skin-native hairline rule linear progress indicator for `SWISS_GRID`, `LEFT_RAIL`, and
  * `BOTTOM_EDITORIAL`.
@@ -665,7 +928,10 @@ internal fun SkinHairlineRuleLinearProgressIndicator(
         highContrast = highContrast,
         glassEnabled = false,
     )
-    val tickStroke = if (highContrast) look.controlBorderWidth.coerceAtLeast(1.5.dp) else look.controlBorderWidth
+    val tickStroke = resolveHighContrastHairlineWidth(
+        highContrast = highContrast,
+        baseWidth = look.controlBorderWidth,
+    )
 
     Box(
         modifier = modifier
@@ -756,7 +1022,10 @@ internal fun SkinHairlineRuleCircularProgressIndicator(
         glassEnabled = false,
     )
     val strokeCap = resolveThemedCircularProgressStrokeCap(look)
-    val ruleStroke = if (highContrast) look.controlBorderWidth.coerceAtLeast(1.5.dp) else look.controlBorderWidth
+    val ruleStroke = resolveHighContrastHairlineWidth(
+        highContrast = highContrast,
+        baseWidth = look.controlBorderWidth,
+    )
 
     Box(
         modifier = modifier

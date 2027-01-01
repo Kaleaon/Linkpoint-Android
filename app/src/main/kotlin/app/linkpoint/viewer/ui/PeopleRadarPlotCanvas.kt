@@ -52,6 +52,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LocalColorVisionMode
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -307,7 +308,7 @@ internal fun RadarPlotPanel(
                                     FlowRow(
                                         modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
                                         horizontalArrangement = Arrangement.spacedBy(minOf(listSpacing, 4.dp)),
-                                        verticalArrangement = Arrangement.spacedBy(1.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
+                                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                                     ) {
                                         RadarRingLegendRow(
                                             label = stringResource(R.string.radar_ring_whisper_label),
@@ -339,7 +340,7 @@ internal fun RadarPlotPanel(
                                 FlowRow(
                                     modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
                                     horizontalArrangement = Arrangement.spacedBy(minOf(listSpacing, 4.dp)),
-                                    verticalArrangement = Arrangement.spacedBy(1.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                                 ) {
                                     RadarRingLegendRow(
                                         label = stringResource(R.string.radar_ring_whisper_label),
@@ -807,7 +808,7 @@ internal fun RadarScope(
                     Column(
                         modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                         horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                     ) {
                         RadarRingLegendRow(
                             label = stringResource(R.string.radar_ring_whisper_label),
@@ -910,6 +911,15 @@ private fun RadarPlotCanvas(
     val friendDiamondPath = remember { Path() }
 
     val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val colorVisionMode = LocalColorVisionMode.current
+    val blockedMarkerColor = remember(cs.error, selfHalo, colorVisionMode, chromeFloor) {
+        resolveBlockedRadarMarkerColor(
+            blockedColor = cs.error,
+            haloColor = selfHalo,
+            colorVisionMode = colorVisionMode,
+            chromeFloor = chromeFloor,
+        )
+    }
     val whisperRingColor = remember(primary, radarSurfaceColor, chromeFloor) {
         ColorContrast.ensureMinContrast(
             fg = primary,
@@ -1406,15 +1416,16 @@ private fun RadarPlotCanvas(
                 val band = RadarAccessibility.classifyDistanceBand(distM)
                 val bandColor = bandColorFor(band)
                 val zDelta = RadarElevationLogic.computeElevationDeltaMeters(a.z.toFloat(), selfZ)
+                val markerKind = RadarAccessibility.resolveMarkerKind(a.id, friendIdSet, mutedIds)
                 if (isSelected) {
                     drawCircle(
-                        color = bandColor,
+                        color = if (markerKind == RadarMarkerKind.BLOCKED) blockedMarkerColor else bandColor,
                         radius = 14f,
                         center = p,
                         style = Stroke(width = 2.5f),
                     )
                 }
-                when (RadarAccessibility.resolveMarkerKind(a.id, friendIdSet, mutedIds)) {
+                when (markerKind) {
                     RadarMarkerKind.FRIEND -> {
                         val customArgb = avatarMarkColors[a.id]?.argb
                             ?: ContactSets.resolve(contactSetState, a.id, isBlocked = false).colorArgb
@@ -1453,20 +1464,20 @@ private fun RadarPlotCanvas(
                             size = Size(haloHalf * 2f, haloHalf * 2f),
                         )
                         drawRect(
-                            color = cs.error,
+                            color = blockedMarkerColor,
                             topLeft = Offset(p.x - half, p.y - half),
                             size = Size(half * 2f, half * 2f),
                             style = Stroke(width = 2f),
                         )
                         val cross = 4.5f
                         drawLine(
-                            color = cs.error,
+                            color = blockedMarkerColor,
                             start = Offset(p.x - cross, p.y - cross),
                             end = Offset(p.x + cross, p.y + cross),
                             strokeWidth = 2f,
                         )
                         drawLine(
-                            color = cs.error,
+                            color = blockedMarkerColor,
                             start = Offset(p.x + cross, p.y - cross),
                             end = Offset(p.x - cross, p.y + cross),
                             strokeWidth = 2f,

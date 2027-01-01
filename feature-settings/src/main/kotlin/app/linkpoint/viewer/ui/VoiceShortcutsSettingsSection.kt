@@ -40,7 +40,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -194,196 +193,182 @@ fun VoiceShortcutsSettingsContent(
         collapseToggleTestTag = collapseToggleTestTag,
         modifier = modifier.testTag(SETTINGS_VOICE_SHORTCUTS_PANEL_KEY),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             verticalArrangement = densityTokens.sectionArrangement,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            ThemedCard(modifier = Modifier.fillMaxWidth()) {
-                val contentCs = MaterialTheme.colorScheme
-                Column(
-                    verticalArrangement = densityTokens.listArrangement,
+            Column(
+                verticalArrangement = densityTokens.listArrangement,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    horizontalArrangement = densityTokens.listArrangement,
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Row(
-                        horizontalArrangement = densityTokens.listArrangement,
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        VoiceShortcutIconBadge(
-                            icon = LinkpointIcons.Media.VoiceMic,
-                            containerColor = contentCs.primaryContainer,
-                            contentColor = contentCs.onPrimaryContainer,
-                            size = 44.dp,
-                            iconSize = 22.dp,
-                        )
-                        Column(
-                            verticalArrangement = densityTokens.microArrangement,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(
-                                text = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_panel_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = contentCs.onSurface,
-                            )
-                            Text(
-                                text = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_description),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = contentCs.onSurfaceVariant,
-                            )
-                        }
-                    }
-
-                    ThemedHorizontalDivider()
-
-                    ThemedSwitchRow(
-                        title = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_sync_dynamic_title),
-                        summary = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_sync_dynamic_summary),
-                        checked = syncEnabled,
-                        onCheckedChange = onSyncEnabledChange,
-                        modifier = Modifier.testTag("settings_voice_shortcuts_sync_dynamic_switch"),
+                    VoiceShortcutIconBadge(
+                        icon = LinkpointIcons.Media.VoiceMic,
+                        containerColor = contentCs.primaryContainer,
+                        contentColor = contentCs.onPrimaryContainer,
+                        size = 44.dp,
+                        iconSize = 22.dp,
                     )
-
-                    ThemedSwitchRow(
-                        title = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_confirm_routines_title),
-                        summary = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_confirm_routines_summary),
-                        checked = confirmRoutines,
-                        onCheckedChange = onConfirmRoutinesChange,
-                        modifier = Modifier.testTag("settings_voice_shortcuts_confirm_routines_switch"),
-                    )
-
-                    ThemedButton(
-                        onClick = onSyncNow,
-                        variant = ThemedButtonVariant.TONAL,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("settings_voice_shortcuts_sync_now_button"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Refresh,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(densityTokens.compactSpacing))
-                        Text(text = viewerStringResource("settings_voice_shortcuts_sync_now_button", "Sync Shortcuts Now"))
-                    }
-
                     Text(
-                        text = statusCaption,
-                        style = MaterialTheme.typography.labelSmall,
+                        text = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_description),
+                        style = MaterialTheme.typography.bodySmall,
                         color = contentCs.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .linkpointPoliteStatus()
-                            .testTag("settings_voice_shortcuts_status_text"),
+                        modifier = Modifier.weight(1f),
                     )
                 }
-            }
 
-            ThemedCard(modifier = Modifier.fillMaxWidth()) {
-                val frostedCs = MaterialTheme.colorScheme
-                Column(
-                    verticalArrangement = densityTokens.listArrangement,
-                    modifier = Modifier.fillMaxWidth(),
+                ThemedHorizontalDivider()
+
+                ThemedSwitchRow(
+                    title = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_sync_dynamic_title),
+                    summary = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_sync_dynamic_summary),
+                    checked = syncEnabled,
+                    onCheckedChange = onSyncEnabledChange,
+                    modifier = Modifier.testTag("settings_voice_shortcuts_sync_dynamic_switch"),
+                )
+
+                ThemedSwitchRow(
+                    title = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_confirm_routines_title),
+                    summary = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_confirm_routines_summary),
+                    checked = confirmRoutines,
+                    onCheckedChange = onConfirmRoutinesChange,
+                    modifier = Modifier.testTag("settings_voice_shortcuts_confirm_routines_switch"),
+                )
+
+                ThemedButton(
+                    onClick = onSyncNow,
+                    variant = ThemedButtonVariant.TONAL,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_voice_shortcuts_sync_now_button"),
                 ) {
-                    Text(
-                        text = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_section_core),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = frostedCs.primary,
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
                     )
-                    VoiceCommandPhraseRow(
-                        icon = LinkpointIcons.Nav.Home,
-                        iconContainerColor = frostedCs.surfaceContainerHighest,
-                        iconTint = frostedCs.onSurfaceVariant,
-                        title = viewerStringResource("shortcut_teleport_home_short", "Teleport Home"),
-                        phrase = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_phrase_teleport_home),
-                    )
-                    VoiceCommandPhraseRow(
-                        icon = LinkpointIcons.Media.VoiceMicOff,
-                        iconContainerColor = frostedCs.surfaceContainerHighest,
-                        iconTint = frostedCs.onSurfaceVariant,
-                        title = viewerStringResource("shortcut_mute_voice_short", "Mute Voice"),
-                        phrase = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_phrase_mute_voice),
-                    )
-                    VoiceCommandPhraseRow(
-                        icon = LinkpointIcons.Nav.FriendsGroups,
-                        iconContainerColor = frostedCs.surfaceContainerHighest,
-                        iconTint = frostedCs.onSurfaceVariant,
-                        title = viewerStringResource("shortcut_online_friends_short", "Online Friends"),
-                        phrase = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_phrase_online_friends),
-                    )
-                    VoiceCommandPhraseRow(
-                        icon = LinkpointIcons.Action.Upload,
-                        iconContainerColor = frostedCs.surfaceContainerHighest,
-                        iconTint = frostedCs.onSurfaceVariant,
-                        title = viewerStringResource("shortcut_upload_texture_short", "Upload Texture"),
-                        phrase = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_phrase_upload_texture),
-                    )
+                    Spacer(modifier = Modifier.width(densityTokens.compactSpacing))
+                    Text(text = viewerStringResource("settings_voice_shortcuts_sync_now_button", "Sync Shortcuts Now"))
                 }
+
+                Text(
+                    text = statusCaption,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = contentCs.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .linkpointPoliteStatus()
+                        .testTag("settings_voice_shortcuts_status_text"),
+                )
             }
 
-            ThemedCard(modifier = Modifier.fillMaxWidth()) {
-                val innerCs = MaterialTheme.colorScheme
-                Column(
-                    verticalArrangement = densityTokens.listArrangement,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_section_synced),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = innerCs.primary,
-                    )
-                    when {
-                        !syncEnabled -> {
-                            Text(
-                                text = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_paused_synced),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = innerCs.onSurfaceVariant,
-                                modifier = Modifier.testTag("settings_voice_shortcuts_paused_message"),
+            ThemedHorizontalDivider()
+
+            Column(
+                verticalArrangement = densityTokens.listArrangement,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_section_core),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = contentCs.primary,
+                )
+                VoiceCommandPhraseRow(
+                    icon = LinkpointIcons.Nav.Home,
+                    iconContainerColor = contentCs.surfaceContainerHighest,
+                    iconTint = contentCs.onSurfaceVariant,
+                    title = viewerStringResource("shortcut_teleport_home_short", "Teleport Home"),
+                    phrase = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_phrase_teleport_home),
+                )
+                VoiceCommandPhraseRow(
+                    icon = LinkpointIcons.Media.VoiceMicOff,
+                    iconContainerColor = contentCs.surfaceContainerHighest,
+                    iconTint = contentCs.onSurfaceVariant,
+                    title = viewerStringResource("shortcut_mute_voice_short", "Mute Voice"),
+                    phrase = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_phrase_mute_voice),
+                )
+                VoiceCommandPhraseRow(
+                    icon = LinkpointIcons.Nav.FriendsGroups,
+                    iconContainerColor = contentCs.surfaceContainerHighest,
+                    iconTint = contentCs.onSurfaceVariant,
+                    title = viewerStringResource("shortcut_online_friends_short", "Online Friends"),
+                    phrase = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_phrase_online_friends),
+                )
+                VoiceCommandPhraseRow(
+                    icon = LinkpointIcons.Action.Upload,
+                    iconContainerColor = contentCs.surfaceContainerHighest,
+                    iconTint = contentCs.onSurfaceVariant,
+                    title = viewerStringResource("shortcut_upload_texture_short", "Upload Texture"),
+                    phrase = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_phrase_upload_texture),
+                )
+            }
+
+            ThemedHorizontalDivider()
+
+            Column(
+                verticalArrangement = densityTokens.listArrangement,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_section_synced),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = contentCs.primary,
+                )
+                when {
+                    !syncEnabled -> {
+                        Text(
+                            text = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_paused_synced),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = contentCs.onSurfaceVariant,
+                            modifier = Modifier.testTag("settings_voice_shortcuts_paused_message"),
+                        )
+                    }
+
+                    syncedRoutines.isEmpty() && syncedLandmarks.isEmpty() -> {
+                        Text(
+                            text = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_empty_synced),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = contentCs.onSurfaceVariant,
+                            modifier = Modifier.testTag("settings_voice_shortcuts_empty_message"),
+                        )
+                    }
+
+                    else -> {
+                        syncedRoutines.forEach { item ->
+                            VoiceCommandPhraseRow(
+                                icon = LinkpointIcons.World.TeleportZap,
+                                iconContainerColor = contentCs.secondaryContainer,
+                                iconTint = contentCs.onSecondaryContainer,
+                                title = item.title,
+                                phrase = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_phrase_routine, item.title),
+                                badgeLabel = if (confirmRoutines) {
+                                    stringResource(FeatureSettingsR.string.settings_voice_shortcuts_badge_ask_first)
+                                } else {
+                                    null
+                                },
+                                badgeContainerColor = contentCs.primaryContainer,
+                                badgeContentColor = contentCs.onPrimaryContainer,
                             )
                         }
-
-                        syncedRoutines.isEmpty() && syncedLandmarks.isEmpty() -> {
-                            Text(
-                                text = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_empty_synced),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = innerCs.onSurfaceVariant,
-                                modifier = Modifier.testTag("settings_voice_shortcuts_empty_message"),
+                        syncedLandmarks.forEach { item ->
+                            VoiceCommandPhraseRow(
+                                icon = LinkpointIcons.World.LandmarkPin,
+                                iconContainerColor = contentCs.tertiaryContainer,
+                                iconTint = contentCs.onTertiaryContainer,
+                                title = item.title,
+                                phrase = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_phrase_landmark, item.title),
+                                badgeLabel = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_badge_landmark),
+                                badgeContainerColor = contentCs.surfaceContainerHighest,
+                                badgeContentColor = contentCs.onSurfaceVariant,
                             )
-                        }
-
-                        else -> {
-                            syncedRoutines.forEach { item ->
-                                VoiceCommandPhraseRow(
-                                    icon = LinkpointIcons.World.TeleportZap,
-                                    iconContainerColor = innerCs.secondaryContainer,
-                                    iconTint = innerCs.onSecondaryContainer,
-                                    title = item.title,
-                                    phrase = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_phrase_routine, item.title),
-                                    badgeLabel = if (confirmRoutines) {
-                                        stringResource(FeatureSettingsR.string.settings_voice_shortcuts_badge_ask_first)
-                                    } else {
-                                        null
-                                    },
-                                    badgeContainerColor = innerCs.primaryContainer,
-                                    badgeContentColor = innerCs.onPrimaryContainer,
-                                )
-                            }
-                            syncedLandmarks.forEach { item ->
-                                VoiceCommandPhraseRow(
-                                    icon = LinkpointIcons.World.LandmarkPin,
-                                    iconContainerColor = innerCs.tertiaryContainer,
-                                    iconTint = innerCs.onTertiaryContainer,
-                                    title = item.title,
-                                    phrase = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_phrase_landmark, item.title),
-                                    badgeLabel = stringResource(FeatureSettingsR.string.settings_voice_shortcuts_badge_landmark),
-                                    badgeContainerColor = innerCs.surfaceContainerHighest,
-                                    badgeContentColor = innerCs.onSurfaceVariant,
-                                )
-                            }
                         }
                     }
                 }

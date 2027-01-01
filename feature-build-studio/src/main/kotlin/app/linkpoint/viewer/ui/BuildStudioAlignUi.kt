@@ -36,6 +36,7 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -121,6 +122,7 @@ fun BuildStudioAlignTab(
     isConnected: Boolean,
     onExecuteAlign: (mode: AlignMode, axis: AlignAxis, edge: AlignEdge, anchorToRoot: Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    sectionState: BuildStudioSectionState = rememberBuildStudioSectionState(),
 ) {
     val cs = MaterialTheme.colorScheme
     var selectedMode by rememberSaveable { mutableStateOf(AlignMode.FLUSH) }
@@ -134,206 +136,216 @@ fun BuildStudioAlignTab(
     val canExecuteDistribute = isConnected && canDistribute
 
     val density = LocalLinkpointLook.current.densityTokens
-    Column(
-        modifier = modifier.fillMaxWidth().testTag("build_align_tab"),
-        verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+    val alignExpanded = sectionState.isExpanded(BuildStudioSectionIds.ALIGN_CONTROLS)
+    ThemedAccordionSection(
+        title = stringResource(BuildStudioR.string.world_build_section_align_controls),
+        expanded = alignExpanded,
+        onToggle = { sectionState.toggle(BuildStudioSectionIds.ALIGN_CONTROLS) },
+        containerModifier = modifier.fillMaxWidth().testTag("build_align_tab"),
+        modifier = Modifier.testTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.ALIGN_CONTROLS)),
     ) {
-        if (!hasMultipleLinksets) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+        ) {
+            if (!hasMultipleLinksets) {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth().testTag("build_align_single_guidance"),
+                ) {
+                    val contentCs = MaterialTheme.colorScheme
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Status.Info,
+                            contentDescription = null,
+                            tint = contentCs.primary,
+                        )
+                        Text(
+                            text = stringResource(BuildStudioR.string.world_build_align_select_two_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = contentCs.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            } else if (selectedMode == AlignMode.DISTRIBUTE && !canDistribute) {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = cs.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth().testTag("build_align_distribute_hint"),
+                ) {
+                    val frostedCs = MaterialTheme.colorScheme
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Status.Info,
+                            contentDescription = null,
+                            tint = frostedCs.primary,
+                        )
+                        Text(
+                            text = stringResource(BuildStudioR.string.world_build_align_select_three_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = frostedCs.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+
+            // 1. Alignment Mode
+            Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
+                ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_align_mode_section))
+                ThemedSegmentedSelector(
+                    options = listOf(
+                        ThemedSegmentedOption(
+                            value = AlignMode.FLUSH,
+                            label = stringResource(BuildStudioR.string.world_build_align_mode_flush),
+                            testTag = "build_align_mode_flush",
+                        ),
+                        ThemedSegmentedOption(
+                            value = AlignMode.STACK,
+                            label = stringResource(BuildStudioR.string.world_build_align_mode_stack),
+                            testTag = "build_align_mode_stack",
+                        ),
+                        ThemedSegmentedOption(
+                            value = AlignMode.DISTRIBUTE,
+                            label = stringResource(BuildStudioR.string.world_build_align_mode_distribute),
+                            testTag = "build_align_mode_distribute",
+                        ),
+                    ),
+                    selectedValue = selectedMode,
+                    onSelect = { selectedMode = it },
+                    compact = true,
+                )
+            }
+
+            // 2. World Axis
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
+                ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_align_axis_section))
+                ThemedSegmentedSelector(
+                    options = listOf(
+                        ThemedSegmentedOption(
+                            value = AlignAxis.X,
+                            label = "X",
+                            leadingIndicatorColor = cs.error,
+                            testTag = "build_align_axis_x",
+                        ),
+                        ThemedSegmentedOption(
+                            value = AlignAxis.Y,
+                            label = "Y",
+                            leadingIndicatorColor = cs.primary,
+                            testTag = "build_align_axis_y",
+                        ),
+                        ThemedSegmentedOption(
+                            value = AlignAxis.Z,
+                            label = "Z",
+                            leadingIndicatorColor = cs.tertiary,
+                            testTag = "build_align_axis_z",
+                        ),
+                    ),
+                    selectedValue = selectedAxis,
+                    onSelect = { selectedAxis = it },
+                    role = Role.RadioButton,
+                    fillMaxWidth = true,
+                    compact = true,
+                )
+            }
+
+            // 3. Align Edge or Distribute Action
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
+                ThemedSectionTitle(
+                    stringResource(
+                        if (selectedMode == AlignMode.DISTRIBUTE) {
+                            BuildStudioR.string.world_build_align_distribute_section
+                        } else {
+                            BuildStudioR.string.world_build_align_edge_section
+                        },
+                    ),
+                )
+                if (selectedMode == AlignMode.DISTRIBUTE) {
+                    ThemedButton(
+                        enabled = canExecuteDistribute,
+                        onClick = {
+                            onExecuteAlign(AlignMode.DISTRIBUTE, selectedAxis, AlignEdge.CENTER, false)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 52.dp)
+                            .testTag("build_align_distribute_apply"),
+                    ) {
+                        Text(stringResource(BuildStudioR.string.world_build_align_distribute_action))
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    ) {
+                        AlignEdgeActionButton(
+                            label = stringResource(BuildStudioR.string.world_build_align_edge_min),
+                            icon = LinkpointIcons.Layout.AlignHorizontalLeft,
+                            highlighted = lastEdge == AlignEdge.MIN,
+                            enabled = canExecuteEdgeAction,
+                            onClick = {
+                                lastEdge = AlignEdge.MIN
+                                onExecuteAlign(selectedMode, selectedAxis, AlignEdge.MIN, anchorToRoot)
+                            },
+                            modifier = Modifier.weight(1f).testTag("build_align_edge_min"),
+                        )
+                        AlignEdgeActionButton(
+                            label = stringResource(BuildStudioR.string.world_build_align_edge_center),
+                            icon = LinkpointIcons.Layout.AlignHorizontalCenter,
+                            highlighted = lastEdge == AlignEdge.CENTER,
+                            enabled = canExecuteEdgeAction,
+                            onClick = {
+                                lastEdge = AlignEdge.CENTER
+                                onExecuteAlign(selectedMode, selectedAxis, AlignEdge.CENTER, anchorToRoot)
+                            },
+                            modifier = Modifier.weight(1f).testTag("build_align_edge_center"),
+                        )
+                        AlignEdgeActionButton(
+                            label = stringResource(BuildStudioR.string.world_build_align_edge_max),
+                            icon = LinkpointIcons.Layout.AlignHorizontalRight,
+                            highlighted = lastEdge == AlignEdge.MAX,
+                            enabled = canExecuteEdgeAction,
+                            onClick = {
+                                lastEdge = AlignEdge.MAX
+                                onExecuteAlign(selectedMode, selectedAxis, AlignEdge.MAX, anchorToRoot)
+                            },
+                            modifier = Modifier.weight(1f).testTag("build_align_edge_max"),
+                        )
+                    }
+                }
+            }
+
+            // 4. Anchor Switch Row
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth().testTag("build_align_single_guidance"),
+                useDefaultBorder = false,
+                allowBorderlessInBrutalist = false,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                val contentCs = MaterialTheme.colorScheme
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Status.Info,
-                        contentDescription = null,
-                        tint = contentCs.primary,
-                    )
-                    Text(
-                        text = stringResource(BuildStudioR.string.world_build_align_select_two_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = contentCs.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        } else if (selectedMode == AlignMode.DISTRIBUTE && !canDistribute) {
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
-                containerColor = cs.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth().testTag("build_align_distribute_hint"),
-            ) {
-                val frostedCs = MaterialTheme.colorScheme
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Status.Info,
-                        contentDescription = null,
-                        tint = frostedCs.primary,
-                    )
-                    Text(
-                        text = stringResource(BuildStudioR.string.world_build_align_select_three_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = frostedCs.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
-
-        // 1. Alignment Mode
-        Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
-            ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_align_mode_section))
-            ThemedSegmentedSelector(
-                options = listOf(
-                    ThemedSegmentedOption(
-                        value = AlignMode.FLUSH,
-                        label = stringResource(BuildStudioR.string.world_build_align_mode_flush),
-                        testTag = "build_align_mode_flush",
-                    ),
-                    ThemedSegmentedOption(
-                        value = AlignMode.STACK,
-                        label = stringResource(BuildStudioR.string.world_build_align_mode_stack),
-                        testTag = "build_align_mode_stack",
-                    ),
-                    ThemedSegmentedOption(
-                        value = AlignMode.DISTRIBUTE,
-                        label = stringResource(BuildStudioR.string.world_build_align_mode_distribute),
-                        testTag = "build_align_mode_distribute",
-                    ),
-                ),
-                selectedValue = selectedMode,
-                onSelect = { selectedMode = it },
-                compact = true,
-            )
-        }
-
-        // 2. World Axis
-        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
-            ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_align_axis_section))
-            ThemedSegmentedSelector(
-                options = listOf(
-                    ThemedSegmentedOption(
-                        value = AlignAxis.X,
-                        label = "X",
-                        leadingIndicatorColor = cs.error,
-                        testTag = "build_align_axis_x",
-                    ),
-                    ThemedSegmentedOption(
-                        value = AlignAxis.Y,
-                        label = "Y",
-                        leadingIndicatorColor = cs.primary,
-                        testTag = "build_align_axis_y",
-                    ),
-                    ThemedSegmentedOption(
-                        value = AlignAxis.Z,
-                        label = "Z",
-                        leadingIndicatorColor = cs.tertiary,
-                        testTag = "build_align_axis_z",
-                    ),
-                ),
-                selectedValue = selectedAxis,
-                onSelect = { selectedAxis = it },
-                role = Role.RadioButton,
-                fillMaxWidth = true,
-                compact = true,
-            )
-        }
-
-        // 3. Align Edge or Distribute Action
-        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
-            ThemedSectionTitle(
-                stringResource(
-                    if (selectedMode == AlignMode.DISTRIBUTE) {
-                        BuildStudioR.string.world_build_align_distribute_section
-                    } else {
-                        BuildStudioR.string.world_build_align_edge_section
-                    },
-                ),
-            )
-            if (selectedMode == AlignMode.DISTRIBUTE) {
-                ThemedButton(
-                    enabled = canExecuteDistribute,
-                    onClick = {
-                        onExecuteAlign(AlignMode.DISTRIBUTE, selectedAxis, AlignEdge.CENTER, false)
-                    },
+                ThemedSwitchRow(
+                    title = anchorRootId?.let { id ->
+                        stringResource(BuildStudioR.string.world_build_align_anchor_to_root, id)
+                    } ?: stringResource(BuildStudioR.string.world_build_align_anchor_to_root_generic),
+                    checked = anchorToRoot,
+                    enabled = hasMultipleLinksets && selectedMode != AlignMode.DISTRIBUTE,
+                    onCheckedChange = { anchorToRoot = it },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 52.dp)
-                        .testTag("build_align_distribute_apply"),
-                ) {
-                    Text(stringResource(BuildStudioR.string.world_build_align_distribute_action))
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    AlignEdgeActionButton(
-                        label = stringResource(BuildStudioR.string.world_build_align_edge_min),
-                        icon = LinkpointIcons.Layout.AlignHorizontalLeft,
-                        highlighted = lastEdge == AlignEdge.MIN,
-                        enabled = canExecuteEdgeAction,
-                        onClick = {
-                            lastEdge = AlignEdge.MIN
-                            onExecuteAlign(selectedMode, selectedAxis, AlignEdge.MIN, anchorToRoot)
-                        },
-                        modifier = Modifier.weight(1f).testTag("build_align_edge_min"),
-                    )
-                    AlignEdgeActionButton(
-                        label = stringResource(BuildStudioR.string.world_build_align_edge_center),
-                        icon = LinkpointIcons.Layout.AlignHorizontalCenter,
-                        highlighted = lastEdge == AlignEdge.CENTER,
-                        enabled = canExecuteEdgeAction,
-                        onClick = {
-                            lastEdge = AlignEdge.CENTER
-                            onExecuteAlign(selectedMode, selectedAxis, AlignEdge.CENTER, anchorToRoot)
-                        },
-                        modifier = Modifier.weight(1f).testTag("build_align_edge_center"),
-                    )
-                    AlignEdgeActionButton(
-                        label = stringResource(BuildStudioR.string.world_build_align_edge_max),
-                        icon = LinkpointIcons.Layout.AlignHorizontalRight,
-                        highlighted = lastEdge == AlignEdge.MAX,
-                        enabled = canExecuteEdgeAction,
-                        onClick = {
-                            lastEdge = AlignEdge.MAX
-                            onExecuteAlign(selectedMode, selectedAxis, AlignEdge.MAX, anchorToRoot)
-                        },
-                        modifier = Modifier.weight(1f).testTag("build_align_edge_max"),
-                    )
-                }
+                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
+                        .testTag("build_align_anchor_switch"),
+                )
             }
-        }
-
-        // 4. Anchor Switch Row
-        ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
-            containerColor = cs.surfaceContainerLow,
-            useDefaultBorder = false,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            ThemedSwitchRow(
-                title = anchorRootId?.let { id ->
-                    stringResource(BuildStudioR.string.world_build_align_anchor_to_root, id)
-                } ?: stringResource(BuildStudioR.string.world_build_align_anchor_to_root_generic),
-                checked = anchorToRoot,
-                enabled = hasMultipleLinksets && selectedMode != AlignMode.DISTRIBUTE,
-                onCheckedChange = { anchorToRoot = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
-                    .testTag("build_align_anchor_switch"),
-            )
         }
     }
 }

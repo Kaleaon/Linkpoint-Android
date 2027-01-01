@@ -23,9 +23,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import sun.misc.Unsafe
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
@@ -575,18 +577,17 @@ class AsyncMaterialPreloadAndStagedInitTest {
         val expectedSceneMask =
             Material.UserVariantFilterBit.DIRECTIONAL_LIGHTING or
                 Material.UserVariantFilterBit.DYNAMIC_LIGHTING or
-                Material.UserVariantFilterBit.SHADOW_RECEIVER or
-                Material.UserVariantFilterBit.FOG
+                Material.UserVariantFilterBit.SHADOW_RECEIVER
         val expectedSkinnedMask = expectedSceneMask or Material.UserVariantFilterBit.SKINNING
-        val expectedUnlitFogMask = Material.UserVariantFilterBit.FOG
-        val expectedUnlitSkinnedMask = Material.UserVariantFilterBit.FOG or Material.UserVariantFilterBit.SKINNING
+        val expectedUnlitSkinnedMask = Material.UserVariantFilterBit.SKINNING
         val litOnlyBits =
             Material.UserVariantFilterBit.DIRECTIONAL_LIGHTING or
                 Material.UserVariantFilterBit.DYNAMIC_LIGHTING or
                 Material.UserVariantFilterBit.SHADOW_RECEIVER or
                 Material.UserVariantFilterBit.SSR
         val alwaysUnusedBits =
-            Material.UserVariantFilterBit.STE or
+            Material.UserVariantFilterBit.FOG or
+                Material.UserVariantFilterBit.STE or
                 Material.UserVariantFilterBit.MOTION_VECTORS
 
         assertEquals(
@@ -617,7 +618,6 @@ class AsyncMaterialPreloadAndStagedInitTest {
         assertEquals(expectedSceneMask, MaterialVariantWarmupCoordinator.SCENE_VARIANT_MASK)
         assertEquals(expectedSkinnedMask, MaterialVariantWarmupCoordinator.SKINNED_SCENE_VARIANT_MASK)
         assertEquals(0, MaterialVariantWarmupCoordinator.UNLIT_BASE_VARIANT_MASK)
-        assertEquals(expectedUnlitFogMask, MaterialVariantWarmupCoordinator.UNLIT_FOG_VARIANT_MASK)
         assertEquals(expectedUnlitSkinnedMask, MaterialVariantWarmupCoordinator.UNLIT_SKINNED_VARIANT_MASK)
 
         for (litSkinnedVsmName in listOf("prim_lit", "prim_lit_mask", "prim_lit_blend", "prim_lit_blend_2pass")) {
@@ -661,8 +661,6 @@ class AsyncMaterialPreloadAndStagedInitTest {
             Materials.MATERIAL_PRIM_LIT_EXT_PROBE_MASK_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED,
-            MATERIAL_PRIM_LIT_EXT_FL2_INSTANCED,
-            MATERIAL_PRIM_LIT_EXT_FL2_MASK_INSTANCED,
         )) {
             val maskNoSsrNoVsm = MaterialVariantWarmupCoordinator.variantMaskFor(litStaticName, ssrEnabled = false, vsmEnabled = false)
             assertEquals("Lit static material $litStaticName must use active scene mask", expectedSceneMask, maskNoSsrNoVsm)
@@ -692,6 +690,48 @@ class AsyncMaterialPreloadAndStagedInitTest {
             )
         }
 
+        for (litLowSkinnedName in listOf(
+            Materials.MATERIAL_PRIM_LIT_LOW,
+            Materials.MATERIAL_PRIM_LIT_MASK_LOW,
+        )) {
+            val maskSsrAndVsm = MaterialVariantWarmupCoordinator.variantMaskFor(litLowSkinnedName, ssrEnabled = true, vsmEnabled = true)
+            assertEquals(
+                "Low-tier skinned material $litLowSkinnedName must use SKINNED_SCENE_VARIANT_MASK without SSR or VSM",
+                expectedSkinnedMask,
+                maskSsrAndVsm,
+            )
+            assertEquals(0, maskSsrAndVsm and Material.UserVariantFilterBit.SSR)
+            assertEquals(0, maskSsrAndVsm and Material.UserVariantFilterBit.VSM)
+        }
+
+        for (fl2SkinnedName in listOf(
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS,
+        )) {
+            val maskNoSsrNoVsm = MaterialVariantWarmupCoordinator.variantMaskFor(fl2SkinnedName, ssrEnabled = false, vsmEnabled = false)
+            assertEquals("FL2 skinned material $fl2SkinnedName must include SKINNING", expectedSkinnedMask, maskNoSsrNoVsm)
+            assertEquals("FL2 skinned material $fl2SkinnedName must omit SSR when disabled", 0, maskNoSsrNoVsm and Material.UserVariantFilterBit.SSR)
+            assertEquals("FL2 skinned material $fl2SkinnedName must omit VSM when disabled", 0, maskNoSsrNoVsm and Material.UserVariantFilterBit.VSM)
+            assertEquals("FL2 skinned material $fl2SkinnedName must omit unused bits", 0, maskNoSsrNoVsm and alwaysUnusedBits)
+
+            val maskSsr = MaterialVariantWarmupCoordinator.variantMaskFor(fl2SkinnedName, ssrEnabled = true, vsmEnabled = false)
+            assertEquals(
+                "FL2 skinned material $fl2SkinnedName must omit SSR even when ssrEnabled=true",
+                expectedSkinnedMask,
+                maskSsr,
+            )
+
+            val maskSsrAndVsm = MaterialVariantWarmupCoordinator.variantMaskFor(fl2SkinnedName, ssrEnabled = true, vsmEnabled = true)
+            assertEquals(
+                "FL2 skinned material $fl2SkinnedName must include SKINNING and VSM without SSR",
+                expectedSkinnedMask or Material.UserVariantFilterBit.VSM,
+                maskSsrAndVsm,
+            )
+            assertEquals(0, maskSsrAndVsm and Material.UserVariantFilterBit.SSR)
+        }
+
         for (litLowStaticName in listOf(
             "terrain_low",
             Materials.MATERIAL_PRIM_LIT_LOW_INSTANCED,
@@ -699,7 +739,22 @@ class AsyncMaterialPreloadAndStagedInitTest {
         )) {
             val maskSsrAndVsm = MaterialVariantWarmupCoordinator.variantMaskFor(litLowStaticName, ssrEnabled = true, vsmEnabled = true)
             assertEquals(
-                "Low-tier static material $litLowStaticName must use SCENE_VARIANT_MASK | VSM without SKINNING or SSR",
+                "Low-tier static material $litLowStaticName must use SCENE_VARIANT_MASK without SKINNING, SSR, or VSM",
+                expectedSceneMask,
+                maskSsrAndVsm,
+            )
+            assertEquals(0, maskSsrAndVsm and Material.UserVariantFilterBit.SKINNING)
+            assertEquals(0, maskSsrAndVsm and Material.UserVariantFilterBit.SSR)
+            assertEquals(0, maskSsrAndVsm and Material.UserVariantFilterBit.VSM)
+        }
+
+        for (fl2StaticName in listOf(
+            MATERIAL_PRIM_LIT_EXT_FL2_INSTANCED,
+            MATERIAL_PRIM_LIT_EXT_FL2_MASK_INSTANCED,
+        )) {
+            val maskSsrAndVsm = MaterialVariantWarmupCoordinator.variantMaskFor(fl2StaticName, ssrEnabled = true, vsmEnabled = true)
+            assertEquals(
+                "Non-SSR static material $fl2StaticName must use SCENE_VARIANT_MASK | VSM without SKINNING or SSR",
                 expectedSceneMask or Material.UserVariantFilterBit.VSM,
                 maskSsrAndVsm,
             )
@@ -710,7 +765,7 @@ class AsyncMaterialPreloadAndStagedInitTest {
         for (unlitSkinnedName in listOf("prim", "prim_mask", "prim_blend", "prim_blend_2pass", "avatar_silhouette")) {
             val mask = MaterialVariantWarmupCoordinator.variantMaskFor(unlitSkinnedName, ssrEnabled = true, vsmEnabled = true)
             assertEquals(
-                "Unlit skinned $unlitSkinnedName must warm VSM depth moments alongside FOG | SKINNING",
+                "Unlit skinned $unlitSkinnedName must warm VSM depth moments alongside SKINNING",
                 expectedUnlitSkinnedMask or Material.UserVariantFilterBit.VSM,
                 mask,
             )
@@ -729,18 +784,19 @@ class AsyncMaterialPreloadAndStagedInitTest {
         for (unlitInstancedName in listOf(Materials.MATERIAL_PRIM_INSTANCED, Materials.MATERIAL_PRIM_MASK_INSTANCED)) {
             val mask = MaterialVariantWarmupCoordinator.variantMaskFor(unlitInstancedName, ssrEnabled = true, vsmEnabled = true)
             assertEquals(
-                "Unlit instanced $unlitInstancedName must warm FOG | VSM without SKINNING",
-                expectedUnlitFogMask or Material.UserVariantFilterBit.VSM,
+                "Unlit instanced $unlitInstancedName must warm VSM only without SKINNING or FOG",
+                Material.UserVariantFilterBit.VSM,
                 mask,
             )
             assertEquals("Unlit instanced $unlitInstancedName must omit SKINNING", 0, mask and Material.UserVariantFilterBit.SKINNING)
             assertEquals("Unlit instanced $unlitInstancedName must omit lit/shadow-receiver/SSR bits", 0, mask and litOnlyBits)
+            assertEquals("Unlit instanced $unlitInstancedName must omit unused bits", 0, mask and alwaysUnusedBits)
             assertEquals(
-                expectedUnlitFogMask,
+                0,
                 MaterialVariantWarmupCoordinator.variantMaskFor(unlitInstancedName, vsmEnabled = false),
             )
             assertEquals(
-                expectedUnlitFogMask,
+                0,
                 MaterialVariantWarmupCoordinator.variantMaskFor(unlitInstancedName, vsmEnabled = true, allowShadows = false),
             )
         }
@@ -752,9 +808,10 @@ class AsyncMaterialPreloadAndStagedInitTest {
 
         for (unlitWorldName in listOf("water", "weather_precip", "beacon", "particle", "particle_add", "particle_multiply", "particle_screen", "flat")) {
             val mask = MaterialVariantWarmupCoordinator.variantMaskFor(unlitWorldName, ssrEnabled = true, vsmEnabled = true)
-            assertEquals("Unlit world material $unlitWorldName must warm FOG only", expectedUnlitFogMask, mask)
+            assertEquals("Unlit world material $unlitWorldName must use base mask 0", 0, mask)
             assertEquals("Unlit world material $unlitWorldName must omit lit/shadow/SSR/VSM bits", 0, mask and (litOnlyBits or Material.UserVariantFilterBit.VSM))
             assertEquals("Unlit world material $unlitWorldName must omit SKINNING", 0, mask and Material.UserVariantFilterBit.SKINNING)
+            assertEquals("Unlit world material $unlitWorldName must omit unused bits", 0, mask and alwaysUnusedBits)
         }
 
         assertEquals(
@@ -809,10 +866,9 @@ class AsyncMaterialPreloadAndStagedInitTest {
             )
             assertEquals("$litSkinnedName must strip shadow/VSM/skinning when both disallowed", 0, neither and (shadowAndVsmBits or skinningBit))
             assertEquals(
-                "$litSkinnedName with no shadows/skinning/SSR must keep DIRECTIONAL_LIGHTING | DYNAMIC_LIGHTING | FOG",
+                "$litSkinnedName with no shadows/skinning/SSR must keep DIRECTIONAL_LIGHTING | DYNAMIC_LIGHTING",
                 Material.UserVariantFilterBit.DIRECTIONAL_LIGHTING or
-                    Material.UserVariantFilterBit.DYNAMIC_LIGHTING or
-                    Material.UserVariantFilterBit.FOG,
+                    Material.UserVariantFilterBit.DYNAMIC_LIGHTING,
                 neither,
             )
         }
@@ -827,10 +883,9 @@ class AsyncMaterialPreloadAndStagedInitTest {
             )
             assertEquals("$litStaticName must strip SHADOW_RECEIVER and VSM when allowShadows=false", 0, noShadows and shadowAndVsmBits)
             assertEquals(
-                "$litStaticName must keep DIRECTIONAL_LIGHTING | DYNAMIC_LIGHTING | FOG",
+                "$litStaticName must keep DIRECTIONAL_LIGHTING | DYNAMIC_LIGHTING",
                 Material.UserVariantFilterBit.DIRECTIONAL_LIGHTING or
-                    Material.UserVariantFilterBit.DYNAMIC_LIGHTING or
-                    Material.UserVariantFilterBit.FOG,
+                    Material.UserVariantFilterBit.DYNAMIC_LIGHTING,
                 noShadows,
             )
         }
@@ -852,7 +907,7 @@ class AsyncMaterialPreloadAndStagedInitTest {
                 allowSkinning = false,
             )
             assertEquals("$unlitSkinnedName must strip SKINNING when allowSkinning=false", 0, noSkinning and skinningBit)
-            assertEquals("$unlitSkinnedName must keep FOG only when allowShadows=false and allowSkinning=false", Material.UserVariantFilterBit.FOG, noSkinning)
+            assertEquals("$unlitSkinnedName must be 0 when allowShadows=false and allowSkinning=false", 0, noSkinning)
         }
     }
 
@@ -1132,5 +1187,156 @@ class AsyncMaterialPreloadAndStagedInitTest {
         } finally {
             cacheDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun `lazy FL2 and projector extended PBR materials resolve through warmOptionalVariantImpl and schedule warmup on first load`() {
+        val unsafeField = Unsafe::class.java.getDeclaredField("theUnsafe").apply { isAccessible = true }
+        val unsafe = unsafeField.get(null) as Unsafe
+        val materials = unsafe.allocateInstance(Materials::class.java) as Materials
+        fun setMaterialsField(fieldName: String, value: Any?) {
+            val field = Materials::class.java.getDeclaredField(fieldName).apply { isAccessible = true }
+            field.set(materials, value)
+        }
+        setMaterialsField("destroyed", false)
+        setMaterialsField("warmupCoordinator", MaterialVariantWarmupCoordinator())
+        setMaterialsField("activeWarmupSettings", null)
+        setMaterialsField("lazyProjectorMaterials", HashMap<String, Material>())
+        setMaterialsField("failedLazyProjectorMaterials", HashSet<String>())
+
+        val fakeMaterials = LinkedHashMap<String, Material>()
+        fun fakeMaterialFor(name: String): Material = fakeMaterials.getOrPut(name) {
+            unsafe.allocateInstance(Material::class.java) as Material
+        }
+
+        val fl2Names = listOf(
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS,
+        )
+        val projNames = listOf(
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
+        )
+
+        val compiledCalls = mutableListOf<Triple<Material, Material.CompilerPriorityQueue, Int>>()
+        val recordCompile: (Material, Material.CompilerPriorityQueue, Int, android.os.Handler?, Runnable) -> Unit =
+            { mat, queue, mask, _, _ ->
+                val _ = compiledCalls.add(Triple(mat, queue, mask))
+            }
+
+        // 1. Before warmup settings exist, lazy load succeeds without scheduling warmup.
+        val firstFl2 = materials.ensureLazyProjectorMaterial(
+            assetName = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2,
+            loader = { name -> fakeMaterialFor(name) },
+            compileMaterial = recordCompile,
+        )
+        assertSame(fakeMaterialFor(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2), firstFl2)
+        assertSame(firstFl2, materials.coreWarmupMaterialForName(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2))
+        assertTrue("No warmup should run before activeWarmupSettings is initialized", compiledCalls.isEmpty())
+
+        // 2. Direct warmOptionalVariantImpl resolves lazy FL2 material, saves settings, and compiles with FL2 mask (SKINNING + VSM, no SSR).
+        val expectedFl2Mask = MaterialVariantWarmupCoordinator.SKINNED_SCENE_VARIANT_MASK or Material.UserVariantFilterBit.VSM
+        val expectedProjMask = MaterialVariantWarmupCoordinator.SKINNED_SCENE_VARIANT_MASK or
+            Material.UserVariantFilterBit.SSR or
+            Material.UserVariantFilterBit.VSM
+
+        assertTrue(
+            materials.warmOptionalVariantImpl(
+                name = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2,
+                handler = null,
+                ssrEnabled = true,
+                vsmEnabled = true,
+                allowShadows = true,
+                allowSkinning = true,
+                onVariantWarmed = null,
+                compileMaterial = recordCompile,
+            ),
+        )
+        assertNotNull("warmOptionalVariantImpl must save activeWarmupSettings", materials.activeWarmupSettings)
+        assertEquals(1, compiledCalls.size)
+        assertSame(firstFl2, compiledCalls[0].first)
+        assertEquals(Material.CompilerPriorityQueue.LOW, compiledCalls[0].second)
+        assertEquals(expectedFl2Mask, compiledCalls[0].third)
+
+        // 3. With activeWarmupSettings saved, lazy-loading remaining FL2 and projector shaders schedules warmup on first load only.
+        for (name in fl2Names.drop(1) + projNames) {
+            val loaded = materials.ensureLazyProjectorMaterial(
+                assetName = name,
+                loader = { fakeMaterialFor(it) },
+                compileMaterial = recordCompile,
+            )
+            assertSame(fakeMaterialFor(name), loaded)
+            assertSame(loaded, materials.coreWarmupMaterialForName(name))
+        }
+        assertEquals(8, compiledCalls.size)
+        for ((index, name) in fl2Names.withIndex()) {
+            assertSame(fakeMaterialFor(name), compiledCalls[index].first)
+            assertEquals("FL2 $name must compile without SSR", expectedFl2Mask, compiledCalls[index].third)
+        }
+        for ((offset, name) in projNames.withIndex()) {
+            val call = compiledCalls[fl2Names.size + offset]
+            assertSame(fakeMaterialFor(name), call.first)
+            assertEquals("Projector $name must compile with SKINNING, SSR, and VSM", expectedProjMask, call.third)
+        }
+
+        // Calling ensureLazyProjectorMaterial again returns the cached material without re-scheduling warmup.
+        val cachedProj = materials.ensureLazyProjectorMaterial(
+            assetName = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ,
+            loader = { error("Cached lazy material must not invoke loader") },
+            compileMaterial = recordCompile,
+        )
+        assertSame(fakeMaterialFor(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ), cachedProj)
+        assertEquals(8, compiledCalls.size)
+
+        // 4. Non-scene lazy shaders (projector_gobo_blit, god_rays_composite) load cleanly, return false from warmOptionalVariantImpl, and skip compilation.
+        for (nonSceneName in listOf(ProjectorGoboAtlas.MATERIAL_PROJECTOR_GOBO_BLIT, "god_rays_composite")) {
+            val loaded = materials.ensureLazyProjectorMaterial(
+                assetName = nonSceneName,
+                loader = { fakeMaterialFor(it) },
+                compileMaterial = recordCompile,
+            )
+            assertSame(fakeMaterialFor(nonSceneName), loaded)
+            assertNull(materials.coreWarmupMaterialForName(nonSceneName))
+            assertFalse(
+                materials.warmOptionalVariantImpl(
+                    name = nonSceneName,
+                    handler = null,
+                    ssrEnabled = true,
+                    vsmEnabled = true,
+                    allowShadows = true,
+                    allowSkinning = true,
+                    onVariantWarmed = null,
+                    compileMaterial = recordCompile,
+                ),
+            )
+        }
+        assertEquals("Non-scene lazy shaders must not trigger scene variant compilation", 8, compiledCalls.size)
+
+        // 5. Destroyed Materials skips loading and warmup cleanly.
+        materials.destroyed = true
+        assertNull(
+            materials.ensureLazyProjectorMaterial(
+                assetName = "destroyed_lazy_material",
+                loader = { error("Destroyed Materials must not invoke loader") },
+                compileMaterial = recordCompile,
+            ),
+        )
+        assertFalse(
+            materials.warmOptionalVariantImpl(
+                name = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2,
+                handler = null,
+                ssrEnabled = true,
+                vsmEnabled = true,
+                allowShadows = true,
+                allowSkinning = true,
+                onVariantWarmed = null,
+                compileMaterial = recordCompile,
+            ),
+        )
+        assertEquals(8, compiledCalls.size)
     }
 }

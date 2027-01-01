@@ -1,5 +1,11 @@
 package app.linkpoint.viewer.ui
 
+import android.app.Activity
+import android.content.Intent
+import android.media.RingtoneManager
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
@@ -19,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -27,11 +34,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.core.content.IntentCompat
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.CompanionStartResult
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.biometricSavedAccountUnlockEnabled
 import app.linkpoint.viewer.data.hasSavedPassword
@@ -81,6 +91,25 @@ fun AltAccountSwitcherDialog(
     val activeName = host.activeAccountLabel()
     var pendingRemoveProfile by remember { mutableStateOf<Pair<SavedAccountProfile, String>?>(null) }
     var biometricSwitchError by remember { mutableStateOf<String?>(null) }
+    var expandedIdentityKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingToneProfileKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val accountTonePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val targetKey = pendingToneProfileKey
+        pendingToneProfileKey = null
+        if (result.resultCode != Activity.RESULT_OK || targetKey == null) return@rememberLauncherForActivityResult
+        val targetProfile = accounts.firstOrNull { it.normalizedIdentity() == targetKey }
+            ?: return@rememberLauncherForActivityResult
+        val pickedUri = result.data?.let { data ->
+            IntentCompat.getParcelableExtra(data, RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
+        }
+        val storedTone = pickedUri?.toString() ?: Prefs.NOTIFICATION_TONE_SILENT
+        host.updateSavedAccountIdentity(
+            profile = targetProfile,
+            notificationToneUri = storedTone,
+        )
+    }
 
     fun runWithBiometricGate(
         profile: SavedAccountProfile,
@@ -321,6 +350,50 @@ fun AltAccountSwitcherDialog(
                                 }
                             },
                             onRemove = { pendingRemoveProfile = profile to gridLabel },
+                            identityEditorExpanded = expandedIdentityKey == accountScope,
+                            onToggleIdentityEditor = {
+                                expandedIdentityKey = if (expandedIdentityKey == accountScope) null else accountScope
+                            },
+                            onUpdateIdentity = { accentKey, roleBadge, toneUri, useDistinctGroup ->
+                                host.updateSavedAccountIdentity(
+                                    profile = profile,
+                                    accentColorKey = accentKey,
+                                    roleBadge = roleBadge,
+                                    notificationToneUri = toneUri,
+                                    useDistinctNotificationGroup = useDistinctGroup,
+                                )
+                            },
+                            onPickNotificationTone = {
+                                pendingToneProfileKey = accountScope
+                                val defaultUri = runCatching {
+                                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                                }.getOrNull()
+                                val existingUri = when {
+                                    Prefs.isSilentNotificationTone(profile.notificationToneUri) -> null
+
+                                    !profile.notificationToneUri.isNullOrBlank() ->
+                                        runCatching { profile.notificationToneUri?.toUri() }.getOrNull() ?: defaultUri
+
+                                    else -> defaultUri
+                                }
+                                val pickerIntent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                                    putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
+                                    putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                                    putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
+                                    putExtra(
+                                        RingtoneManager.EXTRA_RINGTONE_TITLE,
+                                        context.getString(
+                                            FeatureSettingsR.string.account_identity_tone_picker_title,
+                                            profile.residentName,
+                                        ),
+                                    )
+                                    if (defaultUri != null) {
+                                        putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, defaultUri)
+                                    }
+                                    putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri)
+                                }
+                                val _ = runCatching { accountTonePickerLauncher.launch(pickerIntent) }
+                            },
                         )
                     }
                 }

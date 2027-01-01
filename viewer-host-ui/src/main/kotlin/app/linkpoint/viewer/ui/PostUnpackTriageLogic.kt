@@ -9,6 +9,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.CancellationException
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /** Deterministic triage category for items unpacked from a Second Life box. */
 enum class UnpackTriageCategory {
@@ -325,18 +326,20 @@ object PostUnpackTriageLogic {
                 trashedCount += bulk.succeeded
                 failedCount += bulk.failed
                 if (bulk.failed > 0) context?.getString(ViewerResourceBridge.stringResByName("world_action_error_request_failed", "Request failed"))?.let(errors::add)
-                val failedSet = bulk.failedIds
-                val succeededEntries = validTrashItems
-                    .filter { it.id !in failedSet }
-                    .take(bulk.succeeded)
-                    .map { item ->
-                        InventoryUndoCommand.TrashedEntry(
-                            id = item.id,
-                            isFolder = false,
-                            name = item.name,
-                            previousParentId = item.parentId,
-                        )
-                    }
+                val succeededEntries = if (bulk.succeeded > 0) {
+                    validTrashItems
+                        .filter { it.id in bulk.succeededIds }
+                        .map { item ->
+                            InventoryUndoCommand.TrashedEntry(
+                                id = item.id,
+                                isFolder = false,
+                                name = item.name,
+                                previousParentId = item.parentId,
+                            )
+                        }
+                } else {
+                    emptyList()
+                }
                 if (succeededEntries.isNotEmpty()) {
                     subCommands.add(InventoryUndoCommand.Trash(entries = succeededEntries))
                 }
@@ -376,7 +379,7 @@ object PostUnpackTriageLogic {
             destinationFolderId != null &&
             destinationFolderId != prevParentId
         ) {
-            val mutabilityError = folderMutabilityError(inv, folder)
+            val mutabilityError = folderMutabilityError(inv, folder, context)
             if (mutabilityError != null) {
                 failedCount += 1
                 folderMoveFailed = true
@@ -390,7 +393,10 @@ object PostUnpackTriageLogic {
             ) {
                 failedCount += 1
                 folderMoveFailed = true
-                errors.add("Cannot move folder \"${folder.name}\" into the selected destination.")
+                errors.add(
+                    context?.getString(UiComponentsR.string.post_unpack_triage_error_invalid_destination, folder.name)
+                        ?: "Cannot move folder \"${folder.name}\" into the selected destination.",
+                )
             } else {
                 val destName = inv.folders[destinationFolderId]?.name.orEmpty()
                 try {
@@ -457,6 +463,7 @@ object PostUnpackTriageLogic {
         undoCoordinator: InventoryUndoCoordinator,
         context: Context? = null,
     ): TriageBatchExecutionResult {
+        val scopeGeneration = undoCoordinator.state.value.scopeGeneration
         val eligible = ArrayList<InventoryFolder>()
         var precheckFailed = 0
         val precheckErrors = ArrayList<String>()
@@ -464,7 +471,7 @@ object PostUnpackTriageLogic {
         for (folder in folderIds.distinct().mapNotNull { inv.folders[it] }) {
             val prevParent = folder.parentId
             if (prevParent == destinationFolderId || inv.isFolderInTrash(folder.id)) continue
-            val mutabilityError = folderMutabilityError(inv, folder)
+            val mutabilityError = folderMutabilityError(inv, folder, context)
             if (mutabilityError != null) {
                 precheckFailed += 1
                 precheckErrors.add(mutabilityError)
@@ -478,7 +485,10 @@ object PostUnpackTriageLogic {
                 )
             ) {
                 precheckFailed += 1
-                precheckErrors.add("Cannot move folder \"${folder.name}\" into the selected destination.")
+                precheckErrors.add(
+                    context?.getString(UiComponentsR.string.post_unpack_triage_error_invalid_destination, folder.name)
+                        ?: "Cannot move folder \"${folder.name}\" into the selected destination.",
+                )
                 continue
             }
             eligible.add(folder)
@@ -511,8 +521,10 @@ object PostUnpackTriageLogic {
                     ),
                     destinationFolderId = destinationFolderId,
                     destinationName = destName,
-                )
-                undoCoordinator.record(command)
+                ).takeIf { undoCoordinator.recordIfCurrent(it, scopeGeneration) }
+                if (undoCoordinator.state.value.scopeGeneration != scopeGeneration) {
+                    return TriageBatchExecutionResult(scopeChanged = true)
+                }
                 TriageBatchExecutionResult(
                     movedFolderCount = 1,
                     failedCount = precheckFailed,
@@ -522,6 +534,9 @@ object PostUnpackTriageLogic {
             } catch (err: CancellationException) {
                 throw err
             } catch (err: Exception) {
+                if (undoCoordinator.state.value.scopeGeneration != scopeGeneration) {
+                    return TriageBatchExecutionResult(scopeChanged = true)
+                }
                 val allErrors = precheckErrors + triageFailureDetail(
                     err,
                     context,
@@ -540,27 +555,32 @@ object PostUnpackTriageLogic {
                     itemIds = emptyList(),
                     destinationFolderId = destinationFolderId,
                 )
-                val failedSet = bulk.failedIds
-                val succeededEntries = eligible
-                    .filter { it.id !in failedSet }
-                    .take(bulk.succeeded)
-                    .mapNotNull { folder ->
-                        val prevParent = folder.parentId ?: return@mapNotNull null
-                        InventoryUndoCommand.MovedEntry(
-                            id = folder.id,
-                            isFolder = true,
-                            name = folder.name,
-                            previousParentId = prevParent,
-                        )
-                    }
+                val succeededEntries = if (bulk.succeeded > 0) {
+                    eligible
+                        .filter { it.id in bulk.succeededIds }
+                        .mapNotNull { folder ->
+                            val prevParent = folder.parentId ?: return@mapNotNull null
+                            InventoryUndoCommand.MovedEntry(
+                                id = folder.id,
+                                isFolder = true,
+                                name = folder.name,
+                                previousParentId = prevParent,
+                            )
+                        }
+                } else {
+                    emptyList()
+                }
                 val command = if (succeededEntries.isNotEmpty()) {
                     InventoryUndoCommand.Move(
                         entries = succeededEntries,
                         destinationFolderId = destinationFolderId,
                         destinationName = destName,
-                    ).also(undoCoordinator::record)
+                    ).takeIf { undoCoordinator.recordIfCurrent(it, scopeGeneration) }
                 } else {
                     null
+                }
+                if (undoCoordinator.state.value.scopeGeneration != scopeGeneration) {
+                    return TriageBatchExecutionResult(scopeChanged = true)
                 }
                 TriageBatchExecutionResult(
                     movedFolderCount = bulk.succeeded,
@@ -573,6 +593,9 @@ object PostUnpackTriageLogic {
             } catch (err: CancellationException) {
                 throw err
             } catch (err: Exception) {
+                if (undoCoordinator.state.value.scopeGeneration != scopeGeneration) {
+                    return TriageBatchExecutionResult(scopeChanged = true)
+                }
                 val allErrors = precheckErrors + triageFailureDetail(
                     err,
                     context,
@@ -598,13 +621,14 @@ object PostUnpackTriageLogic {
         undoCoordinator: InventoryUndoCoordinator,
         context: Context? = null,
     ): TriageBatchExecutionResult {
+        val scopeGeneration = undoCoordinator.state.value.scopeGeneration
         val eligible = ArrayList<InventoryFolder>()
         var precheckFailed = 0
         val precheckErrors = ArrayList<String>()
 
         for (folder in folderIds.distinct().mapNotNull { inv.folders[it] }) {
             if (inv.isFolderInTrash(folder.id)) continue
-            val mutabilityError = folderMutabilityError(inv, folder)
+            val mutabilityError = folderMutabilityError(inv, folder, context)
             if (mutabilityError != null) {
                 precheckFailed += 1
                 precheckErrors.add(mutabilityError)
@@ -638,8 +662,10 @@ object PostUnpackTriageLogic {
                             previousParentId = prevParent,
                         ),
                     ),
-                )
-                undoCoordinator.record(command)
+                ).takeIf { undoCoordinator.recordIfCurrent(it, scopeGeneration) }
+                if (undoCoordinator.state.value.scopeGeneration != scopeGeneration) {
+                    return TriageBatchExecutionResult(scopeChanged = true)
+                }
                 TriageBatchExecutionResult(
                     trashedCount = 1,
                     failedCount = precheckFailed,
@@ -649,6 +675,9 @@ object PostUnpackTriageLogic {
             } catch (err: CancellationException) {
                 throw err
             } catch (err: Exception) {
+                if (undoCoordinator.state.value.scopeGeneration != scopeGeneration) {
+                    return TriageBatchExecutionResult(scopeChanged = true)
+                }
                 val allErrors = precheckErrors + triageFailureDetail(
                     err,
                     context,
@@ -666,23 +695,29 @@ object PostUnpackTriageLogic {
                     folderIds = eligible.map { it.id },
                     itemIds = emptyList(),
                 )
-                val failedSet = bulk.failedIds
-                val succeededEntries = eligible
-                    .filter { it.id !in failedSet }
-                    .take(bulk.succeeded)
-                    .mapNotNull { folder ->
-                        val prevParent = folder.parentId ?: return@mapNotNull null
-                        InventoryUndoCommand.TrashedEntry(
-                            id = folder.id,
-                            isFolder = true,
-                            name = folder.name,
-                            previousParentId = prevParent,
-                        )
-                    }
+                val succeededEntries = if (bulk.succeeded > 0) {
+                    eligible
+                        .filter { it.id in bulk.succeededIds }
+                        .mapNotNull { folder ->
+                            val prevParent = folder.parentId ?: return@mapNotNull null
+                            InventoryUndoCommand.TrashedEntry(
+                                id = folder.id,
+                                isFolder = true,
+                                name = folder.name,
+                                previousParentId = prevParent,
+                            )
+                        }
+                } else {
+                    emptyList()
+                }
                 val command = if (succeededEntries.isNotEmpty()) {
-                    InventoryUndoCommand.Trash(entries = succeededEntries).also(undoCoordinator::record)
+                    InventoryUndoCommand.Trash(entries = succeededEntries)
+                        .takeIf { undoCoordinator.recordIfCurrent(it, scopeGeneration) }
                 } else {
                     null
+                }
+                if (undoCoordinator.state.value.scopeGeneration != scopeGeneration) {
+                    return TriageBatchExecutionResult(scopeChanged = true)
                 }
                 TriageBatchExecutionResult(
                     trashedCount = bulk.succeeded,
@@ -695,6 +730,9 @@ object PostUnpackTriageLogic {
             } catch (err: CancellationException) {
                 throw err
             } catch (err: Exception) {
+                if (undoCoordinator.state.value.scopeGeneration != scopeGeneration) {
+                    return TriageBatchExecutionResult(scopeChanged = true)
+                }
                 val allErrors = precheckErrors + triageFailureDetail(
                     err,
                     context,
@@ -729,26 +767,48 @@ object PostUnpackTriageLogic {
         fallback.orEmpty()
     }
 
-    private fun folderMutabilityError(inv: InventoryState, folder: InventoryFolder): String? {
+    private fun folderMutabilityError(
+        inv: InventoryState,
+        folder: InventoryFolder,
+        context: Context? = null,
+    ): String? {
         if (inv.isLibraryFolder(folder.id)) {
-            return "Library folder \"${folder.name}\" is read-only and cannot be modified."
+            val cleanName = folder.name.trim().takeIf { it.isNotEmpty() }
+            return if (cleanName != null) {
+                context?.getString(UiComponentsR.string.core_notice_library_folder_read_only_named, cleanName)
+                    ?: "Library folder \"$cleanName\" is read-only and cannot be modified."
+            } else {
+                context?.getString(UiComponentsR.string.core_notice_library_folder_read_only)
+                    ?: "Library folders are read-only."
+            }
         }
         if (inv.isSystemProtectedFolder(folder.id)) {
-            return "System folder \"${folder.name}\" is protected and cannot be renamed, moved, or deleted."
+            return context?.getString(UiComponentsR.string.core_notice_system_folder_protected, folder.name)
+                ?: "System folder \"${folder.name}\" is protected and cannot be renamed, moved, or deleted."
         }
         if (inv.isCurrentOutfitFolder(folder.id)) {
-            return "Folders inside Current Outfit cannot be renamed, moved, or deleted."
+            return context?.getString(UiComponentsR.string.core_notice_cof_folders_protected)
+                ?: "Folders inside Current Outfit cannot be renamed, moved, or deleted."
         }
         if (inv.isUserProtectedFolder(folder.id)) {
-            return "Protected folder \"${folder.name}\" cannot be renamed, moved, deleted, or shared. Unprotect it first."
+            return context?.getString(UiComponentsR.string.core_notice_user_folder_protected, folder.name)
+                ?: "Protected folder \"${folder.name}\" cannot be renamed, moved, deleted, or shared. Unprotect it first."
         }
         val protectedAncestor = inv.firstProtectedAncestor(folder.id)
         if (protectedAncestor != null) {
-            return "Folder \"${folder.name}\" is inside protected folder \"${protectedAncestor.name}\" and cannot be modified. Unprotect \"${protectedAncestor.name}\" first."
+            return context?.getString(
+                UiComponentsR.string.core_notice_folder_inside_protected_ancestor,
+                folder.name,
+                protectedAncestor.name,
+            ) ?: "Folder \"${folder.name}\" is inside protected folder \"${protectedAncestor.name}\" and cannot be modified. Unprotect \"${protectedAncestor.name}\" first."
         }
         val protectedDescendant = inv.firstProtectedDescendant(folder.id)
         if (protectedDescendant != null) {
-            return "Folder \"${folder.name}\" contains protected folder \"${protectedDescendant.name}\" and cannot be modified. Unprotect it first."
+            return context?.getString(
+                UiComponentsR.string.core_notice_ancestor_contains_protected_folder,
+                folder.name,
+                protectedDescendant.name,
+            ) ?: "Folder \"${folder.name}\" contains protected folder \"${protectedDescendant.name}\" and cannot be modified. Unprotect it first."
         }
         return null
     }

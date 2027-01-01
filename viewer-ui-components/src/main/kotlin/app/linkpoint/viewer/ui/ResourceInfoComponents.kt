@@ -30,6 +30,7 @@ import app.linkpoint.core.scene.ObjectCostData
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -327,23 +328,29 @@ private fun ObjectWeightMetricRow(
     value: String,
 ) {
     val cs = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = cs.onSurfaceVariant,
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Medium,
-            color = cs.onSurface,
-        )
-    }
+    ThemedAdaptiveKeyValueRow(
+        labelWeight = 0.45f,
+        valueWeight = 0.55f,
+        rowVerticalAlignment = Alignment.CenterVertically,
+        stackWidthThreshold = 260.dp,
+        label = { labelModifier ->
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurfaceVariant,
+                modifier = labelModifier,
+            )
+        },
+        value = { valueModifier ->
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                color = cs.onSurface,
+                modifier = valueModifier,
+            )
+        },
+    )
 }
 
 @Composable

@@ -73,6 +73,7 @@
     <string name="group_action_invite_member">Mitglied einladen</string>
     <string name="group_action_new_role">Neue Rolle</string>
     <string name="group_action_refresh_bans">Aktualisieren</string>
+    <string name="group_action_switch_title">Titel wechseln</string>
     <string name="group_action_unban">Sperre aufheben</string>
     <string name="group_active_role_label">Aktive Rolle</string>
     <string name="group_assign_roles_empty">Gruppenrollen werden geladen…</string>
@@ -95,7 +96,7 @@
         <item quantity="one">%1$d Einwohner entbannen</item>
         <item quantity="other">%1$d Einwohner entbannen</item>
     </plurals>
-    <string name="group_bans_cap_unavailable_body">Diese Region unterstützt die Funktion GroupBanList nicht, daher sind Gruppensperren hier deaktiviert.</string>
+    <string name="group_bans_cap_unavailable_body">Diese Region unterstützt keine Gruppen-Bannlisten, daher sind die Bann-Steuerelemente hier deaktiviert.</string>
     <string name="group_bans_cap_unavailable_title">Gruppen-Sperrliste nicht verfügbar</string>
     <string name="group_bans_empty">Derzeit sind keine Einwohner aus dieser Gruppe gesperrt.</string>
     <string name="group_bans_loading">Sperrliste wird geladen…</string>
@@ -228,6 +229,9 @@
     <string name="group_notice_schedule_offline_hint">Sendet automatisch bei Verbindung; zeigt offline eine lokale Erinnerung.</string>
     <string name="group_notice_schedule_zone_local">Lokal</string>
     <string name="group_notice_template_delete">Vorlage löschen</string>
+    <string name="group_notice_template_delete_confirm_action">Löschen</string>
+    <string name="group_notice_template_delete_confirm_message">\"%1$s\" löschen? Diese gespeicherte Gruppenmitteilungsvorlage kann nicht wiederhergestellt werden.</string>
+    <string name="group_notice_template_delete_confirm_title">Mitteilungsvorlage löschen?</string>
     <string name="group_notice_template_saved">Vorlage für diese Gruppe gespeichert.</string>
     <string name="group_notice_templates_empty">Noch keine gespeicherten Vorlagen.</string>
     <string name="group_notice_templates_label">Vorlagen</string>
@@ -344,6 +348,30 @@
     <string name="group_sort_alphabetical">Alphabetisch</string>
     <string name="group_sort_recent_activity">Letzte Aktivität</string>
     <string name="group_sort_unread_first">Ungelesene zuerst</string>
+    <string name="group_titles_action_assign_region">Zuweisen zu %1$s</string>
+    <string name="group_titles_action_clear_default">Standard entfernen</string>
+    <string name="group_titles_action_clear_region">Region entfernen</string>
+    <string name="group_titles_action_set_default">Standard</string>
+    <string name="group_titles_auto_switch_by_region">Automatisch nach Region</string>
+    <string name="group_titles_badge_active">Aktiv</string>
+    <string name="group_titles_badge_default">Standard</string>
+    <string name="group_titles_empty_filter">Keine passenden Gruppentitel gefunden.</string>
+    <string name="group_titles_empty_none">Noch keine Gruppenrollentitel verfügbar.</string>
+    <string name="group_titles_filter_active">Aktiv</string>
+    <string name="group_titles_filter_all">Alle</string>
+    <string name="group_titles_filter_assigned">Zugewiesen</string>
+    <string name="group_titles_filter_assigned_count">Zugewiesen (%1$d)</string>
+    <plurals name="group_titles_hydrating_hint">
+        <item quantity="one">Rollentitel für %1$d verbleibende Gruppe werden geladen…</item>
+        <item quantity="other">Rollentitel für %1$d verbleibende Gruppen werden geladen…</item>
+    </plurals>
+    <string name="group_titles_no_active_group_subtitle">Aktiven Gruppentitel entfernen</string>
+    <string name="group_titles_no_active_group_title">Keine aktive Gruppe</string>
+    <string name="group_titles_region_label">Region: %1$s</string>
+    <string name="group_titles_region_unknown">—</string>
+    <string name="group_titles_reset_filters">Filter zurücksetzen</string>
+    <string name="group_titles_search_clear_cd">Titelsuche löschen</string>
+    <string name="group_titles_search_placeholder">Gruppe, Rollentitel oder Region suchen…</string>
     <string name="inline_slt_time_chip_cd">%1$s in deiner Ortszeit: %2$s. Tippen zum Kalenderexport.</string>
     <string name="inline_slt_time_tomorrow">morgen</string>
     <string name="inline_slt_time_yesterday">gestern</string>
@@ -481,6 +509,7 @@
     <string name="social_chat_auto_replace_banner_summary">Erweitert „%1$s“ → „%2$s“</string>
     <string name="social_chat_auto_replace_undo">Rückgängig</string>
     <string name="social_chat_block_resident">Blockbewohner</string>
+    <string name="social_chat_clip_evidence">In Beweisarchiv sichern</string>
     <string name="social_chat_copy_message">Kopiernachricht</string>
     <string name="social_chat_emoji_category_animals">Tiere</string>
     <string name="social_chat_emoji_category_gestures">Gesten</string>
@@ -494,6 +523,7 @@
     <string name="social_chat_emoji_recent_empty">Noch keine zuletzt verwendeten Emojis</string>
     <string name="social_chat_emoji_search_clear_cd">Emoji-Suche leeren</string>
     <string name="social_chat_emoji_search_placeholder">Emojis suchen…</string>
+    <string name="social_chat_focus_camera">Kamera fokussieren</string>
     <string name="social_chat_gesture_chip_cd">Gestenauslöser %1$s (%2$s) einfügen</string>
     <string name="social_chat_gesture_play_cd">Geste %1$s jetzt abspielen</string>
     <string name="social_chat_group_roster_block_personally">Persönlich blockieren</string>
@@ -531,13 +561,18 @@
     <string name="social_chat_history_next_cd">Nächste gesendete Nachricht</string>
     <string name="social_chat_history_recalling">Gesendete Nachricht wird abgerufen</string>
     <string name="social_chat_logs_loading">Chatprotokolle werden geladen…</string>
+    <string name="social_chat_look_at_last_chatter">Letzten Sprecher ansehen</string>
     <string name="social_chat_mention_chip_cd">%1$s erwähnen</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="one">%1$s erwähnen, %2$d Meter entfernt</item>
         <item quantity="other">%1$s erwähnen, %2$d Meter entfernt</item>
     </plurals>
     <string name="social_chat_open_profile">Offenes Profil</string>
+    <string name="social_chat_remove_bookmark">Lesezeichen entfernen</string>
+    <string name="social_chat_save_bookmark">Lesezeichen speichern</string>
     <string name="social_chat_send_im">IM senden</string>
+    <string name="social_chat_slash_command_chip_cd">Befehl %1$s einfügen (%2$s)</string>
+    <string name="social_chat_slash_command_hint_cd">Befehlssyntax %1$s (%2$s)</string>
     <string name="social_chat_unblock_resident">Entsperren Resident</string>
     <string name="social_contact_set_color_swatch_cd">Farbmuster %1$d</string>
     <string name="social_contact_sets_alerts_muted">Benachrichtigungen stummgeschaltet</string>
@@ -634,6 +669,13 @@
     </plurals>
     <string name="social_people_friend_rez_day_today">Rez-Tag heute</string>
     <string name="social_people_permissions">Genehmigungen:</string>
+    <string name="social_people_permissions_granted_by_you">Von dir erteilt</string>
+    <string name="social_people_permissions_granted_to_you">Dir erteilt</string>
+    <string name="social_people_permissions_none_granted">Keine Berechtigungen erteilt</string>
+    <string name="social_people_permissions_not_granted_to_you">Dir nicht erteilt</string>
+    <string name="social_people_permissions_received_from">Schreibgeschützte Berechtigungen von %1$s</string>
+    <string name="social_people_permissions_received_state_granted">%1$s: dir erteilt</string>
+    <string name="social_people_permissions_received_state_not_granted">%1$s: dir nicht erteilt</string>
     <string name="social_people_radar_legend_you">Sie</string>
     <string name="social_people_this_resident_fallback">dieser Bewohner</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Auswärts und beschäftigt Trigger-Simulator Präsenz-Animationen und Auto-Antwort höchstens einmal alle 10 Minuten pro Bewohner.</string>
@@ -677,6 +719,18 @@
     <string name="social_presence_vip_skip_auto_reply_summary">Keine automatischen Beschäftigt-Antworten an markierte VIP-Freunde senden</string>
     <string name="social_presence_vip_skip_auto_reply_title">Beschäftigt-Antwort für VIP-Freunde überspringen</string>
     <string name="social_profile_add_pick_here">Favorit am aktuellen Ort hinzufügen</string>
+    <plurals name="social_profile_age_days">
+        <item quantity="one">%1$d Tag</item>
+        <item quantity="other">%1$d Tage</item>
+    </plurals>
+    <plurals name="social_profile_age_months">
+        <item quantity="one">%1$d Monat</item>
+        <item quantity="other">%1$d Monate</item>
+    </plurals>
+    <plurals name="social_profile_age_years">
+        <item quantity="one">%1$d Jahr</item>
+        <item quantity="other">%1$d Jahre</item>
+    </plurals>
     <string name="social_profile_classified_ad_default_title">Kleinanzeige</string>
     <string name="social_profile_classified_auto_renew_suffix">" · Automatisch verlängern"</string>
     <string name="social_profile_classified_details">Kleinanzeigendetails</string>
@@ -704,6 +758,7 @@
     <string name="social_profile_error_save_pick">Empfehlung konnte nicht gespeichert werden.</string>
     <string name="social_profile_extras_auto_renew_weekly">Wöchentlich automatisch verlängern</string>
     <string name="social_profile_extras_born">Geboren: %1$s</string>
+    <string name="social_profile_extras_born_with_age">Geboren: %1$s (%2$s)</string>
     <string name="social_profile_extras_classified_default">Kleinanzeige</string>
     <string name="social_profile_extras_copy_uuid">Kopieren Sie UUID</string>
     <string name="social_profile_extras_delete_classified_cd">Kleinanzeige löschen</string>
@@ -730,6 +785,9 @@
     <string name="social_profile_loading_pick_details">Favoritendetails werden geladen…</string>
     <string name="social_profile_new_classified_listing">Neue Kleinanzeige</string>
     <string name="social_profile_new_pick">Neuer Favorit</string>
+    <string name="social_profile_payment_info_none">Keine Zahlungsdaten hinterlegt</string>
+    <string name="social_profile_payment_info_on_file">Zahlungsdaten hinterlegt</string>
+    <string name="social_profile_payment_info_used">Zahlungsdaten verwendet</string>
     <string name="social_profile_pick_default_name">Meine Wahl</string>
     <string name="social_profile_pick_details">Favoritendetails</string>
     <string name="social_profile_pick_fallback_name">Empfehlung</string>
@@ -825,7 +883,10 @@
     <string name="social_voice_route_speaker">Lautsprecher</string>
     <string name="social_voice_route_usb_headset">USB-Headset</string>
     <string name="social_voice_route_wired_headset">Kabel-Headset</string>
+    <string name="social_voice_speaker_action_add_friend">Freund hinzufügen</string>
+    <string name="social_voice_speaker_action_im">Direktnachricht</string>
     <string name="social_voice_speaker_audio_level_cd">%1$s Audio-Level</string>
+    <string name="social_voice_speaker_more_actions_cd">Weitere Aktionen für %1$s</string>
     <string name="social_voice_speaker_mute_cd">%1$s stummschalten</string>
     <string name="social_voice_speaker_unmute_cd">%1$s lautschalten</string>
     <string name="social_voice_speaker_volume_label">%1$s Volumen</string>
@@ -849,6 +910,9 @@
     <string name="venue_profile_complexity_k_arc">%1$d Tsd. ARC</string>
     <string name="venue_profile_complexity_unlimited">Unbegrenzt</string>
     <string name="venue_profile_delete_cd">Ortsprofil löschen</string>
+    <string name="venue_profile_delete_confirm_action">Löschen</string>
+    <string name="venue_profile_delete_confirm_message">Gespeichertes Ortsprofil für \"%1$s\" löschen? Gespeicherte Licht-, Audio-, Grafik- und Outfit-Überschreibungen für diese Parzelle werden entfernt.</string>
+    <string name="venue_profile_delete_confirm_title">Ortsprofil löschen?</string>
     <string name="venue_profile_device_caps_note">Aktive Hardware-Stufen-, Daten-, Akku- oder Wärmegrenzen des Geräts bleiben als Obergrenzen aktiv.</string>
     <string name="venue_profile_graphics_custom">Benutzerdefiniert</string>
     <string name="venue_profile_graphics_value">%1$s · %2$d m Sichtweite</string>

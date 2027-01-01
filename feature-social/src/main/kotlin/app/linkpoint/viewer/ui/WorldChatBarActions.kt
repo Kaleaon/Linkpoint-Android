@@ -43,8 +43,8 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedAudioCombinedClickable
 import app.linkpoint.viewer.voice.ChatVoiceDictationController
 import app.linkpoint.viewer.voice.DictationState
 import java.util.Locale
@@ -425,7 +425,7 @@ fun WorldChatTrailingActions(
                         .defaultMinSize(minWidth = resolvedTargetSize, minHeight = resolvedTargetSize)
                         .minimumInteractiveComponentSize()
                         .clip(look.buttonShape)
-                        .audioCombinedClickable(
+                        .themedAudioCombinedClickable(
                             role = Role.Button,
                             onClickLabel = dictateActionLabel,
                             onLongClickLabel = stringResource(ViewerResourceBridge.stringResByName("world_command_palette_voice_cd", "Voice command")),

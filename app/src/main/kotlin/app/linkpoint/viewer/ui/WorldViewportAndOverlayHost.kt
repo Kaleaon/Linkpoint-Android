@@ -242,10 +242,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         onRequestViewportFocus = { requestViewportFocus(clearComposeFocus = true) },
         onReleaseViewportFocusToHud = { releaseViewportFocusToHud() },
         onRecenterCamera = { renderer.cameraRig.resetToDefault(host.session.bodyYawRadians) },
-        onExitToChat = {
-            haltWorldInputs()
-            onFocusChat()
-        },
+        onExitToChat = { releaseViewportFocusAndFocusChat() },
         onDismissChatMiniFeed = { chatMiniFeedExpanded = false },
         onDismissHudEditLayoutMode = { hudEditLayoutMode = false },
         onExitHud2dEditLayoutMode = { exitHud2dEditLayoutMode() },
@@ -414,11 +411,11 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 modifier = hudInsetModifier,
                 keypadActive = keypadActive,
             )
-            WorldRadialAndCaptureOverlays(
-                boxScope = this,
-                shellOverlayInsets = shellOverlayInsets,
-            )
-            if (hudLoupeActive && !zenMode && !hud2dEditLayoutMode) {
+            if (shouldShowHudPrecisionLoupeOverlay(
+                    hudLoupeActive = hudLoupeActive,
+                    isolationState = isolationState,
+                )
+            ) {
                 HudPrecisionLoupeOverlay(
                     snapshotBitmap = hudLoupeSnapshotBitmap,
                     reticleX = hudLoupeX,
@@ -433,9 +430,14 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+            WorldRadialAndCaptureOverlays(
+                boxScope = this,
+                shellOverlayInsets = shellOverlayInsets,
+                dockedTrailingDrawerActive = dockedTrailingDrawerActive,
+            )
         }
         WorldTheaterAndSnapshotOverlays()
-        if (dimScreenDuringTimelapse && !timelapseDimScreenDismissed) {
+        if (timelapseDimScreenActive) {
             val videoState by renderer.videoRecordingState.collectAsStateWithLifecycle()
             if (videoState.isRecording && videoState.isTimelapseMode) {
                 TimelapseDimScreenOverlay(
@@ -448,6 +450,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         performHaptic(HapticEffect.CHIP_TAP)
                         renderer.stopVideoRecording(app.linkpoint.viewer.world.VideoStopReason.USER_STOPPED)
                     },
+                    shellOverlayInsets = shellOverlayInsets,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -609,6 +612,7 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
             extraHorizontalInsetDp = extraHudPadH,
             minimapEndPadding = densityTokens.listSpacing,
             sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
+            isRtl = isRtl,
         )
     } else {
         null
@@ -660,6 +664,7 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         topBannerBounds = topBannerBounds,
         sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
         sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
+        isRtl = isRtl,
     )
     val obstacles = computeDesktopCameraHudObstacleRects(
         viewportWidthDp = maxWidth,

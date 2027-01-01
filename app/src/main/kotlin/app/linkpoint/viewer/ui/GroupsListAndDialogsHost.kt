@@ -24,6 +24,7 @@ import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.model.GroupRoleData
 import app.linkpoint.core.model.GroupTitle
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -58,6 +59,7 @@ internal fun GroupsListAndNoticesView(
     onGroupSortModeChange: (GroupListSortMode) -> Unit,
     onSelectGroup: (GroupInfo) -> Unit,
     onOpenGroupRoles: (GroupInfo) -> Unit,
+    onSwitchTitle: () -> Unit,
     digestTotalCount: Int,
     digestUnreadCount: Int,
     digestAttachmentCount: Int,
@@ -110,6 +112,7 @@ internal fun GroupsListAndNoticesView(
                     onCreateGroup = { modals.showCreateGroup = true },
                     onClearActiveGroup = { val _ = host.session.activateGroup(null) },
                     canSetGroup = canSetGroup,
+                    onSwitchTitle = onSwitchTitle,
                 )
             }
             item(key = "groups_search_and_sort") {
@@ -327,7 +330,7 @@ internal fun GroupsDialogsHost(
                         modals.confirmEject = null
                         modals.ejectError = null
                         uiScope.launch {
-                            val ok = runCatching {
+                            val ok = runCatchingCancellable {
                                 host.session.ejectGroupMember(grp.id, member.agentId)
                             }.getOrDefault(false)
                             if (!ok) {

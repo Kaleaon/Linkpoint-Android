@@ -83,6 +83,10 @@
     <string name="enum_action_category_interaction">Interazione</string>
     <string name="enum_action_category_interface">Interfaccia</string>
     <string name="enum_action_category_movement">Movimento</string>
+    <string name="enum_action_wheel_mode_hold">Tieni premuto per aprire</string>
+    <string name="enum_action_wheel_mode_hold_summary">Tieni premuto il pulsante per aprire, punta con la levetta destra e rilascia per confermare.</string>
+    <string name="enum_action_wheel_mode_toggle">Tocca per attivare</string>
+    <string name="enum_action_wheel_mode_toggle_summary">Premi una volta per aprire, scegli con levetta destra o croce direzionale, premi A per confermare o B per annullare.</string>
     <string name="enum_anti_aliasing_mode_fxaa">FXAA</string>
     <string name="enum_anti_aliasing_mode_fxaa_short_label">FXAA</string>
     <string name="enum_anti_aliasing_mode_msaa_4x">MSAA 4x</string>
@@ -163,8 +167,10 @@
     <string name="enum_palette_family_daylight">Luce diurna</string>
     <string name="enum_palette_family_dynamic">Dinamico</string>
     <string name="enum_palette_family_metal_jewel">Metallo e gioiello</string>
+    <string name="enum_palette_family_modern_dark">Moderno e scuro</string>
     <string name="enum_palette_family_terminal_neon">Terminale e neon</string>
     <string name="enum_parcel_admin_tab_access">Accesso e restituzione</string>
+    <string name="enum_parcel_admin_tab_environment">Ambiente</string>
     <string name="enum_parcel_admin_tab_estate">Terreno ed estate</string>
     <string name="enum_parcel_admin_tab_experiences">Esperienze</string>
     <string name="enum_parcel_admin_tab_general">Generale</string>
@@ -208,6 +214,7 @@
     <string name="enum_world_action_jump_fly_up">Salta / Vola su</string>
     <string name="enum_world_action_move_backward">Indietro</string>
     <string name="enum_world_action_move_forward">Avanti</string>
+    <string name="enum_world_action_open_action_wheel">Ruota azioni</string>
     <string name="enum_world_action_open_quick_menu">Apri menu rapido</string>
     <string name="enum_world_action_orbit_down">Orbita camera giù</string>
     <string name="enum_world_action_orbit_left">Orbita camera sinistra</string>
@@ -264,7 +271,7 @@
     <string name="region_debug_console_copy_error_line">[%1$s] ERRORE: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— Accesso a %1$s —</string>
     <string name="region_debug_console_error_badge">ERRORE</string>
-    <string name="region_debug_console_error_capability_unavailable">Il simulatore non annuncia SimConsoleAsync o SimConsole.</string>
+    <string name="region_debug_console_error_capability_unavailable">Questa regione non supporta la console di debug.</string>
     <string name="region_debug_console_error_http">%1$s non riuscito (HTTP %2$d).</string>
     <string name="region_debug_console_error_not_connected">Non connesso a un simulatore.</string>
     <string name="region_debug_console_error_permission_denied">Sono richiesti i permessi di gestore della tenuta o proprietario della regione.</string>
@@ -662,6 +669,11 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">Livello dispositivo limitato attivo — i controlli di raggi solari, aurora e bloom sono disattivati per proteggere il framerate.</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">Protezione termica attiva — i controlli di raggi solari, aurora e bloom sono in pausa finché il dispositivo non si raffredda.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Livello dispositivo limitato attivo — TAA, 4x MSAA, SSAO e SSR sono disattivati; Nessuno e FXAA restano disponibili su Filament.</string>
+    <string name="settings_graphics_phototools_weather_battery_saver_notice">Risparmio energetico attivo — i controlli di precipitazioni, vento, fulmini e riparo sono in pausa fino alla disattivazione.</string>
+    <string name="settings_graphics_phototools_weather_constrained_notice">Livello dispositivo limitato attivo — i controlli meteo restano attivi con precipitazioni limitate a %1$d gocce per proteggere il framerate.</string>
+    <string name="settings_graphics_phototools_weather_game_mode_battery_notice">Modalità Gioco (Batteria) attiva — i controlli di precipitazioni, vento, fulmini e riparo sono in pausa finché non si esce dalla modalità Batteria.</string>
+    <string name="settings_graphics_phototools_weather_os_power_saver_notice">Risparmio energetico di sistema attivo — i controlli di precipitazioni, vento, fulmini e riparo sono in pausa fino alla disattivazione.</string>
+    <string name="settings_graphics_phototools_weather_thermal_notice">Protezione termica attiva — i controlli di precipitazioni, vento, fulmini e riparo sono in pausa finché il dispositivo non si raffredda.</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="one">" · %1$d mip di anteprima precaricato, %2$d aggiornati"</item>
         <item quantity="many">" · %1$d mip di anteprima precaricati, %2$d aggiornati"</item>
@@ -952,6 +964,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">Barra inferiore e binario</string>
     <string name="settings_nav_layout_status_bottom_bar_only">Solo barra inferiore</string>
     <string name="settings_nav_layout_status_compact_bar">Barra compatta e binario</string>
+    <string name="settings_nav_layout_status_compact_bar_only">Solo barra compatta</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">Pivot superiore, barra inferiore e binario</string>
     <string name="settings_nav_layout_status_dual_bars_only">Pivot superiore e barra inferiore</string>
     <string name="settings_nav_layout_status_more_hub">Centro Altro</string>
@@ -961,6 +974,7 @@
     <string name="settings_nav_layout_status_protected">Obbligatorio · sempre raggiungibile</string>
     <string name="settings_nav_layout_status_rail_only">Binario ampio e overflow</string>
     <string name="settings_nav_layout_status_saved_compact_bar">Salvato · barra compatta e binario</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">Salvato · solo barra compatta</string>
     <string name="settings_nav_layout_status_saved_more_hub">Salvato · hub Altro</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Salvato · binario ampio</string>
     <string name="settings_nav_layout_status_swap_source">Selezionato per scambio · scegli un\'altra destinazione</string>
@@ -1126,7 +1140,7 @@
     <string name="settings_parcel_admin_highlight_owner_label">Proprietario</string>
     <string name="settings_parcel_admin_highlight_selected">Evidenzia selezionati (%1$d)</string>
     <plurals name="settings_parcel_admin_highlight_selected_label">
-        <item quantity="one">%1$d proprietari</item>
+        <item quantity="one">%1$d proprietario</item>
         <item quantity="many">%1$d proprietari</item>
         <item quantity="other">%1$d proprietari</item>
     </plurals>
@@ -1311,6 +1325,7 @@
         <item quantity="other">%1$d preset</item>
     </plurals>
     <string name="settings_settings_theme_style_tagline_daylight">Temi chiari molto leggibili: carta, aero, civico e glaciale</string>
+    <string name="settings_settings_theme_style_tagline_modern_dark">Temi scuri moderni: vetro, Metro ed espressivi</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
     <string name="settings_sound_3d_ambient">Suoni ambientali e di oggetti 3D</string>
     <string name="settings_sound_parcel_media">Audio e video dei media della parcella</string>

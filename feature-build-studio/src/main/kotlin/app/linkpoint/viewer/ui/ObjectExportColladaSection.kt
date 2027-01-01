@@ -3,11 +3,9 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -16,7 +14,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,11 +35,11 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedCard
-import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -115,8 +115,9 @@ internal fun ObjectExportColladaSummaryCard(
                 )
             }
             Text(
-                text = stringResource(
-                    BuildStudioR.string.world_collada_export_summary_counts,
+                text = pluralStringResource(
+                    BuildStudioR.plurals.world_collada_export_summary_counts,
+                    report.primEntries.size,
                     report.permittedPrims.size,
                     report.primEntries.size,
                     permittedTexturesCount,
@@ -165,29 +166,25 @@ internal fun ObjectExportColladaOptionsCard(
                     style = MaterialTheme.typography.labelMedium,
                     color = contentCs.onSurfaceVariant,
                 )
-                ThemedFlowActionRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .selectableGroup(),
-                    horizontalSpacing = density.compactSpacing,
-                ) {
-                    ThemedChip(
-                        selected = outputFormat == InWorldColladaOutputFormat.SINGLE_DAE,
-                        onClick = { onOutputFormatChange(InWorldColladaOutputFormat.SINGLE_DAE) },
-                        label = { Text(stringResource(BuildStudioR.string.offline_build_collada_format_single_dae)) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("collada_export_format_single_dae"),
-                    )
-                    ThemedChip(
-                        selected = outputFormat == InWorldColladaOutputFormat.LOD_ZIP_PACKAGE,
-                        onClick = { onOutputFormatChange(InWorldColladaOutputFormat.LOD_ZIP_PACKAGE) },
-                        label = { Text(viewerStringResource("offline_build_collada_format_lod_zip", "4-LOD + Physics .zip")) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("collada_export_format_lod_zip"),
-                    )
-                }
+                ThemedSegmentedSelector(
+                    options = listOf(
+                        ThemedSegmentedOption(
+                            value = InWorldColladaOutputFormat.SINGLE_DAE,
+                            label = stringResource(BuildStudioR.string.offline_build_collada_format_single_dae),
+                            testTag = "collada_export_format_single_dae",
+                        ),
+                        ThemedSegmentedOption(
+                            value = InWorldColladaOutputFormat.LOD_ZIP_PACKAGE,
+                            label = viewerStringResource("offline_build_collada_format_lod_zip", "4-LOD + Physics .zip"),
+                            testTag = "collada_export_format_lod_zip",
+                        ),
+                    ),
+                    selectedValue = outputFormat,
+                    onSelect = onOutputFormatChange,
+                    role = Role.RadioButton,
+                    wrapContentRows = true,
+                    compact = true,
+                )
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(density.compactSpacing)) {
@@ -196,37 +193,30 @@ internal fun ObjectExportColladaOptionsCard(
                     style = MaterialTheme.typography.labelMedium,
                     color = contentCs.onSurfaceVariant,
                 )
-                ThemedFlowActionRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .selectableGroup(),
-                    horizontalSpacing = density.compactSpacing,
-                ) {
-                    ThemedChip(
-                        selected = faceLimitPolicy == PrimToColladaExporter.FaceLimitPolicy.SPLIT_MESHES,
-                        onClick = { onFaceLimitPolicyChange(PrimToColladaExporter.FaceLimitPolicy.SPLIT_MESHES) },
-                        label = { Text(viewerStringResource("offline_build_collada_policy_split", "Split meshes")) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("collada_export_policy_split"),
-                    )
-                    ThemedChip(
-                        selected = faceLimitPolicy == PrimToColladaExporter.FaceLimitPolicy.REMAP_EXCESS_FACES,
-                        onClick = { onFaceLimitPolicyChange(PrimToColladaExporter.FaceLimitPolicy.REMAP_EXCESS_FACES) },
-                        label = { Text(viewerStringResource("offline_build_collada_policy_remap", "Remap excess")) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("collada_export_policy_remap"),
-                    )
-                    ThemedChip(
-                        selected = faceLimitPolicy == PrimToColladaExporter.FaceLimitPolicy.FAIL,
-                        onClick = { onFaceLimitPolicyChange(PrimToColladaExporter.FaceLimitPolicy.FAIL) },
-                        label = { Text(viewerStringResource("offline_build_collada_policy_fail", "Fail (>8 faces)")) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("collada_export_policy_fail"),
-                    )
-                }
+                ThemedSegmentedSelector(
+                    options = listOf(
+                        ThemedSegmentedOption(
+                            value = PrimToColladaExporter.FaceLimitPolicy.SPLIT_MESHES,
+                            label = viewerStringResource("offline_build_collada_policy_split", "Split meshes"),
+                            testTag = "collada_export_policy_split",
+                        ),
+                        ThemedSegmentedOption(
+                            value = PrimToColladaExporter.FaceLimitPolicy.REMAP_EXCESS_FACES,
+                            label = viewerStringResource("offline_build_collada_policy_remap", "Remap excess"),
+                            testTag = "collada_export_policy_remap",
+                        ),
+                        ThemedSegmentedOption(
+                            value = PrimToColladaExporter.FaceLimitPolicy.FAIL,
+                            label = viewerStringResource("offline_build_collada_policy_fail", "Fail (>8 faces)"),
+                            testTag = "collada_export_policy_fail",
+                        ),
+                    ),
+                    selectedValue = faceLimitPolicy,
+                    onSelect = onFaceLimitPolicyChange,
+                    role = Role.RadioButton,
+                    wrapContentRows = true,
+                    compact = true,
+                )
             }
 
             ThemedHorizontalDivider()
@@ -418,15 +408,17 @@ internal fun ObjectExportColladaOutcomeSection(outcome: InWorldColladaExportOutc
         when (outcome) {
             is InWorldColladaExportOutcome.Completed -> {
                 val summaryMessage = if (outcome.isZipPackage) {
-                    stringResource(
-                        BuildStudioR.string.world_collada_export_completed_zip_summary,
+                    pluralStringResource(
+                        BuildStudioR.plurals.world_collada_export_completed_zip_summary,
+                        outcome.primCount,
                         outcome.primCount,
                         outcome.triangleCount,
                         outcome.textureCount,
                     )
                 } else {
-                    stringResource(
-                        BuildStudioR.string.world_collada_export_completed_dae_summary,
+                    pluralStringResource(
+                        BuildStudioR.plurals.world_collada_export_completed_dae_summary,
+                        outcome.primCount,
                         outcome.primCount,
                         outcome.triangleCount,
                     )
@@ -438,8 +430,9 @@ internal fun ObjectExportColladaOutcomeSection(outcome: InWorldColladaExportOutc
                 )
                 if (outcome.skippedPrimsCount > 0 || outcome.skippedTexturesCount > 0) {
                     ThemedInlineStatusBanner(
-                        message = stringResource(
-                            BuildStudioR.string.world_collada_export_completed_with_skips,
+                        message = pluralStringResource(
+                            BuildStudioR.plurals.world_collada_export_completed_with_skips,
+                            outcome.skippedPrimsCount,
                             outcome.skippedPrimsCount,
                             outcome.skippedTexturesCount,
                         ),
@@ -464,8 +457,9 @@ internal fun ObjectExportColladaOutcomeSection(outcome: InWorldColladaExportOutc
 
             is InWorldColladaExportOutcome.Cancelled -> {
                 ThemedInlineStatusBanner(
-                    message = stringResource(
-                        BuildStudioR.string.world_collada_export_cancelled_summary,
+                    message = pluralStringResource(
+                        BuildStudioR.plurals.world_collada_export_cancelled_summary,
+                        outcome.totalTexturesCount,
                         outcome.downloadedTexturesCount,
                         outcome.totalTexturesCount,
                     ),
@@ -476,8 +470,9 @@ internal fun ObjectExportColladaOutcomeSection(outcome: InWorldColladaExportOutc
 
             is InWorldColladaExportOutcome.Interrupted -> {
                 ThemedInlineStatusBanner(
-                    message = stringResource(
-                        BuildStudioR.string.world_collada_export_interrupted_summary,
+                    message = pluralStringResource(
+                        BuildStudioR.plurals.world_collada_export_interrupted_summary,
+                        outcome.totalTexturesCount,
                         outcome.downloadedTexturesCount,
                         outcome.totalTexturesCount,
                     ),

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.env.DayCycleTracks
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.env.ParsedEnvironmentSettings
@@ -8,6 +9,7 @@ import app.linkpoint.core.env.Sky
 import app.linkpoint.core.env.Water
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -255,5 +257,173 @@ class EepEditorDraftTest {
         for (tag in requiredTags) {
             assertTrue("Missing required testTag '$tag'", src.contains(tag))
         }
+    }
+
+    @Test
+    fun fromParsedDayCyclePreservesAllFiveTracksDayOffsetAndTrackAltitudes() {
+        val sky1 = EnvironmentSerializer.withSunAngles(Env.DEFAULT_SKY, 120.0, 25.0, starBrightness = 25.0)
+        val sky1Mid = EnvironmentSerializer.withSunAngles(Env.DEFAULT_SKY, 180.0, 45.0, starBrightness = 50.0)
+        val sky2 = EnvironmentSerializer.withSunAngles(Env.DEFAULT_SKY, 140.0, 30.0, starBrightness = 125.0)
+        val sky3 = EnvironmentSerializer.withSunAngles(Env.DEFAULT_SKY, 160.0, 35.0, starBrightness = 225.0)
+        val sky4 = EnvironmentSerializer.withSunAngles(Env.DEFAULT_SKY, 200.0, 40.0, starBrightness = 325.0)
+        val water0 = Env.normalizeWater(
+            EnvironmentSerializer.waterToLlsd(Env.DEFAULT_WATER) + ("water_fog_density" to 6.25),
+        )
+
+        val llsd = EnvironmentSerializer.dayCycleToLlsd(
+            skyFrames = listOf(0.0 to sky1, 0.5 to sky1Mid),
+            waterFrames = listOf(0.0 to water0),
+            name = "Altitude Test",
+            skyTrack2Frames = listOf(0.25 to sky2),
+            skyTrack3Frames = listOf(0.5 to sky3),
+            skyTrack4Frames = listOf(0.75 to sky4),
+        )
+        val parsed = ParsedEnvironmentSettings.DayCycleSettings(
+            name = "Altitude Test",
+            dayCycle = llsd,
+            dayLength = 21600.0,
+            dayOffset = 5400.0,
+            trackAltitudes = listOf(1100.0, 2100.0, 3100.0),
+        )
+
+        val draft = EepDraftState.fromParsedSettings(parsed, RegionEnvironment.FALLBACK)
+        assertEquals(6f, draft.dayLengthHours, 1e-3f)
+        assertEquals(1.5f, draft.dayOffsetHours, 1e-3f)
+        assertEquals(1100f, draft.trackAltitude2, 1e-3f)
+        assertEquals(2100f, draft.trackAltitude3, 1e-3f)
+        assertEquals(3100f, draft.trackAltitude4, 1e-3f)
+        assertEquals(1, draft.waterTrack.size)
+        assertEquals(2, draft.skyTrack1.size)
+        assertEquals(1, draft.skyTrack2.size)
+        assertEquals(1, draft.skyTrack3.size)
+        assertEquals(1, draft.skyTrack4.size)
+
+        val rebuiltTracks = EnvironmentSerializer.extractDayCycleTracks(draft.buildDayCycle("Rebuilt"))
+        assertEquals(125.0, rebuiltTracks.skyTrack2.first().second.starBrightness, 1e-3)
+        assertEquals(225.0, rebuiltTracks.skyTrack3.first().second.starBrightness, 1e-3)
+        assertEquals(325.0, rebuiltTracks.skyTrack4.first().second.starBrightness, 1e-3)
+        assertEquals(6.25, rebuiltTracks.waterTrack.first().second.fogDensity, 1e-3)
+    }
+
+    @Test
+    fun independentMoonRotationAndSkyTexturesRoundTripThroughBuildSky() {
+        val sunTex = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val moonTex = UUID.fromString("22222222-2222-4222-8222-222222222222")
+        val cloudTex = UUID.fromString("33333333-3333-4333-8333-333333333333")
+        val bloomTex = UUID.fromString("44444444-4444-4444-8444-444444444444")
+        val rainbowTex = UUID.fromString("55555555-5555-4555-8555-555555555555")
+        val haloTex = UUID.fromString("66666666-6666-4666-8666-666666666666")
+
+        val edited = EepDraftState.fromEnvironment(RegionEnvironment.FALLBACK, nowSeconds = 0.0).copy(
+            sunAzimuth = 90f,
+            sunElevation = 40f,
+            moonAzimuth = 215f,
+            moonElevation = 62f,
+            sunScale = 2.4f,
+            moonScale = 3.1f,
+            glowSize = 1.6f,
+            glowFocus = 0.45f,
+            cloudColorR = 0.9f,
+            cloudColorG = 0.7f,
+            cloudColorB = 0.5f,
+            cloudScrollX = 0.35f,
+            cloudScrollY = -0.25f,
+            cloudVariance = 0.6f,
+            sunId = sunTex,
+            moonId = moonTex,
+            cloudId = cloudTex,
+            bloomId = bloomTex,
+            rainbowId = rainbowTex,
+            haloId = haloTex,
+        )
+        val built = edited.buildSky()
+        val (sunAz, sunEl) = EnvironmentSerializer.quatToAzimuthAltitudeDeg(built.sunRotation)
+        val (moonAz, moonEl) = EnvironmentSerializer.quatToAzimuthAltitudeDeg(built.moonRotation)
+
+        assertEquals(90f, sunAz, 0.5f)
+        assertEquals(40f, sunEl, 0.5f)
+        assertEquals(215f, moonAz, 0.5f)
+        assertEquals(62f, moonEl, 0.5f)
+        assertNotEquals(built.sunRotation.toList(), built.moonRotation.toList())
+        assertEquals(2.4, built.sunScale, 1e-4)
+        assertEquals(3.1, built.moonScale, 1e-4)
+        assertEquals(1.6, built.glow[0], 1e-4)
+        assertEquals(0.45, built.glow[2], 1e-4)
+        assertEquals(0.9, built.cloudColor[0], 1e-4)
+        assertEquals(0.35, built.cloudScrollRate[0], 1e-4)
+        assertEquals(-0.25, built.cloudScrollRate[1], 1e-4)
+        assertEquals(0.6, built.cloudVariance, 1e-4)
+        assertEquals(sunTex, built.sunId)
+        assertEquals(moonTex, built.moonId)
+        assertEquals(cloudTex, built.cloudId)
+        assertEquals(bloomTex, built.bloomId)
+        assertEquals(rainbowTex, built.rainbowId)
+        assertEquals(haloTex, built.haloId)
+
+        // Resetting texture slots restores defaults in built Sky.
+        val reset = edited.copy(
+            sunId = Env.DEFAULT_SKY.sunId,
+            moonId = Env.DEFAULT_SKY.moonId,
+            cloudId = Env.DEFAULT_SKY.cloudId,
+        )
+        assertNull(reset.buildSky().sunId)
+        assertEquals(Env.DEFAULT_SKY.moonId, reset.buildSky().moonId)
+        assertEquals(Env.DEFAULT_SKY.cloudId, reset.buildSky().cloudId)
+    }
+
+    @Test
+    fun waterNormalMapWaveletsAndRefractionRoundTripThroughBuildWater() {
+        val normalTex = UUID.fromString("77777777-7777-4777-8777-777777777777")
+        val edited = EepDraftState.fromEnvironment(RegionEnvironment.FALLBACK, nowSeconds = 0.0).copy(
+            waterNormalMap = normalTex,
+            normalScaleX = 2.5f,
+            normalScaleY = 3.2f,
+            normalScaleZ = 1.8f,
+            wave1DirectionX = 1.4f,
+            wave1DirectionY = -1.2f,
+            wave2DirectionX = -0.8f,
+            wave2DirectionY = 2.1f,
+            scaleAbove = 0.12f,
+            scaleBelow = 0.34f,
+        )
+        val water = edited.buildWater()
+        assertEquals(normalTex, water.normalMap)
+        assertEquals(2.5, water.normalScale[0], 1e-4)
+        assertEquals(3.2, water.normalScale[1], 1e-4)
+        assertEquals(1.8, water.normalScale[2], 1e-4)
+        assertEquals(1.4, water.wave1Direction[0], 1e-4)
+        assertEquals(-1.2, water.wave1Direction[1], 1e-4)
+        assertEquals(-0.8, water.wave2Direction[0], 1e-4)
+        assertEquals(2.1, water.wave2Direction[1], 1e-4)
+        assertEquals(0.12, water.scaleAbove, 1e-4)
+        assertEquals(0.34, water.scaleBelow, 1e-4)
+    }
+
+    @Test
+    fun dayCycleTimelineOperationsRespectMaxKeyframesAndCloneClearTracks() {
+        var draft = EepDraftState.fromEnvironment(RegionEnvironment.FALLBACK, nowSeconds = 0.0)
+            .selectTrack(1)
+
+        // Add up to MAX_KEYFRAMES_PER_TRACK (20); further additions are ignored.
+        for (i in 1..25) {
+            draft = draft.addKeyframeAt((i / 26.0).coerceIn(0.0, 1.0))
+        }
+        assertEquals(DayCycleTracks.MAX_KEYFRAMES_PER_TRACK, draft.skyTrack1.size)
+
+        // Move and delete selected keyframe.
+        val moved = draft.moveKeyframe(1, draft.selectedKeyframeIndex, 0.625)
+        assertEquals(0.625, moved.skyTrack1[moved.selectedKeyframeIndex].first, 1e-3)
+        val afterDelete = moved.deleteSelectedKeyframe()
+        assertEquals(DayCycleTracks.MAX_KEYFRAMES_PER_TRACK - 1, afterDelete.skyTrack1.size)
+
+        // Clone Ground (track 1) into Sky 2 (track 2), then clear Sky 2 (altitude track clears to empty).
+        val cloned = afterDelete.selectTrack(1).cloneTrack()
+        assertEquals(2, cloned.selectedTrack)
+        assertEquals(afterDelete.skyTrack1.size, cloned.skyTrack2.size)
+        val clearedSky2 = cloned.selectTrack(2).clearSelectedTrack()
+        assertTrue(clearedSky2.skyTrack2.isEmpty())
+
+        // Ground (track 1) cannot be cleared to empty.
+        assertFalse(clearedSky2.selectTrack(1).canClearSelectedTrack())
     }
 }

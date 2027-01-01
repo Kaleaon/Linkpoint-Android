@@ -6,10 +6,13 @@ import app.linkpoint.viewer.world.shared.BoundedGpuLruCache
 import app.linkpoint.viewer.world.shared.PackedClearcoatResult
 import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.SplitClearcoatKey
+import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.hasDisallowedTextureId
 import app.linkpoint.viewer.world.shared.hasUnsupportedTransforms
+import app.linkpoint.viewer.world.shared.referencesSourceTexture
 import com.google.android.filament.Engine
 import com.google.android.filament.Texture
+import java.util.UUID
 
 /**
  * Per-renderer bounded LRU cache of Filament synthetic linear `RG8` GPU textures uploaded from
@@ -60,6 +63,13 @@ internal open class FilamentSplitClearcoatCacheBase<T>(
     }
 
     fun peek(key: SplitClearcoatKey): Entry<T>? = if (key.hasUnsupportedTransforms()) null else lru.get(key)
+
+    /**
+     * Evicts all cached GPU split-clearcoat textures whose [SplitClearcoatKey] references
+     * [sourceId] in either texture slot, invoking [onBeforeDestroyTexture] and disposing each
+     * evicted GPU texture via deferred destruction.
+     */
+    fun evictBySourceTextureId(sourceId: UUID): Int = lru.evictWhere { it.referencesSourceTexture(sourceId) }
 
     fun clear() {
         val entries = lru.drainAll()
@@ -114,10 +124,8 @@ internal class FilamentSplitClearcoatCache(
             val uploaded = uploadPackedFilamentTexture(
                 engine = engine,
                 data = packed.data,
-                expectedPixelFormat = TexturePixelFormat.RG8,
-                internalFormat = Texture.InternalFormat.RG8,
-                uploadFormat = Texture.Format.RG,
-                bytesPerPixel = 2,
+                expectedUncompressedFormat = TexturePixelFormat.RG8,
+                colorSpace = TextureColorSpace.LINEAR,
                 stagingPool = stagingPool,
             ) ?: return null
             return Entry(

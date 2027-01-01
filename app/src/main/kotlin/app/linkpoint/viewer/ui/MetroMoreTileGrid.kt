@@ -211,6 +211,7 @@ private fun MetroMoreLiveTile(
         containerColor = backgroundColor,
         contentColor = contentColor,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         allowNeutralCardFillNormalization = false,
@@ -259,7 +260,7 @@ private fun MetroMoreLiveTile(
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
                         )
                     }
                 }
@@ -277,7 +278,7 @@ private fun MetroMoreLiveTile(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (tile.subtitle.isNotBlank()) {
+                if (shouldRenderMoreTileSubtitle(tile.title, tile.subtitle)) {
                     Text(
                         text = tile.subtitle,
                         style = MaterialTheme.typography.labelSmall,

@@ -72,18 +72,18 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.pipBoyTelemetryColors
 import app.linkpoint.viewer.ui.components.resolveCyberpunkFpsRatio
 import app.linkpoint.viewer.ui.components.resolvePipBoyFpsGaugeSegments
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import app.linkpoint.viewer.world.WorldStats
 import kotlin.math.roundToInt
-import app.linkpoint.feature.settings.R as FeatureSettingsR
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as ViewerUiComponentsR
 
 /**
  * Resident-facing Mobile Health summary state rendered inside [WorldPerformanceMonitorOverlay].
@@ -187,9 +187,24 @@ fun WorldPerformanceMonitorOverlay(
     val skinPhaseText = if (hasPhaseSamples) LocaleFormatters.formatMilliseconds(stats.avatarSkinPhaseMs) else "—"
     val uiPhaseText = if (hasPhaseSamples) LocaleFormatters.formatMilliseconds(stats.uiPhaseMs) else "—"
     val swapPhaseText = if (hasPhaseSamples) LocaleFormatters.formatMilliseconds(stats.swapPhaseMs) else "—"
-    val hasDrawLoad = hasPacingSamples || stats.drawCalls > 0 || stats.triangleCount > 0
+    val hasDrawLoad = hasPacingSamples ||
+        stats.drawCalls > 0 ||
+        stats.triangleCount > 0 ||
+        stats.mainPassDrawCalls > 0 ||
+        stats.offscreenDrawCalls > 0
     val drawCallsText = if (hasDrawLoad) LocaleFormatters.formatInteger(stats.drawCalls) else "—"
     val kTrisText = if (hasDrawLoad) LocaleFormatters.formatDecimal(stats.triangleCount / 1000f, decimals = 1) else "—"
+    val drawBreakdownSuffix = if (hasDrawLoad) {
+        formatDrawLoadBreakdownSuffix(
+            mainPassDrawCalls = stats.mainPassDrawCalls,
+            mainPassTriangleCount = stats.mainPassTriangleCount,
+            offscreenDrawCalls = stats.offscreenDrawCalls,
+            offscreenTriangleCount = stats.offscreenTriangleCount,
+            drawTelemetryScope = stats.drawTelemetryScope,
+        )
+    } else {
+        ""
+    }
     val trackedGpuMb = if (stats.trackedGpuMemoryMb > 0) stats.trackedGpuMemoryMb else stats.vramUsedMb
     val nativePssText = if (stats.nativePssMb >= 0) "${stats.nativePssMb}" else "—"
     val gfxPssText = if (stats.graphicsPssMb >= 0) "${stats.graphicsPssMb}" else "—"
@@ -368,7 +383,7 @@ fun WorldPerformanceMonitorOverlay(
                     Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = HUD_MIN_TOUCH_TARGET)
-                        .audioClickable(role = Role.Button, onClick = onToggleExpanded)
+                        .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onToggleExpanded)
                         .linkpointExpandableState(
                             expanded = expanded,
                             expandedStateLabel = expandedStateLabel,
@@ -509,7 +524,7 @@ fun WorldPerformanceMonitorOverlay(
                             FeatureWorldToolsR.string.world_world_performance_draw_calls_ktris,
                             drawCallsText,
                             kTrisText,
-                        ),
+                        ) + drawBreakdownSuffix,
                         style = bodyTextStyle,
                         color = cs.onSurface,
                         modifier = Modifier.testTag("world_perf_overlay_draw_load_row"),
@@ -698,7 +713,7 @@ private fun PerfOverlaySectionToggle(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = HUD_MIN_TOUCH_TARGET)
-            .audioClickable(role = Role.Button, onClick = onToggle)
+            .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onToggle)
             .semantics(mergeDescendants = true) {
                 stateDescription = stateText
             }
@@ -1207,6 +1222,34 @@ fun formatGpuTimeText(
     return "$formattedMs$qualifier"
 }
 
+fun formatDrawTelemetryScopeLabel(drawTelemetryScope: String?): String? = when (drawTelemetryScope?.trim()) {
+    null, "" -> null
+    FramePerformanceTelemetry.DRAW_SCOPE_CULLED_EXACT -> "exact"
+    FramePerformanceTelemetry.DRAW_SCOPE_CULLED_CPU_ESTIMATE -> "cpu est"
+    else -> drawTelemetryScope.trim()
+}
+
+fun formatDrawLoadBreakdownSuffix(
+    mainPassDrawCalls: Int,
+    mainPassTriangleCount: Int,
+    offscreenDrawCalls: Int,
+    offscreenTriangleCount: Int,
+    drawTelemetryScope: String?,
+): String {
+    val safeOffscreenCalls = offscreenDrawCalls.coerceAtLeast(0)
+    val safeOffscreenTris = offscreenTriangleCount.coerceAtLeast(0)
+    val scopeLabel = formatDrawTelemetryScopeLabel(drawTelemetryScope)
+    if (safeOffscreenCalls == 0 && safeOffscreenTris == 0 && scopeLabel == null) {
+        return ""
+    }
+    val mainCallsText = LocaleFormatters.formatInteger(mainPassDrawCalls.coerceAtLeast(0))
+    val mainKTrisText = LocaleFormatters.formatDecimal(mainPassTriangleCount.coerceAtLeast(0) / 1000f, decimals = 1)
+    val offCallsText = LocaleFormatters.formatInteger(safeOffscreenCalls)
+    val offKTrisText = LocaleFormatters.formatDecimal(safeOffscreenTris / 1000f, decimals = 1)
+    val scopeSuffix = scopeLabel?.let { " [$it]" }.orEmpty()
+    return " (M:$mainCallsText/${mainKTrisText}K · O:$offCallsText/${offKTrisText}K)$scopeSuffix"
+}
+
 fun formatDecodeSummary(fetcher: AssetFetcherTelemetry?): String {
     if (fetcher == null) return "—"
     return formatLatencySummary(
@@ -1267,24 +1310,24 @@ private fun PerfOverlayMobileHealthCard(
         ThermalHealthLevel.UNKNOWN -> "—"
     }
     val topSubsystemLabel = when (state.topSubsystem) {
-        MeteredTrafficSubsystem.TEXTURES -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_textures)
-        MeteredTrafficSubsystem.MESHES -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_meshes)
-        MeteredTrafficSubsystem.MATERIALS -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_materials)
-        MeteredTrafficSubsystem.SCULPTS -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_sculpts)
-        MeteredTrafficSubsystem.UDP -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_udp)
-        MeteredTrafficSubsystem.PARCEL_AUDIO -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_parcel_audio)
-        MeteredTrafficSubsystem.VOICE -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_voice)
-        MeteredTrafficSubsystem.OTHER -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_other)
+        MeteredTrafficSubsystem.TEXTURES -> stringResource(ViewerUiComponentsR.string.settings_cellular_data_saver_breakdown_textures)
+        MeteredTrafficSubsystem.MESHES -> stringResource(ViewerUiComponentsR.string.settings_cellular_data_saver_breakdown_meshes)
+        MeteredTrafficSubsystem.MATERIALS -> stringResource(ViewerUiComponentsR.string.settings_cellular_data_saver_breakdown_materials)
+        MeteredTrafficSubsystem.SCULPTS -> stringResource(ViewerUiComponentsR.string.settings_cellular_data_saver_breakdown_sculpts)
+        MeteredTrafficSubsystem.UDP -> stringResource(ViewerUiComponentsR.string.settings_cellular_data_saver_breakdown_udp)
+        MeteredTrafficSubsystem.PARCEL_AUDIO -> stringResource(ViewerUiComponentsR.string.settings_cellular_data_saver_breakdown_parcel_audio)
+        MeteredTrafficSubsystem.VOICE -> stringResource(ViewerUiComponentsR.string.settings_cellular_data_saver_breakdown_voice)
+        MeteredTrafficSubsystem.OTHER -> stringResource(ViewerUiComponentsR.string.settings_cellular_data_saver_breakdown_other)
         null -> "—"
     }
     val dataRateText = when {
         state.hourlyForecastMbPerHour != null -> stringResource(
-            FeatureSettingsR.string.settings_cellular_data_saver_forecast_rate_mb_hr,
+            ViewerUiComponentsR.string.settings_cellular_data_saver_forecast_rate_mb_hr,
             LocaleFormatters.formatDecimal(state.hourlyForecastMbPerHour, decimals = 1),
         )
 
         state.meteredSessionBytes > 0L -> stringResource(
-            FeatureSettingsR.string.settings_cellular_data_saver_usage_label,
+            ViewerUiComponentsR.string.settings_cellular_data_saver_usage_label,
             LocaleFormatters.formatDecimal(
                 CellularDataSaverPolicy.bytesToMegabytes(state.meteredSessionBytes),
                 decimals = 1,

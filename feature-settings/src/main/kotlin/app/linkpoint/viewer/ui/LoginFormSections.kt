@@ -2,8 +2,8 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
@@ -20,10 +20,11 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,18 +59,19 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenuBox
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointAutofill
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.requestFocusSafely
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -120,6 +122,7 @@ fun ColumnScope.LoginGridSelectorField(
                     color = cs.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 ThemedIconButton(
                     onClick = onRefreshGridHealth,
@@ -137,123 +140,107 @@ fun ColumnScope.LoginGridSelectorField(
                 }
             }
         }
-        ThemedFlowActionRow(
-            modifier = Modifier.selectableGroup(),
-            horizontalSpacing = densityTokens.listSpacing,
-            verticalSpacing = densityTokens.listSpacing,
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
+        val selectedGridKey = (presetGrids + customGrids)
+            .firstOrNull { it.key.equals(grid.key, ignoreCase = true) }
+            ?.key
+            ?: grid.key
+        val gridOptions = buildList {
             for (g in presetGrids) {
                 val health = gridHealthByKey[g.key]
                 val healthLabel = gridHealthStatusLabel(health?.status)
                 val latencyMs = health?.latencyMs
-                ThemedChip(
-                    label = g.label,
-                    selected = g.key.equals(grid.key, ignoreCase = true),
-                    role = Role.Tab,
-                    enabled = !working,
-                    onClick = { onSelectGrid(g.key) },
-                    stateDescription = if (latencyMs != null) {
-                        val latencyText = stringResource(FeatureSettingsR.string.shell_help_grid_health_latency_ms, latencyMs)
-                        "$healthLabel, $latencyText"
-                    } else {
-                        healthLabel
-                    },
-                    leadingContent = {
-                        LoginGridHealthDot(
-                            result = health,
-                            modifier = Modifier.testTag("login_grid_health_dot_${g.key}"),
-                        )
-                    },
-                    trailingContent = if (latencyMs != null) {
-                        {
-                            Text(
-                                text = stringResource(FeatureSettingsR.string.shell_help_grid_health_latency_ms, latencyMs),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                                modifier = Modifier.testTag("login_grid_health_latency_${g.key}"),
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("login_preset_grid_${g.key}"),
-                )
-            }
-            for (g in customGrids) {
-                val health = gridHealthByKey[g.key]
-                val healthLabel = gridHealthStatusLabel(health?.status)
-                val latencyMs = health?.latencyMs
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ThemedChip(
+                val latencyText = if (latencyMs != null) {
+                    stringResource(FeatureSettingsR.string.shell_help_grid_health_latency_ms, latencyMs)
+                } else {
+                    null
+                }
+                add(
+                    ThemedSegmentedOption(
+                        value = g.key,
                         label = g.label,
-                        selected = g.key.equals(grid.key, ignoreCase = true),
-                        role = Role.Tab,
+                        stateDescription = if (latencyText != null) "$healthLabel, $latencyText" else healthLabel,
                         enabled = !working,
-                        onClick = { onSelectGrid(g.key) },
-                        stateDescription = if (latencyMs != null) {
-                            val latencyText = stringResource(FeatureSettingsR.string.shell_help_grid_health_latency_ms, latencyMs)
-                            "$healthLabel, $latencyText"
-                        } else {
-                            healthLabel
-                        },
+                        testTag = "login_preset_grid_${g.key}",
                         leadingContent = {
                             LoginGridHealthDot(
                                 result = health,
                                 modifier = Modifier.testTag("login_grid_health_dot_${g.key}"),
                             )
                         },
-                        trailingContent = if (latencyMs != null) {
-                            {
-                                Text(
-                                    text = stringResource(FeatureSettingsR.string.shell_help_grid_health_latency_ms, latencyMs),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
-                                    modifier = Modifier.testTag("login_grid_health_latency_${g.key}"),
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("login_custom_grid_${g.key}"),
-                    )
-                    ThemedIconButton(
-                        onClick = { onEditCustomGrid(g.key) },
-                        enabled = !working,
-                        modifier = Modifier.size(48.dp).testTag("login_edit_grid_${g.key}"),
-                    ) {
-                        Icon(
-                            LinkpointIcons.Action.Edit,
-                            contentDescription = stringResource(FeatureSettingsR.string.shell_login_edit_grid_cd, g.label),
-                            tint = cs.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    ThemedIconButton(
-                        onClick = { onDeleteCustomGrid(g.key) },
-                        enabled = !working,
-                        modifier = Modifier.size(48.dp).testTag("login_delete_grid_${g.key}"),
-                    ) {
-                        Icon(
-                            LinkpointIcons.Action.Trash,
-                            contentDescription = stringResource(FeatureSettingsR.string.shell_login_delete_grid_cd, g.label),
-                            tint = cs.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
+                        trailingLabel = latencyText,
+                        trailingLabelTestTag = if (latencyText != null) "login_grid_health_latency_${g.key}" else null,
+                    ),
+                )
             }
-            LoginAddCustomGridAction(
-                enabled = !working,
-                onClick = onRequestAddCustomGrid,
-            )
+            for (g in customGrids) {
+                val health = gridHealthByKey[g.key]
+                val healthLabel = gridHealthStatusLabel(health?.status)
+                val latencyMs = health?.latencyMs
+                val latencyText = if (latencyMs != null) {
+                    stringResource(FeatureSettingsR.string.shell_help_grid_health_latency_ms, latencyMs)
+                } else {
+                    null
+                }
+                val editGridCd = stringResource(FeatureSettingsR.string.shell_login_edit_grid_cd, g.label)
+                val deleteGridCd = stringResource(FeatureSettingsR.string.shell_login_delete_grid_cd, g.label)
+                add(
+                    ThemedSegmentedOption(
+                        value = g.key,
+                        label = g.label,
+                        stateDescription = if (latencyText != null) "$healthLabel, $latencyText" else healthLabel,
+                        enabled = !working,
+                        testTag = "login_custom_grid_${g.key}",
+                        leadingContent = {
+                            LoginGridHealthDot(
+                                result = health,
+                                modifier = Modifier.testTag("login_grid_health_dot_${g.key}"),
+                            )
+                        },
+                        trailingLabel = latencyText,
+                        trailingLabelTestTag = if (latencyText != null) "login_grid_health_latency_${g.key}" else null,
+                        siblingAction = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                ThemedIconButton(
+                                    onClick = { onEditCustomGrid(g.key) },
+                                    enabled = !working,
+                                    modifier = Modifier.size(48.dp).testTag("login_edit_grid_${g.key}"),
+                                ) {
+                                    Icon(
+                                        LinkpointIcons.Action.Edit,
+                                        contentDescription = editGridCd,
+                                        tint = cs.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                ThemedIconButton(
+                                    onClick = { onDeleteCustomGrid(g.key) },
+                                    enabled = !working,
+                                    modifier = Modifier.size(48.dp).testTag("login_delete_grid_${g.key}"),
+                                ) {
+                                    Icon(
+                                        LinkpointIcons.Action.Trash,
+                                        contentDescription = deleteGridCd,
+                                        tint = cs.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        },
+                    ),
+                )
+            }
         }
+        ThemedSegmentedSelector(
+            options = gridOptions,
+            selectedValue = selectedGridKey,
+            onSelect = onSelectGrid,
+            scrollable = true,
+            compact = true,
+        )
+        LoginAddCustomGridAction(
+            enabled = !working,
+            onClick = onRequestAddCustomGrid,
+        )
     }
 }
 
@@ -285,31 +272,46 @@ fun ColumnScope.LoginCredentialsFieldsSection(
     onSubmitLogin: () -> Unit,
     onRequestCredentialManager: (Boolean) -> Unit,
     onRequestBiometricUnlock: (String, String) -> Unit,
+    nameFocusRequester: FocusRequester = remember { FocusRequester() },
+    mfaFocusRequester: FocusRequester = remember { FocusRequester() },
+    onFieldFocusChanged: ((LoginCredentialFocusField, Boolean) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val postureKind = LocalWindowPosture.current.kind
-    val nameFocusRequester = remember { FocusRequester() }
-    var activeFocusedField by remember { mutableStateOf<LoginCredentialFocusField?>(null) }
+    var localActiveFocusedField by remember { mutableStateOf<LoginCredentialFocusField?>(null) }
     var lastSettledPostureKind by remember { mutableStateOf(postureKind) }
     val isPostureTransitioning = remember { mutableStateOf(false) }
-    if (lastSettledPostureKind != postureKind) {
+    if (onFieldFocusChanged == null && lastSettledPostureKind != postureKind) {
         isPostureTransitioning.value = true
     }
-    LaunchedEffect(postureKind) {
-        if (lastSettledPostureKind != postureKind) {
-            when (activeFocusedField) {
+    LaunchedEffect(postureKind, onFieldFocusChanged) {
+        if (onFieldFocusChanged == null && lastSettledPostureKind != postureKind) {
+            when (localActiveFocusedField) {
                 LoginCredentialFocusField.NAME -> {
-                    val _ = runCatching { nameFocusRequester.requestFocus() }
+                    val _ = nameFocusRequester.requestFocusSafely()
                 }
 
                 LoginCredentialFocusField.PASSWORD -> requestPasswordFocusSafely(passwordFocusRequester)
 
-                null -> Unit
+                LoginCredentialFocusField.MFA -> {
+                    val _ = mfaFocusRequester.requestFocusSafely()
+                }
+
+                LoginCredentialFocusField.CUSTOM_START, null -> Unit
             }
             lastSettledPostureKind = postureKind
             isPostureTransitioning.value = false
+        }
+    }
+    val notifyFieldFocusChanged: (LoginCredentialFocusField, Boolean) -> Unit = { field, isFocused ->
+        if (onFieldFocusChanged != null) {
+            onFieldFocusChanged(field, isFocused)
+        } else if (isFocused) {
+            localActiveFocusedField = field
+        } else if (localActiveFocusedField == field && !isPostureTransitioning.value) {
+            localActiveFocusedField = null
         }
     }
     ThemedTextField(
@@ -319,17 +321,15 @@ fun ColumnScope.LoginCredentialsFieldsSection(
         singleLine = true,
         keyboardOptions = LoginCredentialInputDefaults.usernameKeyboardOptions,
         keyboardActions = KeyboardActions(
-            onNext = { focusManager.moveFocus(FocusDirection.Next) },
+            onNext = {
+                val _ = passwordFocusRequester.requestFocusSafely()
+            },
         ),
         modifier = Modifier
             .fillMaxWidth()
             .focusRequester(nameFocusRequester)
             .onFocusChanged { focusState ->
-                if (focusState.isFocused) {
-                    activeFocusedField = LoginCredentialFocusField.NAME
-                } else if (activeFocusedField == LoginCredentialFocusField.NAME && !isPostureTransitioning.value) {
-                    activeFocusedField = null
-                }
+                notifyFieldFocusChanged(LoginCredentialFocusField.NAME, focusState.isFocused)
             }
             .linkpointAutofill(ContentType.Username)
             .testTag("login_name_input"),
@@ -350,7 +350,13 @@ fun ColumnScope.LoginCredentialsFieldsSection(
         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
         keyboardOptions = LoginCredentialInputDefaults.passwordKeyboardOptions(showMfaField),
         keyboardActions = KeyboardActions(
-            onNext = { focusManager.moveFocus(FocusDirection.Next) },
+            onNext = {
+                if (showMfaField) {
+                    val _ = mfaFocusRequester.requestFocusSafely()
+                } else {
+                    focusManager.moveFocus(FocusDirection.Next)
+                }
+            },
             onDone = {
                 if (canSubmit) onSubmitLogin()
             },
@@ -376,11 +382,7 @@ fun ColumnScope.LoginCredentialsFieldsSection(
             .fillMaxWidth()
             .focusRequester(passwordFocusRequester)
             .onFocusChanged { focusState ->
-                if (focusState.isFocused) {
-                    activeFocusedField = LoginCredentialFocusField.PASSWORD
-                } else if (activeFocusedField == LoginCredentialFocusField.PASSWORD && !isPostureTransitioning.value) {
-                    activeFocusedField = null
-                }
+                notifyFieldFocusChanged(LoginCredentialFocusField.PASSWORD, focusState.isFocused)
             }
             .linkpointAutofill(ContentType.Password)
             .testTag("login_password_input"),
@@ -506,6 +508,10 @@ fun ColumnScope.LoginCredentialsFieldsSection(
             ),
             modifier = Modifier
                 .fillMaxWidth()
+                .focusRequester(mfaFocusRequester)
+                .onFocusChanged { focusState ->
+                    notifyFieldFocusChanged(LoginCredentialFocusField.MFA, focusState.isFocused)
+                }
                 .linkpointAutofill(ContentType.SmsOtpCode)
                 .linkpointFieldError(mfaError)
                 .testTag("login_mfa_input"),
@@ -534,6 +540,10 @@ fun ColumnScope.LoginStartLocationSection(
     onCustomStartInputChange: (String) -> Unit,
     onApplyScannedSlurl: (SlurlDestination?, String) -> Unit,
     onConfirmScannedLocalRegion: (PairingPayload.LocalRegion) -> Unit,
+    customStartFocusRequester: FocusRequester = remember { FocusRequester() },
+    canSubmit: Boolean = false,
+    onSubmitLogin: () -> Unit = {},
+    onCustomStartFocusChanged: (Boolean) -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val startLabel = LoginStartSelectorLogic.resolveStartLabel(
@@ -954,6 +964,16 @@ fun ColumnScope.LoginStartLocationSection(
             singleLine = true,
             enabled = !working,
             isError = customStartError != null,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Text,
+                autoCorrectEnabled = false,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(
+                onDone = {
+                    if (canSubmit) onSubmitLogin()
+                },
+            ),
             supportingText = {
                 when {
                     customStartError != null ->
@@ -965,6 +985,10 @@ fun ColumnScope.LoginStartLocationSection(
             },
             modifier = Modifier
                 .fillMaxWidth()
+                .focusRequester(customStartFocusRequester)
+                .onFocusChanged { focusState ->
+                    onCustomStartFocusChanged(focusState.isFocused)
+                }
                 .linkpointFieldError(customStartError)
                 .testTag("login_custom_start_input"),
         )
@@ -1134,6 +1158,8 @@ fun ColumnScope.LoginSubmitAndFooterSection(
     onSubmitLogin: () -> Unit,
     onOpenOfflineHub: () -> Unit,
     onOpenOfflineBuildStudio: () -> Unit,
+    onRequestCreateAccount: () -> Unit = {},
+    createAccountFocusRequester: FocusRequester = remember { FocusRequester() },
 ) {
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
@@ -1323,17 +1349,20 @@ fun ColumnScope.LoginSubmitAndFooterSection(
         Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
         Text(stringResource(FeatureSettingsR.string.shell_login_offline_build_studio))
     }
-    if (registerUrl != null || helpUrl != null) {
+    val showCreateAccount = remember(grid) { LoginRecoveryUiLogic.shouldShowCreateAccount(grid) }
+    val showInlineForgotPassword = remember(grid) { LoginRecoveryUiLogic.shouldShowInlineForgotPassword(grid) }
+    if (showCreateAccount || showInlineForgotPassword) {
         AdaptiveActionButtonGroup(
             modifier = Modifier.fillMaxWidth(),
             horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
         ) { itemModifier ->
-            if (registerUrl != null) {
+            if (showCreateAccount && registerUrl != null) {
                 ThemedButton(
-                    onClick = { val _ = runCatching { uriHandler.openUri(registerUrl) } },
+                    onClick = onRequestCreateAccount,
                     enabled = !working,
                     modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
+                        .focusRequester(createAccountFocusRequester)
                         .testTag("login_create_account_button"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
@@ -1344,22 +1373,39 @@ fun ColumnScope.LoginSubmitAndFooterSection(
                     )
                 }
             }
-            if (helpUrl != null) {
+            if (showInlineForgotPassword && passwordUrl != null) {
                 ThemedButton(
-                    onClick = { val _ = runCatching { uriHandler.openUri(helpUrl) } },
+                    onClick = { val _ = runCatching { uriHandler.openUri(passwordUrl) } },
                     enabled = !working,
                     modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
-                        .testTag("login_help_button"),
+                        .testTag("login_forgot_password_button"),
                     variant = ThemedButtonVariant.TEXT,
                 ) {
                     Text(
-                        text = stringResource(FeatureSettingsR.string.shell_login_need_help_logging_in),
+                        text = stringResource(FeatureSettingsR.string.shell_login_forgot_password),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
+        }
+    }
+    if (helpUrl != null) {
+        ThemedButton(
+            onClick = { val _ = runCatching { uriHandler.openUri(helpUrl) } },
+            enabled = !working,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("login_help_button"),
+            variant = ThemedButtonVariant.TEXT,
+        ) {
+            Text(
+                text = stringResource(FeatureSettingsR.string.shell_login_need_help_logging_in),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
     if (ui !is LoginUi.Failed) {

@@ -32,22 +32,22 @@ object ResponsiveTwoPaneMovableScanner {
     private val LINE_COMMENT_RE = Regex("""//[^\n]*""")
 
     private const val SPLIT_CONDITION_EXPR =
-        """(?:canUseInternalTwoPaneSplit(?:InPane)?|[A-Za-z_]\w*\.twoColumn\b|shouldStackPersistentBothHorizontally|isCompactHeight|isBookPosture|isTabletopPosture|DevicePostureKind\.(?:BOOK|TABLETOP)|postureKind\s*==\s*DevicePostureKind\.(?:BOOK|TABLETOP))"""
+        """(?:canUseInternalTwoPaneSplit(?:InPane)?|[A-Za-z_]\w*\.twoColumn\b|shouldStackPersistentBothHorizontally|isCompactHeight|\bisTwoPane\b|\bisBook(?:Posture)?\b|\bisTabletop(?:Posture)?\b|DevicePostureKind\.(?:BOOK|TABLETOP)|postureKind\s*==\s*DevicePostureKind\.(?:BOOK|TABLETOP))"""
 
     private val WHEN_KEYWORD_RE = Regex("""\bwhen\b""")
 
     private val WHEN_VALUE_PREFIX_RE = Regex("""(?:=|\breturn|->|\(|,|:|\?)\s*$""")
 
     private val WHEN_POSTURE_SUBJECT_RE = Regex(
-        """\b(?:postureKind|windowPosture|splitMode|DevicePostureKind|SplitCockpitMode|isBookPosture|isTabletopPosture|foldingFeature)\b""",
+        """\b(?:postureKind|windowPosture|splitMode|DevicePostureKind|SplitCockpitMode|isTwoPane|isBook(?:Posture)?|isTabletop(?:Posture)?|foldingFeature)\b""",
     )
 
     private val WHEN_POSTURE_BRANCH_RE = Regex(
-        """\b(?:DevicePostureKind\.(?:BOOK|TABLETOP)|SplitCockpitMode\.(?:BOOK|TABLETOP)|isBookPosture|isTabletopPosture)\b""",
+        """\b(?:DevicePostureKind\.(?:BOOK|TABLETOP)|SplitCockpitMode\.(?:BOOK|TABLETOP)|isTwoPane|isBook(?:Posture)?|isTabletop(?:Posture)?)\b""",
     )
 
     private const val WIDTH_BRANCH_CONDITION_EXPR =
-        """(?:isCompactActionBarSpace|rememberShouldUseExpandedInlineRow|rememberShouldUseSingleColumnLayout|shouldUseExpandedInlineRow|shouldUseSingleColumnLayout|maxWidth\s*[<>]=?|isCompact\w*|[A-Za-z_]\w*\.twoColumn\b)"""
+        """(?:isCompactActionBarSpace|rememberShouldUseExpandedInlineRow|rememberShouldUseSingleColumnLayout|shouldUseExpandedInlineRow|shouldUseSingleColumnLayout|maxWidth\s*[<>]=?|isCompact\w*|\bisTwoPane\b|\bisBook(?:Posture)?\b|\bisTabletop(?:Posture)?\b|[A-Za-z_]\w*\.twoColumn\b)"""
 
     private val WIDTH_BRANCH_CONDITION_RE = Regex(WIDTH_BRANCH_CONDITION_EXPR)
 
@@ -57,9 +57,13 @@ object ResponsiveTwoPaneMovableScanner {
 
     private val IF_OPEN_PAREN_RE = Regex("""\bif\s*\(""")
 
-    private val THEMED_TEXT_FIELD_CALL_RE = Regex("""\b(?:ThemedTextField|TextField|OutlinedTextField)\s*\(""")
+    private val THEMED_TEXT_FIELD_CALL_RE = Regex(
+        """\b(?:ThemedTextField|ThemedSearchTextField|BasicTextField|TextField|OutlinedTextField)\s*\(""",
+    )
 
-    private val REMEMBER_SCROLL_STATE_CALL_RE = Regex("""\brememberScrollState\s*\(""")
+    private val REMEMBER_SCROLL_STATE_CALL_RE = Regex(
+        """\b(?:rememberScrollState|rememberLazyListState|rememberLazyGridState)\s*\(""",
+    )
 
     private val LOCAL_COMPOSABLE_LAMBDA_DECL_RE = Regex(
         """\bval\s+([A-Za-z_]\w*)\s*(?::\s*@Composable\b[^=]*=\s*\{|=\s*@Composable\s*\{)""",
@@ -91,11 +95,34 @@ object ResponsiveTwoPaneMovableScanner {
     )
 
     private val MOVABLE_CONTAINER_CALL_RE = Regex(
-        """\b(MovableTwoPaneContainer|MovableListDetailContainer)\s*\(""",
+        """\b(MovableTwoPaneContainer|MovableListDetailContainer|MovableTwoPaneLayout)\s*\(""",
     )
 
-    private val LAYOUT_KEY_ARG_RE = Regex(
-        """(?:^|[,\s])layoutKey\s*=""",
+    private val NAMED_ARG_PREFIX_RE = Regex(
+        """^\s*([A-Za-z_]\w*)\s*=(?!=)([\s\S]*)$""",
+    )
+
+    private val SCROLL_MODIFIER_CALL_RE = Regex(
+        """\b(?:verticalScroll|horizontalScroll)\s*\(""",
+    )
+
+    private val CONDITION_IDENTIFIER_RE = Regex(
+        """\b[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*(?!\s*\()""",
+    )
+
+    private val CONDITION_KEYWORDS = setOf(
+        "true",
+        "false",
+        "null",
+        "is",
+        "in",
+        "as",
+        "if",
+        "else",
+        "val",
+        "var",
+        "this",
+        "super",
     )
 
     private val ELSE_BLOCK_PREFIX_RE = Regex(
@@ -259,36 +286,67 @@ object ResponsiveTwoPaneMovableScanner {
         return ranges
     }
 
-    private fun hasTopLevelLayoutKeyArgument(code: String, openParenIdx: Int, closeParenIdx: Int): Boolean {
-        val topLevelBuilder = StringBuilder()
+    private fun extractTopLevelNamedArguments(
+        code: String,
+        openParenIdx: Int,
+        closeParenIdx: Int,
+    ): Map<String, String> {
+        val args = LinkedHashMap<String, String>()
         var parenDepth = 0
         var braceDepth = 0
         var bracketDepth = 0
+        var segStart = openParenIdx + 1
         var i = openParenIdx + 1
-        while (i < closeParenIdx) {
-            val c = code[i]
+        while (i <= closeParenIdx) {
+            val isEnd = i == closeParenIdx
+            val c = if (isEnd) ',' else code[i]
             when {
-                c == '"' || c == '\'' -> {
+                !isEnd && (c == '"' || c == '\'') -> {
                     i = skipStringOrCharLiteral(code, i)
                 }
 
-                c == '(' -> parenDepth++
+                !isEnd && c == '(' -> parenDepth++
 
-                c == ')' -> if (parenDepth > 0) parenDepth--
+                !isEnd && c == ')' -> if (parenDepth > 0) parenDepth--
 
-                c == '{' -> braceDepth++
+                !isEnd && c == '{' -> braceDepth++
 
-                c == '}' -> if (braceDepth > 0) braceDepth--
+                !isEnd && c == '}' -> if (braceDepth > 0) braceDepth--
 
-                c == '[' -> bracketDepth++
+                !isEnd && c == '[' -> bracketDepth++
 
-                c == ']' -> if (bracketDepth > 0) bracketDepth--
+                !isEnd && c == ']' -> if (bracketDepth > 0) bracketDepth--
 
-                parenDepth == 0 && braceDepth == 0 && bracketDepth == 0 -> topLevelBuilder.append(c)
+                (isEnd || c == ',') && parenDepth == 0 && braceDepth == 0 && bracketDepth == 0 -> {
+                    val segment = code.substring(segStart, i)
+                    val match = NAMED_ARG_PREFIX_RE.matchEntire(segment)
+                    if (match != null) {
+                        args[match.groupValues[1]] = match.groupValues[2].trim()
+                    }
+                    segStart = i + 1
+                }
             }
             i++
         }
-        return LAYOUT_KEY_ARG_RE.containsMatchIn(topLevelBuilder.toString())
+        return args
+    }
+
+    private fun extractStackedScrollBranchFlags(stackedModifierExpr: String): List<String> {
+        if (!SCROLL_MODIFIER_CALL_RE.containsMatchIn(stackedModifierExpr)) return emptyList()
+        val flags = LinkedHashSet<String>()
+        for (ifMatch in IF_OPEN_PAREN_RE.findAll(stackedModifierExpr)) {
+            val openParen = ifMatch.range.last
+            val closeParen = findMatchingDelimiter(stackedModifierExpr, openParen, '(', ')')
+            if (closeParen < 0) continue
+            val condition = stackedModifierExpr.substring(openParen + 1, closeParen)
+            for (tokenMatch in CONDITION_IDENTIFIER_RE.findAll(condition)) {
+                val token = tokenMatch.value
+                if (token !in CONDITION_KEYWORDS) {
+                    flags += token
+                }
+            }
+        }
+        return flags.toList()
     }
 
     private fun findEnclosingBraceStarts(code: String, position: Int): List<Int> {
@@ -511,15 +569,32 @@ object ResponsiveTwoPaneMovableScanner {
         // 2b. Check `when` posture/split swaps without movable guards on every swapped branch.
         violations += scanWhenPostureSwaps(fileName, code, layoutTrailingRanges)
 
-        // 3. Verify MovableTwoPaneContainer and MovableListDetailContainer call sites pass an explicit `layoutKey`.
+        // 3. Verify MovableTwoPaneContainer and MovableListDetailContainer call sites pass an explicit `layoutKey`,
+        //    and that MovableTwoPaneContainer calls include any conditional stackedModifier scroll flag in `layoutKey`.
         for (callMatch in MOVABLE_CONTAINER_CALL_RE.findAll(code)) {
             val containerName = callMatch.groupValues[1]
             val openParenIdx = callMatch.range.last
             val closeParenIdx = findMatchingDelimiter(code, openParenIdx, '(', ')')
             if (closeParenIdx < 0) continue
-            if (!hasTopLevelLayoutKeyArgument(code, openParenIdx, closeParenIdx)) {
+            val namedArgs = extractTopLevelNamedArguments(code, openParenIdx, closeParenIdx)
+            val layoutKeyExpr = namedArgs["layoutKey"]
+            if (layoutKeyExpr == null) {
                 violations += "$fileName calls $containerName without passing an explicit " +
                     "layoutKey argument to preserve focus across transitions."
+            } else if (containerName == "MovableTwoPaneContainer") {
+                val stackedModifierExpr = namedArgs["stackedModifier"]
+                if (stackedModifierExpr != null) {
+                    for (scrollFlag in extractStackedScrollBranchFlags(stackedModifierExpr)) {
+                        val leafName = scrollFlag.substringAfterLast('.')
+                        val hasFullFlag = Regex("""\b${Regex.escape(scrollFlag)}\b""").containsMatchIn(layoutKeyExpr)
+                        val hasLeafFlag = Regex("""\b${Regex.escape(leafName)}\b""").containsMatchIn(layoutKeyExpr)
+                        if (!hasFullFlag && !hasLeafFlag) {
+                            violations += "$fileName calls MovableTwoPaneContainer with stackedModifier " +
+                                "branching on scroll flag '$scrollFlag' that is missing from " +
+                                "layoutKey ($layoutKeyExpr)."
+                        }
+                    }
+                }
             }
         }
 
@@ -615,10 +690,17 @@ object ResponsiveTwoPaneMovableScanner {
             if (block.elseRange == null) continue
             val thenSlice = code.substring(block.thenRange)
             val elseSlice = code.substring(block.elseRange)
-            if (REMEMBER_SCROLL_STATE_CALL_RE.containsMatchIn(thenSlice) &&
-                REMEMBER_SCROLL_STATE_CALL_RE.containsMatchIn(elseSlice)
-            ) {
-                violations += "$fileName duplicates rememberScrollState() across conditional if/else " +
+            val thenMatch = REMEMBER_SCROLL_STATE_CALL_RE.find(thenSlice)
+            val elseMatch = REMEMBER_SCROLL_STATE_CALL_RE.find(elseSlice)
+            if (thenMatch != null && elseMatch != null) {
+                val thenCall = thenMatch.value.substringBefore('(').trim()
+                val elseCall = elseMatch.value.substringBefore('(').trim()
+                val label = if (thenCall == elseCall) {
+                    "$thenCall()"
+                } else {
+                    "$thenCall()/$elseCall()"
+                }
+                violations += "$fileName duplicates $label across conditional if/else " +
                     "branches instead of hoisting scroll state above the branch."
             }
         }

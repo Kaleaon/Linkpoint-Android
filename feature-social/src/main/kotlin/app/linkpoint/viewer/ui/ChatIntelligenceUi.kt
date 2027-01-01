@@ -51,6 +51,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
+import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -61,8 +62,8 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import java.util.Locale
 import java.util.UUID
 import app.linkpoint.feature.social.R as FeatureSocialR
@@ -280,6 +281,7 @@ private fun DigestInteractiveBadgesSection(
                 containerColor = cs.secondaryContainer,
                 contentColor = cs.onSecondaryContainer,
                 useDefaultBorder = false,
+                allowBorderlessInBrutalist = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("${testTagPrefix}_mentions_panel"),
@@ -315,6 +317,7 @@ private fun DigestInteractiveBadgesSection(
                 containerColor = cs.tertiaryContainer,
                 contentColor = cs.onTertiaryContainer,
                 useDefaultBorder = false,
+                allowBorderlessInBrutalist = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("${testTagPrefix}_slurls_panel"),
@@ -337,16 +340,17 @@ private fun DigestInteractiveBadgesSection(
                             Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(
+                                .themedAudioClickable(
+                                    drawBorder = false,
                                     onClickLabel = openSlurlLabel,
                                     role = Role.Button,
                                 ) { onOpenSlurl(slurl) }
-                                .padding(vertical = 6.dp)
+                                .padding(vertical = LocalLinkpointDensity.current.compactSpacing)
                                 .testTag("${testTagPrefix}_slurl_$index")
                         } else {
                             Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 4.dp)
+                                .padding(vertical = LocalLinkpointDensity.current.microSpacing)
                                 .testTag("${testTagPrefix}_slurl_$index")
                         }
                         Row(
@@ -479,14 +483,13 @@ fun SmartReplyChipStrip(
     ThemedFlowActionRow(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
             .testTag("chat_smart_reply_strip"),
         horizontalSpacing = 6.dp,
         verticalSpacing = 6.dp,
     ) {
         resolvedSuggestions.forEachIndexed { index, suggestion ->
-            ThemedChip(
-                selected = false,
+            ThemedActionChip(
                 onClick = { onSelectSuggestion(suggestion) },
                 label = {
                     Text(
@@ -694,7 +697,7 @@ private fun PausedAiThreadsSection(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
@@ -743,9 +746,7 @@ private fun PausedAiThreadsSection(
     if (confirmClearAll && optedOutThreads.size > 1) {
         ThemedAlertDialog(
             onDismissRequest = { confirmClearAll = false },
-            title = {
-                Text(text = stringResource(FeatureSocialR.string.settings_chat_ai_clear_optouts_dialog_title))
-            },
+            title = stringResource(FeatureSocialR.string.settings_chat_ai_clear_optouts_dialog_title),
             text = {
                 Text(
                     text = pluralStringResource(

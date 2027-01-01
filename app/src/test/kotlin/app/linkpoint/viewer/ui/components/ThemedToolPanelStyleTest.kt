@@ -173,15 +173,48 @@ class ThemedToolPanelStyleTest {
                     else -> PanelLeadingBadge.NONE
                 }
                 assertEquals("${palette.key}×${layout.key} leadingBadge", expectedLeadingBadge, style.leadingBadge)
-                if (layout.navChrome == NavChrome.ORBITAL_HUD) {
-                    val orbitalHeaderBg = ColorContrast.compositeOver(style.headerBackground, cs.surfaceContainerHigh)
-                    val ratio = ColorContrast.contrastRatio(style.leadingBadgeColor, orbitalHeaderBg)
-                    assertTrue(
-                        "${palette.key}×${layout.key} leadingBadgeColor contrast $ratio < ${ColorContrast.WCAG_AA_CHROME}",
-                        ratio >= ColorContrast.WCAG_AA_CHROME - 0.01,
-                    )
-                } else {
-                    assertEquals("${palette.key}×${layout.key} leadingBadgeColor", cs.primary, style.leadingBadgeColor)
+                when {
+                    layout.navChrome == NavChrome.ORBITAL_HUD -> {
+                        val orbitalHeaderBg = ColorContrast.compositeOver(style.headerBackground, cs.surfaceContainerHigh)
+                        val ratio = ColorContrast.contrastRatio(style.leadingBadgeColor, orbitalHeaderBg)
+                        assertTrue(
+                            "${palette.key}×${layout.key} leadingBadgeColor contrast $ratio < ${ColorContrast.WCAG_AA_CHROME}",
+                            ratio >= ColorContrast.WCAG_AA_CHROME - 0.01,
+                        )
+                    }
+
+                    (layout.look.card == CardStyle.RULE || layout.look.card == CardStyle.CHAMFER) &&
+                        style.containerColor.alpha < 1f &&
+                        style.headerBackground.alpha < 1f -> {
+                        val effectivePanelSurface = ColorContrast.compositeOver(
+                            style.containerColor,
+                            style.containerColor.copy(alpha = 1f),
+                        )
+                        val effectiveHeaderBackground = if (style.headerBackground == Color.Transparent) {
+                            effectivePanelSurface
+                        } else {
+                            ColorContrast.compositeOver(style.headerBackground, effectivePanelSurface)
+                        }
+                        val panelOverBlack = ColorContrast.compositeOver(style.containerColor, ColorContrast.BLACK)
+                        val panelOverWhite = ColorContrast.compositeOver(style.containerColor, ColorContrast.WHITE)
+                        val headerEnvelope = listOf(
+                            "opaque" to effectiveHeaderBackground,
+                            "black" to ColorContrast.compositeOver(style.headerBackground, panelOverBlack),
+                            "white" to ColorContrast.compositeOver(style.headerBackground, panelOverWhite),
+                        )
+                        for ((backdropName, backdrop) in headerEnvelope) {
+                            val ratio = ColorContrast.contrastRatio(style.leadingBadgeColor, backdrop)
+                            assertTrue(
+                                "${palette.key}×${layout.key} leadingBadgeColor vs $backdropName contrast " +
+                                    "$ratio < ${ColorContrast.WCAG_AA_CHROME}",
+                                ratio >= ColorContrast.WCAG_AA_CHROME - 0.01,
+                            )
+                        }
+                    }
+
+                    else -> {
+                        assertEquals("${palette.key}×${layout.key} leadingBadgeColor", cs.primary, style.leadingBadgeColor)
+                    }
                 }
 
                 val expectedTopStrip = when (layout.navChrome) {
@@ -2111,7 +2144,7 @@ class ThemedToolPanelStyleTest {
     }
 
     @Test
-    fun resolveThemedSurfaceStyleAppliesSixDpTileElevationForMacAquaAndZeroForShadowPolicyNone() {
+    fun resolveThemedSurfaceStyleAppliesFourDpTileElevationForMacAquaAndZeroForShadowPolicyNone() {
         val palette = Palettes.byKey("aqua_pinstripe")
         val aquaPack = LayoutPacks.MAC_AQUA
         val cs = buildLinkpointColorScheme(palette, aquaPack)
@@ -2120,16 +2153,16 @@ class ThemedToolPanelStyleTest {
 
         assertEquals(SurfaceTreatment.AQUA_PORCELAIN, aquaLook.surfaceTreatment)
         assertEquals(ShadowPolicy.ELEVATED, aquaLook.shadowPolicy)
-        assertEquals(6.dp, aquaLook.cardTonalElevation)
-        assertEquals(6.dp, aquaLook.cardShadowElevation)
+        assertEquals(4.dp, aquaLook.cardTonalElevation)
+        assertEquals(4.dp, aquaLook.cardShadowElevation)
 
         val tileStyle = resolveThemedSurfaceStyle(
             look = aquaLook,
             colorScheme = cs,
             role = ThemedSurfaceRole.TILE,
         )
-        assertEquals("MAC_AQUA TILE tonalElevation must be 6.dp", 6.dp, tileStyle.tonalElevation)
-        assertEquals("MAC_AQUA TILE shadowElevation must be 6.dp", 6.dp, tileStyle.shadowElevation)
+        assertEquals("MAC_AQUA TILE tonalElevation must be 4.dp", 4.dp, tileStyle.tonalElevation)
+        assertEquals("MAC_AQUA TILE shadowElevation must be 4.dp", 4.dp, tileStyle.shadowElevation)
 
         val flatAquaLook = aquaLook.copy(shadowPolicy = ShadowPolicy.NONE)
         val flatTileStyle = resolveThemedSurfaceStyle(
@@ -2222,6 +2255,65 @@ class ThemedToolPanelStyleTest {
         assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 800.dp, hasHeaderActions = true, fontScale = 2.0f))
         assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 320.dp, hasHeaderActions = false))
         assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 412.dp, hasHeaderActions = false, fontScale = 2.0f))
+    }
+
+    @Test
+    fun shouldUseCompactTwoRowPanelHeaderBudgetsMultiActionHeadersOn412DpPhones() {
+        // Single action + close fits on one row on 380dp and 412dp phones at 1.0x font scale.
+        assertFalse(
+            shouldUseCompactTwoRowPanelHeader(
+                maxWidth = 380.dp,
+                hasHeaderActions = true,
+                headerActionSlotCount = 1,
+                hasCloseAction = true,
+            ),
+        )
+        assertFalse(
+            shouldUseCompactTwoRowPanelHeader(
+                maxWidth = 412.dp,
+                hasHeaderActions = true,
+                headerActionSlotCount = 1,
+                hasCloseAction = true,
+            ),
+        )
+        // Multi-action headers like ScriptDebugConsoleSheet (2 reader toggles + clear + collapse + close)
+        // must switch to two-row compact mode on 412dp phones so title and close button stay >= 48dp.
+        assertTrue(
+            shouldUseCompactTwoRowPanelHeader(
+                maxWidth = 412.dp,
+                hasHeaderActions = true,
+                headerActionSlotCount = 4,
+                hasCloseAction = true,
+            ),
+        )
+        assertTrue(
+            shouldUseCompactTwoRowPanelHeader(
+                maxWidth = 412.dp,
+                hasHeaderActions = true,
+                headerActionSlotCount = 3,
+                hasCloseAction = true,
+            ),
+        )
+        // Wide tablet viewports retain single-row layout even with 4 header actions + close.
+        assertFalse(
+            shouldUseCompactTwoRowPanelHeader(
+                maxWidth = 600.dp,
+                hasHeaderActions = true,
+                headerActionSlotCount = 4,
+                hasCloseAction = true,
+            ),
+        )
+    }
+
+    @Test
+    fun shouldStackTwoColumnFormRowStacksOnNarrowWidthsAndLargeFontScales() {
+        assertTrue(shouldStackTwoColumnFormRow(maxWidth = 280.dp, fontScale = 1.0f))
+        assertTrue(shouldStackTwoColumnFormRow(maxWidth = 299.dp, fontScale = 1.0f))
+        assertFalse(shouldStackTwoColumnFormRow(maxWidth = 300.dp, fontScale = 1.0f))
+        assertFalse(shouldStackTwoColumnFormRow(maxWidth = 412.dp, fontScale = 1.0f))
+        assertFalse(shouldStackTwoColumnFormRow(maxWidth = 412.dp, fontScale = 1.49f))
+        assertTrue(shouldStackTwoColumnFormRow(maxWidth = 320.dp, fontScale = 1.5f))
+        assertTrue(shouldStackTwoColumnFormRow(maxWidth = 412.dp, fontScale = 2.0f))
     }
 
     @Test

@@ -5,6 +5,10 @@ import app.linkpoint.viewer.R
 internal fun resolveStringResChunk0(name: String): Int = when (name) {
     "a11y_state_collapsed" -> R.string.a11y_state_collapsed
     "a11y_state_expanded" -> R.string.a11y_state_expanded
+    "a11y_state_not_selected" -> R.string.a11y_state_not_selected
+    "a11y_state_off" -> R.string.a11y_state_off
+    "a11y_state_on" -> R.string.a11y_state_on
+    "a11y_state_selected" -> R.string.a11y_state_selected
     "action_cancel" -> R.string.action_cancel
     "action_retry" -> R.string.action_retry
     "action_undo" -> R.string.action_undo
@@ -43,6 +47,9 @@ internal fun resolveStringResChunk0(name: String): Int = when (name) {
     "camera_permission_recovery_pose_title" -> R.string.camera_permission_recovery_pose_title
     "camera_permission_recovery_texture_title" -> R.string.camera_permission_recovery_texture_title
     "chat_im_inbox_filter_placeholder" -> R.string.chat_im_inbox_filter_placeholder
+    "chat_im_snooze_notification_default_body" -> R.string.chat_im_snooze_notification_default_body
+    "chat_im_snooze_notification_redacted_body" -> R.string.chat_im_snooze_notification_redacted_body
+    "chat_im_snooze_notification_title" -> R.string.chat_im_snooze_notification_title
     "chat_inline_search_close_cd" -> R.string.chat_inline_search_close_cd
     "chat_inline_search_open_cd" -> R.string.chat_inline_search_open_cd
     "chat_inline_search_placeholder" -> R.string.chat_inline_search_placeholder
@@ -163,6 +170,7 @@ internal fun resolveStringResChunk0(name: String): Int = when (name) {
     "core_notice_rlva_setgroup_restricted" -> R.string.core_notice_rlva_setgroup_restricted
     "core_notice_rlva_viewnote_restricted" -> R.string.core_notice_rlva_viewnote_restricted
     "core_notice_rlva_viewscript_restricted" -> R.string.core_notice_rlva_viewscript_restricted
+    "core_notice_rlva_viewtexture_restricted" -> R.string.core_notice_rlva_viewtexture_restricted
     "custom_grid_accounts_intact_note" -> R.string.custom_grid_accounts_intact_note
     "custom_grid_allow_cleartext_detail" -> R.string.custom_grid_allow_cleartext_detail
     "custom_grid_allow_cleartext_title" -> R.string.custom_grid_allow_cleartext_title

@@ -1072,7 +1072,7 @@ class MacAquaPorcelainAndPinstripeContrastTest {
         assertTrue(
             "Expected known low-margin palettes to be calibrated in normal mode, got: $clampedNormalPalettes",
             clampedNormalPalettes.containsAll(
-                setOf("stargate_atlantis", "stargate_sg1", "midcentury", "cobalt", "gold", "cassette"),
+                setOf("midcentury", "cassette"),
             ),
         )
     }

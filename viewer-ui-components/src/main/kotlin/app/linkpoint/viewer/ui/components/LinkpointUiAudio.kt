@@ -655,6 +655,68 @@ fun Modifier.themedAudioToggleable(
 }
 
 /**
+ * Opt-in combined-clickable modifier pairing [Modifier.themedInteractiveState] (hover/press
+ * overlay, layout-pack border feedback, and pointer hover icon) with
+ * [Modifier.audioCombinedClickable] over a single shared [MutableInteractionSource], while
+ * preserving all WCAG 2.2 accessibility label checks, [CustomAccessibilityAction] registration,
+ * and `Key.Menu` / `Key.SoftLeft` keypad long-click shortcuts.
+ */
+@Composable
+fun Modifier.themedAudioCombinedClickable(
+    onClickLabel: String,
+    enabled: Boolean = true,
+    role: Role = Role.Button,
+    onLongClickLabel: String? = null,
+    onLongClick: (() -> Unit)? = null,
+    onDoubleClick: (() -> Unit)? = null,
+    hapticFeedbackEnabled: Boolean = true,
+    shape: Shape = LocalLinkpointLook.current.buttonShape,
+    pointerIcon: PointerIcon? = PointerIcon.Hand,
+    stateTokens: ThemedControlStateTokens = rememberThemedControlStateTokens(),
+    borderWidth: Dp = LocalLinkpointLook.current.controlBorderWidth,
+    drawBorder: Boolean = LocalLinkpointLook.current.shouldDrawInteractiveBorder(),
+    enableHover: Boolean = true,
+    interactionSource: MutableInteractionSource? = null,
+    indication: Indication? = LocalIndication.current,
+    sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
+    longClickSound: UiInteractionSound? = sound,
+    hapticEffect: HapticEffect? = null,
+    enableLongClickKeypadShortcut: Boolean = true,
+    keypadLongClickShortcutEnabled: Boolean = true,
+    onClick: () -> Unit,
+): Modifier {
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    return this
+        .themedInteractiveState(
+            interactionSource = resolvedInteractionSource,
+            enabled = enabled,
+            shape = shape,
+            pointerIcon = pointerIcon,
+            stateTokens = stateTokens,
+            borderWidth = borderWidth,
+            drawBorder = drawBorder,
+            enableHover = enableHover,
+        )
+        .audioCombinedClickable(
+            onClickLabel = onClickLabel,
+            enabled = enabled,
+            role = role,
+            onLongClickLabel = onLongClickLabel,
+            onLongClick = onLongClick,
+            onDoubleClick = onDoubleClick,
+            hapticFeedbackEnabled = hapticFeedbackEnabled,
+            sound = sound,
+            longClickSound = longClickSound,
+            hapticEffect = hapticEffect,
+            interactionSource = resolvedInteractionSource,
+            indication = indication,
+            enableLongClickKeypadShortcut = enableLongClickKeypadShortcut,
+            keypadLongClickShortcutEnabled = keypadLongClickShortcutEnabled,
+            onClick = onClick,
+        )
+}
+
+/**
  * Audio-aware [PredictiveBackHandler] wrapper that collects predictive back progress events via
  * [onProgress], invokes [onCancel] when the gesture is cancelled (emitting zero audio cues and
  * rethrowing [CancellationException]), and dispatches [sound] (defaulting to

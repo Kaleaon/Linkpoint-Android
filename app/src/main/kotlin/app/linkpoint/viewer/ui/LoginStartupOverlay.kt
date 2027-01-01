@@ -1,22 +1,31 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.ScreenHeaderDividerStyle
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
+import app.linkpoint.viewer.ui.components.StargateTacticalRuleDivider
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.ThemedScreenHeader
 
 @Composable
 internal fun LoginStartupOverlay(
@@ -31,6 +40,17 @@ internal fun LoginStartupOverlay(
     onConnectAndTeleport: (OfflineHubAccountOption, OfflineLandmarkItem) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val pack = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
+    val lp = LocalLinkpoint.current
+    val headerStyle = LookResolver.resolveScreenHeaderStyle(
+        layout = pack,
+        colorScheme = cs,
+        typography = MaterialTheme.typography,
+        accentColor = cs.primary,
+        extra = lp,
+        highContrast = look.highContrast,
+    )
     var activeDismissGuard by remember { mutableStateOf<(() -> Boolean)?>(null) }
     val registerDismissGuard: (() -> Boolean) -> () -> Unit = remember {
         { guard ->
@@ -75,33 +95,31 @@ internal fun LoginStartupOverlay(
                         .safeAreaChromePadding()
                         .imePadding(),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ThemedIconButton(
-                            onClick = navigateStartupOverlayBack,
-                            playInteractionSound = false,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("startup_settings_back"),
-                        ) {
-                            Icon(LinkpointIcons.Nav.Back, contentDescription = stringResource(R.string.shell_login_back_cd))
-                        }
-                        Text(
-                            text = overlayTitle,
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.linkpointHeading(),
-                        )
-                    }
-                    ThemedHorizontalDivider()
+                    ThemedScreenHeader(
+                        title = overlayTitle,
+                        onBack = navigateStartupOverlayBack,
+                        backContentDescription = stringResource(R.string.shell_login_back_cd),
+                        backButtonTestTag = "startup_settings_back",
+                        playBackInteractionSound = false,
+                        showDivider = true,
+                        styleOverride = headerStyle,
+                    )
                     if (startupOverlay == StartupOverlay.SOUND) {
                         SubViewBarHost(
                             host = host,
                             screenKey = app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_SOUND,
                             hideOnLcars = false,
                         )
-                        ThemedHorizontalDivider()
+                        if (headerStyle.dividerStyle == ScreenHeaderDividerStyle.STARGATE_TACTICAL_RULE) {
+                            StargateTacticalRuleDivider(
+                                modifier = Modifier.fillMaxWidth(),
+                                accentColor = headerStyle.accentBandColor,
+                                surfaceBackground = cs.background,
+                                testTag = "login_startup_overlay_subview_stargate_divider",
+                            )
+                        } else {
+                            ThemedHorizontalDivider()
+                        }
                     }
                     when (startupOverlay) {
                         StartupOverlay.SOUND -> SoundScreen(host)

@@ -28,6 +28,7 @@ import app.linkpoint.core.chat.ChatEmojiShortcodeMatcher
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.ui.components.ExternalTextSyncState
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -38,46 +39,6 @@ import kotlinx.coroutines.delay
 import app.linkpoint.feature.social.R as FeatureSocialR
 
 private const val AUTO_REPLACE_UNDO_TIMEOUT_MS = 6_000L
-private const val MAX_PENDING_TEXT_DISPATCHES = 32
-
-private class ExternalTextSyncState(
-    var lastObservedExternalText: String,
-    var lastDispatchedText: String? = null,
-    val pendingDispatches: ArrayDeque<String> = ArrayDeque(),
-) {
-    fun recordDispatch(dispatched: String) {
-        lastDispatchedText = dispatched
-        if (pendingDispatches.lastOrNull() != dispatched) {
-            if (pendingDispatches.size >= MAX_PENDING_TEXT_DISPATCHES) {
-                val _ = pendingDispatches.removeFirst()
-            }
-            pendingDispatches.addLast(dispatched)
-        }
-    }
-
-    fun consumeInFlightMatch(externalText: String): Boolean {
-        val matchIndex = pendingDispatches.indexOf(externalText)
-        if (matchIndex < 0) return false
-        repeat(matchIndex + 1) {
-            val _ = pendingDispatches.removeFirst()
-        }
-        return true
-    }
-
-    fun consumeBlankEcho(activeBlankText: String) {
-        while (pendingDispatches.isNotEmpty() && pendingDispatches.first() != activeBlankText) {
-            val _ = pendingDispatches.removeFirst()
-        }
-        if (pendingDispatches.firstOrNull() == activeBlankText) {
-            val _ = pendingDispatches.removeFirst()
-        }
-    }
-
-    fun clearPending() {
-        lastDispatchedText = null
-        pendingDispatches.clear()
-    }
-}
 
 /**
  * Coordinates live word-boundary auto-replace, IME composing-span deferral, one-tap Undo,
@@ -118,21 +79,11 @@ fun rememberChatAutoReplaceController(
     // Reconcile only genuine external state changes (e.g. clear on send, dictation, smart reply,
     // SLURL drop, or draft switch). Ignore stale async draft emissions and empty echoes for active
     // whitespace-only drafts pruned by ChatDraftStore.
-    if (text != syncState.lastObservedExternalText) {
-        syncState.lastObservedExternalText = text
-        val isInFlightEcho = syncState.consumeInFlightMatch(text)
-        val isBlankDraftEcho = text.isEmpty() &&
-            fieldValue.text.isBlank() &&
-            fieldValue.text == syncState.lastDispatchedText
-        if (isBlankDraftEcho) {
-            syncState.consumeBlankEcho(fieldValue.text)
-        } else if (!isInFlightEcho && fieldValue.text != text) {
-            fieldValue = TextFieldValue(text = text, selection = TextRange(text.length))
-            syncState.clearPending()
-            if (text.isEmpty()) {
-                pendingUndo = null
-                suppressed = null
-            }
+    if (syncState.reconcileExternalText(externalText = text, currentLocalText = fieldValue.text)) {
+        fieldValue = TextFieldValue(text = text, selection = TextRange(text.length))
+        if (text.isEmpty()) {
+            pendingUndo = null
+            suppressed = null
         }
     }
 
@@ -330,7 +281,7 @@ fun ChatAutoReplaceUndoBanner(
             ThemedButton(
                 onClick = onUndo,
                 variant = ThemedButtonVariant.TEXT,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("chat_autoreplace_undo_button"),
@@ -343,7 +294,7 @@ fun ChatAutoReplaceUndoBanner(
                 Text(
                     text = stringResource(FeatureSocialR.string.social_chat_auto_replace_undo),
                     style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(start = 4.dp),
+                    modifier = Modifier.padding(start = LocalLinkpointDensity.current.microSpacing),
                 )
             }
         },

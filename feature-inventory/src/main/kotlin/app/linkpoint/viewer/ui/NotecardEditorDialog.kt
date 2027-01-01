@@ -12,10 +12,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.ViewerHost
@@ -23,22 +27,33 @@ import app.linkpoint.viewer.data.NotecardDraft
 import app.linkpoint.viewer.data.NotecardDraftKey
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.searchHighlightColors
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.NotecardFindReplaceBar
+import app.linkpoint.viewer.ui.components.NotecardFindReplaceState
+import app.linkpoint.viewer.ui.components.NotecardSearchHeaderButton
+import app.linkpoint.viewer.ui.components.NotecardSearchHighlightVisualTransformation
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionHeaderRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.findNotecardMatchRanges
+import app.linkpoint.viewer.ui.components.replaceAllNotecardMatches
+import app.linkpoint.viewer.ui.components.replaceNotecardMatch
 import app.linkpoint.viewer.ui.components.resolveAdaptiveEditorLineBounds
 import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
+import app.linkpoint.viewer.ui.components.transcriptSearchKeyShortcuts
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -69,35 +84,7 @@ fun NotecardEditorDialog(
     val defaultNewTitle = stringResource(FeatureInventoryR.string.commerce_notecard_new_title)
     val saveFailedFallback = stringResource(FeatureInventoryR.string.commerce_notecard_save_failed)
     val disconnectedNotice = stringResource(ViewerResourceBridge.stringResByName("shell_reconnecting_simulator_notice"))
-    val editorKey = remember(mode) {
-        when (mode) {
-            is NotecardEditMode.Create -> "create:${mode.folderId}"
-            is NotecardEditMode.Edit -> "edit:${mode.item.id}"
-            is NotecardEditMode.EditTask -> "edit_task:${mode.taskId}:${mode.item.itemId}"
-        }
-    }
-    val initialBody = remember(mode) {
-        when (mode) {
-            is NotecardEditMode.Create -> ""
-
-            is NotecardEditMode.Edit -> NotecardParser.encodeBodyForEditing(
-                bodyText = mode.initialText,
-                embeddedItems = mode.embeddedItems,
-            )
-
-            is NotecardEditMode.EditTask -> NotecardParser.encodeBodyForEditing(
-                bodyText = mode.initialText,
-                embeddedItems = mode.embeddedItems,
-            )
-        }
-    }
-    val initialAttachments = remember(mode) {
-        when (mode) {
-            is NotecardEditMode.Create -> emptyList()
-            is NotecardEditMode.Edit -> mode.embeddedItems
-            is NotecardEditMode.EditTask -> mode.embeddedItems
-        }
-    }
+    val editorKey = remember(mode) { notecardSessionCacheKey(mode) }
     var title by rememberSaveable(editorKey) {
         mutableStateOf(
             when (mode) {
@@ -107,15 +94,124 @@ fun NotecardEditorDialog(
             },
         )
     }
-    var body by rememberSaveable(editorKey) { mutableStateOf(initialBody) }
-    var attachments by rememberSaveable(editorKey, stateSaver = NotecardEmbeddedItemListSaver) {
-        mutableStateOf(initialAttachments)
-    }
+    var savedCacheToken by rememberSaveable(editorKey) { mutableStateOf<String?>(null) }
     var attachmentsModified by rememberSaveable(editorKey) { mutableStateOf(false) }
     var showAttachPicker by rememberSaveable(editorKey) { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var showDiscardConfirm by rememberSaveable(editorKey) { mutableStateOf(false) }
+
+    val initialResolution = remember(editorKey) {
+        val modeRestoredFromSavedState = mode is NotecardEditMode.Edit && mode.restoredFromSavedState
+        val isRestoring = savedCacheToken != null || modeRestoredFromSavedState
+        val lookupKey = savedCacheToken ?: editorKey
+        val cached = if (isRestoring) host.notecardEditorSessions.get(lookupKey) else null
+        when {
+            cached != null -> NotecardInitialState(
+                initialText = cached.initialText,
+                body = cached.body,
+                initialAttachments = cached.initialAttachments,
+                attachments = cached.attachments,
+                embeddedItemsBlock = cached.embeddedItemsBlock,
+                embeddedItemCount = cached.embeddedItemCount,
+                needsSessionReload = false,
+                restoredFromSessionCache = true,
+            )
+
+            isRestoring && mode is NotecardEditMode.Edit -> NotecardInitialState(
+                initialText = "",
+                body = "",
+                initialAttachments = emptyList(),
+                attachments = emptyList(),
+                embeddedItemsBlock = null,
+                embeddedItemCount = mode.embeddedItemCount,
+                needsSessionReload = true,
+                restoredFromSessionCache = false,
+            )
+
+            else -> {
+                val baseText = when (mode) {
+                    is NotecardEditMode.Create -> ""
+                    is NotecardEditMode.Edit -> mode.initialText
+                    is NotecardEditMode.EditTask -> mode.initialText
+                }
+                val baseAttachments = when (mode) {
+                    is NotecardEditMode.Create -> emptyList()
+                    is NotecardEditMode.Edit -> mode.embeddedItems
+                    is NotecardEditMode.EditTask -> mode.embeddedItems
+                }
+                val baseBlock = when (mode) {
+                    is NotecardEditMode.Create -> null
+                    is NotecardEditMode.Edit -> mode.embeddedItemsBlock
+                    is NotecardEditMode.EditTask -> mode.embeddedItemsBlock
+                }
+                val baseCount = when (mode) {
+                    is NotecardEditMode.Create -> 0
+                    is NotecardEditMode.Edit -> maxOf(mode.embeddedItemCount, mode.embeddedItems.size)
+                    is NotecardEditMode.EditTask -> maxOf(mode.embeddedItemCount, mode.embeddedItems.size)
+                }
+                val encodedBody = if (isCreate) {
+                    ""
+                } else {
+                    NotecardParser.encodeBodyForEditing(
+                        bodyText = baseText,
+                        embeddedItems = baseAttachments,
+                    )
+                }
+                NotecardInitialState(
+                    initialText = baseText,
+                    body = encodedBody,
+                    initialAttachments = baseAttachments,
+                    attachments = baseAttachments,
+                    embeddedItemsBlock = baseBlock,
+                    embeddedItemCount = baseCount,
+                    needsSessionReload = false,
+                    restoredFromSessionCache = false,
+                )
+            }
+        }
+    }
+
+    var baselineInitialText by remember(editorKey) { mutableStateOf(initialResolution.initialText) }
+    var baselineAttachments by remember(editorKey) { mutableStateOf(initialResolution.initialAttachments) }
+    var baselineEmbeddedItemsBlock by remember(editorKey) { mutableStateOf(initialResolution.embeddedItemsBlock) }
+    var baselineEmbeddedItemCount by remember(editorKey) { mutableIntStateOf(initialResolution.embeddedItemCount) }
+    var body by remember(editorKey) { mutableStateOf(initialResolution.body) }
+    var attachments by remember(editorKey) { mutableStateOf(initialResolution.attachments) }
+    var userEditedSinceOpen by remember(editorKey) { mutableStateOf(false) }
+
+    val initialBody = remember(isCreate, baselineInitialText, baselineAttachments) {
+        if (isCreate) {
+            ""
+        } else {
+            NotecardParser.encodeBodyForEditing(
+                bodyText = baselineInitialText,
+                embeddedItems = baselineAttachments,
+            )
+        }
+    }
+    val initialAttachments = baselineAttachments
+    val effectiveMode = remember(
+        mode,
+        baselineInitialText,
+        baselineAttachments,
+        baselineEmbeddedItemsBlock,
+        baselineEmbeddedItemCount,
+    ) {
+        when (mode) {
+            is NotecardEditMode.Create -> mode
+
+            is NotecardEditMode.Edit -> mode.copy(
+                initialText = baselineInitialText,
+                embeddedItemsBlock = baselineEmbeddedItemsBlock,
+                embeddedItemCount = baselineEmbeddedItemCount,
+                embeddedItems = baselineAttachments,
+                restoredFromSavedState = false,
+            )
+
+            is NotecardEditMode.EditTask -> mode
+        }
+    }
 
     // Persistent draft (account-scoped store; title/body only, embedded-item
     // blocks are never persisted): restore once on open, debounce-save
@@ -137,6 +233,31 @@ fun NotecardEditorDialog(
     }
     var draftRestored by remember(editorKey) { mutableStateOf(false) }
     var draftCleared by remember(editorKey) { mutableStateOf(false) }
+    fun syncSessionCache(
+        nextInitialText: String = baselineInitialText,
+        nextBody: String = body,
+        nextInitialAttachments: List<NotecardEmbeddedItem> = baselineAttachments,
+        nextAttachments: List<NotecardEmbeddedItem> = attachments,
+        nextEmbeddedItemsBlock: ByteArray? = baselineEmbeddedItemsBlock,
+        nextEmbeddedItemCount: Int = baselineEmbeddedItemCount,
+    ) {
+        savedCacheToken = editorKey
+        host.notecardEditorSessions.put(
+            key = editorKey,
+            snapshot = NotecardEditorSessionSnapshot(
+                initialText = nextInitialText,
+                body = nextBody,
+                initialAttachments = nextInitialAttachments,
+                attachments = nextAttachments,
+                embeddedItemsBlock = nextEmbeddedItemsBlock,
+                embeddedItemCount = maxOf(
+                    nextEmbeddedItemCount,
+                    nextInitialAttachments.size,
+                    nextAttachments.size,
+                ),
+            ),
+        )
+    }
     fun persistDraft(draftTitle: String, draftBody: String) {
         val draft = NotecardDraft(draftKey, draftTitle, draftBody, System.currentTimeMillis())
         if (draft.hasMeaningfulChanges(isCreate, defaultNewTitle, initialBody)) {
@@ -147,18 +268,101 @@ fun NotecardEditorDialog(
     }
     val latestTitle by rememberUpdatedState(title)
     val latestBody by rememberUpdatedState(body)
+    val notecardEditorTrimEvent by host.notecardEditorTrimEvent.collectAsStateWithLifecycle()
+    var lastHandledTrimSeq by remember(editorKey) { mutableLongStateOf(notecardEditorTrimEvent.sequence) }
+    LaunchedEffect(notecardEditorTrimEvent.sequence) {
+        if (notecardEditorTrimEvent.sequence > lastHandledTrimSeq) {
+            lastHandledTrimSeq = notecardEditorTrimEvent.sequence
+            host.notecardEditorSessions.trim(
+                aggressive = notecardEditorTrimEvent.tier.isAggressive,
+                protectedKey = editorKey,
+            )
+        }
+    }
     LaunchedEffect(editorKey) {
+        if (!initialResolution.needsSessionReload && !draftCleared) {
+            syncSessionCache()
+        }
+        if (!initialResolution.restoredFromSessionCache && attachmentsModified) {
+            attachmentsModified = false
+        }
         val draft = withContext(NotecardDraftIo.dispatcher) {
             host.notecardDraftStore.load(draftAccountKey, draftKey)
         }
-        if (draft != null &&
-            draft.hasMeaningfulChanges(isCreate, defaultNewTitle, initialBody) &&
-            latestTitle == initialTitle && latestBody == initialBody
-        ) {
-            if (isCreate) title = draft.title
-            body = draft.bodyText
+        if (initialResolution.needsSessionReload && mode is NotecardEditMode.Edit) {
+            val reloaded = if (host.session.isConnected()) {
+                try {
+                    host.session.fetchNotecard(mode.item)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            } else {
+                null
+            }
+            if (reloaded != null) {
+                val reloadedInitialBody = NotecardParser.encodeBodyForEditing(
+                    bodyText = reloaded.bodyText,
+                    embeddedItems = reloaded.embeddedItems,
+                )
+                val reloadedCount = maxOf(reloaded.embeddedItemCount, reloaded.embeddedItems.size)
+                baselineInitialText = reloaded.bodyText
+                baselineAttachments = reloaded.embeddedItems
+                baselineEmbeddedItemsBlock = reloaded.embeddedItemsBlock
+                baselineEmbeddedItemCount = reloadedCount
+                val resolvedAttachments = if (!userEditedSinceOpen) reloaded.embeddedItems else attachments
+                val resolvedBody = if (!userEditedSinceOpen) {
+                    attachments = reloaded.embeddedItems
+                    attachmentsModified = false
+                    if (draft != null && draft.hasMeaningfulChanges(false, defaultNewTitle, reloadedInitialBody)) {
+                        draft.bodyText
+                    } else {
+                        reloadedInitialBody
+                    }
+                } else {
+                    body
+                }
+                if (!userEditedSinceOpen) {
+                    body = resolvedBody
+                }
+                syncSessionCache(
+                    nextInitialText = reloaded.bodyText,
+                    nextBody = resolvedBody,
+                    nextInitialAttachments = reloaded.embeddedItems,
+                    nextAttachments = resolvedAttachments,
+                    nextEmbeddedItemsBlock = reloaded.embeddedItemsBlock,
+                    nextEmbeddedItemCount = reloadedCount,
+                )
+                draftRestored = true
+            } else if (draft != null && draft.bodyText.isNotEmpty()) {
+                val resolvedBody = if (!userEditedSinceOpen) draft.bodyText else body
+                if (!userEditedSinceOpen) {
+                    body = resolvedBody
+                }
+                syncSessionCache(nextBody = resolvedBody)
+                draftRestored = true
+            } else {
+                draftCleared = true
+                host.notecardEditorSessions.remove(editorKey)
+                onDismiss()
+                return@LaunchedEffect
+            }
+        } else {
+            if (!initialResolution.restoredFromSessionCache &&
+                draft != null &&
+                draft.hasMeaningfulChanges(isCreate, defaultNewTitle, initialBody) &&
+                !userEditedSinceOpen &&
+                latestBody == initialBody
+            ) {
+                if (isCreate && latestTitle == initialTitle) {
+                    title = draft.title
+                }
+                body = draft.bodyText
+                syncSessionCache(nextBody = draft.bodyText)
+            }
+            draftRestored = true
         }
-        draftRestored = true
     }
     LaunchedEffect(editorKey, title, body, draftRestored, draftCleared) {
         if (!draftRestored || draftCleared) return@LaunchedEffect
@@ -166,7 +370,9 @@ fun NotecardEditorDialog(
         withContext(NotecardDraftIo.dispatcher) { persistDraft(title, body) }
     }
     DisposableEffect(editorKey) {
+        host.notecardEditorSessions.markActive(editorKey)
         onDispose {
+            host.notecardEditorSessions.clearActive(editorKey)
             if (draftRestored && !draftCleared) {
                 val flushTitle = title
                 val flushBody = body
@@ -180,9 +386,9 @@ fun NotecardEditorDialog(
     val attachmentsChanged = remember(attachments, initialAttachments, attachmentsModified) {
         attachmentsModified || attachments != initialAttachments
     }
-    val byteCount = remember(mode, body, attachments, attachmentsChanged) {
+    val byteCount = remember(effectiveMode, body, attachments, attachmentsChanged) {
         val payloadText = NotecardEditorLogic.resolveWireBody(
-            mode = mode,
+            mode = effectiveMode,
             editedBody = body,
             attachments = attachments,
             attachmentsChanged = attachmentsChanged,
@@ -190,9 +396,47 @@ fun NotecardEditorDialog(
         NotecardParser.utf8ByteCount(payloadText)
     }
     val isOverLimit = byteCount > NotecardParser.MAX_NOTECARD_BODY_BYTES
+    val findState = remember(editorKey) { NotecardFindReplaceState() }
+    var replaceOverflowBytes by remember(editorKey) { mutableStateOf<Int?>(null) }
+    var bodyFieldValue by remember(editorKey) {
+        mutableStateOf(TextFieldValue(text = body, selection = TextRange(body.length)))
+    }
+    if (bodyFieldValue.text != body) {
+        bodyFieldValue = TextFieldValue(
+            text = body,
+            selection = TextRange(
+                bodyFieldValue.selection.start.coerceIn(0, body.length),
+                bodyFieldValue.selection.end.coerceIn(0, body.length),
+            ),
+        )
+    }
+    val editorMatches = remember(body, findState.query, findState.matchCase, findState.isOpen) {
+        if (findState.isOpen) {
+            findNotecardMatchRanges(
+                text = body,
+                query = findState.query,
+                matchCase = findState.matchCase,
+                protectEmbeddedTokens = true,
+            )
+        } else {
+            emptyList()
+        }
+    }
+    LaunchedEffect(findState.isOpen, findState.query, findState.matchCase, editorMatches.size) {
+        findState.syncMatches(editorMatches.size)
+    }
+    val activeEditorMatchIndex = findState.activeMatchIndex.takeIf { it in editorMatches.indices } ?: -1
+    LaunchedEffect(findState.isOpen, activeEditorMatchIndex, findState.navigationRevision) {
+        if (!findState.isOpen || activeEditorMatchIndex < 0) return@LaunchedEffect
+        val range = editorMatches.getOrNull(activeEditorMatchIndex) ?: return@LaunchedEffect
+        val targetSelection = TextRange(range.first, range.last + 1)
+        if (bodyFieldValue.selection != targetSelection) {
+            bodyFieldValue = bodyFieldValue.copy(selection = targetSelection)
+        }
+    }
     val isDirty = isCreate || body != initialBody || attachmentsChanged
     val hasUnsavedEdits = NotecardEditorLogic.hasUnsavedEdits(
-        mode = mode,
+        mode = effectiveMode,
         title = title,
         body = body,
         attachmentsChanged = attachmentsChanged,
@@ -213,8 +457,14 @@ fun NotecardEditorDialog(
     val requestDismiss = {
         when (dismissAction) {
             NotecardEditorDismissAction.BLOCK -> Unit
+
             NotecardEditorDismissAction.CONFIRM_DISCARD -> showDiscardConfirm = true
-            NotecardEditorDismissAction.DISMISS -> onDismiss()
+
+            NotecardEditorDismissAction.DISMISS -> {
+                draftCleared = true
+                host.notecardEditorSessions.remove(editorKey)
+                onDismiss()
+            }
         }
     }
 
@@ -231,7 +481,21 @@ fun NotecardEditorDialog(
                 showDiscardConfirm = true
             }
         },
-        modifier = Modifier.testTag("notecard_editor_dialog"),
+        headerActions = {
+            NotecardSearchHeaderButton(
+                isOpen = findState.isOpen,
+                onClick = { findState.toggle() },
+                testTag = "notecard_editor_search_button",
+                supportsReplace = true,
+            )
+        },
+        modifier = Modifier
+            .testTag("notecard_editor_dialog")
+            .transcriptSearchKeyShortcuts(
+                isOpen = findState.isOpen,
+                onOpen = { findState.open() },
+                onClose = { findState.close() },
+            ),
         confirmButton = {
             ThemedButton(
                 enabled = canSave,
@@ -254,10 +518,10 @@ fun NotecardEditorDialog(
                         saving = true
                         error = null
                         try {
-                            when (mode) {
+                            when (val currentMode = effectiveMode) {
                                 is NotecardEditMode.Create -> {
                                     val wireBody = NotecardEditorLogic.resolveWireBody(
-                                        mode = mode,
+                                        mode = currentMode,
                                         editedBody = body,
                                         attachments = attachments,
                                         attachmentsChanged = attachmentsChanged,
@@ -268,12 +532,13 @@ fun NotecardEditorDialog(
                                         null
                                     }
                                     val _ = host.session.createNotecardAsync(
-                                        folderId = mode.folderId,
+                                        folderId = currentMode.folderId,
                                         name = title.trim(),
                                         bodyText = wireBody,
                                         embeddedItemsBlock = serializedBlock,
                                     )
                                     draftCleared = true
+                                    host.notecardEditorSessions.remove(editorKey)
                                     withContext(NotecardDraftIo.dispatcher) {
                                         val _ = host.notecardDraftStore.clear(draftAccountKey, draftKey)
                                     }
@@ -282,23 +547,29 @@ fun NotecardEditorDialog(
 
                                 is NotecardEditMode.Edit -> {
                                     val restoredBody = NotecardEditorLogic.resolveWireBody(
-                                        mode = mode,
+                                        mode = currentMode,
                                         editedBody = body,
                                         attachments = attachments,
                                         attachmentsChanged = attachmentsChanged,
                                     )
-                                    val blockToSave = if (!attachmentsChanged && mode.embeddedItemsBlock != null) {
-                                        mode.embeddedItemsBlock
+                                    val blockToSave = if (!attachmentsChanged && currentMode.embeddedItemsBlock != null) {
+                                        currentMode.embeddedItemsBlock
+                                    } else if (!attachmentsChanged && currentMode.embeddedItemCount > 0 && attachments.isEmpty()) {
+                                        null
                                     } else {
                                         NotecardParser.serializeEmbeddedItems(attachments)
                                     }
+                                    val preserveExisting = !attachmentsChanged &&
+                                        blockToSave == null &&
+                                        currentMode.embeddedItemCount > 0
                                     val _ = host.session.saveNotecardText(
-                                        item = mode.item,
+                                        item = currentMode.item,
                                         plainText = restoredBody,
                                         embeddedItemsBlock = blockToSave,
-                                        preserveExistingEmbeddedItems = false,
+                                        preserveExistingEmbeddedItems = preserveExisting,
                                     )
                                     draftCleared = true
+                                    host.notecardEditorSessions.remove(editorKey)
                                     withContext(NotecardDraftIo.dispatcher) {
                                         val _ = host.notecardDraftStore.clear(draftAccountKey, draftKey)
                                     }
@@ -307,23 +578,24 @@ fun NotecardEditorDialog(
 
                                 is NotecardEditMode.EditTask -> {
                                     val restoredBody = NotecardEditorLogic.resolveWireBody(
-                                        mode = mode,
+                                        mode = currentMode,
                                         editedBody = body,
                                         attachments = attachments,
                                         attachmentsChanged = false,
                                     )
-                                    val needsPreserveFetch = mode.embeddedItemsBlock == null &&
-                                        (mode.embeddedItemCount > 0 || mode.embeddedItems.isNotEmpty())
+                                    val needsPreserveFetch = currentMode.embeddedItemsBlock == null &&
+                                        (currentMode.embeddedItemCount > 0 || currentMode.embeddedItems.isNotEmpty())
                                     val _ = host.session.saveTaskNotecard(
-                                        taskId = mode.taskId,
-                                        itemId = mode.item.itemId,
+                                        taskId = currentMode.taskId,
+                                        itemId = currentMode.item.itemId,
                                         plainText = restoredBody,
-                                        embeddedItemsBlock = mode.embeddedItemsBlock,
+                                        embeddedItemsBlock = currentMode.embeddedItemsBlock,
                                         preserveExistingEmbeddedItems = needsPreserveFetch,
-                                        ownerId = mode.item.ownerId,
-                                        assetId = mode.item.assetId,
+                                        ownerId = currentMode.item.ownerId,
+                                        assetId = currentMode.item.assetId,
                                     )
                                     draftCleared = true
+                                    host.notecardEditorSessions.remove(editorKey)
                                     withContext(NotecardDraftIo.dispatcher) {
                                         val _ = host.notecardDraftStore.clear(draftAccountKey, draftKey)
                                     }
@@ -353,11 +625,11 @@ fun NotecardEditorDialog(
                         size = 16.dp,
                         label = stringResource(FeatureInventoryR.string.commerce_notecard_saving_label),
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(FeatureInventoryR.string.commerce_inventory_shopping_too_saving))
                 } else {
                     Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(
                         stringResource(
                             if (isCreate) FeatureInventoryR.string.commerce_notecard_create_action else ViewerResourceBridge.stringResByName("commerce_notecard_save_action"),
@@ -390,7 +662,10 @@ fun NotecardEditorDialog(
             if (isCreate) {
                 ThemedTextField(
                     value = title,
-                    onValueChange = { title = it },
+                    onValueChange = {
+                        userEditedSinceOpen = true
+                        title = it
+                    },
                     label = { Text(stringResource(FeatureInventoryR.string.commerce_inventory_shopping_too_notecard_title)) },
                     singleLine = true,
                     enabled = !saving,
@@ -421,7 +696,7 @@ fun NotecardEditorDialog(
                                         .testTag("notecard_editor_attach_button"),
                                 ) {
                                     Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                     Text(stringResource(FeatureInventoryR.string.notecard_editor_attach_item))
                                 }
                             }
@@ -441,7 +716,7 @@ fun NotecardEditorDialog(
                                             look = LocalLinkpointLook.current,
                                             defaultHorizontal = LocalLinkpointDensity.current.listSpacing,
                                         ),
-                                        vertical = 6.dp,
+                                        vertical = LocalLinkpointDensity.current.compactSpacing,
                                     ),
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -481,7 +756,7 @@ fun NotecardEditorDialog(
                                             ThemedButton(
                                                 onClick = {
                                                     val wireBody = NotecardEditorLogic.resolveWireBody(
-                                                        mode = mode,
+                                                        mode = effectiveMode,
                                                         editedBody = body,
                                                         attachments = attachments,
                                                         attachmentsChanged = attachmentsChanged,
@@ -491,9 +766,12 @@ fun NotecardEditorDialog(
                                                         embeddedItems = attachments,
                                                         removeIndex = index,
                                                     )
-                                                    body = NotecardParser.encodeBodyForEditing(updatedWireBody, updatedItems)
+                                                    val nextBody = NotecardParser.encodeBodyForEditing(updatedWireBody, updatedItems)
+                                                    userEditedSinceOpen = true
+                                                    body = nextBody
                                                     attachments = updatedItems
                                                     attachmentsModified = true
+                                                    syncSessionCache(nextBody = nextBody, nextAttachments = updatedItems)
                                                 },
                                                 enabled = !saving,
                                                 variant = ThemedButtonVariant.TEXT,
@@ -511,15 +789,158 @@ fun NotecardEditorDialog(
                     }
                 }
             }
+            val wireBodyResolver: (String) -> String = { candidate ->
+                NotecardEditorLogic.resolveWireBody(
+                    mode = effectiveMode,
+                    editedBody = candidate,
+                    attachments = attachments,
+                    attachmentsChanged = attachmentsChanged,
+                )
+            }
+            NotecardFindReplaceBar(
+                visible = findState.isOpen,
+                query = findState.query,
+                onQueryChange = {
+                    replaceOverflowBytes = null
+                    findState.updateQuery(it)
+                },
+                matchCase = findState.matchCase,
+                onToggleMatchCase = {
+                    replaceOverflowBytes = null
+                    findState.toggleMatchCase()
+                },
+                activeMatchIndex = activeEditorMatchIndex,
+                totalMatches = editorMatches.size,
+                onPrevious = { findState.previousMatch(editorMatches.size) },
+                onNext = { findState.nextMatch(editorMatches.size) },
+                onClose = {
+                    replaceOverflowBytes = null
+                    findState.close()
+                },
+                testTagPrefix = "notecard_editor",
+                worldInput = host.worldInput,
+                showReplace = true,
+                replacement = findState.replacement,
+                onReplacementChange = {
+                    replaceOverflowBytes = null
+                    findState.updateReplacement(it)
+                },
+                onReplace = {
+                    val range = editorMatches.getOrNull(activeEditorMatchIndex) ?: return@NotecardFindReplaceBar
+                    val result = replaceNotecardMatch(
+                        text = body,
+                        matchRange = range,
+                        replacement = findState.replacement,
+                        protectEmbeddedTokens = true,
+                        maxUtf8Bytes = NotecardParser.MAX_NOTECARD_BODY_BYTES,
+                        wireBodyResolver = wireBodyResolver,
+                    )
+                    if (result.rejectedForByteLimit) {
+                        replaceOverflowBytes = result.resultingByteCount - NotecardParser.MAX_NOTECARD_BODY_BYTES
+                    } else if (result.replacedCount > 0) {
+                        replaceOverflowBytes = null
+                        userEditedSinceOpen = true
+                        val nextMatches = findNotecardMatchRanges(
+                            text = result.text,
+                            query = findState.query,
+                            matchCase = findState.matchCase,
+                            protectEmbeddedTokens = true,
+                        )
+                        val nextIndex = nextMatches.indexOfFirst { it.first >= result.selectionEnd }
+                            .let { found ->
+                                when {
+                                    found >= 0 -> found
+                                    nextMatches.isNotEmpty() -> 0
+                                    else -> -1
+                                }
+                            }
+                        val nextSelection = nextMatches.getOrNull(nextIndex)?.let { TextRange(it.first, it.last + 1) }
+                            ?: TextRange(result.selectionStart, result.selectionEnd)
+                        bodyFieldValue = TextFieldValue(text = result.text, selection = nextSelection)
+                        body = result.text
+                        findState.setActiveMatchIndex(nextIndex, nextMatches.size)
+                        syncSessionCache(nextBody = result.text)
+                    }
+                },
+                onReplaceAll = {
+                    val result = replaceAllNotecardMatches(
+                        text = body,
+                        query = findState.query,
+                        replacement = findState.replacement,
+                        matchCase = findState.matchCase,
+                        protectEmbeddedTokens = true,
+                        maxUtf8Bytes = NotecardParser.MAX_NOTECARD_BODY_BYTES,
+                        wireBodyResolver = wireBodyResolver,
+                    )
+                    if (result.rejectedForByteLimit) {
+                        replaceOverflowBytes = result.resultingByteCount - NotecardParser.MAX_NOTECARD_BODY_BYTES
+                    } else if (result.replacedCount > 0) {
+                        replaceOverflowBytes = null
+                        userEditedSinceOpen = true
+                        bodyFieldValue = TextFieldValue(
+                            text = result.text,
+                            selection = TextRange(result.selectionStart, result.selectionEnd),
+                        )
+                        body = result.text
+                        syncSessionCache(nextBody = result.text)
+                    }
+                },
+                replaceEnabled = !saving,
+            )
+            val highContrast = LocalHighContrastEnabled.current
+            val editorSearchHighlight = remember(
+                contentCs.secondary,
+                contentCs.onSecondary,
+                contentCs.secondaryContainer,
+                contentCs.onSecondaryContainer,
+                contentCs.surface,
+                contentCs.surfaceContainerLow,
+                contentCs.surfaceContainer,
+                contentCs.surfaceContainerHigh,
+                contentCs.onSurface,
+                contentCs.onSurfaceVariant,
+                highContrast,
+            ) {
+                contentCs.searchHighlightColors(highContrast = highContrast)
+            }
+            val bodyVisualTransformation = remember(
+                findState.isOpen,
+                findState.query,
+                findState.matchCase,
+                activeEditorMatchIndex,
+                editorSearchHighlight,
+                contentCs.primary,
+            ) {
+                if (findState.isOpen && findState.query.isNotBlank()) {
+                    NotecardSearchHighlightVisualTransformation(
+                        searchQuery = findState.query,
+                        matchCase = findState.matchCase,
+                        activeMatchIndex = activeEditorMatchIndex.takeIf { it >= 0 },
+                        searchHighlight = editorSearchHighlight,
+                        embeddedTokenTint = contentCs.primary,
+                    )
+                } else {
+                    VisualTransformation.None
+                }
+            }
             val editorLineBounds = resolveAdaptiveEditorLineBounds(
                 windowHeightDp = hostWindowHeightDp,
                 isImeVisible = hostImeVisible || rememberImeVisible(),
                 effectiveFontScale = effectiveFontScale,
             )
             ThemedTextField(
-                value = body,
-                onValueChange = { body = it },
+                value = bodyFieldValue,
+                onValueChange = { nextValue ->
+                    bodyFieldValue = nextValue
+                    if (nextValue.text != body) {
+                        replaceOverflowBytes = null
+                        userEditedSinceOpen = true
+                        body = nextValue.text
+                        syncSessionCache(nextBody = nextValue.text)
+                    }
+                },
                 label = { Text(stringResource(ViewerResourceBridge.stringResByName("commerce_inventory_shopping_too_notecard_body_utf_8"))) },
+                visualTransformation = bodyVisualTransformation,
                 minLines = editorLineBounds.minLines,
                 maxLines = editorLineBounds.maxLines,
                 enabled = !saving,
@@ -528,10 +949,9 @@ fun NotecardEditorDialog(
                     .worldTextInputFocus(host.worldInput)
                     .testTag("notecard_editor_body_input"),
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
+            ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = pluralStringResource(
@@ -559,8 +979,12 @@ fun NotecardEditorDialog(
                     )
                 }
             }
-            if (isOverLimit) {
-                val excessBytes = byteCount - NotecardParser.MAX_NOTECARD_BODY_BYTES
+            if (isOverLimit || replaceOverflowBytes != null) {
+                val excessBytes = if (isOverLimit) {
+                    byteCount - NotecardParser.MAX_NOTECARD_BODY_BYTES
+                } else {
+                    replaceOverflowBytes ?: 0
+                }
                 ThemedInlineStatusBanner(
                     message = pluralStringResource(
                         FeatureInventoryR.plurals.commerce_notecard_body_too_large,
@@ -590,7 +1014,7 @@ fun NotecardEditorDialog(
             host = host,
             onSelectItem = { picked ->
                 val wireBody = NotecardEditorLogic.resolveWireBody(
-                    mode = mode,
+                    mode = effectiveMode,
                     editedBody = body,
                     attachments = attachments,
                     attachmentsChanged = attachmentsChanged,
@@ -600,9 +1024,12 @@ fun NotecardEditorDialog(
                     embeddedItems = attachments,
                     item = picked,
                 )
-                body = NotecardParser.encodeBodyForEditing(updatedWireBody, updatedItems)
+                val nextBody = NotecardParser.encodeBodyForEditing(updatedWireBody, updatedItems)
+                userEditedSinceOpen = true
+                body = nextBody
                 attachments = updatedItems
                 attachmentsModified = true
+                syncSessionCache(nextBody = nextBody, nextAttachments = updatedItems)
             },
             onDismiss = { showAttachPicker = false },
         )
@@ -622,6 +1049,7 @@ fun NotecardEditorDialog(
             onConfirm = {
                 showDiscardConfirm = false
                 draftCleared = true
+                host.notecardEditorSessions.remove(editorKey)
                 host.scope.launch(NotecardDraftIo.dispatcher) {
                     val _ = host.notecardDraftStore.clear(draftAccountKey, draftKey)
                 }
@@ -633,3 +1061,14 @@ fun NotecardEditorDialog(
         )
     }
 }
+
+private class NotecardInitialState(
+    val initialText: String,
+    val body: String,
+    val initialAttachments: List<NotecardEmbeddedItem>,
+    val attachments: List<NotecardEmbeddedItem>,
+    val embeddedItemsBlock: ByteArray?,
+    val embeddedItemCount: Int,
+    val needsSessionReload: Boolean,
+    val restoredFromSessionCache: Boolean,
+)

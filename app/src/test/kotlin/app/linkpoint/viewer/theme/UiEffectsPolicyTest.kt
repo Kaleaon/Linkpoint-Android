@@ -461,6 +461,11 @@ class UiEffectsPolicyTest {
         assertTrue("Expected WinampEqVisualizer before MacAquaTrafficLights", winampStart in 0 until winampEnd)
         val winampBody = shaders.substring(winampStart, winampEnd)
         assertTrue("WinampEqVisualizer must check LocalDecorativeMotionAllowed", winampBody.contains("LocalDecorativeMotionAllowed.current"))
+        assertTrue("WinampEqVisualizer must check LocalHighContrastEnabled", winampBody.contains("LocalHighContrastEnabled.current"))
+        assertTrue(
+            "WinampEqVisualizer must gate decorative animation on !highContrast",
+            winampBody.contains("requested = active && !highContrast"),
+        )
         val liquidGlassBody = themeShaders.substringAfter("fun Modifier.liquidGlassSurface(")
         assertTrue(
             "liquidGlassSurface must guard RuntimeShader behind glassEnabled",
@@ -489,8 +494,9 @@ class UiEffectsPolicyTest {
         val pipBoyBody = shells.split("internal fun PipBoyConsoleShell(")[1]
             .split("internal fun formatPipBoyBalanceValue(")[0]
         assertTrue(
-            "PipBoyConsoleShell must skip full-screen CrtScanlineOverlay over the 3D World viewport",
-            "CrtScanlineOverlay(enabled = crtEnabled && state.selectedDestination != NavDestination.WORLD)" in pipBoyBody,
+            "PipBoyConsoleShell must resolve viewport-suppressed CrtStatus and skip full-screen CrtScanlineOverlay over the 3D World viewport",
+            "resolvePipBoyShellCrtStatus(" in pipBoyBody &&
+                "CrtScanlineOverlay(enabled = shellCrtStatus == CrtStatus.ON)" in pipBoyBody,
         )
 
         val picker = loadPackage("feature-settings", "app.linkpoint.viewer.ui")
@@ -1004,6 +1010,37 @@ class UiEffectsPolicyTest {
                 bars = 32,
             ).levels.size,
         )
+    }
+
+    @Test
+    fun reducedMotionSetsCrtPausedByReducedMotionUnlessPowerSuspendedOrDisabled() {
+        val pausedByMotion = UiEffectsPolicy.resolve(
+            crtPreference = true,
+            glassPreference = true,
+            reducedMotion = true,
+        )
+        assertFalse(pausedByMotion.crtEffectsEnabled)
+        assertFalse(pausedByMotion.crtPausedByPowerPolicy)
+        assertTrue(pausedByMotion.crtPausedByReducedMotion)
+
+        val pausedByPowerAndMotion = UiEffectsPolicy.resolve(
+            crtPreference = true,
+            glassPreference = true,
+            appBatterySaver = true,
+            reducedMotion = true,
+        )
+        assertFalse(pausedByPowerAndMotion.crtEffectsEnabled)
+        assertTrue(pausedByPowerAndMotion.crtPausedByPowerPolicy)
+        assertFalse(pausedByPowerAndMotion.crtPausedByReducedMotion)
+
+        val userDisabledWithMotion = UiEffectsPolicy.resolve(
+            crtPreference = false,
+            glassPreference = true,
+            reducedMotion = true,
+        )
+        assertFalse(userDisabledWithMotion.crtEffectsEnabled)
+        assertFalse(userDisabledWithMotion.crtPausedByPowerPolicy)
+        assertFalse(userDisabledWithMotion.crtPausedByReducedMotion)
     }
 
     private class InMemorySharedPreferences : SharedPreferences {

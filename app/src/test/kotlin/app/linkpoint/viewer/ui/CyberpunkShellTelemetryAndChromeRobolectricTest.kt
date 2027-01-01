@@ -2303,6 +2303,189 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     }
 
     @Test
+    fun portraitCyberpunkCompactTopBarTelemetryTicker_stacksAt15xAnd20xOn280dpAnd320dpViewports() {
+        var viewportWidth by mutableStateOf(280.dp)
+        var viewportHeight by mutableStateOf(640.dp)
+        var activeFontScale by mutableFloatStateOf(1.5f)
+        var telemetry by mutableStateOf<ShellTelemetrySummary?>(
+            ShellTelemetrySummary(
+                fps = 58,
+                simStatus = "SIM OK",
+                regionName = "Welcome Island Sandbox",
+                connectionState = ConnectionState.CONNECTED,
+            ),
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.requireByKey("cyber_ice"),
+                    layout = LayoutPacks.CYBERPUNK,
+                ) {
+                    Box(modifier = Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        CyberpunkShell(
+                            state = makeState(
+                                isWide = false,
+                                isCompactHeight = false,
+                                viewportWidthDp = viewportWidth,
+                                telemetry = telemetry,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+
+        val viewports = listOf(280.dp to 640.dp, 320.dp to 640.dp)
+        val fontScales = listOf(1.5f, 2.0f)
+        for ((width, height) in viewports) {
+            for (scale in fontScales) {
+                composeRule.runOnIdle {
+                    viewportWidth = width
+                    viewportHeight = height
+                    activeFontScale = scale
+                    telemetry = ShellTelemetrySummary(
+                        fps = 58,
+                        simStatus = "SIM OK",
+                        regionName = "Welcome Island Sandbox",
+                        connectionState = ConnectionState.CONNECTED,
+                    )
+                }
+                composeRule.waitForIdle()
+
+                val tickerNode = composeRule.onNodeWithTag("shell_cyberpunk_topbar_telemetry")
+                val _ = tickerNode.assertExists()
+                val _ = tickerNode.assertContentDescriptionEquals(
+                    "Frame rate: 58 FPS, Status: Simulator healthy, Region: Welcome Island Sandbox",
+                )
+                val tickerSemantics = tickerNode.fetchSemanticsNode()
+                assertTrue(
+                    "Merged compact ticker must expose zero separate child accessibility stops at ${width}x$height ${scale}x",
+                    tickerSemantics.children.isEmpty(),
+                )
+                assertNull(
+                    "Merged compact ticker must clear raw child Text semantics at ${width}x$height ${scale}x",
+                    tickerSemantics.config.getOrNull(SemanticsProperties.Text),
+                )
+
+                val tickerBounds = tickerNode.getUnclippedBoundsInRoot()
+                val fpsBounds = composeRule
+                    .onNodeWithTag("shell_cyberpunk_topbar_telemetry_fps", useUnmergedTree = true)
+                    .getUnclippedBoundsInRoot()
+                val statusBounds = composeRule
+                    .onNodeWithTag("shell_cyberpunk_topbar_telemetry_status", useUnmergedTree = true)
+                    .getUnclippedBoundsInRoot()
+                val regionNode = composeRule.onNodeWithTag(
+                    "shell_cyberpunk_topbar_telemetry_region",
+                    useUnmergedTree = true,
+                )
+                val regionBounds = regionNode.getUnclippedBoundsInRoot()
+
+                assertTrue(
+                    "Compact ticker ($tickerBounds) must fit inside $width viewport at ${scale}x",
+                    tickerBounds.left >= -0.5.dp && tickerBounds.right <= width + 0.5.dp,
+                )
+                for ((label, bounds) in listOf(
+                    "fps" to fpsBounds,
+                    "status" to statusBounds,
+                    "region" to regionBounds,
+                )) {
+                    assertTrue(
+                        "$label ($bounds) must fit inside ticker ($tickerBounds) and $width viewport at ${scale}x",
+                        bounds.left >= tickerBounds.left - 0.5.dp &&
+                            bounds.right <= tickerBounds.right + 0.5.dp &&
+                            bounds.right <= width + 0.5.dp &&
+                            bounds.top >= tickerBounds.top - 0.5.dp &&
+                            bounds.bottom <= tickerBounds.bottom + 0.5.dp &&
+                            bounds.height > 0.dp,
+                    )
+                }
+                assertTrue(
+                    "FPS ($fpsBounds) and status ($statusBounds) must not overlap horizontally at ${width}x$height ${scale}x",
+                    fpsBounds.right <= statusBounds.left + 0.5.dp,
+                )
+                assertTrue(
+                    "Region ($regionBounds) must stack below FPS ($fpsBounds) and status ($statusBounds) at ${width}x$height ${scale}x",
+                    regionBounds.top >= fpsBounds.bottom - 0.5.dp &&
+                        regionBounds.top >= statusBounds.bottom - 0.5.dp,
+                )
+                val expectedFullInnerWidth = tickerBounds.width - (fpsBounds.left - tickerBounds.left) * 2
+                assertTrue(
+                    "Region width (${regionBounds.width}) must receive full ticker inner width (~$expectedFullInnerWidth) at ${width}x$height ${scale}x",
+                    regionBounds.width >= expectedFullInnerWidth - 2.dp &&
+                        regionBounds.left <= fpsBounds.left + 0.5.dp,
+                )
+
+                val regionLayoutResults = mutableListOf<TextLayoutResult>()
+                val regionLayoutAction = regionNode
+                    .fetchSemanticsNode()
+                    .config
+                    .getOrNull(SemanticsActions.GetTextLayoutResult)
+                    ?.action
+                assertTrue("Region label must expose GetTextLayoutResult at ${width}x$height ${scale}x", regionLayoutAction != null)
+                val _ = regionLayoutAction?.invoke(regionLayoutResults)
+                assertTrue("Region label must produce a TextLayoutResult at ${width}x$height ${scale}x", regionLayoutResults.isNotEmpty())
+                val regionLayout = regionLayoutResults.first()
+                assertTrue(
+                    "Region label must wrap within 1..2 lines (got ${regionLayout.lineCount}) at ${width}x$height ${scale}x",
+                    regionLayout.lineCount in 1..2,
+                )
+                assertFalse(
+                    "Region label must not overflow vertically at ${width}x$height ${scale}x",
+                    regionLayout.didOverflowHeight,
+                )
+                assertFalse(
+                    "Region label must not be truncated on full-width stacked row at ${width}x$height ${scale}x",
+                    regionLayout.hasVisualOverflow,
+                )
+            }
+        }
+
+        // Disconnected fallback at 2.0x on 280dp keeps merged semantics and bounded stacked layout.
+        composeRule.runOnIdle {
+            viewportWidth = 280.dp
+            viewportHeight = 640.dp
+            activeFontScale = 2.0f
+            telemetry = null
+        }
+        composeRule.waitForIdle()
+        val tickerNode = composeRule.onNodeWithTag("shell_cyberpunk_topbar_telemetry")
+        val _ = tickerNode.assertContentDescriptionEquals("Frame rate: Unavailable, Status: Offline, Region: Unavailable")
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_topbar_telemetry_fps", useUnmergedTree = true).assertTextEquals("FPS —")
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_topbar_telemetry_status", useUnmergedTree = true).assertTextEquals("OFFLINE")
+        val _ = composeRule.onNodeWithTag("shell_cyberpunk_topbar_telemetry_region", useUnmergedTree = true).assertTextEquals("—")
+        val disconnectedTickerBounds = tickerNode.getUnclippedBoundsInRoot()
+        val disconnectedFpsBounds = composeRule
+            .onNodeWithTag("shell_cyberpunk_topbar_telemetry_fps", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val disconnectedStatusBounds = composeRule
+            .onNodeWithTag("shell_cyberpunk_topbar_telemetry_status", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val disconnectedRegionBounds = composeRule
+            .onNodeWithTag("shell_cyberpunk_topbar_telemetry_region", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Disconnected stacked ticker ($disconnectedTickerBounds) must fit inside 280dp at 2.0x",
+            disconnectedTickerBounds.right <= 280.5.dp && disconnectedTickerBounds.height > 0.dp,
+        )
+        assertTrue(
+            "Disconnected FPS ($disconnectedFpsBounds) and status ($disconnectedStatusBounds) must not overlap at 280dp 2.0x",
+            disconnectedFpsBounds.right <= disconnectedStatusBounds.left + 0.5.dp &&
+                disconnectedStatusBounds.right <= 280.5.dp,
+        )
+        assertTrue(
+            "Disconnected region ($disconnectedRegionBounds) must stack below top row at 280dp 2.0x",
+            disconnectedRegionBounds.top >= disconnectedFpsBounds.bottom - 0.5.dp &&
+                disconnectedRegionBounds.top >= disconnectedStatusBounds.bottom - 0.5.dp,
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w1280dp-h800dp-land")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun wideCyberpunkShell_rendersSweepRuleAndTrackedTitleWithoutDuplicateTopBarTicker() {

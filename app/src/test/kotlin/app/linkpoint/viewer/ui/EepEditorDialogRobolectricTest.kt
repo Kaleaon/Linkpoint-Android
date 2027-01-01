@@ -197,8 +197,10 @@ class EepEditorDialogRobolectricTest {
 
         // Switching to Day Cycle resets scroll so Day Cycle controls are immediately visible.
         val _ = dayCycleTab.performClick()
-        val _ = composeRule.onNodeWithTag("eep_mode_fixed").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("eep_day_scrub").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_track_0").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_track_1").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_day_timeline").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_day_scrub").performScrollTo().assertIsDisplayed()
         val _ = applyButton.assertIsDisplayed()
         val _ = saveTrigger.assertIsDisplayed()
         val _ = overflowButton.assertIsDisplayed()
@@ -237,8 +239,9 @@ class EepEditorDialogRobolectricTest {
 
         // Day Cycle tab remains uncollapsed.
         val _ = composeRule.onNodeWithTag("eep_tab_day_cycle").performClick()
-        val _ = composeRule.onNodeWithTag("eep_mode_fixed").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("eep_mode_daycycle").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_track_0").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_track_1").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_day_timeline").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("eep_day_scrub").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("eep_day_length").performScrollTo().assertIsDisplayed()
     }
@@ -530,6 +533,41 @@ class EepEditorDialogRobolectricTest {
         val _ = composeRule.onNodeWithTag("eep_save_cancel").assertIsEnabled().performClick()
         composeRule.waitForIdle()
         assertEquals(1, dismissCount)
+    }
+
+    @Test
+    fun dayCycleTabExposesFiveTrackTimelinePlaybackAndTrackToolsWith48dpTargets() {
+        mountConstrainedEepEditor(heightDp = 640)
+
+        val _ = composeRule.onNodeWithTag("eep_tab_day_cycle").performClick()
+        composeRule.waitForIdle()
+
+        // All 5 track chips are present and meet >= 48.dp touch target height.
+        for (track in 0..4) {
+            val _ = composeRule.onNodeWithTag("eep_track_$track")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+        }
+        // Timeline card, play/pause button, and keyframe action buttons meet >= 48.dp.
+        val _ = composeRule.onNodeWithTag("eep_day_timeline").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_day_play_pause").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("eep_keyframe_add").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("eep_keyframe_load").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("eep_keyframe_delete").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+
+        // Add a keyframe on the Ground track (track 1), then verify Delete becomes enabled.
+        val _ = composeRule.onNodeWithTag("eep_track_1").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("eep_keyframe_add").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("eep_keyframe_delete").performScrollTo().assertIsEnabled()
+
+        // Track operations (Clone / Load Track / Clear) and Day Offset + Track Altitudes are reachable.
+        val _ = composeRule.onNodeWithTag("eep_track_clone").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("eep_track_load").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("eep_track_clear").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("eep_day_offset").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_section_track_altitudes").performScrollTo().assertIsDisplayed()
     }
 
     @Test

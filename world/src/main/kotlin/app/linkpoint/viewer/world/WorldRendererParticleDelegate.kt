@@ -69,6 +69,7 @@ internal class WorldRendererParticleDelegate(
                 isHeadRiggedMesh = meshes::peekIsHeadRigged,
                 wind = SharedParticleStepCoordinator.resolveParticleWind(latestWeatherFrame),
                 mutedParticleIds = resolveMutedParticleIds(session.muteList.value),
+                previewOverride = particlePreviewOverride,
             ).batches
             val l = particleLeftScratch
             val u = particleUpScratch
@@ -320,11 +321,19 @@ internal class WorldRendererParticleDelegate(
                         d.appliedPbrPreview[i] = false
                         drawnCleared = true
                     }
-                    if (d.appliedSheen[i] == textureId || d.appliedSheenRoughness[i] == textureId) {
+                    if (d.appliedSheen[i] == textureId ||
+                        d.appliedSheenRoughness[i] == textureId ||
+                        d.appliedDiffuseTransmission[i] == textureId ||
+                        d.appliedDiffuseTransmissionColor[i] == textureId
+                    ) {
                         if (d.appliedSheen[i] == textureId) d.appliedSheen[i] = null
                         if (d.appliedSheenRoughness[i] == textureId) d.appliedSheenRoughness[i] = null
+                        if (d.appliedDiffuseTransmission[i] == textureId) d.appliedDiffuseTransmission[i] = null
+                        if (d.appliedDiffuseTransmissionColor[i] == textureId) d.appliedDiffuseTransmissionColor[i] = null
                         d.appliedSheenChannelMask[i] = 0f
                         d.appliedSheenPacked[i] = false
+                        d.appliedDiffuseTransmissionChannelMask[i] = 0f
+                        d.appliedDiffuseTransmissionPacked[i] = false
                         d.appliedPbrPreview[i] = false
                         drawnCleared = true
                     }

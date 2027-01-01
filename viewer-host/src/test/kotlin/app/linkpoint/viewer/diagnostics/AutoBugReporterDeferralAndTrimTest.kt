@@ -4,10 +4,17 @@ import android.content.SharedPreferences
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.diagnostics.AssetFetcherTelemetry
 import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
+import app.linkpoint.core.diagnostics.AvatarComplexityEntry
+import app.linkpoint.core.diagnostics.AvatarComplexitySummary
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.BugReportStatus
+import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
 import app.linkpoint.core.diagnostics.NetworkTelemetry
+import app.linkpoint.core.diagnostics.RenderPipelineTelemetry
+import app.linkpoint.core.diagnostics.TextureDecodeTelemetry
+import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
 import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
+import app.linkpoint.core.diagnostics.UiFramePerformanceTelemetry
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.bugAutoUploadEnabled
@@ -22,6 +29,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -342,11 +350,103 @@ class AutoBugReporterDeferralAndTrimTest {
                     BugReportSaveResult.Saved(fileName, "/tmp/$fileName")
                 },
             )
+            val heaviestAvatarId = UUID(0L, 4242L)
             reporter.contextProvider = {
                 AutoBugReporter.SessionContextSnapshot(
                     gridName = "Second Life",
                     regionName = "Sandbox",
                     connectionState = "Connected",
+                    pipelineTelemetry = RenderPipelineTelemetry(
+                        backendLabel = "Filament (Vulkan)",
+                        maxRenderScalePercent = 85,
+                        skipFrameIdleCount = 11L,
+                        skipFrameSpuriousCount = 2L,
+                        skipFrameDisplayStuffedCount = 3L,
+                        skipFrameReclaimMemoryCount = 1L,
+                        pboStagingBytes = 4096L,
+                        pboUploadCount = 19L,
+                        pboCpuFallbackCount = 0L,
+                    ),
+                    frameTelemetry = FramePerformanceTelemetry(
+                        fps = 58,
+                        targetFps = 60,
+                        meanFrameMs = 17.2f,
+                        cpuFrameMs = 9.4f,
+                        gpuFrameMs = 6.8f,
+                        p50FrameMs = 16.5f,
+                        p95FrameMs = 21.3f,
+                        p99FrameMs = 27.8f,
+                        jankFrames = 4,
+                        sampleCount = 100,
+                        jankPercent = 4.0f,
+                        syncPhaseMs = 2.1f,
+                        avatarSkinPhaseMs = 3.2f,
+                        uiPhaseMs = 1.4f,
+                        swapPhaseMs = 2.7f,
+                        drawCalls = 310,
+                        triangleCount = 245_000,
+                        textureMemoryMb = 128,
+                        geometryMemoryMb = 42,
+                        shadowBufferMemoryMb = 16,
+                        trackedGpuMemoryMb = 186,
+                        nativePssMb = 312,
+                        graphicsPssMb = 204,
+                        totalPssMb = 640,
+                        gpuDurationMeanMs = 6.5f,
+                        gpuDurationP50Ms = 6.2f,
+                        gpuDurationP95Ms = 9.1f,
+                        gpuDurationSampleCount = 60,
+                        gpuDurationSource = FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
+                    ),
+                    uiFrameTelemetry = UiFramePerformanceTelemetry(
+                        cpuFrameMs = 3.2f,
+                        gpuFrameMs = 2.4f,
+                        p50FrameMs = 4.1f,
+                        p95FrameMs = 8.9f,
+                        p99FrameMs = 13.5f,
+                        uiToSwapMs = 5.6f,
+                        jankFrames = 2,
+                        sampleCount = 80,
+                        jankPercent = 2.5f,
+                    ),
+                    textureDecodeTelemetry = TextureDecodeTelemetry(
+                        j2kDecodeCount = 120L,
+                        j2kMeanDecodeMs = 4.8f,
+                        j2kP95DecodeMs = 11.2f,
+                        j2kNativeDecodeCount = 118L,
+                        j2kDecodeMegapixelsPerSec = 42.5f,
+                        j2kDecodeMegabytesPerSec = 170.0f,
+                        textureCacheHits = 300L,
+                        textureCacheMisses = 50L,
+                        textureCacheHitRate = 0.8571f,
+                    ),
+                    streamerStats = TextureStreamerTelemetry(
+                        queuedCount = 6,
+                        activeCount = 2,
+                        readyForGpuCount = 5,
+                        readyForGpuBytes = 12L * 1024L * 1024L,
+                        asyncStreamsCompleted = 91L,
+                        asyncPrefetchesCompleted = 14L,
+                        failedStreams = 1L,
+                    ),
+                    avatarComplexity = AvatarComplexitySummary(
+                        nearbyAvatarCount = 5,
+                        totalNearbyArc = 420_000L,
+                        selfArc = 68_000,
+                        jellyDollCount = 1,
+                        overLimitCount = 2,
+                        maxComplexityLimit = 100_000,
+                        topHeaviestAvatars = listOf(
+                            AvatarComplexityEntry(
+                                avatarId = heaviestAvatarId,
+                                score = 185_000,
+                                attachmentCount = 18,
+                                triangleEstimate = 140_000,
+                                isJellyDoll = true,
+                                isOverLimit = true,
+                            ),
+                        ),
+                    ),
                     thermalGovernor = ThermalGovernorTelemetry(
                         budgetTier = "REDUCED",
                         emaFrameTimeMs = 18.5f,
@@ -363,6 +463,8 @@ class AutoBugReporterDeferralAndTrimTest {
                         simFps = 44.5f,
                         timeDilation = 0.98f,
                         physicsFps = 44.5f,
+                        pingRttMs = 68L,
+                        packetLossRatio = 0.015f,
                         activeAgents = 12,
                         activeScripts = 250,
                         updatedAtMs = 1_000L,
@@ -372,6 +474,13 @@ class AutoBugReporterDeferralAndTrimTest {
                         scriptsTimeMs = 11.3f,
                         agentTimeMs = 2.6f,
                         imageTimeMs = 0.9f,
+                        simObjects = 4321,
+                        activeObjects = 87,
+                        spareTimeMs = 3.25f,
+                        sleepTimeMs = 0.65f,
+                        scriptIps = 12450.5f,
+                        inPps = 312.4f,
+                        outPps = 489.75f,
                     ),
                     networkTelemetry = NetworkTelemetry(
                         udpInKbps = 96.0f,
@@ -397,12 +506,17 @@ class AutoBugReporterDeferralAndTrimTest {
                             windowHttpErrors = 4L,
                             decodeCount = 10L,
                             decodeAvgMs = 4.2f,
+                            decodeMaxMs = 9.5f,
                             decodeP50Ms = 3.5f,
                             decodeP95Ms = 8.9f,
                             httpFetchCount = 12L,
                             httpFetchAvgMs = 41.25f,
+                            httpFetchMaxMs = 91.0f,
+                            httpFetchLastMs = 28.0f,
                             httpFetchP50Ms = 35.0f,
                             httpFetchP95Ms = 82.5f,
+                            httpBytesIn = 524_288L,
+                            httpInKbps = 420.5f,
                         ),
                         meshes = AssetFetcherTelemetry(
                             ramHits = 20L,
@@ -415,20 +529,26 @@ class AutoBugReporterDeferralAndTrimTest {
                             windowHttpErrors = 1L,
                             decodeCount = 5L,
                             decodeAvgMs = 2.1f,
+                            decodeMaxMs = 4.8f,
                             decodeP50Ms = 1.9f,
                             decodeP95Ms = 4.3f,
                             httpFetchCount = 6L,
                             httpFetchAvgMs = 24.5f,
+                            httpFetchMaxMs = 52.0f,
+                            httpFetchLastMs = 19.0f,
                             httpFetchP50Ms = 21.0f,
                             httpFetchP95Ms = 49.0f,
                         ),
                         materials = AssetFetcherTelemetry(
                             decodeCount = 3L,
                             decodeAvgMs = 1.4f,
+                            decodeMaxMs = 2.9f,
                             decodeP50Ms = 1.2f,
                             decodeP95Ms = 2.6f,
                             httpFetchCount = 4L,
                             httpFetchAvgMs = 14.0f,
+                            httpFetchMaxMs = 24.0f,
+                            httpFetchLastMs = 12.0f,
                             httpFetchP50Ms = 12.5f,
                             httpFetchP95Ms = 22.0f,
                         ),
@@ -437,10 +557,13 @@ class AutoBugReporterDeferralAndTrimTest {
                             misses = 2L,
                             decodeCount = 2L,
                             decodeAvgMs = 3.75f,
+                            decodeMaxMs = 5.5f,
                             decodeP50Ms = 3.1f,
                             decodeP95Ms = 5.2f,
                             httpFetchCount = 2L,
                             httpFetchAvgMs = 18.75f,
+                            httpFetchMaxMs = 31.0f,
+                            httpFetchLastMs = 17.0f,
                             httpFetchP50Ms = 16.5f,
                             httpFetchP95Ms = 29.0f,
                         ),
@@ -455,44 +578,49 @@ class AutoBugReporterDeferralAndTrimTest {
                 extraDiagnosticsLines = listOf("cap=https://sim.agni.lindenlab.com/cap/secret-token-12345"),
             )
             assertTrue("Expected Saved result, got $result", result is BugReportSaveResult.Saved)
-            assertTrue("Missing Thermal Governor section", exportedMarkdown.contains("## Thermal Governor"))
-            assertTrue("Missing thermal tier", exportedMarkdown.contains("tier=REDUCED"))
-            assertTrue("Missing thermal headroom", exportedMarkdown.contains("headroom=0.65 (WARM)"))
-            assertTrue("Missing Simulator Telemetry section", exportedMarkdown.contains("## Simulator Telemetry"))
-            assertTrue("Missing frameTimeMs", exportedMarkdown.contains("frameTimeMs=22.40ms"))
-            assertTrue("Missing netTimeMs", exportedMarkdown.contains("netTimeMs=1.20ms"))
-            assertTrue("Missing physicsTimeMs", exportedMarkdown.contains("physicsTimeMs=4.10ms"))
-            assertTrue("Missing scriptsTimeMs", exportedMarkdown.contains("scriptsTimeMs=11.30ms"))
-            assertTrue("Missing agentTimeMs", exportedMarkdown.contains("agentTimeMs=2.60ms"))
-            assertTrue("Missing imageTimeMs", exportedMarkdown.contains("imageTimeMs=0.90ms"))
-            assertTrue("Missing EventQueue idleTimeouts", exportedMarkdown.contains("idleTimeouts=6"))
-            assertTrue("Missing EventQueue errorPolls", exportedMarkdown.contains("errorPolls=3"))
+            assertTrue("Missing Pipeline section", exportedMarkdown.contains("## Render Pipeline & Post-Processing Telemetry"))
+            assertTrue("Missing backend label", exportedMarkdown.contains("Filament (Vulkan)"))
+            assertTrue("Missing Frame Pacing section", exportedMarkdown.contains("## Frame Pacing, Phase Splits & Memory Telemetry"))
+            assertTrue("Missing frame percentiles", exportedMarkdown.contains("fps=`58/60`"))
+            assertTrue("Missing frame p95/p99", exportedMarkdown.contains("p50=`16.50 ms`, p95=`21.30 ms`, p99=`27.80 ms`"))
+            assertTrue("Missing GPU & PSS memory", exportedMarkdown.contains("trackedGpu=`186 MB`") && exportedMarkdown.contains("total=`640 MB`"))
+            assertTrue("Missing Compose UI jank", exportedMarkdown.contains("- **Compose UI Frame Pacing:**") && exportedMarkdown.contains("jank=`2/80` (`2.50%`)"))
+            assertTrue("Missing J2K Decode section", exportedMarkdown.contains("## JPEG 2000 Decode & Texture Cache Telemetry"))
+            assertTrue("Missing J2K throughput", exportedMarkdown.contains("throughput=`42.50 MP/s / 170.00 MB/s`"))
+            assertTrue("Missing Asset Pipeline section", exportedMarkdown.contains("## Asset Pipeline & Texture Streamer Telemetry"))
             assertTrue(
                 "Missing categorized HTTP errors and windowErrRate",
                 exportedMarkdown.contains(
-                    "httpErrors=6 (429=2, 5xx=3, 4xx=1, timeouts=4, retries=7, windowErrRate=10.00%)",
+                    "httpErrors=`6` (429=2, 5xx=3, 4xx=1, timeouts=4, retries=7, windowErrRate=`10.00%`)",
                 ),
             )
             assertTrue(
                 "Missing texture decode percentiles",
-                exportedMarkdown.contains("textures=10 (4.20ms) [p50=3.50ms, p95=8.90ms]"),
+                exportedMarkdown.contains("tex=`avg 4.20 ms / max 9.50 ms` (n=10) [p50 3.50 ms / p95 8.90 ms]"),
             )
-            assertTrue("Missing sculpt decode summary", exportedMarkdown.contains("sculpts=2 (3.75ms)"))
             assertTrue(
                 "Missing sculpt decode percentiles",
-                exportedMarkdown.contains("sculpts=2 (3.75ms) [p50=3.10ms, p95=5.20ms]"),
+                exportedMarkdown.contains("sculpt=`avg 3.75 ms / max 5.50 ms` (n=2) [p50 3.10 ms / p95 5.20 ms]"),
             )
             assertTrue(
                 "Missing httpFetch telemetry line",
-                exportedMarkdown.contains(
-                    "httpFetch: textures=12 (41.25ms) [p50=35.00ms, p95=82.50ms], " +
-                        "meshes=6 (24.50ms) [p50=21.00ms, p95=49.00ms], " +
-                        "materials=4 (14.00ms) [p50=12.50ms, p95=22.00ms], " +
-                        "sculpts=2 (18.75ms) [p50=16.50ms, p95=29.00ms]",
-                ),
+                exportedMarkdown.contains("tex=`avg 41.25 ms / max 91.00 ms / last 28.00 ms` (n=12) [p50 35.00 ms / p95 82.50 ms]"),
             )
-            assertTrue("Missing VRAM evictions count", exportedMarkdown.contains("vramTextureEvictions=23"))
-            assertTrue("Missing VRAM evicted MB", exportedMarkdown.contains("vramTextureEvictedMb=8.00MB"))
+            assertTrue("Missing HTTP asset bandwidth", exportedMarkdown.contains("HTTP Asset Bandwidth"))
+            assertTrue("Missing VRAM evictions", exportedMarkdown.contains("count=`23`, evictedBytes=`8388608` (8.00 MB)"))
+            assertTrue("Missing Texture Streamer", exportedMarkdown.contains("- **Texture Streamer:** queued=`6`, active=`2`, readyForGpu=`5` (12 MB)"))
+            assertTrue("Missing Network & Simulator section", exportedMarkdown.contains("## Network & Simulator Telemetry"))
+            assertTrue("Missing EventQueue idleTimeouts", exportedMarkdown.contains("idleTimeouts=`6`"))
+            assertTrue("Missing EventQueue errorPolls", exportedMarkdown.contains("errorPolls=`3`"))
+            assertTrue("Missing sim ping & packetLoss", exportedMarkdown.contains("ping=`68 ms`, packetLoss=`1.50%`"))
+            assertTrue("Missing sim frame/net/physics/scripts/agent/image/spare/sleep times", exportedMarkdown.contains("frame=`22.40 ms`, net=`1.20 ms`, physics=`4.10 ms`, scripts=`11.30 ms`, agent=`2.60 ms`, image=`0.90 ms`, spare=`3.25 ms`, sleep=`0.65 ms`"))
+            assertTrue("Missing sim load & packets", exportedMarkdown.contains("simObjects=`4321`, activeObjects=`87`, scriptIps=`12450.50`, inPps=`312.40`, outPps=`489.75`"))
+            assertTrue("Missing Thermal Governor section", exportedMarkdown.contains("## Thermal, Power & Frame Governor Telemetry"))
+            assertTrue("Missing thermal tier", exportedMarkdown.contains("budgetTier=`REDUCED`"))
+            assertTrue("Missing thermal headroom", exportedMarkdown.contains("headroom=`0.650` (tier=`WARM`)"))
+            assertTrue("Missing Avatar Complexity section", exportedMarkdown.contains("## Avatar Complexity (ARC) Telemetry"))
+            assertTrue("Missing ARC summary", exportedMarkdown.contains("nearbyAvatars=`5`, totalNearbyArc=`420000`, selfArc=`68000`"))
+            assertTrue("Missing heaviest avatar entry", exportedMarkdown.contains("$heaviestAvatarId=185000"))
             assertFalse("Capability secret token must be sanitized", exportedMarkdown.contains("secret-token-12345"))
         } finally {
             val _ = reportsDir.deleteRecursively()
@@ -540,9 +668,15 @@ class AutoBugReporterDeferralAndTrimTest {
             assertTrue("Expected Saved result, got $result", result is BugReportSaveResult.Saved)
             assertFalse("Exported markdown must not contain NaN", exportedMarkdown.contains("NaN"))
             assertFalse("Exported markdown must not contain Infinity", exportedMarkdown.contains("Infinity"))
-            assertTrue("Expected em-dash for non-finite windowErrRate", exportedMarkdown.contains("windowErrRate=—"))
-            assertTrue("Expected avg-only decode when percentiles are non-finite", exportedMarkdown.contains("textures=3 (4.00ms),"))
-            assertTrue("Expected em-dash for non-finite httpFetch", exportedMarkdown.contains("httpFetch: textures=—"))
+            assertTrue("Expected em-dash for non-finite windowErrRate", exportedMarkdown.contains("windowErrRate=`—`"))
+            assertTrue(
+                "Expected em-dash for non-finite decode percentiles",
+                exportedMarkdown.contains("tex=`avg 4.00 ms / max 0.00 ms` (n=3) [p50 — / p95 —]"),
+            )
+            assertTrue(
+                "Expected em-dash for non-finite httpFetch",
+                exportedMarkdown.contains("tex=`avg — / max 0.00 ms / last 0.00 ms` (n=2) [p50 — / p95 —]"),
+            )
         } finally {
             val _ = reportsDir.deleteRecursively()
         }

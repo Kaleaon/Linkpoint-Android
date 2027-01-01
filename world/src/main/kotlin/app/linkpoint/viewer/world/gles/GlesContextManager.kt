@@ -247,7 +247,10 @@ internal object GlesAnisotropyPolicy {
  * [TexturePixelFormat] values to their OpenGL ES linear or hardware sRGB internal format enums.
  *
  * Priority order matches Filament (`GpuTextures.selectCompressionProfile`):
- * 1. `GL_KHR_texture_compression_astc_ldr` (`GL_COMPRESSED_RGBA_ASTC_4x4_KHR`, 1.0 B/px)
+ * 1. `GL_KHR_texture_compression_astc_ldr` (`GL_COMPRESSED_RGBA_ASTC_4x4_KHR`, 1.0 B/px) for
+ *    high-detail avatars, HUDs, and linear/PBR data maps, paired with `ASTC_6X6` (0.44 B/px) for
+ *    standard world diffuse textures and `ASTC_8X8` (0.25 B/px) for distant or pressured world
+ *    diffuse textures when supported by the driver.
  * 2. OpenGL ES 3.0 mandatory `ETC2_RGB8` (0.5 B/px) + `ETC2_EAC_RGBA8` (1.0 B/px)
  * 3. `TextureCompressionProfile.UNCOMPRESSED` (`RGBA8`) fallback on legacy ES 2.0 devices.
  */
@@ -273,17 +276,43 @@ internal object GlesTextureCompressionPolicy {
         extensions: String?,
         compressedFormats: IntArray,
     ): TextureCompressionProfile {
+        val isEs3 = glMajorVersion >= 3
         val hasAstcExt = extensions
             ?.split(' ', '\t', '\n', '\r')
             ?.any { it == EXT_ASTC_LDR } == true
         val hasAstcFmt = compressedFormats.any { it == GL_COMPRESSED_RGBA_ASTC_4x4_KHR }
         if (hasAstcExt || hasAstcFmt) {
+            val worldDiffuse: TexturePixelFormat
+            val pressureDiffuse: TexturePixelFormat
+            if (hasAstcExt) {
+                worldDiffuse = TexturePixelFormat.ASTC_6X6
+                pressureDiffuse = TexturePixelFormat.ASTC_8X8
+            } else {
+                val hasSrgbAstc4x4 = isEs3 && compressedFormats.any { it == GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR }
+                val hasLinearAstc6x6 = compressedFormats.any { it == GL_COMPRESSED_RGBA_ASTC_6x6_KHR }
+                val hasSrgbAstc6x6 = compressedFormats.any { it == GL_COMPRESSED_SRGB8_ALPHA8_ASTC_6x6_KHR }
+                val hasLinearAstc8x8 = compressedFormats.any { it == GL_COMPRESSED_RGBA_ASTC_8x8_KHR }
+                val hasSrgbAstc8x8 = compressedFormats.any { it == GL_COMPRESSED_SRGB8_ALPHA8_ASTC_8x8_KHR }
+                worldDiffuse = if (hasLinearAstc6x6 && (hasSrgbAstc6x6 || !hasSrgbAstc4x4)) {
+                    TexturePixelFormat.ASTC_6X6
+                } else {
+                    TexturePixelFormat.ASTC_4X4
+                }
+                pressureDiffuse = if (hasLinearAstc8x8 && (hasSrgbAstc8x8 || !hasSrgbAstc4x4)) {
+                    TexturePixelFormat.ASTC_8X8
+                } else {
+                    worldDiffuse
+                }
+            }
             return TextureCompressionProfile(
                 opaqueFormat = TexturePixelFormat.ASTC_4X4,
                 alphaFormat = TexturePixelFormat.ASTC_4X4,
+                worldDiffuseOpaqueFormat = worldDiffuse,
+                worldDiffuseAlphaFormat = worldDiffuse,
+                pressureDiffuseOpaqueFormat = pressureDiffuse,
+                pressureDiffuseAlphaFormat = pressureDiffuse,
             )
         }
-        val isEs3 = glMajorVersion >= 3
         val hasEtc2Rgb = isEs3 || compressedFormats.any { it == GL_COMPRESSED_RGB8_ETC2 }
         val hasEtc2Rgba = isEs3 || compressedFormats.any { it == GL_COMPRESSED_RGBA8_ETC2_EAC }
         val opaque = when {
@@ -293,6 +322,33 @@ internal object GlesTextureCompressionPolicy {
         }
         val alpha = if (hasEtc2Rgba) TexturePixelFormat.ETC2_EAC_RGBA8 else TexturePixelFormat.RGBA8
         return TextureCompressionProfile(opaqueFormat = opaque, alphaFormat = alpha)
+    }
+
+    /**
+     * Probe per-block OpenGL ES 3.0 hardware sRGB support for ASTC (`4x4`, `6x6`, `8x8`).
+     *
+     * Advertising `GL_KHR_texture_compression_astc_ldr` on ES 3.0+ mandates all LDR RGBA and
+     * sRGB8_ALPHA8 ASTC block sizes. When only `GL_COMPRESSED_TEXTURE_FORMATS` is available,
+     * each sRGB ASTC block size is probed independently so linear-only ASTC drivers fall back
+     * cleanly to linear ASTC with shader sRGB decode.
+     */
+    fun probeCompressedSrgbCaps(
+        glMajorVersion: Int,
+        extensions: String?,
+        compressedFormats: IntArray,
+    ): GlesCompressedSrgbCaps {
+        if (glMajorVersion < 3) return GlesCompressedSrgbCaps.NONE
+        val hasAstcExt = extensions
+            ?.split(' ', '\t', '\n', '\r')
+            ?.any { it == EXT_ASTC_LDR } == true
+        if (hasAstcExt) {
+            return GlesCompressedSrgbCaps.ALL_ASTC
+        }
+        return GlesCompressedSrgbCaps(
+            astc4x4 = compressedFormats.any { it == GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR },
+            astc6x6 = compressedFormats.any { it == GL_COMPRESSED_SRGB8_ALPHA8_ASTC_6x6_KHR },
+            astc8x8 = compressedFormats.any { it == GL_COMPRESSED_SRGB8_ALPHA8_ASTC_8x8_KHR },
+        )
     }
 
     /**
@@ -311,7 +367,9 @@ internal object GlesTextureCompressionPolicy {
         supportsSrgb8A8: Boolean,
         compressionProfile: TextureCompressionProfile,
         compressorAvailable: Boolean,
-        allowEtc2NormalCompression: Boolean = true,
+        @Suppress("UNUSED_PARAMETER")
+        allowEtc2NormalCompression: Boolean = false,
+        isSrgbSupported: (TexturePixelFormat) -> Boolean = { true },
     ): TerrainPbrArrayFormatProfile {
         if (!isEs3 || !compressorAvailable) {
             return TerrainPbrArrayFormatProfile.uncompressed(supportsSrgb8A8 = isEs3 && supportsSrgb8A8)
@@ -330,11 +388,23 @@ internal object GlesTextureCompressionPolicy {
         val srgbHardwareDecode = when (srgbFormat) {
             TexturePixelFormat.ASTC_4X4 ->
                 supportsSrgb8A8 &&
-                    glCompressedInternalFormat(TexturePixelFormat.ASTC_4X4, TextureColorSpace.SRGB, isEs3 = true) != null
+                    isSrgbSupported(TexturePixelFormat.ASTC_4X4) &&
+                    glCompressedInternalFormat(
+                        format = TexturePixelFormat.ASTC_4X4,
+                        colorSpace = TextureColorSpace.SRGB,
+                        isEs3 = true,
+                        isSrgbSupported = isSrgbSupported,
+                    ) == GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR
 
             TexturePixelFormat.ETC2_EAC_RGBA8 ->
                 supportsSrgb8A8 &&
-                    glCompressedInternalFormat(TexturePixelFormat.ETC2_EAC_RGBA8, TextureColorSpace.SRGB, isEs3 = true) != null
+                    isSrgbSupported(TexturePixelFormat.ETC2_EAC_RGBA8) &&
+                    glCompressedInternalFormat(
+                        format = TexturePixelFormat.ETC2_EAC_RGBA8,
+                        colorSpace = TextureColorSpace.SRGB,
+                        isEs3 = true,
+                        isSrgbSupported = isSrgbSupported,
+                    ) == GL_COMPRESSED_SRGB8_ALPHA8_ETC2_EAC
 
             else -> supportsSrgb8A8
         }
@@ -343,11 +413,7 @@ internal object GlesTextureCompressionPolicy {
             hasEtc2Rgba -> TexturePixelFormat.ETC2_EAC_RGBA8
             else -> TexturePixelFormat.RGBA8
         }
-        val normalFormat = when {
-            hasAstc -> TexturePixelFormat.ASTC_4X4
-            hasEtc2Rgba && allowEtc2NormalCompression -> TexturePixelFormat.ETC2_EAC_RGBA8
-            else -> TexturePixelFormat.RGBA8
-        }
+        val normalFormat = TexturePixelFormat.RGBA8
         return TerrainPbrArrayFormatProfile(
             srgbFormat = srgbFormat,
             srgbHardwareDecode = srgbHardwareDecode,
@@ -360,8 +426,9 @@ internal object GlesTextureCompressionPolicy {
         format: TexturePixelFormat,
         colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
         isEs3: Boolean = true,
+        isSrgbSupported: (TexturePixelFormat) -> Boolean = { true },
     ): Int? {
-        val useSrgb = isEs3 && colorSpace == TextureColorSpace.SRGB
+        val useSrgb = isEs3 && colorSpace == TextureColorSpace.SRGB && isSrgbSupported(format)
         return when (format) {
             TexturePixelFormat.ASTC_4X4 ->
                 if (useSrgb) GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR else GL_COMPRESSED_RGBA_ASTC_4x4_KHR
@@ -391,15 +458,16 @@ internal object GlesTextureCompressionPolicy {
         format: TexturePixelFormat,
         colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
         isEs3: Boolean = true,
+        isSrgbSupported: (TexturePixelFormat) -> Boolean = { true },
     ): Int? {
-        val useSrgb = isEs3 && colorSpace == TextureColorSpace.SRGB
+        val useSrgb = isEs3 && colorSpace == TextureColorSpace.SRGB && isSrgbSupported(format)
         return when (format) {
             TexturePixelFormat.ASTC_4X4,
             TexturePixelFormat.ASTC_6X6,
             TexturePixelFormat.ASTC_8X8,
             TexturePixelFormat.ETC2_RGB8,
             TexturePixelFormat.ETC2_EAC_RGBA8,
-            -> glCompressedInternalFormat(format, colorSpace, isEs3)
+            -> glCompressedInternalFormat(format, colorSpace, isEs3, isSrgbSupported)
 
             TexturePixelFormat.RGBA8 -> when {
                 useSrgb -> GL_SRGB8_ALPHA8
@@ -457,14 +525,17 @@ internal object GlesEglConfigPolicy {
         }
     }
 
-    fun buildConfigCandidates(preferEs3: Boolean): List<ConfigCandidate> {
+    fun buildConfigCandidates(
+        preferEs3: Boolean,
+        allowEs2WindowMsaa: Boolean = false,
+    ): List<ConfigCandidate> {
         val renderableType = if (preferEs3) {
             GlesVersionPolicy.EGL_OPENGL_ES3_BIT_KHR
         } else {
             EGL_OPENGL_ES2_BIT
         }
         val depthCandidates = intArrayOf(24, 16)
-        val sampleCandidates = if (preferEs3) intArrayOf(0) else intArrayOf(4, 2, 0)
+        val sampleCandidates = if (!preferEs3 && allowEs2WindowMsaa) intArrayOf(4, 2, 0) else intArrayOf(0)
         val out = ArrayList<ConfigCandidate>(depthCandidates.size * sampleCandidates.size)
         for (samples in sampleCandidates) {
             for (depthBits in depthCandidates) {
@@ -501,6 +572,121 @@ internal object GlesEglConfigPolicy {
 }
 
 /**
+ * Per-format OpenGL ES 3.0 multisampled renderbuffer sample count caps probed via
+ * `GLES30.glGetInternalformativ(GL_RENDERBUFFER, internalFormat, GL_SAMPLES, ...)`.
+ */
+data class GlesFormatMsaaCaps(
+    val maxRgba8Samples: Int = 0,
+    val maxR11fG11fB10fSamples: Int = 0,
+    val maxRgba16fSamples: Int = 0,
+) {
+    /** Highest supported multisample count among the HDR floating-point scene renderbuffer formats. */
+    val maxHdrSamples: Int
+        get() = maxOf(maxR11fG11fB10fSamples, maxRgba16fSamples)
+
+    fun maxSamplesForFormat(internalFormat: Int): Int = when (internalFormat) {
+        GlesOffscreenFormatPolicy.GL_RGBA8 -> maxRgba8Samples
+        GlesOffscreenFormatPolicy.GL_R11F_G11F_B10F -> maxR11fG11fB10fSamples
+        GlesOffscreenFormatPolicy.GL_RGBA16F -> maxRgba16fSamples
+        else -> 0
+    }
+}
+
+/**
+ * Per-block OpenGL ES 3.0 hardware sRGB support caps for compressed ASTC formats.
+ *
+ * OpenGL ES 3.0 mandates `GL_COMPRESSED_SRGB8_ETC2` and `GL_COMPRESSED_SRGB8_ALPHA8_ETC2_EAC`,
+ * whereas ASTC is optional and some drivers expose linear `GL_COMPRESSED_RGBA_ASTC_*_KHR`
+ * formats without `GL_KHR_texture_compression_astc_ldr` or `GL_COMPRESSED_SRGB8_ALPHA8_ASTC_*_KHR`.
+ */
+data class GlesCompressedSrgbCaps(
+    val astc4x4: Boolean = false,
+    val astc6x6: Boolean = false,
+    val astc8x8: Boolean = false,
+) {
+    fun isSrgbSupported(
+        format: TexturePixelFormat,
+        isEs3: Boolean = true,
+    ): Boolean = isEs3 && when (format) {
+        TexturePixelFormat.ASTC_4X4 -> astc4x4
+
+        TexturePixelFormat.ASTC_6X6 -> astc6x6
+
+        TexturePixelFormat.ASTC_8X8 -> astc8x8
+
+        TexturePixelFormat.ETC2_RGB8,
+        TexturePixelFormat.ETC2_EAC_RGBA8,
+        TexturePixelFormat.RGBA8,
+        -> true
+
+        TexturePixelFormat.RG8 -> false
+    }
+
+    companion object {
+        val NONE: GlesCompressedSrgbCaps = GlesCompressedSrgbCaps()
+        val ALL_ASTC: GlesCompressedSrgbCaps = GlesCompressedSrgbCaps(
+            astc4x4 = true,
+            astc6x6 = true,
+            astc8x8 = true,
+        )
+    }
+}
+
+/**
+ * Pure-JVM policy for probing per-format ES 3.0 renderbuffer multisample counts via
+ * `glGetInternalformativ`, safely draining GL errors on buggy drivers so a failing format
+ * resolves to `0` samples without leaking errors into subsequent GL calls.
+ */
+internal object GlesMsaaCapsPolicy {
+    const val MAX_SAMPLE_COUNT_QUERY_SIZE: Int = 64
+
+    fun resolveFormatMaxSamples(
+        globalMaxSamples: Int,
+        drainErrors: () -> Boolean,
+        queryNumSampleCounts: () -> Int,
+        querySamples: (bufSize: Int) -> IntArray,
+        getError: () -> Int,
+        glNoError: Int = 0,
+    ): Int {
+        if (globalMaxSamples <= 0 || !drainErrors()) return 0
+        val numCounts = queryNumSampleCounts()
+        if (getError() != glNoError) {
+            return if (drainErrors()) 0 else 0
+        }
+        if (numCounts <= 0) return 0
+        val bufSize = numCounts.coerceAtMost(MAX_SAMPLE_COUNT_QUERY_SIZE)
+        val samples = querySamples(bufSize)
+        if (getError() != glNoError) {
+            return if (drainErrors()) 0 else 0
+        }
+        var maxFound = 0
+        for (sampleCount in samples) {
+            if (sampleCount > maxFound) {
+                maxFound = sampleCount
+            }
+        }
+        return minOf(maxFound, globalMaxSamples)
+    }
+
+    fun resolveCaps(
+        glMajorVersion: Int,
+        globalMaxSamples: Int,
+        queryFormatMaxSamples: (internalFormat: Int) -> Int,
+    ): GlesFormatMsaaCaps {
+        val safeGlobalMax = globalMaxSamples.coerceAtLeast(0)
+        if (glMajorVersion < 3 || safeGlobalMax <= 0) {
+            return GlesFormatMsaaCaps()
+        }
+        return GlesFormatMsaaCaps(
+            maxRgba8Samples = queryFormatMaxSamples(GlesOffscreenFormatPolicy.GL_RGBA8).coerceIn(0, safeGlobalMax),
+            maxR11fG11fB10fSamples = queryFormatMaxSamples(GlesOffscreenFormatPolicy.GL_R11F_G11F_B10F)
+                .coerceIn(0, safeGlobalMax),
+            maxRgba16fSamples = queryFormatMaxSamples(GlesOffscreenFormatPolicy.GL_RGBA16F).coerceIn(0, safeGlobalMax),
+        )
+    }
+}
+
+/**
  * Manages an [EGL14] display, OpenGL ES 3.0 (with automatic ES 2.0 fallback) context,
  * a persistent 1x1 offscreen pbuffer surface, and the active [Surface] window surface.
  *
@@ -532,9 +718,17 @@ class GlesContextManager {
         private set
     var maxSamples: Int = 0
         private set
+    var maxHdrMsaaSamples: Int = 0
+        private set
+    var msaaFormatCaps: GlesFormatMsaaCaps = GlesFormatMsaaCaps()
+        private set
     var eglConfigSamples: Int = 0
         private set
+    var es2WindowMsaaHardwareFallback: Boolean = false
+        private set
     var compressionProfile: TextureCompressionProfile = TextureCompressionProfile.UNCOMPRESSED
+        private set
+    var compressedSrgbCaps: GlesCompressedSrgbCaps = GlesCompressedSrgbCaps.NONE
         private set
     var supportsUintIndices: Boolean = false
         private set
@@ -562,7 +756,7 @@ class GlesContextManager {
      * Initialize EGL display, choose an RGBA8 + Depth24 (fallback Depth16) config, create an
      * OpenGL ES 3.0 context (falling back cleanly to ES 2.0), and bind the persistent 1x1 pbuffer.
      */
-    fun initialize(): Boolean {
+    fun initialize(allowEs2WindowMsaa: Boolean = false): Boolean {
         if (isInitialized) return true
         lastError = null
 
@@ -584,7 +778,7 @@ class GlesContextManager {
         var ctx = chosenConfig?.let { createContext(dpy, it, clientVersion = 3) } ?: EGL14.EGL_NO_CONTEXT
         var activeMajor = 3
         if (ctx == EGL14.EGL_NO_CONTEXT) {
-            chosenConfig = chooseConfig(dpy, preferEs3 = false)
+            chosenConfig = chooseConfig(dpy, preferEs3 = false, allowEs2WindowMsaa = allowEs2WindowMsaa)
             ctx = chosenConfig?.let { createContext(dpy, it, clientVersion = 2) } ?: EGL14.EGL_NO_CONTEXT
             activeMajor = 2
         }
@@ -621,12 +815,22 @@ class GlesContextManager {
         }
 
         queryDriverCaps()
+        if (activeMajor >= 3 &&
+            glMajorVersion < 3 &&
+            allowEs2WindowMsaa &&
+            eglConfigSamples < GlesAntiAliasingPolicy.MIN_MSAA_SAMPLES
+        ) {
+            es2WindowMsaaHardwareFallback = true
+        }
         return true
     }
 
     /** Attach a [Surface] from [android.view.SurfaceHolder] as the active swap target and return its EGL status. */
-    fun attachWindowSurfaceStatus(surface: Surface): GlesEglStatus = GlesEglErrorPolicy.attachWindowSurface(
-        ensureReady = { (isInitialized || initialize()) && config != null },
+    fun attachWindowSurfaceStatus(
+        surface: Surface,
+        allowEs2WindowMsaa: Boolean = false,
+    ): GlesEglStatus = GlesEglErrorPolicy.attachWindowSurface(
+        ensureReady = { (isInitialized || initialize(allowEs2WindowMsaa = allowEs2WindowMsaa)) && config != null },
         detachCurrent = ::detachWindowSurface,
         createWindowSurface = {
             val cfg = config
@@ -653,7 +857,10 @@ class GlesContextManager {
     )
 
     /** Attach a [Surface] from [android.view.SurfaceHolder] as the active swap target. */
-    fun attachWindowSurface(surface: Surface): Boolean = attachWindowSurfaceStatus(surface) == GlesEglStatus.OK
+    fun attachWindowSurface(
+        surface: Surface,
+        allowEs2WindowMsaa: Boolean = false,
+    ): Boolean = attachWindowSurfaceStatus(surface, allowEs2WindowMsaa = allowEs2WindowMsaa) == GlesEglStatus.OK
 
     /**
      * Release the window [EGLSurface] while keeping the [EGLContext] alive on the 1x1 pbuffer so
@@ -750,8 +957,12 @@ class GlesContextManager {
         }
         config = null
         maxSamples = 0
+        maxHdrMsaaSamples = 0
+        msaaFormatCaps = GlesFormatMsaaCaps()
         eglConfigSamples = 0
+        es2WindowMsaaHardwareFallback = false
         compressionProfile = TextureCompressionProfile.UNCOMPRESSED
+        compressedSrgbCaps = GlesCompressedSrgbCaps.NONE
         supportsUintIndices = false
         supportsAnisotropicFiltering = false
         maxTextureAnisotropy = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY
@@ -760,8 +971,17 @@ class GlesContextManager {
         swapIntervalState.onDestroyed()
     }
 
-    private fun chooseConfig(dpy: EGLDisplay, preferEs3: Boolean): EGLConfig? {
-        for (candidate in GlesEglConfigPolicy.buildConfigCandidates(preferEs3 = preferEs3)) {
+    private fun chooseConfig(
+        dpy: EGLDisplay,
+        preferEs3: Boolean,
+        allowEs2WindowMsaa: Boolean = false,
+    ): EGLConfig? {
+        for (
+        candidate in GlesEglConfigPolicy.buildConfigCandidates(
+            preferEs3 = preferEs3,
+            allowEs2WindowMsaa = allowEs2WindowMsaa,
+        )
+        ) {
             val configs = arrayOfNulls<EGLConfig>(1)
             val numConfigs = IntArray(1)
             if (EGL14.eglChooseConfig(dpy, candidate.attribs, 0, configs, 0, 1, numConfigs, 0) &&
@@ -778,10 +998,16 @@ class GlesContextManager {
                 } else {
                     eglConfigSamples = 0
                 }
+                es2WindowMsaaHardwareFallback = GlesAntiAliasingPolicy.isEs2WindowMsaaHardwareFallback(
+                    preferEs3 = preferEs3,
+                    allowEs2WindowMsaa = allowEs2WindowMsaa,
+                    chosenSamples = eglConfigSamples,
+                )
                 return chosen
             }
         }
         eglConfigSamples = 0
+        es2WindowMsaaHardwareFallback = false
         return null
     }
 
@@ -808,9 +1034,48 @@ class GlesContextManager {
         if (glMajorVersion >= 3) {
             tmp[0] = 0
             GLES20.glGetIntegerv(GLES30.GL_MAX_SAMPLES, tmp, 0)
-            maxSamples = tmp[0].coerceAtLeast(0)
+            val globalMaxSamples = tmp[0].coerceAtLeast(0)
+            msaaFormatCaps = GlesMsaaCapsPolicy.resolveCaps(
+                glMajorVersion = glMajorVersion,
+                globalMaxSamples = globalMaxSamples,
+                queryFormatMaxSamples = { internalFormat ->
+                    GlesMsaaCapsPolicy.resolveFormatMaxSamples(
+                        globalMaxSamples = globalMaxSamples,
+                        drainErrors = { GlesPostBloomPass.drainGlErrors() },
+                        queryNumSampleCounts = {
+                            val countBuf = IntArray(1)
+                            GLES30.glGetInternalformativ(
+                                GLES30.GL_RENDERBUFFER,
+                                internalFormat,
+                                GLES30.GL_NUM_SAMPLE_COUNTS,
+                                1,
+                                countBuf,
+                                0,
+                            )
+                            countBuf[0]
+                        },
+                        querySamples = { bufSize ->
+                            IntArray(bufSize).also { samplesBuf ->
+                                GLES30.glGetInternalformativ(
+                                    GLES30.GL_RENDERBUFFER,
+                                    internalFormat,
+                                    GLES30.GL_SAMPLES,
+                                    bufSize,
+                                    samplesBuf,
+                                    0,
+                                )
+                            }
+                        },
+                        getError = GLES20::glGetError,
+                    )
+                },
+            )
+            maxSamples = msaaFormatCaps.maxRgba8Samples
+            maxHdrMsaaSamples = msaaFormatCaps.maxHdrSamples
         } else {
+            msaaFormatCaps = GlesFormatMsaaCaps()
             maxSamples = 0
+            maxHdrMsaaSamples = 0
         }
         // glGetString(GL_EXTENSIONS) is not valid in core ES 3.0 (indexed queries
         // are required); strict ES 3.0 drivers return null there, silently losing
@@ -842,6 +1107,11 @@ class GlesContextManager {
             IntArray(0)
         }
         compressionProfile = GlesTextureCompressionPolicy.selectCompressionProfile(
+            glMajorVersion = glMajorVersion,
+            extensions = extensions,
+            compressedFormats = compressedFormats,
+        )
+        compressedSrgbCaps = GlesTextureCompressionPolicy.probeCompressedSrgbCaps(
             glMajorVersion = glMajorVersion,
             extensions = extensions,
             compressedFormats = compressedFormats,

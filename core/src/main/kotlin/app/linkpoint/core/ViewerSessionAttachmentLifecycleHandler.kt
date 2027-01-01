@@ -192,7 +192,8 @@ internal fun ViewerSession.attachInventoryItemResultInternal(
     } else {
         occupancy.totalWorn - displacedCount + 1
     }
-    if (!alreadyWorn && projectedCount > AttachmentOccupancySnapshot.MAX_ATTACHMENTS) {
+    val deferCapToSimulator = !add && effectiveReplacePt == 0
+    if (!alreadyWorn && !deferCapToSimulator && projectedCount > AttachmentOccupancySnapshot.MAX_ATTACHMENTS) {
         val msg = "Attachment limit reached (${occupancy.totalWorn} / ${AttachmentOccupancySnapshot.MAX_ATTACHMENTS}). Detach an item before adding \"${resolved.name}\"."
         val _ = _notices.tryEmit(
             ViewerNotice.Error(
@@ -378,6 +379,7 @@ internal fun ViewerSession.detachAttachmentsBatchResult(
     val sceneSeenLocalIds = HashSet<Long>()
     val sceneResolvedItemIds = HashSet<UUID>()
     val tempSceneItemIds = HashSet<UUID>()
+    val tempSceneFullIds = HashSet<UUID>()
     val lockedItemIds = HashSet<UUID>()
     val skippedHudItemIds = HashSet<UUID>()
     val skippedBodyItemIds = HashSet<UUID>()
@@ -409,6 +411,9 @@ internal fun ViewerSession.detachAttachmentsBatchResult(
                     hud.attachItemId?.takeUnless { it == Messages.NULL_UUID }?.let {
                         tempSceneItemIds.add(it)
                         rlvaReleaseIds.add(it)
+                    }
+                    hud.fullId?.takeUnless { it == Messages.NULL_UUID }?.let {
+                        val _ = tempSceneFullIds.add(it)
                     }
                 } else {
                     hud.attachItemId?.let {
@@ -444,6 +449,9 @@ internal fun ViewerSession.detachAttachmentsBatchResult(
                     obj.attachItemId?.takeUnless { it == Messages.NULL_UUID }?.let {
                         tempSceneItemIds.add(it)
                         rlvaReleaseIds.add(it)
+                    }
+                    obj.fullId?.takeUnless { it == Messages.NULL_UUID }?.let {
+                        val _ = tempSceneFullIds.add(it)
                     }
                 } else {
                     obj.attachItemId?.let {
@@ -657,6 +665,13 @@ internal fun ViewerSession.detachAttachmentsBatchResult(
             cofId = cofId,
         )
     }
+    if (sceneLocalIdsToDetach.isNotEmpty() || tempSceneFullIds.isNotEmpty()) {
+        attachmentStateReconciler.recordDetach(
+            idsToClear = tempSceneFullIds,
+            recordOptimisticCofRemoval = false,
+            localIdsToClear = sceneLocalIdsToDetach,
+        )
+    }
     if (rlvaReleaseIds.isNotEmpty()) {
         releaseRlvaObjectsAndDispatch(rlvaReleaseIds, publishOnlyWhenEnabled = true)
     } else if (rlva.enabled) {
@@ -748,7 +763,8 @@ internal fun ViewerSession.attachWorldObjectResultImpl(
     } else {
         occupancy.totalWorn - displacedCount + 1
     }
-    if (!alreadyWorn && projectedCount > AttachmentOccupancySnapshot.MAX_ATTACHMENTS) {
+    val deferCapToSimulator = !add && effectiveReplacePt == 0
+    if (!alreadyWorn && !deferCapToSimulator && projectedCount > AttachmentOccupancySnapshot.MAX_ATTACHMENTS) {
         val displayLabel = worldObj?.let { obj ->
             objectPropertiesFor(obj.localId, obj.fullId)?.name?.takeIf { it.isNotBlank() }
         } ?: "world object #$targetLocalId"
@@ -994,14 +1010,42 @@ internal fun ViewerSession.detachSceneObjectInternal(localId: Long, attachmentPo
         return OutfitActionResult.BlockedByRlva(detachDecision.reason).withNoticeAlreadyEmitted()
     }
     circuit!!.send(Messages.objectDetach(agentId, sessionId, listOf(targetLocalId)))
-    val attachItemId = root?.attachItemId ?: obj?.attachItemId
+    val attachItemId = (root?.attachItemId ?: obj?.attachItemId)?.takeUnless { it == Messages.NULL_UUID }
+    val detachLocalIds = buildSet {
+        if (targetLocalId > 0L) add(targetLocalId)
+        if (localId > 0L) add(localId)
+    }
+    val detachObjectFullIds = buildSet {
+        root?.fullId?.takeUnless { it == Messages.NULL_UUID }?.let { add(it) }
+        obj?.fullId?.takeUnless { it == Messages.NULL_UUID }?.let { add(it) }
+    }
     val rlvaReleaseIds = LinkedHashSet<UUID>(attachmentRlvaGate.collectObjectIdsForSceneObject(obj, root))
-    if (attachItemId != null) {
+    if (attachItemId != null && !isTemporary) {
         val idsToClear = recordDetachAndSyncCof(
             itemIds = setOf(attachItemId),
-            syncCof = !isTemporary,
+            syncCof = true,
+            localIdsToClear = detachLocalIds,
         )
+        if (detachObjectFullIds.isNotEmpty()) {
+            attachmentStateReconciler.recordDetach(
+                idsToClear = detachObjectFullIds,
+                recordOptimisticCofRemoval = false,
+                localIdsToClear = detachLocalIds,
+            )
+        }
         val _ = rlvaReleaseIds.addAll(idsToClear)
+    } else {
+        val nonCofDetachIds = LinkedHashSet<UUID>(detachObjectFullIds)
+        if (attachItemId != null) {
+            val expanded = expandAttachmentItemIds(setOf(attachItemId))
+            val _ = nonCofDetachIds.addAll(expanded)
+            val _ = rlvaReleaseIds.addAll(expanded)
+        }
+        attachmentStateReconciler.recordDetach(
+            idsToClear = nonCofDetachIds,
+            recordOptimisticCofRemoval = false,
+            localIdsToClear = detachLocalIds,
+        )
     }
     if (rlvaReleaseIds.isNotEmpty()) {
         releaseRlvaObjectsAndDispatch(rlvaReleaseIds, publishOnlyWhenEnabled = true)
@@ -1023,12 +1067,18 @@ internal fun ViewerSession.recordDetachAndSyncCof(
     cofId: UUID? = currentOutfitFolderId(),
     recordOptimisticCofRemovalWithoutSync: Boolean = false,
     syncAppearanceWhenCofMissing: Boolean = false,
+    localIdsToClear: Collection<Long> = emptyList(),
 ): Set<UUID> {
     val idsToClear = expandAttachmentItemIds(itemIds)
-    if (idsToClear.isEmpty()) return emptySet()
+    if (idsToClear.isEmpty() && localIdsToClear.isEmpty()) return emptySet()
     val targetCofId = if (syncCof) cofId else null
     val recordOptimistic = targetCofId != null || (!syncCof && recordOptimisticCofRemovalWithoutSync && cofId != null)
-    attachmentStateReconciler.recordDetach(idsToClear, recordOptimisticCofRemoval = recordOptimistic)
+    attachmentStateReconciler.recordDetach(
+        idsToClear = idsToClear,
+        recordOptimisticCofRemoval = recordOptimistic,
+        localIdsToClear = localIdsToClear,
+    )
+    if (idsToClear.isEmpty()) return emptySet()
     if (targetCofId != null) {
         appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
             val _ = cofCoordinator.removeLinksMatching(targetCofId, idsToClear)
@@ -1088,8 +1138,10 @@ fun ViewerSession.attachmentOccupancySnapshot(): AttachmentOccupancySnapshot {
     val temporaryCanonicalIds = HashSet<UUID>()
     if (myLocalId != null) {
         for (obj in scene.bodyAttachmentsOf(myLocalId)) {
+            if (attachmentStateReconciler.isRecentlyDetachedSceneObject(obj)) continue
             val rawAttachId = obj.attachItemId?.takeUnless { it == Messages.NULL_UUID } ?: continue
             val cid = canonicalId(rawAttachId)
+            if (attachmentStateReconciler.isRecentlyDetached(cid)) continue
             if (obj.isTemporaryOnRez) {
                 val _ = temporaryCanonicalIds.add(cid)
             } else {
@@ -1097,8 +1149,10 @@ fun ViewerSession.attachmentOccupancySnapshot(): AttachmentOccupancySnapshot {
             }
         }
         for (obj in scene.wornHudCandidates(myLocalId)) {
+            if (attachmentStateReconciler.isRecentlyDetachedSceneObject(obj)) continue
             val rawAttachId = obj.attachItemId?.takeUnless { it == Messages.NULL_UUID } ?: continue
             val cid = canonicalId(rawAttachId)
+            if (attachmentStateReconciler.isRecentlyDetached(cid)) continue
             if (obj.isTemporaryOnRez) {
                 val _ = temporaryCanonicalIds.add(cid)
             } else {
@@ -1157,15 +1211,19 @@ fun ViewerSession.attachmentOccupancySnapshot(): AttachmentOccupancySnapshot {
         val rawIds = attachmentStateReconciler.itemIdsAtPoint(pt.id, scene, selfId)
         val entriesByKey = LinkedHashMap<UUID, OccupiedAttachmentEntry>()
         for (rawId in rawIds) {
-            if (rawId == Messages.NULL_UUID) continue
+            if (rawId == Messages.NULL_UUID || attachmentStateReconciler.isRecentlyDetached(rawId)) continue
             val cid = canonicalId(rawId)
-            if (cid == Messages.NULL_UUID || cid in temporaryCanonicalIds) continue
+            if (cid == Messages.NULL_UUID || cid in temporaryCanonicalIds || attachmentStateReconciler.isRecentlyDetached(cid)) continue
             if (cid !in entriesByKey) {
                 entriesByKey[cid] = resolveEntry(cid)
                 val _ = placedEntryKeys.add(cid)
             }
         }
         for (tempObj in attachmentStateReconciler.temporaryObjectsAtPoint(pt.id, scene, selfId)) {
+            val rawTempAttachId = tempObj.attachItemId?.takeUnless { it == Messages.NULL_UUID }
+            if (rawTempAttachId != null && attachmentStateReconciler.isRecentlyDetached(canonicalId(rawTempAttachId))) {
+                continue
+            }
             val entry = resolveTemporaryEntry(tempObj, placedEntryKeys)
             entriesByKey[entry.itemId] = entry
             val _ = placedEntryKeys.add(entry.itemId)
@@ -1183,9 +1241,9 @@ fun ViewerSession.attachmentOccupancySnapshot(): AttachmentOccupancySnapshot {
 
     val unknownByCanonicalId = LinkedHashMap<UUID, OccupiedAttachmentEntry>()
     for (rawId in attachmentStateReconciler.snapshotAttachedItemIds()) {
-        if (rawId == Messages.NULL_UUID) continue
+        if (rawId == Messages.NULL_UUID || attachmentStateReconciler.isRecentlyDetached(rawId)) continue
         val cid = canonicalId(rawId)
-        if (cid == Messages.NULL_UUID || cid in placedEntryKeys || cid in temporaryCanonicalIds) continue
+        if (cid == Messages.NULL_UUID || cid in placedEntryKeys || cid in temporaryCanonicalIds || attachmentStateReconciler.isRecentlyDetached(cid)) continue
         if (cid !in unknownByCanonicalId) {
             unknownByCanonicalId[cid] = resolveEntry(cid)
             val _ = placedEntryKeys.add(cid)
@@ -1233,7 +1291,8 @@ fun ViewerSession.previewAttachConflict(
     } else {
         (snapshot.totalWorn - displacedItems.size + 1).coerceAtLeast(1)
     }
-    val exceedsAttachmentCap = !alreadyWorn && projectedWornCount > snapshot.maxAttachments
+    val deferCapToSimulator = !add && effectivePointId == 0
+    val exceedsAttachmentCap = !alreadyWorn && !deferCapToSimulator && projectedWornCount > snapshot.maxAttachments
     return AttachConflictPreview(
         item = item,
         resolvedTargetId = resolvedTargetId,
@@ -1355,8 +1414,12 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
                     event.attachItemId?.takeUnless { it == Messages.NULL_UUID }?.let {
                         provisionalIds.addAll(expandAttachmentItemIds(setOf(it)))
                     }
-                    if (provisionalIds.isNotEmpty()) {
-                        attachmentStateReconciler.onSimulatorDetached(provisionalIds)
+                    val provisionalLocalIds = if (event.localId > 0L) setOf(event.localId) else emptySet()
+                    if (provisionalIds.isNotEmpty() || provisionalLocalIds.isNotEmpty()) {
+                        attachmentStateReconciler.onSimulatorDetached(
+                            idsToClear = provisionalIds,
+                            localIdsToClear = provisionalLocalIds,
+                        )
                     }
                     continue
                 }
@@ -1365,6 +1428,7 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
                     attachItemId = attachItemId,
                     fullId = event.fullId,
                     attachmentPoint = event.attachmentPoint,
+                    localId = event.localId,
                     expandIds = ::expandAttachmentItemIds,
                 )
                 if (canProcessLifecycle && event.attachmentPoint > 0) {
@@ -1464,8 +1528,12 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
                     event.attachItemId?.takeUnless { it == Messages.NULL_UUID }?.let {
                         idsToClear.addAll(expandAttachmentItemIds(setOf(it)))
                     }
-                    if (idsToClear.isNotEmpty()) {
-                        attachmentStateReconciler.onSimulatorDetached(idsToClear)
+                    val localIdsToClear = if (event.localId > 0L) setOf(event.localId) else emptySet()
+                    if (idsToClear.isNotEmpty() || localIdsToClear.isNotEmpty()) {
+                        attachmentStateReconciler.onSimulatorDetached(
+                            idsToClear = idsToClear,
+                            localIdsToClear = localIdsToClear,
+                        )
                         val _ = rlvaReleaseIds.addAll(idsToClear)
                     }
                     val _ = rlvaReleaseIds.addAll(event.descendantFullIds)
@@ -1490,7 +1558,11 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
                     if (!canMutateCofFromSimulatorLifecycle()) continue
                 }
                 val hadPendingOptimisticCofAdd = attachmentStateReconciler.hasAnyPendingOptimisticCofAdd(idsToClear)
-                attachmentStateReconciler.onSimulatorDetached(idsToClear)
+                val reconcilerDetachIds = event.fullId?.takeUnless { it == Messages.NULL_UUID }?.let { idsToClear + it } ?: idsToClear
+                attachmentStateReconciler.onSimulatorDetached(
+                    idsToClear = reconcilerDetachIds,
+                    localIdsToClear = if (event.localId > 0L) setOf(event.localId) else emptySet(),
+                )
                 val _ = rlvaReleaseIds.addAll(idsToClear)
                 event.fullId?.let { val _ = rlvaReleaseIds.add(it) }
                 val _ = rlvaReleaseIds.addAll(event.descendantFullIds)

@@ -157,6 +157,7 @@ fun AutoPilotStatusBanner(
         containerColor = cs.secondaryContainer,
         contentColor = cs.onSecondaryContainer,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
     ) {
         Row(
             modifier = Modifier
@@ -279,7 +280,7 @@ internal fun PeopleHubTabBar(
 fun PeopleHubScreen(host: ViewerHost) {
     val friends by host.session.friends.collectAsStateWithLifecycle()
     val groups by host.session.groups.collectAsStateWithLifecycle()
-    val recentPeople by host.session.recentPeople.collectAsStateWithLifecycle()
+    val recentPeople by host.visibleRecentPeople.collectAsStateWithLifecycle()
     LaunchedEffect(host) {
         host.ensureRecentPeopleHydrated()
     }

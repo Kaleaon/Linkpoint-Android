@@ -44,7 +44,7 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
@@ -106,7 +106,9 @@ fun ScriptLintStatusBadge(
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(look.badgeShape)
-            .audioClickable(
+            .themedAudioClickable(
+                shape = look.badgeShape,
+                drawBorder = false,
                 role = Role.Button,
                 onClickLabel = cdText,
                 onClick = onClick,
@@ -125,7 +127,7 @@ fun ScriptLintStatusBadge(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(badgeGap),
-                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
             ) {
                 Icon(
                     imageVector = icon,
@@ -196,7 +198,7 @@ fun ScriptSignatureHintBar(
         modifier = modifier
             .fillMaxWidth()
             .background(cs.surfaceContainerLow)
-            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing)
             .semantics(mergeDescendants = true) { contentDescription = cdText }
             .testTag("lsl_signature_hint_bar"),
     ) {
@@ -230,7 +232,7 @@ fun ScriptAutocompleteStrip(
         modifier = modifier
             .fillMaxWidth()
             .background(cs.surfaceContainer)
-            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
             .testTag("lsl_autocomplete_bar"),
         horizontalArrangement = Arrangement.spacedBy(chipGap),
         verticalAlignment = Alignment.CenterVertically,
@@ -256,7 +258,7 @@ fun ScriptAutocompleteStrip(
                 val contentCs = MaterialTheme.colorScheme
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                 ) {
                     Text(
                         text = item.displayName,

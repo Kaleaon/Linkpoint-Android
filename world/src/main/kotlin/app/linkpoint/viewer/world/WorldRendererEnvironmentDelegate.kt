@@ -70,6 +70,9 @@ internal class WorldRendererEnvironmentDelegate(
                 batterySaverEnabled = effectiveBatterySaver || powerPolicy.batterySaverEnabled,
                 conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE || powerPolicy.conserveMode,
                 hasSceneDepthTexture = candidate != null,
+                gpuOverloaded = powerPolicy.gpuOverloaded,
+                thermalThrottling = powerPolicy.thermalThrottling,
+                allowOptionalPostFx = currentBudget.allowOptionalPostFx && powerPolicy.allowOptionalPostFx,
             )
             return if (allowDepthFade) candidate else null
         }
@@ -201,7 +204,15 @@ internal class WorldRendererEnvironmentDelegate(
             latestEnvSample = sample
             val water = session.region.value?.waterHeight ?: 20f
             val pixelAngle = (Math.toRadians(60.0) / viewportHeight.coerceAtLeast(1)).toFloat()
-            environmentRenderer.update(sample, water, camPos, envTimeSeconds, pixelAngle, lighting)
+            environmentRenderer.update(
+                s = sample,
+                waterHeight = water,
+                camera = camPos,
+                timeSeconds = envTimeSeconds,
+                pixelAngle = pixelAngle,
+                lighting = lighting,
+                cloudsPaused = auroraSettings.cloudsPaused,
+            )
             // Interior bounce tint (Afterlight study, core/scene/InteriorLight.kt): advance
             // the bounce smoother BEFORE the IBL update below so its isolated RGB delta can
             // be injected into the L0 SH band for all lit PBR surfaces, terrain, and avatars.
@@ -1562,9 +1573,13 @@ internal class WorldRendererEnvironmentDelegate(
                 hdrColorBufferQuality = resolvedHdrColorBufferQuality,
                 dithering = effectiveDithering,
             )
-            view.shadowType = when {
-                !shadowsSupported -> View.ShadowType.PCF
-                viewQuality.shadowType == FilamentShadowType.PCSS -> View.ShadowType.PCSS
+            val effectiveShadowType = WorldRenderOptimization.resolveEffectiveViewShadowType(
+                planShadowType = viewQuality.shadowType,
+                shadowsSupported = shadowsSupported,
+                usesLowTierLitMaterials = materials.usesLowTierLitMaterials,
+            )
+            view.shadowType = when (effectiveShadowType) {
+                FilamentShadowType.PCSS -> View.ShadowType.PCSS
                 else -> View.ShadowType.PCF
             }
             viewQuality.softShadowOptions?.let { soft ->
@@ -1594,7 +1609,11 @@ internal class WorldRendererEnvironmentDelegate(
             }
 
             val motionVectors = View.MotionVectorsOptions()
-            motionVectors.enabled = resolvedAa.taaMotionVectorsEnabled && !splitWipeTemporalSuspended
+            motionVectors.enabled = WorldRenderOptimization.resolveEffectiveViewMotionVectorsEnabled(
+                taaMotionVectorsEnabled = resolvedAa.taaMotionVectorsEnabled,
+                usesLowTierLitMaterials = materials.usesLowTierLitMaterials,
+                temporalSuspended = splitWipeTemporalSuspended,
+            )
             view.motionVectorsOptions = motionVectors
 
             val msaa = View.MultiSampleAntiAliasingOptions()

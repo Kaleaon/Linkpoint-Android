@@ -36,6 +36,7 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -141,7 +142,11 @@ suspend fun executeOutfitItemRemoveFromOutfitAction(
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        val reason = e.message?.takeIf { it.isNotBlank() } ?: failureMessage
+        val reason = e.toUserFacingError(
+            context = context,
+            fallbackMessage = failureMessage,
+            logTag = "SavedOutfitContentsList",
+        )
         OutfitStatusMessage(
             text = InventoryActionLogic.formatOutfitActionResult(
                 context,
@@ -193,7 +198,7 @@ fun SavedOutfitContentsList(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 modifier = Modifier
-                    .padding(vertical = 4.dp)
+                    .padding(vertical = LocalLinkpointDensity.current.microSpacing)
                     .testTag("${testTagPrefix}_contents_loading_$folderId"),
             ) {
                 CrystalLoader(modifier = Modifier.size(14.dp), variant = CrystalLoaderVariant.Inline)
@@ -209,7 +214,7 @@ fun SavedOutfitContentsList(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 4.dp)
+                    .padding(vertical = LocalLinkpointDensity.current.microSpacing)
                     .testTag("${testTagPrefix}_contents_error_$folderId"),
             ) {
                 Text(
@@ -375,7 +380,7 @@ private fun SavedOutfitContentItemRow(
                         color = cs.onPrimaryContainer,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
                     )
                 }
             }
@@ -398,7 +403,7 @@ private fun SavedOutfitContentItemRow(
                         color = cs.onErrorContainer,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
                     )
                 }
             }

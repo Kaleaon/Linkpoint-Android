@@ -104,7 +104,7 @@ fun RadarPresenceAlertsBottomSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("radar_alerts_zones_card"),
-                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: ThemedSwitchRow applies row padding with edge-to-edge dividers
+                    contentPadding = PaddingValues(),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         ThemedSwitchRow(
@@ -269,7 +269,7 @@ fun RadarPresenceAlertsBottomSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("radar_alerts_delivery_card"),
-                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: ThemedSwitchRow applies row padding with edge-to-edge dividers
+                    contentPadding = PaddingValues(),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         ThemedSwitchRow(
@@ -437,7 +437,7 @@ fun RadarElevationBadge(
             color = contentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
         )
     }
 }
@@ -541,7 +541,7 @@ fun RadarDistanceChip(
         borderColor = chipColors.borderColor,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
