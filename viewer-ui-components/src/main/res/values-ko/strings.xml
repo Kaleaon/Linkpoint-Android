@@ -2125,7 +2125,14 @@
     <string name="notecard_copying_item">복사 중…</string>
     <string name="notecard_embedded_slurls_header">포함된 SLurl 목적지</string>
     <string name="notecard_empty_body">이 노트카드는 비어 있습니다.</string>
+    <string name="notecard_find_match_case_cd">대소문자 구분</string>
+    <string name="notecard_find_open_cd">노트카드에서 찾기</string>
+    <string name="notecard_find_placeholder">찾기</string>
+    <string name="notecard_find_replace_open_cd">찾기 및 바꾸기</string>
     <string name="notecard_loading">노트카드 불러오는 중…</string>
+    <string name="notecard_replace_action">바꾸기</string>
+    <string name="notecard_replace_all_action">모두 바꾸기</string>
+    <string name="notecard_replace_placeholder">바꿀 내용</string>
     <string name="outfits_action_add_count">추가 (%1$d)</string>
     <string name="outfits_action_more">더 보기</string>
     <string name="outfits_action_wear_count">착용 (%1$d)</string>

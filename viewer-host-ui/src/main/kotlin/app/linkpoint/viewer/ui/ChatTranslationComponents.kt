@@ -28,6 +28,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -211,6 +213,8 @@ fun TranslatableTextBlock(
     textStyle: TextStyle = MaterialTheme.typography.bodyMedium,
     textColor: Color = MaterialTheme.colorScheme.onSurface,
     selectable: Boolean = false,
+    textTransform: (@Composable (String) -> AnnotatedString)? = null,
+    onTextLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
     val canTranslate = remember(rawText) {
         !TranslationExclusionPolicy.shouldExclude(rawText, excludeSlashCommands = false)
@@ -224,27 +228,37 @@ fun TranslatableTextBlock(
 
         else -> rawText
     }
+    val transformedText = textTransform?.invoke(displayText)
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
-        if (selectable) {
-            SelectionContainer {
+        val textContent: @Composable () -> Unit = {
+            if (transformedText != null) {
+                Text(
+                    text = transformedText,
+                    style = textStyle,
+                    color = textColor,
+                    onTextLayout = { onTextLayout?.invoke(it) },
+                    modifier = textModifier,
+                )
+            } else {
                 Text(
                     text = displayText,
                     style = textStyle,
                     color = textColor,
+                    onTextLayout = { onTextLayout?.invoke(it) },
                     modifier = textModifier,
                 )
             }
+        }
+        if (selectable) {
+            SelectionContainer {
+                textContent()
+            }
         } else {
-            Text(
-                text = displayText,
-                style = textStyle,
-                color = textColor,
-                modifier = textModifier,
-            )
+            textContent()
         }
 
         if (canTranslate) {
@@ -294,6 +308,8 @@ fun TranslatableTextBlock(
     textStyle: TextStyle = MaterialTheme.typography.bodyMedium,
     textColor: Color = MaterialTheme.colorScheme.onSurface,
     selectable: Boolean = false,
+    textTransform: (@Composable (String) -> AnnotatedString)? = null,
+    onTextLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
     val contentStates by controller.contentStates.collectAsStateWithLifecycle()
     TranslatableTextBlock(
@@ -308,6 +324,8 @@ fun TranslatableTextBlock(
         textStyle = textStyle,
         textColor = textColor,
         selectable = selectable,
+        textTransform = textTransform,
+        onTextLayout = onTextLayout,
     )
 }
 

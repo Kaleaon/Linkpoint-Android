@@ -2287,7 +2287,14 @@
     <string name="notecard_copying_item">Copiando…</string>
     <string name="notecard_embedded_slurls_header">Destinos SLurl incorporados</string>
     <string name="notecard_empty_body">Esta nota está vazia.</string>
+    <string name="notecard_find_match_case_cd">Diferenciar maiúsculas e minúsculas</string>
+    <string name="notecard_find_open_cd">Localizar na nota</string>
+    <string name="notecard_find_placeholder">Localizar</string>
+    <string name="notecard_find_replace_open_cd">Localizar e substituir</string>
     <string name="notecard_loading">Carregando nota…</string>
+    <string name="notecard_replace_action">Substituir</string>
+    <string name="notecard_replace_all_action">Substituir tudo</string>
+    <string name="notecard_replace_placeholder">Substituir por</string>
     <string name="outfits_action_add_count">Adicionar (%1$d)</string>
     <string name="outfits_action_more">Mais</string>
     <string name="outfits_action_wear_count">Vestir (%1$d)</string>
