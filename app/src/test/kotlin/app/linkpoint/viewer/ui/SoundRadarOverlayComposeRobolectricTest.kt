@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.view.KeyEvent
 import android.view.View
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -1277,6 +1280,124 @@ class SoundRadarOverlayComposeRobolectricTest {
         assertTrue(
             "Mac Aqua sound radar caption pill contrast failures (${failures.size}):\n" +
                 failures.take(20).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun terminalAndPipBoyCaptionPillsPreservePrimaryWireframeRecentBorderAcrossModes() {
+        val terminalPacks = listOf(LayoutPacks.TERMINAL, LayoutPacks.PIP_BOY)
+        val failures = mutableListOf<String>()
+        var distinctFromOutlineCount = 0
+
+        for (pack in terminalPacks) {
+            for (palette in Palettes.ALL) {
+                for (highContrast in listOf(false, true)) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
+                    val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                    assertTrue("${pack.key} must resolve as command prompt chrome", look.isCommandPromptChrome)
+                    val expectedFloor = if (highContrast) ColorContrast.WCAG_HIGH_CONTRAST_CHROME else ColorContrast.WCAG_AA_CHROME
+                    val rawTerminalBorder = (look.viewportOverlayBorder?.brush as? SolidColor)?.value ?: look.controlBorder
+
+                    for (glassEnabled in listOf(true, false)) {
+                        val tag = "${pack.key}/${palette.key}(hc=$highContrast,glass=$glassEnabled)"
+                        val pillColors = resolveSoundRadarCaptionPillContrastColors(
+                            colorScheme = cs,
+                            extra = extra,
+                            look = look,
+                            glassEnabled = glassEnabled,
+                            highContrast = highContrast,
+                        )
+                        val backgrounds = if (pillColors.fill.alpha >= 1f) {
+                            listOf(pillColors.fill.copy(alpha = 1f))
+                        } else {
+                            listOf(
+                                ColorContrast.compositeOver(pillColors.fill, ColorContrast.BLACK),
+                                ColorContrast.compositeOver(pillColors.fill, ColorContrast.WHITE),
+                            )
+                        }
+                        val expectedRecent = ColorContrast.ensureMinContrastAgainstAll(
+                            fg = rawTerminalBorder,
+                            backgrounds = backgrounds,
+                            minRatio = expectedFloor,
+                        )
+                        if (pillColors.borderRecent != expectedRecent) {
+                            failures += "$tag: expected wireframe borderRecent $expectedRecent, got ${pillColors.borderRecent}"
+                        }
+                        for ((idx, bg) in backgrounds.withIndex()) {
+                            val recentRatio = ColorContrast.contrastRatio(pillColors.borderRecent, bg)
+                            if (recentRatio < expectedFloor - 0.01) {
+                                failures += "$tag/bg[$idx]: borderRecent=${"%.2f".format(recentRatio)}:1 < ${"%.2f".format(expectedFloor)}:1"
+                            }
+                        }
+                        val outlineRecent = ColorContrast.ensureMinContrastAgainstAll(
+                            fg = cs.outline,
+                            backgrounds = backgrounds,
+                            minRatio = expectedFloor,
+                        )
+                        if (pillColors.borderRecent != outlineRecent) {
+                            distinctFromOutlineCount++
+                        }
+                    }
+                }
+            }
+        }
+
+        // Edge cases: null or non-SolidColor viewportOverlayBorder must fall back to look.controlBorder.
+        val terminalPalette = Palettes.byKey("terminal_green")
+        val terminalCs = buildLinkpointColorScheme(terminalPalette, LayoutPacks.TERMINAL, highContrast = true)
+        val terminalExtra = buildLinkpointExtraColors(terminalPalette, LayoutPacks.TERMINAL, terminalCs, highContrast = true)
+        val terminalLook = LookResolver.resolve(LayoutPacks.TERMINAL, terminalCs, terminalExtra, highContrast = true)
+        val nullBorderLook = terminalLook.copy(viewportOverlayBorder = null)
+        val gradientBorderLook = terminalLook.copy(
+            viewportOverlayBorder = BorderStroke(
+                1.dp,
+                Brush.linearGradient(listOf(terminalCs.primary, terminalCs.secondary)),
+            ),
+        )
+        for (fallbackLook in listOf(nullBorderLook, gradientBorderLook)) {
+            val pill = resolveSoundRadarCaptionPillContrastColors(
+                colorScheme = terminalCs,
+                extra = terminalExtra,
+                look = fallbackLook,
+                glassEnabled = false,
+                highContrast = true,
+            )
+            val expectedFallback = ColorContrast.ensureMinContrastAgainstAll(
+                fg = fallbackLook.controlBorder,
+                backgrounds = listOf(pill.fill.copy(alpha = 1f)),
+                minRatio = ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+            )
+            assertEquals(expectedFallback, pill.borderRecent)
+        }
+
+        // Non-terminal packs continue resolving borderRecent from colorScheme.outline.
+        val defaultPalette = Palettes.ALL.first()
+        val defaultCs = buildLinkpointColorScheme(defaultPalette, LayoutPacks.DEFAULT, highContrast = true)
+        val defaultExtra = buildLinkpointExtraColors(defaultPalette, LayoutPacks.DEFAULT, defaultCs, highContrast = true)
+        val defaultLook = LookResolver.resolve(LayoutPacks.DEFAULT, defaultCs, defaultExtra, highContrast = true)
+        val defaultPill = resolveSoundRadarCaptionPillContrastColors(
+            colorScheme = defaultCs,
+            extra = defaultExtra,
+            look = defaultLook,
+            glassEnabled = false,
+            highContrast = true,
+        )
+        val expectedDefaultRecent = ColorContrast.ensureMinContrastAgainstAll(
+            fg = defaultCs.outline,
+            backgrounds = listOf(defaultPill.fill.copy(alpha = 1f)),
+            minRatio = ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+        )
+        assertEquals(expectedDefaultRecent, defaultPill.borderRecent)
+
+        assertTrue(
+            "Expected Terminal/Pip-Boy recent pill borders to differ from colorScheme.outline",
+            distinctFromOutlineCount > 0,
+        )
+        assertTrue(
+            "Terminal/Pip-Boy Sound Radar recent border failures (${failures.size}):\n" +
+                failures.take(25).joinToString("\n"),
             failures.isEmpty(),
         )
     }
