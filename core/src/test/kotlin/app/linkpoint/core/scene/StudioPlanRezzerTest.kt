@@ -3497,6 +3497,89 @@ class StudioPlanRezzerTest {
     }
 
     @Test
+    fun deleteRemoteUntracksPreDeletedPrimWhenRecycledLocalIdHoldsUnrelatedFullId() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = InMemoryStudioBuildSyncManifestStore(),
+            accountScope = "agni_recycled_predeleted",
+        )
+        val root = testLocalPrim(1L, "Root")
+        val removed = testLocalPrim(2L, "Removed", parentId = 1L)
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-recycled-predeleted", projectName = "Recycled"),
+            prims = listOf(root, removed),
+        )
+        assertTrue(coordinator.rezOrReconcileTrustedProject(project) is StudioPlanRezOutcome.Completed)
+
+        // Prim 2 is deleted in-world before sync, and the simulator recycles localId 1002 for an unrelated object.
+        val killPayload = java.nio.ByteBuffer.allocate(5).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            .put(1.toByte()).putInt(1002).array()
+        val _ = session.scene.process(Received(Msg.KillObject, killPayload))
+        val unrelatedFullId = UUID.randomUUID()
+        session.emitSimObject(localId = 1002L, fullId = unrelatedFullId, parent = 0L)
+
+        session.sentDelinkCalls.clear()
+        session.sentDeleteCalls.clear()
+        val shrunk = project.copy(prims = listOf(root))
+        val result = coordinator.rezOrReconcileTrustedProject(shrunk, deletionPolicy = StudioBuildDeletionPolicy.DELETE_REMOTE)
+        assertTrue("Expected Completed, got $result", result is StudioPlanRezOutcome.Completed)
+        val completed = result as StudioPlanRezOutcome.Completed
+        assertEquals(0, completed.deletedCount)
+        assertEquals(1, completed.untrackedCount)
+        assertTrue("Must NOT delink unrelated occupant at recycled localId", session.sentDelinkCalls.none { 1002L in it })
+        assertTrue("Must NOT delete unrelated occupant at recycled localId", session.sentDeleteCalls.isEmpty())
+        assertEquals(unrelatedFullId, session.scene.get(1002L)?.fullId)
+
+        val persisted = coordinator.loadTrustedManifest(shrunk)
+        assertNotNull(persisted)
+        assertEquals(setOf(1L), persisted!!.prims.keys)
+
+        val followUpPlan = coordinator.planTrustedReconciliation(shrunk)!!
+        assertTrue("Follow-up reconcile must not re-emit untracked prim", followUpPlan.removedItems.isEmpty())
+    }
+
+    @Test
+    fun deleteRemoteKeepsManifestEntryWhenRecycledLocalIdOccupantHasNullFullId() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = InMemoryStudioBuildSyncManifestStore(),
+            accountScope = "agni_recycled_null_fullid",
+        )
+        val root = testLocalPrim(1L, "Root")
+        val removed = testLocalPrim(2L, "Removed", parentId = 1L)
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-recycled-null-fullid", projectName = "Unhydrated"),
+            prims = listOf(root, removed),
+        )
+        assertTrue(coordinator.rezOrReconcileTrustedProject(project) is StudioPlanRezOutcome.Completed)
+
+        // Prim 2 is deleted in-world before sync, and an unhydrated occupant holds localId 1002 with fullId == null.
+        val killPayload = java.nio.ByteBuffer.allocate(5).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            .put(1.toByte()).putInt(1002).array()
+        val _ = session.scene.process(Received(Msg.KillObject, killPayload))
+        session.scene.putObject(SimObject(localId = 1002L, fullId = null))
+        assertNotNull(session.scene.get(1002L))
+        assertNull(session.scene.get(1002L)?.fullId)
+
+        session.sentDelinkCalls.clear()
+        session.sentDeleteCalls.clear()
+        val shrunk = project.copy(prims = listOf(root))
+        val result = coordinator.rezOrReconcileTrustedProject(shrunk, deletionPolicy = StudioBuildDeletionPolicy.DELETE_REMOTE)
+        assertTrue("Expected Completed, got $result", result is StudioPlanRezOutcome.Completed)
+        val completed = result as StudioPlanRezOutcome.Completed
+        assertEquals(0, completed.deletedCount)
+        assertEquals(0, completed.untrackedCount)
+        assertTrue("Must NOT delink unhydrated occupant at localId 1002", session.sentDelinkCalls.none { 1002L in it })
+        assertTrue("Must NOT delete unhydrated occupant at localId 1002", session.sentDeleteCalls.isEmpty())
+
+        val persisted = coordinator.loadTrustedManifest(shrunk)
+        assertNotNull(persisted)
+        assertTrue("Manifest entry must remain tracked while occupant fullId is null", persisted!!.prims.containsKey(2L))
+    }
+
+    @Test
     fun deleteRemoteDoesNotDeleteReusedLocalIdAfterDelink() = runTest {
         val session = FakeStudioPlanRezSession()
         val coordinator = StudioPlanRezCoordinator(
