@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -86,6 +87,7 @@ import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.loadSavedAccounts
 import app.linkpoint.viewer.data.upsertSavedAccount
+import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.CustomTheme
 import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -94,10 +96,13 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AdaptiveCoordinateInputGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetPresentation
 import app.linkpoint.viewer.ui.components.AdaptiveSheetSpec
+import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
+import app.linkpoint.viewer.ui.components.InlineTranscriptSearchBar
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.MovableListDetailContainer
 import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.world.ContactSheetTile
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -173,6 +178,7 @@ class ResponsiveTwoPaneStatePreservationComposeRobolectricTest {
                 Box(Modifier.width(900.dp).height(600.dp)) {
                     MovableTwoPaneContainer(
                         useTwoPane = useTwoPane,
+                        layoutKey = useTwoPane,
                         primaryContent = { mod ->
                             val token = remember { Any() }
                             var text by remember { mutableStateOf("") }
@@ -1731,5 +1737,238 @@ class ResponsiveTwoPaneStatePreservationComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("appearance_palettes_two_column_row").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag(paletteTag).assertIsFocused()
+    }
+
+    @Test
+    fun hingeSafeModalFrame_preservesTextFieldFocusAcrossConstrainedPostureTransition() {
+        var posture by mutableStateOf(WindowPostureState.FLAT)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 800),
+            isSeparating = true,
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    Box(Modifier.width(720.dp).height(800.dp)) {
+                        HingeSafeModalFrame(fillWindowWhenUnconstrained = true) { _ ->
+                            var text by remember { mutableStateOf("") }
+                            TextField(
+                                value = text,
+                                onValueChange = { text = it },
+                                modifier = Modifier.testTag("hinge_modal_focus_input"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("hinge_modal_focus_input").performClick()
+        composeRule.onNodeWithTag("hinge_modal_focus_input").performTextInput("HingeKeep")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("hinge_modal_focus_input").assertIsFocused()
+
+        composeRule.runOnUiThread { posture = bookPosture }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("hinge_modal_focus_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("hinge_modal_focus_input").assertTextContains("HingeKeep")
+
+        composeRule.runOnUiThread { posture = WindowPostureState.FLAT }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("hinge_modal_focus_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("hinge_modal_focus_input").assertTextContains("HingeKeep")
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
+    fun themedBottomSheet_preservesTextFieldFocusAcrossModalAndDialogHandoff() {
+        var posture by mutableStateOf(WindowPostureState.FLAT)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 430, right = 411, bottom = 450),
+            isSeparating = true,
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    ThemedBottomSheet(
+                        onDismissRequest = {},
+                        title = "Focus Sheet",
+                        playTransitionSound = false,
+                    ) {
+                        var text by remember { mutableStateOf("") }
+                        TextField(
+                            value = text,
+                            onValueChange = { text = it },
+                            modifier = Modifier.testTag("sheet_handoff_focus_input"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("sheet_handoff_focus_input").performClick()
+        composeRule.onNodeWithTag("sheet_handoff_focus_input").performTextInput("SheetKeep")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("sheet_handoff_focus_input").assertIsFocused()
+
+        composeRule.runOnUiThread { posture = tabletopPosture }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("sheet_handoff_focus_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("sheet_handoff_focus_input").assertTextContains("SheetKeep")
+
+        composeRule.runOnUiThread { posture = WindowPostureState.FLAT }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("sheet_handoff_focus_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("sheet_handoff_focus_input").assertTextContains("SheetKeep")
+    }
+
+    @Test
+    fun inlineTranscriptSearchBar_preservesInputFocusAcrossStackedAndSingleRowWidthToggle() {
+        var barWidthDp by mutableStateOf(640.dp)
+        var query by mutableStateOf("")
+        val worldInput = WorldInputController()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(Modifier.width(barWidthDp)) {
+                    InlineTranscriptSearchBar(
+                        visible = true,
+                        query = query,
+                        onQueryChange = { query = it },
+                        activeMatchIndex = 0,
+                        totalMatches = 2,
+                        onPrevious = {},
+                        onNext = {},
+                        onClose = {},
+                        worldInput = worldInput,
+                        testTagPrefix = "focus_reflow",
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("focus_reflow_search_input").performClick()
+        composeRule.onNodeWithTag("focus_reflow_search_input").performTextInput("Cordova")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("focus_reflow_search_input").assertIsFocused()
+
+        composeRule.runOnUiThread { barWidthDp = 280.dp }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("focus_reflow_search_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("focus_reflow_search_input").assertTextContains("Cordova")
+
+        composeRule.runOnUiThread { barWidthDp = 640.dp }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("focus_reflow_search_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("focus_reflow_search_input").assertTextContains("Cordova")
+    }
+
+    @Test
+    fun loginScreen_preservesInputFocusAcrossCompactWideAndBookTransitions() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val compactLayout = classifyWindowLayout(widthDp = 412f, heightDp = 800f, posture = WindowPostureState.FLAT)
+        val wideLayout = classifyWindowLayout(widthDp = 960f, heightDp = 800f, posture = WindowPostureState.FLAT)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 470, top = 0, right = 490, bottom = 800),
+            isSeparating = true,
+        )
+        val bookLayout = classifyWindowLayout(widthDp = 960f, heightDp = 800f, posture = bookPosture)
+        var layoutClass by mutableStateOf(compactLayout)
+        var posture by mutableStateOf(WindowPostureState.FLAT)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides layoutClass,
+                LocalWindowPosture provides posture,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    Box(Modifier.width(if (layoutClass == compactLayout) 412.dp else 960.dp).height(800.dp)) {
+                        LoginScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("login_name_input").performClick()
+        composeRule.onNodeWithTag("login_name_input").performTextInput("Ada.Lovelace")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("login_name_input").assertIsFocused()
+
+        composeRule.runOnUiThread {
+            layoutClass = wideLayout
+            posture = WindowPostureState.FLAT
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("login_name_input").assertIsFocused()
+
+        composeRule.runOnUiThread {
+            layoutClass = bookLayout
+            posture = bookPosture
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("login_name_input").assertIsFocused()
+    }
+
+    @Test
+    fun movableTwoPaneContainer_preservesFocusWhenScrollBranchFlagTogglesWithUseTwoPaneFalse() {
+        var isUnifiedScroll by mutableStateOf(false)
+        var primaryDisposals = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                val scrollState = rememberScrollState()
+                Box(Modifier.width(412.dp).height(600.dp)) {
+                    MovableTwoPaneContainer(
+                        useTwoPane = false,
+                        layoutKey = Pair(false, isUnifiedScroll),
+                        stackedModifier = if (isUnifiedScroll) {
+                            Modifier.fillMaxWidth()
+                        } else {
+                            Modifier.fillMaxWidth().verticalScroll(scrollState)
+                        },
+                        primaryContent = { mod ->
+                            var text by remember { mutableStateOf("") }
+                            DisposableEffect(Unit) { onDispose { primaryDisposals++ } }
+                            TextField(
+                                value = text,
+                                onValueChange = { text = it },
+                                modifier = mod.testTag("scroll_flag_focus_input"),
+                            )
+                        },
+                        secondaryContent = { mod ->
+                            Box(mod) { Text("Secondary") }
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("scroll_flag_focus_input").performClick()
+        composeRule.onNodeWithTag("scroll_flag_focus_input").performTextInput("ScrollKeep")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("scroll_flag_focus_input").assertIsFocused()
+
+        composeRule.runOnUiThread { isUnifiedScroll = true }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("scroll_flag_focus_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("scroll_flag_focus_input").assertTextContains("ScrollKeep")
+
+        composeRule.runOnUiThread { isUnifiedScroll = false }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("scroll_flag_focus_input").assertIsFocused()
+        val _ = composeRule.onNodeWithTag("scroll_flag_focus_input").assertTextContains("ScrollKeep")
+        assertEquals(0, primaryDisposals)
     }
 }

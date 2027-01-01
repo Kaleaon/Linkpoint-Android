@@ -48,9 +48,14 @@ import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.host.ViewerHostPluralKey
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.resolveHeadStyleTitleCasing
+import app.linkpoint.viewer.theme.resolveHeadStyleTitleTypography
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -66,6 +71,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
+import app.linkpoint.viewer.ui.components.linkpointHeaderTitleSemantics
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -317,13 +323,21 @@ private fun OfflineBuildStudioHeaderCard(
                         modifier = Modifier.size(20.dp),
                     )
                     Column {
+                        val pack = LocalLinkpointLayout.current
+                        val rawTitle = stringResource(BuildStudioR.string.offline_build_studio_title)
+                        val titleStyle = resolveHeadStyleTitleTypography(pack, MaterialTheme.typography)
+                        val formattedTitle = resolveHeadStyleTitleCasing(pack).format(rawTitle)
                         Text(
-                            text = stringResource(BuildStudioR.string.offline_build_studio_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            text = formattedTitle,
+                            style = titleStyle,
+                            fontWeight = titleStyle.fontWeight ?: FontWeight.SemiBold,
                             color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.linkpointHeaderTitleSemantics(
+                                rawTitle = rawTitle,
+                                formattedTitle = formattedTitle,
+                            ),
                         )
                         Text(
                             text = stringResource(BuildStudioR.string.offline_build_studio_subtitle),
@@ -370,6 +384,12 @@ private fun OfflineBuildStudioHeaderCard(
                     redoTestTag = "offline_build_redo_button",
                     undoContentDescription = undoRedoUi.undoContentDesc,
                     redoContentDescription = undoRedoUi.redoContentDesc,
+                )
+            }
+
+            if (LocalLinkpointLayout.current.look.head == HeadStyle.RULE) {
+                ArtDecoRuleHeaderDivider(
+                    modifier = Modifier.testTag("offline_build_studio_art_deco_divider"),
                 )
             }
 
