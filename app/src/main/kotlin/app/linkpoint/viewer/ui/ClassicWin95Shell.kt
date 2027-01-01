@@ -18,21 +18,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
@@ -40,14 +35,12 @@ import app.linkpoint.viewer.ui.components.RetroBevelPolarity
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
 import app.linkpoint.viewer.ui.components.resolveSharpBevelFrameInset
 import app.linkpoint.viewer.ui.components.resolveWin95TitlebarGradientColors
 import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.sharpBevelFrameInset
-import app.linkpoint.viewer.ui.components.themedInteractiveState
 
 internal const val WIN95_LARGE_FONT_COMPACT_HEADER_THRESHOLD: Float = 1.5f
 internal val WIN95_SINGLE_LINE_HEADER_RESERVED_LEADING_WIDTH_DP: Dp = 120.dp
@@ -399,6 +392,36 @@ internal fun Win95ClassicShell(
                                 4.dp +
                                 startBadgeExtraWidthDp
                             ).coerceAtLeast(48.dp)
+                        val showWin95ClockTray = shouldShowWin95ClassicTaskbarClockTray(
+                            isWide = state.isWide,
+                            viewportWidthDp = state.viewportWidthDp,
+                            fontScale = currentEffectiveFontScale(),
+                        )
+                        val trayUnreadCount = resolveWin95TrayUnreadCount(state)
+                        val clockLabel = state.desktopChrome.clockText.ifBlank { "—" }
+                        val clockTextStyle = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = state.look.monoFontFamily,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        val win95ClockTrayReservedWidthDp = if (showWin95ClockTray) {
+                            val clockTextWidthPx = remember(clockLabel, clockTextStyle, win95StartTextMeasurer) {
+                                win95StartTextMeasurer.measure(
+                                    text = clockLabel,
+                                    style = clockTextStyle,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                ).size.width
+                            }
+                            val unreadCueExtraDp = if (trayUnreadCount > 0) 24.dp else 0.dp
+                            (
+                                with(win95Density) { clockTextWidthPx.toDp() } +
+                                    LocalLinkpointDensity.current.listSpacing * 2 +
+                                    unreadCueExtraDp +
+                                    8.dp
+                                ).coerceAtLeast(56.dp)
+                        } else {
+                            0.dp
+                        }
                         AdaptiveCompactNavBar(
                             items = taskbarItems,
                             selectedItem = selectedTaskbarItem,
@@ -418,66 +441,21 @@ internal fun Win95ClassicShell(
                             verticalAlignment = Alignment.CenterVertically,
                             overflowLabelStyle = win95TabLabelStyle,
                             leadingReservedWidthDp = win95StartReservedWidthDp,
+                            trailingReservedWidthDp = win95ClockTrayReservedWidthDp,
+                            pinLeadingContent = true,
                             leadingContent = {
-                                // Classic Start button opening More hub
-                                val startSelected =
-                                    if (state.isWide) {
-                                        state.isWideDestinationActive(NavDestination.MORE)
-                                    } else {
-                                        state.navLayout.compactSelectionFor(state.selectedDestination) == NavDestination.MORE
-                                    }
-                                val startInteractionSource = remember { MutableInteractionSource() }
-                                val startBevelPolarity = rememberRetroBevelPolarity(
-                                    look = state.look,
-                                    interactionSource = startInteractionSource,
-                                    selectedOrChecked = startSelected,
-                                )
-                                Row(
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .clip(navShape)
-                                        .background(cs.surface)
-                                        .shellTabFocusRing(startInteractionSource, navShape)
-                                        .retroBevelChrome(look = state.look, polarity = startBevelPolarity)
-                                        .semantics { selected = startSelected }
-                                        .themedInteractiveState(
-                                            interactionSource = startInteractionSource,
-                                            enabled = true,
-                                            shape = navShape,
-                                            pointerIcon = PointerIcon.Hand,
-                                            drawBorder = false,
-                                        )
-                                        .audioClickable(
-                                            interactionSource = startInteractionSource,
-                                            indication = ripple(),
-                                            role = Role.Button,
-                                            sound = null,
-                                        ) { state.onSelectDestination(NavDestination.MORE) }
-                                        .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = LocalLinkpointDensity.current.microSpacing)
-                                        .testTag("win95_start_button"),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Nav.TilesGrid,
-                                        contentDescription = null,
-                                        tint = cs.primary,
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.shell_classic_start),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = cs.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    ShellTabBadge(
-                                        count = startBadgeCount,
-                                        destination = NavDestination.MORE,
-                                        active = startSelected,
+                                Win95StartButtonWithMenu(state = state)
+                            },
+                            trailingContent = if (showWin95ClockTray) {
+                                {
+                                    Win95TaskbarClockTray(
+                                        clockText = state.desktopChrome.clockText,
+                                        unreadCount = trayUnreadCount,
+                                        look = state.look,
                                     )
                                 }
+                            } else {
+                                null
                             },
                         ) { dest, itemModifier, isScrollable ->
                             val active =
