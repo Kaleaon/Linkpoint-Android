@@ -35,8 +35,10 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.maxAllowedTextureDimension
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -429,14 +431,17 @@ fun ParcelVenueQuickPrefsCard(
         else -> stringResource(FeatureSocialR.string.venue_profile_quick_prefs_saved)
     }
 
-    ThemedCard(
+    ThemedAccordionBodyContainer(
+        containerColor = LocalLinkpointLook.current.cardSurface,
         modifier = modifier
             .fillMaxWidth()
             .testTag("quick_prefs_venue_profile_card"),
-    ) {
+    ) { contentPadding ->
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             Row(

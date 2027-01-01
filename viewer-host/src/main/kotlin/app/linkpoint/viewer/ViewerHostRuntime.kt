@@ -929,6 +929,19 @@ internal class ViewerHostRuntime(
         redactedSpokenStringsProvider = { with(host) { PrivacyShieldRedactedSpokenStrings.fromContext(app) } },
         canShowRadarNames = { with(host) { !rlvaEnabled.value || session.rlva.canShowNames() } },
         canShowRadarLocation = { with(host) { !rlvaEnabled.value || session.rlva.canShowLocation() } },
+        canShowNameFor = { avatarId ->
+            with(host) {
+                RlvaPrivacyRedactor.resolve(rlvaEnabled.value, session.rlva).canShowNameFor(avatarId)
+            }
+        },
+        redactedResidentNameProvider = {
+            with(host) {
+                ViewerHostBridge.getString(
+                    LocalizedContextProvider.wrap(app),
+                    ViewerHostStringKey.CHAT_AI_RESIDENT_FALLBACK,
+                )
+            }
+        },
     )
 
     /** Long-form document audio reader controller for notecards and group notices. */

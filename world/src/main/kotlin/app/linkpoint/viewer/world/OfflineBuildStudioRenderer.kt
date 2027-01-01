@@ -18,6 +18,7 @@ import app.linkpoint.core.scene.EditableStudioMesh
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentEngineWorkload
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.ParticlePreviewOverride
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.ProceduralArrayGhostPreview
 import app.linkpoint.core.scene.Quat
@@ -26,6 +27,8 @@ import app.linkpoint.core.scene.SubObjectEditMode
 import app.linkpoint.core.scene.composeTrsMatrix
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.shared.GizmoHandleId
+import app.linkpoint.viewer.world.shared.PackedClearcoatResult
+import app.linkpoint.viewer.world.shared.PackedSheenResult
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.ProjectedSubObjectOverlay
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
@@ -226,7 +229,7 @@ class OfflineBuildStudioRenderer(
     private val renderer: Renderer? get() = coreHandles.renderer
     internal val scene: Scene? get() = coreHandles.scene
     private val view: View? get() = coreHandles.view
-    private val camera: Camera? get() = coreHandles.camera
+    internal val camera: Camera? get() = coreHandles.camera
     internal var materials: Materials? = null
     private var colorGrading: ColorGrading? = null
     private val lightingRig = OfflineStudioLightingRig()
@@ -250,9 +253,9 @@ class OfflineBuildStudioRenderer(
             allowGpuMipmapGeneration = allowGpuMipmapGeneration,
         )
     internal val stagingBufferPool = DressingRoomStagingBufferPool()
+    internal val textureDestroyer = FilamentTextureDestroyer(engine)
     internal val uploadedTextures = DressingRoomTextureCache<Texture>(supportsSrgbTextureUpload)
     internal val textureBudgetController = BuildStudioTextureBudgetController(uploadedTextures)
-    internal val textureDestroyer: FilamentTextureDestroyer = FilamentTextureDestroyer(engine)
     internal val splitClearcoatGpuCache: FilamentSplitClearcoatCache = FilamentSplitClearcoatCache(
         engine = engine,
         textureDestroyer = textureDestroyer,
@@ -272,7 +275,8 @@ class OfflineBuildStudioRenderer(
     }
     internal val attemptedSplitClearcoatKeys = LinkedHashSet<app.linkpoint.viewer.world.shared.SplitClearcoatKey>()
     internal val attemptedSplitSheenKeys = LinkedHashSet<app.linkpoint.viewer.world.shared.SplitSheenKey>()
-    internal var splitExtendedPackJob: Job? = null
+    internal val splitExtendedPackScheduler =
+        BuildStudioSplitExtendedPbrPackScheduler<PackedClearcoatResult, PackedSheenResult>()
     internal val textureLoadQueue = BuildStudioTextureLoadQueue()
     internal val trimCoordinator = BuildStudioTrimCoordinator(textureBudgetController)
     internal val assetResolver: BuildStudioAsyncAssetResolver = assetResolver ?: BuildStudioAsyncAssetResolver(
@@ -291,9 +295,13 @@ class OfflineBuildStudioRenderer(
 
     internal val floorGrid = OfflineStudioFloorGrid(StudioFloorGridPalette.BUILD_STUDIO)
     internal val arrayGhostOverlayRenderer = FilamentArrayGhostOverlayRenderer()
+    internal val particleDelegate = OfflineBuildStudioParticleDelegate(this)
 
     @Volatile
     private var arrayGhostPreview: ProceduralArrayGhostPreview? = null
+
+    @Volatile
+    internal var particlePreviewOverride: ParticlePreviewOverride? = null
 
     internal val uploadedPrimsByLocalId = LinkedHashMap<Long, UploadedStudioPrim<GpuFace>>()
     internal val primLightEntitiesByLocalId = LinkedHashMap<Long, Int>()
@@ -441,6 +449,7 @@ class OfflineBuildStudioRenderer(
     override fun setPaused(paused: Boolean) {
         framePacer.setPaused(paused = paused, started = started, destroyed = destroyed)
         if (paused) {
+            particleDelegate.onPaused()
             trimDispatcher.onStopped()
         }
     }
@@ -689,6 +698,7 @@ class OfflineBuildStudioRenderer(
             overridesForObject = session.scene::overridesFor,
             baseMaterialLookup = ::lookupCachedBaseMaterial,
             legacyMaterialsForObject = session.scene::localLegacyMaterialsFor,
+            particlePreviewOverride = particlePreviewOverride,
         )
         val evictedTextures = textureBudgetController.enforceTierCap(
             deviceTier = nextTier,
@@ -705,6 +715,7 @@ class OfflineBuildStudioRenderer(
                 )
             },
             onBeforeDestroyTexture = { tex ->
+                particleDelegate.onBeforeDestroyTexture(tex)
                 materials?.onBeforeDestroyTexture(tex, null)
             },
             destroyTexture = { tex ->
@@ -712,24 +723,26 @@ class OfflineBuildStudioRenderer(
             },
             prioritizedTextureIds = prioritizedTextureIds,
         )
-        if (evictedTextures > 0 || coreLitSwapped) {
-            reclaimUnusedRetiredMaterials()
-        }
         val previousExtendedPbrEnabled = isBuildStudioExtendedPbrEnabled(previousTier, allowLit = litMaterialSupported)
         val nextExtendedPbrEnabled = isBuildStudioExtendedPbrEnabled(nextTier, allowLit = litMaterialSupported)
-        if (!nextExtendedPbrEnabled) {
-            extendedPbrMaterialsJob?.cancel()
-            extendedPbrMaterialsJob = null
-            splitExtendedPackJob?.cancel()
-            splitExtendedPackJob = null
-            splitClearcoatGpuCache.clear()
-            splitSheenGpuCache.clear()
-            attemptedSplitClearcoatKeys.clear()
-            attemptedSplitSheenKeys.clear()
-            reclaimUnusedRetiredMaterials()
-        } else {
-            scheduleExtendedPbrMaterialAttachment()
-        }
+        applyBuildStudioTierTransitionCleanup(
+            evictedTextures = evictedTextures,
+            coreLitSwapped = coreLitSwapped,
+            nextExtendedPbrEnabled = nextExtendedPbrEnabled,
+            clearSplitExtendedPbr = {
+                extendedPbrMaterialsJob?.cancel()
+                extendedPbrMaterialsJob = null
+                splitExtendedPackScheduler.invalidate()
+                val clearedCount = splitClearcoatGpuCache.size + splitSheenGpuCache.size
+                splitClearcoatGpuCache.clear()
+                splitSheenGpuCache.clear()
+                attemptedSplitClearcoatKeys.clear()
+                attemptedSplitSheenKeys.clear()
+                clearedCount
+            },
+            reclaimRetiredMaterials = ::reclaimUnusedRetiredMaterials,
+            scheduleExtendedPbrAttachment = ::scheduleExtendedPbrMaterialAttachment,
+        )
         val upgraded = maxOfflineGpuTexturesForTier(nextTier) > maxOfflineGpuTexturesForTier(previousTier) ||
             DressingRoomTextureBudget.forDeviceTier(nextTier).maxDecodedBytes >
             DressingRoomTextureBudget.forDeviceTier(previousTier).maxDecodedBytes
@@ -757,24 +770,28 @@ class OfflineBuildStudioRenderer(
         onCancelTextureLoadJobs = {
             textureLoadJob?.cancel()
             textureLoadJob = null
-            splitExtendedPackJob?.cancel()
-            splitExtendedPackJob = null
+            splitExtendedPackScheduler.invalidate()
             assetResolutionJob?.cancel()
             assetResolutionJob = null
         },
         onClearSceneGeometry = {
             clearPrimScene()
+            particleDelegate.clearGpuResources()
             scene?.let { arrayGhostOverlayRenderer.clearGpuResources(engine, it) }
         },
-        onClearPostFlushGpuCaches = {
+        onEvictAuxiliaryGpuTextures = {
+            val evictedCount = splitClearcoatGpuCache.size + splitSheenGpuCache.size
             splitClearcoatGpuCache.clear()
             splitSheenGpuCache.clear()
             attemptedSplitClearcoatKeys.clear()
             attemptedSplitSheenKeys.clear()
             textureDestroyer.flushAll()
+            evictedCount
         },
         onReclaimRetiredMaterials = ::reclaimUnusedRetiredMaterials,
         onClearSessionCaches = {
+            attemptedSplitClearcoatKeys.clear()
+            attemptedSplitSheenKeys.clear()
             session.clearCaches()
             this.assetResolver.clearAll()
         },
@@ -1095,6 +1112,12 @@ class OfflineBuildStudioRenderer(
                 }
 
                 updateCameraTransform()
+                val keepAnimatingParticles = particleDelegate.stepParticles(frameTimeNanos)
+                framePacer.setContinuousAnimation(
+                    active = keepAnimatingParticles,
+                    started = started,
+                    destroyed = destroyed,
+                )
                 session.updateGizmoFrame(
                     cameraState = cameraState,
                     fovDegrees = BuildStudioCameraState.DEFAULT_FOV_DEGREES,
@@ -1261,6 +1284,16 @@ class OfflineBuildStudioRenderer(
         framePacer.markDirty(started = started, destroyed = destroyed)
     }
 
+    override fun setParticlePreviewOverride(override: ParticlePreviewOverride?) {
+        val previous = particlePreviewOverride
+        if (previous == override) return
+        particlePreviewOverride = override
+        if (previous?.params?.textureId != override?.params?.textureId) {
+            scheduleCachedTextureLoads()
+        }
+        framePacer.markDirty(started = started, destroyed = destroyed)
+    }
+
     override fun destroy() {
         if (destroyed) return
         destroyed = true
@@ -1275,8 +1308,7 @@ class OfflineBuildStudioRenderer(
         textureLoadQueue.clear()
         textureLoadJob?.cancel()
         textureLoadJob = null
-        splitExtendedPackJob?.cancel()
-        splitExtendedPackJob = null
+        splitExtendedPackScheduler.invalidate()
         assetResolutionJob?.cancel()
         assetResolutionJob = null
         extendedPbrMaterialsJob?.cancel()
@@ -1305,6 +1337,7 @@ class OfflineBuildStudioRenderer(
                 },
                 destroySceneResources = {
                     clearPrimScene()
+                    particleDelegate.clearGpuResources()
                     clearFloorGrid()
                     scene?.let { arrayGhostOverlayRenderer.destroy(engine, it) }
                         ?: arrayGhostOverlayRenderer.abandonCpuOnly()
@@ -1319,7 +1352,6 @@ class OfflineBuildStudioRenderer(
                     splitClearcoatGpuCache.destroy()
                     splitSheenGpuCache.onBeforeDestroyTexture = null
                     splitSheenGpuCache.destroy()
-                    textureDestroyer.flushAll()
                     attemptedSplitClearcoatKeys.clear()
                     attemptedSplitSheenKeys.clear()
                     val _ = textureBudgetController.evictAll(
@@ -1333,6 +1365,7 @@ class OfflineBuildStudioRenderer(
                 abandonResourcesCpuOnly = {
                     abandonBuildStudioResourcesCpuOnly()
                 },
+                flushAllTextures = { textureDestroyer.flushAll() },
                 destroyAllSwapChains = { swapChainCoordinator.destroyAll() },
                 abandonAllSwapChains = { swapChainCoordinator.abandonAll() },
                 releaseScratchBuffers = { Geometry.releaseScratchBuffers() },
@@ -1360,6 +1393,7 @@ class OfflineBuildStudioRenderer(
         primLightEntities.clear()
         primLightEntitiesByLocalId.clear()
         floorGrid.abandonCpuOnly()
+        particleDelegate.abandonCpuOnly()
         arrayGhostOverlayRenderer.abandonCpuOnly()
         textureLoadQueue.clear()
         textureBudgetController.clearCpuOnly()
@@ -1367,6 +1401,7 @@ class OfflineBuildStudioRenderer(
         splitClearcoatGpuCache.clearCpuOnly()
         splitSheenGpuCache.onBeforeDestroyTexture = null
         splitSheenGpuCache.clearCpuOnly()
+        textureDestroyer.clearCpuOnly()
         attemptedSplitClearcoatKeys.clear()
         attemptedSplitSheenKeys.clear()
         assetResolver.clearAll()
