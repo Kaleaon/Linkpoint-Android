@@ -36,7 +36,6 @@ world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncFrameUpda
 world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncMaterials.kt::instanceForWithLabelImpl 584
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesDrawListTextures.kt::applyUploadedTexturesToDrawItems 521
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererDrawBuckets.kt::bindBucketItemMaterial 630
-world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererDrawItems.kt::buildDrawItemsForObject 1716
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererFramePass.kt::renderFrame 860
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererFramePass.kt::renderWorldViewport 674
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererGeometry.kt::buildDrawnObject 865
