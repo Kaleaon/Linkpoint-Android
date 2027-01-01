@@ -274,6 +274,9 @@ interface ViewerSessionSocialApi {
     fun ensureServerDmThreadLoaded(residentId: UUID)
     fun requestOlderServerDmPage(residentId: UUID)
     fun sendFriendRequest(toId: UUID, message: String = "Would you like to be my friend?")
+
+    /** Offer a calling card to [toId] (`OfferCallingCard`, Low 301) without creating a friendship. */
+    fun offerCallingCard(toId: UUID)
     fun removeFriend(friendId: UUID)
     fun grantFriendRights(friendId: UUID, rightsMask: Int)
     fun findFriendOnMap(friendId: UUID)

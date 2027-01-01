@@ -412,8 +412,7 @@ jobs:
             --require-max-spread \
             --check-refresh-workflow .github/workflows/benchmark-baseline-refresh.yml \
             --check-suites-root . \
-            --require-static-benchmark-metrics \
-            --warn-on-spread
+            --require-static-benchmark-metrics
 
       - name: Upload candidate baseline and raw benchmark reports
         if: ${{ !cancelled() }}

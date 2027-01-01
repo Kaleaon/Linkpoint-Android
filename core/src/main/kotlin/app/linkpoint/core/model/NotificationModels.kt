@@ -35,6 +35,7 @@ enum class NotificationOfferSubtype {
     LURE,
     TELEPORT_REQUEST,
     FRIEND,
+    CALLING_CARD,
     INVENTORY,
     GROUP_INVITATION,
     CONFERENCE_INVITATION,
