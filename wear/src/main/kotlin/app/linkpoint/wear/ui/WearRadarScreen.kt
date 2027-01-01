@@ -24,6 +24,7 @@ import kotlin.math.roundToInt
 
 @Composable
 internal fun WearRadarScreen(
+    isConnected: Boolean,
     radar: WearRadarSnapshot,
     listState: TransformingLazyColumnState,
     onBack: () -> Unit,
@@ -55,6 +56,17 @@ internal fun WearRadarScreen(
             }
         }
 
+        if (!isConnected) {
+            item {
+                WearOfflineBanner(
+                    transformation = SurfaceTransformation(transformationSpec),
+                    modifier = Modifier
+                        .transformedHeight(this, transformationSpec)
+                        .testTag(WearCompanionTestTags.RADAR_OFFLINE_BANNER),
+                )
+            }
+        }
+
         if (avatars.isEmpty()) {
             item {
                 Text(
@@ -79,7 +91,7 @@ internal fun WearRadarScreen(
                     transformation = SurfaceTransformation(transformationSpec),
                     label = {
                         Text(
-                            text = avatar.displayName,
+                            text = isolateWearDynamicName(avatar.displayName),
                             color = palette.textPrimary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,

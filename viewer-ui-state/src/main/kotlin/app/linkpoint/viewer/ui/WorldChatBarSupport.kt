@@ -177,7 +177,11 @@ fun resolveWorldChatBarSurfaceConfig(
 
         navChrome == NavChrome.STARGATE_COMMAND || navChrome == NavChrome.LEFT_RAIL -> null
 
-        navChrome == NavChrome.FRUTIGER_AERO && glassEnabled && !inputFocused -> null
+        navChrome == NavChrome.FRUTIGER_AERO &&
+            glassEnabled &&
+            !inputFocused &&
+            !effectiveHighContrast &&
+            look.surfaceTreatment == SurfaceTreatment.GLOSS -> null
 
         navChrome == NavChrome.M3_EXPRESSIVE && !inputFocused && !highContrast && !look.highContrast -> null
 

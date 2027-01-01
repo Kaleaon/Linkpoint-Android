@@ -474,4 +474,57 @@ class OffscreenPassBudgetArbiterTest {
             goboPromotedFrame in 0..ceiling,
         )
     }
+
+    @Test
+    fun sunShadowPassUsesCameraUrgencyBandCascadeCostWeightsAndTwoFrameStarvationCeiling() {
+        assertEquals(0, OffscreenPassKind.SUN_SHADOW.urgencyBand)
+        assertEquals(
+            FilamentRenderPolicy.OFFSCREEN_CAMERA_PASS_STARVATION_CEILING_FRAMES,
+            FilamentRenderPolicy.defaultOffscreenPassStarvationCeiling(OffscreenPassKind.SUN_SHADOW),
+        )
+        assertEquals(1, FilamentRenderPolicy.resolveSunShadowPassCost(cascadeCount = 1))
+        assertEquals(2, FilamentRenderPolicy.resolveSunShadowPassCost(cascadeCount = 2))
+
+        val arbiter = OffscreenPassBudgetArbiter()
+        // Dual-cascade SUN_SHADOW (2 units) under FULL cap = 2 executes alone when dirty.
+        val dualCascadePlan = arbiter.planFrame(
+            budgetCapUnits = 2,
+            requests = listOf(
+                OffscreenPassRequest(
+                    pass = OffscreenPassKind.SUN_SHADOW,
+                    eligible = true,
+                    costUnits = FilamentRenderPolicy.resolveSunShadowPassCost(cascadeCount = 2),
+                ),
+                OffscreenPassRequest(
+                    pass = OffscreenPassKind.WATER_PLANAR_REFLECTION,
+                    eligible = true,
+                    costUnits = 1,
+                ),
+            ),
+        )
+        assertEquals(setOf(OffscreenPassKind.SUN_SHADOW), dualCascadePlan.executedPasses)
+        assertEquals(2, dualCascadePlan.usedCostUnits)
+        assertTrue(dualCascadePlan.isDeferred(OffscreenPassKind.WATER_PLANAR_REFLECTION))
+
+        // Under BALANCED cap = 1 with continuously eligible 1-unit passes, a 2-unit SUN_SHADOW
+        // promotes at its 2-frame starvation ceiling.
+        arbiter.reset()
+        val ceiling = arbiter.starvationCeilingFor(OffscreenPassKind.SUN_SHADOW)
+        assertEquals(2, ceiling)
+        var sunPromotedFrame = -1
+        for (frame in 0..(ceiling + 2)) {
+            val plan = arbiter.planFrame(
+                budgetCapUnits = 1,
+                requests = listOf(
+                    OffscreenPassRequest(OffscreenPassKind.SUN_SHADOW, eligible = true, costUnits = 2),
+                    OffscreenPassRequest(OffscreenPassKind.PLANAR_MIRROR, eligible = true, costUnits = 1, missingOrInvalidTarget = true),
+                ),
+            )
+            if (plan.shouldExecute(OffscreenPassKind.SUN_SHADOW)) {
+                sunPromotedFrame = frame
+                break
+            }
+        }
+        assertEquals("SUN_SHADOW must promote at its 2-frame starvation ceiling", ceiling, sunPromotedFrame)
+    }
 }

@@ -137,17 +137,23 @@ internal fun ViewerHost.evaluateAoNowInternal(
     } else {
         sessionLocalAnims
     }
+    val worldSources = session.scene.activeWorldAnimationSources(session.selfId)
+    val worldSourceIds = if (worldSources.isEmpty()) {
+        emptySet()
+    } else {
+        worldSources.mapTo(HashSet(worldSources.size)) { it.sourceId }
+    }
     val externalAoDetection = session.scene.activeExternalAoSources(
         avatarFullId = session.selfId,
         peekAnimation = animFetcher::peek,
         locallyStartedAnimations = locallyStarted,
+        activeWorldSourceIds = worldSourceIds,
     )
     schedulePendingExternalAoAnimDecodes(animFetcher, externalAoDetection.pendingAnimationIds)
     val primaryExternalAo = externalAoDetection.primarySource
     val externalConflict = primaryExternalAo != null
     val externalSourceName = primaryExternalAo?.let { resolveExternalAoSourceName(it) }
     val externalConflictKind = primaryExternalAo?.kind
-    val worldSources = session.scene.activeWorldAnimationSources(session.selfId)
     val worldSourceActive = worldSources.isNotEmpty()
     val worldSourceName = worldSources.firstOrNull()?.let { resolveWorldAnimationSourceName(it) }
     val simulatorActiveAnimations = session.selfActiveAnimations.value
