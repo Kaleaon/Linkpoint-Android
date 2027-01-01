@@ -42,7 +42,7 @@ internal fun ViewerSession.sendGroupChatResultImpl(groupId: UUID, text: String):
     val t = text.trim()
     if (t.isEmpty()) return SessionActionResult.Skipped("Message is empty")
     recordUserActivity()
-    if (!RlvaImGate.checkSendImOrNotice(this, groupId)) {
+    if (!RlvaImGate.checkSendImOrNotice(this, groupId, isGroup = true)) {
         return SessionActionResult.BlockedByRlva(
             reason = "Group chat is restricted by RLVa",
             typedReason = SessionNoticeReason.RlvaImRestricted,

@@ -383,4 +383,93 @@ class RlvaSecurityEvaluatorTest {
         val _ = rlva.processCommand(controllerB, "DenierB", "@clear,interact=n")
         assertFalse(rlva.canEditWorld(propId))
     }
+
+    @Test
+    fun groupImChecksMatchUuidCaseInsensitiveNameAndAllGroupsForExceptionsAndDenials() {
+        val rlva = enabledEngine()
+        val collar = UUID.randomUUID()
+        val buildersId = UUID.randomUUID()
+        val rpId = UUID.randomUUID()
+        val peerId = UUID.randomUUID()
+
+        // 1. @sendim=n with @sendim:allgroups=add allows formal groups only (not 1:1 or conference).
+        val _ = rlva.processCommand(collar, "Collar", "@sendim=n,sendim:allgroups=add")
+        assertTrue(rlva.canSendIm(buildersId, isGroup = true, groupName = "Builders Brewery"))
+        assertTrue(rlva.canSendIm(rpId, isGroup = true, groupName = "Roleplay Guild"))
+        assertFalse("allgroups must never match 1:1 IMs", rlva.canSendIm(peerId))
+        assertFalse("allgroups must never match conferences (isGroup=false)", rlva.canSendIm(buildersId, isGroup = false, groupName = "Builders Brewery"))
+
+        // 2. Case-insensitive group name exception matches only the named group.
+        rlva.clearAll()
+        val _ = rlva.processCommand(collar, "Collar", "@recvim=n,recvim:Builders Brewery=add")
+        assertTrue(rlva.canReceiveIm(buildersId, isGroup = true, groupName = "builders brewery"))
+        assertTrue(rlva.canReceiveIm(buildersId, isGroup = true, groupName = "  BUILDERS BREWERY  "))
+        assertFalse(rlva.canReceiveIm(rpId, isGroup = true, groupName = "Roleplay Guild"))
+        assertFalse(rlva.canReceiveIm(buildersId, isGroup = false, groupName = "Builders Brewery"))
+
+        // 3. @startim=n with @startim:allgroups=add allows starting group sessions only.
+        rlva.clearAll()
+        val _ = rlva.processCommand(collar, "Collar", "@startim=n,startim:allgroups=add")
+        assertTrue(rlva.canStartIm(buildersId, isGroup = true, groupName = "Builders Brewery"))
+        assertFalse(rlva.canStartIm(peerId))
+        assertFalse(rlva.canStartIm(buildersId, isGroup = false, groupName = "Builders Brewery"))
+
+        // 4. Directional group denials block matching groups even when global IM locks are off.
+        rlva.clearAll()
+        val _ = rlva.processCommand(collar, "Collar", "@sendimto:allgroups=n,recvimfrom:Roleplay Guild=n,startimto:allgroups=n")
+        assertFalse(rlva.canSendIm(buildersId, isGroup = true, groupName = "Builders Brewery"))
+        assertTrue("sendimto:allgroups=n must not block 1:1 IM", rlva.canSendIm(peerId))
+        assertTrue("sendimto:allgroups=n must not block conference", rlva.canSendIm(buildersId, isGroup = false, groupName = "Builders Brewery"))
+
+        assertFalse(rlva.canReceiveIm(rpId, isGroup = true, groupName = "roleplay guild"))
+        assertTrue(rlva.canReceiveIm(buildersId, isGroup = true, groupName = "Builders Brewery"))
+        assertTrue(rlva.canReceiveIm(peerId))
+
+        assertFalse(rlva.canStartIm(buildersId, isGroup = true, groupName = "Builders Brewery"))
+        assertTrue(rlva.canStartIm(peerId))
+        assertTrue(rlva.canStartIm(buildersId, isGroup = false, groupName = "Builders Brewery"))
+
+        // 5. Directional denial overrides matching group exception.
+        rlva.clearAll()
+        val _ = rlva.processCommand(collar, "Collar", "@sendim=n,sendim:allgroups=add,sendimto:Roleplay Guild=n")
+        assertTrue(rlva.canSendIm(buildersId, isGroup = true, groupName = "Builders Brewery"))
+        assertFalse(rlva.canSendIm(rpId, isGroup = true, groupName = "Roleplay Guild"))
+    }
+
+    @Test
+    fun groupImChecksEnforcePerObjectSecAndPermissiveScoping() {
+        val rlva = enabledEngine()
+        val objectA = UUID.randomUUID()
+        val objectB = UUID.randomUUID()
+        val objectC = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+
+        // @sendim_sec=n on objectA rejects cross-object @sendim:allgroups=add on objectB.
+        val _ = rlva.processCommand(objectA, "CollarA", "@sendim_sec=n")
+        val _ = rlva.processCommand(objectB, "RelayB", "@sendim:allgroups=add")
+        assertFalse(rlva.canSendIm(groupId, isGroup = true, groupName = "Builders Brewery"))
+
+        // Same-object group-name exception on objectA satisfies objectA's @sendim_sec=n.
+        val _ = rlva.processCommand(objectA, "CollarA", "@sendim:Builders Brewery=add")
+        assertTrue(rlva.canSendIm(groupId, isGroup = true, groupName = "Builders Brewery"))
+        assertFalse(rlva.canSendIm(UUID.randomUUID(), isGroup = true, groupName = "Other Group"))
+
+        // @permissive=n enforces per-object exception ownership for plain @recvim=n.
+        rlva.clearAll()
+        val _ = rlva.processCommand(objectA, "CollarA", "@recvim=n")
+        val _ = rlva.processCommand(objectB, "RelayB", "@recvim:allgroups=add")
+        assertTrue(rlva.canReceiveIm(groupId, isGroup = true, groupName = "Builders Brewery"))
+
+        val _ = rlva.processCommand(objectC, "LockC", "@permissive=n")
+        assertFalse(rlva.canReceiveIm(groupId, isGroup = true, groupName = "Builders Brewery"))
+
+        val _ = rlva.processCommand(objectA, "CollarA", "@recvim:allgroups=add")
+        assertTrue(rlva.canReceiveIm(groupId, isGroup = true, groupName = "Builders Brewery"))
+
+        // Safety override: disabling RLVa bypasses group IM restrictions immediately.
+        rlva.enabled = false
+        assertTrue(rlva.canSendIm(groupId, isGroup = true, groupName = "Builders Brewery"))
+        assertTrue(rlva.canReceiveIm(groupId, isGroup = true, groupName = "Builders Brewery"))
+        assertTrue(rlva.canStartIm(groupId, isGroup = true, groupName = "Builders Brewery"))
+    }
 }

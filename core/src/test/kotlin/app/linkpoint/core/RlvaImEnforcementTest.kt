@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
@@ -458,6 +459,122 @@ class RlvaImEnforcementTest {
             assertTrue(session.chat.value.none { it.text == "after rem blocked" })
         } finally {
             session.logout()
+        }
+    }
+
+    @Test
+    fun groupImExceptionsAndDirectionalDenialsResolveGroupNamesAndIsolateConferencesAndLinden() = runBlocking {
+        FakeImSim().use { sim ->
+            val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(http, scope)
+            try {
+                session.connect(sim.loginResult())
+                val _ = session.state.first { it == ConnectionState.CONNECTED }
+                session.setRlvaEnabled(true)
+
+                val collarId = UUID.randomUUID()
+                val buildersId = UUID.randomUUID()
+                val rpId = UUID.randomUUID()
+                val peerA = UUID.randomUUID()
+                val peerB = UUID.randomUUID()
+                val lindenId = UUID.randomUUID()
+
+                // Populate session groups so group names are resolved from ViewerSession._groups.
+                session._groups.value = listOf(
+                    GroupInfo(id = buildersId, name = "Builders Brewery", acceptNotices = true),
+                    GroupInfo(id = rpId, name = "Roleplay Guild", acceptNotices = true),
+                )
+
+                // Start a conference while unrestricted so we can verify allgroups never leaks to conferences.
+                val confId = session.startConferenceSession(listOf(peerA, peerB), title = "Ad-hoc Team")
+                assertNotNull(confId)
+                sim.signal.awaitCondition(2_000L, "SESSION_CONFERENCE_START") {
+                    sim.sentIms.any { it.dialog == ImDialog.SESSION_CONFERENCE_START }
+                }
+                sim.sentIms.clear()
+
+                // 1. @sendim=n + @sendim:Builders Brewery=add allows sending to Builders Brewery, blocks Roleplay Guild and conference.
+                val _ = session.rlva.processCommand(collarId, "Collar", "@sendim=n,sendim:Builders Brewery=add")
+                session.sendGroupChat(rpId, "blocked rp msg")
+                session.sendConferenceChat(confId!!, "blocked conf msg")
+                assertTrue("Non-exempt group and conference must be blocked", sim.sentIms.isEmpty())
+
+                session.sendGroupChat(buildersId, "hello builders")
+                sim.signal.awaitCondition(2_000L, "exempt group send") {
+                    sim.sentIms.any { it.dialog == ImDialog.SESSION_SEND && it.sessionId == buildersId && it.message == "hello builders" }
+                }
+                sim.sentIms.clear()
+
+                // 2. @sendim=n + @sendim:allgroups=add allows any group while still blocking conference and 1:1 IM.
+                session.rlva.clearAll()
+                val _ = session.rlva.processCommand(collarId, "Collar", "@sendim=n,sendim:allgroups=add")
+                session.sendGroupChat(rpId, "hello allgroups rp")
+                sim.signal.awaitCondition(2_000L, "allgroups group send") {
+                    sim.sentIms.any { it.dialog == ImDialog.SESSION_SEND && it.sessionId == rpId && it.message == "hello allgroups rp" }
+                }
+                sim.sentIms.clear()
+                session.sendConferenceChat(confId, "conf still blocked under allgroups")
+                session.sendInstantMessage(peerA, "dm still blocked under allgroups", peerName = "Peer A")
+                assertTrue("allgroups exception must not exempt conference or 1:1 IM", sim.sentIms.isEmpty())
+
+                // 3. @sendimto:allgroups=n blocks group sends even when global @sendim=n is off, while leaving 1:1 and conference open.
+                session.rlva.clearAll()
+                val _ = session.rlva.processCommand(collarId, "Collar", "@sendimto:allgroups=n")
+                session.sendGroupChat(buildersId, "denied by sendimto allgroups")
+                assertTrue("sendimto:allgroups=n must block group send", sim.sentIms.isEmpty())
+                session.sendConferenceChat(confId, "conf open under sendimto allgroups")
+                sim.signal.awaitCondition(2_000L, "conference send open") {
+                    sim.sentIms.any { it.dialog == ImDialog.SESSION_SEND && it.sessionId == confId && it.message == "conf open under sendimto allgroups" }
+                }
+                sim.sentIms.clear()
+
+                // 4. @startim=n + @startim:allgroups=add allows starting a new group session, while @startimto:allgroups=n blocks it.
+                val newGroupId = UUID.randomUUID()
+                session.rlva.clearAll()
+                val _ = session.rlva.processCommand(collarId, "Collar", "@startim=n,startim:allgroups=add")
+                assertTrue(RlvaImGate.canStartGroupSession(session.rlva, newGroupId, groupName = "New Group"))
+                assertFalse(RlvaImGate.canStartIm(session.rlva, peerA, targetName = "Peer A"))
+                session.rlva.clearAll()
+                val _ = session.rlva.processCommand(collarId, "Collar", "@startimto:allgroups=n")
+                assertFalse(RlvaImGate.canStartGroupSession(session.rlva, newGroupId, groupName = "New Group"))
+                assertTrue(RlvaImGate.canStartIm(session.rlva, peerA, targetName = "Peer A"))
+
+                // 5. Incoming group messages honor @recvim:<group_name>=add, @recvimfrom:<group_name>=n, conference isolation, and Linden staff exemption.
+                session.rlva.clearAll()
+                val _ = session.rlva.processCommand(collarId, "Collar", "@recvim=n,recvim:Builders Brewery=add")
+                session.onInstantMessage(
+                    im(from = peerA, fromName = "Peer A", dialog = ImDialog.SESSION_SEND, sessionId = buildersId, message = "allowed builders recv", fromGroup = true),
+                )
+                session.onInstantMessage(
+                    im(from = peerA, fromName = "Peer A", dialog = ImDialog.SESSION_SEND, sessionId = rpId, message = "blocked rp recv", fromGroup = true),
+                )
+                session.onInstantMessage(
+                    im(from = peerA, fromName = "Peer A", dialog = ImDialog.SESSION_SEND, sessionId = confId, message = "blocked conf recv", fromGroup = false),
+                )
+                assertTrue(session.groupChat.value[buildersId].orEmpty().any { it.text == "allowed builders recv" })
+                assertTrue(session.groupChat.value[rpId].orEmpty().none { it.text == "blocked rp recv" })
+                assertTrue(session.conferenceChat.value[confId].orEmpty().none { it.text == "blocked conf recv" })
+
+                // Directional @recvimfrom:Roleplay Guild=n blocks non-Linden in Roleplay Guild while allowing Builders Brewery, conference, and Linden staff.
+                session.rlva.clearAll()
+                val _ = session.rlva.processCommand(collarId, "Collar", "@recvimfrom:Roleplay Guild=n")
+                session.onInstantMessage(
+                    im(from = peerA, fromName = "Peer A", dialog = ImDialog.SESSION_SEND, sessionId = rpId, message = "denied rp member", fromGroup = true),
+                )
+                session.onInstantMessage(
+                    im(from = lindenId, fromName = "Governor Linden", dialog = ImDialog.SESSION_SEND, sessionId = rpId, message = "linden in rp", fromGroup = true),
+                )
+                session.onInstantMessage(
+                    im(from = peerA, fromName = "Peer A", dialog = ImDialog.SESSION_SEND, sessionId = buildersId, message = "open builders", fromGroup = true),
+                )
+                assertTrue(session.groupChat.value[rpId].orEmpty().none { it.text == "denied rp member" })
+                assertTrue(session.groupChat.value[rpId].orEmpty().any { it.text == "linden in rp" })
+                assertTrue(session.groupChat.value[buildersId].orEmpty().any { it.text == "open builders" })
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
         }
     }
 

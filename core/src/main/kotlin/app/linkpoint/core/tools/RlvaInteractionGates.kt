@@ -2,15 +2,42 @@ package app.linkpoint.core.tools
 
 import java.util.UUID
 
+private const val ALL_GROUPS_KEY = "allgroups"
+
 internal fun RlvaEngine.canPerformExceptable(
     behaviour: String,
     targetId: UUID?,
     directionalDenyBehaviour: String? = null,
     compositeRestrictBehaviours: List<String> = emptyList(),
     additionalExceptionBehaviours: List<String> = emptyList(),
+): Boolean = canPerformExceptable(
+    behaviour = behaviour,
+    targetKeys = targetId?.let { listOf(it.toString()) } ?: emptyList(),
+    directionalDenyBehaviour = directionalDenyBehaviour,
+    compositeRestrictBehaviours = compositeRestrictBehaviours,
+    additionalExceptionBehaviours = additionalExceptionBehaviours,
+)
+
+internal fun RlvaEngine.canPerformExceptable(
+    behaviour: String,
+    targetKeys: Collection<String>,
+    directionalDenyBehaviour: String? = null,
+    compositeRestrictBehaviours: List<String> = emptyList(),
+    additionalExceptionBehaviours: List<String> = emptyList(),
 ): Boolean {
     if (!enabled) return true
-    val targets = targetId?.let { listOf(it.toString()) } ?: emptyList()
+    val targets = if (targetKeys.isEmpty()) {
+        emptyList()
+    } else {
+        buildList(targetKeys.size) {
+            for (raw in targetKeys) {
+                val key = raw.trim().lowercase()
+                if (key.isNotEmpty() && key !in this) {
+                    val _ = add(key)
+                }
+            }
+        }
+    }
     return store.canPerformExceptable(
         behaviour = behaviour,
         targetKeys = targets,
@@ -18,6 +45,26 @@ internal fun RlvaEngine.canPerformExceptable(
         compositeRestrictBehaviours = compositeRestrictBehaviours,
         additionalExceptionBehaviours = additionalExceptionBehaviours,
     )
+}
+
+internal fun RlvaEngine.imTargetKeys(
+    targetId: UUID?,
+    isGroup: Boolean,
+    groupName: String?,
+): List<String> {
+    if (!isGroup) {
+        return targetId?.let { listOf(it.toString()) } ?: emptyList()
+    }
+    return buildList(3) {
+        if (targetId != null) {
+            val _ = add(targetId.toString())
+        }
+        val normalizedName = groupName?.let(::normalizeOption)?.takeIf { it.isNotEmpty() }
+        if (normalizedName != null && normalizedName != ALL_GROUPS_KEY) {
+            val _ = add(normalizedName)
+        }
+        val _ = add(ALL_GROUPS_KEY)
+    }
 }
 
 internal fun RlvaEngine.collectPositiveOptionChannels(behaviour: String): Set<Int> {
