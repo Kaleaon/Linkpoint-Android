@@ -1941,7 +1941,10 @@ compute_workflow_critical_paths = lambda do |jobs_map, wf_label|
     end
 
     visiting[job_id] = true
+    job_if = job["if"].to_s.strip
     own_timeout = if job["uses"].is_a?(String)
+                    0
+                  elsif !job_if.include?("||") && job_if.match?(/\A(?:\$\{\{\s*)?github\.event_name\s*==\s*'(?:schedule|push)'(?:\s|\z)/)
                     0
                   else
                     resolve_merge_group_timeout_minutes.call(job["timeout-minutes"], "#{wf_label}:#{job_id}")
@@ -3854,7 +3857,7 @@ end
 expected_sdk_action_jobs = {
   "refresh-verification-metadata.yml" => ["compute-refresh"],
   "reusable-verify.yml" => ["android-spotless", "app-compile-debug", "app-checks", "lib-unit-tests", "app-benchmark-dex-check", "app-unit-tests", "app-roborazzi", "app-lint-debug", "lib-lint-debug", "app-lint-release", "lib-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
-  "warm-lint-caches.yml" => ["warm-app-lint-debug", "warm-lib-lint-debug"],
+  "warm-lint-caches.yml" => ["warm-app-debug", "warm-app-lint-debug", "warm-lib-lint-debug"],
   "publish.yml" => ["build", "build-wear"]
 }
 
@@ -5606,8 +5609,13 @@ end
 ci_jobs.each do |job_id, job|
   next unless job.is_a?(Hash)
   job_perms = job["permissions"]
-  if job_perms.is_a?(Hash) && job_perms.key?("actions")
+  next unless job_perms.is_a?(Hash)
+  if job_perms["actions"].to_s == "write" || job_perms.values.any? { |v| v.to_s == "write" }
+    errors << "ci.yml (job #{job_id}): must not request write permissions (got #{job_perms.inspect})"
+  elsif job_perms.key?("actions") && job_id != "scheduled-main-check"
     errors << "ci.yml (job #{job_id}): must not request actions permission (got #{job_perms.inspect})"
+  elsif job_id == "scheduled-main-check" && job_perms != { "contents" => "read", "actions" => "read" }
+    errors << "ci.yml (job scheduled-main-check): permissions must be strictly { \"contents\" => \"read\", \"actions\" => \"read\" } (got #{job_perms.inspect})"
   end
 end
 ci_on = ci_wf.is_a?(Hash) ? (ci_wf["on"] || ci_wf[true]) : nil
@@ -5615,21 +5623,61 @@ ci_pr_types = ci_on.is_a?(Hash) && ci_on["pull_request"].is_a?(Hash) ? ci_on["pu
 unless ci_pr_types.is_a?(Array) && ci_pr_types.sort == %w[opened synchronize reopened ready_for_review closed].sort
   errors << "ci.yml: pull_request must subscribe only to code/lifecycle events, not label events (got #{ci_pr_types.inspect})"
 end
+ci_schedule = ci_on.is_a?(Hash) ? ci_on["schedule"] : nil
+unless ci_schedule.is_a?(Array) && ci_schedule.any? { |entry| entry.is_a?(Hash) && !entry["cron"].to_s.strip.empty? }
+  errors << "ci.yml: must declare a schedule trigger with a non-empty cron expression for coalesced main verification (got #{ci_schedule.inspect})"
+end
+ci_sched_check_job = ci_jobs["scheduled-main-check"]
+if !ci_sched_check_job.is_a?(Hash)
+  errors << "ci.yml: must define job scheduled-main-check to skip redundant scheduled main verify runs"
+else
+  sched_check_if = ci_sched_check_job["if"].to_s.strip
+  unless sched_check_if == "github.event_name == 'schedule' && github.ref == 'refs/heads/main'"
+    errors << "ci.yml (job scheduled-main-check): must run only on scheduled main runs (got #{sched_check_if.inspect})"
+  end
+  sched_check_outputs = ci_sched_check_job["outputs"]
+  unless sched_check_outputs.is_a?(Hash) && !sched_check_outputs["should_verify"].to_s.strip.empty?
+    errors << "ci.yml (job scheduled-main-check): outputs must export should_verify"
+  end
+  sched_check_steps = ci_sched_check_job["steps"].is_a?(Array) ? ci_sched_check_job["steps"] : []
+  sched_check_runs = sched_check_steps.map { |s| s.is_a?(Hash) ? s["run"].to_s : "" }.join("\n")
+  unless sched_check_runs.include?("actions/workflows/ci.yml/runs?branch=main&head_sha=${HEAD_SHA}&per_page=100") &&
+         sched_check_runs.include?("verify / Verify Gate")
+    errors << "ci.yml (job scheduled-main-check): must check completed green ci.yml runs for HEAD_SHA with verify / Verify Gate"
+  end
+end
 ci_verify_job = ci_jobs["verify"].is_a?(Hash) ? ci_jobs["verify"] : {}
+raw_ci_verify_needs = ci_verify_job["needs"]
+ci_verify_needs = case raw_ci_verify_needs
+                  when Array then raw_ci_verify_needs.map(&:to_s)
+                  when String then [raw_ci_verify_needs]
+                  else []
+                  end
+unless ci_verify_needs.include?("scheduled-main-check")
+  errors << "ci.yml (job verify): must declare needs including scheduled-main-check (got #{raw_ci_verify_needs.inspect})"
+end
 ci_conc = ci_verify_job["concurrency"]
 ci_group = ci_conc.is_a?(Hash) ? ci_conc["group"].to_s : ""
 ci_cancel = ci_conc.is_a?(Hash) ? ci_conc["cancel-in-progress"] : nil
 expected_ci_cancel = "${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}"
 unless ci_cancel.is_a?(String) && ci_cancel.strip == expected_ci_cancel
-  errors << "ci.yml: concurrency.cancel-in-progress must be #{expected_ci_cancel.inspect} so superseded pull_request/merge_group runs cancel while main pushes and manual dispatches finish without cancellation (got #{ci_cancel.inspect})"
+  errors << "ci.yml: concurrency.cancel-in-progress must be #{expected_ci_cancel.inspect} so superseded pull_request/merge_group runs cancel while scheduled main and manual dispatches finish without cancellation (got #{ci_cancel.inspect})"
 end
 expected_ci_group = "${{ github.event_name == 'workflow_dispatch' && format('ci-dispatch-{0}', github.run_id) || format('ci-{0}-{1}-{2}', github.workflow, github.event_name, github.event.pull_request.number || github.ref) }}"
 unless ci_group.gsub(/\s+/, " ").strip == expected_ci_group
   errors << "ci.yml: concurrency.group must use the stable workflow/event/PR-or-ref key for code events and dedicated dispatch key for workflow_dispatch (got #{ci_group.inspect})"
 end
-ci_verify_if = ci_verify_job["if"].to_s
-unless ci_verify_if.strip == "github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged)"
-  errors << "ci.yml (job verify): open non-draft code events must run required verification independently of labels (got #{ci_verify_if.inspect})"
+ci_verify_if = ci_verify_job["if"].to_s.gsub(/\s+/, " ").strip
+unless ci_verify_if.include?("!cancelled()") &&
+       ci_verify_if.include?("github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged") &&
+       ci_verify_if.include?("github.event_name == 'merge_group'") &&
+       ci_verify_if.include?("github.event_name == 'workflow_dispatch'") &&
+       ci_verify_if.include?("github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.scheduled-main-check.result == 'success' && needs.scheduled-main-check.outputs.should_verify == 'true'") &&
+       !ci_verify_if.include?("github.event_name != 'pull_request'") &&
+       !ci_verify_if.include?("github.event_name == 'push'") &&
+       !ci_verify_if.include?("labels") &&
+       !ci_verify_if.include?("duplicate-pr")
+  errors << "ci.yml (job verify): open non-draft code events must run required verification independently of labels, and main verification must run via scheduled-main-check or workflow_dispatch rather than per-push (got #{ci_verify_if.inspect})"
 end
 ci_guardrails_job = ci_jobs["main-static-guardrails"]
 if !ci_guardrails_job.is_a?(Hash)
@@ -5770,6 +5818,12 @@ else
   end
   if check_runs.include?("/compare/${candidate_sha}...${HEAD_SHA}") || check_runs.include?("SELECTED_SHA")
     errors << "publish.yml (job check-changes): must not promote earlier ancestor commits; scheduled runs must target HEAD_SHA for SLSA OIDC parity"
+  end
+  unless check_runs.include?("verify / Verify Gate")
+    errors << "publish.yml (job check-changes): must verify that promoted ci.yml runs completed verify / Verify Gate"
+  end
+  unless check_runs.include?('"queued"') && check_runs.include?('"in_progress"') && check_runs.include?("Deferred (ci.yml active)")
+    errors << "publish.yml (job check-changes): must defer cleanly when a non-cancelled ci.yml run for HEAD_SHA is queued or in_progress instead of launching duplicate verify-full"
   end
 end
 
@@ -5922,11 +5976,74 @@ if release_job.is_a?(Hash)
   end
 end
 
+warm_wf_path = File.join(repo_root, ".github", "workflows", "warm-lint-caches.yml")
+if !File.exist?(warm_wf_path)
+  errors << "warm-lint-caches.yml: canonical cache warming workflow not found"
+else
+  warm_wf = YAML.safe_load(File.read(warm_wf_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+  if !warm_wf.is_a?(Hash)
+    errors << "warm-lint-caches.yml: workflow YAML must parse to a mapping"
+  else
+    warm_on = warm_wf["on"] || warm_wf[true]
+    warm_sched = warm_on.is_a?(Hash) ? warm_on["schedule"] : nil
+    warm_crons = warm_sched.is_a?(Array) ? warm_sched.map { |e| e.is_a?(Hash) ? e["cron"].to_s.strip : "" } : []
+    unless warm_on.is_a?(Hash) && warm_on.key?("workflow_dispatch") && warm_crons.any? { |c| c.match?(%r{\A\d+\s+(?:\*|\d+-\d+)/4\s+\*\s+\*\s+\*\z}) }
+      errors << "warm-lint-caches.yml: must declare a 4-hour schedule cron and workflow_dispatch (got schedule=#{warm_crons.inspect})"
+    end
+    warm_perms = warm_wf["permissions"]
+    unless warm_perms == { "contents" => "read" }
+      errors << "warm-lint-caches.yml: top-level permissions must be { \"contents\" => \"read\" } (got #{warm_perms.inspect})"
+    end
+    warm_conc = warm_wf["concurrency"]
+    unless warm_conc.is_a?(Hash) && !warm_conc["group"].to_s.strip.empty? && warm_conc["cancel-in-progress"] == false
+      errors << "warm-lint-caches.yml: must set a non-empty concurrency.group with cancel-in-progress: false (got #{warm_conc.inspect})"
+    end
+    warm_jobs = warm_wf["jobs"].is_a?(Hash) ? warm_wf["jobs"] : {}
+    warm_app_debug = warm_jobs["warm-app-debug"]
+    if !warm_app_debug.is_a?(Hash)
+      errors << "warm-lint-caches.yml: must define job warm-app-debug to warm canonical gradle-home-v2 and app-debug caches on main"
+    else
+      unless warm_app_debug["if"].to_s.strip == "github.ref == 'refs/heads/main'"
+        errors << "warm-lint-caches.yml (job warm-app-debug): must guard with if: github.ref == 'refs/heads/main' (got #{warm_app_debug["if"].inspect})"
+      end
+      warm_app_steps = warm_app_debug["steps"].is_a?(Array) ? warm_app_debug["steps"] : []
+      setup_gradle_step = warm_app_steps.find { |s| s.is_a?(Hash) && s["uses"].to_s.start_with?("gradle/actions/setup-gradle@") }
+      if !setup_gradle_step.is_a?(Hash)
+        errors << "warm-lint-caches.yml (job warm-app-debug): must invoke gradle/actions/setup-gradle to warm canonical gradle-home-v2"
+      else
+        sg_with = setup_gradle_step["with"].is_a?(Hash) ? setup_gradle_step["with"] : {}
+        unless sg_with["cache-read-only"].to_s.strip == "${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}" &&
+               sg_with["cache-cleanup"].to_s.strip == "never" &&
+               sg_with["gradle-home-cache-excludes"].to_s.strip == "caches/build-cache-1"
+          errors << "warm-lint-caches.yml (job warm-app-debug): setup-gradle must be writable on main non-PR runs with cache-cleanup: never and gradle-home-cache-excludes: caches/build-cache-1 (got #{sg_with.inspect})"
+        end
+      end
+      app_debug_save = warm_app_steps.find { |s| s.is_a?(Hash) && s["uses"].to_s.start_with?("actions/cache/save@") }
+      if !app_debug_save.is_a?(Hash)
+        errors << "warm-lint-caches.yml (job warm-app-debug): must save canonical app-debug Gradle build cache"
+      else
+        save_key = app_debug_save["with"].is_a?(Hash) ? app_debug_save["with"]["key"].to_s.strip : ""
+        unless save_key == "gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}"
+          errors << "warm-lint-caches.yml (job warm-app-debug): build cache save key must target app-debug for HEAD_SHA (got #{save_key.inspect})"
+        end
+      end
+    end
+    %w[warm-app-lint-debug warm-lib-lint-debug].each do |lint_job_id|
+      lint_job = warm_jobs[lint_job_id]
+      if !lint_job.is_a?(Hash)
+        errors << "warm-lint-caches.yml: missing #{lint_job_id} job"
+      elsif !lint_job["if"].to_s.include?("github.ref == 'refs/heads/main'")
+        errors << "warm-lint-caches.yml (job #{lint_job_id}): must guard execution on refs/heads/main (got #{lint_job["if"].inspect})"
+      end
+    end
+  end
+end
+
 unless errors.empty?
   errors.each { |e| STDERR.puts "check_repo_guardrails error: #{e}" }
   exit 1
 end
-puts "[check_repo_guardrails] OK: ci.yml main-push concurrency and publish.yml verified-commit promotion contract verified."
+puts "[check_repo_guardrails] OK: ci.yml scheduled main verification, warm-lint-caches.yml canonical cache warming, and publish.yml verified-commit promotion contract verified."
 RUBY
 
 if [ "$DOCS_ONLY" = true ]; then
