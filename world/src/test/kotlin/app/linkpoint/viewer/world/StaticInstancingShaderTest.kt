@@ -91,10 +91,21 @@ class StaticInstancingShaderTest {
                 "$fileName must not declare uInstanceColors (moved to *_instanced.mat)",
                 parsed.parameters.firstOrNull { it.name == "uInstanceColors" },
             )
-            assertFalse(
-                "$fileName must not strip vsm from variantFilter",
-                parsed.variantFilter.contains("vsm"),
-            )
+            if (fileName.contains("_low")) {
+                assertTrue(
+                    "$fileName must filter vsm in variantFilter",
+                    parsed.variantFilter.contains("vsm"),
+                )
+                assertTrue(
+                    "$fileName must filter motionVectors in variantFilter",
+                    parsed.variantFilter.contains("motionVectors"),
+                )
+            } else {
+                assertFalse(
+                    "$fileName must not strip vsm from variantFilter",
+                    parsed.variantFilter.contains("vsm"),
+                )
+            }
             assertFalse(
                 "$fileName must not strip ssr from variantFilter",
                 parsed.variantFilter.contains("ssr"),
@@ -130,10 +141,21 @@ class StaticInstancingShaderTest {
                 "$fileName must filter unused skinning variants from static instanced shaders",
                 parsed.variantFilter.contains("skinning"),
             )
-            assertFalse(
-                "$fileName must not strip vsm from variantFilter",
-                parsed.variantFilter.contains("vsm"),
-            )
+            if (fileName.contains("_low")) {
+                assertTrue(
+                    "$fileName must filter vsm in variantFilter",
+                    parsed.variantFilter.contains("vsm"),
+                )
+                assertTrue(
+                    "$fileName must filter motionVectors in variantFilter",
+                    parsed.variantFilter.contains("motionVectors"),
+                )
+            } else {
+                assertFalse(
+                    "$fileName must not strip vsm from variantFilter",
+                    parsed.variantFilter.contains("vsm"),
+                )
+            }
             assertFalse(
                 "$fileName must not strip ssr from variantFilter",
                 parsed.variantFilter.contains("ssr"),
@@ -156,7 +178,12 @@ class StaticInstancingShaderTest {
             val expanded = expandMatFile(materialsDir, fileName)
             val parsed = MatFileParser.parse(expanded)
             assertTrue("$fileName must filter skinning", parsed.variantFilter.contains("skinning"))
-            assertFalse("$fileName must not filter vsm", parsed.variantFilter.contains("vsm"))
+            if (fileName.contains("_low")) {
+                assertTrue("$fileName must filter vsm", parsed.variantFilter.contains("vsm"))
+                assertTrue("$fileName must filter motionVectors", parsed.variantFilter.contains("motionVectors"))
+            } else {
+                assertFalse("$fileName must not filter vsm", parsed.variantFilter.contains("vsm"))
+            }
             assertFalse("$fileName must not filter ssr", parsed.variantFilter.contains("ssr"))
         }
 

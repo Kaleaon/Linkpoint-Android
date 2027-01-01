@@ -8,24 +8,35 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryItemPropertiesUpdate
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.ParcelDirectoryInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.ResolvedLandmark
+import app.linkpoint.core.tools.RlvaRestriction
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -34,6 +45,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 @RunWith(RobolectricTestRunner::class)
 class InventoryLandmarkInspectorRobolectricTest {
@@ -323,5 +335,400 @@ class InventoryLandmarkInspectorRobolectricTest {
         assertEquals(landmarkItem, mapClicked)
         assertEquals(landmarkItem, copyClicked)
         assertEquals(landmarkItem to true, favoriteClicked)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun applyRlvaCommand(host: ViewerHost, command: String) {
+        val controllerId = UUID.fromString("dddd0000-0000-4000-8000-000000000099")
+        val _ = host.session.rlva.processCommand(controllerId, "Collar", command)
+        val field = ViewerSession::class.java.getDeclaredField("_rlvaRestrictions").apply {
+            isAccessible = true
+        }
+        val flow = field.get(host.session) as MutableStateFlow<List<RlvaRestriction>>
+        flow.value = host.session.rlva.activeRestrictions()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun seedTextureInRamCache(host: ViewerHost, textureId: UUID) {
+        val rgba = ByteArray(16 * 16 * 4) { idx -> if (idx % 4 == 3) 255.toByte() else 140.toByte() }
+        val data = TextureData(width = 16, height = 16, hasAlpha = false, levels = listOf(rgba))
+        val fullCacheField = TextureFetcher::class.java.getDeclaredField("fullCache").apply {
+            isAccessible = true
+        }
+        val fullCache = fullCacheField.get(host.textures) as ConcurrentHashMap<Any, Any>
+        val usageCacheKeyClass = Class.forName("app.linkpoint.core.image.TextureFetcher\$UsageCacheKey")
+        val ctor = usageCacheKeyClass.getDeclaredConstructor(UUID::class.java, TextureUsage::class.java).apply {
+            isAccessible = true
+        }
+        val key = ctor.newInstance(textureId, TextureUsage.LINEAR_DATA)
+        val _ = fullCache.put(key, CompletableDeferred(Result.success(data)))
+    }
+
+    @Test
+    fun inspectorLoadsRemoteParcelMetadataAndOpensOwnerProfile() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.reduceMotionEnabled.value = true
+        host.rlvaEnabled.value = false
+        host.profileTarget.value = null
+
+        val ownerId = UUID.fromString("40000000-0000-4000-8000-000000000944")
+        val parcelId = UUID.fromString("50000000-0000-4000-8000-000000000955")
+        val snapshotId = UUID.fromString("60000000-0000-4000-8000-000000000966")
+        val regionId = UUID.fromString("70000000-0000-4000-8000-000000000977")
+        val inv = buildInventory()
+
+        setStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setStateFlow(host.session, "_inventory", inv)
+        setStateFlow(host.session, "_favoriteLandmarks", emptyList<InventoryItem>())
+        setStateFlow(
+            host.session,
+            "_resolvedLandmarks",
+            mapOf(landmarkItemId to resolvedEntry.copy(regionId = regionId)),
+        )
+        setStateFlow(host.session, "_knownNames", mapOf(ownerId to "Guinevere Oxbridge"))
+        seedTextureInRamCache(host, snapshotId)
+
+        var capturedRegionId: UUID? = null
+        var capturedRegionHandle: Long? = null
+        var dismissed = false
+
+        val parcelInfo = ParcelDirectoryInfo(
+            parcelId = parcelId,
+            ownerId = ownerId,
+            name = "Caledon Oxbridge Courtyard",
+            description = "Welcome to Caledon Oxbridge University orientation campus.",
+            actualArea = 16_384,
+            billableArea = 16_384,
+            flags = 0, // General
+            globalX = 1000f * 256f + 128f,
+            globalY = 1001f * 256f + 128f,
+            globalZ = 26f,
+            simName = "Caledon Oxbridge",
+            snapshotId = snapshotId,
+            dwell = 4_820f,
+            salePrice = 0,
+            auctionId = 0,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryLandmarkInspectorSheet(
+                    landmark = landmarkItem,
+                    inv = inv,
+                    host = host,
+                    onDismiss = { dismissed = true },
+                    fetchLandmarkAssetOverride = { null },
+                    resolveRemoteParcelIdOverride = { _, _, _, regId, regHandle ->
+                        capturedRegionId = regId
+                        capturedRegionHandle = regHandle
+                        parcelId
+                    },
+                    requestParcelInfoOverride = { requestedId ->
+                        assertEquals(parcelId, requestedId)
+                        parcelInfo
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(regionId, capturedRegionId)
+        assertEquals(resolvedEntry.regionHandle, capturedRegionHandle)
+        composeRule.onNodeWithTag("inventory_landmark_inspector_parcel_snapshot_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_landmark_inspector_maturity_badge").assertTextContains("General")
+        composeRule.onNodeWithTag("inventory_landmark_inspector_parcel_description")
+            .assertTextContains("Welcome to Caledon Oxbridge University orientation campus.")
+        composeRule.onNodeWithTag("inventory_landmark_inspector_owner_value", useUnmergedTree = true)
+            .assertTextContains("Guinevere Oxbridge")
+        composeRule.onNodeWithTag("inventory_landmark_inspector_area")
+            .assertTextContains("16,384 m²")
+        composeRule.onNodeWithTag("inventory_landmark_inspector_traffic")
+            .assertTextContains("4,820")
+        composeRule.onNodeWithTag("inventory_landmark_inspector_owner_row")
+            .assertHeightIsAtLeast(48.dp)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        assertTrue(dismissed)
+        assertEquals(ownerId to "Guinevere Oxbridge", host.profileTarget.value)
+    }
+
+    @Test
+    fun inspectorShowsUnavailableParcelFallbackWithoutBlockingTeleportOrLocalDetails() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.reduceMotionEnabled.value = true
+        val inv = buildInventory()
+        setStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setStateFlow(host.session, "_inventory", inv)
+        setStateFlow(host.session, "_favoriteLandmarks", emptyList<InventoryItem>())
+        setStateFlow(host.session, "_resolvedLandmarks", mapOf(landmarkItemId to resolvedEntry))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryLandmarkInspectorSheet(
+                    landmark = landmarkItem,
+                    inv = inv,
+                    host = host,
+                    onDismiss = {},
+                    fetchLandmarkAssetOverride = { null },
+                    resolveRemoteParcelIdOverride = { _, _, _, _, _ -> null },
+                    requestParcelInfoOverride = { null },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_landmark_inspector_parcel_unavailable").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_landmark_inspector_region").assertTextContains("Caledon Oxbridge")
+        composeRule.onNodeWithTag("inventory_landmark_inspector_coordinates").assertTextContains("128, 128, 26")
+        composeRule.onNodeWithTag("inventory_landmark_inspector_teleport").assertIsEnabled()
+        composeRule.onNodeWithTag("inventory_landmark_inspector_show_on_map").assertIsEnabled()
+        composeRule.onNodeWithTag("inventory_landmark_inspector_copy_slurl").assertIsEnabled()
+        composeRule.onNodeWithTag("inventory_landmark_inspector_edit_toggle").assertIsDisplayed()
+    }
+
+    @Test
+    fun inspectorLocksParcelSnapshotUnderRlvaViewTextureRestriction() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.reduceMotionEnabled.value = true
+        host.setRlvaEnabled(true)
+        applyRlvaCommand(host, "@viewtexture=n")
+
+        val parcelId = UUID.fromString("51000000-0000-4000-8000-000000000951")
+        val snapshotId = UUID.fromString("61000000-0000-4000-8000-000000000961")
+        val inv = buildInventory()
+        setStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setStateFlow(host.session, "_inventory", inv)
+        setStateFlow(host.session, "_favoriteLandmarks", emptyList<InventoryItem>())
+        setStateFlow(host.session, "_resolvedLandmarks", mapOf(landmarkItemId to resolvedEntry))
+        seedTextureInRamCache(host, snapshotId)
+
+        val parcelInfo = ParcelDirectoryInfo(
+            parcelId = parcelId,
+            ownerId = Messages.NULL_UUID,
+            name = "Restricted Parcel",
+            description = "",
+            actualArea = 4096,
+            billableArea = 4096,
+            flags = 0x02, // Adult
+            globalX = 1000f * 256f + 128f,
+            globalY = 1001f * 256f + 128f,
+            globalZ = 26f,
+            simName = "Caledon Oxbridge",
+            snapshotId = snapshotId,
+            dwell = 100f,
+            salePrice = 0,
+            auctionId = 0,
+        )
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    InventoryLandmarkInspectorSheet(
+                        landmark = landmarkItem,
+                        inv = inv,
+                        host = host,
+                        onDismiss = {},
+                        fetchLandmarkAssetOverride = { null },
+                        resolveRemoteParcelIdOverride = { _, _, _, _, _ -> parcelId },
+                        requestParcelInfoOverride = { parcelInfo },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("inventory_landmark_inspector_parcel_snapshot_card").assertIsDisplayed()
+            composeRule.onNodeWithTag("inventory_landmark_inspector_maturity_badge").assertTextContains("Adult")
+            composeRule.onNodeWithTag("inventory_landmark_inspector_parcel_snapshot_placeholder", useUnmergedTree = true)
+                .assertIsDisplayed()
+            assertTrue(
+                "Decoded snapshot image must not render when RLVa @viewtexture=n is active",
+                composeRule.onAllNodesWithTag("inventory_landmark_inspector_parcel_snapshot_image", useUnmergedTree = true)
+                    .fetchSemanticsNodes()
+                    .isEmpty(),
+            )
+        } finally {
+            host.session.clearRlvaRestrictions()
+            host.setRlvaEnabled(false)
+        }
+    }
+
+    @Test
+    fun inspectorSupportsInlineEditingValidatesTitleSavesAndSyncsFavoriteLink() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.reduceMotionEnabled.value = true
+
+        val favoriteLinkId = UUID.fromString("80000000-0000-4000-8000-000000000988")
+        val favoriteLink = InventoryItem(
+            id = favoriteLinkId,
+            parentId = favoritesFolderId,
+            name = landmarkItem.name,
+            assetType = 24, // AT_LINK
+            invType = 3,
+            description = landmarkItem.description,
+            assetId = landmarkItemId,
+        )
+        val root = InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1)
+        val landmarks = InventoryFolder(landmarksFolderId, rootId, "Landmarks", 3, 1)
+        val favorites = InventoryFolder(favoritesFolderId, rootId, "Favorites", 23, 1)
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to root,
+                landmarksFolderId to landmarks,
+                favoritesFolderId to favorites,
+            ),
+            items = mapOf(
+                landmarksFolderId to listOf(landmarkItem),
+                favoritesFolderId to listOf(favoriteLink),
+            ),
+            loaded = setOf(rootId, landmarksFolderId, favoritesFolderId),
+        )
+        setStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setStateFlow(host.session, "_inventory", inv)
+        setStateFlow(host.session, "_favoriteLandmarks", listOf(favoriteLink))
+        setStateFlow(host.session, "_resolvedLandmarks", mapOf(landmarkItemId to resolvedEntry))
+
+        var updatedItemId: UUID? = null
+        var updatedProps: InventoryItemPropertiesUpdate? = null
+        val renamedLinks = mutableListOf<Pair<UUID, String>>()
+        var lastNotice: String? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryLandmarkInspectorSheet(
+                    landmark = landmarkItem,
+                    inv = inv,
+                    host = host,
+                    onDismiss = {},
+                    onNotice = { lastNotice = it },
+                    fetchLandmarkAssetOverride = { null },
+                    resolveRemoteParcelIdOverride = { _, _, _, _, _ -> null },
+                    renameInventoryItemOverride = { id, newName -> renamedLinks += id to newName },
+                    updateInventoryItemPropertiesOverride = { id, update ->
+                        updatedItemId = id
+                        updatedProps = update
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Tap Edit toggle in header.
+        composeRule.onNodeWithTag("inventory_landmark_inspector_edit_toggle")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_landmark_inspector_edit_form").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_landmark_inspector_edit_cancel").assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("inventory_landmark_inspector_edit_save").assertHeightIsAtLeast(48.dp)
+
+        // Clearing title disables Save and shows validation error.
+        composeRule.onNodeWithTag("inventory_landmark_inspector_name_input").performTextClearance()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_landmark_inspector_edit_save").assertIsNotEnabled()
+        composeRule.onNodeWithTag("inventory_landmark_inspector_name_error").assertIsDisplayed()
+
+        // Enter updated title and notes, then save.
+        composeRule.onNodeWithTag("inventory_landmark_inspector_name_input").performTextInput("  Oxbridge Hall  ")
+        composeRule.onNodeWithTag("inventory_landmark_inspector_notes_input").performTextClearance()
+        composeRule.onNodeWithTag("inventory_landmark_inspector_notes_input").performTextInput("Updated campus notes")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_landmark_inspector_edit_save")
+            .assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        assertEquals(landmarkItemId, updatedItemId)
+        val props = requireNotNull(updatedProps)
+        assertEquals("Oxbridge Hall", props.name)
+        assertEquals("Updated campus notes", props.description)
+        assertEquals(listOf(favoriteLinkId to "Oxbridge Hall"), renamedLinks)
+        assertEquals("Updated landmark.", lastNotice)
+        // Returns to read view with updated title and notes.
+        composeRule.onNodeWithTag("inventory_landmark_inspector_edit_form").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_landmark_inspector_title").assertTextContains("Oxbridge Hall")
+        composeRule.onNodeWithTag("inventory_landmark_inspector_notes").assertTextContains("Updated campus notes")
+    }
+
+    @Test
+    fun inspectorHidesEditToggleForReadOnlyLibraryLandmarkAndWhenDisconnected() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.reduceMotionEnabled.value = true
+
+        val libraryRootId = UUID.fromString("90000000-0000-4000-8000-000000000990")
+        val libraryItemId = UUID.fromString("91000000-0000-4000-8000-000000000991")
+        val libraryItem = landmarkItem.copy(id = libraryItemId, parentId = libraryRootId, name = "Library Welcome")
+        val root = InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1)
+        val libraryRoot = InventoryFolder(libraryRootId, UUID(0, 0), "Library", 8, 1)
+        val inv = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = mapOf(
+                rootId to root,
+                libraryRootId to libraryRoot,
+            ),
+            items = mapOf(
+                libraryRootId to listOf(libraryItem),
+            ),
+            loaded = setOf(rootId, libraryRootId),
+        )
+        setStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setStateFlow(host.session, "_inventory", inv)
+        setStateFlow(host.session, "_favoriteLandmarks", emptyList<InventoryItem>())
+        setStateFlow(host.session, "_resolvedLandmarks", emptyMap<UUID, ResolvedLandmark>())
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryLandmarkInspectorSheet(
+                    landmark = libraryItem,
+                    inv = inv,
+                    host = host,
+                    onDismiss = {},
+                    fetchLandmarkAssetOverride = { null },
+                    resolveRemoteParcelIdOverride = { _, _, _, _, _ -> null },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Read-only Library landmark must omit the Edit button.
+        composeRule.onNodeWithTag("inventory_landmark_inspector_edit_toggle").assertDoesNotExist()
+    }
+
+    @Test
+    fun inspectorHidesEditToggleWhenSessionIsDisconnected() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.reduceMotionEnabled.value = true
+        val inv = buildInventory()
+        setStateFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+        setStateFlow(host.session, "_inventory", inv)
+        setStateFlow(host.session, "_favoriteLandmarks", emptyList<InventoryItem>())
+        setStateFlow(host.session, "_resolvedLandmarks", mapOf(landmarkItemId to resolvedEntry))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryLandmarkInspectorSheet(
+                    landmark = landmarkItem,
+                    inv = inv,
+                    host = host,
+                    onDismiss = {},
+                    fetchLandmarkAssetOverride = { null },
+                    resolveRemoteParcelIdOverride = { _, _, _, _, _ -> null },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_landmark_inspector_edit_toggle").assertDoesNotExist()
     }
 }

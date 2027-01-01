@@ -51,6 +51,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -67,6 +68,7 @@ import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.resolveThemedCanvasStrokeWidth
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -586,6 +588,36 @@ fun BuildStudioUvCanvasCard(
                         val gridLineColor = contentCs.primary.copy(alpha = 0.40f)
                         val ringColor = contentCs.primary.copy(alpha = 0.50f)
                         val centerBg = contentCs.hudOverlaySurface(look)
+                        val localDensity = LocalDensity.current
+                        val uvBoundaryStrokeWidth = resolveThemedCanvasStrokeWidth(
+                            look = look,
+                            baseWidth = 1.25.dp,
+                        )
+                        val uvGridStrokeWidth = resolveThemedCanvasStrokeWidth(
+                            look = look,
+                            baseWidth = 1.dp,
+                        )
+                        val uvCrosshairStrokeWidth = resolveThemedCanvasStrokeWidth(
+                            look = look,
+                            baseWidth = 1.5.dp,
+                        )
+                        val uvBoundaryStroke = remember(localDensity, uvBoundaryStrokeWidth) {
+                            with(localDensity) { Stroke(width = uvBoundaryStrokeWidth.toPx()) }
+                        }
+                        val uvGridStrokePx = remember(localDensity, uvGridStrokeWidth) {
+                            with(localDensity) { uvGridStrokeWidth.toPx() }
+                        }
+                        val uvRotationRingStroke = remember(localDensity, uvBoundaryStrokeWidth) {
+                            with(localDensity) {
+                                Stroke(
+                                    width = uvBoundaryStrokeWidth.toPx(),
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)),
+                                )
+                            }
+                        }
+                        val uvCrosshairStroke = remember(localDensity, uvCrosshairStrokeWidth) {
+                            with(localDensity) { Stroke(width = uvCrosshairStrokeWidth.toPx()) }
+                        }
 
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             // 1. Checkerboard backdrop
@@ -676,12 +708,12 @@ fun BuildStudioUvCanvasCard(
                                 color = primarySoft,
                                 topLeft = Offset(inset, inset),
                                 size = Size(boxW, boxH),
-                                style = Stroke(width = 1.25.dp.toPx()),
+                                style = uvBoundaryStroke,
                             )
 
                             val subU = abs(uvTransform.repeatU).roundToInt().coerceIn(2, 8)
                             val subV = abs(uvTransform.repeatV).roundToInt().coerceIn(2, 8)
-                            val gridStroke = 1.dp.toPx()
+                            val gridStroke = uvGridStrokePx
                             for (i in 1 until subU) {
                                 val x = inset + boxW * (i.toFloat() / subU.toFloat())
                                 drawLine(
@@ -724,10 +756,7 @@ fun BuildStudioUvCanvasCard(
                                 color = ringColor,
                                 radius = ringRadius,
                                 center = center,
-                                style = Stroke(
-                                    width = 1.25.dp.toPx(),
-                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)),
-                                ),
+                                style = uvRotationRingStroke,
                             )
                             val angleRad = Math.toRadians((uvTransform.rotationDeg - 90f).toDouble())
                             val dotCenter = Offset(
@@ -743,20 +772,20 @@ fun BuildStudioUvCanvasCard(
                                 color = primaryColor,
                                 radius = crosshairRadius,
                                 center = center,
-                                style = Stroke(width = 1.5.dp.toPx()),
+                                style = uvCrosshairStroke,
                             )
                             val crossHalf = 6.dp.toPx()
                             drawLine(
                                 color = primaryColor,
                                 start = Offset(center.x - crossHalf, center.y),
                                 end = Offset(center.x + crossHalf, center.y),
-                                strokeWidth = 1.5.dp.toPx(),
+                                strokeWidth = uvCrosshairStroke.width,
                             )
                             drawLine(
                                 color = primaryColor,
                                 start = Offset(center.x, center.y - crossHalf),
                                 end = Offset(center.x, center.y + crossHalf),
-                                strokeWidth = 1.5.dp.toPx(),
+                                strokeWidth = uvCrosshairStroke.width,
                             )
                         }
 

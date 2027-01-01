@@ -746,7 +746,14 @@ internal fun resolveWorldMeshLod(
     lodFactor: Float,
     preferredLod: String? = null,
     fovDegrees: Float = CameraRig.DEFAULT_FOV_DEGREES,
-): String = preferredLod ?: MeshLod.selectLodName(distance, radius, lodFactor, fovDegrees = fovDegrees)
+    maxFovZoomMultiplier: Float = MeshLod.MAX_FOV_ZOOM_MULTIPLIER,
+): String = preferredLod ?: MeshLod.selectLodName(
+    distance = distance,
+    radius = radius,
+    lodFactor = lodFactor,
+    fovDegrees = fovDegrees,
+    maxFovZoomMultiplier = maxFovZoomMultiplier,
+)
 
 @Suppress("UNUSED_PARAMETER")
 internal fun materialIsolationKeyForFace(o: SimObject, faceIndex: Int, hud: Boolean): Long = if (o.textureAnim?.appliesToFace(faceIndex) == true) o.localId else 0L

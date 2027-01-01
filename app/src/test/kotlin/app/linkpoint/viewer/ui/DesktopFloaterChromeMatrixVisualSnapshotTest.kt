@@ -15,11 +15,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -88,13 +92,47 @@ object DesktopFloaterChromeMatrixVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "psp_xmb",
     )
 
-    override val expectedSnapshotFileNames: List<String> = REPRESENTATIVE_PACK_KEYS.map(::snapshotFileName)
+    const val VARIANT_RTL = "rtl"
+    const val VARIANT_FONT_SCALE_150 = "font_scale_150"
+    const val VARIANT_FONT_SCALE_200 = "font_scale_200"
+
+    val ACCESSIBILITY_VARIANT_PACK_KEYS: List<String> = listOf(
+        "polished",
+        "lcars",
+    )
+
+    val ACCESSIBILITY_VARIANT_KEYS: List<String> = listOf(
+        VARIANT_RTL,
+        VARIANT_FONT_SCALE_150,
+        VARIANT_FONT_SCALE_200,
+    )
+
+    val ACCESSIBILITY_VARIANT_SNAPSHOT_FILES: List<String> = ACCESSIBILITY_VARIANT_PACK_KEYS.flatMap { packKey ->
+        ACCESSIBILITY_VARIANT_KEYS.map { variantKey ->
+            accessibilityVariantSnapshotFileName(packKey = packKey, variantKey = variantKey)
+        }
+    }
+
+    override val expectedSnapshotFileNames: List<String> =
+        REPRESENTATIVE_PACK_KEYS.map(::snapshotFileName) + ACCESSIBILITY_VARIANT_SNAPSHOT_FILES
 
     override fun ownsSnapshotFile(fileName: String): Boolean = fileName.startsWith("desktop_floater_chrome_1440dp_")
 
     fun snapshotFileName(packKey: String): String = "desktop_floater_chrome_1440dp_$packKey.png"
 
+    fun accessibilityVariantSnapshotFileName(
+        packKey: String,
+        variantKey: String,
+    ): String = "desktop_floater_chrome_1440dp_${packKey}_$variantKey.png"
+
     fun invariantConfigName(packKey: String): String = VisualSnapshotTestSupport.invariantConfigNameForSnapshot(snapshotFileName(packKey))
+
+    fun accessibilityVariantInvariantConfigName(
+        packKey: String,
+        variantKey: String,
+    ): String = VisualSnapshotTestSupport.invariantConfigNameForSnapshot(
+        accessibilityVariantSnapshotFileName(packKey = packKey, variantKey = variantKey),
+    )
 }
 
 /**
@@ -144,12 +182,19 @@ class DesktopFloaterChromeMatrixVisualSnapshotTest {
     }
 
     @OptIn(ExperimentalRoborazziApi::class)
-    private fun snapshotOutputPath(packKey: String): String = File(
+    private fun snapshotOutputPathForFile(fileName: String): String = File(
         roborazziSystemPropertyOutputDirectory(),
-        DesktopFloaterChromeMatrixVisualSnapshotSpec.snapshotFileName(packKey),
+        fileName,
     ).path
 
-    private fun configureDeterministicMultiFloaterWorkspace(host: ViewerHost) {
+    private fun snapshotOutputPath(packKey: String): String = snapshotOutputPathForFile(
+        DesktopFloaterChromeMatrixVisualSnapshotSpec.snapshotFileName(packKey),
+    )
+
+    private fun configureDeterministicMultiFloaterWorkspace(
+        host: ViewerHost,
+        secondaryPanelId: String = "inventory",
+    ) {
         host.updateLayoutViewport(1440, 828)
         for (def in LpLayoutModel.REGISTRY) {
             if (!def.bridgeExtra && def.id != "world_3d") {
@@ -157,7 +202,7 @@ class DesktopFloaterChromeMatrixVisualSnapshotTest {
             }
         }
         host.floatLayoutPanel("friends", LpRect(xDp = 16, yDp = 16, widthDp = 340, heightDp = 380))
-        host.floatLayoutPanel("inventory", LpRect(xDp = 996, yDp = 16, widthDp = 420, heightDp = 400))
+        host.floatLayoutPanel(secondaryPanelId, LpRect(xDp = 996, yDp = 16, widthDp = 420, heightDp = 400))
         host.floatLayoutPanel("radar", LpRect(xDp = 520, yDp = 16, widthDp = 340, heightDp = 340))
         if ("radar" !in host.shadedLayoutPanels.value) {
             host.toggleLayoutPanelShaded("radar")
@@ -297,10 +342,183 @@ class DesktopFloaterChromeMatrixVisualSnapshotTest {
         }
     }
 
+    private data class DesktopAccessibilityVariant(
+        val key: String,
+        val fontScale: Float,
+        val layoutDirection: LayoutDirection,
+    )
+
+    @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
+    fun desktop1440dpFloaterAccessibilityVariantsSnapshotsAndInvariants() {
+        val packs: List<LayoutPack> = DesktopFloaterChromeMatrixVisualSnapshotSpec.ACCESSIBILITY_VARIANT_PACK_KEYS.map { key ->
+            LayoutPacks.byKey(key)
+        }
+        val variants: List<DesktopAccessibilityVariant> = listOf(
+            DesktopAccessibilityVariant(
+                key = DesktopFloaterChromeMatrixVisualSnapshotSpec.VARIANT_RTL,
+                fontScale = 1.0f,
+                layoutDirection = LayoutDirection.Rtl,
+            ),
+            DesktopAccessibilityVariant(
+                key = DesktopFloaterChromeMatrixVisualSnapshotSpec.VARIANT_FONT_SCALE_150,
+                fontScale = 1.5f,
+                layoutDirection = LayoutDirection.Ltr,
+            ),
+            DesktopAccessibilityVariant(
+                key = DesktopFloaterChromeMatrixVisualSnapshotSpec.VARIANT_FONT_SCALE_200,
+                fontScale = 2.0f,
+                layoutDirection = LayoutDirection.Ltr,
+            ),
+        )
+        val cases: List<Pair<LayoutPack, DesktopAccessibilityVariant>> = packs.flatMap { pack ->
+            variants.map { variant -> pack to variant }
+        }
+        assertEquals(
+            "Expected 6 accessibility variant cases (2 representative packs x 3 variants)",
+            6,
+            cases.size,
+        )
+
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val desktopHost = ViewerHost(app)
+        try {
+            val accessibilityPanelIds = listOf("chat", "friends", "voice", "radar")
+            configureDeterministicMultiFloaterWorkspace(
+                host = desktopHost,
+                secondaryPanelId = "voice",
+            )
+            composeRule.mainClock.autoAdvance = false
+
+            var activeCase: Pair<LayoutPack, DesktopAccessibilityVariant> by mutableStateOf(cases.first())
+            val palette = Palettes.ALL.first()
+            val baselineEntries = LayoutInvariantBaseline.loadEntries()
+
+            composeRule.setContent {
+                val (pack, variant) = activeCase
+                val baseDensity = LocalDensity.current
+                key("${pack.key}:${variant.key}") {
+                    CompositionLocalProvider(
+                        LocalDensity provides Density(density = baseDensity.density, fontScale = variant.fontScale),
+                        LocalLayoutDirection provides variant.layoutDirection,
+                        LocalReduceMotionPreference provides true,
+                    ) {
+                        LinkpointTheme(
+                            palette = palette,
+                            layout = pack,
+                        ) {
+                            val layoutState by desktopHost.layoutState.collectAsStateWithLifecycle()
+                            val floaters = remember(layoutState) {
+                                buildDesktopFloatersFromLayout(layoutState = layoutState)
+                            }
+                            val chromeState = ShellChromeState(
+                                title = "Ahern",
+                                subtitle = "Resident",
+                                balance = "L$ 2,500",
+                                isWide = true,
+                                isCompactHeight = false,
+                                snack = remember { SnackbarHostState() },
+                                host = desktopHost,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.WORLD,
+                                onSelectDestination = {},
+                                layout = LocalLinkpointLayout.current,
+                                look = LocalLinkpointLook.current,
+                                telemetry = ShellTelemetrySummary(
+                                    fps = 60,
+                                    simStatus = "SIM OK",
+                                    regionName = "Ahern",
+                                    regionMaturity = "G",
+                                    connectionState = ConnectionState.CONNECTED,
+                                ),
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    floaters = floaters,
+                                    clockText = "14:25",
+                                ),
+                                splitMode = SplitCockpitMode.DESKTOP_FLOATERS,
+                            )
+                            DesktopWorkspaceShell(state = chromeState) {
+                                DesktopFloatersHost(
+                                    host = desktopHost,
+                                    mountWorldViewport = true,
+                                    toggleZen = {},
+                                    worldViewport = { _, _, _, _ ->
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(MaterialTheme.colorScheme.background),
+                                        )
+                                    },
+                                    showMinimisedTray = false,
+                                    panelContentOverride = { panelId ->
+                                        Text(
+                                            text = "Desktop Floater: $panelId",
+                                            modifier = Modifier.padding(12.dp),
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            val failureReports = mutableListOf<String>()
+            for ((index, testCase) in cases.withIndex()) {
+                val (pack, variant) = testCase
+                if (index > 0) {
+                    composeRule.runOnUiThread {
+                        activeCase = testCase
+                    }
+                }
+                advanceDeterministicFrames()
+                val fileName = DesktopFloaterChromeMatrixVisualSnapshotSpec.accessibilityVariantSnapshotFileName(
+                    packKey = pack.key,
+                    variantKey = variant.key,
+                )
+                val configName = DesktopFloaterChromeMatrixVisualSnapshotSpec.accessibilityVariantInvariantConfigName(
+                    packKey = pack.key,
+                    variantKey = variant.key,
+                )
+                runCatching {
+                    assertExpectedFloaterChromeAndTouchTargets(panelIds = accessibilityPanelIds)
+                    VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
+                        composeRule = composeRule,
+                        surfaceId = configName,
+                        configName = configName,
+                        viewportWidthDp = 1440f,
+                        viewportHeightDp = 900f,
+                        filePath = snapshotOutputPathForFile(fileName),
+                        fontScale = variant.fontScale,
+                        layoutDirection = variant.layoutDirection,
+                        roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS,
+                        baselineEntries = baselineEntries,
+                    )
+                }.onFailure { error ->
+                    failureReports += "[pack=${pack.key} variant=${variant.key}] ${error.message ?: error}"
+                }
+            }
+            assertEquals(
+                "Desktop 1440dp accessibility variant failures (${failureReports.size} case(s)):\n" +
+                    failureReports.joinToString("\n"),
+                0,
+                failureReports.size,
+            )
+        } finally {
+            desktopHost.close()
+        }
+    }
+
     // Golden masks record historical violations. Critical floater presence and caption targets
     // must be independently checked so an obsolete allowance cannot hide a regression.
-    private fun assertExpectedFloaterChromeAndTouchTargets() {
-        for (panelId in listOf("chat", "friends", "inventory", "radar")) {
+    private fun assertExpectedFloaterChromeAndTouchTargets(
+        panelIds: List<String> = listOf("chat", "friends", "inventory", "radar"),
+    ) {
+        for (panelId in panelIds) {
             composeRule.onNodeWithTag("desktop_floater_$panelId").assertIsDisplayed()
             composeRule.onNodeWithTag("floater_titlebar_$panelId").assertIsDisplayed()
             if (panelId == "radar") {

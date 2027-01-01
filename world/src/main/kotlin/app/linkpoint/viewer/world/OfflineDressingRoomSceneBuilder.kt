@@ -131,7 +131,8 @@ internal fun OfflineDressingRoomRenderer.rebuildAvatarAndAttachments(
             return@forEachIndexed
         }
         val gpuTex = decision.textureId?.let { uploadedTextures.colorTexture(it) }
-        val baseNeedsSrgbDecode = gpuTex != null && uploadedTextures.colorRequiresShaderSrgbDecode
+        val baseNeedsSrgbDecode = gpuTex != null &&
+            uploadedTextures.colorTextureRequiresShaderSrgbDecode(decision.textureId)
         val mi = when (decision.shader) {
             WorldRenderOptimization.FilamentFaceShader.HIDDEN -> {
                 gpuFace.destroy(engine)
@@ -277,7 +278,9 @@ internal fun OfflineDressingRoomRenderer.rebuildAvatarAndAttachments(
             }
             val effectivePbr = decision.effectivePbr
             val baseTex = decision.baseTextureId?.let { uploadedTextures.colorTexture(it) }
-            val normalTex = decision.normalTextureId?.let { uploadedTextures.linearTexture(it) }
+            val normalTex = decision.normalTextureId?.let { uploadedTextures.normalTexture(it) }
+            val normalMapIsRg8 = normalTex != null &&
+                uploadedTextures.normalTextureIsRg8(decision.normalTextureId)
             val mrTex = decision.mrTextureId?.let { uploadedTextures.linearTexture(it) }
             val occlusionTex = if (decision.occlusionTextureId != null && decision.occlusionTextureId == decision.mrTextureId) {
                 mrTex
@@ -298,8 +301,10 @@ internal fun OfflineDressingRoomRenderer.rebuildAvatarAndAttachments(
             val emissiveKhr = emissiveTex?.let { pbr?.transforms?.get(TextureSlot.EMISSIVE) }
             val emissiveMask = decision.emissiveMask
             val legacyNormalUv = normalTex != null && decision.legacyNormalUv
-            val baseNeedsSrgbDecode = baseTex != null && uploadedTextures.colorRequiresShaderSrgbDecode
-            val emissiveNeedsSrgbDecode = emissiveTex != null && uploadedTextures.colorRequiresShaderSrgbDecode
+            val baseNeedsSrgbDecode = baseTex != null &&
+                uploadedTextures.colorTextureRequiresShaderSrgbDecode(decision.baseTextureId)
+            val emissiveNeedsSrgbDecode = emissiveTex != null &&
+                uploadedTextures.colorTextureRequiresShaderSrgbDecode(decision.emissiveTextureId)
             val doubleSided = effectivePbr?.doubleSided ?: false
             val mi = when (decision.shader) {
                 WorldRenderOptimization.FilamentFaceShader.HIDDEN -> {
@@ -316,6 +321,7 @@ internal fun OfflineDressingRoomRenderer.rebuildAvatarAndAttachments(
                             khr = baseKhr,
                             normalTexture = normalTex,
                             normalKhr = normalKhr,
+                            normalMapIsRg8 = normalMapIsRg8,
                             mrTexture = mrTex,
                             mrKhr = mrKhr,
                             emissiveTexture = emissiveTex,
@@ -336,6 +342,7 @@ internal fun OfflineDressingRoomRenderer.rebuildAvatarAndAttachments(
                             khr = baseKhr,
                             normalTexture = normalTex,
                             normalKhr = normalKhr,
+                            normalMapIsRg8 = normalMapIsRg8,
                             mrTexture = mrTex,
                             mrKhr = mrKhr,
                             emissiveTexture = emissiveTex,
@@ -358,6 +365,7 @@ internal fun OfflineDressingRoomRenderer.rebuildAvatarAndAttachments(
                         khr = baseKhr,
                         normalTexture = normalTex,
                         normalKhr = normalKhr,
+                        normalMapIsRg8 = normalMapIsRg8,
                         mrTexture = mrTex,
                         mrKhr = mrKhr,
                         emissiveTexture = emissiveTex,
@@ -378,6 +386,7 @@ internal fun OfflineDressingRoomRenderer.rebuildAvatarAndAttachments(
                         khr = baseKhr,
                         normalTexture = normalTex,
                         normalKhr = normalKhr,
+                        normalMapIsRg8 = normalMapIsRg8,
                         mrTexture = mrTex,
                         mrKhr = mrKhr,
                         emissiveTexture = emissiveTex,
@@ -398,6 +407,7 @@ internal fun OfflineDressingRoomRenderer.rebuildAvatarAndAttachments(
                         khr = baseKhr,
                         normalTexture = normalTex,
                         normalKhr = normalKhr,
+                        normalMapIsRg8 = normalMapIsRg8,
                         mrTexture = mrTex,
                         mrKhr = mrKhr,
                         emissiveTexture = emissiveTex,
@@ -419,6 +429,7 @@ internal fun OfflineDressingRoomRenderer.rebuildAvatarAndAttachments(
                             khr = baseKhr,
                             normalTexture = normalTex,
                             normalKhr = normalKhr,
+                            normalMapIsRg8 = normalMapIsRg8,
                             mrTexture = mrTex,
                             mrKhr = mrKhr,
                             emissiveTexture = emissiveTex,
@@ -438,6 +449,7 @@ internal fun OfflineDressingRoomRenderer.rebuildAvatarAndAttachments(
                             khr = baseKhr,
                             normalTexture = normalTex,
                             normalKhr = normalKhr,
+                            normalMapIsRg8 = normalMapIsRg8,
                             mrTexture = mrTex,
                             mrKhr = mrKhr,
                             emissiveTexture = emissiveTex,

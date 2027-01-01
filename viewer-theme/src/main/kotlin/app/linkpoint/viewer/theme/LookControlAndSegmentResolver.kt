@@ -822,7 +822,7 @@ fun resolveControlProfile(
             radioStyle = RadioControlStyle.STARGATE_CHAMFER,
             sliderThumbStyle = SliderThumbStyle.STARGATE_CHAMFER,
             sliderTrackStyle = trackStyle,
-            progressStyle = SkinProgressStyle.CHAMFERED_HUD,
+            progressStyle = SkinProgressStyle.STARGATE_CHEVRONS,
         )
 
         NavChrome.WINAMP_CLASSIC -> SkinControlProfile(

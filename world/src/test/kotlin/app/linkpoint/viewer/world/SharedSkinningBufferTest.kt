@@ -15,6 +15,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -1127,6 +1128,135 @@ class SharedSkinningBufferTest {
         atlas.release(h1)
         atlas.release(h2)
         assertEquals(0, atlas.activeSlabCount)
+    }
+
+    @Test
+    fun clearCpuOnlyReleasesPoolsAndHandlesWithoutDestroyingBuffers() {
+        var nextBufId = 1
+        val destroyed = mutableListOf<Int>()
+        var uploadCalls = 0
+        val atlas = AvatarSkinningAtlas<Int>(
+            createBuffer = { nextBufId++ },
+            destroyBuffer = { id -> destroyed += id },
+            uploadMatrices = { _, _, _, _ -> uploadCalls++ },
+        )
+
+        val avatarSkin = syntheticFittedMeshSkin(1.1f, 1.0f, 1.0f, 64)
+        val animeshSkin = syntheticFittedMeshSkin(1.2f, 1.0f, 1.0f, 64)
+        val avatarHandleA = atlas.acquire(
+            ownerKind = AvatarSkinningAtlas.PoolOwnerKind.AVATAR,
+            ownerLocalId = 101L,
+            skin = avatarSkin,
+            activeJointIndices = null,
+            boneCount = 64,
+        )
+        val avatarHandleB = atlas.acquire(
+            ownerKind = AvatarSkinningAtlas.PoolOwnerKind.AVATAR,
+            ownerLocalId = 101L,
+            skin = avatarSkin,
+            activeJointIndices = null,
+            boneCount = 64,
+        )
+        val animeshHandle = atlas.acquire(
+            ownerKind = AvatarSkinningAtlas.PoolOwnerKind.ANIMESH,
+            ownerLocalId = 202L,
+            skin = animeshSkin,
+            activeJointIndices = null,
+            boneCount = 64,
+        )
+        atlas.bind(avatarHandleA) { _, _ -> }
+        atlas.bind(avatarHandleB) { _, _ -> }
+        atlas.bind(animeshHandle) { _, _ -> }
+        val pose = AvatarRig.computePose(1.8f)
+        atlas.markSliceDirty(avatarHandleA, pose, poseRevision = 1L)
+        atlas.markSliceDirty(animeshHandle, pose, poseRevision = 1L)
+
+        assertEquals(2, atlas.activePoolCount)
+        assertEquals(1, atlas.activeAvatarCount)
+        assertEquals(1, atlas.activeAnimeshCount)
+        assertEquals(2, atlas.activeSlabCount)
+
+        atlas.clearCpuOnly()
+
+        assertTrue("clearCpuOnly() must not invoke destroyBuffer on pooled slabs", destroyed.isEmpty())
+        assertEquals(0, atlas.activePoolCount)
+        assertEquals(0, atlas.activeAvatarCount)
+        assertEquals(0, atlas.activeAnimeshCount)
+        assertEquals(0, atlas.activeSlabCount)
+        assertTrue(avatarHandleA.released)
+        assertTrue(avatarHandleB.released)
+        assertTrue(animeshHandle.released)
+        assertNull(avatarHandleA.onRebind)
+        assertNull(avatarHandleB.onRebind)
+        assertNull(animeshHandle.onRebind)
+
+        // Subsequent release() calls on stale handles must be safe no-ops without destroying buffers.
+        atlas.release(avatarHandleA)
+        atlas.release(avatarHandleB)
+        atlas.release(animeshHandle)
+        assertTrue(destroyed.isEmpty())
+
+        // Subsequent flushDirtySlabs() and repeated clearCpuOnly() calls must be no-ops.
+        val flushed = atlas.flushDirtySlabs(
+            flatten = { _, _, _, _ -> FloatArray(64 * SharedBoneStagingBuffer.FLOATS_PER_BONE) },
+        )
+        assertEquals(0, flushed)
+        assertEquals(0, uploadCalls)
+        atlas.clearCpuOnly()
+        assertTrue(destroyed.isEmpty())
+    }
+
+    @Test
+    fun clearCpuOnlyOnEmptyAtlasIsIdempotentNoOp() {
+        val destroyed = mutableListOf<Int>()
+        val atlas = AvatarSkinningAtlas<Int>(
+            createBuffer = { 1 },
+            destroyBuffer = { id -> destroyed += id },
+            uploadMatrices = { _, _, _, _ -> },
+        )
+
+        atlas.clearCpuOnly()
+        atlas.clearCpuOnly()
+
+        assertTrue(destroyed.isEmpty())
+        assertEquals(0, atlas.activePoolCount)
+        assertEquals(0, atlas.activeSlabCount)
+    }
+
+    @Test
+    fun clearDestroysAllActiveSlabBuffers() {
+        var nextBufId = 1
+        val destroyed = mutableListOf<Int>()
+        val atlas = AvatarSkinningAtlas<Int>(
+            createBuffer = { nextBufId++ },
+            destroyBuffer = { id -> destroyed += id },
+            uploadMatrices = { _, _, _, _ -> },
+        )
+
+        val h1 = atlas.acquire(
+            ownerKind = AvatarSkinningAtlas.PoolOwnerKind.AVATAR,
+            ownerLocalId = 301L,
+            skin = syntheticFittedMeshSkin(1.1f, 1.0f, 1.0f, 64),
+            activeJointIndices = null,
+            boneCount = 64,
+        )
+        val h2 = atlas.acquire(
+            ownerKind = AvatarSkinningAtlas.PoolOwnerKind.ANIMESH,
+            ownerLocalId = 302L,
+            skin = syntheticFittedMeshSkin(1.2f, 1.0f, 1.0f, 64),
+            activeJointIndices = null,
+            boneCount = 64,
+        )
+        val expectedBuffers = setOf(h1.buffer, h2.buffer)
+
+        atlas.clear()
+
+        assertEquals(expectedBuffers, destroyed.toSet())
+        assertEquals(2, destroyed.size)
+        assertEquals(0, atlas.activePoolCount)
+        assertEquals(0, atlas.activeSlabCount)
+        assertTrue(h1.released)
+        assertTrue(h2.released)
     }
 
     private fun syntheticFittedMeshSkin(

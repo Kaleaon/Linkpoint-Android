@@ -225,6 +225,14 @@ class ArSpatialInspectorRenderer(
     internal val supportsSrgbTextureUpload: Boolean = runCatching {
         Texture.isTextureFormatSupported(engine, Texture.InternalFormat.SRGB8_A8)
     }.getOrDefault(false)
+    internal val allowGpuMipmapGeneration: Boolean =
+        activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
+            RenderBackendProbe.isGpuMipmapGenerationSupportedOnOpenGlEs(context)
+    internal val studioUploadCapabilities: StudioTextureUploadCapabilities =
+        StudioTextureUploadCapabilities.probe(
+            engine = engine,
+            allowGpuMipmapGeneration = allowGpuMipmapGeneration,
+        )
     internal val stagingBufferPool = DressingRoomStagingBufferPool()
     internal val uploadedTextures = DressingRoomTextureCache<Texture>(supportsSrgbTextureUpload)
     internal val textureBudgetController = BuildStudioTextureBudgetController(uploadedTextures)
