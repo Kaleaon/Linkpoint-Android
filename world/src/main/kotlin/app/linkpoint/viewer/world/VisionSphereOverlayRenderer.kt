@@ -105,7 +105,7 @@ internal class VisionSphereOverlayRenderer(
 
     /**
      * Evaluate whether the mono scene depth pass is allowed this frame for either the active
-     * RLVa vision sphere (which overrides battery saver / conserve throttling) or optional
+     * RLVa vision sphere (which overrides power / thermal / balanced throttling) or optional
      * depth consumers (particles / god rays).
      */
     fun resolveSoftDepthAllowed(
@@ -113,18 +113,26 @@ internal class VisionSphereOverlayRenderer(
         hasActiveParticles: Boolean,
         effectiveBatterySaver: Boolean,
         conserveBudget: Boolean,
+        gpuOverloaded: Boolean = false,
+        thermalThrottling: Boolean = false,
+        allowOptionalPostFx: Boolean = true,
+        allowDedicatedSceneDepthPass: Boolean = true,
     ): Boolean {
         val visionSphereActiveNow = update(
             active = host.isVisionSphereRenderActive(),
             state = host.rlvaVisionSphere,
             avatarHeadWorld = host.lastAvatarHeadWorld,
         )
-        val optionalDepthAllowed = (hasActiveParticles || host.environmentRenderer.isGodRaysActive) &&
+        val optionalDepthAllowed = allowDedicatedSceneDepthPass &&
+            (hasActiveParticles || host.environmentRenderer.isGodRaysActive) &&
             shouldEnableParticleSoftDepthFade(
                 deviceTier = host.deviceTier,
                 batterySaverEnabled = effectiveBatterySaver,
                 conserveBudget = conserveBudget,
                 hasSceneDepthTexture = true,
+                gpuOverloaded = gpuOverloaded,
+                thermalThrottling = thermalThrottling,
+                allowOptionalPostFx = allowOptionalPostFx,
             )
         return (visionSphereActiveNow || optionalDepthAllowed) &&
             host.postProcessingSupported &&

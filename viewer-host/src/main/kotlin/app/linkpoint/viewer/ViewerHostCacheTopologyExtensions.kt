@@ -120,6 +120,8 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
     chatTranslationController.resetSessionState()
     chatIntelligenceController.resetSessionState()
     clearSessionTransientSkyState()
+    clearParcelLandResourcesReport()
+    clearParcelBudgetFocusLocalId()
     voiceLiveCaptions.resetForDisconnect()
     mcpPolicy.resetSessionState(reason = "grid_switch", clearAuditLog = true)
     mcpApprovalNotifications.cancelForSessionReset()
@@ -418,6 +420,8 @@ internal suspend fun ViewerHost.clearActiveGridCachesLocked() {
             inventorySoundPreview.stop()
             chatTranslationController.resetSessionState()
             chatIntelligenceController.resetSessionState()
+            clearParcelLandResourcesReport()
+            clearParcelBudgetFocusLocalId()
             try {
                 caches.clearAll()
             } finally {
@@ -476,6 +480,8 @@ internal suspend fun ViewerHost.clearAllGridCachesLocked() {
             inventorySoundPreview.stop()
             chatTranslationController.resetSessionState()
             chatIntelligenceController.resetSessionState()
+            clearParcelLandResourcesReport()
+            clearParcelBudgetFocusLocalId()
             try {
                 caches.clearAllGrids()
             } finally {

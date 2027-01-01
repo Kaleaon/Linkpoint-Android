@@ -2,6 +2,7 @@ package app.linkpoint.core
 
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
+import app.linkpoint.core.util.LocaleCollation
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.withPermit
@@ -348,7 +349,8 @@ internal fun ViewerSession.acceptOfferResultImpl(offer: PendingOffer): SessionAc
                     if (list.any { it.id == offer.groupId }) {
                         list
                     } else {
-                        (list + GroupInfo(offer.groupId, resolvedName, acceptNotices = true)).sortedBy { it.name.lowercase() }
+                        (list + GroupInfo(offer.groupId, resolvedName, acceptNotices = true))
+                            .sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
                     }
                 }
                 if (resolvedName == "—") requestGroupNames(listOf(offer.groupId))

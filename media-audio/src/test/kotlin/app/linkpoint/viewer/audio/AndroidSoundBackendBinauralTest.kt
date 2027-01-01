@@ -131,6 +131,35 @@ class AndroidSoundBackendBinauralTest {
     }
 
     @Test
+    fun `looping binaural source reports loop wrap through setOnLoopWrapped`() {
+        val harness = BinauralHarness()
+        try {
+            val soundId = UUID.randomUUID()
+            val shortLoop = FloatArray(300) { i ->
+                (0.5 * sin(2.0 * PI * 660.0 * i / BinauralHrtfMixer.SAMPLE_RATE_HZ)).toFloat()
+            }
+            harness.seedSound(soundId, fakeOggVorbis(), shortLoop)
+
+            val wrappedLatch = CountDownLatch(1)
+            val wrappedChannels = CopyOnWriteArrayList<Int>()
+            assertTrue(
+                "Binaural backend must advertise loop-wrap support",
+                harness.backend.setOnLoopWrapped { ch ->
+                    wrappedChannels += ch
+                    wrappedLatch.countDown()
+                },
+            )
+
+            harness.backend.setListenerPose(Listener(Vec3.ZERO))
+            harness.backend.play(channel = 21, soundId = soundId, loop = true, left = 0.8f, right = 0.8f)
+            assertTrue("Expected loop-wrap callback for channel 21", wrappedLatch.await(5, TimeUnit.SECONDS))
+            assertTrue("Expected channel 21 in wrapped callbacks: $wrappedChannels", 21 in wrappedChannels)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
     fun `attachPcmTap captures 256-frame stereo PCM blocks without stalling playback on ring overflow`() {
         val harness = BinauralHarness()
         try {

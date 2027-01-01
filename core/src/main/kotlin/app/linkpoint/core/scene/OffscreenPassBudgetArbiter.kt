@@ -1,13 +1,14 @@
 package app.linkpoint.core.scene
 
 /**
- * The eight offscreen GPU render passes coordinated by [OffscreenPassBudgetArbiter] within a single
- * `beginFrame`..`endFrame` command buffer.
+ * The offscreen GPU render passes coordinated by [OffscreenPassBudgetArbiter] within a single
+ * frame's command buffer.
  */
 enum class OffscreenPassKind(
     /** Visual urgency band: 0 = camera-coupled, 1 = projector passes, 2 = amortized background. */
     val urgencyBand: Int,
 ) {
+    SUN_SHADOW(urgencyBand = 0),
     WATER_REFRACTION(urgencyBand = 0),
     PLANAR_MIRROR(urgencyBand = 0),
     WATER_PLANAR_REFLECTION(urgencyBand = 0),

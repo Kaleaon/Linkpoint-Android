@@ -652,6 +652,8 @@ internal fun ViewerHost.clearSessionTransientStateImpl(
     groupInspectorState.value = null
     parcelInspectorJob?.cancel()
     parcelInspectorState.value = null
+    clearParcelLandResourcesReport()
+    clearParcelBudgetFocusLocalId()
     pendingAgentActionPrompt.value = null
     pendingObjectImInfo.value = null
     experienceInspectorJob?.cancel()

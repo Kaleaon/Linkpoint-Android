@@ -632,4 +632,120 @@ class ThemedAccordionSectionRobolectricTest {
             "5 items" in customDescriptions,
         )
     }
+
+    @Test
+    fun themedExpandableRowEmitsDirectionalToggleAudioAndSupportsNullOrCustomSound() {
+        var expanded by mutableStateOf(false)
+        var silentClicks = 0
+        var customClicks = 0
+        val emittedSounds = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { !it.light },
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { emittedSounds += it }) {
+                    Column {
+                        ThemedExpandableRow(
+                            expanded = expanded,
+                            onClick = { expanded = !expanded },
+                            modifier = Modifier.testTag("directional_expandable_row"),
+                        ) {
+                            Text("Directional Row")
+                        }
+                        ThemedExpandableRow(
+                            expanded = false,
+                            onClick = { silentClicks += 1 },
+                            sound = null,
+                            modifier = Modifier.testTag("silent_expandable_row"),
+                        ) {
+                            Text("Silent Row")
+                        }
+                        ThemedExpandableRow(
+                            expanded = false,
+                            onClick = { customClicks += 1 },
+                            sound = UiInteractionSound.BUTTON_TAP,
+                            modifier = Modifier.testTag("custom_sound_expandable_row"),
+                        ) {
+                            Text("Custom Sound Row")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val directionalRow = composeRule.onNodeWithTag("directional_expandable_row")
+        directionalRow.performClick()
+        composeRule.waitForIdle()
+        assertTrue("Expected row to expand on first click", expanded)
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON), emittedSounds)
+
+        directionalRow.performClick()
+        composeRule.waitForIdle()
+        assertFalse("Expected row to collapse on second click", expanded)
+        assertEquals(
+            listOf(UiInteractionSound.TOGGLE_ON, UiInteractionSound.TOGGLE_OFF),
+            emittedSounds,
+        )
+
+        emittedSounds.clear()
+        composeRule.onNodeWithTag("silent_expandable_row").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, silentClicks)
+        assertTrue(
+            "Expected sound = null to suppress audio emission, got $emittedSounds",
+            emittedSounds.isEmpty(),
+        )
+
+        composeRule.onNodeWithTag("custom_sound_expandable_row").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, customClicks)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), emittedSounds)
+    }
+
+    @Test
+    fun themedAccordionSectionHeaderEmitsDirectionalToggleAudioOnExpandAndCollapse() {
+        var expanded by mutableStateOf(false)
+        val emittedSounds = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { !it.light },
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { emittedSounds += it }) {
+                    ThemedAccordionSection(
+                        title = "Audio Feedback Section",
+                        expanded = expanded,
+                        onToggle = { expanded = !expanded },
+                        modifier = Modifier.testTag("audio_accordion_header"),
+                    ) {
+                        Text(
+                            text = "Accordion Body",
+                            modifier = Modifier.testTag("audio_accordion_body"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val header = composeRule.onNodeWithTag("audio_accordion_header")
+        header.performClick()
+        composeRule.waitForIdle()
+        assertTrue("Expected accordion to expand on first click", expanded)
+        composeRule.onNodeWithTag("audio_accordion_body").assertIsDisplayed()
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON), emittedSounds)
+
+        header.performClick()
+        composeRule.waitForIdle()
+        assertFalse("Expected accordion to collapse on second click", expanded)
+        composeRule.onNodeWithTag("audio_accordion_body").assertDoesNotExist()
+        assertEquals(
+            listOf(UiInteractionSound.TOGGLE_ON, UiInteractionSound.TOGGLE_OFF),
+            emittedSounds,
+        )
+    }
 }

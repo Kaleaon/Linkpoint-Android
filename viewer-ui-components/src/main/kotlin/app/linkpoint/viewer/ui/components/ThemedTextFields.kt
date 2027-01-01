@@ -888,7 +888,7 @@ private fun ThemedTextFieldShell(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val highContrast = LocalHighContrastEnabled.current
+    val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val frostedMode = rememberFrostedControlSurfaceMode(look = look, glassEnabled = glassEnabled)
     val useFrostedGlass = frostedMode == FrostedControlSurfaceMode.STANDALONE_GLASS
     val useNestedFrostedInset = frostedMode == FrostedControlSurfaceMode.NESTED_INSET
@@ -1807,7 +1807,7 @@ fun resolveThemedTextFieldColors(
     useNestedFrostedInset: Boolean = false,
     isHovered: Boolean = false,
 ): TextFieldColors {
-    val highContrast = LocalHighContrastEnabled.current
+    val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val stateTokens = rememberThemedControlStateTokens(
         look = look,
         colorScheme = colorScheme,

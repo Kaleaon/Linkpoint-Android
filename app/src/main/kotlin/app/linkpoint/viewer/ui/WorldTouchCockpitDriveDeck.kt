@@ -56,7 +56,9 @@ internal fun TouchCockpitDrivePadColumn(
     driveState: TouchCockpitDriveState,
     driveCallbacks: TouchCockpitDriveCallbacks,
     driveInteractions: TouchCockpitDriveInteractions,
+    modifier: Modifier = Modifier,
     compactHeight: Boolean = false,
+    enableVerticalScroll: Boolean = compactHeight,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -101,15 +103,15 @@ internal fun TouchCockpitDrivePadColumn(
             leftSteerInteraction = driveInteractions.left,
             rightSteerInteraction = driveInteractions.right,
             onPulseSteerStep = driveCallbacks.onPulseTurnStep,
-            modifier = Modifier.testTag("world_touch_cockpit_drive_deck"),
+            modifier = modifier.testTag("world_touch_cockpit_drive_deck"),
         )
         return
     }
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .widthIn(min = 156.dp, max = 220.dp)
-            .then(if (compactHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+            .then(if (enableVerticalScroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
             .testTag("world_touch_cockpit_drive_deck"),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(

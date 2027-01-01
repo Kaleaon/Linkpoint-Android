@@ -14,7 +14,10 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.ClickAction
+import app.linkpoint.core.scene.MediaEntry
+import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
@@ -430,6 +433,122 @@ class WorldRendererPickEffectsComposeRobolectricTest {
             assertEquals(avatarHit, state.selectedPick)
         } finally {
             host.setQuickTouchEnabled(previousQuickTouch)
+        }
+    }
+
+    @Test
+    fun openMediaClickActionEvaluatesPermsInteractAndKeepsDisplayOnlyFacesViewableInReadOnlyMode() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val previousQuickTouch = host.quickTouchEnabled.value
+        val renderer = FakeWorldRenderEngine()
+        var stateRef: WorldScreenState? = null
+
+        val ownerOnlyFace = MediaEntry(
+            homeUrl = "https://example.com/owner",
+            permsInteract = ObjectMediaPlayback.PERM_OWNER,
+        )
+        val anyoneFace = MediaEntry(
+            homeUrl = "https://example.com/public",
+            permsInteract = ObjectMediaPlayback.PERM_ANYONE,
+        )
+        val displayOnlyFace = MediaEntry(
+            homeUrl = "https://example.com/display",
+            permsInteract = 0,
+        )
+
+        val worldObjId = UUID.randomUUID()
+        val worldObj = SimObject(
+            localId = 301L,
+            fullId = worldObjId,
+            position = Vec3(2f, 2f, 0f),
+            clickAction = ClickAction.OPEN_MEDIA,
+            mediaEntries = listOf(ownerOnlyFace, anyoneFace, null),
+        )
+        val hudObjId = UUID.randomUUID()
+        val hudObj = SimObject(
+            localId = 302L,
+            fullId = hudObjId,
+            position = Vec3.ZERO,
+            attachmentPoint = AttachmentPoint.HUD_CENTER,
+            clickAction = ClickAction.OPEN_MEDIA,
+            mediaEntries = listOf(displayOnlyFace, ownerOnlyFace, null),
+        )
+        host.session.scene.putForTest(worldObj)
+        host.session.scene.putForTest(hudObj)
+
+        try {
+            host.setQuickTouchEnabled(true)
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    val state = rememberTestWorldScreenState(app = app, renderer = renderer)
+                    stateRef = state
+                    state.WorldRendererPickEffects()
+                }
+            }
+            composeRule.waitForIdle()
+
+            val state = requireNotNull(stateRef)
+
+            // In-world ClickAction.OPEN_MEDIA on non-media face 2 prefers interactive face 1 for non-owner.
+            val worldFallbackHit = PickHit(
+                obj = worldObj,
+                distance = 2.0f,
+                worldPoint = Vec3(2f, 2f, 0f),
+                localPoint = Vec3.ZERO,
+                faceIndex = 2,
+                uv = Vec3(0.5f, 0.5f, 0f),
+                isAvatar = false,
+                fullId = worldObjId,
+            )
+            composeRule.runOnUiThread {
+                renderer.onWorldPick?.invoke(worldFallbackHit)
+            }
+            composeRule.waitForIdle()
+            assertEquals(1, state.sharedMediaTarget?.faceIndex)
+            assertEquals(false, state.sharedMediaTarget?.isHud)
+
+            // In-world ClickAction.OPEN_MEDIA directly on restricted face 0 still opens sheet in read-only mode.
+            val worldRestrictedFaceHit = worldFallbackHit.copy(faceIndex = 0)
+            composeRule.runOnUiThread {
+                state.sharedMediaTarget = null
+                renderer.onWorldPick?.invoke(worldRestrictedFaceHit)
+            }
+            composeRule.waitForIdle()
+            assertEquals(0, state.sharedMediaTarget?.faceIndex)
+
+            // HUD ClickAction.OPEN_MEDIA on non-media face 2 treats worn HUD as owner -> prefers face 1 over display-only face 0.
+            val hudFallbackHit = PickHit(
+                obj = hudObj,
+                distance = 0f,
+                worldPoint = Vec3.ZERO,
+                localPoint = Vec3.ZERO,
+                faceIndex = 2,
+                uv = Vec3(0.5f, 0.5f, 0f),
+                isAvatar = false,
+                fullId = hudObjId,
+            )
+            composeRule.runOnUiThread {
+                state.sharedMediaTarget = null
+                renderer.onHudClickAction?.invoke(hudFallbackHit, ClickAction.OPEN_MEDIA)
+            }
+            composeRule.waitForIdle()
+            assertEquals(1, state.sharedMediaTarget?.faceIndex)
+            assertEquals(true, state.sharedMediaTarget?.isHud)
+
+            // HUD ClickAction.OPEN_MEDIA directly on display-only face 0 opens sheet in read-only mode.
+            val hudDisplayOnlyHit = hudFallbackHit.copy(faceIndex = 0)
+            composeRule.runOnUiThread {
+                state.sharedMediaTarget = null
+                renderer.onHudClickAction?.invoke(hudDisplayOnlyHit, ClickAction.OPEN_MEDIA)
+            }
+            composeRule.waitForIdle()
+            assertEquals(0, state.sharedMediaTarget?.faceIndex)
+            assertEquals(true, state.sharedMediaTarget?.isHud)
+        } finally {
+            host.setQuickTouchEnabled(previousQuickTouch)
+            val _ = host.session.scene.removeObjectLocal(worldObj.localId)
+            val _ = host.session.scene.removeObjectLocal(hudObj.localId)
         }
     }
 }

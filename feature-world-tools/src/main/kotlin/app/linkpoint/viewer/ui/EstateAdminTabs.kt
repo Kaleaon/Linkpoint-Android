@@ -81,6 +81,7 @@ enum class EstateAdminTab(val testTag: String, val labelRes: Int) {
     COVENANT("estate_admin_tab_covenant", FeatureWorldToolsR.string.settings_estate_admin_tab_covenant),
     EXPERIENCES("estate_admin_tab_experiences", FeatureWorldToolsR.string.settings_estate_admin_tab_experiences),
     PATHFINDING("estate_admin_tab_pathfinding", FeatureWorldToolsR.string.settings_estate_admin_tab_pathfinding),
+    ENVIRONMENT("estate_admin_tab_environment", FeatureWorldToolsR.string.settings_estate_admin_tab_environment),
 }
 
 enum class EstateAccessListKind(
@@ -900,6 +901,15 @@ fun EstateAdminTabs(
                 disconnectedMsg = disconnectedMsg,
                 onStatus = onStatus,
             )
+
+            EstateAdminTab.ENVIRONMENT -> SharedEepAdminSection(
+                host = host,
+                scope = EepAdminScope.REGION,
+                isConnected = isConnected,
+                canManage = canManageEstate,
+                region = region,
+                onStatus = onStatus,
+            )
         }
 
         ThemedButton(
@@ -1627,110 +1637,5 @@ private fun EstateAdminReadOnlyBanner() {
         tone = StatusBadgeTone.NEUTRAL,
         icon = LinkpointIcons.Status.Info,
         modifier = Modifier.testTag("estate_admin_read_only_banner"),
-    )
-}
-
-@Composable
-private fun EstateExperiencesTabContent(
-    host: ViewerHost,
-    isConnected: Boolean,
-    canManageEstate: Boolean,
-) {
-    val scope = rememberCoroutineScope()
-    val regionExperiences by host.session.regionExperiences.collectAsStateWithLifecycle()
-    LaunchedEffect(isConnected, regionExperiences.capabilitiesAvailable) {
-        if (
-            isConnected &&
-            regionExperiences.capabilitiesAvailable &&
-            !regionExperiences.loaded &&
-            !regionExperiences.loading
-        ) {
-            val _ = host.session.refreshRegionExperiences(force = false)
-        }
-    }
-    LandExperiencesPanel(
-        scopeTag = "estate",
-        categories = listOf(
-            LandExperienceListKind.KEY,
-            LandExperienceListKind.ALLOWED,
-            LandExperienceListKind.BLOCKED,
-        ),
-        listsByCategory = mapOf(
-            LandExperienceListKind.KEY to regionExperiences.keyIds,
-            LandExperienceListKind.ALLOWED to regionExperiences.allowedIds,
-            LandExperienceListKind.BLOCKED to regionExperiences.blockedIds,
-        ),
-        summaries = regionExperiences.summaries,
-        isConnected = isConnected,
-        capabilitiesAvailable = regionExperiences.capabilitiesAvailable,
-        findByNameAvailable = regionExperiences.findByNameAvailable,
-        canEdit = canManageEstate,
-        loading = regionExperiences.loading,
-        error = regionExperiences.error,
-        helperTextFor = { category ->
-            when (category) {
-                LandExperienceListKind.KEY -> stringResource(
-                    FeatureWorldToolsR.string.settings_land_experiences_estate_helper_key,
-                )
-
-                LandExperienceListKind.ALLOWED -> stringResource(
-                    FeatureWorldToolsR.string.settings_land_experiences_estate_helper_allowed,
-                )
-
-                LandExperienceListKind.BLOCKED -> stringResource(
-                    FeatureWorldToolsR.string.settings_land_experiences_estate_helper_blocked,
-                )
-            }
-        },
-        onAddExperience = { category, expId ->
-            val nextKey = when (category) {
-                LandExperienceListKind.KEY -> regionExperiences.keyIds.filterNot { it == expId } + expId
-                else -> regionExperiences.keyIds.filterNot { it == expId }
-            }
-            val nextAllowed = when (category) {
-                LandExperienceListKind.ALLOWED -> regionExperiences.allowedIds.filterNot { it == expId } + expId
-                else -> regionExperiences.allowedIds.filterNot { it == expId }
-            }
-            val nextBlocked = when (category) {
-                LandExperienceListKind.BLOCKED -> regionExperiences.blockedIds.filterNot { it == expId } + expId
-                else -> regionExperiences.blockedIds.filterNot { it == expId }
-            }
-            host.session.updateRegionExperiences(
-                keyIds = nextKey,
-                allowedIds = nextAllowed,
-                blockedIds = nextBlocked,
-            )
-        },
-        onRemoveExperience = { category, expId ->
-            val nextKey = if (category == LandExperienceListKind.KEY) {
-                regionExperiences.keyIds.filterNot { it == expId }
-            } else {
-                regionExperiences.keyIds
-            }
-            val nextAllowed = if (category == LandExperienceListKind.ALLOWED) {
-                regionExperiences.allowedIds.filterNot { it == expId }
-            } else {
-                regionExperiences.allowedIds
-            }
-            val nextBlocked = if (category == LandExperienceListKind.BLOCKED) {
-                regionExperiences.blockedIds.filterNot { it == expId }
-            } else {
-                regionExperiences.blockedIds
-            }
-            host.session.updateRegionExperiences(
-                keyIds = nextKey,
-                allowedIds = nextAllowed,
-                blockedIds = nextBlocked,
-            )
-        },
-        onRefresh = {
-            val _ = scope.launch {
-                val _ = host.session.refreshRegionExperiences(force = true)
-            }
-        },
-        onSearchByName = { query ->
-            host.session.findExperiencesByName(query)
-        },
-        worldInput = host.worldInput,
     )
 }

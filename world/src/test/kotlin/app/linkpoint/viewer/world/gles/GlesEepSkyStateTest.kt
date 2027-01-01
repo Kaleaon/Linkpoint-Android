@@ -1,10 +1,13 @@
 package app.linkpoint.viewer.world.gles
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.env.SkyState
+import app.linkpoint.viewer.world.CloudShadingTier
+import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -535,5 +538,126 @@ class GlesEepSkyStateTest {
                 assertTrue("ES2 SKY_CLOUDS must wrap with fract() before flipping uCloudNoiseNext", fractIdx in 0 until flipBIdx)
             }
         }
+    }
+
+    @Test
+    fun `resolveGlesCloudShadingTier gates volumetric clouds on tier, power, thermal, overload, preset toggle, and pass type`() {
+        assertEquals(
+            CloudShadingTier.VOLUMETRIC_CIRRUS,
+            resolveGlesCloudShadingTier(
+                presetLevel = GraphicsPreset.HIGH.level,
+                deviceTier = DeviceTier.STANDARD,
+                volumetricCloudsEnabled = true,
+                es3Pipeline = true,
+            ),
+        )
+        assertEquals(
+            CloudShadingTier.VOLUMETRIC_CIRRUS,
+            resolveGlesCloudShadingTier(
+                presetLevel = GraphicsPreset.ULTRA.level,
+                deviceTier = DeviceTier.HIGH_END,
+                volumetricCloudsEnabled = true,
+                es3Pipeline = true,
+            ),
+        )
+
+        // Fallback to LEGACY_SINGLE_TAP under every constrained, throttled, disabled, or offscreen gate.
+        assertEquals(
+            CloudShadingTier.LEGACY_SINGLE_TAP,
+            resolveGlesCloudShadingTier(
+                presetLevel = GraphicsPreset.ULTRA.level,
+                deviceTier = DeviceTier.CONSTRAINED,
+                volumetricCloudsEnabled = true,
+                es3Pipeline = true,
+            ),
+        )
+        assertEquals(
+            CloudShadingTier.LEGACY_SINGLE_TAP,
+            resolveGlesCloudShadingTier(
+                presetLevel = GraphicsPreset.ULTRA.level,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = true,
+                volumetricCloudsEnabled = true,
+                es3Pipeline = true,
+            ),
+        )
+        assertEquals(
+            CloudShadingTier.LEGACY_SINGLE_TAP,
+            resolveGlesCloudShadingTier(
+                presetLevel = GraphicsPreset.ULTRA.level,
+                deviceTier = DeviceTier.HIGH_END,
+                thermalThrottling = true,
+                volumetricCloudsEnabled = true,
+                es3Pipeline = true,
+            ),
+        )
+        assertEquals(
+            CloudShadingTier.LEGACY_SINGLE_TAP,
+            resolveGlesCloudShadingTier(
+                presetLevel = GraphicsPreset.ULTRA.level,
+                deviceTier = DeviceTier.HIGH_END,
+                gpuOverloaded = true,
+                volumetricCloudsEnabled = true,
+                es3Pipeline = true,
+            ),
+        )
+        assertEquals(
+            CloudShadingTier.LEGACY_SINGLE_TAP,
+            resolveGlesCloudShadingTier(
+                presetLevel = GraphicsPreset.ULTRA.level,
+                deviceTier = DeviceTier.HIGH_END,
+                allowOptionalPostFx = false,
+                volumetricCloudsEnabled = true,
+                es3Pipeline = true,
+            ),
+        )
+        assertEquals(
+            CloudShadingTier.LEGACY_SINGLE_TAP,
+            resolveGlesCloudShadingTier(
+                presetLevel = GraphicsPreset.ULTRA.level,
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingSupported = false,
+                volumetricCloudsEnabled = true,
+                es3Pipeline = true,
+            ),
+        )
+        assertEquals(
+            CloudShadingTier.LEGACY_SINGLE_TAP,
+            resolveGlesCloudShadingTier(
+                presetLevel = GraphicsPreset.ULTRA.level,
+                deviceTier = DeviceTier.HIGH_END,
+                volumetricCloudsEnabled = false,
+                es3Pipeline = true,
+            ),
+        )
+        assertEquals(
+            CloudShadingTier.LEGACY_SINGLE_TAP,
+            resolveGlesCloudShadingTier(
+                presetLevel = GraphicsPreset.ULTRA.level,
+                deviceTier = DeviceTier.HIGH_END,
+                volumetricCloudsEnabled = true,
+                es3Pipeline = false,
+            ),
+        )
+        assertEquals(
+            CloudShadingTier.LEGACY_SINGLE_TAP,
+            resolveGlesCloudShadingTier(
+                presetLevel = GraphicsPreset.ULTRA.level,
+                deviceTier = DeviceTier.HIGH_END,
+                volumetricCloudsEnabled = true,
+                es3Pipeline = true,
+                pictureInPictureMode = true,
+            ),
+        )
+        assertEquals(
+            CloudShadingTier.LEGACY_SINGLE_TAP,
+            resolveGlesCloudShadingTier(
+                presetLevel = GraphicsPreset.ULTRA.level,
+                deviceTier = DeviceTier.HIGH_END,
+                volumetricCloudsEnabled = true,
+                es3Pipeline = true,
+                isOffscreenReflectionPass = true,
+            ),
+        )
     }
 }

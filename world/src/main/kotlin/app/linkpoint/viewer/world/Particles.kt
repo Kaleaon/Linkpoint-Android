@@ -138,18 +138,25 @@ internal fun resolveParticleBillboardBasis(
 }
 
 /**
- * Gates soft-particle depth fade to Standard/High tiers when a scene depth texture is available
- * and neither Battery Saver nor the adaptive governor's CONSERVE budget is active.
+ * Gates soft-particle depth fade to Standard/High tiers when a scene depth texture is available,
+ * optional post-FX is allowed, and neither Battery Saver, GPU overload, thermal throttling, nor
+ * the adaptive governor's CONSERVE budget is active.
  */
 internal fun shouldEnableParticleSoftDepthFade(
     deviceTier: DeviceTier,
     batterySaverEnabled: Boolean,
     conserveBudget: Boolean,
     hasSceneDepthTexture: Boolean,
+    gpuOverloaded: Boolean = false,
+    thermalThrottling: Boolean = false,
+    allowOptionalPostFx: Boolean = true,
 ): Boolean = hasSceneDepthTexture &&
     deviceTier != DeviceTier.CONSTRAINED &&
     !batterySaverEnabled &&
-    !conserveBudget
+    !conserveBudget &&
+    !gpuOverloaded &&
+    !thermalThrottling &&
+    allowOptionalPostFx
 
 /**
  * Per-[DeviceTier] capacity limits for Filament [ParticleBatch] allocations.
