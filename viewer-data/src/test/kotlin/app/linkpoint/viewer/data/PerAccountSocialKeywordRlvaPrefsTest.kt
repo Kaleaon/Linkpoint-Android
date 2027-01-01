@@ -284,4 +284,140 @@ class PerAccountSocialKeywordRlvaPrefsTest {
         assertTrue(PrefsKeyRegistry.isExcludedKey("${Prefs.KEY_RLVA_TRUSTED_OWNERS_V3_PREFIX}$scopeSuffix"))
         assertNull(PrefsKeyRegistry.resolve("${Prefs.KEY_RLVA_TRUSTED_OWNERS_V3_PREFIX}$scopeSuffix"))
     }
+
+    @Test
+    fun isSyntheticAccountScopeDetectsFallbackScopesAcrossGrids() {
+        val (prefs, _) = newPrefs()
+        prefs.rememberedName = ""
+
+        assertTrue(isSyntheticAccountScope(""))
+        assertTrue(isSyntheticAccountScope("   "))
+        assertTrue(isSyntheticAccountScope("resident"))
+        assertTrue(isSyntheticAccountScope("Resident"))
+        assertTrue(isSyntheticAccountScope(prefs.defaultAccountScope()))
+        assertTrue(isSyntheticAccountScope(prefs.canonicalAccountScope("agni", "")))
+        assertTrue(isSyntheticAccountScope(prefs.canonicalAccountScope("aditi", "resident")))
+        assertTrue(isSyntheticAccountScope(prefs.canonicalAccountScope("local", "resident")))
+        assertTrue(isSyntheticAccountScope(prefs.canonicalAccountScope("custom_grid_example", "resident")))
+
+        assertFalse(isSyntheticAccountScope(prefs.canonicalAccountScope("agni", "Luna Vance")))
+        assertFalse(isSyntheticAccountScope(prefs.canonicalAccountScope("aditi", "Alice")))
+        assertFalse(isSyntheticAccountScope(prefs.canonicalAccountScope("custom_grid_example", "Bob Builder")))
+    }
+
+    @Test
+    fun syntheticPreLoginScopeReadsLegacyKeysReadOnlyUntilRealAccountMigratesOnce() {
+        val (prefs, sp) = newPrefs()
+        prefs.gridKey = "agni"
+        prefs.remember = false
+        prefs.rememberedName = ""
+
+        val legacyOwner = UUID.fromString("66666666-6666-6666-6666-666666666666")
+        val legacyGridOwnersKey = "${Prefs.KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX}${prefs.activeGridCacheKey}"
+        val legacyAutoReplaceXml = app.linkpoint.core.chat.AutoReplaceLlsdCodec.exportToXml(
+            listOf(AutoReplaceList(name = "Legacy", entries = mapOf("ty" to "thank you"))),
+        )
+
+        // Seed legacy pre-scoping keys (boolean, int, string, and trusted owners)
+        sp.data["rlva_enabled"] = true
+        sp.data["rlva_owner_verification_mode"] = RlvaOwnerVerificationMode.TRUSTED_OWNERS.name
+        sp.data[legacyGridOwnersKey] = legacyOwner.toString()
+        sp.data["rlva_trusted_owners"] = legacyOwner.toString()
+        sp.data["presence_away_message"] = "Legacy away message"
+        sp.data["presence_auto_away_timeout_seconds"] = 480
+        sp.data["presence_sync_android_dnd_to_busy"] = true
+        sp.data[Prefs.KEY_KEYWORD_ALERTS_ENABLED] = true
+        sp.data[Prefs.KEY_KEYWORD_ALERTS_LIST] = "legacy_alert"
+        sp.data[Prefs.KEY_CHAT_AUTO_REPLACE_ENABLED] = true
+        sp.data[Prefs.KEY_CHAT_AUTO_REPLACE_LISTS_XML] = legacyAutoReplaceXml
+
+        val syntheticScope = prefs.defaultAccountScope()
+        assertTrue(isSyntheticAccountScope(syntheticScope))
+
+        // Cold startup reads through defaultAccountScope() and explicit synthetic scope must return
+        // legacy values read-only without writing synthetic scoped keys or deleting legacy keys.
+        assertTrue(prefs.rlvaEnabled)
+        assertEquals(RlvaOwnerVerificationMode.TRUSTED_OWNERS, prefs.rlvaOwnerVerificationMode)
+        assertEquals(setOf(legacyOwner), prefs.loadRlvaTrustedOwnersForAccount(syntheticScope))
+        assertEquals("Legacy away message", prefs.awayMessageForAccount(syntheticScope))
+        assertEquals(480, prefs.autoAwayTimeoutSecondsForAccount(syntheticScope))
+        assertTrue(prefs.syncAndroidDndToBusyForAccount(syntheticScope))
+        assertTrue(prefs.loadKeywordAlertConfig(syntheticScope).enabled)
+        assertEquals("legacy_alert", prefs.loadKeywordAlertConfig(syntheticScope).rawKeywords)
+        assertTrue(prefs.chatAutoReplaceEnabledForAccount(syntheticScope))
+        assertEquals(1, prefs.loadChatAutoReplaceLists(syntheticScope).size)
+
+        // Every legacy key must still exist and no synthetic scoped key may have been created.
+        assertTrue(sp.contains("rlva_enabled"))
+        assertTrue(sp.contains("rlva_owner_verification_mode"))
+        assertTrue(sp.contains(legacyGridOwnersKey))
+        assertTrue(sp.contains("rlva_trusted_owners"))
+        assertTrue(sp.contains("presence_away_message"))
+        assertTrue(sp.contains("presence_auto_away_timeout_seconds"))
+        assertTrue(sp.contains("presence_sync_android_dnd_to_busy"))
+        assertTrue(sp.contains(Prefs.KEY_KEYWORD_ALERTS_ENABLED))
+        assertTrue(sp.contains(Prefs.KEY_KEYWORD_ALERTS_LIST))
+        assertTrue(sp.contains(Prefs.KEY_CHAT_AUTO_REPLACE_ENABLED))
+        assertTrue(sp.contains(Prefs.KEY_CHAT_AUTO_REPLACE_LISTS_XML))
+
+        val safeSynthetic = ChatLogStore.sanitizeKey(syntheticScope)
+        assertFalse(sp.contains("${Prefs.KEY_RLVA_ENABLED_V1_PREFIX}$safeSynthetic"))
+        assertFalse(sp.contains("${Prefs.KEY_RLVA_OWNER_VERIFICATION_MODE_V1_PREFIX}$safeSynthetic"))
+        assertFalse(sp.contains("${Prefs.KEY_RLVA_TRUSTED_OWNERS_V3_PREFIX}$safeSynthetic"))
+        assertFalse(sp.contains("${Prefs.KEY_PRESENCE_AWAY_MESSAGE_V1_PREFIX}$safeSynthetic"))
+        assertFalse(sp.contains("${Prefs.KEY_PRESENCE_AUTO_AWAY_TIMEOUT_SECONDS_V1_PREFIX}$safeSynthetic"))
+
+        // Real account A logs in (with rememberedName still blank) and migrates legacy keys once.
+        val realAccountA = prefs.canonicalAccountScope("agni", "Upgrading User")
+        assertTrue(prefs.rlvaEnabledForAccount(realAccountA))
+        assertEquals(RlvaOwnerVerificationMode.TRUSTED_OWNERS, prefs.rlvaOwnerVerificationModeForAccount(realAccountA))
+        assertEquals(setOf(legacyOwner), prefs.loadRlvaTrustedOwnersForAccount(realAccountA))
+        assertEquals("Legacy away message", prefs.awayMessageForAccount(realAccountA))
+        assertEquals(480, prefs.autoAwayTimeoutSecondsForAccount(realAccountA))
+        assertTrue(prefs.syncAndroidDndToBusyForAccount(realAccountA))
+        assertTrue(prefs.loadKeywordAlertConfig(realAccountA).enabled)
+        assertEquals("legacy_alert", prefs.loadKeywordAlertConfig(realAccountA).rawKeywords)
+        assertTrue(prefs.chatAutoReplaceEnabledForAccount(realAccountA))
+        assertEquals("Legacy", prefs.loadChatAutoReplaceLists(realAccountA).single().name)
+
+        // Legacy keys are cleaned up after real-account migration.
+        assertFalse(sp.contains("rlva_enabled"))
+        assertFalse(sp.contains("rlva_owner_verification_mode"))
+        assertFalse(sp.contains(legacyGridOwnersKey))
+        assertFalse(sp.contains("rlva_trusted_owners"))
+        assertFalse(sp.contains("presence_away_message"))
+        assertFalse(sp.contains("presence_auto_away_timeout_seconds"))
+        assertFalse(sp.contains("presence_sync_android_dnd_to_busy"))
+        assertFalse(sp.contains(Prefs.KEY_KEYWORD_ALERTS_ENABLED))
+        assertFalse(sp.contains(Prefs.KEY_KEYWORD_ALERTS_LIST))
+        assertFalse(sp.contains(Prefs.KEY_CHAT_AUTO_REPLACE_ENABLED))
+        assertFalse(sp.contains(Prefs.KEY_CHAT_AUTO_REPLACE_LISTS_XML))
+
+        // Second real account B starts with safe defaults (RLVa OFF).
+        val realAccountB = prefs.canonicalAccountScope("agni", "Second Alt")
+        assertFalse(prefs.rlvaEnabledForAccount(realAccountB))
+        assertEquals(RlvaOwnerVerificationMode.OWNER_ONLY, prefs.rlvaOwnerVerificationModeForAccount(realAccountB))
+        assertTrue(prefs.loadRlvaTrustedOwnersForAccount(realAccountB).isEmpty())
+        assertEquals(PresenceConfig.DEFAULT_AWAY_MESSAGE, prefs.awayMessageForAccount(realAccountB))
+        assertEquals(PresenceConfig.DEFAULT_AUTO_AWAY_TIMEOUT_SECONDS, prefs.autoAwayTimeoutSecondsForAccount(realAccountB))
+        assertFalse(prefs.syncAndroidDndToBusyForAccount(realAccountB))
+        assertFalse(prefs.loadKeywordAlertConfig(realAccountB).enabled)
+        assertFalse(prefs.chatAutoReplaceEnabledForAccount(realAccountB))
+    }
+
+    @Test
+    fun syntheticPreLoginScopeReadsGlobalLegacyTrustedOwnersWithoutDeletingThem() {
+        val (prefs, sp) = newPrefs()
+        prefs.rememberedName = ""
+        val legacyOwner = UUID.fromString("77777777-7777-7777-7777-777777777777")
+        sp.data["rlva_trusted_owners"] = legacyOwner.toString()
+
+        val syntheticScope = prefs.defaultAccountScope()
+        assertEquals(setOf(legacyOwner), prefs.loadRlvaTrustedOwnersForAccount(syntheticScope))
+        assertTrue(sp.contains("rlva_trusted_owners"))
+
+        val realAccount = prefs.canonicalAccountScope("agni", "Real Resident")
+        assertEquals(setOf(legacyOwner), prefs.loadRlvaTrustedOwnersForAccount(realAccount))
+        assertFalse(sp.contains("rlva_trusted_owners"))
+    }
 }

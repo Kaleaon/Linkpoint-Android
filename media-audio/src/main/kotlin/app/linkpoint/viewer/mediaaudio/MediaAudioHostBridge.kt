@@ -503,11 +503,12 @@ object MediaAudioHostBridge {
         val provider = resourceProviderImpl
         if (provider != null) {
             val resId = provider.stringResId(key)
+            val localizedContext = wrapLocalizedContext(context)
             val resolved = runCatching {
                 if (formatArgs.isEmpty()) {
-                    context.getString(resId)
+                    localizedContext.getString(resId)
                 } else {
-                    context.getString(resId, *formatArgs)
+                    localizedContext.getString(resId, *formatArgs)
                 }
             }.getOrNull()
             if (resolved != null) return resolved
@@ -530,11 +531,12 @@ object MediaAudioHostBridge {
         val provider = resourceProviderImpl
         if (provider != null) {
             val resId = provider.pluralsResId(key)
+            val localizedContext = wrapLocalizedContext(context)
             val resolved = runCatching {
                 if (formatArgs.isEmpty()) {
-                    context.resources.getQuantityString(resId, quantity)
+                    localizedContext.resources.getQuantityString(resId, quantity)
                 } else {
-                    context.resources.getQuantityString(resId, quantity, *formatArgs)
+                    localizedContext.resources.getQuantityString(resId, quantity, *formatArgs)
                 }
             }.getOrNull()
             if (resolved != null) return resolved
@@ -550,7 +552,7 @@ object MediaAudioHostBridge {
 
     fun wrapLocalizedContext(context: Context): Context {
         ensureInitialized()
-        return wrapLocalizedContextImpl(context)
+        return runCatching { wrapLocalizedContextImpl(context) }.getOrDefault(context)
     }
 
     fun resolveEffectiveLocale(context: Context): Locale {

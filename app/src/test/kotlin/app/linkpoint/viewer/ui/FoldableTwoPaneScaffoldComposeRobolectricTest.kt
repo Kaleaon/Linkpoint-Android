@@ -63,6 +63,7 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPack
@@ -75,12 +76,14 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -103,6 +106,19 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    private var previousAnimatorDurationScale: Float? = null
+
+    @Before
+    fun enableOsReducedMotionForIdle() {
+        previousAnimatorDurationScale = ReducedMotionTestHarness.enableOsReducedMotion()
+    }
+
+    @After
+    fun restoreAnimatorDurationScale() {
+        ReducedMotionTestHarness.restoreOsReducedMotion(previousAnimatorDurationScale)
+        previousAnimatorDurationScale = null
+    }
 
     private fun pumpFrames(count: Int = 4) {
         repeat(count) {
@@ -2659,7 +2675,7 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w840dp-h768dp-land")
-    fun nonWorldSplitHost_collapsedBookPinsPrimaryToLeadingHalfAndKeepsToggleOnTrailingSideInLtrAndRtl() {
+    fun nonWorldSplitHost_collapsedBookExpandsPrimaryFullWidthAndKeepsToggleOnTrailingSideInLtrAndRtl() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val bookPosture = WindowPostureState(
             kind = DevicePostureKind.BOOK,
@@ -2721,39 +2737,40 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
         pumpFrames()
         assertFalse(sidePaneVisible)
         assertTrue(composeRule.onAllNodesWithTag("non_world_split_secondary_pane").fetchSemanticsNodes().isEmpty())
+        assertTrue(
+            "Expected posture_hinge_spacer omitted when collapsed in BOOK",
+            composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty(),
+        )
 
-        // LTR: primary stays inside [0, 416], hinge stays at [416, 424], toggle rail sits on trailing [424, 840].
+        // LTR: primary expands full width beside the 48dp trailing toggle rail at physical right [792, 840].
         val ltrPrimary = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
-        val ltrHinge = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
         val ltrToggle = composeRule.onNodeWithTag("non_world_side_pane_toggle").getUnclippedBoundsInRoot()
         assertEquals(0f, ltrPrimary.left.value, 1f)
-        assertEquals(416f, ltrPrimary.right.value, 1f)
-        assertEquals(416f, ltrHinge.left.value, 1f)
-        assertEquals(424f, ltrHinge.right.value, 1f)
-        assertTrue(
-            "Expected LTR toggle rail (${ltrToggle.left}) on trailing side of hinge (${ltrHinge.right})",
-            ltrToggle.left >= ltrHinge.right - 1.dp,
-        )
+        assertEquals(48f, ltrToggle.width.value, 1f)
+        assertEquals(840f, ltrToggle.right.value, 2f)
+        assertEquals(ltrToggle.left.value, ltrPrimary.right.value, 2f)
+        assertEquals(840f - 48f, ltrPrimary.width.value, 2f)
 
-        // RTL: primary stays inside physical right [424, 840], hinge stays at [416, 424], toggle rail sits on physical left [0, 416].
+        // RTL: toggle rail sits at trailing (physical left) [0, 48] and primary expands across [48, 840].
         layoutDirection = LayoutDirection.Rtl
         pumpFrames()
-        val rtlPrimary = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
-        val rtlHinge = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
-        val rtlToggle = composeRule.onNodeWithTag("non_world_side_pane_toggle").getUnclippedBoundsInRoot()
-        assertEquals(424f, rtlPrimary.left.value, 1f)
-        assertEquals(840f, rtlPrimary.right.value, 1f)
-        assertEquals(416f, rtlHinge.left.value, 1f)
-        assertEquals(424f, rtlHinge.right.value, 1f)
         assertTrue(
-            "Expected RTL toggle rail (${rtlToggle.right}) on trailing (physical left) side of hinge (${rtlHinge.left})",
-            rtlToggle.right <= rtlHinge.left + 1.dp,
+            "Expected posture_hinge_spacer omitted when collapsed in RTL BOOK",
+            composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty(),
         )
+        val rtlPrimary = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
+        val rtlToggle = composeRule.onNodeWithTag("non_world_side_pane_toggle").getUnclippedBoundsInRoot()
+        assertEquals(0f, rtlToggle.left.value, 2f)
+        assertEquals(48f, rtlToggle.width.value, 1f)
+        assertEquals(rtlToggle.right.value, rtlPrimary.left.value, 2f)
+        assertEquals(840f, rtlPrimary.right.value, 1f)
+        assertEquals(840f - 48f, rtlPrimary.width.value, 2f)
 
-        // Clicking the restore rail remounts the secondary pane without losing primary state.
+        // Clicking the restore rail remounts the hinge spacer and secondary pane without losing primary state.
         val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").performClick()
         pumpFrames()
         assertTrue(sidePaneVisible)
+        val _ = composeRule.onNodeWithTag("posture_hinge_spacer").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("non_world_split_secondary_pane").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("book_collapsed_primary_text", useUnmergedTree = true).assertTextEquals("clicks:1")
         assertEquals(0, primaryDisposals)
@@ -3425,5 +3442,251 @@ class FoldableTwoPaneScaffoldComposeRobolectricTest {
             highContrastOverride = true,
             label = "LoginScreen book TERMINAL HIGH_CONTRAST",
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun foldableTwoPaneScaffold_collapsedBookExpandsPrimaryFullWidthBesideTrailingRailAndPreservesState() {
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 500, top = 0, right = 524, bottom = 768),
+            isSeparating = true,
+        )
+        var showSecondary by mutableStateOf(false)
+        var primaryDisposals = 0
+        val primaryTokens = mutableListOf<Any>()
+        var observedLeadingSpanDp: Dp? = 999.dp
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    FoldableTwoPaneScaffold(
+                        splitMode = SplitCockpitMode.BOOK,
+                        posture = bookPosture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 1024f,
+                        containerHeightPx = 768f,
+                        showSecondary = showSecondary,
+                        trailingHorizontalRail = {
+                            Box(
+                                modifier = Modifier
+                                    .width(48.dp)
+                                    .fillMaxHeight()
+                                    .testTag("collapsed_book_trailing_rail"),
+                            )
+                        },
+                        primaryContent = { paneModifier ->
+                            val token = remember { Any() }
+                            var clicks by remember { mutableIntStateOf(0) }
+                            primaryTokens += token
+                            observedLeadingSpanDp = LocalFoldableLeadingPaneSpanDp.current
+                            DisposableEffect(Unit) {
+                                onDispose { primaryDisposals++ }
+                            }
+                            Box(
+                                modifier = paneModifier
+                                    .testTag("collapsed_book_primary_pane")
+                                    .clickable { clicks++ },
+                            ) {
+                                Text("clicks:$clicks", modifier = Modifier.testTag("collapsed_book_primary_count"))
+                            }
+                        },
+                        secondaryContent = { paneModifier ->
+                            Box(modifier = paneModifier.testTag("collapsed_book_secondary_pane"))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val initialToken = primaryTokens.first()
+        val _ = composeRule.onNodeWithTag("collapsed_book_primary_pane").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule
+            .onNodeWithTag("collapsed_book_primary_count", useUnmergedTree = true)
+            .assertTextEquals("clicks:1")
+
+        // Collapsed BOOK: primary expands across full width beside the 48dp trailing rail with no hinge spacer.
+        assertTrue(
+            "Expected posture_hinge_spacer omitted when BOOK is collapsed",
+            composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty(),
+        )
+        assertTrue(
+            "Expected secondary pane omitted when BOOK is collapsed",
+            composeRule.onAllNodesWithTag("collapsed_book_secondary_pane").fetchSemanticsNodes().isEmpty(),
+        )
+        assertNull("Expected null LocalFoldableLeadingPaneSpanDp when BOOK is collapsed", observedLeadingSpanDp)
+
+        val collapsedPrimary = composeRule.onNodeWithTag("collapsed_book_primary_pane").getUnclippedBoundsInRoot()
+        val collapsedRail = composeRule.onNodeWithTag("collapsed_book_trailing_rail").getUnclippedBoundsInRoot()
+        assertEquals(0f, collapsedPrimary.left.value, 1f)
+        assertEquals(48f, collapsedRail.width.value, 1f)
+        assertEquals(1024f, collapsedRail.right.value, 2f)
+        assertEquals(collapsedRail.left.value, collapsedPrimary.right.value, 2f)
+        assertEquals(1024f - 48f, collapsedPrimary.width.value, 2f)
+
+        // Expand BOOK: hinge-aligned split returns without disposing primary slot.
+        composeRule.runOnIdle { showSecondary = true }
+        composeRule.waitForIdle()
+
+        val expandedPrimary = composeRule.onNodeWithTag("collapsed_book_primary_pane").getUnclippedBoundsInRoot()
+        val expandedSpacer = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val _ = composeRule.onNodeWithTag("collapsed_book_secondary_pane").assertIsDisplayed()
+        assertNotNull("Expected non-null LocalFoldableLeadingPaneSpanDp when BOOK expanded", observedLeadingSpanDp)
+        assertEquals(500f, observedLeadingSpanDp!!.value, 2f)
+        assertEquals(500f, expandedPrimary.width.value, 2f)
+        assertEquals(500f, expandedSpacer.left.value, 2f)
+        assertEquals(524f, expandedSpacer.right.value, 2f)
+        val _ = composeRule
+            .onNodeWithTag("collapsed_book_primary_count", useUnmergedTree = true)
+            .assertTextEquals("clicks:1")
+
+        // Collapse BOOK again: returns to full width without disposing primary slot.
+        composeRule.runOnIdle { showSecondary = false }
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "Expected posture_hinge_spacer omitted after re-collapsing BOOK",
+            composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty(),
+        )
+        assertTrue(
+            "Expected secondary pane omitted after re-collapsing BOOK",
+            composeRule.onAllNodesWithTag("collapsed_book_secondary_pane").fetchSemanticsNodes().isEmpty(),
+        )
+        assertNull("Expected null LocalFoldableLeadingPaneSpanDp after re-collapsing BOOK", observedLeadingSpanDp)
+        val reCollapsedPrimary = composeRule.onNodeWithTag("collapsed_book_primary_pane").getUnclippedBoundsInRoot()
+        assertEquals(1024f - 48f, reCollapsedPrimary.width.value, 2f)
+        val _ = composeRule
+            .onNodeWithTag("collapsed_book_primary_count", useUnmergedTree = true)
+            .assertTextEquals("clicks:1")
+        assertEquals("Primary slot should never dispose across BOOK collapse/expand", 0, primaryDisposals)
+        for (token in primaryTokens) {
+            assertSame(initialToken, token)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun nonWorldSplitHost_collapsedBookFillsWidthBesideToggleRailAndPreservesState() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 500, top = 0, right = 524, bottom = 768),
+            isSeparating = true,
+        )
+        var sidePaneVisible by mutableStateOf(DEFAULT_SIDE_PANE_VISIBLE)
+        var primaryDisposals = 0
+        val primaryTokens = mutableListOf<Any>()
+        var observedLeadingSpanDp: Dp? = 999.dp
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = NavDestination.MORE,
+                        splitMode = SplitCockpitMode.BOOK,
+                        posture = bookPosture,
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 1024f,
+                        containerHeightPx = 768f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        sidePaneVisible = sidePaneVisible,
+                        onToggleSidePaneVisible = { sidePaneVisible = !sidePaneVisible },
+                    ) {
+                        val token = remember { Any() }
+                        var clicks by remember { mutableIntStateOf(0) }
+                        primaryTokens += token
+                        observedLeadingSpanDp = LocalFoldableLeadingPaneSpanDp.current
+                        DisposableEffect(Unit) {
+                            onDispose { primaryDisposals++ }
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("collapsed_book_host_primary_box")
+                                .clickable { clicks++ },
+                        ) {
+                            Text("clicks:$clicks", modifier = Modifier.testTag("collapsed_book_host_primary_count"))
+                        }
+                    }
+                }
+            }
+        }
+        pumpFrames()
+
+        val initialToken = primaryTokens.first()
+        val _ = composeRule.onNodeWithTag("collapsed_book_host_primary_box").performClick()
+        pumpFrames()
+        val _ = composeRule
+            .onNodeWithTag("collapsed_book_host_primary_count", useUnmergedTree = true)
+            .assertTextEquals("clicks:1")
+
+        // Default collapsed BOOK: primary fills width beside 48dp toggle rail, no hinge spacer or blank right half.
+        assertFalse("Expected DEFAULT_SIDE_PANE_VISIBLE to start collapsed", sidePaneVisible)
+        assertTrue(
+            "Expected secondary pane omitted when collapsed in BOOK",
+            composeRule.onAllNodesWithTag("non_world_split_secondary_pane").fetchSemanticsNodes().isEmpty(),
+        )
+        assertTrue(
+            "Expected posture_hinge_spacer omitted when collapsed in BOOK",
+            composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty(),
+        )
+        assertNull("Expected null LocalFoldableLeadingPaneSpanDp when BOOK collapsed", observedLeadingSpanDp)
+
+        val collapsedPrimary = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
+        val collapsedToggle = composeRule.onNodeWithTag("non_world_side_pane_toggle").getUnclippedBoundsInRoot()
+        val collapsedToggleSemantics = composeRule.onNodeWithTag("non_world_side_pane_toggle").fetchSemanticsNode()
+        assertEquals(
+            app.getString(R.string.a11y_state_collapsed),
+            collapsedToggleSemantics.config[SemanticsProperties.StateDescription],
+        )
+        assertEquals(48f, collapsedToggle.width.value, 1f)
+        assertEquals(1024f, collapsedToggle.right.value, 2f)
+        assertEquals(collapsedToggle.left.value, collapsedPrimary.right.value, 2f)
+        assertEquals(1024f - 48f, collapsedPrimary.width.value, 2f)
+
+        // Tap toggle rail to expand into hinge-aware BOOK split.
+        val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").performClick()
+        pumpFrames()
+
+        assertTrue("Expected sidePaneVisible to be true after toggle", sidePaneVisible)
+        val expandedPrimary = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
+        val _ = composeRule.onNodeWithTag("posture_hinge_spacer").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("non_world_split_secondary_pane").assertExists()
+        assertNotNull("Expected non-null LocalFoldableLeadingPaneSpanDp when BOOK expanded", observedLeadingSpanDp)
+        assertEquals(500f, observedLeadingSpanDp!!.value, 2f)
+        assertEquals(500f, expandedPrimary.width.value, 2f)
+        val _ = composeRule
+            .onNodeWithTag("collapsed_book_host_primary_count", useUnmergedTree = true)
+            .assertTextEquals("clicks:1")
+
+        // Tap toggle again to collapse back to full width without disposing primary slot.
+        val _ = composeRule.onNodeWithTag("non_world_side_pane_toggle").performClick()
+        pumpFrames()
+
+        assertFalse("Expected sidePaneVisible to be false after second toggle", sidePaneVisible)
+        assertTrue(
+            "Expected secondary pane omitted after re-collapsing BOOK",
+            composeRule.onAllNodesWithTag("non_world_split_secondary_pane").fetchSemanticsNodes().isEmpty(),
+        )
+        assertTrue(
+            "Expected posture_hinge_spacer omitted after re-collapsing BOOK",
+            composeRule.onAllNodesWithTag("posture_hinge_spacer").fetchSemanticsNodes().isEmpty(),
+        )
+        assertNull("Expected null LocalFoldableLeadingPaneSpanDp after re-collapsing BOOK", observedLeadingSpanDp)
+        val reCollapsedPrimary = composeRule.onNodeWithTag("non_world_split_primary_pane").getUnclippedBoundsInRoot()
+        assertEquals(1024f - 48f, reCollapsedPrimary.width.value, 2f)
+        val _ = composeRule
+            .onNodeWithTag("collapsed_book_host_primary_count", useUnmergedTree = true)
+            .assertTextEquals("clicks:1")
+        assertEquals("Primary slot should never dispose across BOOK collapse/expand", 0, primaryDisposals)
+        for (token in primaryTokens) {
+            assertSame(initialToken, token)
+        }
     }
 }

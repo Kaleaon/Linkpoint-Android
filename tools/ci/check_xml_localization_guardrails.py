@@ -42,6 +42,7 @@ _TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
 if _TOOLS_CI_DIR not in sys.path:
     sys.path.insert(0, _TOOLS_CI_DIR)
 
+from android_res_modules import discover_android_string_res_modules  # noqa: E402
 from kotlin_lexing_helpers import strip_kotlin_comments as _strip_kotlin_comments  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -75,6 +76,7 @@ PROTOCOL_JARGON_DENYLIST_RE = re.compile(
 # performance-overlay, and expanded technical-detail string resources.
 PROTOCOL_JARGON_KEY_ALLOWLIST: frozenset[str] = frozenset(
     {
+        "core_syschat_updated_pbr_terrain",
         "diagnostics_network_panel_subtitle",
         "diagnostics_udp_inbound_label",
         "diagnostics_udp_outbound_label",
@@ -151,20 +153,37 @@ TOOLS_IGNORE_ATTR = "{http://schemas.android.com/tools}ignore"
 COUNTABLE_NOUN_RE = re.compile(
     r"%\d+\$[ds]\+?\s+(?:[A-Za-z]+\s+){0,2}"
     r"(?:angles?|assets?|avatars?|bytes?|contents?|demos?|faces?|folders?|frames?|groups?|items?|layers?|linksets?|"
-    r"notices?|overrides?|parts?|prims?|seconds?|sliders?|slots?|steps?|swatch(?:es)?|uploads?|wearables?)\b",
+    r"notices?|overrides?|parts?|prims?|seconds?|sliders?|slots?|steps?|swatch(?:es)?|textures?|triangles?|uploads?|wearables?)\b",
     re.IGNORECASE,
 )
 UNSUPPRESSED_INTEGER_COUNT_PLURAL_RE = re.compile(
     r"%\d+\$d\+?\s+(?:[A-Za-z]+\s+){0,2}"
     r"(?:angles|assets|avatars|bytes|contents|demos|faces|folders|frames|groups|items|layers|linksets|"
-    r"notices|overrides|parts|prims|seconds|sliders|slots|steps|swatches|uploads|wearables)\b",
+    r"notices|overrides|parts|prims|seconds|sliders|slots|steps|swatches|textures|triangles|uploads|wearables)\b",
     re.IGNORECASE,
 )
 KNOWN_MULTI_COUNT_PLURAL_EXEMPTIONS: frozenset[str] = frozenset(
     {
+        "snapshot_preview_outfit_credits_selected_count",
         "world_build_rez_studio_plan_failed_missing_asset_payload",
         "world_lsl_preproc_diag_output_size_limit_exceeded",
     }
+)
+URI_STRIP_RE = re.compile(r"(?:https?|wss?|secondlife|hop|sl)://\S+|mailto:\S+", re.IGNORECASE)
+EXEMPT_ENGLISH_PHRASES_RE = re.compile(
+    r"\b(?:Bakes on Mesh|Second Life Marketplace|Second Life\s*/\s*OpenSim|"
+    r"Second Life ModifyLand|Second Life Twin-Stick|Lovense Standard API|"
+    r"Lovense Remote\s*/\s*Connect|Lovense Remote|Lovense Connect|Push-to-Talk|"
+    r"Wi-Fi\s*/\s*LAN|OpenGL ES|Filament PBR|Picture-in-Picture|Multi-LOD LLMesh|"
+    r"kHz Mono Ogg Vorbis|Mono Ogg Vorbis|Kaleaon/Linkpoint-Android|YYYY-MM-DD\s+HH:MM)\b",
+    re.IGNORECASE,
+)
+# Kept 1:1 with UiLocalizationCoverageTest.kt.
+NON_LATIN_ENGLISH_UI_LEAK_RE = re.compile(
+    r"(?<![A-Za-z0-9_/-])(?:"
+    r"Active|Enabled|Disabled|Paused|Panic|Saved|Copy|Unpack\s+Box|"
+    r"Settings|Advanced|Safety|Preview|Download|Physics|Server|Saver"
+    r")(?![A-Za-z0-9_/-])"
 )
 PASSTHROUGH_WHITESPACE_RE = re.compile(r"[\s\u00A0]+")
 TIME_12_HOUR_RE = re.compile(r"\b\d{1,2}:\d{2}\s*(?:AM|PM)\b", re.IGNORECASE)
@@ -554,6 +573,30 @@ def check_glossary_and_prefix_violations(
                 )
             )
     return found
+
+
+def find_non_latin_english_ui_leak_violations(
+    locale_dir_name: str,
+    location: str,
+    localized_text: str,
+) -> list[LocalizationViolation]:
+    """Flag unexempted common English UI words leaked inside non-Latin Tier-1 strings."""
+    if locale_dir_name not in TARGET_SCRIPT_REGEX_BY_LOCALE:
+        return []
+    without_placeholders = FORMAT_PLACEHOLDER_STRIP_RE.sub(" ", localized_text)
+    without_uris = URI_STRIP_RE.sub(" ", without_placeholders)
+    cleaned = EXEMPT_ENGLISH_PHRASES_RE.sub(" ", without_uris)
+    matches = sorted({m.group(0) for m in NON_LATIN_ENGLISH_UI_LEAK_RE.finditer(cleaned)})
+    if not matches:
+        return []
+    tokens = ", ".join(matches)
+    return [
+        LocalizationViolation(
+            category="non_latin_english_ui_leak",
+            location=location,
+            detail=f'untranslated English UI word(s) ({tokens}) in {locale_dir_name}: "{localized_text}"',
+        )
+    ]
 
 
 def extract_placeholders(text: str) -> dict[int, str]:
@@ -1047,6 +1090,14 @@ def check_xml_localization(
                                 )
                             )
 
+                        violations.extend(
+                            find_non_latin_english_ui_leak_violations(
+                                locale_dir_name=locale_dir_name,
+                                location=f"{locale_dir_name}/{file_name}:string:{name}",
+                                localized_text=text,
+                            )
+                        )
+
                     if has_balanced_parentheses(base_entry.text) and not has_balanced_parentheses(text):
                         violations.append(
                             LocalizationViolation(
@@ -1172,6 +1223,14 @@ def check_xml_localization(
                                         detail=f'missing target script for {locale_dir_name} ("{item_text}")',
                                     )
                                 )
+
+                            violations.extend(
+                                find_non_latin_english_ui_leak_violations(
+                                    locale_dir_name=locale_dir_name,
+                                    location=f"{locale_dir_name}/{file_name}:plurals:{name}[{quantity}]",
+                                    localized_text=item_text,
+                                )
+                            )
 
                         if has_balanced_parentheses(base_plural.other_text) and not has_balanced_parentheses(item_text):
                             violations.append(
@@ -1473,23 +1532,55 @@ def main(argv: list[str] | None = None) -> int:
         )
         validated_modules.append(("custom", len(discover_base_string_catalogs(res_dir / "values"))))
     else:
-        app_res_dir = repo_root / DEFAULT_RES_REL_PATH
         app_allowlist_path = (
             args.allowlist.resolve()
             if args.allowlist is not None
             else (repo_root / DEFAULT_ALLOWLIST_REL_PATH)
         )
-        violations.extend(
-            check_xml_localization(
-                res_dir=app_res_dir,
-                allowlist_path=app_allowlist_path,
-                require_tier1=args.require_tier1,
-            )
-        )
-        validated_modules.append((":app", len(discover_base_string_catalogs(app_res_dir / "values"))))
+        discovered_modules = discover_android_string_res_modules(repo_root)
+        discovered_names = {module.module_name for module in discovered_modules}
 
-        wear_res_dir = repo_root / WEAR_RES_REL_PATH
-        if wear_res_dir.is_dir() or args.require_wear:
+        if "app" not in discovered_names:
+            app_res_dir = repo_root / DEFAULT_RES_REL_PATH
+            violations.extend(
+                check_xml_localization(
+                    res_dir=app_res_dir,
+                    allowlist_path=app_allowlist_path,
+                    require_tier1=args.require_tier1,
+                )
+            )
+            validated_modules.append((":app", len(discover_base_string_catalogs(app_res_dir / "values"))))
+
+        for module in discovered_modules:
+            if module.module_name == "app":
+                allowlist_path = app_allowlist_path
+                location_prefix = ""
+            elif module.module_name == "wear":
+                allowlist_path = repo_root / WEAR_ALLOWLIST_REL_PATH
+                location_prefix = f"{module.rel_res_dir.as_posix()}/"
+            else:
+                module_allowlist = (
+                    repo_root
+                    / module.module_name
+                    / "src/test/resources/localization/english_passthrough_allowlist.txt"
+                )
+                allowlist_path = module_allowlist if module_allowlist.is_file() else app_allowlist_path
+                location_prefix = f"{module.rel_res_dir.as_posix()}/"
+
+            violations.extend(
+                check_xml_localization(
+                    res_dir=module.res_dir,
+                    allowlist_path=allowlist_path,
+                    require_tier1=args.require_tier1,
+                    location_prefix=location_prefix,
+                )
+            )
+            validated_modules.append(
+                (module.gradle_path, len(discover_base_string_catalogs(module.res_dir / "values")))
+            )
+
+        if "wear" not in discovered_names and args.require_wear:
+            wear_res_dir = repo_root / WEAR_RES_REL_PATH
             wear_allowlist_path = repo_root / WEAR_ALLOWLIST_REL_PATH
             violations.extend(
                 check_xml_localization(
@@ -1502,16 +1593,6 @@ def main(argv: list[str] | None = None) -> int:
             validated_modules.append(
                 (":wear", len(discover_base_string_catalogs(wear_res_dir / "values")))
             )
-
-        for feature_res_rel in MOBILE_FEATURE_RES_REL_PATHS:
-            feature_res_dir = repo_root / feature_res_rel
-            if feature_res_dir.is_dir():
-                violations.extend(
-                    check_protocol_jargon_in_res_dir(
-                        res_dir=feature_res_dir,
-                        location_prefix=f"{feature_res_rel.as_posix()}/",
-                    )
-                )
 
     if args.app_test_dir is not None:
         violations.extend(
