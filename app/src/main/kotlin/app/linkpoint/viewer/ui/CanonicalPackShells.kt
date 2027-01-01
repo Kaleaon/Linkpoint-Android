@@ -482,17 +482,18 @@ internal fun BrutalistShell(
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
             topBar = {
+                val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
                 ShellTopBarFrame(
                     host = state.host,
                     modifier = Modifier.background(cs.surface),
                 ) {
                     ShellHeaderWithBottomRule(
-                        overlayRule = compactPolicy.collapseHeaderToSingleLine,
+                        overlayRule = collapseHeader,
                         rule = { ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.outline) },
                     ) {
                         ShellHeaderRow(
                             state = state,
-                            modifier = if (compactPolicy.collapseHeaderToSingleLine) {
+                            modifier = if (collapseHeader) {
                                 Modifier.padding(horizontal = spacingUnit, vertical = 0.dp)
                             } else {
                                 Modifier.padding(horizontal = spacingUnit, vertical = spacingUnit)
@@ -502,6 +503,7 @@ internal fun BrutalistShell(
                             titleStyle = MaterialTheme.typography.titleMedium,
                             titleColor = cs.onSurface,
                             titleFontWeight = FontWeight.Bold,
+                            collapseToSingleLine = collapseHeader,
                         )
                     }
                 }
@@ -698,6 +700,7 @@ internal fun SkeuomorphShell(
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
             topBar = {
+                val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
                 ShellTopBarFrame(
                     host = state.host,
                     applySurfaceTreatment = true,
@@ -711,11 +714,12 @@ internal fun SkeuomorphShell(
                         state = state,
                         modifier = Modifier.padding(
                             horizontal = LocalLinkpointDensity.current.screenPadding,
-                            vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
+                            vertical = if (collapseHeader) 0.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
                         ),
                         titleStyle = MaterialTheme.typography.titleMedium,
                         titleColor = cs.onSurface,
                         titleFontWeight = FontWeight.SemiBold,
+                        collapseToSingleLine = collapseHeader,
                     )
                 }
             },
@@ -1166,14 +1170,15 @@ internal fun CyberpunkShell(
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
             topBar = {
-                val showCompactTopBarTelemetry = !compactPolicy.useStartRail && !compactPolicy.collapseHeaderToSingleLine
+                val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
+                val showCompactTopBarTelemetry = !compactPolicy.useStartRail && !collapseHeader
                 val headerRuleFillFraction = resolveCyberpunkHeaderRuleFillFraction(state.telemetry)
                 ShellTopBarFrame(
                     host = state.host,
                     modifier = Modifier.background(cs.surfaceContainerLow),
                 ) {
                     ShellHeaderWithBottomRule(
-                        overlayRule = compactPolicy.collapseHeaderToSingleLine,
+                        overlayRule = collapseHeader,
                         rule = {
                             CyberpunkTelemetryHeaderRule(
                                 activeIndex = state.selectedDestination.ordinal,
@@ -1192,7 +1197,7 @@ internal fun CyberpunkShell(
                                 state = state,
                                 modifier = Modifier.padding(
                                     horizontal = LocalLinkpointDensity.current.screenPadding,
-                                    vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
+                                    vertical = if (collapseHeader) 0.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
                                 ),
                                 titleText = state.title.uppercase(),
                                 subtitleText = state.subtitle.uppercase(),
@@ -1201,6 +1206,7 @@ internal fun CyberpunkShell(
                                 titleFontWeight = FontWeight.Bold,
                                 titleLetterSpacing = state.layout.headerLetterSpacing.sp,
                                 subtitleColor = cyberpunkChrome.headerSubtitle,
+                                collapseToSingleLine = collapseHeader,
                             )
                             if (showCompactTopBarTelemetry) {
                                 CyberpunkCompactTopBarTelemetryTicker(
