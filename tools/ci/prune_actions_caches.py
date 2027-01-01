@@ -124,6 +124,7 @@ BUILD_CACHE_V2_PREFIX = "gradle-build-cache-v2-"
 CANONICAL_BUILD_CACHE_PREFIXES: dict[str, str] = {
     "gradle-build-cache-v2-Linux-core-": "core",
     "gradle-build-cache-v2-Linux-android-spotless-": "android-spotless",
+    "gradle-build-cache-v2-Linux-lib-debug-": "lib-debug",
     "gradle-build-cache-v2-Linux-app-debug-": "app-debug",
     "gradle-build-cache-v2-Linux-app-lint-debug-": "app-lint-debug",
     "gradle-build-cache-v2-Linux-lib-lint-debug-": "lib-lint-debug",

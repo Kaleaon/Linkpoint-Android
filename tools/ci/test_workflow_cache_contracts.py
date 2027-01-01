@@ -2239,7 +2239,7 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                 "lib-unit-tests",
                 lib_job,
                 "lib-unit-tests-shard-${{ matrix.shard_index }}-of-3",
-                "gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}",
+                "gradle-build-cache-v2-${{ runner.os }}-lib-debug-${{ github.sha }}-${{ github.run_attempt }}",
             ),
             (
                 "app-benchmark-dex-check",
