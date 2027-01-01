@@ -194,6 +194,10 @@ class ParcelAdminMediaAndGatesComposeRobolectricTest {
             }
         }
 
+        composeRule.onNodeWithTag("parcel_audio_privacy_card").assertDoesNotExist()
+        composeRule.onNodeWithTag("parcel_save_media").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_shared_media_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_audio_privacy_card").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("parcel_obscure_cap_unsupported_note").assertDoesNotExist()
 
@@ -310,6 +314,10 @@ class ParcelAdminMediaAndGatesComposeRobolectricTest {
             }
         }
 
+        composeRule.onNodeWithTag("parcel_media_config_card").assertDoesNotExist()
+        composeRule.onNodeWithTag("parcel_save_media").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_shared_media_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_media_config_card").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("parcel_media_cap_unsupported_note").assertDoesNotExist()
 
@@ -381,6 +389,9 @@ class ParcelAdminMediaAndGatesComposeRobolectricTest {
             }
         }
 
+        composeRule.onNodeWithTag("parcel_media_cap_unsupported_note").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_shared_media_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_media_cap_unsupported_note").performScrollTo().assertIsDisplayed()
         // UDP-supported controls stay enabled
         val _ = composeRule.onNodeWithTag("parcel_media_texture_choose").performScrollTo().assertIsEnabled()
@@ -502,6 +513,10 @@ class ParcelAdminMediaAndGatesComposeRobolectricTest {
             }
         }
 
+        composeRule.onNodeWithTag("parcel_obscure_cap_unsupported_note").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_shared_media_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
         val _ = composeRule.onNodeWithTag("parcel_obscure_cap_unsupported_note").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("parcel_obscure_music_switch").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("parcel_obscure_media_switch").performScrollTo().assertIsNotEnabled()
@@ -564,6 +579,10 @@ class ParcelAdminMediaAndGatesComposeRobolectricTest {
         }
 
         val _ = composeRule.onNodeWithTag("parcel_access_gates_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("parcel_access_deny_anonymous_switch").assertDoesNotExist()
+        composeRule.onNodeWithTag("parcel_access_gates_apply").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_access_gates_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule
             .onNodeWithTag("parcel_access_deny_anonymous_switch")
             .performScrollTo()
@@ -622,6 +641,9 @@ class ParcelAdminMediaAndGatesComposeRobolectricTest {
             }
         }
 
+        composeRule.onNodeWithTag("parcel_access_deny_anonymous_switch").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_access_gates_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_access_deny_anonymous_switch").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("parcel_access_deny_age_switch").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("parcel_access_gates_apply").performScrollTo().assertIsNotEnabled()
@@ -693,6 +715,8 @@ class ParcelAdminMediaAndGatesComposeRobolectricTest {
         }
 
         // Make unsaved edits on the Media tab
+        val _ = composeRule.onNodeWithTag("parcel_shared_media_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_media_texture_clear").performScrollTo().performClick()
         val _ = composeRule.onNodeWithTag("parcel_media_auto_scale_switch").performScrollTo().performClick()
         val _ = composeRule.onNodeWithTag("parcel_media_loop_switch").performScrollTo().performClick()
