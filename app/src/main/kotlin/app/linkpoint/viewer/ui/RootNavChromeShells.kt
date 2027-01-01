@@ -38,9 +38,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -50,6 +56,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -65,10 +72,10 @@ import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
-import app.linkpoint.viewer.ui.components.resolveChromeSurfaceBorder
+import app.linkpoint.viewer.ui.components.drawBottomHairlineRule
 import app.linkpoint.viewer.ui.components.themedBorder
 
-/** 1. Polished / Glass: rounded floating pill dock on mobile, sleek edge-docked side rail on wide screens. */
+/** 1. Polished / Glass: bottom-anchored 18dp top-rounded glass dock on mobile, sleek edge-docked side rail on wide screens. */
 @Composable
 internal fun PolishedGlassShell(
     state: ShellChromeState,
@@ -110,8 +117,10 @@ internal fun PolishedGlassShell(
     val showBottomDock = !compactPolicy.hideBottomBar && !imeVisible
     val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(state.viewportWidthDp)
     val bookDockWidthDp = if (!compactPolicy.useStartRail) bookLeadingPaneWidthDp else null
+    val dockOuterHorizontalMargin = 8.dp
+    val dockHorizontalContentPadding = 6.dp
     val dockAvailableWidthDp = rememberFloatingDockAvailableWidthDp(
-        outerHorizontalMarginDp = panelGap,
+        outerHorizontalMarginDp = dockOuterHorizontalMargin,
         bookDockWidthDp = bookDockWidthDp,
         viewportWidthDp = state.viewportWidthDp,
     )
@@ -120,35 +129,24 @@ internal fun PolishedGlassShell(
         fontScale = currentEffectiveFontScale(),
     )
     var bottomDockHeightPx by remember { mutableIntStateOf(0) }
-    var dockSurfaceHeightPx by remember { mutableIntStateOf(0) }
     var startRailWidthPx by remember { mutableIntStateOf(0) }
     val dockDensity = LocalLinkpointDensity.current
     val dockVerticalPadding = dockDensity.microSpacing
-    val measuredDockSurfaceHeight = if (dockSurfaceHeightPx > 0) with(density) { dockSurfaceHeightPx.toDp() } else 0.dp
-    val dockEndcapHorizontalInset = rememberFloatingCapsuleDockHorizontalInset(
-        dockBarHeight = dockBarHeight,
-        tabVerticalPadding = dockVerticalPadding,
-        dockVerticalPadding = dockVerticalPadding,
-        minHorizontalPadding = dockDensity.microSpacing,
-        measuredDockHeight = measuredDockSurfaceHeight,
-        iconSize = 20.dp,
-        iconLabelSpacing = 2.dp,
-    )
     val polishedPreferNonScrollWhenLabelsFit = shouldPreferNonScrollMicroFloatingDock(
         bookDockWidthDp = bookDockWidthDp,
         dockAvailableWidthDp = dockAvailableWidthDp,
         itemCount = state.navLayout.compactItems.size,
-        horizontalContentPadding = dockEndcapHorizontalInset,
+        horizontalContentPadding = dockHorizontalContentPadding,
     )
     val bottomOverlayInsetDp = if (showBottomDock) with(density) { bottomDockHeightPx.toDp() } else 0.dp
     val overlayInsets = remember(bottomOverlayInsetDp) { PaddingValues(bottom = bottomOverlayInsetDp) }
     val dockFallbackBorder = chromeBorder ?: LocalLinkpointLook.current.borderStroke(cs.outlineVariant, width = chromeRuleWidth)
-    val dockBorder = resolveChromeSurfaceBorder(
-        pack = state.layout,
-        border = dockFallbackBorder,
-        glassEnabled = glassEnabled,
-        highContrast = state.look.highContrast,
-    )
+    val dockBorderBrush = if (isFrosted && !state.look.highContrast && state.look.liquidGlassRimBorder != Color.Unspecified) {
+        SolidColor(state.look.liquidGlassRimBorder)
+    } else {
+        dockFallbackBorder.brush
+    }
+    val dockBorderWidth = maxOf(dockFallbackBorder.width, chromeRuleWidth)
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (compactPolicy.useStartRail) {
             val effectiveFontScale = currentEffectiveFontScale()
@@ -369,8 +367,14 @@ internal fun PolishedGlassShell(
                         applyWorldBottomClearance = true,
                     )
                     if (showBottomDock) {
-                        val dockPillRadius = 999.dp
-                        val dockPillShape = RoundedCornerShape(dockPillRadius)
+                        val dockTopCornerRadius = 18.dp
+                        val dockBottomCornerRadius = 0.dp
+                        val dockShape = RoundedCornerShape(
+                            topStart = dockTopCornerRadius,
+                            topEnd = dockTopCornerRadius,
+                            bottomEnd = dockBottomCornerRadius,
+                            bottomStart = dockBottomCornerRadius,
+                        )
                         Box(
                             modifier = Modifier
                                 .align(if (bookDockWidthDp != null) Alignment.BottomStart else Alignment.BottomCenter)
@@ -384,15 +388,15 @@ internal fun PolishedGlassShell(
                                         Modifier.safeBottomBarPadding()
                                     },
                                 )
-                                .padding(start = panelGap, end = panelGap, bottom = panelGap),
+                                .padding(start = dockOuterHorizontalMargin, end = dockOuterHorizontalMargin, bottom = 0.dp),
                         ) {
                             ShellBottomBarContainer(
                                 minHeight = dockBarHeight,
                                 color = cs.surfaceContainerHigh,
                                 contentColor = chromeFg,
-                                shape = dockPillShape,
-                                cornerRadius = dockPillRadius,
-                                border = dockBorder,
+                                shape = dockShape,
+                                border = null,
+                                drawRim = false,
                                 tonalElevation = chromeElevation,
                                 shadowElevation = chromeElevation,
                                 applySystemBarPadding = false,
@@ -401,20 +405,24 @@ internal fun PolishedGlassShell(
                                 clampToBookLeadingPane = false,
                                 availableWidthDpOverride = dockAvailableWidthDp,
                                 containerModifier = Modifier
-                                    .onSizeChanged { dockSurfaceHeightPx = it.height }
+                                    .drawTopAndSideRoundedBorder(
+                                        topCornerRadius = dockTopCornerRadius,
+                                        strokeWidth = dockBorderWidth,
+                                        brush = dockBorderBrush,
+                                    )
                                     .testTag("shell_polished_dock"),
                             ) {
                                 val activeDockTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
                                 AdaptiveCompactNavBar(
                                     items = state.navLayout.compactItems,
                                     selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
-                                    contentPadding = PaddingValues(horizontal = dockEndcapHorizontalInset, vertical = dockVerticalPadding),
+                                    contentPadding = PaddingValues(horizontal = dockHorizontalContentPadding, vertical = dockVerticalPadding),
                                     horizontalArrangement = dockDensity.microArrangement,
                                     scrollHorizontalArrangement = dockDensity.microArrangement,
                                     verticalAlignment = Alignment.CenterVertically,
                                     forceScroll = forceScrollBookDock,
                                     overflowFadeColor = cs.surfaceContainerHigh,
-                                    overflowChevronInset = dockEndcapHorizontalInset,
+                                    overflowChevronInset = dockHorizontalContentPadding,
                                     overflowChevronTint = chromeFg,
                                     overflowTabHorizontalPadding = 2.dp,
                                     preferNonScrollWhenLabelsFit = polishedPreferNonScrollWhenLabelsFit,
@@ -428,11 +436,18 @@ internal fun PolishedGlassShell(
                                         itemModifier
                                             .minimumInteractiveComponentSize()
                                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .clip(dockPillShape)
-                                            .background(pillBg, dockPillShape)
+                                            .clip(navShape)
+                                            .background(pillBg, navShape)
+                                            .then(
+                                                if (active) {
+                                                    Modifier.drawBottomHairlineRule(width = 2.dp, color = cs.primary)
+                                                } else {
+                                                    Modifier
+                                                },
+                                            )
                                             .shellTabSelectable(
                                                 selected = active,
-                                                shape = dockPillShape,
+                                                shape = navShape,
                                                 onClick = { state.onSelectDestination(dest) },
                                             )
                                             .padding(vertical = LocalLinkpointDensity.current.microSpacing, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
@@ -700,4 +715,60 @@ internal fun TerminalWireframeShell(
             content = content,
         )
     }
+}
+
+private fun Modifier.drawTopAndSideRoundedBorder(
+    topCornerRadius: Dp,
+    strokeWidth: Dp,
+    brush: Brush,
+): Modifier = if (strokeWidth > 0.dp) {
+    drawWithContent {
+        drawContent()
+        val strokePx = strokeWidth.toPx()
+        if (strokePx > 0f && size.width > 0f && size.height > 0f) {
+            val halfStroke = strokePx / 2f
+            val maxRadiusPx = minOf(size.width / 2f, size.height)
+            val cornerRadiusPx = topCornerRadius.toPx().coerceIn(0f, maxRadiusPx)
+            val arcRadiusPx = (cornerRadiusPx - halfStroke).coerceAtLeast(0f)
+            val borderPath = Path().apply {
+                moveTo(halfStroke, size.height)
+                lineTo(halfStroke, halfStroke + arcRadiusPx)
+                if (arcRadiusPx > 0f) {
+                    arcTo(
+                        rect = Rect(
+                            left = halfStroke,
+                            top = halfStroke,
+                            right = halfStroke + arcRadiusPx * 2f,
+                            bottom = halfStroke + arcRadiusPx * 2f,
+                        ),
+                        startAngleDegrees = 180f,
+                        sweepAngleDegrees = 90f,
+                        forceMoveTo = false,
+                    )
+                }
+                lineTo(size.width - halfStroke - arcRadiusPx, halfStroke)
+                if (arcRadiusPx > 0f) {
+                    arcTo(
+                        rect = Rect(
+                            left = size.width - halfStroke - arcRadiusPx * 2f,
+                            top = halfStroke,
+                            right = size.width - halfStroke,
+                            bottom = halfStroke + arcRadiusPx * 2f,
+                        ),
+                        startAngleDegrees = 270f,
+                        sweepAngleDegrees = 90f,
+                        forceMoveTo = false,
+                    )
+                }
+                lineTo(size.width - halfStroke, size.height)
+            }
+            drawPath(
+                path = borderPath,
+                brush = brush,
+                style = Stroke(width = strokePx),
+            )
+        }
+    }
+} else {
+    this
 }

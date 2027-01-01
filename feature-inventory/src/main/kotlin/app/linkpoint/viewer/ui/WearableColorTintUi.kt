@@ -174,6 +174,7 @@ fun WearableColorTintCard(
     ThemedSurface(
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
+        enabled = enabled,
         modifier = modifier
             .fillMaxWidth()
             .testTag("appearance_tint_card"),
