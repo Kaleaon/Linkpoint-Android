@@ -126,6 +126,29 @@ internal class Drawn(
     val appliedTransmissionThicknessPacked = BooleanArray(faces.size)
     val appliedOrmPacked = BooleanArray(faces.size)
 
+    inline fun forEachAppliedTextureId(action: (UUID) -> Unit) {
+        for (id in applied) if (id != null) action(id)
+        for (id in appliedNormal) if (id != null) action(id)
+        for (id in appliedLuminanceBump) if (id != null) action(id)
+        for (id in appliedMr) if (id != null) action(id)
+        for (id in appliedOcclusion) if (id != null) action(id)
+        for (id in appliedEmissive) if (id != null) action(id)
+        for (id in appliedSpecular) if (id != null) action(id)
+        for (id in appliedSpecularColor) if (id != null) action(id)
+        for (id in appliedClearcoat) if (id != null) action(id)
+        for (id in appliedClearcoatRoughness) if (id != null) action(id)
+        for (id in appliedClearcoatNormal) if (id != null) action(id)
+        for (id in appliedSheen) if (id != null) action(id)
+        for (id in appliedSheenRoughness) if (id != null) action(id)
+        for (id in appliedAnisotropy) if (id != null) action(id)
+        for (id in appliedIridescence) if (id != null) action(id)
+        for (id in appliedIridescenceThickness) if (id != null) action(id)
+        for (id in appliedDiffuseTransmission) if (id != null) action(id)
+        for (id in appliedDiffuseTransmissionColor) if (id != null) action(id)
+        for (id in appliedTransmission) if (id != null) action(id)
+        for (id in appliedThickness) if (id != null) action(id)
+    }
+
     /** Pending replacement texture UUIDs per face requested while the previous texture stays bound. */
     val desiredBase = arrayOfNulls<UUID>(faces.size)
     val desiredNormal = arrayOfNulls<UUID>(faces.size)

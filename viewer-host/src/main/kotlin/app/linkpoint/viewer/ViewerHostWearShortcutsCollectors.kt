@@ -124,6 +124,7 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
                 emptyFlow()
             } else {
                 var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
+                var lastConnected: Boolean? = null
                 combine(
                     session.state,
                     session.chat,
@@ -131,6 +132,8 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
                     wearPrivacyPolicyFlow,
                     wearLocationContextFlow,
                 ) { state, chat, unreadCounts, privacyPolicy, (regionName, parcelName) ->
+                    val connectionTransition = isWearConnectionTransition(lastConnected, state)
+                    lastConnected = state == ConnectionState.CONNECTED
                     val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
                     lastPrivacyPolicy = privacyPolicy
                     val snapshot = WearCompanionSnapshotMapper.mapUnreadIms(
@@ -142,7 +145,7 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
                         regionName = regionName,
                         parcelName = parcelName,
                     )
-                    snapshot to privacyChanged
+                    snapshot to (privacyChanged || connectionTransition)
                 }
             }
         }.collect { (snapshot, forceImmediate) ->
@@ -160,11 +163,14 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
                 emptyFlow()
             } else {
                 var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
+                var lastConnected: Boolean? = null
                 combine(
                     session.state,
                     visibleNearby,
                     wearPrivacyPolicyFlow,
                 ) { state, nearby, privacyPolicy ->
+                    val connectionTransition = isWearConnectionTransition(lastConnected, state)
+                    lastConnected = state == ConnectionState.CONNECTED
                     val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
                     lastPrivacyPolicy = privacyPolicy
                     val snapshot = WearCompanionSnapshotMapper.mapNearbyRadar(
@@ -173,7 +179,7 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
                         knownNameLookup = { id -> session.knownName(id) },
                         privacyPolicy = privacyPolicy,
                     )
-                    snapshot to privacyChanged
+                    snapshot to (privacyChanged || connectionTransition)
                 }
             }
         }.collect { (snapshot, forceImmediate) ->
@@ -192,6 +198,7 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
             } else {
                 var lastLanguageTag: String? = null
                 var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
+                var lastConnected: Boolean? = null
                 combine(
                     session.state,
                     allRoutines,
@@ -199,6 +206,8 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
                     appLanguageTag,
                     wearPrivacyPolicyFlow,
                 ) { state, routines, status, languageTag, privacyPolicy ->
+                    val connectionTransition = isWearConnectionTransition(lastConnected, state)
+                    lastConnected = state == ConnectionState.CONNECTED
                     val localeChanged = lastLanguageTag != null && lastLanguageTag != languageTag
                     val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
                     lastLanguageTag = languageTag
@@ -214,7 +223,7 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
                         context = localizedContext,
                         privacyPolicy = privacyPolicy,
                     )
-                    snapshot to (localeChanged || privacyChanged)
+                    snapshot to (localeChanged || privacyChanged || connectionTransition)
                 }
             }
         }.collect { (snapshot, forceImmediate) ->
@@ -232,11 +241,14 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
                 emptyFlow()
             } else {
                 var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
+                var lastConnected: Boolean? = null
                 combine(
                     session.state,
                     session.offers,
                     wearPrivacyPolicyFlow,
                 ) { state, offers, privacyPolicy ->
+                    val connectionTransition = isWearConnectionTransition(lastConnected, state)
+                    lastConnected = state == ConnectionState.CONNECTED
                     val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
                     lastPrivacyPolicy = privacyPolicy
                     val snapshot = WearCompanionSnapshotMapper.mapPendingOffers(
@@ -244,7 +256,7 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
                         offers = offers,
                         privacyPolicy = privacyPolicy,
                     )
-                    snapshot to privacyChanged
+                    snapshot to (privacyChanged || connectionTransition)
                 }
             }
         }.collect { (snapshot, forceImmediate) ->
@@ -262,11 +274,14 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
                 emptyFlow()
             } else {
                 var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
+                var lastConnected: Boolean? = null
                 combine(
                     session.state,
                     session.outfitsInventorySnapshot,
                     wearPrivacyPolicyFlow,
                 ) { state, outfits, privacyPolicy ->
+                    val connectionTransition = isWearConnectionTransition(lastConnected, state)
+                    lastConnected = state == ConnectionState.CONNECTED
                     val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
                     lastPrivacyPolicy = privacyPolicy
                     val snapshot = WearCompanionSnapshotMapper.mapSavedOutfits(
@@ -274,7 +289,7 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
                         snapshot = outfits,
                         privacyPolicy = privacyPolicy,
                     )
-                    snapshot to privacyChanged
+                    snapshot to (privacyChanged || connectionTransition)
                 }
             }
         }.collect { (snapshot, forceImmediate) ->
@@ -292,11 +307,14 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
                 emptyFlow()
             } else {
                 var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
+                var lastConnected: Boolean? = null
                 combine(
                     session.state,
                     session.chat,
                     wearPrivacyPolicyFlow,
                 ) { state, chat, privacyPolicy ->
+                    val connectionTransition = isWearConnectionTransition(lastConnected, state)
+                    lastConnected = state == ConnectionState.CONNECTED
                     val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
                     lastPrivacyPolicy = privacyPolicy
                     val snapshot = WearCompanionSnapshotMapper.mapLocalChat(
@@ -305,7 +323,7 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
                         knownNameLookup = { id -> session.knownName(id) },
                         privacyPolicy = privacyPolicy,
                     )
-                    snapshot to privacyChanged
+                    snapshot to (privacyChanged || connectionTransition)
                 }
             }
         }.collect { (snapshot, forceImmediate) ->
@@ -323,11 +341,14 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
                 emptyFlow()
             } else {
                 var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
+                var lastConnected: Boolean? = null
                 combine(
                     session.state,
                     session.activeGestures,
                     wearPrivacyPolicyFlow,
                 ) { state, gestures, privacyPolicy ->
+                    val connectionTransition = isWearConnectionTransition(lastConnected, state)
+                    lastConnected = state == ConnectionState.CONNECTED
                     val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
                     lastPrivacyPolicy = privacyPolicy
                     val snapshot = WearCompanionSnapshotMapper.mapActiveGestures(
@@ -335,7 +356,7 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
                         activeGestures = gestures,
                         privacyPolicy = privacyPolicy,
                     )
-                    snapshot to privacyChanged
+                    snapshot to (privacyChanged || connectionTransition)
                 }
             }
         }.collect { (snapshot, forceImmediate) ->
@@ -397,6 +418,11 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
             }
         }
     }
+}
+
+internal fun isWearConnectionTransition(previousConnected: Boolean?, currentState: ConnectionState): Boolean {
+    val currentConnected = currentState == ConnectionState.CONNECTED
+    return previousConnected != null && previousConnected != currentConnected
 }
 
 private data class VoiceShortcutsCollectorState(
