@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -70,11 +69,11 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
-import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.WIDE_GRID_MAX_COLUMNS
 import app.linkpoint.viewer.ui.components.adaptiveGridMinCellSize
@@ -198,31 +197,26 @@ internal fun OfflineOutfitsTab(
                     .testTag("offline_hub_outfits_search_input"),
             )
 
-            ThemedFlowActionRow(
-                modifier = Modifier
-                    .selectableGroup()
-                    .testTag("offline_hub_outfits_filters"),
-                horizontalSpacing = 8.dp,
-            ) {
-                ThemedChip(
-                    label = stringResource(R.string.offline_hub_outfits_filter_all, allOutfits.size),
-                    selected = !pinnedOnly,
-                    role = Role.Tab,
-                    onClick = { pinnedOnly = false },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_hub_outfits_filter_all"),
-                )
-                ThemedChip(
-                    label = stringResource(R.string.offline_hub_outfits_filter_pinned, pinnedCount),
-                    selected = pinnedOnly,
-                    role = Role.Tab,
-                    onClick = { pinnedOnly = true },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_hub_outfits_filter_pinned"),
-                )
-            }
+            val filterAllLabel = stringResource(R.string.offline_hub_outfits_filter_all, allOutfits.size)
+            val filterPinnedLabel = stringResource(R.string.offline_hub_outfits_filter_pinned, pinnedCount)
+            ThemedSegmentedSelector(
+                options = listOf(
+                    ThemedSegmentedOption(
+                        value = false,
+                        label = filterAllLabel,
+                        testTag = "offline_hub_outfits_filter_all",
+                    ),
+                    ThemedSegmentedOption(
+                        value = true,
+                        label = filterPinnedLabel,
+                        testTag = "offline_hub_outfits_filter_pinned",
+                    ),
+                ),
+                selectedValue = pinnedOnly,
+                onSelect = { pinnedOnly = it },
+                compact = true,
+                containerTestTag = "offline_hub_outfits_filters",
+            )
 
             OutfitColorSwatchFilterBar(
                 selectedColorArgb = selectedColorArgb,

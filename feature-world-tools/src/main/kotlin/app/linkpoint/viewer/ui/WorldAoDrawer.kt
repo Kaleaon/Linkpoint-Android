@@ -316,6 +316,7 @@ fun WorldAoDrawer(
         },
         scrollableBody = true,
         embeddedInSheet = embeddedInSheet,
+        stargateChevronIndex = selectedTab.ordinal,
         modifier = modifier.testTag("world_ao_drawer"),
     ) {
         Column(

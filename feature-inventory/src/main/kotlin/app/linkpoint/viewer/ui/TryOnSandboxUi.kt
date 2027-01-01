@@ -227,6 +227,7 @@ fun TryOnSandboxBannerHost(
                                 undoCoordinator = host.inventoryUndoCoordinator,
                                 context = context,
                             )
+                            if (result.scopeChanged) return@launch
                             val failureUiText = result.toHandoffErrorUiText()
                             if (result.movedFolderCount > 0) {
                                 host.reportTryOnHandoffResult(
@@ -286,6 +287,7 @@ fun TryOnSandboxBannerHost(
                                 undoCoordinator = host.inventoryUndoCoordinator,
                                 context = context,
                             )
+                            if (result.scopeChanged) return@launch
                             val failureUiText = result.toHandoffErrorUiText()
                             if (result.trashedCount > 0) {
                                 host.reportTryOnHandoffResult(

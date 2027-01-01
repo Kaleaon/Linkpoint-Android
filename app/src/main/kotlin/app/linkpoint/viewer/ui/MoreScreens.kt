@@ -40,7 +40,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -1074,7 +1076,9 @@ internal fun MoreCountBadge(
         modifier = Modifier
             .clip(LocalLinkpointLook.current.badgeShape)
             .background(cs.primaryContainer)
-            .testTag(badgeTag),
+            .clearAndSetSemantics {
+                testTag = badgeTag
+            },
         contentAlignment = Alignment.Center,
     ) {
         Text(

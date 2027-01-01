@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -68,10 +67,10 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ViewportBoundedPreviewContainer
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.scaledAvatarSize
@@ -360,35 +359,32 @@ internal fun WorldMapPhotoMemorySheet(
 
             if (pin.entries.size > 1) {
                 val allCapturedAt = remember(pin.entries) { pin.entries.map { it.capturedAtEpochMs } }
-                ThemedFlowActionRow(
-                    modifier = Modifier
-                        .selectableGroup()
-                        .testTag("world_map_photo_memory_selector"),
-                    horizontalSpacing = 8.dp,
-                ) {
-                    pin.entries.forEachIndexed { idx, entry ->
-                        val chipTimestamp = remember(entry.capturedAtEpochMs, allCapturedAt, activeLocaleTags, activeLocale) {
-                            WorldMapPhotoMemoryLogic.formatChipTimestamp(
-                                capturedAtEpochMs = entry.capturedAtEpochMs,
-                                allCapturedAtEpochMs = allCapturedAt,
-                                locale = activeLocale,
-                            )
-                        }
-                        ThemedChip(
-                            label = stringResource(
-                                R.string.world_map_photo_memory_item_label,
-                                idx + 1,
-                                chipTimestamp,
-                            ),
-                            selected = idx == selectedIndex,
-                            role = Role.Tab,
-                            onClick = { selectedIndex = idx },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("world_map_photo_memory_chip_${entry.id}"),
+                val memoryOptions = pin.entries.mapIndexed { idx, entry ->
+                    val chipTimestamp = remember(entry.capturedAtEpochMs, allCapturedAt, activeLocaleTags, activeLocale) {
+                        WorldMapPhotoMemoryLogic.formatChipTimestamp(
+                            capturedAtEpochMs = entry.capturedAtEpochMs,
+                            allCapturedAtEpochMs = allCapturedAt,
+                            locale = activeLocale,
                         )
                     }
+                    ThemedSegmentedOption(
+                        value = idx,
+                        label = stringResource(
+                            R.string.world_map_photo_memory_item_label,
+                            idx + 1,
+                            chipTimestamp,
+                        ),
+                        testTag = "world_map_photo_memory_chip_${entry.id}",
+                    )
                 }
+                ThemedSegmentedSelector(
+                    options = memoryOptions,
+                    selectedValue = selectedIndex,
+                    onSelect = { selectedIndex = it },
+                    scrollable = true,
+                    compact = true,
+                    containerTestTag = "world_map_photo_memory_selector",
+                )
             }
 
             val styleCard = remember(activeEntry.outfitCredits) {

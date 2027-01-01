@@ -586,7 +586,7 @@ internal fun ViewerSession.shareInventoryItemImpl(itemId: UUID, recipientId: UUI
         }
     }
     val targetLabel = recipientName.ifBlank { names[recipientId] ?: "resident" }
-    system("Offered \"${item.name}\" to $targetLabel")
+    system(SystemChatReason.OfferedItemToResident(item.name, targetLabel))
     return offerSessionId
 }
 
@@ -661,7 +661,7 @@ internal fun ViewerSession.shareInventoryFolderImpl(folderId: UUID, recipientId:
         if (changed) st.copy(items = updatedItems) else st
     }
     val targetLabel = recipientName.ifBlank { names[recipientId] ?: "resident" }
-    system("Offered folder \"${folder.name}\" to $targetLabel")
+    system(SystemChatReason.OfferedFolderToResident(folder.name, targetLabel))
     return offerSessionId
 }
 

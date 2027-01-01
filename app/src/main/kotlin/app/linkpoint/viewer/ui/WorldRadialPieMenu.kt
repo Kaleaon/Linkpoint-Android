@@ -113,6 +113,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
 import app.linkpoint.viewer.ui.components.drawPipBoyPeripheralCompassReticle
+import app.linkpoint.viewer.ui.components.drawStargateRadialPieChrome
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.macAquaGelColorStops
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
@@ -122,6 +123,7 @@ import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
+import app.linkpoint.viewer.ui.components.resolveStargateRadialChevronColors
 import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
@@ -511,6 +513,7 @@ internal fun WorldRadialPieMenuContent(
     modifier: Modifier = Modifier,
     safeDrawingInsets: WindowInsets = WindowInsets.safeDrawing,
     shellOverlayInsets: PaddingValues = LocalShellOverlayInsets.current,
+    shellTopLeadingClearance: ShellTopLeadingClearance = LocalShellTopLeadingClearance.current,
     secondaryPillLabel: String? = null,
     secondaryPillTestTag: String? = null,
     onSecondaryPillClick: (() -> Unit)? = null,
@@ -529,9 +532,22 @@ internal fun WorldRadialPieMenuContent(
     val shellOverlayRightPx = with(density) { shellOverlayInsets.calculateRightPadding(layoutDirection).toPx() }.coerceAtLeast(0f)
     val shellOverlayBottomPx = with(density) { shellOverlayInsets.calculateBottomPadding().toPx() }.coerceAtLeast(0f)
     val safeLeftPx = maxOf(safeDrawingInsets.getLeft(density, layoutDirection).toFloat(), shellOverlayLeftPx)
-    val safeTopPx = maxOf(safeDrawingInsets.getTop(density).toFloat(), shellOverlayTopPx)
+    val topSafeAreaPx = safeDrawingInsets.getTop(density).toFloat().coerceAtLeast(0f)
+    val safeTopPx = maxOf(topSafeAreaPx, shellOverlayTopPx)
     val safeRightPx = maxOf(safeDrawingInsets.getRight(density, layoutDirection).toFloat(), shellOverlayRightPx)
     val safeBottomPx = maxOf(safeDrawingInsets.getBottom(density).toFloat(), shellOverlayBottomPx)
+    val topLeadingClearanceTopPx = if (shellTopLeadingClearance.isActive) {
+        topSafeAreaPx + with(density) {
+            shellTopLeadingClearance.resolveUnconsumedTopClearanceDp(topSafeAreaPx.toDp()).toPx()
+        }
+    } else {
+        0f
+    }
+    val topLeadingClearanceWidthPx = if (shellTopLeadingClearance.isActive) {
+        with(density) { shellTopLeadingClearance.occupiedWidthDp.toPx() }.coerceAtLeast(0f)
+    } else {
+        0f
+    }
     val motion = rememberEffectiveLinkpointMotion()
     val containerFocusRequester = remember { FocusRequester() }
     val moreActionsFocusRequester = remember { FocusRequester() }
@@ -703,6 +719,8 @@ internal fun WorldRadialPieMenuContent(
             density = density.density,
             containerOriginXPx = containerOriginXPx,
             containerOriginYPx = containerOriginYPx,
+            topLeadingClearanceWidthPx = topLeadingClearanceWidthPx,
+            topLeadingClearanceHeightPx = topLeadingClearanceTopPx,
         )
 
         val ringDiameterPx = with(density) { geometry.ringDiameterDp.toPx() }
@@ -741,6 +759,7 @@ internal fun WorldRadialPieMenuContent(
         val glassEnabled = LocalGlassEffectsEnabled.current
         val highContrast = LocalHighContrastEnabled.current
         val isPipBoy = isPipBoyRadialPieLook(look)
+        val isStargate = look.navChrome == NavChrome.STARGATE_COMMAND
         val isCyberpunk = look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON
         val isFrostedSurface = look.surfaceTreatment == SurfaceTreatment.FROSTED
         val useFrostedGlass = isFrostedSurface && glassEnabled
@@ -757,6 +776,19 @@ internal fun WorldRadialPieMenuContent(
                     colorScheme = cs,
                     isLight = lp.isLight,
                     trackOutline = lp.trackOutline,
+                    highContrast = highContrast,
+                )
+            } else {
+                null
+            }
+        }
+        val stargateChevronColors = remember(isStargate, cs, lp, highContrast) {
+            if (isStargate) {
+                resolveStargateRadialChevronColors(
+                    primary = cs.primary,
+                    secondary = cs.secondary,
+                    tertiary = cs.tertiary,
+                    reticleHalo = lp.reticleHalo,
                     highContrast = highContrast,
                 )
             } else {
@@ -1041,6 +1073,23 @@ internal fun WorldRadialPieMenuContent(
                     )
                 }
 
+                if (isStargate && stargateChevronColors != null) {
+                    val activeSlice = if (!moreActionsFocused) slices.getOrNull(focusedIndex) else null
+                    val activeSliceMidAngleDeg = if (activeSlice != null && activeSlice.enabled) {
+                        RADIAL_PIE_START_OFFSET_DEG + (focusedIndex + 0.5f) * RADIAL_PIE_SLICE_SWEEP_DEG
+                    } else {
+                        null
+                    }
+                    drawStargateRadialPieChrome(
+                        center = ringCenter,
+                        outerRadius = outerRadiusPx,
+                        chevronColors = stargateChevronColors,
+                        perimeterHaloStroke = pipBoyReticleHaloStroke,
+                        perimeterRimStroke = pipBoyReticleRimStroke,
+                        activeSliceMidAngleDeg = activeSliceMidAngleDeg,
+                    )
+                }
+
                 if (isAquaPorcelain && glassEnabled && outerRadiusPx > sliceStrokeWidthPx * 2f) {
                     drawCircle(
                         color = aquaPorcelainHighlight.copy(alpha = if (lp.isLight) 0.55f else 0.22f),
@@ -1220,7 +1269,6 @@ internal fun WorldRadialPieMenuContent(
         val effectiveSafeRightPx = maxOf(safeRightPx, (viewportWidthPx - radialSafePane.rightPx).coerceAtLeast(0f))
         val effectiveSafeBottomPx = maxOf(safeBottomPx, (viewportHeightPx - radialSafePane.bottomPx).coerceAtLeast(0f))
         val minMoreLeftPx = effectiveSafeLeftPx + edgePadPx
-        val minMoreTopPx = effectiveSafeTopPx + edgePadPx
         val maxMoreRightPx = viewportWidthPx - effectiveSafeRightPx - edgePadPx
         val maxMoreBottomPx = viewportHeightPx - effectiveSafeBottomPx - edgePadPx
         val safeAvailableWidthDp = with(density) { (maxMoreRightPx - minMoreLeftPx).coerceAtLeast(0f).toDp() }
@@ -1231,14 +1279,6 @@ internal fun WorldRadialPieMenuContent(
                 val placeable = measurable.measure(constraints)
                 val pillW = placeable.width.toFloat()
                 val pillH = placeable.height.toFloat()
-                val belowPillTopPx = centerYPx + outerRadiusPx + moreGapPx
-                val abovePillTopPx = centerYPx - outerRadiusPx - moreGapPx - pillH
-                val maxMoreTopPx = (maxMoreBottomPx - pillH).coerceAtLeast(minMoreTopPx)
-                val morePillTopPx = if (belowPillTopPx + pillH <= maxMoreBottomPx) {
-                    belowPillTopPx.coerceIn(minMoreTopPx, maxMoreTopPx)
-                } else {
-                    abovePillTopPx.coerceIn(minMoreTopPx, maxMoreTopPx)
-                }
                 val morePillLeftPx = computeClampedPillLeftPx(
                     centerXPx = centerXPx,
                     pillWidthPx = pillW,
@@ -1247,6 +1287,24 @@ internal fun WorldRadialPieMenuContent(
                     safeLeftPx = effectiveSafeLeftPx,
                     safeRightPx = effectiveSafeRightPx,
                 )
+                val pillEffectiveSafeTopPx = resolveRegionalTopLeadingExclusionClampPx(
+                    baseSafeTopPx = effectiveSafeTopPx,
+                    overlayLeftPx = morePillLeftPx,
+                    overlayRightPx = morePillLeftPx + pillW,
+                    containerWidthPx = viewportWidthPx,
+                    leadingOccupiedWidthPx = topLeadingClearanceWidthPx,
+                    leadingClearanceTopPx = topLeadingClearanceTopPx,
+                    layoutDirection = layoutDirection,
+                )
+                val effectiveMinMoreTopPx = pillEffectiveSafeTopPx + edgePadPx
+                val belowPillTopPx = centerYPx + outerRadiusPx + moreGapPx
+                val abovePillTopPx = centerYPx - outerRadiusPx - moreGapPx - pillH
+                val maxMoreTopPx = (maxMoreBottomPx - pillH).coerceAtLeast(effectiveMinMoreTopPx)
+                val morePillTopPx = if (belowPillTopPx + pillH <= maxMoreBottomPx) {
+                    belowPillTopPx.coerceIn(effectiveMinMoreTopPx, maxMoreTopPx)
+                } else {
+                    abovePillTopPx.coerceIn(effectiveMinMoreTopPx, maxMoreTopPx)
+                }
                 layout(placeable.width, placeable.height) {
                     placeable.place(morePillLeftPx.roundToInt(), morePillTopPx.roundToInt())
                 }

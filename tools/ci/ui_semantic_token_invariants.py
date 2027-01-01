@@ -21,6 +21,7 @@ if _TOOLS_CI_DIR not in sys.path:
     sys.path.insert(0, _TOOLS_CI_DIR)
 
 from kotlin_lexing_helpers import (  # noqa: E402
+    COMPOSABLE_FUN_HEADER_RE,
     KOTLIN_TOKEN_RE,
     mask_kotlin_strings_and_comments_fast,
     skip_balanced_braces,
@@ -4801,6 +4802,13 @@ def check_ui_semantic_token_invariants(
         # ColorContrast.WCAG_AA_CHROME literals passed to contrast resolvers or ratio checks.
         violations.extend(find_hardcoded_aa_contrast_floor_violations(source, display))
 
+        # Zero-count-ceiling structural guardrail: @Composable functions and their default
+        # parameters must use rememberThemedControlStateTokens(...) instead of calling
+        # ThemedControlStateTokens.resolve(...) directly.
+        violations.extend(
+            find_direct_control_state_tokens_resolve_in_composable_violations(source, display)
+        )
+
         # Multi-module per-modifier-chain unthemed audio-interactive guardrail:
         # every .audioClickable/.audioSelectable/.audioToggleable chain must pair
         # .themedInteractiveState (or use .themedAudio*) unless file-allowlisted.
@@ -5971,6 +5979,150 @@ def find_hardcoded_aa_contrast_floor_violations(
             f"mode (thread look.textFloor / look.chromeFloor or ColorContrast.textFloor(highContrast) / "
             f"ColorContrast.chromeFloor(highContrast)): {raw_line}"
         )
+    return violations
+
+
+_DIRECT_CONTROL_STATE_TOKENS_RESOLVE_RE = re.compile(
+    r"\bThemedControlStateTokens\s*\.\s*resolve\s*\("
+)
+_COMPOSABLE_FUN_NAME_RE = re.compile(
+    r"\bfun\s+(?:<[^>]+>\s+)?(?:[A-Za-z_][A-Za-z0-9_.<>?]*\.)?([A-Za-z_][A-Za-z0-9_]*)\s*\($"
+)
+_EXPRESSION_BODY_NEXT_DECL_RE = re.compile(
+    r"^[ \t]*(?:@|(?:(?:public|internal|private|protected|override|open|abstract|final|inline|suspend|expect|actual)\s+)*(?:fun|val|var|class|interface|object|data|sealed|enum|typealias)\b|\})"
+)
+
+
+def _find_kotlin_function_body_span(masked: str, after_params_idx: int) -> tuple[int, int]:
+    """Return (start, end) offsets of a Kotlin function's block or expression body."""
+    n = len(masked)
+    i = after_params_idx
+    paren_depth = 0
+    angle_depth = 0
+    bracket_depth = 0
+    while i < n:
+        ch = masked[i]
+        if ch == "(":
+            paren_depth += 1
+        elif ch == ")" and paren_depth > 0:
+            paren_depth -= 1
+        elif ch == "<":
+            angle_depth += 1
+        elif ch == ">" and angle_depth > 0:
+            angle_depth -= 1
+        elif ch == "[":
+            bracket_depth += 1
+        elif ch == "]" and bracket_depth > 0:
+            bracket_depth -= 1
+        elif paren_depth == 0 and angle_depth == 0 and bracket_depth == 0:
+            if ch == "{":
+                body_end = skip_balanced_braces(masked, i)
+                return (i, body_end if body_end > i else n)
+            if ch == "=":
+                expr_start = i + 1
+                j = expr_start
+                e_paren = 0
+                e_brace = 0
+                e_bracket = 0
+                while j < n:
+                    ec = masked[j]
+                    if ec == "(":
+                        e_paren += 1
+                    elif ec == ")" and e_paren > 0:
+                        e_paren -= 1
+                    elif ec == "{":
+                        e_brace += 1
+                    elif ec == "}" and e_brace > 0:
+                        e_brace -= 1
+                    elif ec == "[":
+                        e_bracket += 1
+                    elif ec == "]" and e_bracket > 0:
+                        e_bracket -= 1
+                    elif ec == "\n" and e_paren == 0 and e_brace == 0 and e_bracket == 0:
+                        k = j + 1
+                        while k < n and masked[k] in " \t\r\n":
+                            k += 1
+                        line_end = masked.find("\n", k)
+                        next_line = masked[k : line_end if line_end != -1 else n]
+                        if k < n and _EXPRESSION_BODY_NEXT_DECL_RE.match(next_line):
+                            return (expr_start, j)
+                    j += 1
+                return (expr_start, n)
+            if ch == ";":
+                return (i, i)
+            if ch == "\n":
+                k = i + 1
+                while k < n and masked[k] in " \t\r\n":
+                    k += 1
+                line_end = masked.find("\n", k)
+                next_line = masked[k : line_end if line_end != -1 else n]
+                if k < n and _EXPRESSION_BODY_NEXT_DECL_RE.match(next_line):
+                    return (i, i)
+        i += 1
+    return (after_params_idx, after_params_idx)
+
+
+def find_direct_control_state_tokens_resolve_in_composable_violations(
+    source: str,
+    display_path: str,
+) -> list[str]:
+    """Flag direct ThemedControlStateTokens.resolve() calls inside @Composable functions.
+
+    Zero-count-ceiling structural invariant: @Composable functions and their default parameter
+    initializers must use rememberThemedControlStateTokens(...) so frosted-backdrop calibration,
+    LocalGlassEffectsEnabled, trackFill, isLight, specularHighlight, and remember() memoization
+    always propagate. Only rememberThemedControlStateTokens itself may call
+    ThemedControlStateTokens.resolve() inside a @Composable scope.
+    """
+    if "ThemedControlStateTokens.resolve" not in source and "ThemedControlStateTokens" not in source:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if _DIRECT_CONTROL_STATE_TOKENS_RESOLVE_RE.search(masked) is None:
+        return []
+
+    violations: list[str] = []
+    seen_offsets: set[int] = set()
+
+    for match in COMPOSABLE_FUN_HEADER_RE.finditer(masked):
+        name_match = _COMPOSABLE_FUN_NAME_RE.search(match.group(0))
+        fun_name = name_match.group(1) if name_match else "<anonymous>"
+        if fun_name == "rememberThemedControlStateTokens":
+            continue
+
+        open_paren = match.end() - 1
+        close_paren = skip_balanced_parens(masked, open_paren)
+        if close_paren <= open_paren:
+            continue
+
+        params_start = open_paren + 1
+        params_slice = masked[params_start : close_paren - 1]
+        for resolve_match in _DIRECT_CONTROL_STATE_TOKENS_RESOLVE_RE.finditer(params_slice):
+            abs_offset = params_start + resolve_match.start()
+            if abs_offset in seen_offsets:
+                continue
+            seen_offsets.add(abs_offset)
+            line_no = masked.count("\n", 0, abs_offset) + 1
+            violations.append(
+                f"{display_path}:{line_no}: direct ThemedControlStateTokens.resolve() in @Composable "
+                f"{fun_name}() default parameter bypasses frosted-backdrop and reduced-transparency "
+                f"calibration (use rememberThemedControlStateTokens(...))"
+            )
+
+        body_start, body_end = _find_kotlin_function_body_span(masked, close_paren)
+        if body_end > body_start:
+            body_slice = masked[body_start:body_end]
+            for resolve_match in _DIRECT_CONTROL_STATE_TOKENS_RESOLVE_RE.finditer(body_slice):
+                abs_offset = body_start + resolve_match.start()
+                if abs_offset in seen_offsets:
+                    continue
+                seen_offsets.add(abs_offset)
+                line_no = masked.count("\n", 0, abs_offset) + 1
+                violations.append(
+                    f"{display_path}:{line_no}: direct ThemedControlStateTokens.resolve() in @Composable "
+                    f"{fun_name}() body bypasses frosted-backdrop and reduced-transparency calibration "
+                    f"(use rememberThemedControlStateTokens(...))"
+                )
+
     return violations
 
 

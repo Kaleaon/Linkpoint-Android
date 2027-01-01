@@ -15,6 +15,7 @@ import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.SecretKey
 
 /**
@@ -120,6 +121,21 @@ class OfflineOutboxStore internal constructor(
 
     // Guarded by lock. A live claim must not be recovered, edited, discarded, or evicted.
     private val activeSyncClaims = HashMap<String, OfflineOutboxSyncClaim>()
+
+    internal data class CachedOutboxState(
+        val items: List<OfflineOutboxItem>,
+        val verifiedKey: SecretKey?,
+    )
+
+    // Guarded by lock. Caches each scope's decoded outbox items and the key that verified outbox.enc.
+    internal val outboxCache = HashMap<String, CachedOutboxState>()
+    private val outboxDecryptCount = AtomicInteger(0)
+
+    internal fun outboxDecryptCountForTests(): Int = outboxDecryptCount.get()
+
+    internal fun resetOutboxDecryptCountForTests() {
+        outboxDecryptCount.set(0)
+    }
 
     // Guarded by lock. Active staging canonical paths (.tmp and .pfs) and scopes must not be swept or pruned.
     internal val activeStagingPaths = HashMap<String, Int>()
@@ -616,12 +632,9 @@ class OfflineOutboxStore internal constructor(
         val scope = sanitizeScope(accountScope)
         if (scope.isEmpty()) return OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET)
         return synchronized(lock) {
-            val loaded = when (val res = readOutboxEnvelopeLocked(scope)) {
-                is OfflineOutboxLoadResult.Ok -> res.items
-
-                OfflineOutboxLoadResult.EncryptionUnavailable ->
-                    return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ENCRYPTION_UNAVAILABLE)
-            }
+            val state = getOrReadOutboxStateLocked(scope)
+                ?: return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ENCRYPTION_UNAVAILABLE)
+            val loaded = state.items
             val target = loaded.firstOrNull { it.id == itemId }
                 ?: return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ITEM_NOT_FOUND)
             val wouldReplaceBusyOutfit = replace && loaded.any { other ->
@@ -653,7 +666,7 @@ class OfflineOutboxStore internal constructor(
                     else -> item
                 }
             }
-            if (!writeOutboxEnvelopeLocked(scope, updatedList)) {
+            if (!writeOutboxEnvelopeLocked(scope, updatedList, verifiedKey = state.verifiedKey)) {
                 return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ENCRYPTION_UNAVAILABLE)
             }
             bumpRevision()
@@ -663,15 +676,20 @@ class OfflineOutboxStore internal constructor(
 
     internal fun isBusyForSync(item: OfflineOutboxItem): Boolean = item.status == OfflineOutboxItemStatus.SYNCING || item.id in activeSyncClaims
 
-    /** Claim the exact batch snapshot before any live gateway call. Null means re-review. */
-    internal fun claimForSync(accountScope: String, expected: OfflineOutboxItem): OfflineOutboxSyncClaim? {
+    /** Claim the exact batch snapshot before any live gateway call. Null claim means re-review. */
+    internal fun claimForSync(accountScope: String, expected: OfflineOutboxItem): OfflineOutboxSyncClaimResult {
         val scope = sanitizeScope(accountScope)
-        if (scope.isEmpty() || sanitizeScope(expected.accountScope) != scope) return null
+        if (scope.isEmpty() || sanitizeScope(expected.accountScope) != scope) {
+            return OfflineOutboxSyncClaimResult(claim = null, snapshot = null)
+        }
         return synchronized(lock) {
-            val loaded = (readOutboxEnvelopeLocked(scope) as? OfflineOutboxLoadResult.Ok)?.items
-                ?: return@synchronized null
+            val state = getOrReadOutboxStateLocked(scope)
+                ?: return@synchronized OfflineOutboxSyncClaimResult(claim = null, snapshot = null)
+            val loaded = state.items
             val idx = loaded.indexOfFirst { it.id == expected.id }
-            if (idx < 0 || loaded[idx] != expected || isBusyForSync(loaded[idx])) return@synchronized null
+            if (idx < 0 || loaded[idx] != expected || isBusyForSync(loaded[idx])) {
+                return@synchronized OfflineOutboxSyncClaimResult(claim = null, snapshot = loaded)
+            }
             val claimed = expected.copy(
                 updatedAtMs = clockMs(),
                 status = OfflineOutboxItemStatus.SYNCING,
@@ -680,19 +698,20 @@ class OfflineOutboxStore internal constructor(
                 lastQuotedUploadFeeLinden = null,
             )
             val updated = loaded.toMutableList().apply { this[idx] = claimed }
-            if (!writeOutboxEnvelopeLocked(scope, updated)) return@synchronized null
-            val claim = OfflineOutboxSyncClaim(claimed)
+            if (!writeOutboxEnvelopeLocked(scope, updated, verifiedKey = state.verifiedKey)) {
+                return@synchronized OfflineOutboxSyncClaimResult(claim = null, snapshot = null)
+            }
+            val snapshot = updated.toList()
+            val claim = OfflineOutboxSyncClaim(item = claimed, snapshotAfterClaim = snapshot)
             activeSyncClaims[claimed.id] = claim
             bumpRevision()
-            claim
+            OfflineOutboxSyncClaimResult(claim = claim, snapshot = snapshot)
         }
     }
 
     internal fun isCurrentSyncClaim(claim: OfflineOutboxSyncClaim): Boolean = synchronized(lock) {
-        if (activeSyncClaims[claim.item.id] !== claim) return@synchronized false
-        val loaded = (readOutboxEnvelopeLocked(claim.item.accountScope) as? OfflineOutboxLoadResult.Ok)?.items
-            ?: return@synchronized false
-        loaded.any { it == claim.item }
+        activeSyncClaims[claim.item.id] === claim &&
+            outboxFileLocked(sanitizeScope(claim.item.accountScope)).isFile
     }
 
     internal fun releaseSyncClaim(claim: OfflineOutboxSyncClaim) {
@@ -708,15 +727,21 @@ class OfflineOutboxStore internal constructor(
         status: OfflineOutboxItemStatus,
         lastErrorCode: OfflineOutboxSyncFailureCode? = null,
         lastQuotedUploadFeeLinden: Int? = null,
-    ): OfflineOutboxResult<OfflineOutboxItem> = markStatusInternal(
-        accountScope = claim.item.accountScope,
-        itemId = claim.item.id,
-        status = status,
-        lastError = null,
-        lastErrorCode = lastErrorCode,
-        lastQuotedUploadFeeLinden = lastQuotedUploadFeeLinden,
-        claim = claim,
-    )
+    ): OfflineOutboxSyncMutationResult {
+        val (result, snapshot) = markStatusInternal(
+            accountScope = claim.item.accountScope,
+            itemId = claim.item.id,
+            status = status,
+            lastError = null,
+            lastErrorCode = lastErrorCode,
+            lastQuotedUploadFeeLinden = lastQuotedUploadFeeLinden,
+            claim = claim,
+        )
+        return OfflineOutboxSyncMutationResult(
+            succeeded = result is OfflineOutboxResult.Ok,
+            snapshot = snapshot,
+        )
+    }
 
     fun markStatus(
         accountScope: String,
@@ -733,7 +758,7 @@ class OfflineOutboxStore internal constructor(
         lastErrorCode,
         lastQuotedUploadFeeLinden,
         claim = null,
-    )
+    ).first
 
     private fun markStatusInternal(
         accountScope: String,
@@ -743,21 +768,18 @@ class OfflineOutboxStore internal constructor(
         lastErrorCode: OfflineOutboxSyncFailureCode?,
         lastQuotedUploadFeeLinden: Int?,
         claim: OfflineOutboxSyncClaim?,
-    ): OfflineOutboxResult<OfflineOutboxItem> {
+    ): Pair<OfflineOutboxResult<OfflineOutboxItem>, List<OfflineOutboxItem>?> {
         val scope = sanitizeScope(accountScope)
-        if (scope.isEmpty()) return OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET)
+        if (scope.isEmpty()) return OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET) to null
         return synchronized(lock) {
-            val loaded = when (val res = readOutboxEnvelopeLocked(scope)) {
-                is OfflineOutboxLoadResult.Ok -> res.items
-
-                OfflineOutboxLoadResult.EncryptionUnavailable ->
-                    return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ENCRYPTION_UNAVAILABLE)
-            }
+            val state = getOrReadOutboxStateLocked(scope)
+                ?: return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ENCRYPTION_UNAVAILABLE) to null
+            val loaded = state.items
             val idx = loaded.indexOfFirst { it.id == itemId }
-            if (idx < 0) return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ITEM_NOT_FOUND)
+            if (idx < 0) return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ITEM_NOT_FOUND) to loaded
             val active = activeSyncClaims[itemId]
             if (active !== claim || (claim != null && loaded[idx] != claim.item)) {
-                return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET)
+                return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET) to loaded
             }
             val now = clockMs()
             val updatedItem = loaded[idx].copy(
@@ -768,11 +790,11 @@ class OfflineOutboxStore internal constructor(
                 lastQuotedUploadFeeLinden = lastQuotedUploadFeeLinden?.takeIf { it > 0 },
             )
             val updatedList = loaded.toMutableList().apply { this[idx] = updatedItem }
-            if (!writeOutboxEnvelopeLocked(scope, updatedList)) {
-                return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ENCRYPTION_UNAVAILABLE)
+            if (!writeOutboxEnvelopeLocked(scope, updatedList, verifiedKey = state.verifiedKey)) {
+                return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ENCRYPTION_UNAVAILABLE) to null
             }
             bumpRevision()
-            OfflineOutboxResult.Ok(updatedItem)
+            OfflineOutboxResult.Ok(updatedItem) to updatedList.toList()
         }
     }
 
@@ -784,10 +806,9 @@ class OfflineOutboxStore internal constructor(
         val scope = sanitizeScope(accountScope)
         if (scope.isEmpty()) return OfflineOutboxLoadResult.Ok(emptyList())
         return synchronized(lock) {
-            val loaded = when (val res = readOutboxEnvelopeLocked(scope)) {
-                is OfflineOutboxLoadResult.Ok -> res.items
-                OfflineOutboxLoadResult.EncryptionUnavailable -> return@synchronized res
-            }
+            val state = getOrReadOutboxStateLocked(scope)
+                ?: return@synchronized OfflineOutboxLoadResult.EncryptionUnavailable
+            val loaded = state.items
             if (loaded.none { it.status == OfflineOutboxItemStatus.SYNCING && it.id !in activeSyncClaims }) {
                 return@synchronized OfflineOutboxLoadResult.Ok(loaded)
             }
@@ -799,7 +820,7 @@ class OfflineOutboxStore internal constructor(
                     item
                 }
             }
-            if (!writeOutboxEnvelopeLocked(scope, recovered)) {
+            if (!writeOutboxEnvelopeLocked(scope, recovered, verifiedKey = state.verifiedKey)) {
                 return@synchronized OfflineOutboxLoadResult.EncryptionUnavailable
             }
             bumpRevision()
@@ -811,36 +832,45 @@ class OfflineOutboxStore internal constructor(
         accountScope: String,
         itemId: String,
         deleteStagedFiles: Boolean = true,
-    ): Boolean = removeItemInternal(accountScope, itemId, deleteStagedFiles, claim = null)
+    ): Boolean = removeItemInternal(accountScope, itemId, deleteStagedFiles, claim = null).succeeded
 
-    internal fun removeSyncClaim(claim: OfflineOutboxSyncClaim): Boolean = removeItemInternal(claim.item.accountScope, claim.item.id, deleteStagedFiles = true, claim = claim)
+    internal fun removeSyncClaim(claim: OfflineOutboxSyncClaim): OfflineOutboxSyncMutationResult = removeItemInternal(
+        accountScope = claim.item.accountScope,
+        itemId = claim.item.id,
+        deleteStagedFiles = true,
+        claim = claim,
+    )
 
     private fun removeItemInternal(
         accountScope: String,
         itemId: String,
         deleteStagedFiles: Boolean,
         claim: OfflineOutboxSyncClaim?,
-    ): Boolean {
+    ): OfflineOutboxSyncMutationResult {
         val scope = sanitizeScope(accountScope)
-        if (scope.isEmpty()) return false
+        if (scope.isEmpty()) return OfflineOutboxSyncMutationResult(succeeded = false, snapshot = null)
         return synchronized(lock) {
-            val loaded = when (val res = readOutboxEnvelopeLocked(scope)) {
-                is OfflineOutboxLoadResult.Ok -> res.items
-                OfflineOutboxLoadResult.EncryptionUnavailable -> return@synchronized false
-            }
+            val state = getOrReadOutboxStateLocked(scope)
+                ?: return@synchronized OfflineOutboxSyncMutationResult(succeeded = false, snapshot = null)
+            val loaded = state.items
             val removedItems = loaded.filter { it.id == itemId }
-            if (removedItems.isEmpty()) return@synchronized false
+            if (removedItems.isEmpty()) {
+                return@synchronized OfflineOutboxSyncMutationResult(succeeded = false, snapshot = loaded)
+            }
             if (claim == null) {
-                if (removedItems.any(::isBusyForSync)) return@synchronized false
+                if (removedItems.any(::isBusyForSync)) {
+                    return@synchronized OfflineOutboxSyncMutationResult(succeeded = false, snapshot = loaded)
+                }
             } else if (activeSyncClaims[itemId] !== claim || removedItems.singleOrNull() != claim.item) {
-                return@synchronized false
+                return@synchronized OfflineOutboxSyncMutationResult(succeeded = false, snapshot = loaded)
             }
             val remaining = loaded.filterNot { it.id == itemId }
             if (remaining.isEmpty()) {
                 val _ = outboxFileLocked(scope).delete()
+                val _ = outboxCache.remove(scope)
             } else {
-                if (!writeOutboxEnvelopeLocked(scope, remaining)) {
-                    return@synchronized false
+                if (!writeOutboxEnvelopeLocked(scope, remaining, verifiedKey = state.verifiedKey)) {
+                    return@synchronized OfflineOutboxSyncMutationResult(succeeded = false, snapshot = null)
                 }
             }
             if (deleteStagedFiles) {
@@ -853,7 +883,7 @@ class OfflineOutboxStore internal constructor(
                 pruneEmptyAccountDirLocked(scope, accountDirLocked(scope))
             }
             bumpRevision()
-            true
+            OfflineOutboxSyncMutationResult(succeeded = true, snapshot = remaining)
         }
     }
 
@@ -868,10 +898,7 @@ class OfflineOutboxStore internal constructor(
         val scope = sanitizeScope(accountScope)
         if (scope.isEmpty() || pfsFilePath.isBlank()) return false
         return synchronized(lock) {
-            val loaded = when (val res = readOutboxEnvelopeLocked(scope)) {
-                is OfflineOutboxLoadResult.Ok -> res.items
-                OfflineOutboxLoadResult.EncryptionUnavailable -> return@synchronized false
-            }
+            val loaded = getOrReadOutboxStateLocked(scope)?.items ?: return@synchronized false
             val freed = deleteManagedBuildFileIfUnreferencedLocked(scope, pfsFilePath, loaded)
             if (freed > 0L) {
                 pruneEmptyAccountDirLocked(scope, accountDirLocked(scope))
@@ -897,12 +924,9 @@ class OfflineOutboxStore internal constructor(
             return OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET)
         }
         return synchronized(lock) {
-            val loaded = when (val res = readOutboxEnvelopeLocked(scope)) {
-                is OfflineOutboxLoadResult.Ok -> res.items
-
-                OfflineOutboxLoadResult.EncryptionUnavailable ->
-                    return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ENCRYPTION_UNAVAILABLE)
-            }
+            val state = getOrReadOutboxStateLocked(scope)
+                ?: return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ENCRYPTION_UNAVAILABLE)
+            val loaded = state.items
             loaded.firstOrNull { it.id == itemId }?.let { existing ->
                 return@synchronized OfflineOutboxResult.Ok(existing)
             }
@@ -923,7 +947,7 @@ class OfflineOutboxStore internal constructor(
                     add(restored)
                 }
             }
-            if (!writeOutboxEnvelopeLocked(scope, updated)) {
+            if (!writeOutboxEnvelopeLocked(scope, updated, verifiedKey = state.verifiedKey)) {
                 return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ENCRYPTION_UNAVAILABLE)
             }
             bumpRevision()
@@ -1071,6 +1095,8 @@ class OfflineOutboxStore internal constructor(
                 }
                 val dir = accountDirLocked(scope)
                 val deletedLegacyRefs = deleteLegacyFilesReferencedByScopeLocked(scope)
+                val _ = outboxCache.remove(scope)
+                val _ = activeSyncClaims.entries.removeAll { sanitizeScope(it.value.item.accountScope) == scope }
                 val deletedFromDisk = AccountGridStorageHelper.clearAccountDir(rootDir, dir)
                 val deletedLegacyRaw = deleteLegacyAccountDirLocked(rawKey)
                 val deletedLegacySanitized = if (scope != rawKey) deleteLegacyAccountDirLocked(scope) else false
@@ -1118,6 +1144,14 @@ class OfflineOutboxStore internal constructor(
                         val _ = clearedDiskScopes.add(child.name)
                     },
                 )
+                val _ = outboxCache.keys.removeAll { AccountGridStorageHelper.matchesGridDirName(it, gridScope, ::sanitizeScope) }
+                val _ = activeSyncClaims.entries.removeAll {
+                    AccountGridStorageHelper.matchesGridDirName(
+                        sanitizeScope(it.value.item.accountScope),
+                        gridScope,
+                        ::sanitizeScope,
+                    )
+                }
                 for (scope in clearedInMemoryScopes) {
                     val _ = deleteLegacyAccountDirLocked(scope)
                 }
@@ -1165,12 +1199,9 @@ class OfflineOutboxStore internal constructor(
                 )
             }
         }
-        val loaded = when (val res = readOutboxEnvelopeLocked(scope)) {
-            is OfflineOutboxLoadResult.Ok -> res.items
-
-            OfflineOutboxLoadResult.EncryptionUnavailable ->
-                return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ENCRYPTION_UNAVAILABLE)
-        }
+        val state = getOrReadOutboxStateLocked(scope)
+            ?: return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ENCRYPTION_UNAVAILABLE)
+        val loaded = state.items
         val wouldReplaceBusyItem = loaded.any { item ->
             val replacesOutfit = replaceExistingReplaceOutfit && (item.payload as? OfflineOutboxPayload.DeferredOutfitEquip)?.replace == true
             val replacesBuild = replaceExistingItemId != null &&
@@ -1210,7 +1241,7 @@ class OfflineOutboxStore internal constructor(
             payload = payload,
         )
         val updated = baseList + newItem
-        if (!writeOutboxEnvelopeLocked(scope, updated)) {
+        if (!writeOutboxEnvelopeLocked(scope, updated, verifiedKey = state.verifiedKey)) {
             return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ENCRYPTION_UNAVAILABLE)
         }
         for (replaced in replacedBuildItems) {
@@ -1232,12 +1263,9 @@ class OfflineOutboxStore internal constructor(
         val scope = sanitizeScope(accountScope)
         if (scope.isEmpty()) return OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET)
         return synchronized(lock) {
-            val loaded = when (val res = readOutboxEnvelopeLocked(scope)) {
-                is OfflineOutboxLoadResult.Ok -> res.items
-
-                OfflineOutboxLoadResult.EncryptionUnavailable ->
-                    return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ENCRYPTION_UNAVAILABLE)
-            }
+            val state = getOrReadOutboxStateLocked(scope)
+                ?: return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ENCRYPTION_UNAVAILABLE)
+            val loaded = state.items
             val idx = loaded.indexOfFirst { it.id == itemId }
             if (idx < 0) return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ITEM_NOT_FOUND)
             val existing = loaded[idx]
@@ -1255,7 +1283,7 @@ class OfflineOutboxStore internal constructor(
                 payload = nextPayload,
             )
             val updatedList = loaded.toMutableList().apply { this[idx] = updatedItem }
-            if (!writeOutboxEnvelopeLocked(scope, updatedList)) {
+            if (!writeOutboxEnvelopeLocked(scope, updatedList, verifiedKey = state.verifiedKey)) {
                 return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ENCRYPTION_UNAVAILABLE)
             }
             bumpRevision()
@@ -1263,33 +1291,87 @@ class OfflineOutboxStore internal constructor(
         }
     }
 
-    internal fun readOutboxEnvelopeLocked(scope: String): OfflineOutboxLoadResult {
-        val file = outboxFileLocked(scope)
-        if (!file.isFile) return OfflineOutboxLoadResult.Ok(emptyList())
-        val ciphertext = runCatching { file.readBytes() }.getOrNull() ?: return OfflineOutboxLoadResult.EncryptionUnavailable
-        if (ciphertext.isEmpty()) return OfflineOutboxLoadResult.Ok(emptyList())
-        val plaintext = when (val res = decryptBytesWithRecovery(keyManager, ciphertext)) {
-            is DecryptResult.Ok -> res.plaintext
-            DecryptResult.Failed -> return OfflineOutboxLoadResult.EncryptionUnavailable
-        }
-        val decoded = runCatching {
-            decodeOutboxItems(String(plaintext, Charsets.UTF_8))
-        }.getOrNull() ?: return OfflineOutboxLoadResult.EncryptionUnavailable
-        return OfflineOutboxLoadResult.Ok(decoded)
+    internal fun getOrReadOutboxStateLocked(scope: String): CachedOutboxState? {
+        outboxCache[scope]?.let { return it }
+        return readOutboxStateFromDiskLocked(scope)
     }
 
-    internal fun writeOutboxEnvelopeLocked(scope: String, items: List<OfflineOutboxItem>): Boolean {
-        val serialized = encodeOutboxItems(items).toByteArray(Charsets.UTF_8)
-        val encrypted = encryptBytesWithRecovery(keyManager, serialized) as? EncryptResult.Ok ?: return false
+    internal fun readOutboxStateFromDiskLocked(scope: String): CachedOutboxState? {
         val file = outboxFileLocked(scope)
-        return keyManager.withCurrentKey(encrypted.activeKey) {
+        if (!file.isFile) {
+            val _ = outboxCache.remove(scope)
+            return CachedOutboxState(items = emptyList(), verifiedKey = null)
+        }
+        val ciphertext = runCatching { file.readBytes() }.getOrNull() ?: run {
+            val _ = outboxCache.remove(scope)
+            return null
+        }
+        if (ciphertext.isEmpty()) {
+            val _ = outboxCache.remove(scope)
+            return CachedOutboxState(items = emptyList(), verifiedKey = null)
+        }
+        val decrypted = when (
+            val res = decryptBytesWithRecovery(
+                keyManager = keyManager,
+                blob = ciphertext,
+                onDecrypt = { val _ = outboxDecryptCount.incrementAndGet() },
+            )
+        ) {
+            is DecryptResult.Ok -> res
+
+            DecryptResult.Failed -> {
+                val _ = outboxCache.remove(scope)
+                return null
+            }
+        }
+        val decoded = runCatching {
+            decodeOutboxItems(String(decrypted.plaintext, Charsets.UTF_8))
+        }.getOrNull() ?: run {
+            val _ = outboxCache.remove(scope)
+            return null
+        }
+        val state = CachedOutboxState(items = decoded, verifiedKey = decrypted.verifiedKey)
+        outboxCache[scope] = state
+        return state
+    }
+
+    internal fun readOutboxEnvelopeLocked(scope: String): OfflineOutboxLoadResult {
+        val state = readOutboxStateFromDiskLocked(scope) ?: return OfflineOutboxLoadResult.EncryptionUnavailable
+        return OfflineOutboxLoadResult.Ok(state.items)
+    }
+
+    internal fun writeOutboxEnvelopeLocked(
+        scope: String,
+        items: List<OfflineOutboxItem>,
+        verifiedKey: SecretKey? = null,
+    ): Boolean {
+        val serialized = encodeOutboxItems(items).toByteArray(Charsets.UTF_8)
+        val encrypted = encryptBytesWithRecovery(keyManager, serialized) as? EncryptResult.Ok ?: run {
+            val _ = outboxCache.remove(scope)
+            return false
+        }
+        val file = outboxFileLocked(scope)
+        val written = keyManager.withCurrentKey(encrypted.activeKey) {
             // An unreadable existing envelope is not an empty outbox. Preserve its bytes.
-            if (file.isFile && !canDecryptEnvelopeWithKey(encrypted.activeKey, file)) {
+            val needsPreWriteVerification = file.isFile && verifiedKey !== encrypted.activeKey
+            if (needsPreWriteVerification &&
+                !canDecryptEnvelopeWithKey(
+                    key = encrypted.activeKey,
+                    file = file,
+                    onDecrypt = { val _ = outboxDecryptCount.incrementAndGet() },
+                )
+            ) {
                 false
             } else {
                 writeEncryptedAtomically(file, encrypted.ciphertext)
             }
         } ?: false
+        if (written) {
+            outboxCache[scope] = CachedOutboxState(items = items.toList(), verifiedKey = encrypted.activeKey)
+        } else {
+            val _ = outboxCache.remove(scope)
+        }
+        return written
     }
 
     private fun readPeerEnvelope(scope: String): List<CachedImPeer>? {
@@ -1361,10 +1443,7 @@ class OfflineOutboxStore internal constructor(
     private fun deleteLegacyFilesReferencedByScopeLocked(scope: String): Boolean {
         val legacyDir = legacyBuildsDir ?: return false
         if (!legacyDir.isDirectory) return false
-        val loaded = when (val res = readOutboxEnvelopeLocked(scope)) {
-            is OfflineOutboxLoadResult.Ok -> res.items
-            OfflineOutboxLoadResult.EncryptionUnavailable -> return false
-        }
+        val loaded = getOrReadOutboxStateLocked(scope)?.items ?: return false
         var deletedAny = false
         for (item in loaded) {
             val build = item.payload as? OfflineOutboxPayload.DeferredStudioBuildSync ?: continue

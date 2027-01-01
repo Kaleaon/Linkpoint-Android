@@ -766,20 +766,22 @@ fun resolveShellCompactHeightPolicy(
 }
 
 /**
- * Resolves whether `LiquidGlassShell` should promote compact-height narrow book foldables to its
- * floating start rail instead of a leading-pane bottom dock.
+ * Resolves whether floating-chrome shells (`LiquidGlassShell` and `OrbitalHudShell`) should
+ * promote compact-height narrow book foldables to their floating start rail instead of a
+ * leading-pane bottom dock.
  *
- * Shared between `Root` (when resolving [LocalRenderedNavChromeMode]) and `LiquidGlassShell` so
- * `MoreScreen` recovery tiles and `SettingsNavigationLayoutPanel` previews match the rendered
- * floating start rail without altering [resolveShellCompactHeightPolicy] for other layout shells.
+ * Shared between `RootMainShellHost` (when resolving [LocalRenderedNavChromeMode]),
+ * `LiquidGlassShell`, and `OrbitalHudShell` so `MoreScreen` recovery tiles and
+ * `SettingsNavigationLayoutPanel` previews match the rendered floating start rail without
+ * altering [resolveShellCompactHeightPolicy] for other layout shells.
  */
-fun shouldUseLiquidGlassBookCompactRail(
+fun shouldUseFloatingBookCompactRail(
     effectiveNavChrome: NavChrome,
     keypadActive: Boolean,
     hasBookLeadingPane: Boolean,
     isCompactHeight: Boolean,
     compactPolicy: ShellCompactHeightPolicy,
-): Boolean = effectiveNavChrome == NavChrome.LIQUID_GLASS &&
+): Boolean = (effectiveNavChrome == NavChrome.LIQUID_GLASS || effectiveNavChrome == NavChrome.ORBITAL_HUD) &&
     !keypadActive &&
     hasBookLeadingPane &&
     isCompactHeight &&

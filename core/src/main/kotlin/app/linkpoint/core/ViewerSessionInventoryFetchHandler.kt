@@ -35,12 +35,12 @@ internal fun ViewerSession.onInventoryDescendents(m: Incoming.InventoryDescenden
     if (pending != null) {
         val completed = synchronized(pending) {
             for (folder in m.folders) {
-                if (folder.id != Messages.NULL_UUID) {
+                if (folder.id != Messages.NULL_UUID && folder.id != m.folderId && folder.parentId == m.folderId) {
                     pending.folders[folder.id] = folder
                 }
             }
             for (item in m.items) {
-                if (item.id != Messages.NULL_UUID) {
+                if (item.id != Messages.NULL_UUID && item.parentId == m.folderId) {
                     pending.items[item.id] = item
                 }
             }
@@ -295,10 +295,13 @@ internal suspend fun ViewerSession.fetchInventoryFoldersImpl(folderIds: Collecti
  * When [requireAllRequested] is true, retries omitted folders individually and throws if any
  * requested folder is still missing; when false, performs a best-effort batch fetch without
  * failing on omitted folders and returns the loaded and reported bad folder IDs.
+ * When [force] is true, waits for any active [inFlightFolderFetches] for the target folders to
+ * settle before issuing a fresh batch fetch, and clears pending no-copy rezzes on completion.
  */
 internal suspend fun ViewerSession.fetchInventoryFoldersBatchImpl(
     folderIds: List<UUID>,
     requireAllRequested: Boolean = false,
+    force: Boolean = false,
 ): ViewerSession.InventoryBatchFetchResult {
     return run {
         val uniqueIds = folderIds.distinct()
@@ -307,24 +310,60 @@ internal suspend fun ViewerSession.fetchInventoryFoldersBatchImpl(
 
         val ownedDeferreds = LinkedHashMap<UUID, CompletableDeferred<Unit>>()
         val awaitedExisting = LinkedHashMap<UUID, CompletableDeferred<Unit>>()
-        for (folderId in uniqueIds) {
-            val deferred = CompletableDeferred<Unit>()
-            val existing = inFlightFolderFetches.putIfAbsent(folderId, deferred)
-            if (existing != null) {
-                awaitedExisting[folderId] = existing
-            } else {
-                ownedDeferreds[folderId] = deferred
+        if (force) {
+            // Acquire in-flight slots in deterministic UUID order so concurrent forced batches
+            // cannot deadlock while waiting for pre-existing fetches to settle before starting
+            // a fresh request.
+            try {
+                for (folderId in uniqueIds.sorted()) {
+                    while (true) {
+                        val deferred = CompletableDeferred<Unit>()
+                        val existing = inFlightFolderFetches.putIfAbsent(folderId, deferred)
+                        if (existing == null) {
+                            ownedDeferreds[folderId] = deferred
+                            break
+                        }
+                        try {
+                            existing.await()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                            // Ignore failure from the prior fetch; we are starting a fresh one.
+                        }
+                    }
+                }
+            } catch (t: Throwable) {
+                for (deferred in ownedDeferreds.values) {
+                    deferred.completeExceptionally(t)
+                }
+                for ((folderId, deferred) in ownedDeferreds) {
+                    inFlightFolderFetches.remove(folderId, deferred)
+                }
+                throw t
+            }
+        } else {
+            for (folderId in uniqueIds) {
+                val deferred = CompletableDeferred<Unit>()
+                val existing = inFlightFolderFetches.putIfAbsent(folderId, deferred)
+                if (existing != null) {
+                    awaitedExisting[folderId] = existing
+                } else {
+                    ownedDeferreds[folderId] = deferred
+                }
             }
         }
 
         val loadedIds = LinkedHashSet<UUID>()
         val badFolderIds = LinkedHashSet<UUID>()
-        val toFetch = ownedDeferreds.keys.toList()
+        val toFetch = if (force) uniqueIds else ownedDeferreds.keys.toList()
         if (toFetch.isNotEmpty()) {
             try {
                 if (requireAllRequested) {
                     fetchInventoryFolders(toFetch)
                     loadedIds.addAll(toFetch)
+                    if (force) {
+                        clearPendingNoCopyRezzesForFolders(toFetch, currentCoroutineContext()[Job])
+                    }
                 } else {
                     val inv = _inventory.value
                     val (libraryIds, personalIds) = toFetch.partition { inv.isLibraryFolder(it) }
@@ -385,6 +424,9 @@ internal suspend fun ViewerSession.fetchInventoryFoldersBatchImpl(
                     }
                     if (parsedBatches.isNotEmpty()) {
                         val _ = applyFetchedInventoryFolderBatches(parsedBatches)
+                    }
+                    if (force && loadedIds.isNotEmpty()) {
+                        clearPendingNoCopyRezzesForFolders(loadedIds, currentCoroutineContext()[Job])
                     }
                 }
                 for (deferred in ownedDeferreds.values) {

@@ -6076,4 +6076,58 @@ class UiSemanticTokenGuardrailTest {
             ),
         )
     }
+
+    @Test
+    fun noRawTopAppBarOutsideUiComponentsAndAllLayoutPacksResolveHeadStyle() {
+        val legacyRawTopAppBarAllowlist = emptyMap<String, Int>()
+        val rawTopAppBarRegex = Regex("""(?<![A-Za-z0-9_])TopAppBar\s*\(""")
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            if (relPath.startsWith("components/")) continue
+            val lines = readSourceLines(file)
+            var count = 0
+            for (line in lines) {
+                val code = line.substringBefore("//")
+                if (rawTopAppBarRegex.containsMatchIn(code)) {
+                    count += 1
+                }
+            }
+            val allowed = legacyRawTopAppBarAllowlist[relPath] ?: 0
+            if (count > allowed) {
+                violations += "$relPath: $count raw TopAppBar( call(s) (allowed=$allowed); use ThemedScreenHeader instead"
+            }
+        }
+        assertTrue(
+            "Raw Material 3 TopAppBar( calls found outside ui/components/:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+
+        val typography = androidx.compose.material3.Typography()
+        val palette = app.linkpoint.viewer.theme.Palettes.ALL.first()
+        val coveredHeadStyles = mutableSetOf<app.linkpoint.viewer.theme.HeadStyle>()
+        for (pack in app.linkpoint.viewer.theme.LayoutPacks.ALL) {
+            val cs = app.linkpoint.viewer.theme.buildLinkpointColorScheme(palette, layout = pack)
+            val style = app.linkpoint.viewer.theme.LookResolver.resolveScreenHeaderStyle(
+                layout = pack,
+                colorScheme = cs,
+                typography = typography,
+            )
+            coveredHeadStyles += style.headStyle
+            val fgRatio = app.linkpoint.viewer.theme.ColorContrast.contrastRatio(
+                style.contentColor,
+                style.opaqueReferenceBackground,
+            )
+            assertTrue(
+                "Pack ${pack.key} (${style.headStyle}) header foreground contrast $fgRatio < 4.5",
+                fgRatio >= app.linkpoint.viewer.theme.ColorContrast.WCAG_AA_TEXT - 0.05,
+            )
+        }
+        assertEquals(
+            "All 6 HeadStyle variants must be represented across the 21 canonical layout packs",
+            app.linkpoint.viewer.theme.HeadStyle.entries.toSet(),
+            coveredHeadStyles,
+        )
+    }
 }

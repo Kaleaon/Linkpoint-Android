@@ -169,7 +169,8 @@ class MainActivity :
         observeWindowColorMode()
         observeAppLanguageChanges()
         observeExternalPresentationState()
-        syncAndroidHandoffEnabled(host.androidHandoffEnabled.value)
+        observeGuestHandoffLockTask()
+        syncAndroidHandoffEnabled(host.androidHandoffEnabled.value && !host.isGuestHandoffActive)
         observeAndroidHandoffState()
         setContent {
             Root(
@@ -186,11 +187,35 @@ class MainActivity :
         val _ = runCatching { reportFullyDrawn() }
     }
 
+    private fun observeGuestHandoffLockTask() {
+        var lockTaskStarted = false
+        lifecycleScope.launch {
+            host.guestHandoffState.collect { state ->
+                if (state.active && state.screenPinningEnabled) {
+                    if (!lockTaskStarted) {
+                        val started = runCatching { startLockTask() }.isSuccess
+                        lockTaskStarted = started
+                        host.onGuestHandoffLockTaskStateChanged(started)
+                    }
+                } else if (lockTaskStarted || state.lockTaskActive) {
+                    val _ = runCatching { stopLockTask() }
+                    lockTaskStarted = false
+                    host.onGuestHandoffLockTaskStateChanged(false)
+                }
+            }
+        }
+    }
+
     private fun observeAndroidHandoffState() {
         if (Build.VERSION.SDK_INT < 37) return
         lifecycleScope.launch {
-            host.androidHandoffEnabled.collect { enabled ->
-                syncAndroidHandoffEnabled(enabled)
+            combine(
+                host.androidHandoffEnabled,
+                host.guestHandoffState,
+            ) { enabled, handoffState ->
+                enabled && !handoffState.active
+            }.collect { effectiveEnabled ->
+                syncAndroidHandoffEnabled(effectiveEnabled)
             }
         }
     }
@@ -207,7 +232,7 @@ class MainActivity :
     override fun onHandoffActivityDataRequested(
         requestInfo: HandoffActivityDataRequestInfo,
     ): HandoffActivityData? {
-        if (!::host.isInitialized) return null
+        if (!::host.isInitialized || host.isGuestHandoffActive) return null
         val payload = host.buildHandoffPayload(includeLocalRelease = true) ?: return null
         val extras = HandoffPayloadCodec.toPersistableBundle(payload)
         val builder = HandoffActivityData.Builder(componentName)
@@ -643,6 +668,13 @@ class MainActivity :
         if (intent == null) return
         if (BuildConfig.DEBUG) handleDebugIntent(host, intent)
         if (BuildConfig.BUILD_TYPE == "benchmark") handleBenchmarkIntent(host, intent)
+        if (host.isGuestHandoffActive) {
+            HandoffPayloadCodec.clearFromIntent(intent)
+            NotificationDeepLink.clearFromIntent(intent)
+            PresenceWidgetDeepLink.clearFromIntent(intent)
+            InboundShareParser.clearFromIntent(intent)
+            return
+        }
         HandoffPayloadCodec.parseFromIntent(intent)?.let { handoffPayload ->
             HandoffPayloadCodec.clearFromIntent(intent)
             host.handleIncomingHandoff(handoffPayload)

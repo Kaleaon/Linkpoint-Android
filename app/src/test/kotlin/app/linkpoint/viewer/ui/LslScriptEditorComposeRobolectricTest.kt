@@ -3,8 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -716,20 +714,17 @@ class LslScriptEditorComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val dialogBounds = composeRule
-            .onNode(
-                SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, script.name),
-                useUnmergedTree = true,
-            )
+        val sheetBounds = composeRule
+            .onNodeWithTag("adaptive_trailing_side_sheet", useUnmergedTree = true)
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
         assertTrue(
-            "Expected CREATIVE_STUDIO dialog width (${dialogBounds.width}) to stay within 720.dp on 840.dp tablet",
-            dialogBounds.width >= 600.dp && dialogBounds.width <= 720.dp + 1.dp,
+            "Expected CREATIVE_STUDIO sheet width (${sheetBounds.width}) to stay within 840.dp on 840.dp tablet",
+            sheetBounds.width >= 600.dp && sheetBounds.width <= 840.dp + 1.dp,
         )
         assertTrue(
-            "Expected CREATIVE_STUDIO dialog height (${dialogBounds.height}) to stay within 680.dp on 840.dp tablet",
-            dialogBounds.height <= 680.dp + 1.dp,
+            "Expected CREATIVE_STUDIO sheet height (${sheetBounds.height}) to stay within 900.dp viewport",
+            sheetBounds.height > 0.dp && sheetBounds.height <= 900.dp + 1.dp,
         )
 
         val sourceBounds = composeRule.onNodeWithTag("lsl_source_input").assertIsDisplayed().getUnclippedBoundsInRoot()

@@ -70,6 +70,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.UploadQuoteExpiredException
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OutfitLookbookStore
@@ -986,7 +987,7 @@ fun ChangeThumbnailSheet(
             onCaptureViewport = {
                 showSnapshotSourceChooser = false
                 scope.launch {
-                    val captured = runCatching {
+                    val captured = runCatchingCancellable {
                         onCaptureViewportBitmap?.invoke() ?: host.captureOutfitCandidateBitmap()
                     }.getOrNull()
                     if (captured != null) {

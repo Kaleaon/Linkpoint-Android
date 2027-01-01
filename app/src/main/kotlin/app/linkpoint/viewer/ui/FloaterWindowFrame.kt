@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -246,6 +248,20 @@ internal fun FloaterWindowFrame(
             null
         },
     )
+    val wrapExtraActionToSecondRow = hasExtraAction && shouldWrapFloaterExtraActionToSecondRow(
+        floaterWidthDp = (clampedRect.widthDp.dp - sharpBevelFrameInset * 2).coerceAtLeast(0.dp),
+        chrome = chrome,
+        minTouchTarget = minTouchTarget,
+        useTrafficLightControls = useTrafficLightControls,
+        canClose = canClose,
+        extraActionWidth = extraActionReservedWidth,
+        measuredElbowBadgeWidth = if (chrome.elbowBadge.visible) {
+            measuredElbowBadgeWidthDp ?: elbowBadgeLayout.estimatedTotalWidth
+        } else {
+            null
+        },
+        layoutDirection = layoutDirection,
+    )
     val containerSizeModifier = if (shaded) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
     val initialClampedRect = remember(panelId) { clampedRect }
     val onResetGeometry: () -> Unit = {
@@ -363,10 +379,20 @@ internal fun FloaterWindowFrame(
         !chrome.isStargateTacticalFrame &&
         !chrome.isCyberpunkCornerTicksFrame
 
+    // Anchor to the physical top-left regardless of layout direction: a plain parent Box
+    // aligns TopStart, which mirrors to the top-right in RTL, and the physical absoluteOffset
+    // below would then push the floater past the right viewport edge. The anchor owns zIndex
+    // so sibling floaters still stack by stackIndex; pointer handling stays on the inner Box.
+    Box(
+        modifier = Modifier
+            .zIndex(stackIndex.toFloat())
+            .fillMaxWidth()
+            .wrapContentHeight(align = Alignment.Top, unbounded = true),
+        contentAlignment = AbsoluteAlignment.TopLeft,
+    ) {
     Box(
         modifier = modifier
             .absoluteOffset { IntOffset(offsetXPx - resizeOutsetPx, offsetYPx - resizeOutsetPx) }
-            .zIndex(stackIndex.toFloat())
             .width(clampedRect.widthDp.dp + resizeOutset * 2)
             .then(
                 if (shaded) {
@@ -812,6 +838,17 @@ internal fun FloaterWindowFrame(
                                     highContrast = look.highContrast,
                                 )
                             }
+                            if (chrome.isOrbitalHudChrome && chrome.orbitalBeaconColor != Color.Unspecified) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(ORBITAL_BEACON_DIAMETER)
+                                        .clip(look.badgeShape)
+                                        .background(chrome.orbitalBeaconColor)
+                                        .clearAndSetSemantics {
+                                            testTag = "floater_orbital_beacon_$panelId"
+                                        },
+                                )
+                            }
                             Text(
                                 text = renderedTitle,
                                 style = titleTextStyle,
@@ -831,7 +868,7 @@ internal fun FloaterWindowFrame(
                                     .testTag("floater_title_$panelId"),
                             )
                         }
-                        if (titleBarExtraAction != null) {
+                        if (titleBarExtraAction != null && !wrapExtraActionToSecondRow) {
                             Box(
                                 modifier = Modifier.onSizeChanged { size ->
                                     if (size.width > 0) {
@@ -900,6 +937,30 @@ internal fun FloaterWindowFrame(
                             },
                         )
                     }
+                    if (titleBarExtraAction != null && wrapExtraActionToSecondRow) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(titleBarBackground)
+                                .padding(chrome.titleBarPadding)
+                                .testTag("floater_extra_action_row_$panelId"),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier.onSizeChanged { size ->
+                                    if (size.width > 0) {
+                                        val measured = with(density) { size.width.toDp() }
+                                        if (measuredExtraActionWidthDp != measured) {
+                                            measuredExtraActionWidthDp = measured
+                                        }
+                                    }
+                                },
+                            ) {
+                                titleBarExtraAction()
+                            }
+                        }
+                    }
                     if (!shaded) {
                         FloaterExpandedBodySection(
                             panelId = panelId,
@@ -941,5 +1002,6 @@ internal fun FloaterWindowFrame(
                 showPrimaryGripIcon = !isGeometricSteppedChrome,
             )
         }
+    }
     }
 }

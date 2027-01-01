@@ -229,6 +229,8 @@ internal fun Materials.faceLitBlendImpl(
     anisotropyKhr: TextureTransform?,
     iridescenceKhr: TextureTransform?,
     iridescenceChannelMask: Float,
+    diffuseTransmissionKhr: TextureTransform?,
+    diffuseTransmissionChannelMask: Float,
     stripTint: Boolean,
     localProbeId: Long,
 ): MaterialInstance {
@@ -314,6 +316,8 @@ internal fun Materials.faceLitBlendImpl(
         anisotropyKhr = anisotropyKhr,
         iridescenceKhr = iridescenceKhr,
         iridescenceChannelMask = iridescenceChannelMask,
+        diffuseTransmissionKhr = diffuseTransmissionKhr,
+        diffuseTransmissionChannelMask = diffuseTransmissionChannelMask,
         useTwoPass = useTwoPass,
         stripTint = stripTint,
         localProbeId = localProbeId,
@@ -480,7 +484,14 @@ private fun Materials.faceLitRefractInternal(
     transmissionThicknessChannelMask: Float,
 ): MaterialInstance {
     val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
-    val refractMaterial = if (thin) primLitRefractThin else primLitRefract
+    val refractRouting = resolveRefractRouting(
+        thin = thin,
+        supportsFeatureLevel2 = supportsFeatureLevel2(),
+        localProbeId = localProbeId,
+        resolveFl2Material = { isThin -> resolveRefractFl2Material(isThin) },
+        fl1Material = if (thin) primLitRefractThin else primLitRefract,
+    )
+    val refractMaterial = refractRouting.selectedMaterial
     if (refractMaterial == null) {
         return faceLitBlend(
             app = app,
@@ -535,11 +546,12 @@ private fun Materials.faceLitRefractInternal(
         specularKhr = specularKhr,
         specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
         specularChannelMask = specularChannelMask,
-        localProbeId = localProbeId,
+        localProbeId = refractRouting.effectiveLocalProbeId,
         transmissionThicknessTexture = transmissionThicknessTexture,
         transmissionKhr = transmissionKhr,
         thicknessKhr = thicknessKhr,
         transmissionThicknessChannelMask = transmissionThicknessChannelMask,
+        useRefractFl2 = refractRouting.useRefractFl2,
     )
 }
 
@@ -757,10 +769,13 @@ internal fun Materials.resolveLitFaceInstance(
     anisotropyKhr: TextureTransform? = null,
     iridescenceKhr: TextureTransform? = null,
     iridescenceChannelMask: Float = 0f,
+    diffuseTransmissionKhr: TextureTransform? = null,
+    diffuseTransmissionChannelMask: Float = 0f,
     transmissionThicknessTexture: Texture? = null,
     transmissionKhr: TextureTransform? = null,
     thicknessKhr: TextureTransform? = null,
     transmissionThicknessChannelMask: Float = 0f,
+    useRefractFl2: Boolean = false,
     cutoff: Float = 0f,
     useTwoPass: Boolean = false,
     stripTint: Boolean = false,
@@ -838,6 +853,7 @@ internal fun Materials.resolveLitFaceInstance(
     val ksh = sheenKhr ?: TextureTransform()
     val kan = anisotropyKhr ?: TextureTransform()
     val kir = iridescenceKhr ?: TextureTransform()
+    val kdt = diffuseTransmissionKhr ?: TextureTransform()
     val isRefract = cacheKind == CacheKind.LIT_REFRACT || cacheKind == CacheKind.LIT_REFRACT_THIN
     val ktr = if (isRefract) transmissionKhr ?: TextureTransform() else TextureTransform()
     val kth = if (isRefract) thicknessKhr ?: TextureTransform() else TextureTransform()
@@ -851,6 +867,7 @@ internal fun Materials.resolveLitFaceInstance(
     val effectiveClearcoatChannelMask = if (useExtendedPbr && validClearcoat != null) clearcoatChannelMask else 0f
     val effectiveIridescenceChannelMask = if (useExtendedPbr && validClearcoat != null) iridescenceChannelMask else 0f
     val effectiveSheenChannelMask = if (useExtendedPbr && validSheen != null) sheenChannelMask else 0f
+    val effectiveDiffuseTransmissionChannelMask = if (useExtendedPbr && validSheen != null) diffuseTransmissionChannelMask else 0f
     val effectiveTransmissionThicknessMask =
         if (isRefract && validTransmissionThickness != null) transmissionThicknessChannelMask else 0f
     val textureNative = safeTextureNativeObject(validTex)
@@ -906,6 +923,8 @@ internal fun Materials.resolveLitFaceInstance(
             khrAnisotropy = kan,
             khrIridescence = kir,
             iridescenceChannelMask = effectiveIridescenceChannelMask,
+            khrDiffuseTransmission = kdt,
+            diffuseTransmissionChannelMask = effectiveDiffuseTransmissionChannelMask,
             stripTint = effectiveStripTint,
             instancedTint = useInstancedTint,
             localProbeId = effectiveLocalProbeId,
@@ -953,6 +972,8 @@ internal fun Materials.resolveLitFaceInstance(
             khrAnisotropy = kan,
             khrIridescence = kir,
             iridescenceChannelMask = effectiveIridescenceChannelMask,
+            khrDiffuseTransmission = kdt,
+            diffuseTransmissionChannelMask = effectiveDiffuseTransmissionChannelMask,
             stripTint = effectiveStripTint,
             instancedTint = useInstancedTint,
             localProbeId = effectiveLocalProbeId,
@@ -1000,6 +1021,8 @@ internal fun Materials.resolveLitFaceInstance(
             khrAnisotropy = kan,
             khrIridescence = kir,
             iridescenceChannelMask = effectiveIridescenceChannelMask,
+            khrDiffuseTransmission = kdt,
+            diffuseTransmissionChannelMask = effectiveDiffuseTransmissionChannelMask,
             stripTint = effectiveStripTint,
             instancedTint = useInstancedTint,
             localProbeId = effectiveLocalProbeId,
@@ -1035,6 +1058,7 @@ internal fun Materials.resolveLitFaceInstance(
             khrTransmission = ktr,
             khrThickness = kth,
             transmissionThicknessChannelMask = effectiveTransmissionThicknessMask,
+            useRefractFl2 = useRefractFl2,
         )
 
         CacheKind.AVATAR_SKIN_SSS -> LitMaterialKey.ofSubsurface(
@@ -1138,6 +1162,8 @@ internal fun Materials.resolveLitFaceInstance(
                 kan = kan,
                 kir = kir,
                 iridescenceChannelMask = effectiveIridescenceChannelMask,
+                kdt = kdt,
+                diffuseTransmissionChannelMask = effectiveDiffuseTransmissionChannelMask,
                 transmissionThicknessTexture = if (isRefract) validTransmissionThickness else null,
                 ktr = ktr,
                 kth = kth,
@@ -1225,6 +1251,8 @@ internal fun Materials.applyLitParams(
     kan: TextureTransform = TextureTransform(),
     kir: TextureTransform = TextureTransform(),
     iridescenceChannelMask: Float = 0f,
+    kdt: TextureTransform = TextureTransform(),
+    diffuseTransmissionChannelMask: Float = 0f,
     transmissionThicknessTexture: Texture? = null,
     ktr: TextureTransform = TextureTransform(),
     kth: TextureTransform = TextureTransform(),
@@ -1400,6 +1428,12 @@ internal fun Materials.applyLitParams(
         mi.setParameter("uKhrSheenRotation", ksh.rotation)
         mi.setParameter("uSheenMap", boundSheen ?: white, sampler)
         trackTextureBinding(boundSheen, mi, cacheKind, cacheKey, "uSheenMap", "uUseSheenMap")
+        mi.setParameter(
+            "uDiffuseTransmissionChannelMask",
+            if (boundSheen != null) diffuseTransmissionChannelMask else 0f,
+        )
+        mi.setParameter("uKhrDiffuseTransmissionXform", kdt.offsetU, kdt.offsetV, kdt.scaleU, kdt.scaleV)
+        mi.setParameter("uKhrDiffuseTransmissionRotation", kdt.rotation)
 
         mi.setParameter("uUseProjector", 0f)
         mi.setParameter("uUseProjector1", 0f)

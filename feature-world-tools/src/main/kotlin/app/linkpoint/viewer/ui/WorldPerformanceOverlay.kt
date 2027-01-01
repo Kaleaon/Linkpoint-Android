@@ -1266,13 +1266,6 @@ private fun PerfOverlayMobileHealthCard(
         ThermalHealthLevel.CRITICAL -> stringResource(FeatureWorldToolsR.string.world_perf_overlay_mobile_health_thermal_critical)
         ThermalHealthLevel.UNKNOWN -> "—"
     }
-    val thermalColor = when (state.thermalHealthLevel) {
-        ThermalHealthLevel.COOL -> lp.ok
-        ThermalHealthLevel.WARM -> lp.warn
-        ThermalHealthLevel.HOT -> lp.warn
-        ThermalHealthLevel.CRITICAL -> cs.error
-        ThermalHealthLevel.UNKNOWN -> cs.onSurfaceVariant
-    }
     val topSubsystemLabel = when (state.topSubsystem) {
         MeteredTrafficSubsystem.TEXTURES -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_textures)
         MeteredTrafficSubsystem.MESHES -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_meshes)
@@ -1309,6 +1302,14 @@ private fun PerfOverlayMobileHealthCard(
             .fillMaxWidth()
             .testTag("world_perf_overlay_mobile_health_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
+        val thermalColor = when (state.thermalHealthLevel) {
+            ThermalHealthLevel.COOL -> lp.ok
+            ThermalHealthLevel.WARM -> lp.warn
+            ThermalHealthLevel.HOT -> lp.warn
+            ThermalHealthLevel.CRITICAL -> contentCs.error
+            ThermalHealthLevel.UNKNOWN -> contentCs.onSurfaceVariant
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1323,7 +1324,7 @@ private fun PerfOverlayMobileHealthCard(
                 Text(
                     text = stringResource(FeatureWorldToolsR.string.world_perf_overlay_mobile_health_title),
                     style = bodyTextStyle.copy(fontWeight = FontWeight.SemiBold),
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 if (state.thermalStepDownActive) {
@@ -1356,7 +1357,7 @@ private fun PerfOverlayMobileHealthCard(
                     dataRateText,
                 ),
                 style = bodyTextStyle,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("world_perf_overlay_mobile_health_data"),
             )
             if (onSelectDataSaverPreset != null || onToggleThermalCoordination != null) {
@@ -1370,7 +1371,7 @@ private fun PerfOverlayMobileHealthCard(
                             ThemedChip(
                                 label = mobileHealthPresetLabel(preset),
                                 selected = state.savedPreset == preset,
-                                accent = cs.primary,
+                                accent = contentCs.primary,
                                 role = Role.RadioButton,
                                 onClick = { onSelectDataSaverPreset(preset) },
                                 modifier = Modifier.testTag("world_perf_overlay_preset_${preset.key}"),
@@ -1387,7 +1388,7 @@ private fun PerfOverlayMobileHealthCard(
                                 },
                             ),
                             selected = state.thermalCoordinationEnabled,
-                            accent = cs.secondary,
+                            accent = contentCs.secondary,
                             role = Role.Switch,
                             onClick = { onToggleThermalCoordination(!state.thermalCoordinationEnabled) },
                             modifier = Modifier.testTag("world_perf_overlay_thermal_toggle"),
