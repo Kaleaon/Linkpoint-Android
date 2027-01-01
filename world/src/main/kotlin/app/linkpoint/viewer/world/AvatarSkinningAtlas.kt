@@ -440,6 +440,20 @@ internal class AvatarSkinningAtlas<B : Any>(
 
     /** Destroy all remaining slabs and release staging memory (called during renderer teardown). */
     fun clear() {
+        clearInternal(destroyBuffers = true)
+    }
+
+    /**
+     * Release all Kotlin pool, slice, and staging state without invoking [destroyBuffer] on GPU
+     * slabs (called during stalled-engine CPU-only emergency teardown when live renderables may
+     * still reference pooled `SkinningBuffer` slabs and native `Engine.destroy*` calls are
+     * forbidden).
+     */
+    fun clearCpuOnly() {
+        clearInternal(destroyBuffers = false)
+    }
+
+    private fun clearInternal(destroyBuffers: Boolean) {
         dirtySlabs.clear()
         for (pool in pools.values) {
             for (slab in pool.slabs) {
@@ -450,10 +464,15 @@ internal class AvatarSkinningAtlas<B : Any>(
                     }
                     slice.bindings.clear()
                     slice.refCount = 0
+                    slice.dirtyForFlush = false
+                    slice.pendingPose = null
                 }
                 slab.activeSlices.clear()
                 slab.dirtySlices.clear()
-                destroyBuffer(slab.buffer)
+                slab.queuedForFlush = false
+                if (destroyBuffers) {
+                    destroyBuffer(slab.buffer)
+                }
             }
             pool.slabs.clear()
             pool.slicesByKey.clear()

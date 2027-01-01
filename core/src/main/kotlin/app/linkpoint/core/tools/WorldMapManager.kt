@@ -166,6 +166,7 @@ data class ResolvedLandmark(
     val localY: Float = 128f,
     val localZ: Float = 30f,
     val status: Status = Status.PENDING,
+    val regionId: UUID? = null,
 ) {
     enum class Status {
         PENDING,

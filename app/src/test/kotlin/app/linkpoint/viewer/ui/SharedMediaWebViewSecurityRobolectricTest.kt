@@ -1,11 +1,16 @@
 package app.linkpoint.viewer.ui
 
 import android.net.Uri
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.webkit.WebBackForwardList
+import android.webkit.WebHistoryItem
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.MediaNavigateResult
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
@@ -378,5 +383,190 @@ class SharedMediaWebViewSecurityRobolectricTest {
             ),
             forwarded,
         )
+    }
+
+    @Test
+    fun applySharedMediaWebViewInteractivityBlocksInputWhenReadOnlyAndRestoresWhenInteractive() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val webView = WebView(app)
+
+        applySharedMediaWebViewInteractivity(webView, canInteract = false)
+        assertFalse(webView.isClickable)
+        assertFalse(webView.isLongClickable)
+        assertFalse(webView.isFocusable)
+        assertFalse(webView.isFocusableInTouchMode)
+        assertFalse("Read-only WebView must reject focus requests", webView.requestFocus())
+
+        val downEvent = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_DOWN, 10f, 10f, 0)
+        try {
+            assertTrue(
+                "Read-only WebView must consume touch events",
+                webView.dispatchTouchEvent(downEvent),
+            )
+        } finally {
+            downEvent.recycle()
+        }
+        assertFalse(
+            "Read-only unfocused WebView must not process key events",
+            webView.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)),
+        )
+
+        applySharedMediaWebViewInteractivity(webView, canInteract = true)
+        assertTrue(webView.isClickable)
+        assertTrue(webView.isLongClickable)
+        assertTrue(webView.isFocusable)
+        assertTrue(webView.isFocusableInTouchMode)
+    }
+
+    @Test
+    fun shouldOverrideUrlLoadingBlocksMainFrameNavigationWhenCanInteractIsFalse() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val webView = WebView(app)
+        var canInteract = false
+        val errors = mutableListOf<SharedMediaStatus>()
+        val forwarded = mutableListOf<String>()
+        val client = SharedMediaWebViewClient(
+            dns = buildTestPublicOnlyDns(),
+            canInteractProvider = { canInteract },
+            onInterceptNavigation = { url ->
+                forwarded += url
+                false
+            },
+            onError = { status -> errors += status },
+        )
+
+        assertTrue(
+            "Main-frame navigation must be blocked when canInteract is false",
+            client.shouldOverrideUrlLoading(webView, fakeRequest("https://public4.example/next", isMainFrame = true)),
+        )
+        assertTrue(forwarded.isEmpty())
+        assertEquals(1, errors.size)
+        assertEquals(SharedMediaStatusKind.POLICY_NOTICE, errors.single().kind)
+        assertEquals(R.string.world_shared_media_error_navigation_disabled, errors.single().message.resId)
+
+        canInteract = true
+        assertFalse(
+            "Main-frame navigation must proceed once canInteract is true",
+            client.shouldOverrideUrlLoading(webView, fakeRequest("https://public4.example/next", isMainFrame = true)),
+        )
+        assertEquals(listOf("https://public4.example/next"), forwarded)
+    }
+
+    @Test
+    fun performSharedMediaHistoryNavigationEnforcesPermsInteractAndSyncsLocationBeforeMoving() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val historyUrls = listOf(
+            "https://public4.example/page-1",
+            "https://public4.example/page-2",
+            "https://public4.example/page-3",
+        )
+        var currentIndex = 1
+        var goBackCalls = 0
+        var goForwardCalls = 0
+
+        fun fakeHistoryItem(url: String): WebHistoryItem = object : WebHistoryItem() {
+            override fun getUrl(): String = url
+            override fun getOriginalUrl(): String = url
+            override fun getTitle(): String = url
+            override fun getFavicon(): android.graphics.Bitmap? = null
+            override fun clone(): WebHistoryItem = this
+        }
+
+        val fakeHistory = object : WebBackForwardList() {
+            override fun getCurrentItem(): WebHistoryItem = fakeHistoryItem(historyUrls[currentIndex])
+            override fun getCurrentIndex(): Int = currentIndex
+            override fun getItemAtIndex(index: Int): WebHistoryItem = fakeHistoryItem(historyUrls[index])
+            override fun getSize(): Int = historyUrls.size
+            override fun clone(): WebBackForwardList = this
+        }
+
+        val webView = object : WebView(app) {
+            override fun canGoBack(): Boolean = currentIndex > 0
+            override fun canGoForward(): Boolean = currentIndex < historyUrls.lastIndex
+            override fun copyBackForwardList(): WebBackForwardList = fakeHistory
+            override fun goBack() {
+                goBackCalls++
+                currentIndex--
+            }
+
+            override fun goForward() {
+                goForwardCalls++
+                currentIndex++
+            }
+        }
+
+        val validatedUrls = mutableListOf<String>()
+        val allowedUrls = mutableListOf<String>()
+        val bounceBackUrls = mutableListOf<String>()
+        val notices = mutableListOf<SharedMediaStatus>()
+
+        // Denied when canInteract is false even if canNavigate is true.
+        performSharedMediaHistoryNavigation(
+            steps = -1,
+            canNavigate = true,
+            canInteract = false,
+            webView = webView,
+            activeUrl = historyUrls[currentIndex],
+            onValidateLocation = { url ->
+                validatedUrls += url
+                MediaNavigateResult.Allowed
+            },
+            onAllowed = { allowedUrls += it },
+            onPolicyNotice = { notices += it },
+        )
+        assertEquals(0, goBackCalls)
+        assertTrue(validatedUrls.isEmpty())
+        assertEquals(R.string.world_shared_media_error_navigation_disabled, notices.single().message.resId)
+
+        // BounceBack from session.onMediaLocationChanged blocks WebView.goBack().
+        performSharedMediaHistoryNavigation(
+            steps = -1,
+            canNavigate = true,
+            canInteract = true,
+            webView = webView,
+            activeUrl = historyUrls[currentIndex],
+            onValidateLocation = { url ->
+                validatedUrls += url
+                MediaNavigateResult.BounceBack("https://public4.example/home")
+            },
+            onBounceBack = { bounceBackUrls += it },
+        )
+        assertEquals(0, goBackCalls)
+        assertEquals(listOf("https://public4.example/page-1"), validatedUrls)
+        assertEquals(listOf("https://public4.example/home"), bounceBackUrls)
+
+        // Allowed back navigation validates target URL and calls WebView.goBack().
+        performSharedMediaHistoryNavigation(
+            steps = -1,
+            canNavigate = true,
+            canInteract = true,
+            webView = webView,
+            activeUrl = historyUrls[currentIndex],
+            onValidateLocation = { url ->
+                validatedUrls += url
+                MediaNavigateResult.Allowed
+            },
+            onAllowed = { allowedUrls += it },
+        )
+        assertEquals(1, goBackCalls)
+        assertEquals(0, currentIndex)
+        assertEquals(listOf("https://public4.example/page-1"), allowedUrls)
+
+        // Allowed forward navigation validates target URL and calls WebView.goForward().
+        performSharedMediaHistoryNavigation(
+            steps = 1,
+            canNavigate = true,
+            canInteract = true,
+            webView = webView,
+            activeUrl = historyUrls[currentIndex],
+            onValidateLocation = { url ->
+                validatedUrls += url
+                MediaNavigateResult.Allowed
+            },
+            onAllowed = { allowedUrls += it },
+        )
+        assertEquals(1, goForwardCalls)
+        assertEquals(1, currentIndex)
+        assertEquals(listOf("https://public4.example/page-1", "https://public4.example/page-2"), allowedUrls)
     }
 }

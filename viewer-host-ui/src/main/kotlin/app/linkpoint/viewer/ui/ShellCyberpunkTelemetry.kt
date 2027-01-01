@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -22,9 +24,11 @@ import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.CyberpunkTelemetryHeaderRule
+import app.linkpoint.viewer.ui.components.LocalTelemetryPauseController
 import app.linkpoint.viewer.ui.components.resolveCyberpunkFpsRatio
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlin.math.roundToInt
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
@@ -290,6 +294,7 @@ fun formatCyberpunkRailTelemetryAccessibility(
 @Composable
 fun formatCyberpunkRailTelemetryContentDescription(
     telemetry: ShellTelemetrySummary?,
+    paused: Boolean = false,
 ): String {
     val connectionState = telemetry?.connectionState ?: ConnectionState.DISCONNECTED
     val isConnected = connectionState == ConnectionState.CONNECTED
@@ -307,18 +312,54 @@ fun formatCyberpunkRailTelemetryContentDescription(
         ?.trim()
         ?.takeIf { it.isNotEmpty() && it != "—" && isConnected }
         ?: unavailable
-    return stringResource(
-        UiComponentsR.string.shell_cyberpunk_telemetry_summary_cd,
-        spokenFps,
-        spokenStatus,
-        spokenRegion,
+    return if (paused) {
+        stringResource(
+            UiComponentsR.string.shell_cyberpunk_telemetry_summary_paused_cd,
+            spokenFps,
+            spokenStatus,
+            spokenRegion,
+        )
+    } else {
+        stringResource(
+            UiComponentsR.string.shell_cyberpunk_telemetry_summary_cd,
+            spokenFps,
+            spokenStatus,
+            spokenRegion,
+        )
+    }
+}
+
+private fun snapshotShellTelemetrySummary(
+    host: ViewerHost,
+    session: ViewerSession,
+    hideLocation: Boolean,
+): ShellTelemetrySummary {
+    val currentState = session.state.value
+    val currentRegion = session.region.value
+    val initialMaturity = if (hideLocation) {
+        null
+    } else {
+        when (MapTiles.ratingKind(currentRegion?.access)) {
+            RegionRatingKind.GENERAL -> "G"
+            RegionRatingKind.MODERATE -> "M"
+            RegionRatingKind.ADULT -> "A"
+            else -> null
+        }
+    }
+    return ShellTelemetrySummary(
+        fps = host.latestWorldStats.value.fps.takeIf { it > 0 },
+        simStatus = resolveShellSimStatus(currentState, session.simTelemetry.value),
+        regionName = if (hideLocation) null else currentRegion?.name?.takeIf(String::isNotBlank),
+        regionMaturity = initialMaturity,
+        connectionState = currentState,
     )
 }
 
 /**
  * Observes lightweight, distinct-filtered HUD telemetry (integer FPS, coarse sim/connection
- * status, and region name) only when [enabled] is true so high-frequency render stats never
- * trigger unnecessary recompositions on non-Cyberpunk shells or narrow viewports.
+ * status, and region name) only when [enabled] is true and [paused] is false so high-frequency
+ * render stats never trigger unnecessary recompositions on non-Cyberpunk shells, narrow viewports,
+ * or while telemetry updates are paused (WCAG 2.2 SC 2.2.2).
  */
 @Composable
 fun rememberShellTelemetrySummary(
@@ -326,6 +367,7 @@ fun rememberShellTelemetrySummary(
     session: ViewerSession,
     hideLocation: Boolean,
     enabled: Boolean,
+    paused: Boolean = LocalTelemetryPauseController.current.isPaused,
 ): ShellTelemetrySummary? {
     if (!enabled) return null
     val telemetryFlow = remember(host, session, hideLocation) {
@@ -373,27 +415,22 @@ fun rememberShellTelemetrySummary(
             )
         }.distinctUntilChanged()
     }
-    val initialSnapshot = remember(host, session, hideLocation) {
-        val currentState = session.state.value
-        val currentRegion = session.region.value
-        val initialMaturity = if (hideLocation) {
-            null
-        } else {
-            when (MapTiles.ratingKind(currentRegion?.access)) {
-                RegionRatingKind.GENERAL -> "G"
-                RegionRatingKind.MODERATE -> "M"
-                RegionRatingKind.ADULT -> "A"
-                else -> null
-            }
-        }
-        ShellTelemetrySummary(
-            fps = host.latestWorldStats.value.fps.takeIf { it > 0 },
-            simStatus = resolveShellSimStatus(currentState, session.simTelemetry.value),
-            regionName = if (hideLocation) null else currentRegion?.name?.takeIf(String::isNotBlank),
-            regionMaturity = initialMaturity,
-            connectionState = currentState,
-        )
+    var frozenSummary by remember(host, session, hideLocation) {
+        mutableStateOf(snapshotShellTelemetrySummary(host, session, hideLocation))
     }
-    val summary by telemetryFlow.collectAsStateWithLifecycle(initialValue = initialSnapshot)
-    return summary
+    val activeFlow = remember(telemetryFlow, paused) {
+        if (paused) emptyFlow() else telemetryFlow
+    }
+    val initialSnapshot = remember(host, session, hideLocation, paused) {
+        if (paused) {
+            frozenSummary
+        } else {
+            snapshotShellTelemetrySummary(host, session, hideLocation)
+        }
+    }
+    val summary by activeFlow.collectAsStateWithLifecycle(initialValue = initialSnapshot)
+    if (!paused && summary != frozenSummary) {
+        frozenSummary = summary
+    }
+    return if (paused) frozenSummary else summary
 }

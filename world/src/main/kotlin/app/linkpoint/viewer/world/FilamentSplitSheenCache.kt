@@ -6,10 +6,13 @@ import app.linkpoint.viewer.world.shared.BoundedGpuLruCache
 import app.linkpoint.viewer.world.shared.PackedSheenResult
 import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.SplitSheenKey
+import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.hasDisallowedTextureId
 import app.linkpoint.viewer.world.shared.hasUnsupportedTransforms
+import app.linkpoint.viewer.world.shared.referencesSourceTexture
 import com.google.android.filament.Engine
 import com.google.android.filament.Texture
+import java.util.UUID
 
 /**
  * Per-renderer bounded LRU cache of Filament synthetic `SRGB8_A8` (or `RGBA8` fallback with shader
@@ -62,6 +65,13 @@ internal open class FilamentSplitSheenCacheBase<T>(
 
     fun peek(key: SplitSheenKey): Entry<T>? = if (key.hasUnsupportedTransforms()) null else lru.get(key)
 
+    /**
+     * Evicts all cached GPU split-sheen textures whose [SplitSheenKey] references [sourceId] in
+     * either texture slot, invoking [onBeforeDestroyTexture] and disposing each evicted GPU
+     * texture via deferred destruction.
+     */
+    fun evictBySourceTextureId(sourceId: UUID): Int = lru.evictWhere { it.referencesSourceTexture(sourceId) }
+
     fun clear() {
         val entries = lru.drainAll()
         for (entry in entries) {
@@ -94,6 +104,8 @@ internal open class FilamentSplitSheenCacheBase<T>(
 internal class FilamentSplitSheenCache(
     engine: Engine,
     supportsSrgb8A8: Boolean,
+    supportsSrgbAstc4x4: Boolean = false,
+    supportsSrgbEtc2Rgba8: Boolean = false,
     textureDestroyer: FilamentTextureDestroyer? = null,
     maxEntries: Int = DEFAULT_MAX_ENTRIES,
     maxBytes: Long = DEFAULT_MAX_BYTES,
@@ -101,7 +113,16 @@ internal class FilamentSplitSheenCache(
 ) : FilamentSplitSheenCacheBase<Texture>(
     maxEntries = maxEntries,
     maxBytes = maxBytes,
-    uploadTexture = { packed -> uploadPackedSheen(engine, supportsSrgb8A8, stagingPool, packed) },
+    uploadTexture = { packed ->
+        uploadPackedSheen(
+            engine = engine,
+            supportsSrgb8A8 = supportsSrgb8A8,
+            supportsSrgbAstc4x4 = supportsSrgbAstc4x4,
+            supportsSrgbEtc2Rgba8 = supportsSrgbEtc2Rgba8,
+            stagingPool = stagingPool,
+            packed = packed,
+        )
+    },
     destroyTextureFn = { tex, immediate -> destroyFilamentTexture(engine, textureDestroyer, tex, immediate) },
 ) {
     companion object {
@@ -111,22 +132,29 @@ internal class FilamentSplitSheenCache(
         private fun uploadPackedSheen(
             engine: Engine,
             supportsSrgb8A8: Boolean,
+            supportsSrgbAstc4x4: Boolean,
+            supportsSrgbEtc2Rgba8: Boolean,
             stagingPool: NativeBufferPool?,
             packed: PackedSheenResult,
         ): Entry<Texture>? {
-            val internalFormat = if (supportsSrgb8A8) Texture.InternalFormat.SRGB8_A8 else Texture.InternalFormat.RGBA8
             val uploaded = uploadPackedFilamentTexture(
                 engine = engine,
                 data = packed.data,
-                expectedPixelFormat = TexturePixelFormat.RGBA8,
-                internalFormat = internalFormat,
-                uploadFormat = Texture.Format.RGBA,
-                bytesPerPixel = 4,
+                expectedUncompressedFormat = TexturePixelFormat.RGBA8,
+                colorSpace = TextureColorSpace.SRGB,
+                isSrgbSupported = { format ->
+                    when (format) {
+                        TexturePixelFormat.ASTC_4X4 -> supportsSrgbAstc4x4
+                        TexturePixelFormat.ETC2_EAC_RGBA8 -> supportsSrgbEtc2Rgba8
+                        TexturePixelFormat.RGBA8 -> supportsSrgb8A8
+                        else -> false
+                    }
+                },
                 stagingPool = stagingPool,
             ) ?: return null
             return Entry(
                 texture = uploaded.texture,
-                requiresShaderSrgbDecode = !supportsSrgb8A8,
+                requiresShaderSrgbDecode = uploaded.requiresShaderSrgbDecode,
                 outputTransform = packed.outputTransform,
                 gpuBytes = uploaded.gpuBytes,
             )

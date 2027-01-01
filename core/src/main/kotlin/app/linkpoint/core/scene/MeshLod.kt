@@ -50,20 +50,30 @@ object MeshLod {
     /**
      * Apparent-size zoom multiplier for [fovDegrees] relative to [CameraRig.DEFAULT_FOV_DEGREES]
      * (`60°`): `tan(DEFAULT_FOV / 2) / tan(clampedFov / 2)`, clamped to
-     * `[MIN_FOV_ZOOM_MULTIPLIER, MAX_FOV_ZOOM_MULTIPLIER]` (`0.5x..4.0x`).
+     * `[MIN_FOV_ZOOM_MULTIPLIER, maxZoomMultiplier]` (default `0.5x..4.0x`).
      *
-     * Returns exact `1.0f` for [CameraRig.DEFAULT_FOV_DEGREES] or non-finite inputs.
+     * Preserves wide-angle step-down (`0.5x..1.0x`) even when [maxZoomMultiplier] is capped at
+     * `1.0f`. Returns exact `1.0f` for [CameraRig.DEFAULT_FOV_DEGREES] (when [maxZoomMultiplier]
+     * is at least `1.0f`) or non-finite inputs.
      */
-    fun fovZoomMultiplier(fovDegrees: Float): Float {
+    fun fovZoomMultiplier(
+        fovDegrees: Float,
+        maxZoomMultiplier: Float = MAX_FOV_ZOOM_MULTIPLIER,
+    ): Float {
         if (!fovDegrees.isFinite()) return 1.0f
+        val safeMaxZoom = if (maxZoomMultiplier.isFinite()) {
+            maxZoomMultiplier.coerceIn(MIN_FOV_ZOOM_MULTIPLIER, MAX_FOV_ZOOM_MULTIPLIER)
+        } else {
+            MAX_FOV_ZOOM_MULTIPLIER
+        }
         val clampedFov = fovDegrees.coerceIn(CameraRig.MIN_FOV_DEGREES, CameraRig.MAX_FOV_DEGREES)
-        if (clampedFov == CameraRig.DEFAULT_FOV_DEGREES) return 1.0f
+        if (clampedFov == CameraRig.DEFAULT_FOV_DEGREES) return minOf(1.0f, safeMaxZoom)
         val halfFovRad = (clampedFov.toDouble() * 0.5) * PI / 180.0
         val tanHalfFov = tan(halfFovRad)
-        if (!tanHalfFov.isFinite() || tanHalfFov <= 0.0) return 1.0f
+        if (!tanHalfFov.isFinite() || tanHalfFov <= 0.0) return minOf(1.0f, safeMaxZoom)
         return (DEFAULT_HALF_FOV_TAN / tanHalfFov)
             .toFloat()
-            .coerceIn(MIN_FOV_ZOOM_MULTIPLIER, MAX_FOV_ZOOM_MULTIPLIER)
+            .coerceIn(MIN_FOV_ZOOM_MULTIPLIER, safeMaxZoom)
     }
 
     /** LOD header keys in `LlMesh` order, indexed by viewer detail (0 = lowest). */
@@ -125,11 +135,12 @@ object MeshLod {
         lodFactor: Float = DEFAULT_LOD_FACTOR,
         currentDetail: Int? = null,
         fovDegrees: Float = CameraRig.DEFAULT_FOV_DEGREES,
+        maxFovZoomMultiplier: Float = MAX_FOV_ZOOM_MULTIPLIER,
     ): Int {
         if (distance <= 0f || distance.isNaN()) return 3
         if (radius <= 0f || radius.isNaN()) return 0
         val factor = maxOf(lodFactor, MIN_LOD_FACTOR)
-        val zoomMultiplier = fovZoomMultiplier(fovDegrees)
+        val zoomMultiplier = fovZoomMultiplier(fovDegrees, maxZoomMultiplier = maxFovZoomMultiplier)
         val rawTan = if (zoomMultiplier == 1.0f) {
             factor * radius / distance
         } else {
@@ -173,5 +184,15 @@ object MeshLod {
         lodFactor: Float = DEFAULT_LOD_FACTOR,
         currentLod: String? = null,
         fovDegrees: Float = CameraRig.DEFAULT_FOV_DEGREES,
-    ): String = lodName(selectDetail(distance, radius, lodFactor, detailFromName(currentLod), fovDegrees))
+        maxFovZoomMultiplier: Float = MAX_FOV_ZOOM_MULTIPLIER,
+    ): String = lodName(
+        selectDetail(
+            distance = distance,
+            radius = radius,
+            lodFactor = lodFactor,
+            currentDetail = detailFromName(currentLod),
+            fovDegrees = fovDegrees,
+            maxFovZoomMultiplier = maxFovZoomMultiplier,
+        ),
+    )
 }

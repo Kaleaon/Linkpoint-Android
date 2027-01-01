@@ -15,6 +15,41 @@ import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
 import kotlin.math.cos
 import kotlin.math.sin
 
+internal data class GlesExtUnit12Binding(
+    val useSpecularMap: Boolean,
+    val useClearcoatNormalMap: Boolean,
+    val textureGlId: Int,
+)
+
+/**
+ * Resolves mutually exclusive texture unit 12 (`uClearcoatNormalMap`) binding for extended ES 3.0
+ * PBR programs (`PRIM_LIT_EXT`, `RIGGED_MESH_EXT`). Specular maps take precedence over clearcoat
+ * normal maps so `uExtMapFlags.y` and `uSpecularMapParams.x` are never active simultaneously.
+ */
+internal fun <T> resolveGlesExtUnit12Binding(
+    item: GlesDrawItem<T>,
+    allowLayeredPbr: Boolean,
+    whiteTextureId: Int,
+): GlesExtUnit12Binding {
+    val useSpecularMap = !item.legacySpecularMode && item.hasSpecularMap && item.specularTexGlId != 0
+    val useClearcoatNormalMap =
+        !useSpecularMap &&
+            allowLayeredPbr &&
+            !item.legacySpecularMode &&
+            item.hasClearcoatNormalMap &&
+            item.clearcoatNormalTexGlId != 0
+    val textureGlId = when {
+        useSpecularMap -> item.specularTexGlId
+        useClearcoatNormalMap -> item.clearcoatNormalTexGlId
+        else -> whiteTextureId
+    }
+    return GlesExtUnit12Binding(
+        useSpecularMap = useSpecularMap,
+        useClearcoatNormalMap = useClearcoatNormalMap,
+        textureGlId = textureGlId,
+    )
+}
+
 internal fun GlesWorldRenderer.activateBucketProgram(
     prog: GlesProgram,
     isSilhouetteProg: Boolean,
@@ -253,7 +288,7 @@ internal fun GlesWorldRenderer.bindBucketItemMaterial(
             budgetTier = currentBudget.tier,
             thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
         )
-        val useSpecularMap = !isExtLitProg && !item.legacySpecularMode && item.hasSpecularMap && item.specularTexGlId != 0
+        val useSpecularMap = !item.legacySpecularMode && item.hasSpecularMap && item.specularTexGlId != 0
         val useTransmissionThicknessMap =
             !isExtLitProg &&
                 !item.legacySpecularMode &&
@@ -270,15 +305,19 @@ internal fun GlesWorldRenderer.bindBucketItemMaterial(
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ccGlId)
                 bucketBoundTextures[7] = ccGlId
             }
-            val useClearcoatNormalMap =
-                allowLayeredPbr && !item.legacySpecularMode && item.hasClearcoatNormalMap && item.clearcoatNormalTexGlId != 0
-            val ccNormGlId = if (useClearcoatNormalMap) item.clearcoatNormalTexGlId else tex.whiteTextureId
-            if (ccNormGlId != bucketBoundTextures[8]) {
+            val unit12Binding = resolveGlesExtUnit12Binding(
+                item = item,
+                allowLayeredPbr = allowLayeredPbr,
+                whiteTextureId = tex.whiteTextureId,
+            )
+            val useClearcoatNormalMap = unit12Binding.useClearcoatNormalMap
+            val unit12GlId = unit12Binding.textureGlId
+            if (unit12GlId != bucketBoundTextures[8]) {
                 if (drawShadowState.shouldActivateTextureUnit(GlesSkyIblManager.LIT_EXT_CLEARCOAT_NORMAL_TEXTURE_UNIT)) {
                     GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + GlesSkyIblManager.LIT_EXT_CLEARCOAT_NORMAL_TEXTURE_UNIT)
                 }
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ccNormGlId)
-                bucketBoundTextures[8] = ccNormGlId
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, unit12GlId)
+                bucketBoundTextures[8] = unit12GlId
             }
             val useSheenMap =
                 allowLayeredPbr && !item.legacySpecularMode && item.hasSheenMap && item.sheenTexGlId != 0

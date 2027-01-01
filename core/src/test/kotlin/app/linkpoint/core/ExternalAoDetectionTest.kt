@@ -15,6 +15,7 @@ import app.linkpoint.core.tools.AoAnimEntry
 import app.linkpoint.core.tools.AoLocomotionState
 import app.linkpoint.core.tools.AoProfile
 import app.linkpoint.core.tools.AoSet
+import app.linkpoint.core.tools.AoSitOverrideMode
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.ClientAoController
 import app.linkpoint.core.tools.ExternalAoConflictKind
@@ -461,5 +462,316 @@ class ExternalAoDetectionTest {
         assertEquals(ExternalAoConflictKind.BODY_ATTACHMENT, noYieldState.externalAoConflictKind)
         assertEquals("Collar AO", noYieldState.hudAoConflictSourceName)
         assertEquals(standId, noYieldState.playingAssetId)
+    }
+
+    @Test
+    fun bentoAttachmentsWithScriptedFurnitureProduceZeroConflictsAndHonorAlwaysSitOverride() {
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val bentoHeadHudId = UUID.randomUUID()
+        val bentoHandsId = UUID.randomUUID()
+        val chairId = UUID.randomUUID()
+        val bentoFaceAnimId = UUID.randomUUID()
+        val bentoHandAnimId = UUID.randomUUID()
+        val chairSitAnim1 = UUID.randomUUID()
+        val chairSitAnim2 = UUID.randomUUID()
+
+        scene.putObject(SimObject(localId = 1L, fullId = selfId, pcode = PCode.AVATAR))
+        scene.putObject(
+            SimObject(
+                localId = 10L,
+                fullId = bentoHeadHudId,
+                parentId = 1L,
+                attachmentPoint = AttachmentPoint.HUD_TOP_LEFT,
+                attachItemId = UUID.randomUUID(),
+            ),
+        )
+        scene.putObject(
+            SimObject(
+                localId = 11L,
+                fullId = bentoHandsId,
+                parentId = 1L,
+                attachmentPoint = 6, // Right Hand
+                attachItemId = UUID.randomUUID(),
+            ),
+        )
+        scene.putObject(
+            SimObject(
+                localId = 50L,
+                fullId = chairId,
+                parentId = 0L,
+                position = Vec3(10f, 10f, 20f),
+            ),
+        )
+
+        val decodedCache = mapOf(
+            bentoFaceAnimId to testKeyframeAnim("mFaceLipUpperCenter", "mFaceEyeLidLeft"),
+            bentoHandAnimId to testKeyframeAnim("mHandIndex1Right", "mHandThumb1Right"),
+            chairSitAnim1 to testKeyframeAnim("mPelvis", "mTorso"),
+            chairSitAnim2 to testKeyframeAnim("mPelvis", "mKneeLeft"),
+        )
+
+        // 1. Avatar stands wearing Bento head HUD and Bento hands.
+        scene.applyAvatarAnimation(
+            avatarId = selfId,
+            animations = listOf(AvatarAnimations.STAND_ID, bentoFaceAnimId, bentoHandAnimId),
+            animationSources = listOf(bentoHeadHudId, bentoHandsId),
+        )
+        assertTrue(scene.activeExternalAoSources(selfId, peekAnimation = decodedCache::get).sources.isEmpty())
+
+        // 2. Avatar sits on scripted furniture: chair adds sit posture clip and chairId source.
+        scene.applyAvatarAnimation(
+            avatarId = selfId,
+            animations = listOf(AvatarAnimations.STAND_ID, bentoFaceAnimId, bentoHandAnimId, chairSitAnim1),
+            animationSources = listOf(bentoHeadHudId, bentoHandsId, chairId),
+        )
+        val seatedResult = scene.activeExternalAoSources(selfId, peekAnimation = decodedCache::get)
+        assertTrue("Bento attachments must not produce false conflicts on scripted furniture", seatedResult.sources.isEmpty())
+        assertTrue(seatedResult.pendingAnimationIds.isEmpty())
+        assertEquals(listOf(chairId), scene.activeWorldAnimationSources(selfId).map { it.sourceId })
+
+        // 3. Scripted furniture switches pose without changing animationSources: still zero conflicts.
+        scene.applyAvatarAnimation(
+            avatarId = selfId,
+            animations = listOf(AvatarAnimations.STAND_ID, bentoFaceAnimId, bentoHandAnimId, chairSitAnim2),
+            animationSources = listOf(bentoHeadHudId, bentoHandsId, chairId),
+        )
+        val poseSwitchResult = scene.activeExternalAoSources(selfId, peekAnimation = decodedCache::get)
+        assertTrue("Pose switch on scripted chair must not blame Bento attachments", poseSwitchResult.sources.isEmpty())
+
+        // 4. ClientAoController with yieldToHudAo=true and AoSitOverrideMode.ALWAYS plays client AO sit clip.
+        val controller = ClientAoController()
+        val standId = UUID.randomUUID()
+        val sitId = UUID.randomUUID()
+        val set = AoSet(
+            id = "main",
+            name = "Main AO",
+            slots = mapOf(
+                AoSlot.STAND to listOf(AoAnimEntry(UUID.randomUUID(), standId, "Stand 1")),
+                AoSlot.SIT to listOf(AoAnimEntry(UUID.randomUUID(), sitId, "Sit 1")),
+            ),
+            yieldToHudAo = true,
+            sitOverrideMode = AoSitOverrideMode.ALWAYS,
+        )
+        val profile = AoProfile(enabled = true, activeSetId = "main", sets = listOf(set))
+        val (sitUpdates, sitState) = controller.evaluate(
+            profile = profile,
+            locomotion = AoLocomotionState(isSeated = true),
+            nowMs = 1_000L,
+            hudAoConflictDetected = poseSwitchResult.primarySource != null,
+            worldAnimationSourceActive = scene.activeWorldAnimationSources(selfId).isNotEmpty(),
+            worldAnimationSourceName = "Scripted Chair",
+            externalAoConflictKind = poseSwitchResult.primarySource?.kind,
+        )
+        assertEquals(listOf(sitId to true), sitUpdates)
+        assertEquals(sitId, sitState.playingAssetId)
+        assertFalse(sitState.yieldedToHudAo)
+        assertFalse(sitState.yieldedToFurnitureSit)
+        assertFalse(sitState.externalAoConflictDetected)
+    }
+
+    @Test
+    fun bentoAttachmentsWithServerOverrideReportServerOverrideInsteadOfBlamingBento() {
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val bentoHeadHudId = UUID.randomUUID()
+        val bentoHandsId = UUID.randomUUID()
+        val bentoFaceAnimId = UUID.randomUUID()
+        val bentoHandAnimId = UUID.randomUUID()
+        val serverStandAnimNoSelf = UUID.randomUUID()
+        val serverStandAnimWithSelf = UUID.randomUUID()
+
+        scene.putObject(SimObject(localId = 1L, fullId = selfId, pcode = PCode.AVATAR))
+        scene.putObject(
+            SimObject(
+                localId = 10L,
+                fullId = bentoHeadHudId,
+                parentId = 1L,
+                attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
+                attachItemId = UUID.randomUUID(),
+            ),
+        )
+        scene.putObject(
+            SimObject(
+                localId = 11L,
+                fullId = bentoHandsId,
+                parentId = 1L,
+                attachmentPoint = 6,
+                attachItemId = UUID.randomUUID(),
+            ),
+        )
+
+        val decodedCache = mapOf(
+            bentoFaceAnimId to testKeyframeAnim("mFaceLipUpperCenter"),
+            bentoHandAnimId to testKeyframeAnim("mHandIndex1Left"),
+            serverStandAnimNoSelf to testKeyframeAnim("mPelvis", "mTorso"),
+            serverStandAnimWithSelf to testKeyframeAnim("mPelvis", "mChest"),
+        )
+
+        // 1. Bento accessories active with non-posture clips.
+        scene.applyAvatarAnimation(
+            avatarId = selfId,
+            animations = listOf(AvatarAnimations.STAND_ID, bentoFaceAnimId, bentoHandAnimId),
+            animationSources = listOf(bentoHeadHudId, bentoHandsId),
+        )
+        assertTrue(scene.activeExternalAoSources(selfId, peekAnimation = decodedCache::get).sources.isEmpty())
+
+        // 2. Simulator activates llSetAnimationOverride without adding a new source.
+        scene.applyAvatarAnimation(
+            avatarId = selfId,
+            animations = listOf(AvatarAnimations.STAND_ID, bentoFaceAnimId, bentoHandAnimId, serverStandAnimNoSelf),
+            animationSources = listOf(bentoHeadHudId, bentoHandsId),
+        )
+        val noSelfResult = scene.activeExternalAoSources(selfId, peekAnimation = decodedCache::get)
+        assertEquals(1, noSelfResult.sources.size)
+        assertEquals(ExternalAoConflictKind.SERVER_OVERRIDE, noSelfResult.primarySource?.kind)
+        assertEquals(serverStandAnimNoSelf, noSelfResult.primarySource?.animationId)
+        assertNull(noSelfResult.primarySource?.simObject)
+
+        // 3. Simulator activates llSetAnimationOverride with selfId in animationSources alongside Bento HUD.
+        scene.applyAvatarAnimation(
+            avatarId = selfId,
+            animations = listOf(AvatarAnimations.STAND_ID, bentoFaceAnimId, bentoHandAnimId, serverStandAnimWithSelf),
+            animationSources = listOf(bentoHeadHudId, bentoHandsId, selfId),
+        )
+        val withSelfResult = scene.activeExternalAoSources(selfId, peekAnimation = decodedCache::get)
+        assertEquals(1, withSelfResult.sources.size)
+        assertEquals(ExternalAoConflictKind.SERVER_OVERRIDE, withSelfResult.primarySource?.kind)
+        assertEquals(serverStandAnimWithSelf, withSelfResult.primarySource?.animationId)
+        assertEquals(selfId, withSelfResult.primarySource?.sourceObjectId)
+        assertNull(withSelfResult.primarySource?.simObject)
+    }
+
+    @Test
+    fun bentoHeadPlusGenuineHudAoBlamesHudAoAndSurvivesStandCycling() {
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val bentoHeadHudId = UUID.randomUUID()
+        val genuineHudAoId = UUID.randomUUID()
+        val bentoFaceAnimId = UUID.randomUUID()
+        val hudAoStand1 = UUID.randomUUID()
+        val hudAoStand2 = UUID.randomUUID()
+
+        scene.putObject(SimObject(localId = 1L, fullId = selfId, pcode = PCode.AVATAR))
+        scene.putObject(
+            SimObject(
+                localId = 10L,
+                fullId = bentoHeadHudId,
+                parentId = 1L,
+                attachmentPoint = AttachmentPoint.HUD_TOP_LEFT,
+                attachItemId = UUID.randomUUID(),
+            ),
+        )
+        scene.putObject(
+            SimObject(
+                localId = 12L,
+                fullId = genuineHudAoId,
+                parentId = 1L,
+                attachmentPoint = AttachmentPoint.HUD_BOTTOM_RIGHT,
+                attachItemId = UUID.randomUUID(),
+            ),
+        )
+
+        val decodedCache = mapOf(
+            bentoFaceAnimId to testKeyframeAnim("mFaceSmileLeft", "mFaceEyeLidRight"),
+            hudAoStand1 to testKeyframeAnim("mPelvis", "mTorso"),
+            hudAoStand2 to testKeyframeAnim("mPelvis", "mChest"),
+        )
+
+        // 1. Bento head HUD active alone.
+        scene.applyAvatarAnimation(
+            avatarId = selfId,
+            animations = listOf(AvatarAnimations.STAND_ID, bentoFaceAnimId),
+            animationSources = listOf(bentoHeadHudId),
+        )
+        assertTrue(scene.activeExternalAoSources(selfId, peekAnimation = decodedCache::get).sources.isEmpty())
+
+        // 2. Resident attaches a genuine HUD AO that starts a posture stand clip.
+        scene.applyAvatarAnimation(
+            avatarId = selfId,
+            animations = listOf(AvatarAnimations.STAND_ID, bentoFaceAnimId, hudAoStand1),
+            animationSources = listOf(bentoHeadHudId, genuineHudAoId),
+        )
+        val firstStand = scene.activeExternalAoSources(selfId, peekAnimation = decodedCache::get)
+        assertEquals(1, firstStand.sources.size)
+        assertEquals(ExternalAoConflictKind.HUD, firstStand.primarySource?.kind)
+        assertEquals(12L, firstStand.primarySource?.simObject?.localId)
+        assertEquals(genuineHudAoId, firstStand.primarySource?.sourceObjectId)
+        assertEquals(hudAoStand1, firstStand.primarySource?.animationId)
+
+        // 3. Genuine HUD AO cycles to its second stand clip while Bento head stays active.
+        scene.applyAvatarAnimation(
+            avatarId = selfId,
+            animations = listOf(AvatarAnimations.STAND_ID, bentoFaceAnimId, hudAoStand2),
+            animationSources = listOf(bentoHeadHudId, genuineHudAoId),
+        )
+        val secondStand = scene.activeExternalAoSources(selfId, peekAnimation = decodedCache::get)
+        assertEquals(1, secondStand.sources.size)
+        assertEquals(ExternalAoConflictKind.HUD, secondStand.primarySource?.kind)
+        assertEquals(12L, secondStand.primarySource?.simObject?.localId)
+        assertEquals(genuineHudAoId, secondStand.primarySource?.sourceObjectId)
+        assertEquals(hudAoStand2, secondStand.primarySource?.animationId)
+    }
+
+    @Test
+    fun samePacketBentoPlusChairFallsBackSafelyAndCorrelationPrunesOnLifecycleEvents() {
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val bentoHeadHudId = UUID.randomUUID()
+        val chairId = UUID.randomUUID()
+        val bentoFaceAnimId = UUID.randomUUID()
+        val chairSitAnimId = UUID.randomUUID()
+
+        scene.putObject(SimObject(localId = 1L, fullId = selfId, pcode = PCode.AVATAR))
+        scene.putObject(
+            SimObject(
+                localId = 10L,
+                fullId = bentoHeadHudId,
+                parentId = 1L,
+                attachmentPoint = AttachmentPoint.HUD_TOP_LEFT,
+            ),
+        )
+        scene.putObject(
+            SimObject(
+                localId = 50L,
+                fullId = chairId,
+                parentId = 0L,
+                position = Vec3(4f, 4f, 20f),
+            ),
+        )
+
+        val decodedCache = mapOf(
+            bentoFaceAnimId to testKeyframeAnim("mFaceLipUpperCenter"),
+            chairSitAnimId to testKeyframeAnim("mPelvis", "mTorso"),
+        )
+
+        // Bento HUD and scripted chair arrive in the exact same initial packet -> no false HUD blame.
+        scene.applyAvatarAnimation(
+            avatarId = selfId,
+            animations = listOf(bentoFaceAnimId, chairSitAnimId),
+            animationSources = listOf(bentoHeadHudId, chairId),
+        )
+        val samePacket = scene.activeExternalAoSources(selfId, peekAnimation = decodedCache::get)
+        assertTrue(samePacket.sources.isEmpty())
+        assertTrue(samePacket.pendingAnimationIds.isEmpty())
+
+        // Stopping chairSitAnimId prunes it from correlation state.
+        scene.markAvatarAnimationStopped(selfId, chairSitAnimId)
+        assertFalse(chairSitAnimId in scene.avatarAnimationCorrelations[selfId]?.byAnimation.orEmpty())
+
+        // Removing avatar clears its correlation state completely.
+        assertTrue(scene.removeObjectLocal(1L))
+        assertNull(scene.avatarAnimationCorrelations[selfId])
+
+        // Re-populate and verify SceneStore.clear() clears all correlation state.
+        scene.putObject(SimObject(localId = 1L, fullId = selfId, pcode = PCode.AVATAR))
+        scene.applyAvatarAnimation(
+            avatarId = selfId,
+            animations = listOf(bentoFaceAnimId),
+            animationSources = listOf(bentoHeadHudId),
+        )
+        assertTrue(scene.avatarAnimationCorrelations.containsKey(selfId))
+        scene.clear()
+        assertTrue(scene.avatarAnimationCorrelations.isEmpty())
     }
 }

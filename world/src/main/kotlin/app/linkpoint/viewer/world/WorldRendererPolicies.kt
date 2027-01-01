@@ -651,6 +651,7 @@ fun computeStaticCandidateFingerprintPlan(
     pbrMaterialVersion: Long,
     legacyMaterialVersion: Long,
     localProbeId: Long = 0L,
+    allowLitRefraction: Boolean = tierPolicy.allowScreenSpaceRefraction,
 ): StaticCandidateFingerprintPlan {
     val worldHalfExtents = Vec3(
         maxOf(0.04f, abs(scale.x) * localHalfExtents.x),
@@ -686,7 +687,7 @@ fun computeStaticCandidateFingerprintPlan(
             legacyMaterialVersion = legacyMaterialVersion,
             localProbeId = localProbeId,
             allowExtendedPbr = tierPolicy.allowExtendedPbr,
-            allowScreenSpaceRefraction = tierPolicy.allowScreenSpaceRefraction,
+            allowScreenSpaceRefraction = tierPolicy.allowScreenSpaceRefraction && allowLitRefraction,
         ),
     )
 }

@@ -3,14 +3,16 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.TestTimeoutRule
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
 /**
  * Pure JVM unit tests verifying RTL horizontal mirroring and clamping for
- * [DesktopCameraHudPlacement.panelBounds], [DesktopCameraHudPlacement.taskbarBounds], and
- * [computeDesktopCameraHudObstacleRects].
+ * [DesktopCameraHudPlacement.panelBounds], [DesktopCameraHudPlacement.taskbarBounds],
+ * [computeDesktopCameraHudObstacleRects], [computeDefaultMinimapBounds],
+ * [computeProtectedTopEndBounds], and [computeDesktopCameraHudPlacement].
  */
 class DesktopCameraHudRtlObstacleBoundsTest {
     @get:Rule
@@ -269,5 +271,307 @@ class DesktopCameraHudRtlObstacleBoundsTest {
 
         assertEquals(12f, panelRtl.left, 0.01f)
         assertEquals(12f + 180f, panelRtl.right, 0.01f)
+    }
+
+    @Test
+    fun computeDefaultMinimapBoundsMirrorsHorizontallyInRtlAndKeepsLtrDefault() {
+        val viewportWidth = 1280.dp
+        val viewportHeight = 720.dp
+        val minimapBudget = WorldMinimapBudget(
+            widthDp = 180.dp,
+            canvasSizeDp = 160.dp,
+            totalHeightDp = 210.dp,
+            collapsedToPill = false,
+        )
+
+        val defaultBounds = computeDefaultMinimapBounds(
+            viewportWidthDp = viewportWidth,
+            viewportHeightDp = viewportHeight,
+            minimapTopClearance = 64.dp,
+            minimapBudget = minimapBudget,
+            extraHorizontalInsetDp = 6.dp,
+            minimapEndPadding = 10.dp,
+            sideToolbarEndClearanceDp = 24.dp,
+        )
+        val ltrBounds = computeDefaultMinimapBounds(
+            viewportWidthDp = viewportWidth,
+            viewportHeightDp = viewportHeight,
+            minimapTopClearance = 64.dp,
+            minimapBudget = minimapBudget,
+            extraHorizontalInsetDp = 6.dp,
+            minimapEndPadding = 10.dp,
+            sideToolbarEndClearanceDp = 24.dp,
+            isRtl = false,
+        )
+        val rtlBounds = computeDefaultMinimapBounds(
+            viewportWidthDp = viewportWidth,
+            viewportHeightDp = viewportHeight,
+            minimapTopClearance = 64.dp,
+            minimapBudget = minimapBudget,
+            extraHorizontalInsetDp = 6.dp,
+            minimapEndPadding = 10.dp,
+            sideToolbarEndClearanceDp = 24.dp,
+            isRtl = true,
+        )
+
+        assertEquals(ltrBounds, defaultBounds)
+
+        // LTR: physical top-right (effectiveEndInset = maxOf(10 + 6, 24) = 24)
+        assertEquals(1280f - 24f - 180f, ltrBounds.left, 0.01f)
+        assertEquals(1280f - 24f, ltrBounds.right, 0.01f)
+        assertEquals(64f, ltrBounds.top, 0.01f)
+        assertEquals(64f + 210f, ltrBounds.bottom, 0.01f)
+
+        // RTL: physical top-left (exact horizontal mirror of LTR)
+        assertEquals(24f, rtlBounds.left, 0.01f)
+        assertEquals(24f + 180f, rtlBounds.right, 0.01f)
+        assertEquals(ltrBounds.top, rtlBounds.top, 0.01f)
+        assertEquals(ltrBounds.bottom, rtlBounds.bottom, 0.01f)
+        assertEquals(viewportWidth.value - ltrBounds.right, rtlBounds.left, 0.01f)
+        assertEquals(viewportWidth.value - ltrBounds.left, rtlBounds.right, 0.01f)
+    }
+
+    @Test
+    fun computeDefaultMinimapBoundsClampsHorizontallyInNarrowRtlViewport() {
+        val minimapBudget = WorldMinimapBudget(
+            widthDp = 180.dp,
+            canvasSizeDp = 160.dp,
+            totalHeightDp = 200.dp,
+            collapsedToPill = false,
+        )
+
+        val clamped = computeDefaultMinimapBounds(
+            viewportWidthDp = 200.dp,
+            viewportHeightDp = 600.dp,
+            minimapTopClearance = 56.dp,
+            minimapBudget = minimapBudget,
+            minimapEndPadding = 60.dp,
+            isRtl = true,
+        )
+        assertEquals(60f, clamped.left, 0.01f)
+        assertEquals(200f, clamped.right, 0.01f)
+
+        val overflow = computeDefaultMinimapBounds(
+            viewportWidthDp = 200.dp,
+            viewportHeightDp = 600.dp,
+            minimapTopClearance = 56.dp,
+            minimapBudget = minimapBudget,
+            sideToolbarEndClearanceDp = 260.dp,
+            isRtl = true,
+        )
+        assertEquals(200f, overflow.left, 0.01f)
+        assertEquals(200f, overflow.right, 0.01f)
+    }
+
+    @Test
+    fun computeProtectedTopEndBoundsMirrorsHorizontallyInRtlAndClamps() {
+        val viewportWidth = 1280.dp
+
+        val defaultBounds = computeProtectedTopEndBounds(
+            viewportWidthDp = viewportWidth,
+            measuredTopEndWidthDp = 140.dp,
+            measuredTopEndHeightDp = 52.dp,
+            extraHorizontalPadding = 12.dp,
+            extraTopPadding = 6.dp,
+        )
+        val ltrBounds = computeProtectedTopEndBounds(
+            viewportWidthDp = viewportWidth,
+            measuredTopEndWidthDp = 140.dp,
+            measuredTopEndHeightDp = 52.dp,
+            extraHorizontalPadding = 12.dp,
+            extraTopPadding = 6.dp,
+            isRtl = false,
+        )
+        val rtlBounds = computeProtectedTopEndBounds(
+            viewportWidthDp = viewportWidth,
+            measuredTopEndWidthDp = 140.dp,
+            measuredTopEndHeightDp = 52.dp,
+            extraHorizontalPadding = 12.dp,
+            extraTopPadding = 6.dp,
+            isRtl = true,
+        )
+
+        assertEquals(ltrBounds, defaultBounds)
+
+        // topEndMargin = 8 + 12 = 20, topEndWidth = 140
+        assertEquals(1280f - 20f - 140f, ltrBounds.left, 0.01f)
+        assertEquals(1280f - 20f, ltrBounds.right, 0.01f)
+        assertEquals(20f, rtlBounds.left, 0.01f)
+        assertEquals(20f + 140f, rtlBounds.right, 0.01f)
+        assertEquals(ltrBounds.top, rtlBounds.top, 0.01f)
+        assertEquals(ltrBounds.bottom, rtlBounds.bottom, 0.01f)
+        assertEquals(viewportWidth.value - ltrBounds.right, rtlBounds.left, 0.01f)
+        assertEquals(viewportWidth.value - ltrBounds.left, rtlBounds.right, 0.01f)
+
+        // Narrow viewport clamping in RTL
+        val clampedRtl = computeProtectedTopEndBounds(
+            viewportWidthDp = 100.dp,
+            measuredTopEndWidthDp = 140.dp,
+            measuredTopEndHeightDp = 52.dp,
+            extraHorizontalPadding = 12.dp,
+            extraTopPadding = 6.dp,
+            isRtl = true,
+        )
+        assertEquals(20f, clampedRtl.left, 0.01f)
+        assertEquals(100f, clampedRtl.right, 0.01f)
+
+        val overflowRtl = computeProtectedTopEndBounds(
+            viewportWidthDp = 100.dp,
+            measuredTopEndWidthDp = 140.dp,
+            measuredTopEndHeightDp = 52.dp,
+            extraHorizontalPadding = 120.dp,
+            extraTopPadding = 6.dp,
+            isRtl = true,
+        )
+        assertEquals(100f, overflowRtl.left, 0.01f)
+        assertEquals(100f, overflowRtl.right, 0.01f)
+    }
+
+    @Test
+    fun computeDesktopCameraHudPlacementIsSymmetricForMirroredRtlMinimapBounds() {
+        val viewportWidth = 840.dp
+        val viewportHeight = 480.dp
+        val minimapBudget = WorldMinimapBudget(
+            widthDp = 220.dp,
+            canvasSizeDp = 200.dp,
+            totalHeightDp = 270.dp,
+            collapsedToPill = false,
+        )
+        val ltrMinimap = computeDefaultMinimapBounds(
+            viewportWidthDp = viewportWidth,
+            viewportHeightDp = viewportHeight,
+            minimapTopClearance = 64.dp,
+            minimapBudget = minimapBudget,
+            isRtl = false,
+        )
+        val rtlMinimap = computeDefaultMinimapBounds(
+            viewportWidthDp = viewportWidth,
+            viewportHeightDp = viewportHeight,
+            minimapTopClearance = 64.dp,
+            minimapBudget = minimapBudget,
+            isRtl = true,
+        )
+
+        val defaultPlacement = computeDesktopCameraHudPlacement(
+            viewportWidthDp = viewportWidth,
+            viewportHeightDp = viewportHeight,
+            hudTopClearance = 64.dp,
+            hudBottomClearance = 72.dp,
+            bottomEndClusterVisible = true,
+            measuredBottomEndClusterHeight = 160.dp,
+            measuredBottomEndClusterWidth = 140.dp,
+            panelWidthDp = 220.dp,
+            panelHeightDp = 148.dp,
+            minimapBounds = ltrMinimap,
+        )
+        val ltrPlacement = computeDesktopCameraHudPlacement(
+            viewportWidthDp = viewportWidth,
+            viewportHeightDp = viewportHeight,
+            hudTopClearance = 64.dp,
+            hudBottomClearance = 72.dp,
+            bottomEndClusterVisible = true,
+            measuredBottomEndClusterHeight = 160.dp,
+            measuredBottomEndClusterWidth = 140.dp,
+            panelWidthDp = 220.dp,
+            panelHeightDp = 148.dp,
+            minimapBounds = ltrMinimap,
+            isRtl = false,
+        )
+        val rtlPlacement = computeDesktopCameraHudPlacement(
+            viewportWidthDp = viewportWidth,
+            viewportHeightDp = viewportHeight,
+            hudTopClearance = 64.dp,
+            hudBottomClearance = 72.dp,
+            bottomEndClusterVisible = true,
+            measuredBottomEndClusterHeight = 160.dp,
+            measuredBottomEndClusterWidth = 140.dp,
+            panelWidthDp = 220.dp,
+            panelHeightDp = 148.dp,
+            minimapBounds = rtlMinimap,
+            isRtl = true,
+        )
+
+        assertEquals(ltrPlacement, defaultPlacement)
+        assertEquals(ltrPlacement.panelEndPaddingDp.value, rtlPlacement.panelEndPaddingDp.value, 0.01f)
+        assertEquals(ltrPlacement.panelBottomPaddingDp.value, rtlPlacement.panelBottomPaddingDp.value, 0.01f)
+        assertEquals(ltrPlacement.maxPanelWidthDp.value, rtlPlacement.maxPanelWidthDp.value, 0.01f)
+
+        val ltrPanelRect = ltrPlacement.panelBounds(
+            viewportWidthDp = viewportWidth,
+            viewportHeightDp = viewportHeight,
+            panelWidthDp = 220.dp,
+            panelHeightDp = 148.dp,
+            isRtl = false,
+        )
+        val rtlPanelRect = rtlPlacement.panelBounds(
+            viewportWidthDp = viewportWidth,
+            viewportHeightDp = viewportHeight,
+            panelWidthDp = 220.dp,
+            panelHeightDp = 148.dp,
+            isRtl = true,
+        )
+
+        assertFalse("LTR panel must not overlap LTR minimap", ltrPanelRect.overlaps(ltrMinimap))
+        assertFalse("RTL panel must not overlap RTL minimap", rtlPanelRect.overlaps(rtlMinimap))
+        assertEquals(viewportWidth.value - ltrPanelRect.right, rtlPanelRect.left, 0.01f)
+        assertEquals(viewportWidth.value - ltrPanelRect.left, rtlPanelRect.right, 0.01f)
+        assertEquals(ltrPanelRect.top, rtlPanelRect.top, 0.01f)
+        assertEquals(ltrPanelRect.bottom, rtlPanelRect.bottom, 0.01f)
+        // Confirm endToClearMinimap actually shifted the panel past the minimap width
+        assertTrue(
+            "RTL placement should shift startward past rtlMinimap.right",
+            rtlPlacement.panelEndPaddingDp.value >= rtlMinimap.right + HUD_SLOT_HORIZONTAL_GUTTER.value,
+        )
+    }
+
+    @Test
+    fun computeDesktopCameraHudPlacementMirrorsMinimapClearBudgetInRtl() {
+        val viewportWidth = 520.dp
+        val viewportHeight = 480.dp
+        val minimapBudget = WorldMinimapBudget(
+            widthDp = 220.dp,
+            canvasSizeDp = 200.dp,
+            totalHeightDp = 160.dp,
+            collapsedToPill = false,
+        )
+        val ltrMinimap = computeDefaultMinimapBounds(
+            viewportWidthDp = viewportWidth,
+            viewportHeightDp = viewportHeight,
+            minimapTopClearance = 64.dp,
+            minimapBudget = minimapBudget,
+            isRtl = false,
+        )
+        val rtlMinimap = computeDefaultMinimapBounds(
+            viewportWidthDp = viewportWidth,
+            viewportHeightDp = viewportHeight,
+            minimapTopClearance = 64.dp,
+            minimapBudget = minimapBudget,
+            isRtl = true,
+        )
+
+        val ltrPlacement = computeDesktopCameraHudPlacement(
+            viewportWidthDp = viewportWidth,
+            viewportHeightDp = viewportHeight,
+            hudTopClearance = 64.dp,
+            hudBottomClearance = 72.dp,
+            bottomEndClusterVisible = false,
+            minimapBounds = ltrMinimap,
+            sideToolbarStartClearanceDp = 40.dp,
+            isRtl = false,
+        )
+        val rtlPlacement = computeDesktopCameraHudPlacement(
+            viewportWidthDp = viewportWidth,
+            viewportHeightDp = viewportHeight,
+            hudTopClearance = 64.dp,
+            hudBottomClearance = 72.dp,
+            bottomEndClusterVisible = false,
+            minimapBounds = rtlMinimap,
+            sideToolbarStartClearanceDp = 40.dp,
+            isRtl = true,
+        )
+
+        // availableStartSpan = 520 - 10 - 220 = 290; budget = 290 - 40 - 8 = 242 (< DESKTOP_CAMERA_HUD_MAX_WIDTH = 280)
+        assertEquals(242f, ltrPlacement.maxPanelWidthDp.value, 0.01f)
+        assertEquals(ltrPlacement.maxPanelWidthDp.value, rtlPlacement.maxPanelWidthDp.value, 0.01f)
     }
 }
