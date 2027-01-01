@@ -199,6 +199,18 @@ class SceneCullingLodMaterialsFlexiBoundsTest {
             "WorldRenderer water prim sync must pass effectiveLodFactor() to waterPrimSyncCache.reconcile",
             worldRendererSrc.contains("lodFactor = effectiveLodFactor()"),
         )
+        val patchMovedBlock = worldRendererSrc
+            .substringAfter("private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(")
+            .substringBefore("\nprivate fun ")
+        assertTrue(
+            "WorldRendererSceneSyncFrameUpdate.patchMovedDrawnTransforms must delegate moved-object LOD calculation to effectiveWorldLodFactor with deviceTier or effectiveLodFactor()",
+            patchMovedBlock.contains("effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier, deviceTier)") ||
+                patchMovedBlock.contains("val effectiveLodFactor = effectiveLodFactor()"),
+        )
+        assertFalse(
+            "WorldRendererSceneSyncFrameUpdate.patchMovedDrawnTransforms must not compute an uncapped lodFactor product",
+            patchMovedBlock.contains("(lodFactor * currentBudget.lodScaleMultiplier)"),
+        )
         val glesWorldSrc = loadPackage("world", "app.linkpoint.viewer.world.gles")
         assertTrue(
             "GlesWorldRenderer must implement effectiveLodFactor() using currentBudget.lodScaleMultiplier and deviceTier",

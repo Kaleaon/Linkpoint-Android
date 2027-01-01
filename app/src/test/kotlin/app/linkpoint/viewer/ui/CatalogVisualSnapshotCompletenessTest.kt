@@ -122,6 +122,119 @@ class CatalogVisualSnapshotCompletenessTest {
     }
 
     @Test
+    fun sub1440dpDesktopSnapshotSuitesEnforceStrictDesktopThreshold() {
+        val uiTestDir = File(resolveTestKotlinSourceDirectory(), "app/linkpoint/viewer/ui")
+
+        val registrySource = File(uiTestDir, "VisualSnapshotSuiteRegistry.kt").readText()
+        assertTrue(
+            "VisualSnapshotTestSupport.captureAndCollectCatalogViolations must default roborazziOptions to defaultSnapshotOptionsForViewport(config.viewportWidthDp)",
+            registrySource.contains(
+                "roborazziOptions: RoborazziOptions = defaultSnapshotOptionsForViewport(config.viewportWidthDp)",
+            ),
+        )
+
+        val layoutPackSource = File(uiTestDir, "LayoutPackMatrixVisualSnapshotTest.kt").readText()
+        val desktop1280Block = layoutPackSource.substringAfter("fun all21LayoutPacksDesktop1280dpChatSnapshotsAndInvariants()")
+        assertTrue(
+            "LayoutPackMatrixVisualSnapshotTest.all21LayoutPacksDesktop1280dpChatSnapshotsAndInvariants must pass DESKTOP_SNAPSHOT_OPTIONS",
+            desktop1280Block.contains("roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS"),
+        )
+
+        val overlaySource = File(uiTestDir, "OverlayAndDesktopVisualSnapshotTest.kt").readText()
+        val overlayDesktopSnapshots = listOf(
+            "SNAPSHOT_DESKTOP_DARK",
+            "SNAPSHOT_DESKTOP_LIGHT",
+            "SNAPSHOT_DESKTOP_MAC_AQUA_LIGHT",
+            "SNAPSHOT_DESKTOP_MAC_AQUA_DARK",
+            "SNAPSHOT_DESKTOP_STARGATE",
+        )
+        for (snapshotConst in overlayDesktopSnapshots) {
+            val callSite = overlaySource.substringAfter("fileName = OverlayAndDesktopVisualSnapshotSpec.$snapshotConst").substringBefore(")")
+            assertTrue(
+                "OverlayAndDesktopVisualSnapshotTest.$snapshotConst must pass DESKTOP_SNAPSHOT_OPTIONS",
+                callSite.contains("roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS"),
+            )
+        }
+
+        val lcarsSource = File(uiTestDir, "LcarsVisualSnapshotTest.kt").readText()
+        val lcarsDesktopSnapshots = listOf(
+            "SNAPSHOT_TABLET_TNG_DESKTOP_WORKSPACE",
+            "SNAPSHOT_TABLET_TNG_DESKTOP_WORKSPACE_RTL_SCALED",
+            "SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER",
+            "SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER_FONT_SCALE_150",
+            "SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER_FONT_SCALE_200",
+            "SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER_RTL",
+            "SNAPSHOT_TABLET_TNG_DESKTOP_CAMERA_HUD",
+            "SNAPSHOT_TABLET_TNG_DESKTOP_CAMERA_HUD_HIGH_CONTRAST",
+        )
+        for (snapshotConst in lcarsDesktopSnapshots) {
+            val callSite = lcarsSource.substringAfter("fileName = LcarsVisualSnapshotSpec.$snapshotConst").substringBefore(")")
+            assertTrue(
+                "LcarsVisualSnapshotTest.$snapshotConst must pass DESKTOP_SNAPSHOT_OPTIONS",
+                callSite.contains("roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS"),
+            )
+        }
+
+        val m3Source = File(uiTestDir, "M3ExpressiveVisualSnapshotTest.kt").readText()
+        val m3DesktopSnapshots = listOf(
+            "SNAPSHOT_TABLET_MATERIAL_DARK_DESKTOP_WORKSPACE",
+            "SNAPSHOT_TABLET_MATERIAL_DARK_HIGH_CONTRAST_DESKTOP_WORKSPACE",
+            "SNAPSHOT_TABLET_MATERIAL_LIGHT_DESKTOP_WORKSPACE",
+        )
+        for (snapshotConst in m3DesktopSnapshots) {
+            val callSite = m3Source.substringAfter("fileName = M3ExpressiveVisualSnapshotSpec.$snapshotConst").substringBefore(")")
+            assertTrue(
+                "M3ExpressiveVisualSnapshotTest.$snapshotConst must pass DESKTOP_SNAPSHOT_OPTIONS",
+                callSite.contains("roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS"),
+            )
+        }
+    }
+
+    @Test
+    fun desktop1440dpSuiteCoversRtlAndScaledFontAccessibilityVariants() {
+        val snapshotsDir = resolveSnapshotsDirectory()
+        val expectedVariantFiles = DesktopFloaterChromeMatrixVisualSnapshotSpec.ACCESSIBILITY_VARIANT_SNAPSHOT_FILES
+        assertEquals(
+            "Expected 6 committed 1440x900 desktop accessibility variant goldens (2 packs x 3 variants)",
+            6,
+            expectedVariantFiles.size,
+        )
+        assertTrue(
+            "DesktopFloaterChromeMatrixVisualSnapshotSpec must include RTL 1440x900 goldens",
+            expectedVariantFiles.any { it.endsWith("_rtl.png") },
+        )
+        assertTrue(
+            "DesktopFloaterChromeMatrixVisualSnapshotSpec must include 1.5x font-scale 1440x900 goldens",
+            expectedVariantFiles.any { it.endsWith("_font_scale_150.png") },
+        )
+        assertTrue(
+            "DesktopFloaterChromeMatrixVisualSnapshotSpec must include 2.0x font-scale 1440x900 goldens",
+            expectedVariantFiles.any { it.endsWith("_font_scale_200.png") },
+        )
+
+        val labeled = expectedVariantFiles.map { fileName ->
+            "desktop1440dp_accessibility=$fileName" to fileName
+        }
+        val missing = findMissingOrInvalidFiles(snapshotsDir = snapshotsDir, labeledFiles = labeled)
+        assertTrue(
+            "Missing or invalid 1440x900 desktop accessibility golden PNGs (${missing.size}):\n" +
+                missing.joinToString("\n") +
+                "\nRecord missing goldens with: " +
+                "./gradlew :app:recordRoborazziDebug --tests \"*DesktopFloaterChromeMatrixVisualSnapshotTest.desktop1440dpFloaterAccessibilityVariantsSnapshotsAndInvariants\" --dependency-verification=strict",
+            missing.isEmpty(),
+        )
+
+        val hashes = expectedVariantFiles.associateWith { fileName ->
+            sha256Hex(File(snapshotsDir, fileName))
+        }
+        assertEquals(
+            "Each 1440x900 desktop accessibility variant golden must produce a distinct PNG hash",
+            expectedVariantFiles.size,
+            hashes.values.toSet().size,
+        )
+    }
+
+    @Test
     fun allRegisteredVisualSnapshotSuitesHaveCommittedValidGoldenPngs() {
         val snapshotsDir = resolveSnapshotsDirectory()
         val missing = mutableListOf<String>()
