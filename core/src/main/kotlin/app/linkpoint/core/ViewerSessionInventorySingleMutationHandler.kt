@@ -522,19 +522,71 @@ internal fun ViewerSession.requireRlvaCanShare(recipientId: UUID? = null) {
     }
 }
 
+/**
+ * Thrown when an active RLVa view restriction (`@viewnote=n`, `@viewscript=n`, or `@viewtexture=n`)
+ * blocks reading or exporting an asset.
+ *
+ * Subclasses [IllegalStateException] so existing callers catching [IllegalStateException] remain
+ * compatible while batch exporters can distinguish RLVa denials from transient transfer failures.
+ */
+class RlvaViewRestrictedException(
+    val reason: SessionNoticeReason,
+    message: String,
+) : IllegalStateException(message)
+
+internal suspend fun <T> ViewerSession.withRlvaNoticeDeduplication(block: suspend () -> T): T {
+    synchronized(socialState.rlvaNoticeDedupeLock) {
+        if (socialState.rlvaNoticeDedupeDepth == 0) {
+            socialState.rlvaNoticeDedupeEmitted.clear()
+        }
+        socialState.rlvaNoticeDedupeDepth++
+    }
+    return try {
+        block()
+    } finally {
+        synchronized(socialState.rlvaNoticeDedupeLock) {
+            socialState.rlvaNoticeDedupeDepth = (socialState.rlvaNoticeDedupeDepth - 1).coerceAtLeast(0)
+            if (socialState.rlvaNoticeDedupeDepth == 0) {
+                socialState.rlvaNoticeDedupeEmitted.clear()
+            }
+        }
+    }
+}
+
+private fun ViewerSession.emitRlvaViewRestrictedNotice(reason: SessionNoticeReason, message: String) {
+    val shouldEmit = synchronized(socialState.rlvaNoticeDedupeLock) {
+        if (socialState.rlvaNoticeDedupeDepth > 0) {
+            socialState.rlvaNoticeDedupeEmitted.add(reason)
+        } else {
+            true
+        }
+    }
+    if (shouldEmit) {
+        val _ = _notices.tryEmit(ViewerNotice.Error(message, typedReason = reason))
+    }
+}
+
 internal fun ViewerSession.requireRlvaCanViewNote() {
     if (!rlva.canViewNote()) {
         val msg = "Viewing or editing notecards is blocked by RLVa restrictions."
-        _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaViewNoteRestricted))
-        throw IllegalStateException(msg)
+        emitRlvaViewRestrictedNotice(SessionNoticeReason.RlvaViewNoteRestricted, msg)
+        throw RlvaViewRestrictedException(SessionNoticeReason.RlvaViewNoteRestricted, msg)
     }
 }
 
 internal fun ViewerSession.requireRlvaCanViewScript() {
     if (!rlva.canViewScript()) {
         val msg = "Viewing or editing scripts is blocked by RLVa restrictions."
-        _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaViewScriptRestricted))
-        throw IllegalStateException(msg)
+        emitRlvaViewRestrictedNotice(SessionNoticeReason.RlvaViewScriptRestricted, msg)
+        throw RlvaViewRestrictedException(SessionNoticeReason.RlvaViewScriptRestricted, msg)
+    }
+}
+
+internal fun ViewerSession.requireRlvaCanViewTexture() {
+    if (!rlva.canViewTexture()) {
+        val msg = "Viewing or exporting textures is blocked by RLVa restrictions."
+        emitRlvaViewRestrictedNotice(SessionNoticeReason.RlvaViewTextureRestricted, msg)
+        throw RlvaViewRestrictedException(SessionNoticeReason.RlvaViewTextureRestricted, msg)
     }
 }
 

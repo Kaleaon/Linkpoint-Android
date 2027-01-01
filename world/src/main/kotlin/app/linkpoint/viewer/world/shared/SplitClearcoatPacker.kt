@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
@@ -41,6 +42,13 @@ data class SplitClearcoatKey(
 /** True when either source id in this key is disallowed (null UUID, BoM sentinel, or invisible). */
 fun SplitClearcoatKey.hasDisallowedTextureId(): Boolean = isDisallowedSplitSpecularTextureId(clearcoatTextureId) ||
     isDisallowedSplitSpecularTextureId(clearcoatRoughnessTextureId)
+
+/** True when this split-clearcoat entry depends on [sourceId] in either texture slot. */
+fun SplitClearcoatKey.referencesSourceTexture(sourceId: UUID): Boolean = clearcoatTextureId == sourceId || clearcoatRoughnessTextureId == sourceId
+
+/** True when either source texture in this key is a synthetic Local Texture UUID. */
+fun SplitClearcoatKey.referencesLocalTexture(): Boolean = LocalTextureRegistry.isLocalTextureId(clearcoatTextureId) ||
+    LocalTextureRegistry.isLocalTextureId(clearcoatRoughnessTextureId)
 
 /** A repeating packed tile is valid for arbitrary UVs only when its baked transforms repeat at unit intervals. */
 internal fun canPackSplitClearcoatTransforms(
@@ -390,6 +398,18 @@ class SplitClearcoatPackCache(
             null
         }
     }
+
+    /**
+     * Evicts all cached split-clearcoat results (and cancels any matching in-flight pack jobs)
+     * whose [SplitClearcoatKey] references [sourceId] in either texture slot.
+     */
+    fun evictBySourceTextureId(sourceId: UUID): Int = delegate.evictWhere { it.referencesSourceTexture(sourceId) }
+
+    /**
+     * Evicts all cached split-clearcoat results (and cancels any matching in-flight pack jobs)
+     * referencing any synthetic Local Texture UUID.
+     */
+    fun evictLocalTextures(): Int = delegate.evictWhere { it.referencesLocalTexture() }
 
     fun resize(newMaxEntries: Int, newMaxBytes: Long) {
         delegate.resize(newMaxEntries, newMaxBytes)

@@ -154,11 +154,28 @@ class VirtualTouchJoystickContractTest {
             resolveJoystickCaptureShape(terminalLook),
         )
 
+        val ruleRailLook = LookResolver.resolve(
+            LayoutPacks.RULE_RAIL,
+            buildLinkpointColorScheme(palette, LayoutPacks.RULE_RAIL),
+            buildLinkpointExtraColors(palette, LayoutPacks.RULE_RAIL),
+        )
+        assertEquals(
+            "Art Deco (RULE_RAIL) joystick capture shape must match look.buttonShape",
+            ruleRailLook.buttonShape,
+            resolveJoystickCaptureShape(ruleRailLook),
+        )
+        assertNotEquals(
+            "Art Deco (RULE_RAIL) joystick capture shape must not fall back to CircleShape",
+            CircleShape,
+            resolveJoystickCaptureShape(ruleRailLook),
+        )
+
         for (siblingPack in listOf(
             LayoutPacks.STARGATE,
             LayoutPacks.PIP_BOY,
             LayoutPacks.FRUTIGER_AERO,
             LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.MAC_AQUA,
             LayoutPacks.POLISHED,
         )) {
             val siblingLook = LookResolver.resolve(

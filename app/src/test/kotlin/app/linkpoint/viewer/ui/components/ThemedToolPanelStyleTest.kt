@@ -173,15 +173,48 @@ class ThemedToolPanelStyleTest {
                     else -> PanelLeadingBadge.NONE
                 }
                 assertEquals("${palette.key}×${layout.key} leadingBadge", expectedLeadingBadge, style.leadingBadge)
-                if (layout.navChrome == NavChrome.ORBITAL_HUD) {
-                    val orbitalHeaderBg = ColorContrast.compositeOver(style.headerBackground, cs.surfaceContainerHigh)
-                    val ratio = ColorContrast.contrastRatio(style.leadingBadgeColor, orbitalHeaderBg)
-                    assertTrue(
-                        "${palette.key}×${layout.key} leadingBadgeColor contrast $ratio < ${ColorContrast.WCAG_AA_CHROME}",
-                        ratio >= ColorContrast.WCAG_AA_CHROME - 0.01,
-                    )
-                } else {
-                    assertEquals("${palette.key}×${layout.key} leadingBadgeColor", cs.primary, style.leadingBadgeColor)
+                when {
+                    layout.navChrome == NavChrome.ORBITAL_HUD -> {
+                        val orbitalHeaderBg = ColorContrast.compositeOver(style.headerBackground, cs.surfaceContainerHigh)
+                        val ratio = ColorContrast.contrastRatio(style.leadingBadgeColor, orbitalHeaderBg)
+                        assertTrue(
+                            "${palette.key}×${layout.key} leadingBadgeColor contrast $ratio < ${ColorContrast.WCAG_AA_CHROME}",
+                            ratio >= ColorContrast.WCAG_AA_CHROME - 0.01,
+                        )
+                    }
+
+                    (layout.look.card == CardStyle.RULE || layout.look.card == CardStyle.CHAMFER) &&
+                        style.containerColor.alpha < 1f &&
+                        style.headerBackground.alpha < 1f -> {
+                        val effectivePanelSurface = ColorContrast.compositeOver(
+                            style.containerColor,
+                            style.containerColor.copy(alpha = 1f),
+                        )
+                        val effectiveHeaderBackground = if (style.headerBackground == Color.Transparent) {
+                            effectivePanelSurface
+                        } else {
+                            ColorContrast.compositeOver(style.headerBackground, effectivePanelSurface)
+                        }
+                        val panelOverBlack = ColorContrast.compositeOver(style.containerColor, ColorContrast.BLACK)
+                        val panelOverWhite = ColorContrast.compositeOver(style.containerColor, ColorContrast.WHITE)
+                        val headerEnvelope = listOf(
+                            "opaque" to effectiveHeaderBackground,
+                            "black" to ColorContrast.compositeOver(style.headerBackground, panelOverBlack),
+                            "white" to ColorContrast.compositeOver(style.headerBackground, panelOverWhite),
+                        )
+                        for ((backdropName, backdrop) in headerEnvelope) {
+                            val ratio = ColorContrast.contrastRatio(style.leadingBadgeColor, backdrop)
+                            assertTrue(
+                                "${palette.key}×${layout.key} leadingBadgeColor vs $backdropName contrast " +
+                                    "$ratio < ${ColorContrast.WCAG_AA_CHROME}",
+                                ratio >= ColorContrast.WCAG_AA_CHROME - 0.01,
+                            )
+                        }
+                    }
+
+                    else -> {
+                        assertEquals("${palette.key}×${layout.key} leadingBadgeColor", cs.primary, style.leadingBadgeColor)
+                    }
                 }
 
                 val expectedTopStrip = when (layout.navChrome) {

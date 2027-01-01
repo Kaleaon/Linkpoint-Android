@@ -74,6 +74,7 @@
     <string name="group_action_invite_member">Inviter un membre</string>
     <string name="group_action_new_role">Nouveau rôle</string>
     <string name="group_action_refresh_bans">Actualiser</string>
+    <string name="group_action_switch_title">Changer de titre</string>
     <string name="group_action_unban">Débannir</string>
     <string name="group_active_role_label">Rôle actif</string>
     <string name="group_assign_roles_empty">Chargement des rôles du groupe…</string>
@@ -360,6 +361,30 @@
     <string name="group_sort_alphabetical">Alphabétique</string>
     <string name="group_sort_recent_activity">Activité récente</string>
     <string name="group_sort_unread_first">Non lus en premier</string>
+    <string name="group_titles_action_assign_region">Attribuer à %1$s</string>
+    <string name="group_titles_action_clear_default">Retirer par défaut</string>
+    <string name="group_titles_action_clear_region">Retirer la région</string>
+    <string name="group_titles_action_set_default">Par défaut</string>
+    <string name="group_titles_auto_switch_by_region">Changement auto par région</string>
+    <string name="group_titles_badge_active">Actif</string>
+    <string name="group_titles_badge_default">Par défaut</string>
+    <string name="group_titles_empty_filter">Aucun titre de groupe correspondant trouvé.</string>
+    <string name="group_titles_empty_none">Aucun titre de rôle de groupe disponible pour le moment.</string>
+    <string name="group_titles_filter_active">Actif</string>
+    <string name="group_titles_filter_all">Tous</string>
+    <string name="group_titles_filter_assigned">Attribués</string>
+    <string name="group_titles_filter_assigned_count">Attribués (%1$d)</string>
+    <plurals name="group_titles_hydrating_hint">
+        <item quantity="one">Chargement des titres de rôle pour %1$d groupe restant…</item>
+        <item quantity="other">Chargement des titres de rôle pour %1$d groupes restants…</item>
+    </plurals>
+    <string name="group_titles_no_active_group_subtitle">Retirer le titre de groupe porté</string>
+    <string name="group_titles_no_active_group_title">Aucun groupe actif</string>
+    <string name="group_titles_region_label">Région : %1$s</string>
+    <string name="group_titles_region_unknown">—</string>
+    <string name="group_titles_reset_filters">Réinitialiser les filtres</string>
+    <string name="group_titles_search_clear_cd">Effacer la recherche de titres</string>
+    <string name="group_titles_search_placeholder">Rechercher groupe, titre de rôle ou région…</string>
     <string name="inline_slt_time_chip_cd">%1$s en heure locale : %2$s. Touchez pour exporter vers l’agenda.</string>
     <string name="inline_slt_time_tomorrow">demain</string>
     <string name="inline_slt_time_yesterday">hier</string>
@@ -667,6 +692,13 @@
     </plurals>
     <string name="social_people_friend_rez_day_today">Anniversaire aujourd’hui</string>
     <string name="social_people_permissions">Autorisations:</string>
+    <string name="social_people_permissions_granted_by_you">Accordées par vous</string>
+    <string name="social_people_permissions_granted_to_you">Accordées pour vous</string>
+    <string name="social_people_permissions_none_granted">Aucune autorisation accordée</string>
+    <string name="social_people_permissions_not_granted_to_you">Non accordée pour vous</string>
+    <string name="social_people_permissions_received_from">Autorisations en lecture seule de %1$s</string>
+    <string name="social_people_permissions_received_state_granted">%1$s : accordée pour vous</string>
+    <string name="social_people_permissions_received_state_not_granted">%1$s : non accordée pour vous</string>
     <string name="social_people_radar_legend_you">Toi</string>
     <string name="social_people_this_resident_fallback">ce résident</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Les animations de présence du simulateur de déclenchement de l\'autoroute et de l\'auto-répondre au plus une fois toutes les 10 minutes par résident.</string>
@@ -861,7 +893,10 @@
     <string name="social_voice_route_speaker">Haut-parleur</string>
     <string name="social_voice_route_usb_headset">Casque USB</string>
     <string name="social_voice_route_wired_headset">Casque filaire</string>
+    <string name="social_voice_speaker_action_add_friend">Ajouter un ami</string>
+    <string name="social_voice_speaker_action_im">Message privé</string>
     <string name="social_voice_speaker_audio_level_cd">Niveau audio %1$s</string>
+    <string name="social_voice_speaker_more_actions_cd">Plus d\'actions pour %1$s</string>
     <string name="social_voice_speaker_mute_cd">Rendre muet %1$s</string>
     <string name="social_voice_speaker_unmute_cd">%1$s sans changement</string>
     <string name="social_voice_speaker_volume_label">Volume %1$s</string>

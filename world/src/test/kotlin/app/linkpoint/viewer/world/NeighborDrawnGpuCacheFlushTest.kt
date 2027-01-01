@@ -398,7 +398,7 @@ class NeighborDrawnGpuCacheFlushTest {
         val expectedRemainingOwnedBytes = neighborOwnedPrimDrawn.ownedGeometryBytes
         assertTrue(neighborOwnedMeshDrawn.ownedGeometryBytes > 0L)
 
-        harness.diagnostics.invalidateGpuCaches(flushTextures = false, flushGeometry = true, flushMedia = false)
+        r.invalidateGpuCaches(flushTextures = false, flushGeometry = true, flushMedia = false)
         harness.diagnostics.drainPendingGpuCacheFlush()
 
         // Root and neighbor LLMesh/Sculpt removed; Prim, Foliage, and NeighborAvatar preserved.
