@@ -437,7 +437,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
             )
         }
         WorldTheaterAndSnapshotOverlays()
-        if (dimScreenDuringTimelapse && !timelapseDimScreenDismissed) {
+        if (timelapseDimScreenActive) {
             val videoState by renderer.videoRecordingState.collectAsStateWithLifecycle()
             if (videoState.isRecording && videoState.isTimelapseMode) {
                 TimelapseDimScreenOverlay(
@@ -623,6 +623,7 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
             hudTopClearance = hudTopClearance,
             topBannerLayout = desktopMinimapClearance.topBannerLayout,
             measuredBannerHeight = measuredBannerHeightDp,
+            isRtl = isRtl,
         )
     } else {
         null

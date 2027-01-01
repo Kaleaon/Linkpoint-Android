@@ -591,14 +591,10 @@ fun LoginScreen(host: ViewerHost) {
         },
         onSaveProfile = {
             if (!working) {
-                val saved = host.saveAccountProfile(
-                    grid = grid,
-                    residentName = name,
-                    startLocation = start,
-                )
+                val saved = host.saveAccountProfile(grid = grid, residentName = name, startLocation = start)
                 if (saved != null) name = saved.residentName
-                val (feedbackMessage, isError) = buildSaveProfileFeedback(saved?.residentName, grid.label)
-                saveProfileFeedbackMessage = feedbackMessage
+                val (msg, isError) = buildSaveProfileFeedback(saved?.residentName, grid.label)
+                saveProfileFeedbackMessage = msg
                 saveProfileFeedbackIsError = isError
                 saveProfileFeedbackToken += 1L
             }
@@ -648,17 +644,14 @@ fun LoginScreen(host: ViewerHost) {
             startupOverlay = StartupOverlay.DIAGNOSTICS
         },
     )
-    fun resetAddGridDialogState() {
+    val completeAddedCustomGrid: (String) -> Unit = { addedKey ->
+        gridKey = addedKey
+        selectedDest = null
+        if (start.startsWith("uri:")) start = "last"
         showAddGridDialog = false
         scannedCustomGridUri = ""
         scannedCustomGridLabel = ""
         scannedCustomGridTlsFingerprint = null
-    }
-    fun applyAddedCustomGrid(addedKey: String) {
-        gridKey = addedKey
-        selectedDest = null
-        if (start.startsWith("uri:")) start = "last"
-        resetAddGridDialogState()
     }
     LoginModalDialogs(
         host = host, pendingCrash = pendingCrash, working = working, startupOverlay = startupOverlay,
@@ -671,40 +664,45 @@ fun LoginScreen(host: ViewerHost) {
             password = code
             passwordEditedManually = true
         },
-        onDismissAddGrid = ::resetAddGridDialogState,
+        onDismissAddGrid = {
+            showAddGridDialog = false
+            scannedCustomGridUri = ""
+            scannedCustomGridLabel = ""
+            scannedCustomGridTlsFingerprint = null
+        },
         onAddGrid = { rawUri, nickname ->
-            applyAddedCustomGrid(host.addCustomGrid(rawUri, nickname).key)
+            completeAddedCustomGrid(addCustomGridKey(host, rawUri, nickname))
         },
         onAddGridWithTransport = { rawUri, nickname, allowCleartextCaps, allowInsecureTls ->
-            applyAddedCustomGrid(
-                host.addCustomGrid(
-                    rawUri,
-                    nickname,
-                    allowCleartextCaps = allowCleartextCaps,
-                    allowInsecureTls = allowInsecureTls,
-                ).key,
-            )
+            completeAddedCustomGrid(addCustomGridKey(host, rawUri, nickname, allowCleartextCaps, allowInsecureTls))
         },
         onAddGridWithTlsPin = { rawUri, nickname, allowCleartextCaps, allowInsecureTls, tlsFingerprintSha256 ->
-            applyAddedCustomGrid(
-                host.addCustomGrid(
-                    rawUri,
-                    nickname,
-                    allowCleartextCaps = allowCleartextCaps,
-                    allowInsecureTls = allowInsecureTls,
-                    tlsFingerprintSha256 = tlsFingerprintSha256,
-                ).key,
+            completeAddedCustomGrid(
+                addCustomGridKey(host, rawUri, nickname, allowCleartextCaps, allowInsecureTls, tlsFingerprintSha256),
             )
         },
         editingCustomGrid = editingCustomGrid,
         onDismissEditGrid = { editingCustomGrid = null },
         onUpdateCustomGrid = { existingKey, rawUri, nickname, allowCleartextCaps, allowInsecureTls ->
-            applyCustomGridUpdate(host, existingKey, rawUri, nickname, allowCleartextCaps, allowInsecureTls)
+            val _ = host.updateCustomGrid(
+                existingKey = existingKey,
+                rawUri = rawUri,
+                customLabel = nickname,
+                allowCleartextCaps = allowCleartextCaps,
+                allowInsecureTls = allowInsecureTls,
+            )
             editingCustomGrid = null
         },
         onRefreshCustomGrid = { existingKey, rawUri, nickname, allowCleartextCaps, allowInsecureTls ->
-            applyCustomGridRefresh(host, existingKey, rawUri, nickname, allowCleartextCaps, allowInsecureTls)
-                .also { editingCustomGrid = it }
+            val refreshed = host.refreshCustomGrid(
+                existingKey = existingKey,
+                rawUri = rawUri,
+                customLabel = nickname,
+                allowCleartextCaps = allowCleartextCaps,
+                allowInsecureTls = allowInsecureTls,
+            )
+            editingCustomGrid = refreshed
+            refreshed
         },
         pendingRemoveAccount = pendingRemoveAccount,
         onConfirmRemoveAccount = { profile ->
@@ -781,43 +779,20 @@ fun LoginScreen(host: ViewerHost) {
     )
 }
 
-private suspend fun applyCustomGridUpdate(
+private suspend fun addCustomGridKey(
     host: ViewerHost,
-    existingKey: String,
     rawUri: String,
     nickname: String,
-    allowCleartextCaps: Boolean,
-    allowInsecureTls: Boolean,
-) {
-    val _ = host.updateCustomGrid(
-        existingKey = existingKey,
-        rawUri = rawUri,
-        customLabel = nickname,
-        allowCleartextCaps = allowCleartextCaps,
-        allowInsecureTls = allowInsecureTls,
-    )
-}
-
-private suspend fun applyCustomGridRefresh(
-    host: ViewerHost,
-    existingKey: String,
-    rawUri: String,
-    nickname: String,
-    allowCleartextCaps: Boolean,
-    allowInsecureTls: Boolean,
-): Grid = host.refreshCustomGrid(
-    existingKey = existingKey,
+    allowCleartextCaps: Boolean = false,
+    allowInsecureTls: Boolean = false,
+    tlsFingerprintSha256: String? = null,
+): String = host.addCustomGrid(
     rawUri = rawUri,
     customLabel = nickname,
     allowCleartextCaps = allowCleartextCaps,
     allowInsecureTls = allowInsecureTls,
-)
-
-private sealed interface CustomGridDeletionResult {
-    data class Deleted(val deletedActiveGrid: Boolean) : CustomGridDeletionResult
-
-    data class Rejected(val message: UiText) : CustomGridDeletionResult
-}
+    tlsFingerprintSha256 = tlsFingerprintSha256,
+).key
 
 private fun buildSaveProfileFeedback(
     savedResidentName: String?,
@@ -832,6 +807,12 @@ private fun buildSaveProfileFeedback(
     UiText.StringResource(
         ViewerResourceBridge.stringResByName("shell_login_save_profile_name_required", "Enter a resident name before saving a profile."),
     ) to true
+}
+
+private sealed interface CustomGridDeletionResult {
+    data class Deleted(val deletedActiveGrid: Boolean) : CustomGridDeletionResult
+
+    data class Rejected(val message: UiText) : CustomGridDeletionResult
 }
 
 private fun performCustomGridDeletion(

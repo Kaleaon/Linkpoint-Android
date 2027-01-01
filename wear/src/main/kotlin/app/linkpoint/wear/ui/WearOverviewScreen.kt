@@ -747,39 +747,38 @@ internal fun WearOverviewScreen(
             }
         }
 
-        wearOverviewSafetyWatchSection(
-            connected = norm.connected,
-            uiSoundsEnabled = norm.uiSoundsEnabled,
+        wearSafetyAndWatchSection(
+            norm = norm,
+            palette = palette,
+            transformationSpec = transformationSpec,
             inFlightCommand = inFlightCommand,
             isSending = isSending,
             localUiAudioMuted = localUiAudioMuted,
-            onToggleLocalUiAudioMuted = onToggleLocalUiAudioMuted,
             offWristAwayEnabled = offWristAwayEnabled,
             offWristSensorAvailable = offWristSensorAvailable,
-            onToggleOffWristAway = onToggleOffWristAway,
             onCommand = onCommand,
             onRequestTeleportHome = onRequestTeleportHome,
-            transformationSpec = transformationSpec,
+            onToggleLocalUiAudioMuted = onToggleLocalUiAudioMuted,
+            onToggleOffWristAway = onToggleOffWristAway,
         )
     }
 }
 
-private fun TransformingLazyColumnScope.wearOverviewSafetyWatchSection(
-    connected: Boolean,
-    uiSoundsEnabled: Boolean,
+private fun TransformingLazyColumnScope.wearSafetyAndWatchSection(
+    norm: WearPresenceSnapshot,
+    palette: WearResolvedPalette,
+    transformationSpec: TransformationSpec,
     inFlightCommand: WearCommand?,
     isSending: Boolean,
     localUiAudioMuted: Boolean,
-    onToggleLocalUiAudioMuted: (Boolean) -> Unit,
     offWristAwayEnabled: Boolean,
     offWristSensorAvailable: Boolean,
-    onToggleOffWristAway: (Boolean) -> Unit,
     onCommand: (WearCommand) -> Unit,
     onRequestTeleportHome: () -> Unit,
-    transformationSpec: TransformationSpec,
+    onToggleLocalUiAudioMuted: (Boolean) -> Unit,
+    onToggleOffWristAway: (Boolean) -> Unit,
 ) {
     item(key = WearCompanionTestTags.SECTION_SAFETY_WATCH) {
-        val palette = LocalWearStatusColors.current
         ListHeader(
             modifier = Modifier
                 .padding(top = WearSpacingTokens.SectionHeaderTopSpacing)
@@ -796,9 +795,8 @@ private fun TransformingLazyColumnScope.wearOverviewSafetyWatchSection(
         }
     }
 
-    if (connected) {
+    if (norm.connected) {
         item {
-            val palette = LocalWearStatusColors.current
             val tpSecondary = if (inFlightCommand == WearCommand.TeleportHome) {
                 stringResource(R.string.wear_command_sending)
             } else {
@@ -875,7 +873,6 @@ private fun TransformingLazyColumnScope.wearOverviewSafetyWatchSection(
     }
 
     item {
-        val palette = LocalWearStatusColors.current
         val soundLabel = if (localUiAudioMuted) {
             stringResource(R.string.wear_audio_sounds_muted)
         } else {
@@ -883,7 +880,7 @@ private fun TransformingLazyColumnScope.wearOverviewSafetyWatchSection(
         }
         val soundSecondary = when {
             localUiAudioMuted -> stringResource(R.string.wear_audio_tap_to_unmute)
-            !uiSoundsEnabled -> stringResource(R.string.wear_audio_phone_muted)
+            !norm.uiSoundsEnabled -> stringResource(R.string.wear_audio_phone_muted)
             else -> stringResource(R.string.wear_audio_tap_to_mute)
         }
         val soundColors = if (localUiAudioMuted) {
@@ -928,7 +925,6 @@ private fun TransformingLazyColumnScope.wearOverviewSafetyWatchSection(
     }
 
     item {
-        val palette = LocalWearStatusColors.current
         val offWristLabel = when {
             !offWristSensorAvailable -> stringResource(R.string.wear_off_wrist_away_unavailable)
             offWristAwayEnabled -> stringResource(R.string.wear_off_wrist_away_on)

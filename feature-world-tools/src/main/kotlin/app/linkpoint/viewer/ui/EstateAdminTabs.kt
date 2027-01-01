@@ -1021,12 +1021,47 @@ fun EstateAdminTabs(
         )
     }
 
+    EstateAdminAuxiliaryDialogs(
+        host = host,
+        isConnected = isConnected,
+        canEdit = canEdit,
+        canManageEstate = canManageEstate,
+        disconnectedMsg = disconnectedMsg,
+        showEstateMessageDialog = showEstateMessageDialog,
+        showTelehubDialog = showTelehubDialog,
+        showCombatSettingsDialog = showCombatSettingsDialog,
+        showRegionDebugConsoleSheet = showRegionDebugConsoleSheet,
+        onDismissEstateMessage = { showEstateMessageDialog = false },
+        onDismissTelehub = { showTelehubDialog = false },
+        onDismissCombatSettings = { showCombatSettingsDialog = false },
+        onDismissRegionDebugConsole = { showRegionDebugConsoleSheet = false },
+        onStatus = onStatus,
+    )
+}
+
+@Composable
+private fun EstateAdminAuxiliaryDialogs(
+    host: ViewerHost,
+    isConnected: Boolean,
+    canEdit: Boolean,
+    canManageEstate: Boolean,
+    disconnectedMsg: String,
+    showEstateMessageDialog: Boolean,
+    showTelehubDialog: Boolean,
+    showCombatSettingsDialog: Boolean,
+    showRegionDebugConsoleSheet: Boolean,
+    onDismissEstateMessage: () -> Unit,
+    onDismissTelehub: () -> Unit,
+    onDismissCombatSettings: () -> Unit,
+    onDismissRegionDebugConsole: () -> Unit,
+    onStatus: (String) -> Unit,
+) {
     if (showEstateMessageDialog) {
         EstateMessageDialog(
             host = host,
             canEdit = canEdit,
             disconnectedMsg = disconnectedMsg,
-            onDismiss = { showEstateMessageDialog = false },
+            onDismiss = onDismissEstateMessage,
             onStatus = onStatus,
         )
     }
@@ -1037,7 +1072,7 @@ fun EstateAdminTabs(
             isConnected = isConnected,
             canManageEstate = canManageEstate,
             disconnectedMsg = disconnectedMsg,
-            onDismiss = { showTelehubDialog = false },
+            onDismiss = onDismissTelehub,
             onStatus = onStatus,
         )
     }
@@ -1047,7 +1082,7 @@ fun EstateAdminTabs(
             host = host,
             isConnected = isConnected,
             canManageEstate = canManageEstate,
-            onDismiss = { showCombatSettingsDialog = false },
+            onDismiss = onDismissCombatSettings,
             onStatus = onStatus,
         )
     }
@@ -1055,7 +1090,7 @@ fun EstateAdminTabs(
     if (showRegionDebugConsoleSheet) {
         RegionDebugConsoleHostSheet(
             host = host,
-            onDismiss = { showRegionDebugConsoleSheet = false },
+            onDismiss = onDismissRegionDebugConsole,
         )
     }
 }

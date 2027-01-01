@@ -964,10 +964,16 @@ fun EepEditorDialog(
 
     val confirmScope = pendingGridApply
     if (confirmScope != null) {
+        val targetName = when (confirmScope) {
+            GridApplyScope.PARCEL -> parcel?.name?.takeIf { it.isNotBlank() }
+                ?: stringResource(ViewerResourceBridge.stringResByName("world_current_parcel_fallback", "Current Parcel"))
+
+            GridApplyScope.REGION -> region?.name?.takeIf { it.isNotBlank() }
+                ?: stringResource(FeatureWorldToolsR.string.world_current_region_fallback)
+        }
         EepGridApplyConfirmDialog(
             confirmScope = confirmScope,
-            parcelName = parcel?.name,
-            regionName = region?.name,
+            targetName = targetName,
             working = working,
             onDismiss = { pendingGridApply = null },
             onConfirm = {
@@ -1000,19 +1006,11 @@ fun EepEditorDialog(
 @Composable
 private fun EepGridApplyConfirmDialog(
     confirmScope: GridApplyScope,
-    parcelName: String?,
-    regionName: String?,
+    targetName: String,
     working: Boolean,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    val targetName = when (confirmScope) {
-        GridApplyScope.PARCEL -> parcelName?.takeIf { it.isNotBlank() }
-            ?: stringResource(ViewerResourceBridge.stringResByName("world_current_parcel_fallback", "Current Parcel"))
-
-        GridApplyScope.REGION -> regionName?.takeIf { it.isNotBlank() }
-            ?: stringResource(FeatureWorldToolsR.string.world_current_region_fallback)
-    }
     ThemedDialog(
         title = stringResource(
             if (confirmScope == GridApplyScope.PARCEL) {
@@ -1600,7 +1598,6 @@ private fun EepDayCycleTabContent(
             enabled = !working && draft.canCloneSelectedTrack(),
             variant = ThemedButtonVariant.OUTLINED,
             modifier = Modifier
-                .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("eep_track_clone"),
         ) {
@@ -1615,7 +1612,6 @@ private fun EepDayCycleTabContent(
             enabled = !working && !envLockedByRlva,
             variant = ThemedButtonVariant.OUTLINED,
             modifier = Modifier
-                .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("eep_track_load"),
         ) {
@@ -1630,7 +1626,6 @@ private fun EepDayCycleTabContent(
             enabled = !working && draft.canClearSelectedTrack(),
             variant = ThemedButtonVariant.OUTLINED,
             modifier = Modifier
-                .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("eep_track_clear"),
         ) {

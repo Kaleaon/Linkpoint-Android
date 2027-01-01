@@ -727,10 +727,53 @@ fun LiveDesignPreviewCard(
                                     }
                                 }
                                 if (activeLayout.look.chips) {
-                                    LiveDesignPreviewChipsRow(
-                                        activeLayout = activeLayout,
-                                        previewLook = previewLook,
-                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("appearance_preview_chips"),
+                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        val previewChips = listOf(
+                                            viewerStringResource("settings_appearance_preview_chip_nearby", "Nearby"),
+                                            viewerStringResource("settings_appearance_preview_chip_friends", "Friends"),
+                                            viewerStringResource("settings_appearance_preview_chip_groups", "Groups"),
+                                        )
+                                        previewChips.forEachIndexed { idx, chipLabel ->
+                                            val isSelectedChip = idx == 0
+                                            ThemedSurface(
+                                                role = ThemedSurfaceRole.BADGE,
+                                                shape = previewLook.chipShape,
+                                                containerColor = if (isSelectedChip) {
+                                                    previewLook.chipActiveContainer
+                                                } else {
+                                                    previewLook.chipInactiveContainer
+                                                },
+                                                border = previewLook.borderStroke(
+                                                    color = if (isSelectedChip) {
+                                                        previewLook.chipActiveContainer
+                                                    } else {
+                                                        previewLook.chipBorderColor
+                                                    },
+                                                ),
+                                            ) {
+                                                Text(
+                                                    text = SettingsThemeStyle.formatTitle(chipLabel, activeLayout),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = if (isSelectedChip) FontWeight.SemiBold else FontWeight.Medium,
+                                                    color = if (isSelectedChip) {
+                                                        previewLook.chipActiveContent
+                                                    } else {
+                                                        previewLook.chipInactiveContent
+                                                    },
+                                                    modifier = Modifier.padding(
+                                                        horizontal = LocalLinkpointDensity.current.listSpacing,
+                                                        vertical = LocalLinkpointDensity.current.microSpacing,
+                                                    ),
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                             if (isPipBoy && effectiveCrtEnabled) {
@@ -742,94 +785,48 @@ fun LiveDesignPreviewCard(
                         }
                     }
                 }
-                ThemedFlowActionRow(
-                    modifier = Modifier
-                        .padding(horizontal = LocalLinkpointDensity.current.microSpacing)
-                        .testTag("appearance_v3_profile_summary"),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(FeatureSettingsR.string.settings_appearance_corners_value, stringResource(activeLayout.cornerProfile.labelRes)),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                    Text(
-                        text = "·",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.outlineVariant,
-                    )
-                    Text(
-                        text = stringResource(FeatureSettingsR.string.settings_appearance_density_value, stringResource(activeLayout.densityProfile.labelRes)),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                    Text(
-                        text = "·",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.outlineVariant,
-                    )
-                    Text(
-                        text = stringResource(FeatureSettingsR.string.settings_appearance_motion_value, stringResource(activeLayout.motionProfile.labelRes)),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                }
+                LiveDesignProfileSummaryRow(activeLayout = activeLayout)
             }
         }
     }
 }
 
 @Composable
-private fun LiveDesignPreviewChipsRow(
+private fun LiveDesignProfileSummaryRow(
     activeLayout: LayoutPack,
-    previewLook: ResolvedLook,
 ) {
-    Row(
+    val cs = MaterialTheme.colorScheme
+    ThemedFlowActionRow(
         modifier = Modifier
-            .fillMaxWidth()
-            .testTag("appearance_preview_chips"),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = LocalLinkpointDensity.current.microSpacing)
+            .testTag("appearance_v3_profile_summary"),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        val previewChips = listOf(
-            viewerStringResource("settings_appearance_preview_chip_nearby", "Nearby"),
-            viewerStringResource("settings_appearance_preview_chip_friends", "Friends"),
-            viewerStringResource("settings_appearance_preview_chip_groups", "Groups"),
+        Text(
+            text = stringResource(FeatureSettingsR.string.settings_appearance_corners_value, stringResource(activeLayout.cornerProfile.labelRes)),
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
         )
-        previewChips.forEachIndexed { idx, chipLabel ->
-            val isSelectedChip = idx == 0
-            ThemedSurface(
-                role = ThemedSurfaceRole.BADGE,
-                shape = previewLook.chipShape,
-                containerColor = if (isSelectedChip) {
-                    previewLook.chipActiveContainer
-                } else {
-                    previewLook.chipInactiveContainer
-                },
-                border = previewLook.borderStroke(
-                    color = if (isSelectedChip) {
-                        previewLook.chipActiveContainer
-                    } else {
-                        previewLook.chipBorderColor
-                    },
-                ),
-            ) {
-                Text(
-                    text = SettingsThemeStyle.formatTitle(chipLabel, activeLayout),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (isSelectedChip) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (isSelectedChip) {
-                        previewLook.chipActiveContent
-                    } else {
-                        previewLook.chipInactiveContent
-                    },
-                    modifier = Modifier.padding(
-                        horizontal = LocalLinkpointDensity.current.listSpacing,
-                        vertical = LocalLinkpointDensity.current.microSpacing,
-                    ),
-                )
-            }
-        }
+        Text(
+            text = "·",
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.outlineVariant,
+        )
+        Text(
+            text = stringResource(FeatureSettingsR.string.settings_appearance_density_value, stringResource(activeLayout.densityProfile.labelRes)),
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+        )
+        Text(
+            text = "·",
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.outlineVariant,
+        )
+        Text(
+            text = stringResource(FeatureSettingsR.string.settings_appearance_motion_value, stringResource(activeLayout.motionProfile.labelRes)),
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+        )
     }
 }

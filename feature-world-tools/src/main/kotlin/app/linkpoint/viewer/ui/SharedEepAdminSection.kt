@@ -427,11 +427,11 @@ fun SharedEepAdminSection(
 
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
-                SharedEepResetActionSection(
+                SharedEepResetSection(
                     scope = scope,
                     canApplyOrReset = canApplyOrReset,
                     testPrefix = testPrefix,
-                    onResetClick = { showResetConfirm = true },
+                    onRequestReset = { showResetConfirm = true },
                 )
             }
         }
@@ -565,14 +565,14 @@ fun SharedEepAdminSection(
 }
 
 @Composable
-private fun SharedEepResetActionSection(
+private fun SharedEepResetSection(
     scope: EepAdminScope,
     canApplyOrReset: Boolean,
     testPrefix: String,
-    onResetClick: () -> Unit,
+    onRequestReset: () -> Unit,
 ) {
-    val densityTokens = LocalLinkpointDensity.current
     val cardCs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointDensity.current
     Column(
         verticalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -586,7 +586,7 @@ private fun SharedEepResetActionSection(
             },
         )
         ThemedButton(
-            onClick = onResetClick,
+            onClick = onRequestReset,
             enabled = canApplyOrReset,
             variant = ThemedButtonVariant.OUTLINED,
             colors = ButtonDefaults.outlinedButtonColors(contentColor = cardCs.error),

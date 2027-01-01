@@ -932,12 +932,12 @@ fun BodyShapeStudioContent(
         }
     }
     Box(modifier = if (unifiedScroll) modifier.fillMaxWidth() else modifier.fillMaxSize()) {
-        BodyShapeStudioPaneLayout(
-            useTwoColumnLayout = useTwoColumnLayout,
-            unifiedScroll = unifiedScroll,
+        BodyShapeStudioTwoPaneContainer(
             shapeListState = shapeListState,
             listContentPadding = listContentPadding,
             listSpacing = listSpacing,
+            useTwoColumnLayout = useTwoColumnLayout,
+            unifiedScroll = unifiedScroll,
             controlsItems = controlsItems,
             sliderItems = sliderItems,
         )
@@ -969,12 +969,12 @@ fun BodyShapeStudioContent(
 }
 
 @Composable
-private fun BodyShapeStudioPaneLayout(
-    useTwoColumnLayout: Boolean,
-    unifiedScroll: Boolean,
+private fun BodyShapeStudioTwoPaneContainer(
     shapeListState: androidx.compose.foundation.lazy.LazyListState,
     listContentPadding: PaddingValues,
     listSpacing: androidx.compose.ui.unit.Dp,
+    useTwoColumnLayout: Boolean,
+    unifiedScroll: Boolean,
     controlsItems: LazyListScope.() -> Unit,
     sliderItems: LazyListScope.() -> Unit,
 ) {

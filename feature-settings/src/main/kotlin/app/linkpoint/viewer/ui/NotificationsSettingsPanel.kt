@@ -443,7 +443,7 @@ fun NotificationsSettingsPanel(
             modifier = Modifier.testTag("settings_radar_alert_young_avatar_toggle"),
         )
         if (radarAlertYoungAvatarEnabled) {
-            RadarYoungAvatarThresholdSection(
+            YoungAvatarAlertThresholdSection(
                 maxDays = radarAlertYoungAvatarMaxDays,
                 onMaxDaysChange = host::setRadarAlertYoungAvatarMaxDays,
             )
@@ -489,7 +489,7 @@ fun NotificationsSettingsPanel(
 }
 
 @Composable
-private fun RadarYoungAvatarThresholdSection(
+private fun YoungAvatarAlertThresholdSection(
     maxDays: Int,
     onMaxDaysChange: (Int) -> Unit,
 ) {

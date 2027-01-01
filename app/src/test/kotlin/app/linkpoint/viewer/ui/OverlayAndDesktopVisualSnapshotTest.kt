@@ -263,9 +263,8 @@ class OverlayAndDesktopVisualSnapshotTest {
             configName = configName,
             observedViolations = violations,
         )
-        assertTrue(
-            evaluation.formatFailureReport(),
-            evaluation.isClean,
+        VisualSnapshotTestSupport.enforceLayoutInvariantEvaluation(
+            evaluation = evaluation,
         )
     }
 

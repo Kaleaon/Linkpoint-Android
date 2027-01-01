@@ -52,6 +52,7 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.MovableReflowRowOrColumn
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -444,12 +445,17 @@ fun AddCustomGridDialog(
         )
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val inlineFetchRow = canFetchGridInfo && rememberShouldUseExpandedInlineRow(containerWidth = maxWidth)
-            if (inlineFetchRow) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
+            MovableReflowRowOrColumn(
+                useRow = inlineFetchRow,
+                modifier = Modifier.fillMaxWidth(),
+                horizontalSpacing = densityTokens.listSpacing,
+                verticalSpacing = densityTokens.listSpacing,
+                rowVerticalAlignment = Alignment.CenterVertically,
+                primaryRowModifier = { Modifier.weight(1f) },
+                secondaryRowModifier = { Modifier },
+                primaryColumnModifier = { Modifier.fillMaxWidth() },
+                secondaryColumnModifier = { Modifier.fillMaxWidth() },
+                primaryContent = { fieldModifier ->
                     ThemedTextField(
                         value = uriText,
                         onValueChange = {
@@ -475,74 +481,18 @@ fun AddCustomGridDialog(
                                 val _ = labelFocusRequester.requestFocusSafely()
                             },
                         ),
-                        modifier = Modifier
-                            .weight(1f)
+                        modifier = fieldModifier
                             .linkpointFieldError(errorMessage)
                             .testTag("custom_grid_uri_input"),
                     )
-                    ThemedButton(
-                        onClick = fetchOrRefreshGridInfo,
-                        enabled = !probing && uriText.isNotBlank(),
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("custom_grid_refresh_button"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Refresh,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(densityTokens.listSpacing))
-                        Text(
-                            text = fetchButtonLabel,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            } else {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    ThemedTextField(
-                        value = uriText,
-                        onValueChange = {
-                            if (it != uriText) {
-                                tlsFingerprintSha256 = null
-                                probedGridInfo = null
-                            }
-                            uriText = it
-                            errorMessage = null
-                            refreshStatusMessage = null
-                        },
-                        label = { Text(stringResource(FeatureSettingsR.string.shell_login_login_uri)) },
-                        placeholder = { Text(stringResource(FeatureSettingsR.string.shell_login_http_grid_example_org_8002)) },
-                        singleLine = true,
-                        enabled = !probing,
-                        isError = errorMessage != null,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Uri,
-                            imeAction = ImeAction.Next,
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onNext = {
-                                val _ = labelFocusRequester.requestFocusSafely()
-                            },
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .linkpointFieldError(errorMessage)
-                            .testTag("custom_grid_uri_input"),
-                    )
+                },
+                secondaryContent = { buttonModifier ->
                     if (canFetchGridInfo) {
                         ThemedButton(
                             onClick = fetchOrRefreshGridInfo,
                             enabled = !probing && uriText.isNotBlank(),
                             variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .fillMaxWidth()
+                            modifier = buttonModifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("custom_grid_refresh_button"),
                         ) {
@@ -559,8 +509,8 @@ fun AddCustomGridDialog(
                             )
                         }
                     }
-                }
-            }
+                },
+            )
         }
         when {
             probing -> {

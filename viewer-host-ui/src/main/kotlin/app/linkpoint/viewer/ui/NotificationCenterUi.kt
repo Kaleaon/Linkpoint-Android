@@ -390,6 +390,7 @@ fun NotificationHubSummaryBanner(
                             containerColor = if (unreadCount > 0) contentCs.primaryContainer else contentCs.surfaceContainerHighest,
                             contentColor = if (unreadCount > 0) contentCs.onPrimaryContainer else contentCs.onSurfaceVariant,
                             useDefaultBorder = false,
+                            allowBorderlessInBrutalist = false,
                         ) {
                             Text(
                                 text = unreadText,

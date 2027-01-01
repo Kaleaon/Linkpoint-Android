@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -698,14 +699,11 @@ internal fun LiquidGlassShell(
                             preferNonScrollWhenLabelsFit = liquidPreferNonScrollWhenLabelsFit,
                         ) { dest, itemModifier, isScrollable ->
                             LiquidGlassDockTabItem(
+                                state = state,
                                 dest = dest,
-                                active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest,
-                                badgeCount = state.badgeCount(dest),
-                                isUltraCompactWidth = state.isUltraCompactWidth,
-                                isScrollable = isScrollable,
                                 navShape = navShape,
                                 liquidTabHorizontalPadding = liquidTabHorizontalPadding,
-                                onSelect = { state.onSelectDestination(dest) },
+                                isScrollable = isScrollable,
                                 modifier = itemModifier,
                             )
                         }
@@ -718,18 +716,16 @@ internal fun LiquidGlassShell(
 
 @Composable
 private fun LiquidGlassDockTabItem(
+    state: ShellChromeState,
     dest: NavDestination,
-    active: Boolean,
-    badgeCount: Int,
-    isUltraCompactWidth: Boolean,
+    navShape: Shape,
+    liquidTabHorizontalPadding: Dp,
     isScrollable: Boolean,
-    navShape: androidx.compose.ui.graphics.Shape,
-    liquidTabHorizontalPadding: androidx.compose.ui.unit.Dp,
-    onSelect: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
+    val look = state.look
+    val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
     Column(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
@@ -745,19 +741,19 @@ private fun LiquidGlassDockTabItem(
             .shellTabSelectable(
                 selected = active,
                 shape = navShape,
-                onClick = onSelect,
+                onClick = { state.onSelectDestination(dest) },
             )
             .padding(
-                vertical = if (isUltraCompactWidth) 0.dp else LocalLinkpointDensity.current.microSpacing,
+                vertical = if (state.isUltraCompactWidth) 0.dp else LocalLinkpointDensity.current.microSpacing,
                 horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else liquidTabHorizontalPadding,
             )
             .testTag("nav_tab_${dest.testTagKey}"),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         ShellBadgedTabIcon(
             destination = dest,
-            badgeCount = badgeCount,
+            badgeCount = state.badgeCount(dest),
             tint = if (active) cs.onPrimaryContainer else look.liquidGlassSecondaryForeground,
             iconSize = 19.dp,
             active = active,
