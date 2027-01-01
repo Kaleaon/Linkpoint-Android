@@ -260,34 +260,6 @@ suspend fun ViewerHost.submitEvidenceDossier(
     return result
 }
 
-/** Opens [app.linkpoint.viewer.ui.ReportAbuseDialog] pre-populated from a saved dossier. */
-fun ViewerHost.openAbuseReportForDossier(dossierId: String) {
-    val accountScope = activeEvidenceAccountScope()
-    val dossier = incidentEvidenceLockerStore.getDossier(accountScope, dossierId) ?: return
-    val selectedTarget = dossier.selectedTarget
-    val frozenJ2k = if (dossier.attachScreenshot) {
-        incidentEvidenceLockerStore.readScreenshotJ2kBytes(accountScope, dossierId)
-    } else {
-        null
-    }
-    openAbuseReport(
-        ViewerHost.AbuseReportTarget(
-            abuserId = selectedTarget?.abuserId,
-            abuserName = selectedTarget?.abuserName,
-            objectId = selectedTarget?.objectId,
-            objectName = selectedTarget?.objectName,
-            position = selectedTarget?.position ?: dossier.position,
-            regionName = dossier.regionName,
-            regionId = dossier.regionId,
-            dossierId = dossier.id,
-            preCapturedScreenshotJ2kBytes = frozenJ2k,
-            initialCategory = dossier.selectedCategory,
-            initialSummary = dossier.summary,
-            initialDetails = dossier.details,
-        ),
-    )
-}
-
 private fun NearbyAvatar.toEvidenceTarget(
     overrideName: String? = null,
     sourceLabel: String,
