@@ -495,16 +495,12 @@
     <string name="im_merchant_send_item_action">Invia articolo</string>
     <string name="im_merchant_send_item_cd">Invia articolo per %1$s</string>
     <string name="im_merchant_template_body_hint">Messaggio di risposta</string>
-    <string name="im_merchant_template_delete_cd">Elimina modello %1$s</string>
     <string name="im_merchant_template_delete_confirm_action">Elimina</string>
     <string name="im_merchant_template_delete_confirm_message">Eliminare \"%1$s\"? Questo modello di risposta venditore salvato non può essere recuperato.</string>
     <string name="im_merchant_template_delete_confirm_title">Eliminare il modello di risposta?</string>
-    <string name="im_merchant_template_edit_cd">Modifica modello %1$s</string>
     <string name="im_merchant_template_insert_cd">Inserisci modello %1$s</string>
     <string name="im_merchant_template_item_fallback">il tuo articolo</string>
     <string name="im_merchant_template_label_hint">Nome modello</string>
-    <string name="im_merchant_template_move_down_cd">Sposta modello %1$s in basso</string>
-    <string name="im_merchant_template_move_up_cd">Sposta modello %1$s in alto</string>
     <string name="im_merchant_template_placeholders_hint">Tocca un segnaposto da inserire: {buyer}, {item}, {amount}</string>
     <string name="im_merchant_templates_add_action">Aggiungi modello</string>
     <string name="im_merchant_templates_close_cd">Chiudi modelli di risposta</string>

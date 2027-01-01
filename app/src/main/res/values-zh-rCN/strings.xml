@@ -457,16 +457,12 @@
     <string name="im_merchant_send_item_action">发送商品</string>
     <string name="im_merchant_send_item_cd">为 %1$s 发送商品</string>
     <string name="im_merchant_template_body_hint">回复内容</string>
-    <string name="im_merchant_template_delete_cd">删除模板 %1$s</string>
     <string name="im_merchant_template_delete_confirm_action">删除</string>
     <string name="im_merchant_template_delete_confirm_message">删除“%1$s”？此已保存的商家回复模板无法恢复。</string>
     <string name="im_merchant_template_delete_confirm_title">删除回复模板？</string>
-    <string name="im_merchant_template_edit_cd">编辑模板 %1$s</string>
     <string name="im_merchant_template_insert_cd">插入模板 %1$s</string>
     <string name="im_merchant_template_item_fallback">您的商品</string>
     <string name="im_merchant_template_label_hint">模板名称</string>
-    <string name="im_merchant_template_move_down_cd">下移模板 %1$s</string>
-    <string name="im_merchant_template_move_up_cd">上移模板 %1$s</string>
     <string name="im_merchant_template_placeholders_hint">点击插入占位符：{buyer}、{item}、{amount}</string>
     <string name="im_merchant_templates_add_action">添加模板</string>
     <string name="im_merchant_templates_close_cd">关闭回复模板</string>

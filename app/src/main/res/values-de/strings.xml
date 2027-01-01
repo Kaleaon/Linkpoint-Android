@@ -476,16 +476,12 @@
     <string name="im_merchant_send_item_action">Artikel senden</string>
     <string name="im_merchant_send_item_cd">Artikel für %1$s senden</string>
     <string name="im_merchant_template_body_hint">Antwortnachricht</string>
-    <string name="im_merchant_template_delete_cd">Vorlage %1$s löschen</string>
     <string name="im_merchant_template_delete_confirm_action">Löschen</string>
     <string name="im_merchant_template_delete_confirm_message">\"%1$s\" löschen? Diese gespeicherte Händler-Antwortvorlage kann nicht wiederhergestellt werden.</string>
     <string name="im_merchant_template_delete_confirm_title">Antwortvorlage löschen?</string>
-    <string name="im_merchant_template_edit_cd">Vorlage %1$s bearbeiten</string>
     <string name="im_merchant_template_insert_cd">Vorlage %1$s einfügen</string>
     <string name="im_merchant_template_item_fallback">dein Artikel</string>
     <string name="im_merchant_template_label_hint">Vorlagenname</string>
-    <string name="im_merchant_template_move_down_cd">Vorlage %1$s nach unten verschieben</string>
-    <string name="im_merchant_template_move_up_cd">Vorlage %1$s nach oben verschieben</string>
     <string name="im_merchant_template_placeholders_hint">Platzhalter zum Einfügen tippen: {buyer}, {item}, {amount}</string>
     <string name="im_merchant_templates_add_action">Vorlage hinzufügen</string>
     <string name="im_merchant_templates_close_cd">Antwortvorlagen schließen</string>

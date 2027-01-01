@@ -755,102 +755,25 @@ fun AppearanceEditorTab(
                     }
                 }
             } else if (selectedSlot == WearableType.PHYSICS) {
-                val trimmedPhysicsQuery = uiState.physicsSearchQuery.trim()
-                val filteredPhysicsGroups =
-                    if (trimmedPhysicsQuery.isEmpty()) {
-                        groupedSliders
-                    } else {
-                        groupedSliders
-                            .mapValues { (category, sliders) ->
-                                if (
-                                    category.contains(trimmedPhysicsQuery, ignoreCase = true) ||
-                                    appearanceCategoryLabel(ctx, category).contains(trimmedPhysicsQuery, ignoreCase = true)
-                                ) {
-                                    sliders
-                                } else {
-                                    sliders.filter { spec ->
-                                        spec.label.contains(trimmedPhysicsQuery, ignoreCase = true) ||
-                                            visualParamLabel(ctx, spec).contains(trimmedPhysicsQuery, ignoreCase = true)
-                                    }
-                                }
-                            }
-                            .filterValues { it.isNotEmpty() }
-                    }
-
-                item(key = "physics_search_box") {
-                    AppearancePhysicsSearchBox(
-                        host = host,
-                        query = uiState.physicsSearchQuery,
-                        totalPhysicsSliders = shapeSliderCount,
-                        onQueryChange = { uiState.physicsSearchQuery = it },
-                    )
-                }
-
-                item(key = "physics_header_row") {
-                    AppearancePhysicsHeaderRow(
-                        host = host,
-                        selfId = selfId,
-                        wornItemId = wornItemId,
-                        isMale = isMale,
-                        canEditSliders = canEditSliders,
-                        scope = scope,
-                        snack = snack,
-                        onApplyPreview = { wearable, nextParams -> applyPreview(wearable, nextParams) },
-                        onStatusChanged = { uiState.statusMessage = it },
-                        onErrorCleared = { uiState.errorMessage = null },
-                    )
-                }
-
-                if (filteredPhysicsGroups.isEmpty()) {
-                    item(key = "physics_empty_search") {
-                        Text(
-                            text = stringResource(
-                                FeatureInventoryR.string.settings_outfits_appearance_physics_search_empty,
-                                trimmedPhysicsQuery,
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.cardPadding),
-                        )
-                    }
-                } else {
-                    for ((category, sliders) in filteredPhysicsGroups) {
-                        val physicsSectionId = "physics_$category"
-                        val isExpanded = AppearanceEditorsDeclutterLogic.isAppearanceSectionExpanded(
-                            sectionId = physicsSectionId,
-                            isActiveCategory = category in uiState.expandedPhysicsGroups,
-                            hasMatchingSearchResults = sliders.isNotEmpty(),
-                            searchQuery = trimmedPhysicsQuery,
-                            manualOverrides = uiState.manualSectionOverrides,
-                        )
-                        item(key = "appearance_physics_group_$category") {
-                            AppearancePhysicsGroupCard(
-                                host = host,
-                                selfId = selfId,
-                                selectedSlot = selectedSlot,
-                                wornItemId = wornItemId,
-                                editorState = editorState,
-                                activeWearable = activeWearable,
-                                params = params,
-                                category = category,
-                                sliders = sliders,
-                                isExpanded = isExpanded,
-                                canEditSliders = canEditSliders,
-                                onToggleExpand = {
-                                    val nextExpanded = !isExpanded
-                                    uiState.manualSectionOverrides = uiState.manualSectionOverrides + (physicsSectionId to nextExpanded)
-                                    uiState.expandedPhysicsGroups = if (nextExpanded) {
-                                        uiState.expandedPhysicsGroups + category
-                                    } else {
-                                        uiState.expandedPhysicsGroups - category
-                                    }
-                                },
-                                onStatusChanged = { uiState.statusMessage = it },
-                                onErrorCleared = { uiState.errorMessage = null },
-                            )
-                        }
-                    }
-                }
+                appearancePhysicsItems(
+                    host = host,
+                    ctx = ctx,
+                    selfId = selfId,
+                    selectedSlot = selectedSlot,
+                    wornItemId = wornItemId,
+                    isMale = isMale,
+                    editorState = editorState,
+                    activeWearable = activeWearable,
+                    params = params,
+                    groupedSliders = groupedSliders,
+                    shapeSliderCount = shapeSliderCount,
+                    canEditSliders = canEditSliders,
+                    uiState = uiState,
+                    scope = scope,
+                    snack = snack,
+                    cs = cs,
+                    onApplyPreview = { wearable, nextParams -> applyPreview(wearable, nextParams) },
+                )
             } else {
                 if (tintSpec != null) {
                     val tintSectionId = AppearanceEditorsDeclutterLogic.SECTION_WEARABLE_TINT
@@ -905,14 +828,13 @@ fun AppearanceEditorTab(
                             },
                             count = sliders.size,
                             activeCount = modifiedCount,
-                            activeBadgeText = if (modifiedCount > 0) {
-                                pluralStringResource(
-                                    ViewerResourceBridge.pluralResByName("world_poser_modified_badge_legend", "%1\$d modified", "%1\$d modified"),
-                                    modifiedCount,
-                                    modifiedCount,
+                            activeBadgeText = modifiedCount.takeIf { it > 0 }?.let { count ->
+                                val badgeRes = ViewerResourceBridge.pluralResByName(
+                                    "world_poser_modified_badge_legend",
+                                    "%1\$d modified",
+                                    "%1\$d modified",
                                 )
-                            } else {
-                                null
+                                pluralStringResource(badgeRes, count, count)
                             },
                             modifier = Modifier.testTag("appearance_cat_accordion_${selectedSlot.code}_$category"),
                         ) {
@@ -994,6 +916,123 @@ fun AppearanceEditorTab(
         onLaunchWearableCopySave = ::launchWearableCopySave,
         onApplyPreview = { wearable, nextParams -> applyPreview(wearable, nextParams) },
     )
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.appearancePhysicsItems(
+    host: ViewerHost,
+    ctx: android.content.Context,
+    selfId: UUID?,
+    selectedSlot: WearableType,
+    wornItemId: UUID?,
+    isMale: Boolean,
+    editorState: BodyShapeEditorState,
+    activeWearable: LLWearable?,
+    params: ByteArray,
+    groupedSliders: Map<String, List<ShapeSliderSpec>>,
+    shapeSliderCount: Int,
+    canEditSliders: Boolean,
+    uiState: AppearanceEditorUiState,
+    scope: kotlinx.coroutines.CoroutineScope,
+    snack: SnackbarHostState,
+    cs: androidx.compose.material3.ColorScheme,
+    onApplyPreview: (LLWearable?, ByteArray) -> Unit,
+) {
+    val trimmedPhysicsQuery = uiState.physicsSearchQuery.trim()
+    val filteredPhysicsGroups =
+        if (trimmedPhysicsQuery.isEmpty()) {
+            groupedSliders
+        } else {
+            groupedSliders
+                .mapValues { (category, sliders) ->
+                    if (
+                        category.contains(trimmedPhysicsQuery, ignoreCase = true) ||
+                        appearanceCategoryLabel(ctx, category).contains(trimmedPhysicsQuery, ignoreCase = true)
+                    ) {
+                        sliders
+                    } else {
+                        sliders.filter { spec ->
+                            spec.label.contains(trimmedPhysicsQuery, ignoreCase = true) ||
+                                visualParamLabel(ctx, spec).contains(trimmedPhysicsQuery, ignoreCase = true)
+                        }
+                    }
+                }
+                .filterValues { it.isNotEmpty() }
+        }
+
+    item(key = "physics_search_box") {
+        AppearancePhysicsSearchBox(
+            host = host,
+            query = uiState.physicsSearchQuery,
+            totalPhysicsSliders = shapeSliderCount,
+            onQueryChange = { uiState.physicsSearchQuery = it },
+        )
+    }
+
+    item(key = "physics_header_row") {
+        AppearancePhysicsHeaderRow(
+            host = host,
+            selfId = selfId,
+            wornItemId = wornItemId,
+            isMale = isMale,
+            canEditSliders = canEditSliders,
+            scope = scope,
+            snack = snack,
+            onApplyPreview = onApplyPreview,
+            onStatusChanged = { uiState.statusMessage = it },
+            onErrorCleared = { uiState.errorMessage = null },
+        )
+    }
+
+    if (filteredPhysicsGroups.isEmpty()) {
+        item(key = "physics_empty_search") {
+            Text(
+                text = stringResource(
+                    FeatureInventoryR.string.settings_outfits_appearance_physics_search_empty,
+                    trimmedPhysicsQuery,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.cardPadding),
+            )
+        }
+    } else {
+        for ((category, sliders) in filteredPhysicsGroups) {
+            val physicsSectionId = "physics_$category"
+            val isExpanded = AppearanceEditorsDeclutterLogic.isAppearanceSectionExpanded(
+                sectionId = physicsSectionId,
+                isActiveCategory = category in uiState.expandedPhysicsGroups,
+                hasMatchingSearchResults = sliders.isNotEmpty(),
+                searchQuery = trimmedPhysicsQuery,
+                manualOverrides = uiState.manualSectionOverrides,
+            )
+            item(key = "appearance_physics_group_$category") {
+                AppearancePhysicsGroupCard(
+                    host = host,
+                    selfId = selfId,
+                    selectedSlot = selectedSlot,
+                    wornItemId = wornItemId,
+                    editorState = editorState,
+                    activeWearable = activeWearable,
+                    params = params,
+                    category = category,
+                    sliders = sliders,
+                    isExpanded = isExpanded,
+                    canEditSliders = canEditSliders,
+                    onToggleExpand = {
+                        val nextExpanded = !isExpanded
+                        uiState.manualSectionOverrides = uiState.manualSectionOverrides + (physicsSectionId to nextExpanded)
+                        uiState.expandedPhysicsGroups = if (nextExpanded) {
+                            uiState.expandedPhysicsGroups + category
+                        } else {
+                            uiState.expandedPhysicsGroups - category
+                        }
+                    },
+                    onStatusChanged = { uiState.statusMessage = it },
+                    onErrorCleared = { uiState.errorMessage = null },
+                )
+            }
+        }
+    }
 }
 
 @Composable

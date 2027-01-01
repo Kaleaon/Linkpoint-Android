@@ -560,6 +560,7 @@
         <item quantity="many">%1$d عنصراً جاهزاً للمراجعة</item>
         <item quantity="other">%1$d عنصر جاهز للمراجعة</item>
     </plurals>
+    <string name="offline_outbox_build_allow_in_place_updates_label">السماح بتحديث العناصر الحية الموجودة في مكانها</string>
     <string name="offline_outbox_build_quoted_fee_hint">آخر رسوم رفع مقدّرة: &#x2066;L$%1$d&#x2069;</string>
     <string name="offline_outbox_build_upload_assets_label">رفع الخامات ومواد PBR المضمنة</string>
     <string name="offline_outbox_empty">لا توجد إجراءات في قائمة الانتظار لهذا الحساب. اكتب ملاحظة أو أضف رداً فورياً من سجل الدردشة أو اختر زياً للارتداء عند الدخول التالي.</string>

@@ -864,6 +864,7 @@
     <string name="settings_graphics_avatar_differs_from_tier">Avatar-Einstellungen weichen von der Stufe %1$s ab.</string>
     <string name="settings_graphics_avatar_physics_label">Avatar-Physik</string>
     <string name="settings_graphics_avatar_physics_summary">Echtzeit-Federungs- und Schwingsimulation für Avatar-Physik-Wearables (Brust, Bauch, Gesäß).</string>
+    <string name="settings_graphics_avatar_physics_summary_constrained">Auf Geräten mit begrenzten Ressourcen deaktiviert (0 %), um Arbeitsspeicher und Bildrate zu schützen.</string>
     <string name="settings_graphics_avatar_physics_summary_off">Deaktiviert (0 %) — statische Kollisionsvolumen.</string>
     <string name="settings_graphics_avatar_physics_summary_scaled">Aktiv — wird im Energiesparmodus oder bei thermischen Grenzen automatisch reduziert.</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">Leuchtende 3D-Randkontur mit sanfter Enthüllungsanimation von unten nach oben nach dem Laden</string>

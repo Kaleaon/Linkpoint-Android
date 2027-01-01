@@ -37,10 +37,10 @@
     <string name="custom_grid_info_password_label">كلمة المرور:</string>
     <string name="custom_grid_info_register_label">التسجيل:</string>
     <string name="custom_grid_info_splash_label">شاشة البداية:</string>
-    <string name="custom_grid_label_helper">يُملأ تلقائيًا من /get_grid_info، أو اتركه فارغًا لاستخدام اسم المضيف.</string>
+    <string name="custom_grid_label_helper">يُملأ تلقائيًا من &#x2066;/get_grid_info&#x2069;، أو اتركه فارغًا لاستخدام اسم المضيف.</string>
     <string name="custom_grid_nearby_heading">الشبكات القريبة</string>
     <string name="custom_grid_nearby_item_cd">تحديد الشبكة القريبة %1$s على %2$s</string>
-    <string name="custom_grid_probe_success">تم التحقق من معلومات الشبكة من /get_grid_info.</string>
+    <string name="custom_grid_probe_success">تم التحقق من معلومات الشبكة من &#x2066;/get_grid_info&#x2069;.</string>
     <string name="custom_grid_refresh_failed_error">تعذّر الوصول إلى &#x2066;/get_grid_info&#x2069; لهذه الشبكة.</string>
     <string name="custom_grid_refresh_info">تحديث معلومات الشبكة</string>
     <string name="custom_grid_refresh_success">تم تحديث معلومات الشبكة.</string>
@@ -876,6 +876,7 @@
     <string name="settings_graphics_avatar_differs_from_tier">تختلف إعدادات الأفاتار عن مستوى %1$s.</string>
     <string name="settings_graphics_avatar_physics_label">فيزياء الأفاتار</string>
     <string name="settings_graphics_avatar_physics_summary">محاكاة الارتداد والتمايل الفوري لملحقات فيزياء الأفاتار (الصدر والبطن والأرداف).</string>
+    <string name="settings_graphics_avatar_physics_summary_constrained">معطل (0%) على الأجهزة محدودة الموارد لحماية الذاكرة ومعدل الإطارات.</string>
     <string name="settings_graphics_avatar_physics_summary_off">معطل (0%) — أحجام تصادم ثابتة.</string>
     <string name="settings_graphics_avatar_physics_summary_scaled">نشط — يتم تقليله تلقائياً في وضع توفير البطارية أو الحدود الحرارية.</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">مخطط حافة ثلاثي الأبعاد متوهج مع كشف تدريجي سلس من الأسفل للأعلى عند اكتمال التحميل</string>

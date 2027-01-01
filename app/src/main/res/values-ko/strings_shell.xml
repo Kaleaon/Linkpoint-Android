@@ -445,6 +445,7 @@
     <plurals name="offline_outbox_banner_subtitle">
         <item quantity="other">검토할 예약 항목 %1$d개 준비됨</item>
     </plurals>
+    <string name="offline_outbox_build_allow_in_place_updates_label">기존 라이브 프림의 제자리 업데이트 허용</string>
     <string name="offline_outbox_build_quoted_fee_hint">최근 견적 업로드 수수료: L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">포함된 텍스처 및 PBR 재질 업로드</string>
     <string name="offline_outbox_empty">이 계정에 예약된 작업이 없습니다. 노트카드를 작성하거나 채팅 로그에서 IM 답장을 예약하거나 다음 로그인 시 착용할 의상을 선택하세요.</string>

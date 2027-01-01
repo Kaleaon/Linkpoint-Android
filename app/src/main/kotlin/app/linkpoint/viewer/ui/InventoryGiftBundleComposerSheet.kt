@@ -30,6 +30,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -51,6 +53,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -100,7 +103,7 @@ internal fun InventoryGiftBundleComposerSheet(
     mutationGate: InventoryMutationGateState,
     onDismiss: () -> Unit,
     onDeliverySuccess: (folderName: String, result: GiftBundleDeliveryResult) -> Unit,
-    runMutation: ((label: String, block: suspend () -> Unit) -> Unit)? = null,
+    runMutation: ((label: String, block: suspend () -> Unit) -> Job?)? = null,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -326,7 +329,7 @@ internal fun InventoryGiftBundleComposerSheet(
     val sheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
         confirmValueChange = { targetValue ->
-            !isDelivering || targetValue != SheetValue.Hidden
+            deliveryJob == null || targetValue != SheetValue.Hidden
         },
     )
 
@@ -380,14 +383,9 @@ internal fun InventoryGiftBundleComposerSheet(
             },
             onSendBundle = { request ->
                 if (isDelivering || !mutationGate.canMutate) return@InventoryGiftBundleComposerContent
-                deliveryResult = null
-                deliveryCancelledNotice = null
-                deliveryProgress = GiftBundleDeliveryProgress(
-                    phase = GiftBundleDeliveryPhase.ASSEMBLING,
-                    completedRecipients = 0,
-                    totalRecipients = request.recipients.size,
-                )
                 val executeDelivery: suspend () -> Unit = {
+                    deliveryResult = null
+                    deliveryCancelledNotice = null
                     try {
                         val result = host.session.deliverGiftBundleAsync(
                             request = request,
@@ -416,7 +414,7 @@ internal fun InventoryGiftBundleComposerSheet(
                         )
                     }
                 }
-                if (runMutation != null) {
+                val launched = if (runMutation != null) {
                     val label = when {
                         targets.size == 1 && targets.first() is InventoryTarget.Item -> "share item"
                         targets.size == 1 && targets.first() is InventoryTarget.Folder -> "share folder"
@@ -426,8 +424,20 @@ internal fun InventoryGiftBundleComposerSheet(
                         executeDelivery()
                     }
                 } else {
-                    deliveryJob = scope.launch {
+                    scope.launch {
                         executeDelivery()
+                    }
+                }
+                if (launched != null && launched.isActive) {
+                    deliveryJob = launched
+                    deliveryResult = null
+                    deliveryCancelledNotice = null
+                    if (deliveryProgress == null) {
+                        deliveryProgress = GiftBundleDeliveryProgress(
+                            phase = GiftBundleDeliveryPhase.ASSEMBLING,
+                            completedRecipients = 0,
+                            totalRecipients = request.recipients.size,
+                        )
                     }
                 }
             },
@@ -750,451 +760,67 @@ internal fun InventoryGiftBundleComposerContent(
             }
 
             // 2. Section 1: Items & Permissions
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
-                shape = sectionShape,
-                containerColor = sectionContainerColor,
-                borderColor = sectionBorderColor,
-                contentPadding = density.cardContentPadding,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("gift_bundle_items_section"),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.inventory_gift_bundle_section_items),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (visibleBlockedEntries.isNotEmpty()) {
-                            ThemedButton(
-                                onClick = {
-                                    excludedBlockedIds = excludedBlockedIds + visibleBlockedEntries.map { it.target.id }
-                                },
-                                enabled = !isDelivering,
-                                variant = ThemedButtonVariant.TEXT,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("gift_bundle_exclude_blocked"),
-                            ) {
-                                Text(
-                                    text = stringResource(
-                                        R.string.inventory_gift_bundle_exclude_blocked,
-                                        visibleBlockedEntries.size,
-                                    ),
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        }
+            GiftBundleItemsSection(
+                visibleEntries = visibleEntries,
+                visibleBlockedEntries = visibleBlockedEntries,
+                includedIds = includedIds,
+                isDelivering = isDelivering,
+                sectionShape = sectionShape,
+                sectionContainerColor = sectionContainerColor,
+                sectionBorderColor = sectionBorderColor,
+                onExcludeBlocked = {
+                    excludedBlockedIds = excludedBlockedIds + visibleBlockedEntries.map { it.target.id }
+                },
+                onToggleItem = { entryId, isIncluded ->
+                    includedIds = if (isIncluded) {
+                        includedIds - entryId
+                    } else {
+                        includedIds + entryId
                     }
-
-                    visibleEntries.forEachIndexed { index, entry ->
-                        if (index > 0) {
-                            ThemedHorizontalDivider()
-                        }
-                        val isIncluded = entry.isShareable && entry.target.id in includedIds
-                        val rowModifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 52.dp)
-                            .themedEnabledState(!entry.isBlocked)
-                            .then(
-                                if (entry.isShareable && !isDelivering) {
-                                    Modifier.clickable(role = Role.Checkbox) {
-                                        includedIds = if (isIncluded) {
-                                            includedIds - entry.target.id
-                                        } else {
-                                            includedIds + entry.target.id
-                                        }
-                                    }
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            .padding(vertical = density.rowVerticalPadding)
-                            .testTag("gift_bundle_item_row_${entry.target.id}")
-
-                        Row(
-                            modifier = rowModifier,
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(density.cardPadding),
-                        ) {
-                            SkinCheckboxIndicator(
-                                checked = isIncluded,
-                                enabled = entry.isShareable && !isDelivering,
-                            )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(density.microSpacing),
-                            ) {
-                                Text(
-                                    text = entry.target.name,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                when (entry.status) {
-                                    GiftBundlePreflightStatus.COPYABLE_TRANSFERABLE -> {
-                                        Text(
-                                            text = stringResource(R.string.inventory_gift_bundle_perm_copy_transfer),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-
-                                    GiftBundlePreflightStatus.NO_COPY_TRANSFERABLE -> {
-                                        ThemedStatusBadge(
-                                            label = stringResource(R.string.inventory_gift_bundle_perm_nocopy_badge),
-                                            tone = StatusBadgeTone.WARNING,
-                                            surface = sectionContainerColor,
-                                            modifier = Modifier.testTag("gift_bundle_nocopy_badge_${entry.target.id}"),
-                                        )
-                                    }
-
-                                    GiftBundlePreflightStatus.BLOCKED -> {
-                                        val blockedReason = entry.blockedReason
-                                        val blockedText = when (blockedReason) {
-                                            InventoryShareBlockedReason.NON_TRANSFERABLE_ITEM ->
-                                                stringResource(R.string.inventory_gift_bundle_perm_blocked_notransfer)
-
-                                            null ->
-                                                stringResource(R.string.inventory_gift_bundle_perm_blocked_notransfer)
-
-                                            else ->
-                                                stringResource(blockedReason.messageResId)
-                                        }
-                                        ThemedStatusBadge(
-                                            label = blockedText,
-                                            tone = StatusBadgeTone.ERROR,
-                                            surface = sectionContainerColor,
-                                            modifier = Modifier.testTag("gift_bundle_blocked_badge_${entry.target.id}"),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+                },
+            )
 
             // 3. Section 2: Gift Package
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
-                shape = sectionShape,
-                containerColor = sectionContainerColor,
-                borderColor = sectionBorderColor,
-                contentPadding = density.cardContentPadding,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("gift_bundle_package_section"),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(density.cardPadding)) {
-                    Text(
-                        text = stringResource(R.string.inventory_gift_bundle_section_package),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    ThemedTextField(
-                        value = folderName,
-                        onValueChange = { folderName = it.take(63) },
-                        enabled = !isDelivering,
-                        singleLine = true,
-                        label = { Text(stringResource(R.string.inventory_gift_bundle_folder_name_label)) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(textInputModifier)
-                            .testTag("gift_bundle_folder_name"),
-                    )
-                    ThemedSwitchRow(
-                        title = stringResource(R.string.inventory_gift_bundle_attach_notecard),
-                        checked = attachNotecard,
-                        enabled = !isDelivering,
-                        onCheckedChange = { attachNotecard = it },
-                        modifier = Modifier.testTag("gift_bundle_notecard_toggle"),
-                    )
-                    if (attachNotecard) {
-                        ThemedTextField(
-                            value = notecardTitle,
-                            onValueChange = { notecardTitle = it.take(63) },
-                            enabled = !isDelivering,
-                            singleLine = true,
-                            label = { Text(stringResource(R.string.inventory_gift_bundle_notecard_title_label)) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .then(textInputModifier)
-                                .testTag("gift_bundle_notecard_title"),
-                        )
-                        ThemedTextField(
-                            value = notecardBody,
-                            onValueChange = { notecardBody = it },
-                            enabled = !isDelivering,
-                            minLines = 2,
-                            maxLines = 4,
-                            placeholder = { Text(stringResource(R.string.inventory_gift_bundle_notecard_body_placeholder)) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .then(textInputModifier)
-                                .testTag("gift_bundle_notecard_body"),
-                        )
-                    }
-                    ThemedSwitchRow(
-                        title = stringResource(R.string.inventory_gift_bundle_keep_local_copy),
-                        checked = keepLocalCopy,
-                        enabled = !isDelivering,
-                        onCheckedChange = { keepLocalCopy = it },
-                        modifier = Modifier.testTag("gift_bundle_keep_local_copy"),
-                    )
-                }
-            }
+            GiftBundlePackageSection(
+                folderName = folderName,
+                onFolderNameChange = { folderName = it.take(63) },
+                attachNotecard = attachNotecard,
+                onAttachNotecardChange = { attachNotecard = it },
+                notecardTitle = notecardTitle,
+                onNotecardTitleChange = { notecardTitle = it.take(63) },
+                notecardBody = notecardBody,
+                onNotecardBodyChange = { notecardBody = it },
+                keepLocalCopy = keepLocalCopy,
+                onKeepLocalCopyChange = { keepLocalCopy = it },
+                isDelivering = isDelivering,
+                modifier = textInputModifier,
+                sectionShape = sectionShape,
+                sectionContainerColor = sectionContainerColor,
+                sectionBorderColor = sectionBorderColor,
+            )
 
             // 4. Section 3: Recipients
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
-                shape = sectionShape,
-                containerColor = sectionContainerColor,
-                borderColor = sectionBorderColor,
-                contentPadding = density.cardContentPadding,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("gift_bundle_recipients_section"),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(density.cardPadding)) {
-                    Text(
-                        text = stringResource(
-                            R.string.inventory_gift_bundle_section_recipients,
-                            queuedRecipients.size,
-                        ),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.testTag("gift_bundle_recipients_heading"),
-                    )
-
-                    if (hasIncludedNoCopy) {
-                        ThemedInlineStatusBanner(
-                            message = stringResource(
-                                if (tooManyRecipientsForNoCopy) {
-                                    R.string.inventory_gift_bundle_nocopy_too_many_recipients
-                                } else {
-                                    R.string.inventory_gift_bundle_nocopy_recipient_limit
-                                },
-                            ),
-                            tone = StatusBadgeTone.WARNING,
-                            icon = null,
-                            modifier = Modifier.testTag("gift_bundle_nocopy_limit_banner"),
-                        )
-                    }
-
-                    if (queuedRecipients.isNotEmpty()) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("gift_bundle_recipient_chips"),
-                        ) {
-                            queuedRecipients.forEach { recipient ->
-                                ThemedChip(
-                                    onClick = { toggleRecipient(recipient) },
-                                    selected = true,
-                                    enabled = !isDelivering,
-                                    contentDescription = stringResource(
-                                        R.string.inventory_gift_bundle_remove_recipient_cd,
-                                        recipient.displayName,
-                                    ),
-                                    label = {
-                                        Text(
-                                            text = recipient.displayName,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                    trailingContent = {
-                                        Icon(
-                                            imageVector = LinkpointIcons.Action.Close,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    },
-                                    modifier = Modifier.testTag("gift_bundle_recipient_chip_${recipient.id}"),
-                                )
-                            }
-                        }
-                    }
-
-                    val shareTabs = listOf(
-                        ThemedSegmentedOption(
-                            value = 0,
-                            label = stringResource(R.string.inventory_share_tab_friends),
-                            testTag = "gift_bundle_tab_friends",
-                        ),
-                        ThemedSegmentedOption(
-                            value = 1,
-                            label = stringResource(R.string.inventory_share_tab_nearby),
-                            testTag = "gift_bundle_tab_nearby",
-                        ),
-                        ThemedSegmentedOption(
-                            value = 2,
-                            label = stringResource(R.string.inventory_gift_bundle_tab_search_uuid),
-                            testTag = "gift_bundle_tab_search",
-                        ),
-                    )
-                    ThemedSegmentedSelector(
-                        options = shareTabs,
-                        selectedValue = selectedTab,
-                        onSelect = onSelectTab,
-                        scrollable = false,
-                        wrapContentRows = true,
-                        compact = true,
-                    )
-
-                    ThemedSearchTextField(
-                        value = searchQuery,
-                        onValueChange = onSearchQueryChange,
-                        enabled = !isDelivering,
-                        label = {
-                            Text(
-                                stringResource(
-                                    if (selectedTab == 2) {
-                                        R.string.inventory_share_directory_placeholder
-                                    } else {
-                                        R.string.inventory_share_search_placeholder
-                                    },
-                                ),
-                            )
-                        },
-                        leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
-                        trailingIcon = {
-                            if (searchQuery.isNotEmpty()) {
-                                ThemedIconButton(onClick = { onSearchQueryChange("") }) {
-                                    Icon(
-                                        LinkpointIcons.Action.ClearInput,
-                                        contentDescription = stringResource(R.string.inventory_share_clear_search_cd),
-                                    )
-                                }
-                            }
-                        },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(modifier)
-                            .testTag("gift_bundle_recipient_search"),
-                    )
-
-                    if (selectedTab == 2 && fallbackUuidOption != null) {
-                        val uuidQueued = queuedRecipients.any { it.id == fallbackUuidOption.id }
-                        val uuidAllowed = canSelectRecipient?.invoke(fallbackUuidOption.id) != false
-                        val uuidEnabled = !isDelivering && uuidAllowed && (uuidQueued || !recipientLimitReached)
-                        ThemedButton(
-                            onClick = { toggleRecipient(fallbackUuidOption) },
-                            enabled = uuidEnabled,
-                            variant = ThemedButtonVariant.TONAL,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("gift_bundle_add_uuid"),
-                        ) {
-                            Text(
-                                text = "${stringResource(R.string.inventory_gift_bundle_add_uuid)}: ${fallbackUuidOption.displayName}",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-
-                    if (activeList.isEmpty()) {
-                        val trimmedQuery = searchQuery.trim()
-                        Text(
-                            text = stringResource(
-                                when (selectedTab) {
-                                    0 -> R.string.inventory_share_empty_friends
-
-                                    1 -> R.string.inventory_share_empty_nearby
-
-                                    else -> if (trimmedQuery.isEmpty()) {
-                                        R.string.inventory_share_empty_search
-                                    } else {
-                                        R.string.inventory_share_empty_search_no_matches
-                                    }
-                                },
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .padding(vertical = density.cardPadding)
-                                .linkpointPoliteStatus(),
-                        )
-                    } else {
-                        Column {
-                            activeList.forEachIndexed { index, option ->
-                                if (index > 0) {
-                                    ThemedHorizontalDivider()
-                                }
-                                val isQueued = queuedRecipients.any { it.id == option.id }
-                                val isAllowedByRlva = canSelectRecipient?.invoke(option.id) != false
-                                val isRowEnabled = !isDelivering && mutationGate.canMutate && isAllowedByRlva && (isQueued || !recipientLimitReached)
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .themedEnabledState(isRowEnabled)
-                                        .clickable(
-                                            enabled = isRowEnabled,
-                                            role = Role.Checkbox,
-                                            onClick = { toggleRecipient(option) },
-                                        )
-                                        .padding(vertical = density.rowVerticalPadding)
-                                        .testTag("gift_bundle_recipient_row_${option.id}"),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(density.cardPadding),
-                                ) {
-                                    SkinCheckboxIndicator(
-                                        checked = isQueued,
-                                        enabled = isRowEnabled,
-                                    )
-                                    if (option.isOnline) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(8.dp)
-                                                .clip(look.hudStatusIndicatorShape)
-                                                .background(MaterialTheme.colorScheme.primary),
-                                        )
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = option.displayName,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = if (!isAllowedByRlva && !recipientBlockedLabel.isNullOrBlank()) {
-                                                recipientBlockedLabel
-                                            } else {
-                                                option.subtitle
-                                            },
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = if (!isAllowedByRlva) {
-                                                MaterialTheme.colorScheme.error
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            GiftBundleRecipientsSection(
+                queuedRecipients = queuedRecipients,
+                hasIncludedNoCopy = hasIncludedNoCopy,
+                tooManyRecipientsForNoCopy = tooManyRecipientsForNoCopy,
+                recipientLimitReached = recipientLimitReached,
+                selectedTab = selectedTab,
+                onSelectTab = onSelectTab,
+                searchQuery = searchQuery,
+                onSearchQueryChange = onSearchQueryChange,
+                modifier = modifier,
+                fallbackUuidOption = fallbackUuidOption,
+                activeList = activeList,
+                isDelivering = isDelivering,
+                mutationGate = mutationGate,
+                canSelectRecipient = canSelectRecipient,
+                recipientBlockedLabel = recipientBlockedLabel,
+                sectionShape = sectionShape,
+                sectionContainerColor = sectionContainerColor,
+                sectionBorderColor = sectionBorderColor,
+                onToggleRecipient = ::toggleRecipient,
+            )
         }
 
         // 5. Sticky Bottom Action Bar
@@ -1243,6 +869,509 @@ internal fun InventoryGiftBundleComposerContent(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun GiftBundleItemsSection(
+    visibleEntries: List<GiftBundlePreflightEntry>,
+    visibleBlockedEntries: List<GiftBundlePreflightEntry>,
+    includedIds: Set<UUID>,
+    isDelivering: Boolean,
+    sectionShape: Shape,
+    sectionContainerColor: Color,
+    sectionBorderColor: Color,
+    onExcludeBlocked: () -> Unit,
+    onToggleItem: (entryId: UUID, isIncluded: Boolean) -> Unit,
+) {
+    val density = LocalLinkpointDensity.current
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        shape = sectionShape,
+        containerColor = sectionContainerColor,
+        borderColor = sectionBorderColor,
+        contentPadding = density.cardContentPadding,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("gift_bundle_items_section"),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
+            if (visibleBlockedEntries.isNotEmpty()) {
+                AdaptiveContentActionRow(
+                    content = {
+                        Text(
+                            text = stringResource(R.string.inventory_gift_bundle_section_items),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    },
+                    actions = {
+                        ThemedButton(
+                            onClick = onExcludeBlocked,
+                            enabled = !isDelivering,
+                            variant = ThemedButtonVariant.TEXT,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("gift_bundle_exclude_blocked"),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.inventory_gift_bundle_exclude_blocked,
+                                    visibleBlockedEntries.size,
+                                ),
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    },
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.inventory_gift_bundle_section_items),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            visibleEntries.forEachIndexed { index, entry ->
+                if (index > 0) {
+                    ThemedHorizontalDivider()
+                }
+                val isIncluded = entry.isShareable && entry.target.id in includedIds
+                val rowModifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 52.dp)
+                    .themedEnabledState(!entry.isBlocked)
+                    .then(
+                        if (entry.isShareable && !isDelivering) {
+                            Modifier.clickable(role = Role.Checkbox) {
+                                onToggleItem(entry.target.id, isIncluded)
+                            }
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .padding(vertical = density.rowVerticalPadding)
+                    .testTag("gift_bundle_item_row_${entry.target.id}")
+
+                Row(
+                    modifier = rowModifier,
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(density.cardPadding),
+                ) {
+                    SkinCheckboxIndicator(
+                        checked = isIncluded,
+                        enabled = entry.isShareable && !isDelivering,
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                    ) {
+                        Text(
+                            text = entry.target.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        when (entry.status) {
+                            GiftBundlePreflightStatus.COPYABLE_TRANSFERABLE -> {
+                                Text(
+                                    text = stringResource(R.string.inventory_gift_bundle_perm_copy_transfer),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+
+                            GiftBundlePreflightStatus.NO_COPY_TRANSFERABLE -> {
+                                ThemedStatusBadge(
+                                    label = stringResource(R.string.inventory_gift_bundle_perm_nocopy_badge),
+                                    tone = StatusBadgeTone.WARNING,
+                                    surface = sectionContainerColor,
+                                    modifier = Modifier.testTag("gift_bundle_nocopy_badge_${entry.target.id}"),
+                                )
+                            }
+
+                            GiftBundlePreflightStatus.BLOCKED -> {
+                                val blockedReason = entry.blockedReason
+                                val blockedText = when (blockedReason) {
+                                    InventoryShareBlockedReason.NON_TRANSFERABLE_ITEM ->
+                                        stringResource(R.string.inventory_gift_bundle_perm_blocked_notransfer)
+
+                                    null ->
+                                        stringResource(R.string.inventory_gift_bundle_perm_blocked_notransfer)
+
+                                    else ->
+                                        stringResource(blockedReason.messageResId)
+                                }
+                                ThemedStatusBadge(
+                                    label = blockedText,
+                                    tone = StatusBadgeTone.ERROR,
+                                    surface = sectionContainerColor,
+                                    modifier = Modifier.testTag("gift_bundle_blocked_badge_${entry.target.id}"),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GiftBundlePackageSection(
+    folderName: String,
+    onFolderNameChange: (String) -> Unit,
+    attachNotecard: Boolean,
+    onAttachNotecardChange: (Boolean) -> Unit,
+    notecardTitle: String,
+    onNotecardTitleChange: (String) -> Unit,
+    notecardBody: String,
+    onNotecardBodyChange: (String) -> Unit,
+    keepLocalCopy: Boolean,
+    onKeepLocalCopyChange: (Boolean) -> Unit,
+    isDelivering: Boolean,
+    modifier: Modifier,
+    sectionShape: Shape,
+    sectionContainerColor: Color,
+    sectionBorderColor: Color,
+) {
+    val density = LocalLinkpointDensity.current
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        shape = sectionShape,
+        containerColor = sectionContainerColor,
+        borderColor = sectionBorderColor,
+        contentPadding = density.cardContentPadding,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("gift_bundle_package_section"),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(density.cardPadding)) {
+            Text(
+                text = stringResource(R.string.inventory_gift_bundle_section_package),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            ThemedTextField(
+                value = folderName,
+                onValueChange = onFolderNameChange,
+                enabled = !isDelivering,
+                singleLine = true,
+                label = { Text(stringResource(R.string.inventory_gift_bundle_folder_name_label)) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(modifier)
+                    .testTag("gift_bundle_folder_name"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.inventory_gift_bundle_attach_notecard),
+                checked = attachNotecard,
+                enabled = !isDelivering,
+                onCheckedChange = onAttachNotecardChange,
+                modifier = Modifier.testTag("gift_bundle_notecard_toggle"),
+            )
+            if (attachNotecard) {
+                ThemedTextField(
+                    value = notecardTitle,
+                    onValueChange = onNotecardTitleChange,
+                    enabled = !isDelivering,
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.inventory_gift_bundle_notecard_title_label)) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(modifier)
+                        .testTag("gift_bundle_notecard_title"),
+                )
+                ThemedTextField(
+                    value = notecardBody,
+                    onValueChange = onNotecardBodyChange,
+                    enabled = !isDelivering,
+                    minLines = 2,
+                    maxLines = 4,
+                    placeholder = { Text(stringResource(R.string.inventory_gift_bundle_notecard_body_placeholder)) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(modifier)
+                        .testTag("gift_bundle_notecard_body"),
+                )
+            }
+            ThemedSwitchRow(
+                title = stringResource(R.string.inventory_gift_bundle_keep_local_copy),
+                checked = keepLocalCopy,
+                enabled = !isDelivering,
+                onCheckedChange = onKeepLocalCopyChange,
+                modifier = Modifier.testTag("gift_bundle_keep_local_copy"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun GiftBundleRecipientsSection(
+    queuedRecipients: List<GiftBundleRecipientOption>,
+    hasIncludedNoCopy: Boolean,
+    tooManyRecipientsForNoCopy: Boolean,
+    recipientLimitReached: Boolean,
+    selectedTab: Int,
+    onSelectTab: (Int) -> Unit,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    modifier: Modifier,
+    fallbackUuidOption: GiftBundleRecipientOption?,
+    activeList: List<GiftBundleRecipientOption>,
+    isDelivering: Boolean,
+    mutationGate: InventoryMutationGateState,
+    canSelectRecipient: ((UUID) -> Boolean)?,
+    recipientBlockedLabel: String?,
+    sectionShape: Shape,
+    sectionContainerColor: Color,
+    sectionBorderColor: Color,
+    onToggleRecipient: (GiftBundleRecipientOption) -> Unit,
+) {
+    val density = LocalLinkpointDensity.current
+    val look = LocalLinkpointLook.current
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        shape = sectionShape,
+        containerColor = sectionContainerColor,
+        borderColor = sectionBorderColor,
+        contentPadding = density.cardContentPadding,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("gift_bundle_recipients_section"),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(density.cardPadding)) {
+            Text(
+                text = stringResource(
+                    R.string.inventory_gift_bundle_section_recipients,
+                    queuedRecipients.size,
+                ),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.testTag("gift_bundle_recipients_heading"),
+            )
+
+            if (hasIncludedNoCopy) {
+                ThemedInlineStatusBanner(
+                    message = stringResource(
+                        if (tooManyRecipientsForNoCopy) {
+                            R.string.inventory_gift_bundle_nocopy_too_many_recipients
+                        } else {
+                            R.string.inventory_gift_bundle_nocopy_recipient_limit
+                        },
+                    ),
+                    tone = StatusBadgeTone.WARNING,
+                    icon = null,
+                    modifier = Modifier.testTag("gift_bundle_nocopy_limit_banner"),
+                )
+            }
+
+            if (queuedRecipients.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("gift_bundle_recipient_chips"),
+                ) {
+                    queuedRecipients.forEach { recipient ->
+                        ThemedChip(
+                            onClick = { onToggleRecipient(recipient) },
+                            selected = true,
+                            enabled = !isDelivering,
+                            contentDescription = stringResource(
+                                R.string.inventory_gift_bundle_remove_recipient_cd,
+                                recipient.displayName,
+                            ),
+                            label = {
+                                Text(
+                                    text = recipient.displayName,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            trailingContent = {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Close,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            },
+                            modifier = Modifier.testTag("gift_bundle_recipient_chip_${recipient.id}"),
+                        )
+                    }
+                }
+            }
+
+            val shareTabs = listOf(
+                ThemedSegmentedOption(
+                    value = 0,
+                    label = stringResource(R.string.inventory_share_tab_friends),
+                    testTag = "gift_bundle_tab_friends",
+                ),
+                ThemedSegmentedOption(
+                    value = 1,
+                    label = stringResource(R.string.inventory_share_tab_nearby),
+                    testTag = "gift_bundle_tab_nearby",
+                ),
+                ThemedSegmentedOption(
+                    value = 2,
+                    label = stringResource(R.string.inventory_gift_bundle_tab_search_uuid),
+                    testTag = "gift_bundle_tab_search",
+                ),
+            )
+            ThemedSegmentedSelector(
+                options = shareTabs,
+                selectedValue = selectedTab,
+                onSelect = onSelectTab,
+                scrollable = false,
+                wrapContentRows = true,
+                compact = true,
+            )
+
+            ThemedSearchTextField(
+                value = searchQuery,
+                onValueChange = onSearchQueryChange,
+                enabled = !isDelivering,
+                label = {
+                    Text(
+                        stringResource(
+                            if (selectedTab == 2) {
+                                R.string.inventory_share_directory_placeholder
+                            } else {
+                                R.string.inventory_share_search_placeholder
+                            },
+                        ),
+                    )
+                },
+                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        ThemedIconButton(onClick = { onSearchQueryChange("") }) {
+                            Icon(
+                                LinkpointIcons.Action.ClearInput,
+                                contentDescription = stringResource(R.string.inventory_share_clear_search_cd),
+                            )
+                        }
+                    }
+                },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(modifier)
+                    .testTag("gift_bundle_recipient_search"),
+            )
+
+            if (selectedTab == 2 && fallbackUuidOption != null) {
+                val uuidQueued = queuedRecipients.any { it.id == fallbackUuidOption.id }
+                val uuidAllowed = canSelectRecipient?.invoke(fallbackUuidOption.id) != false
+                val uuidEnabled = !isDelivering && uuidAllowed && (uuidQueued || !recipientLimitReached)
+                ThemedButton(
+                    onClick = { onToggleRecipient(fallbackUuidOption) },
+                    enabled = uuidEnabled,
+                    variant = ThemedButtonVariant.TONAL,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("gift_bundle_add_uuid"),
+                ) {
+                    Text(
+                        text = "${stringResource(R.string.inventory_gift_bundle_add_uuid)}: ${fallbackUuidOption.displayName}",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            if (activeList.isEmpty()) {
+                val trimmedQuery = searchQuery.trim()
+                Text(
+                    text = stringResource(
+                        when (selectedTab) {
+                            0 -> R.string.inventory_share_empty_friends
+
+                            1 -> R.string.inventory_share_empty_nearby
+
+                            else -> if (trimmedQuery.isEmpty()) {
+                                R.string.inventory_share_empty_search
+                            } else {
+                                R.string.inventory_share_empty_search_no_matches
+                            }
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(vertical = density.cardPadding)
+                        .linkpointPoliteStatus(),
+                )
+            } else {
+                Column {
+                    activeList.forEachIndexed { index, option ->
+                        if (index > 0) {
+                            ThemedHorizontalDivider()
+                        }
+                        val isQueued = queuedRecipients.any { it.id == option.id }
+                        val isAllowedByRlva = canSelectRecipient?.invoke(option.id) != false
+                        val isRowEnabled = !isDelivering && mutationGate.canMutate && isAllowedByRlva && (isQueued || !recipientLimitReached)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .themedEnabledState(isRowEnabled)
+                                .clickable(
+                                    enabled = isRowEnabled,
+                                    role = Role.Checkbox,
+                                    onClick = { onToggleRecipient(option) },
+                                )
+                                .padding(vertical = density.rowVerticalPadding)
+                                .testTag("gift_bundle_recipient_row_${option.id}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(density.cardPadding),
+                        ) {
+                            SkinCheckboxIndicator(
+                                checked = isQueued,
+                                enabled = isRowEnabled,
+                            )
+                            if (option.isOnline) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(look.hudStatusIndicatorShape)
+                                        .background(MaterialTheme.colorScheme.primary),
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = option.displayName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = if (!isAllowedByRlva && !recipientBlockedLabel.isNullOrBlank()) {
+                                        recipientBlockedLabel
+                                    } else {
+                                        option.subtitle
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (!isAllowedByRlva) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }

@@ -118,6 +118,162 @@ internal fun ViewerSession.rebalanceNeighborStorage(
     return result
 }
 
+private fun ViewerSession.launchChildMessageCollector(
+    child: Child,
+    ip: String,
+    port: Int,
+): Job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+    val c = child.circuit
+    val circuitCode = child.circuitCode
+    c.messages.collect { rx ->
+        child.heard = true
+        if (rx.id in ObjectDecoder.MESSAGE_IDS) {
+            val entry = resolveChildWorldEntry(child, ip, port) ?: return@collect
+            if (!worldRegions.isStorageActive(entry.handle)) {
+                return@collect
+            }
+            val childScene = entry.getOrCreateScene()
+            val missing = childScene.process(rx, maxObjects = worldRegions.maxNeighborObjectsPerRegion)
+            val _ = childScene.drainKilledObjects()
+            val identity = snapshotSessionIdentity()
+            if (missing.isNotEmpty() && identity != null) {
+                for (chunk in missing.chunked(255)) {
+                    c.send(Messages.requestMultipleObjects(identity.agentId, identity.sessionId, chunk))
+                }
+            }
+            worldRegions.notifyUpdated()
+            return@collect
+        }
+        when (val m = Messages.parse(rx.id, rx.body)) {
+            is Incoming.RegionHandshake -> {
+                child.handshake = rx
+                val entry = resolveChildWorldEntry(child, ip, port)
+                if (entry != null) {
+                    entry.regionName = m.regionName
+                    entry.waterHeight = m.waterHeight
+                    entry.terrainInfo = parseChildTerrainInfo(m)
+                    val _ = rebalanceNeighborStorage(sendUpdates = false)
+                    worldRegions.notifyTerrainUpdated()
+                }
+                val identity = snapshotSessionIdentity() ?: return@collect
+                val isMuted = entry != null && !worldRegions.isStorageActive(entry.handle)
+                c.send(Messages.regionHandshakeReply(identity.agentId, identity.sessionId))
+                c.send(Messages.agentThrottle(identity.agentId, identity.sessionId, circuitCode, activeThrottleBps()))
+                c.send(buildChildAgentUpdate(identity, currentAgentCameraSnapshot(), child, muted = isMuted))
+            }
+
+            is Incoming.TerrainLayer -> {
+                val entry = resolveChildWorldEntry(child, ip, port) ?: return@collect
+                if (!worldRegions.isStorageActive(entry.handle)) {
+                    return@collect
+                }
+                try {
+                    val patches = TerrainDecoder.decode(m.data).patches
+                    if (patches.isNotEmpty()) {
+                        val childHeightmap = entry.getOrCreateHeightmap()
+                        patches.forEach(childHeightmap::put)
+                        worldRegions.notifyTerrainUpdated()
+                    }
+                } catch (_: IllegalArgumentException) {
+                    // Damaged layer packet from child simulator: keep existing terrain patches.
+                }
+            }
+
+            is Incoming.CoarseLocations -> {
+                val entry = resolveChildWorldEntry(child, ip, port) ?: return@collect
+                entry.coarseLocations = m
+                worldRegions.notifyUpdated()
+                rebuildAggregatedNearby(detectTransitions = true)
+            }
+
+            is Incoming.RegionInfo -> {
+                resolveChildWorldEntry(child, ip, port)?.let { entry ->
+                    if (m.simName.isNotBlank()) entry.regionName = m.simName
+                    if (m.waterHeight.isFinite()) entry.waterHeight = m.waterHeight
+                    worldRegions.notifyUpdated()
+                }
+            }
+
+            is Incoming.GenericStreaming -> {
+                val entry = resolveChildWorldEntry(child, ip, port) ?: return@collect
+                if (!worldRegions.isStorageActive(entry.handle)) {
+                    return@collect
+                }
+                if (onGenericStreaming(m, entry.getOrCreateScene())) {
+                    worldRegions.notifyUpdated()
+                }
+            }
+
+            else -> Unit
+        }
+    }
+}
+
+internal fun ViewerSession.demoteRootCircuitToChild(
+    circuit: Circuit,
+    circuitCode: Int,
+    handle: Long? = null,
+    regionSizeX: Float? = null,
+    regionSizeY: Float? = null,
+    handshake: Received? = null,
+) {
+    if (tearingDown || _state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) {
+        circuit.close(sendCloseCircuit = false)
+        return
+    }
+    val remote = circuit.remote
+    val ip = remote.address.hostAddress ?: run {
+        circuit.close(sendCloseCircuit = false)
+        return
+    }
+    val port = remote.port
+    val key = "$ip:$port"
+    val sanitizedSizeX = RegionInfo.sanitizeSizeMeters(regionSizeX)
+    val sanitizedSizeY = RegionInfo.sanitizeSizeMeters(regionSizeY)
+    val _ = pendingChildren.remove(key)
+    val child = Child(
+        circuit = circuit,
+        job = null,
+        openedAt = monotonicClock(),
+        circuitCode = circuitCode,
+        handshake = handshake,
+        handle = handle?.takeIf { it != 0L },
+        regionSizeX = sanitizedSizeX,
+        regionSizeY = sanitizedSizeY,
+    ).apply {
+        heard = true
+    }
+    val raced = children.putIfAbsent(key, child)
+    if (raced != null) {
+        if (raced.handle == null && child.handle != null) {
+            raced.handle = child.handle
+        }
+        if (raced.handshake == null && handshake != null) {
+            raced.handshake = handshake
+        }
+        if (sanitizedSizeX != null) raced.regionSizeX = sanitizedSizeX
+        if (sanitizedSizeY != null) raced.regionSizeY = sanitizedSizeY
+        val _ = resolveChildWorldEntry(raced, ip, port)
+        val _ = rebalanceNeighborStorage(sendUpdates = false)
+        if (raced.circuit !== circuit) {
+            circuit.close(sendCloseCircuit = false)
+        }
+        return
+    }
+    val entry = resolveChildWorldEntry(child, ip, port)
+    val _ = rebalanceNeighborStorage(sendUpdates = false)
+    val job = launchChildMessageCollector(child, ip, port)
+    child.job = job
+    if (children[key] !== child) {
+        job.cancel()
+        circuit.close(sendCloseCircuit = false)
+        return
+    }
+    val identity = snapshotSessionIdentity() ?: return
+    val isMuted = entry != null && !worldRegions.isStorageActive(entry.handle)
+    circuit.send(buildChildAgentUpdate(identity, currentAgentCameraSnapshot(), child, muted = isMuted))
+}
+
 internal fun ViewerSession.enableChild(
     ip: String,
     port: Int,
@@ -183,90 +339,7 @@ internal fun ViewerSession.enableChild(
     }
     val _ = resolveChildWorldEntry(child, ip, port)
     val _ = rebalanceNeighborStorage(sendUpdates = false)
-    val job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-        c.messages.collect { rx ->
-            child.heard = true
-            if (rx.id in ObjectDecoder.MESSAGE_IDS) {
-                val entry = resolveChildWorldEntry(child, ip, port) ?: return@collect
-                if (!worldRegions.isStorageActive(entry.handle)) {
-                    return@collect
-                }
-                val childScene = entry.getOrCreateScene()
-                val missing = childScene.process(rx, maxObjects = worldRegions.maxNeighborObjectsPerRegion)
-                val _ = childScene.drainKilledObjects()
-                val identity = snapshotSessionIdentity()
-                if (missing.isNotEmpty() && identity != null) {
-                    for (chunk in missing.chunked(255)) {
-                        c.send(Messages.requestMultipleObjects(identity.agentId, identity.sessionId, chunk))
-                    }
-                }
-                worldRegions.notifyUpdated()
-                return@collect
-            }
-            when (val m = Messages.parse(rx.id, rx.body)) {
-                is Incoming.RegionHandshake -> {
-                    child.handshake = rx
-                    val entry = resolveChildWorldEntry(child, ip, port)
-                    if (entry != null) {
-                        entry.regionName = m.regionName
-                        entry.waterHeight = m.waterHeight
-                        entry.terrainInfo = parseChildTerrainInfo(m)
-                        val _ = rebalanceNeighborStorage(sendUpdates = false)
-                        worldRegions.notifyTerrainUpdated()
-                    }
-                    val identity = snapshotSessionIdentity() ?: return@collect
-                    val isMuted = entry != null && !worldRegions.isStorageActive(entry.handle)
-                    c.send(Messages.regionHandshakeReply(identity.agentId, identity.sessionId))
-                    c.send(Messages.agentThrottle(identity.agentId, identity.sessionId, circuitCode, activeThrottleBps()))
-                    c.send(buildChildAgentUpdate(identity, currentAgentCameraSnapshot(), child, muted = isMuted))
-                }
-
-                is Incoming.TerrainLayer -> {
-                    val entry = resolveChildWorldEntry(child, ip, port) ?: return@collect
-                    if (!worldRegions.isStorageActive(entry.handle)) {
-                        return@collect
-                    }
-                    try {
-                        val patches = TerrainDecoder.decode(m.data).patches
-                        if (patches.isNotEmpty()) {
-                            val childHeightmap = entry.getOrCreateHeightmap()
-                            patches.forEach(childHeightmap::put)
-                            worldRegions.notifyTerrainUpdated()
-                        }
-                    } catch (_: IllegalArgumentException) {
-                        // Damaged layer packet from child simulator: keep existing terrain patches.
-                    }
-                }
-
-                is Incoming.CoarseLocations -> {
-                    val entry = resolveChildWorldEntry(child, ip, port) ?: return@collect
-                    entry.coarseLocations = m
-                    worldRegions.notifyUpdated()
-                    rebuildAggregatedNearby(detectTransitions = true)
-                }
-
-                is Incoming.RegionInfo -> {
-                    resolveChildWorldEntry(child, ip, port)?.let { entry ->
-                        if (m.simName.isNotBlank()) entry.regionName = m.simName
-                        if (m.waterHeight.isFinite()) entry.waterHeight = m.waterHeight
-                        worldRegions.notifyUpdated()
-                    }
-                }
-
-                is Incoming.GenericStreaming -> {
-                    val entry = resolveChildWorldEntry(child, ip, port) ?: return@collect
-                    if (!worldRegions.isStorageActive(entry.handle)) {
-                        return@collect
-                    }
-                    if (onGenericStreaming(m, entry.getOrCreateScene())) {
-                        worldRegions.notifyUpdated()
-                    }
-                }
-
-                else -> Unit
-            }
-        }
-    }
+    val job = launchChildMessageCollector(child, ip, port)
     child.job = job
     if (children[key] !== child) {
         job.cancel()
@@ -382,20 +455,32 @@ internal suspend fun ViewerSession.settleChildren(maxWaitMs: Long = 3_000) {
     // request now they would be announced (and connected) in the middle of the teleport. Let that happen first.
     val grace = arrivedAt + arrivalGraceMs - monotonicClock()
     if (arrivedAt != 0L && grace > 0) settleDelay(grace)
+    if (pendingChildren.isNotEmpty()) {
+        processPendingChildren()
+    }
     val end = monotonicClock() + maxWaitMs
-    while (monotonicClock() < end && children.values.any { !it.heard && monotonicClock() - it.openedAt < maxWaitMs }) settleDelay(50)
+    while (
+        monotonicClock() < end &&
+        (pendingChildren.isNotEmpty() || children.values.any { !it.heard && monotonicClock() - it.openedAt < maxWaitMs })
+    ) {
+        if (pendingChildren.isNotEmpty()) {
+            processPendingChildren()
+        }
+        settleDelay(50)
+    }
     if (children.isNotEmpty()) settleDelay(500) // the neighbour answered; let its presence finish setting up
 }
 
 internal fun ViewerSession.closeChildren(
     skipCloseCircuitFor: Set<Circuit> = emptySet(),
     clearWorldRegions: Boolean = true,
+    sendCloseCircuit: Boolean = true,
 ) {
     pendingChildren.clear()
     for (k in children.keys.toList()) {
         children.remove(k)?.let {
             it.job?.cancel()
-            it.circuit.close(sendCloseCircuit = it.circuit !in skipCloseCircuitFor)
+            it.circuit.close(sendCloseCircuit = sendCloseCircuit && it.circuit !in skipCloseCircuitFor)
         }
     }
     if (clearWorldRegions) {

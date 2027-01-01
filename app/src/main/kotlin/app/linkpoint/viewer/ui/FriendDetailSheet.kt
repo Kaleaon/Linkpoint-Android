@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.Friend
+import app.linkpoint.core.model.FriendRights
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.ContactSetState
@@ -17,11 +18,14 @@ import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.activeDeliveryChannelAccountScope
+import app.linkpoint.viewer.activeDeliveryChannelRevision
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedContentColumn
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -32,6 +36,22 @@ import app.linkpoint.viewer.ui.qr.ResidentPassSheet
 import app.linkpoint.viewer.ui.qr.ResidentPassSheetMode
 import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
 import java.util.UUID
+import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+
+internal val FRIEND_DETAIL_DEFAULT_EXPANDED_SECTIONS: List<String> = listOf("social")
+internal val FRIEND_DETAIL_DEFAULT_COLLAPSED_SECTIONS: List<String> = listOf(
+    "utilities",
+    "moderation",
+    "permissions",
+    "aliasAndSets",
+    "identityLinksAndNotes",
+)
+internal val FRIEND_DETAIL_DANGER_SECTIONS: List<String> = listOf("moderation")
+
+internal fun isFriendDetailSectionDefaultExpanded(sectionId: String): Boolean = sectionId in FRIEND_DETAIL_DEFAULT_EXPANDED_SECTIONS
+
+internal fun isFriendDetailDangerSection(sectionId: String): Boolean = sectionId in FRIEND_DETAIL_DANGER_SECTIONS
 
 @Composable
 internal fun FriendDetailSheetContent(
@@ -74,6 +94,29 @@ internal fun FriendDetailSheetContent(
     var pendingFriendTp by remember(friend.id) { mutableStateOf<PendingTeleportPrompt?>(null) }
     var showSharePassSheet by remember(friend.id) { mutableStateOf(false) }
     var friendShareFeedback by remember(friend.id) { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
+    var utilitiesExpanded by remember(friend.id) {
+        mutableStateOf(isFriendDetailSectionDefaultExpanded("utilities"))
+    }
+    var moderationExpanded by remember(friend.id) {
+        mutableStateOf(isFriendDetailSectionDefaultExpanded("moderation"))
+    }
+    var permissionsExpanded by remember(friend.id) {
+        mutableStateOf(isFriendDetailSectionDefaultExpanded("permissions"))
+    }
+    var aliasAndSetsExpanded by remember(friend.id) {
+        mutableStateOf(isFriendDetailSectionDefaultExpanded("aliasAndSets"))
+    }
+    var identityLinksExpanded by remember(friend.id) {
+        mutableStateOf(isFriendDetailSectionDefaultExpanded("identityLinksAndNotes"))
+    }
+    val grantedRightsCount = listOf(
+        (friend.rightsGiven and FriendRights.ONLINE) != 0,
+        (friend.rightsGiven and FriendRights.MAP) != 0,
+        (friend.rightsGiven and FriendRights.MODIFY) != 0,
+    ).count { it }
+    val aliasAndSetsActiveCount = (if (resolvedSetInfo.hasAlias) 1 else 0) + resolvedSetInfo.sets.size
+    val identityLinksActiveCount = resolvedSetInfo.linkedAlts.size +
+        if (!resolvedSetInfo.ownPrivateNote.isNullOrBlank()) 1 else 0
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     LaunchedEffect(isConnected) {
         if (isConnected && (friendShareFeedback as? AsyncActionFeedback.Error)?.message == disconnectedMsg) {
@@ -232,13 +275,17 @@ internal fun FriendDetailSheetContent(
                 }
             }
 
-            Column(
-                modifier = Modifier
+            ThemedAccordionSection(
+                title = stringResource(R.string.social_people_detail_section_utilities),
+                expanded = utilitiesExpanded,
+                onToggle = { utilitiesExpanded = !utilitiesExpanded },
+                count = 7,
+                activeCount = (if (isVip) 1 else 0) + if (saved) 1 else 0,
+                containerModifier = Modifier
                     .fillMaxWidth()
                     .testTag("friend_detail_section_utilities"),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                modifier = Modifier.testTag("friend_detail_utilities_toggle"),
             ) {
-                ThemedSectionTitle(title = stringResource(R.string.social_people_detail_section_utilities))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -348,14 +395,18 @@ internal fun FriendDetailSheetContent(
                                 context = context,
                                 ensureChannelOnIo = { host.backgroundNotifications.ensureChannelsRegistered() },
                                 buildIntent = {
-                                    val revision = (
-                                        host.notificationChannelRevisions.value[BackgroundNotificationChannel.VIP_FRIEND_IM]
-                                            ?: 1
-                                        ).coerceAtLeast(1)
+                                    val accountScope = host.activeDeliveryChannelAccountScope(
+                                        BackgroundNotificationChannel.VIP_FRIEND_IM,
+                                    )
+                                    val revision = host.activeDeliveryChannelRevision(
+                                        BackgroundNotificationChannel.VIP_FRIEND_IM,
+                                        accountScope,
+                                    )
                                     BackgroundNotificationManager.buildChannelSettingsIntent(
                                         packageName = context.packageName,
                                         channel = BackgroundNotificationChannel.VIP_FRIEND_IM,
                                         revision = revision,
+                                        accountScope = accountScope,
                                     )
                                 },
                             )
@@ -369,13 +420,18 @@ internal fun FriendDetailSheetContent(
                 modifier = Modifier.testTag("friend_detail_moderation_divider"),
             )
 
-            Column(
-                modifier = Modifier
+            ThemedAccordionSection(
+                title = stringResource(R.string.social_people_detail_section_moderation),
+                expanded = moderationExpanded,
+                onToggle = { moderationExpanded = !moderationExpanded },
+                count = 3,
+                activeCount = if (blocked) 1 else 0,
+                isDanger = isFriendDetailDangerSection("moderation"),
+                containerModifier = Modifier
                     .fillMaxWidth()
                     .testTag("friend_detail_section_moderation"),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                modifier = Modifier.testTag("friend_detail_moderation_toggle"),
             ) {
-                ThemedSectionTitle(title = stringResource(R.string.social_people_detail_section_moderation))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -443,43 +499,118 @@ internal fun FriendDetailSheetContent(
                 }
             }
 
-            ThemedHorizontalDivider()
-            FriendPermissionsSection(
+            FriendDetailSecondaryAccordions(
+                host = host,
                 friend = friend,
-                enabled = isConnected,
-                onToggleRight = { updatedMask ->
-                    val _ = runConnectedSessionAction(
-                        session = host.session,
-                        disconnectedMessage = disconnectedMsg,
-                        onDisconnected = {
-                            friendShareFeedback = AsyncActionFeedback.Error(it)
-                        },
-                    ) {
-                        host.session.grantFriendRights(friend.id, updatedMask)
-                    }
-                },
-                onlineSwitchTestTag = "friend_right_online_${friend.id}",
-                mapSwitchTestTag = "friend_right_map_${friend.id}",
-                modifySwitchTestTag = "friend_right_modify_${friend.id}",
-            )
-
-            FriendAliasAndSetsSection(
-                friend = friend,
-                resolved = resolvedSetInfo,
-                allSets = contactSetState.sets,
-                onSaveAlias = { alias -> host.setContactAlias(friend.id, alias) },
-                onToggleSetMembership = { setId, isMember ->
-                    host.setContactSetMembership(setId, friend.id, isMember)
-                },
+                isConnected = isConnected,
+                contactSetState = contactSetState,
+                resolvedSetInfo = resolvedSetInfo,
+                disconnectedMsg = disconnectedMsg,
+                permissionsExpanded = permissionsExpanded,
+                onTogglePermissions = { permissionsExpanded = !permissionsExpanded },
+                aliasAndSetsExpanded = aliasAndSetsExpanded,
+                onToggleAliasAndSets = { aliasAndSetsExpanded = !aliasAndSetsExpanded },
+                identityLinksExpanded = identityLinksExpanded,
+                onToggleIdentityLinks = { identityLinksExpanded = !identityLinksExpanded },
+                grantedRightsCount = grantedRightsCount,
+                aliasAndSetsActiveCount = aliasAndSetsActiveCount,
+                identityLinksActiveCount = identityLinksActiveCount,
+                onDisconnectedFeedback = { friendShareFeedback = AsyncActionFeedback.Error(it) },
                 onOpenSetsManager = onOpenSetsManager,
             )
-
-            ResidentIdentityLinksAndNotesSection(
-                host = host,
-                residentId = friend.id,
-                residentDisplayName = resolvedSetInfo.displayName(friend.name),
-                onOpenAltProfile = { altId, altName -> host.openProfile(altId, altName) },
-            )
         }
+    }
+}
+
+@Composable
+private fun FriendDetailSecondaryAccordions(
+    host: ViewerHost,
+    friend: Friend,
+    isConnected: Boolean,
+    contactSetState: ContactSetState,
+    resolvedSetInfo: app.linkpoint.core.tools.ResolvedContactSetInfo,
+    disconnectedMsg: String,
+    permissionsExpanded: Boolean,
+    onTogglePermissions: () -> Unit,
+    aliasAndSetsExpanded: Boolean,
+    onToggleAliasAndSets: () -> Unit,
+    identityLinksExpanded: Boolean,
+    onToggleIdentityLinks: () -> Unit,
+    grantedRightsCount: Int,
+    aliasAndSetsActiveCount: Int,
+    identityLinksActiveCount: Int,
+    onDisconnectedFeedback: (String) -> Unit,
+    onOpenSetsManager: () -> Unit,
+) {
+    ThemedAccordionSection(
+        title = stringResource(FeatureSocialR.string.social_people_permissions),
+        expanded = permissionsExpanded,
+        onToggle = onTogglePermissions,
+        count = 3,
+        activeCount = grantedRightsCount,
+        containerModifier = Modifier
+            .fillMaxWidth()
+            .testTag("friend_detail_section_permissions"),
+        modifier = Modifier.testTag("friend_detail_permissions_toggle"),
+    ) {
+        FriendPermissionsSection(
+            friend = friend,
+            enabled = isConnected,
+            onToggleRight = { updatedMask ->
+                val _ = runConnectedSessionAction(
+                    session = host.session,
+                    disconnectedMessage = disconnectedMsg,
+                    onDisconnected = onDisconnectedFeedback,
+                ) {
+                    host.session.grantFriendRights(friend.id, updatedMask)
+                }
+            },
+            showSectionHeader = false,
+            onlineSwitchTestTag = "friend_right_online_${friend.id}",
+            mapSwitchTestTag = "friend_right_map_${friend.id}",
+            modifySwitchTestTag = "friend_right_modify_${friend.id}",
+        )
+    }
+
+    ThemedAccordionSection(
+        title = stringResource(UiComponentsR.string.social_contact_sets_alias_section),
+        expanded = aliasAndSetsExpanded,
+        onToggle = onToggleAliasAndSets,
+        activeCount = aliasAndSetsActiveCount,
+        containerModifier = Modifier
+            .fillMaxWidth()
+            .testTag("friend_detail_section_alias_sets"),
+        modifier = Modifier.testTag("friend_detail_alias_sets_toggle"),
+    ) {
+        FriendAliasAndSetsSection(
+            friend = friend,
+            resolved = resolvedSetInfo,
+            allSets = contactSetState.sets,
+            onSaveAlias = { alias -> host.setContactAlias(friend.id, alias) },
+            onToggleSetMembership = { setId, isMember ->
+                host.setContactSetMembership(setId, friend.id, isMember)
+            },
+            onOpenSetsManager = onOpenSetsManager,
+            showTopDivider = false,
+        )
+    }
+
+    ThemedAccordionSection(
+        title = stringResource(UiComponentsR.string.social_identity_linked_alts_section),
+        expanded = identityLinksExpanded,
+        onToggle = onToggleIdentityLinks,
+        activeCount = identityLinksActiveCount,
+        containerModifier = Modifier
+            .fillMaxWidth()
+            .testTag("friend_detail_section_identity_notes"),
+        modifier = Modifier.testTag("friend_detail_identity_notes_toggle"),
+    ) {
+        ResidentIdentityLinksAndNotesSection(
+            host = host,
+            residentId = friend.id,
+            residentDisplayName = resolvedSetInfo.displayName(friend.name),
+            onOpenAltProfile = { altId, altName -> host.openProfile(altId, altName) },
+            showTopDivider = false,
+        )
     }
 }

@@ -867,6 +867,7 @@
     <string name="settings_graphics_avatar_differs_from_tier">Les paramètres d’avatar diffèrent du niveau %1$s.</string>
     <string name="settings_graphics_avatar_physics_label">Physique de l\'avatar</string>
     <string name="settings_graphics_avatar_physics_summary">Simulation en temps réel de rebond et de balancement pour les couches physiques de l\'avatar (poitrine, ventre, fesses).</string>
+    <string name="settings_graphics_avatar_physics_summary_constrained">Désactivé (0 %) sur les appareils à ressources limitées afin de préserver la mémoire et la fréquence d\'images.</string>
     <string name="settings_graphics_avatar_physics_summary_off">Désactivé (0 %) — volumes de collision statiques.</string>
     <string name="settings_graphics_avatar_physics_summary_scaled">Actif — réduit automatiquement en mode économie d\'énergie ou limite thermique.</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">Contour 3D lumineux avec balayage fluide de bas en haut une fois chargé</string>

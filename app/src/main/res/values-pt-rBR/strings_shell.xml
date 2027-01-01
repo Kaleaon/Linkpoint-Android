@@ -491,6 +491,7 @@
         <item quantity="many">%1$d itens na fila prontos para revisar</item>
         <item quantity="other">%1$d itens na fila prontos para revisar</item>
     </plurals>
+    <string name="offline_outbox_build_allow_in_place_updates_label">Permitir atualizar prims ativos existentes no local</string>
     <string name="offline_outbox_build_quoted_fee_hint">Última taxa de envio cotada: L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">Enviar texturas e materiais PBR incluídos</string>
     <string name="offline_outbox_empty">Nenhuma ação na fila para esta conta. Escreva uma nota, enfileire uma resposta IM nos registros de chat ou escolha uma roupa para vestir no próximo login.</string>

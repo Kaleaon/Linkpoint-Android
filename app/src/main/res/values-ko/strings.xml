@@ -457,16 +457,12 @@
     <string name="im_merchant_send_item_action">항목 보내기</string>
     <string name="im_merchant_send_item_cd">%1$s 항목 보내기</string>
     <string name="im_merchant_template_body_hint">답장 메시지</string>
-    <string name="im_merchant_template_delete_cd">템플릿 %1$s 삭제</string>
     <string name="im_merchant_template_delete_confirm_action">삭제</string>
     <string name="im_merchant_template_delete_confirm_message">\"%1$s\"을(를) 삭제할까요? 저장된 판매자 답장 템플릿은 복구할 수 없습니다.</string>
     <string name="im_merchant_template_delete_confirm_title">답장 템플릿을 삭제할까요?</string>
-    <string name="im_merchant_template_edit_cd">템플릿 %1$s 편집</string>
     <string name="im_merchant_template_insert_cd">템플릿 %1$s 삽입</string>
     <string name="im_merchant_template_item_fallback">구매 항목</string>
     <string name="im_merchant_template_label_hint">템플릿 이름</string>
-    <string name="im_merchant_template_move_down_cd">템플릿 %1$s 아래로 이동</string>
-    <string name="im_merchant_template_move_up_cd">템플릿 %1$s 위로 이동</string>
     <string name="im_merchant_template_placeholders_hint">탭하여 삽입: {buyer}, {item}, {amount}</string>
     <string name="im_merchant_templates_add_action">템플릿 추가</string>
     <string name="im_merchant_templates_close_cd">답장 템플릿 닫기</string>

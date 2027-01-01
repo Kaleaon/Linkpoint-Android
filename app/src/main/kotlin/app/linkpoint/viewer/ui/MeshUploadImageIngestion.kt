@@ -550,27 +550,11 @@ fun AssetUploadScreen(
                                         }
                                     },
                                     onExportGlb = {
-                                        val glb = (uiState.inspection as? AssetInspection.Mesh)?.glbBytes
-                                        if (glb != null) {
-                                            val suggested = (uiState.assetName.ifBlank { "converted_mesh" }) + ".glb"
-                                            glbSaver.launchWithStagedBytes(
-                                                suggestedFileName = suggested,
-                                                bytes = glb,
-                                                onStageFailed = { err ->
-                                                    uiState.uploadError = ctx.getString(
-                                                        R.string.commerce_upload_error_save_glb,
-                                                        err.toUserFacingError(
-                                                            context = ctx,
-                                                            fallbackResId = R.string.commerce_upload_error_write_failed,
-                                                            logTag = "MeshUploadDialog",
-                                                        ),
-                                                    )
-                                                },
-                                                onUnavailable = {
-                                                    uiState.uploadError = ctx.getString(R.string.picker_file_unavailable)
-                                                },
-                                            )
-                                        }
+                                        exportAssetUploadGlb(
+                                            ctx = ctx,
+                                            uiState = uiState,
+                                            glbSaver = glbSaver,
+                                        )
                                     },
                                 )
                             },
@@ -588,34 +572,85 @@ fun AssetUploadScreen(
                         )
                     }
                 }
-                val movablePaneContent = remember { movableContentOf { currentPaneContent() } }
-                Column(
-                    modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    uiState.promotingLocalTextureName?.let { localName ->
-                        LocalTexturePromotionBanner(localName = localName)
-                    }
-                    uiState.sharedBannerKind?.let { bannerKind ->
-                        UploadStudioSharedSourceBanner(
-                            bannerKind = bannerKind,
-                            sharedSourceLabel = uiState.sharedSourceLabel,
-                        )
-                    }
-                    if (unifiedScroll) {
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            movablePaneContent()
-                        }
-                    } else {
-                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                            movablePaneContent()
-                        }
-                    }
-                }
+                AssetUploadBodyColumn(
+                    uiState = uiState,
+                    unifiedScroll = unifiedScroll,
+                    paneContent = currentPaneContent,
+                )
             }
         }
     }
 
+    AssetUploadAuxiliaryDialogs(
+        host = host,
+        uiState = uiState,
+    )
+}
+
+@Composable
+private fun AssetUploadBodyColumn(
+    uiState: AssetUploadUiState,
+    unifiedScroll: Boolean,
+    paneContent: @Composable () -> Unit,
+) {
+    val currentPane by rememberUpdatedState(paneContent)
+    val movablePaneContent = remember { movableContentOf { currentPane() } }
+    Column(
+        modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    ) {
+        uiState.promotingLocalTextureName?.let { localName ->
+            LocalTexturePromotionBanner(localName = localName)
+        }
+        uiState.sharedBannerKind?.let { bannerKind ->
+            UploadStudioSharedSourceBanner(
+                bannerKind = bannerKind,
+                sharedSourceLabel = uiState.sharedSourceLabel,
+            )
+        }
+        if (unifiedScroll) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                movablePaneContent()
+            }
+        } else {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                movablePaneContent()
+            }
+        }
+    }
+}
+
+private fun exportAssetUploadGlb(
+    ctx: android.content.Context,
+    uiState: AssetUploadUiState,
+    glbSaver: SafPendingCreateDocumentLauncher,
+) {
+    val glb = (uiState.inspection as? AssetInspection.Mesh)?.glbBytes ?: return
+    val suggested = (uiState.assetName.ifBlank { "converted_mesh" }) + ".glb"
+    glbSaver.launchWithStagedBytes(
+        suggestedFileName = suggested,
+        bytes = glb,
+        onStageFailed = { err ->
+            uiState.uploadError = ctx.getString(
+                R.string.commerce_upload_error_save_glb,
+                err.toUserFacingError(
+                    context = ctx,
+                    fallbackResId = R.string.commerce_upload_error_write_failed,
+                    logTag = "MeshUploadDialog",
+                ),
+            )
+        },
+        onUnavailable = {
+            uiState.uploadError = ctx.getString(R.string.picker_file_unavailable)
+        },
+    )
+}
+
+@Composable
+private fun AssetUploadAuxiliaryDialogs(
+    host: ViewerHost,
+    uiState: AssetUploadUiState,
+) {
     AssetUploadCaptureDialogs(
         host = host,
         showCameraCaptureDialog = uiState.showCameraCaptureDialog,

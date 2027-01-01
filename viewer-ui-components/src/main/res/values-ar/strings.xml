@@ -1099,6 +1099,15 @@
     <string name="core_notice_group_join_failed">تعذر الانضمام إلى المجموعة</string>
     <string name="core_notice_group_land_contribution_negative">لا يمكن أن تكون مساهمة الأرض سالبة.</string>
     <string name="core_notice_group_leave_failed">تعذر مغادرة المجموعة</string>
+    <string name="core_notice_guest_handoff_blocked_build_mutation">تعديل الكائنات والبناء محظوران أثناء تفعيل وضع تسليم الضيف.</string>
+    <string name="core_notice_guest_handoff_blocked_conference_chat">دردشة المؤتمرات الصادرة محظورة أثناء تفعيل وضع تسليم الضيف.</string>
+    <string name="core_notice_guest_handoff_blocked_group_chat">دردشة المجموعات الصادرة محظورة أثناء تفعيل وضع تسليم الضيف.</string>
+    <string name="core_notice_guest_handoff_blocked_instant_message">الرسائل الفورية الصادرة محظورة أثناء تفعيل وضع تسليم الضيف.</string>
+    <string name="core_notice_guest_handoff_blocked_inventory_mutation">تعديلات المخزون محظورة أثناء تفعيل وضع تسليم الضيف.</string>
+    <string name="core_notice_guest_handoff_blocked_local_chat">الدردشة الصادرة محظورة أثناء تفعيل وضع تسليم الضيف.</string>
+    <string name="core_notice_guest_handoff_blocked_payment">مدفوعات &#x2066;L$&#x2069; محظورة أثناء تفعيل وضع تسليم الضيف.</string>
+    <string name="core_notice_guest_handoff_blocked_social_mutation">التغييرات الاجتماعية وتغييرات المجموعات محظورة أثناء تفعيل وضع تسليم الضيف.</string>
+    <string name="core_notice_guest_handoff_blocked_teleport">الانتقال الفوري محظور أثناء تفعيل وضع تسليم الضيف.</string>
     <plurals name="core_notice_insufficient_balance">
         <item quantity="zero">رصيد غير كافٍ: لا يوجد مبلغ مطلوب (&#x2066;L$%1$d&#x2069;)، المتاح &#x2066;L$%2$d&#x2069;.</item>
         <item quantity="one">رصيد غير كافٍ: المطلوب ليندِن واحد (&#x2066;L$%1$d&#x2069;) والمتاح &#x2066;L$%2$d&#x2069;.</item>
@@ -2908,7 +2917,7 @@
     <string name="settings_graphics_aa_summary">ينعّم الحواف المتعرجة باستخدام FXAA أو TAA الزمني أو 4x MSAA على Filament</string>
     <string name="settings_graphics_aa_summary_battery_saver">يتوقف TAA وMSAA مؤقتاً أثناء تفعيل موفر البطارية</string>
     <string name="settings_graphics_aa_summary_constrained">يتم تعطيل TAA وMSAA 4x على الأجهزة المحدودة؛ بينما يظل خيار بلا وFXAA متاحين</string>
-    <string name="settings_graphics_aa_summary_gles">تتطلب أوضاع تنعيم الحواف محرك Filament PBR</string>
+    <string name="settings_graphics_aa_summary_gles">يدعم OpenGL ES وضعَي FXAA و4x MSAA (ويدعم ES 2.0 وضع 4x MSAA)؛ ويتطلب TAA محرك Filament PBR</string>
     <string name="settings_graphics_aa_summary_thermal">يتوقف TAA وMSAA مؤقتاً أثناء تفعيل الحماية الحرارية</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">متوقف مؤقتًا أثناء تفعيل موفر البطارية لحماية عمر البطارية</string>
     <string name="settings_graphics_adaptive_exposure_summary_constrained">معطل على الأجهزة محدودة الموارد أثناء تقييد تأثيرات ما بعد المعالجة الاختيارية</string>
@@ -2928,8 +2937,12 @@
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">فئة الجهاز أو الحماية الحرارية أو موفر البطارية تعطل حالياً خرائط PBR الثانوية على الأفاتارات.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">يتطلب تحجيم الدقة الديناميكي OpenGL ES 3.0+ (غير متوفر على OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">تتطلب إضاءة السماء الديناميكية القائمة على الصور (IBL) OpenGL ES 3.0+ (غير متوفر على OpenGL ES 2.0)</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 نشط · تتطلب الدقة الديناميكية وأجهزة الإسقاط الموضعية وSky IBL والمؤثرات اللاحقة ES 3.0+؛ ويتطلب تنعيم الحواف محرك Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES نشط · يتطلب تنعيم الحواف محرك Filament PBR</string>
+    <string name="settings_graphics_backend_gpu_skinning_active_filament">تحريك الأفاتار وAnimesh على معالج الرسوميات عبر مواد Filament الأساسية</string>
+    <string name="settings_graphics_backend_gpu_skinning_active_gles">تحريك الأفاتار وAnimesh على معالج الرسوميات عبر مظللات رؤوس OpenGL ES 3.0+</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_driver">غير متوفر على برنامج تشغيل الرسوميات أو المعالج البرمجي الحالي — يتم استخدام بديل المعالج CPU</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_es2">يتطلب التحريك عبر معالج الرسوميات OpenGL ES 3.0+ (يتم استخدام تحريك المعالج CPU على OpenGL ES 2.0)</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 نشط · تتطلب الدقة الديناميكية وأجهزة الإسقاط النقطية وSky IBL وFXAA والمؤثرات اللاحقة إصدار ES 3.0+؛ ويبقى 4x MSAA متاحًا</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES نشط · يتوفر FXAA و4x MSAA؛ ويتطلب TAA محرك Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">CSM اتجاهي + ظلال التلامس + كشافات البقع</string>
     <string name="settings_graphics_backend_projectors_summary_gles">ظلال اتجاهية PCF بخريطة واحدة وظلال أجهزة الإسقاط الموضعية على OpenGL ES 3.0</string>
     <string name="settings_graphics_backend_status_line">GPU المكتشفة: %1$s · النشط: %2$s · %3$s</string>
@@ -2939,6 +2952,7 @@
     <string name="settings_graphics_backend_sun_moon_summary_filament">خرائط ظلال الشمس/القمر الاتجاهية PCF بأربع طبقات</string>
     <string name="settings_graphics_backend_sun_moon_summary_gles">ظلال الشمس/القمر الاتجاهية PCF بخريطة واحدة على OpenGL ES 3.0</string>
     <string name="settings_graphics_badge_constrained_tier">فئة محدودة</string>
+    <string name="settings_graphics_badge_cpu_fallback">بديل CPU</string>
     <string name="settings_graphics_badge_filament_only">Filament فقط</string>
     <string name="settings_graphics_badge_governor_balanced">المنظّم: متوازن</string>
     <string name="settings_graphics_badge_governor_conserve">المنظّم: توفير</string>

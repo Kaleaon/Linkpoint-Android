@@ -33,7 +33,7 @@
     <string name="custom_grid_fetch_info">Recupera info griglia</string>
     <string name="custom_grid_info_economy_label">Economia:</string>
     <string name="custom_grid_info_help_label">Aiuto:</string>
-    <string name="custom_grid_info_nick_label">Nick:</string>
+    <string name="custom_grid_info_nick_label">Nome breve:</string>
     <string name="custom_grid_info_password_label">Recupero password:</string>
     <string name="custom_grid_info_register_label">Registrazione:</string>
     <string name="custom_grid_info_splash_label">Schermata iniziale:</string>
@@ -867,6 +867,7 @@
     <string name="settings_graphics_avatar_differs_from_tier">Le impostazioni avatar differiscono dal livello %1$s.</string>
     <string name="settings_graphics_avatar_physics_label">Fisica dell\'avatar</string>
     <string name="settings_graphics_avatar_physics_summary">Simulazione in tempo reale di rimbalzo e oscillazione per i wearable fisici dell\'avatar (seno, pancia, glutei).</string>
+    <string name="settings_graphics_avatar_physics_summary_constrained">Disattivata (0%) sui dispositivi con risorse limitate per proteggere memoria e frame rate.</string>
     <string name="settings_graphics_avatar_physics_summary_off">Disattivata (0%) — volumi di collisione statici.</string>
     <string name="settings_graphics_avatar_physics_summary_scaled">Attiva — ridotta automaticamente con risparmio energetico o limiti termici.</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">Contorno 3D luminoso con transizione fluida dal basso verso l’alto al termine del caricamento</string>

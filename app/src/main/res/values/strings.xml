@@ -478,16 +478,12 @@
     <string name="im_merchant_send_item_cd">Send item for %1$s</string>
     <string name="im_merchant_template_amount_fallback" translatable="false">L$ 0</string>
     <string name="im_merchant_template_body_hint">Reply message</string>
-    <string name="im_merchant_template_delete_cd">Delete template %1$s</string>
     <string name="im_merchant_template_delete_confirm_action">Delete</string>
     <string name="im_merchant_template_delete_confirm_message">Delete \"%1$s\"? This saved merchant reply template cannot be recovered.</string>
     <string name="im_merchant_template_delete_confirm_title">Delete reply template?</string>
-    <string name="im_merchant_template_edit_cd">Edit template %1$s</string>
     <string name="im_merchant_template_insert_cd">Insert template %1$s</string>
     <string name="im_merchant_template_item_fallback">your item</string>
     <string name="im_merchant_template_label_hint">Template name</string>
-    <string name="im_merchant_template_move_down_cd">Move template %1$s down</string>
-    <string name="im_merchant_template_move_up_cd">Move template %1$s up</string>
     <string name="im_merchant_template_placeholders_hint">Tap a placeholder to insert: {buyer}, {item}, {amount}</string>
     <string name="im_merchant_templates_add_action">Add template</string>
     <string name="im_merchant_templates_close_cd">Close reply templates</string>

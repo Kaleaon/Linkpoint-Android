@@ -861,6 +861,7 @@
     <string name="settings_graphics_avatar_differs_from_tier">아바타 설정이 %1$s 단계와 다릅니다.</string>
     <string name="settings_graphics_avatar_physics_label">아바타 물리</string>
     <string name="settings_graphics_avatar_physics_summary">아바타 물리 웨어러블(가슴, 복부, 엉덩이)의 실시간 탄성 및 흔들림 시뮬레이션.</string>
+    <string name="settings_graphics_avatar_physics_summary_constrained">메모리와 프레임 속도를 보호하기 위해 제한된 기기에서는 비활성화됨 (0%)입니다.</string>
     <string name="settings_graphics_avatar_physics_summary_off">비활성화됨 (0%) — 정적 충돌 볼륨.</string>
     <string name="settings_graphics_avatar_physics_summary_scaled">활성 — 배터리 절약 또는 발열 제한 시 자동으로 축소됩니다.</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">로딩 완료 시 발끝부터 부드럽게 나타나는 발광 3D 외곽선</string>

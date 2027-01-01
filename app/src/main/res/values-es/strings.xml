@@ -495,16 +495,12 @@
     <string name="im_merchant_send_item_action">Enviar artículo</string>
     <string name="im_merchant_send_item_cd">Enviar artículo para %1$s</string>
     <string name="im_merchant_template_body_hint">Mensaje de respuesta</string>
-    <string name="im_merchant_template_delete_cd">Eliminar plantilla %1$s</string>
     <string name="im_merchant_template_delete_confirm_action">Eliminar</string>
     <string name="im_merchant_template_delete_confirm_message">¿Eliminar \"%1$s\"? Esta plantilla de respuesta de vendedor guardada no se puede recuperar.</string>
     <string name="im_merchant_template_delete_confirm_title">¿Eliminar plantilla de respuesta?</string>
-    <string name="im_merchant_template_edit_cd">Editar plantilla %1$s</string>
     <string name="im_merchant_template_insert_cd">Insertar plantilla %1$s</string>
     <string name="im_merchant_template_item_fallback">tu artículo</string>
     <string name="im_merchant_template_label_hint">Nombre de la plantilla</string>
-    <string name="im_merchant_template_move_down_cd">Mover plantilla %1$s hacia abajo</string>
-    <string name="im_merchant_template_move_up_cd">Mover plantilla %1$s hacia arriba</string>
     <string name="im_merchant_template_placeholders_hint">Toca un marcador para insertar: {buyer}, {item}, {amount}</string>
     <string name="im_merchant_templates_add_action">Añadir plantilla</string>
     <string name="im_merchant_templates_close_cd">Cerrar plantillas de respuesta</string>
