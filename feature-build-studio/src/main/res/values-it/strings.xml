@@ -274,9 +274,9 @@
     <string name="world_build_floorplan_preflight_anchor_unavailable">Posizione di ancoraggio per il rez non disponibile.</string>
     <string name="world_build_floorplan_preflight_empty">Tocca la griglia per disegnare i muri o scegli Stanza 8×6m per iniziare.</string>
     <plurals name="world_build_floorplan_preflight_linkset_limit_exceeded">
-        <item quantity="one">Supera il limite di %1$d prim per un singolo linkset (%2$d prim). Attiva la divisione automatica dei linkset.</item>
-        <item quantity="many">Supera il limite di %1$d prim per un singolo linkset (%2$d prim). Attiva la divisione automatica dei linkset.</item>
-        <item quantity="other">Supera il limite di %1$d prim per un singolo linkset (%2$d prim). Attiva la divisione automatica dei linkset.</item>
+        <item quantity="one">Supera il limite di %1$d prim per un singolo linkset (%2$d prim totale). Attiva la divisione automatica dei linkset.</item>
+        <item quantity="many">Supera il limite di %1$d prim per un singolo linkset (%2$d prim totali). Attiva la divisione automatica dei linkset.</item>
+        <item quantity="other">Supera il limite di %1$d prim per un singolo linkset (%2$d prim totali). Attiva la divisione automatica dei linkset.</item>
     </plurals>
     <string name="world_build_floorplan_preflight_linkset_span_exceeded">Supera il limite di estensione del linkset di %1$dm (%2$sm). Attiva la divisione automatica dei linkset.</string>
     <string name="world_build_floorplan_preflight_not_connected">Non connesso a un simulatore. Esporta .pfs per effettuare il rez in seguito.</string>
