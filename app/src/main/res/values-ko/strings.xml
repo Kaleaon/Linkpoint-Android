@@ -6421,6 +6421,19 @@
     <string name="upload_perm_transfer">전송</string>
     <string name="upload_quote_badge_uploading">업로드 중…</string>
     <string name="upload_section_details">3. Inventory 세부사항 &amp; 권한</string>
+    <plurals name="upload_sound_studio_chunks_queued_notice">
+        <item quantity="other">항목별 수수료 견적을 위해 사운드 청크 %1$d개를 대기열에 추가했습니다.</item>
+    </plurals>
+    <string name="upload_sound_studio_lsl_banner_summary">%2$d개 중 %1$d개 청크 UUID가 연결되었습니다. 청크를 먼저 업로드하거나 청크 이름으로 스크립트를 저장하세요.</string>
+    <string name="upload_sound_studio_lsl_banner_title">동반 LSL 플레이어 · %1$s</string>
+    <string name="upload_sound_studio_lsl_copied_notice">LSL 스크립트 %1$s을(를) 클립보드에 복사했습니다.</string>
+    <string name="upload_sound_studio_lsl_save_failed">LSL 스크립트를 인벤토리에 저장하지 못했습니다.</string>
+    <string name="upload_sound_studio_lsl_save_no_folder">대상 인벤토리 폴더가 아직 준비되지 않았습니다.</string>
+    <string name="upload_sound_studio_lsl_save_to_inventory">인벤토리에 스크립트 저장</string>
+    <string name="upload_sound_studio_lsl_saved_notice">%1$s을(를) 인벤토리에 저장했습니다.</string>
+    <string name="upload_sound_studio_lsl_saving">스크립트 저장 중…</string>
+    <string name="upload_sound_studio_lsl_script_description">%1$s용 순차 LSL 사운드 플레이어</string>
+    <string name="upload_sound_studio_opened_long_wav">트리밍 또는 자동 분할을 위해 %1$.1f초 WAV 파일을 사운드 스튜디오에서 열었습니다.</string>
     <string name="uri_agent_confirm_resident_fallback">주민</string>
     <string name="uri_chat_confirm_body">이 링크는 채널 %1$d에 다음 메시지를 보내려면 :</string>
     <string name="uri_chat_confirm_send">제품 정보</string>

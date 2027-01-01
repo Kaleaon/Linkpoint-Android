@@ -6949,6 +6949,21 @@
     <string name="upload_perm_transfer">Trasferisci</string>
     <string name="upload_quote_badge_uploading">Caricamento…</string>
     <string name="upload_section_details">3. Dettagli inventario e permessi</string>
+    <plurals name="upload_sound_studio_chunks_queued_notice">
+        <item quantity="one">%1$d parte audio accodata per il preventivo dettagliato.</item>
+        <item quantity="many">%1$d parti audio accodate per il preventivo dettagliato.</item>
+        <item quantity="other">%1$d parti audio accodate per il preventivo dettagliato.</item>
+    </plurals>
+    <string name="upload_sound_studio_lsl_banner_summary">%1$d di %2$d UUID delle parti collegati. Carica prima le parti o salva lo script con i nomi delle parti.</string>
+    <string name="upload_sound_studio_lsl_banner_title">Lettore LSL associato · %1$s</string>
+    <string name="upload_sound_studio_lsl_copied_notice">Script LSL %1$s copiato negli appunti.</string>
+    <string name="upload_sound_studio_lsl_save_failed">Impossibile salvare lo script LSL nell’inventario.</string>
+    <string name="upload_sound_studio_lsl_save_no_folder">Nessuna cartella di destinazione dell’inventario è ancora disponibile.</string>
+    <string name="upload_sound_studio_lsl_save_to_inventory">Salva script nell’inventario</string>
+    <string name="upload_sound_studio_lsl_saved_notice">%1$s salvato nell’inventario.</string>
+    <string name="upload_sound_studio_lsl_saving">Salvataggio script…</string>
+    <string name="upload_sound_studio_lsl_script_description">Lettore audio sequenziale LSL per %1$s</string>
+    <string name="upload_sound_studio_opened_long_wav">File WAV da %1$.1f s aperto nello Studio audio per taglio o divisione automatica.</string>
     <string name="uri_agent_confirm_resident_fallback">Residente</string>
     <string name="uri_chat_confirm_body">Questo collegamento vuole inviare il seguente messaggio sul canale %1$d:</string>
     <string name="uri_chat_confirm_send">Invia</string>

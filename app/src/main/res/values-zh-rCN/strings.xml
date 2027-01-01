@@ -6421,6 +6421,19 @@
     <string name="upload_perm_transfer">转让</string>
     <string name="upload_quote_badge_uploading">上传中…</string>
     <string name="upload_section_details">3. 清单细节和权限</string>
+    <plurals name="upload_sound_studio_chunks_queued_notice">
+        <item quantity="other">已将 %1$d 个音频分段加入分项费用报价队列。</item>
+    </plurals>
+    <string name="upload_sound_studio_lsl_banner_summary">已关联 %1$d / %2$d 个分段 UUID。请先上传分段，或使用分段名称直接保存脚本。</string>
+    <string name="upload_sound_studio_lsl_banner_title">配套 LSL 播放器 · %1$s</string>
+    <string name="upload_sound_studio_lsl_copied_notice">已将 LSL 脚本 %1$s 复制到剪贴板。</string>
+    <string name="upload_sound_studio_lsl_save_failed">无法将 LSL 脚本保存到库存。</string>
+    <string name="upload_sound_studio_lsl_save_no_folder">暂无可用的目标库存文件夹。</string>
+    <string name="upload_sound_studio_lsl_save_to_inventory">保存脚本到库存</string>
+    <string name="upload_sound_studio_lsl_saved_notice">已将 %1$s 保存到库存。</string>
+    <string name="upload_sound_studio_lsl_saving">正在保存脚本…</string>
+    <string name="upload_sound_studio_lsl_script_description">%1$s 的 LSL 顺序音频播放脚本</string>
+    <string name="upload_sound_studio_opened_long_wav">已在声音工作室中打开 %1$.1f秒 WAV 文件，以便裁剪或自动分段。</string>
     <string name="uri_agent_confirm_resident_fallback">居民</string>
     <string name="uri_chat_confirm_body">此链接希望在频道 %1$d 上发送以下消息 :</string>
     <string name="uri_chat_confirm_send">发送</string>
