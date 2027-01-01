@@ -7027,11 +7027,11 @@ class UiLocalizationCoverageTest {
         // while keeping standalone unit symbols like "Ease-In (s)" exempt.
         val pluralSuffixRegex = Regex("""\b[A-Za-z]+\(s\)""")
         val countableNounRegex = Regex(
-            """%\d+\$[ds]\+?\s+(?:[A-Za-z]+\s+){0,2}(?:angles?|assets?|avatars?|bytes?|contents?|demos?|faces?|folders?|frames?|groups?|items?|layers?|linksets?|notices?|overrides?|parts?|prims?|seconds?|sliders?|slots?|steps?|swatch(?:es)?|uploads?|wearables?)\b""",
+            """%\d+\$[ds]\+?\s+(?:[A-Za-z]+\s+){0,2}(?:angles?|assets?|avatars?|bytes?|contents?|demos?|faces?|folders?|frames?|groups?|items?|layers?|linksets?|notices?|overrides?|parts?|prims?|seconds?|sliders?|slots?|steps?|swatch(?:es)?|textures?|triangles?|uploads?|wearables?)\b""",
             RegexOption.IGNORE_CASE,
         )
         val unsuppressedIntegerCountPluralRegex = Regex(
-            """%\d+[$]d\+?\s+(?:[A-Za-z]+\s+){0,2}(?:angles|assets|avatars|bytes|contents|demos|faces|folders|frames|groups|items|layers|linksets|notices|overrides|parts|prims|seconds|sliders|slots|steps|swatches|uploads|wearables)\b""",
+            """%\d+[$]d\+?\s+(?:[A-Za-z]+\s+){0,2}(?:angles|assets|avatars|bytes|contents|demos|faces|folders|frames|groups|items|layers|linksets|notices|overrides|parts|prims|seconds|sliders|slots|steps|swatches|textures|triangles|uploads|wearables)\b""",
             RegexOption.IGNORE_CASE,
         )
         val knownMultiCountExemptions = setOf(

@@ -261,11 +261,6 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            raw_icons_allowlist_dir = root / "tools/ci/raw_material_icons_allowlist"
-            if raw_icons_allowlist_dir.exists():
-                shutil.rmtree(raw_icons_allowlist_dir)
-            raw_icons_allowlist_dir.mkdir(parents=True, exist_ok=True)
-
             compose_stability_path = root / "compose_stability.conf"
             compose_stability_path.write_text(
                 "// Stub compose_stability.conf for fixture tests.\n",
@@ -1135,8 +1130,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ("app-roborazzi", "    name: Android App Roborazzi Snapshots\n", "    needs: [detect-changes, app-compile-debug]\n"),
             ("app-lint-debug", "    name: Android App Debug Lint\n", "    needs: [detect-changes, app-compile-debug]\n"),
             ("lib-lint-debug", "    name: Android Library Debug Lint\n", "    needs: [detect-changes, app-compile-debug]\n"),
-            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-build]\n"),
-            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
+            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [detect-changes, app-compile-debug]\n"),
+            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [detect-changes, app-compile-debug]\n"),
             ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
             ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
             ("wear-test-and-lint", "    name: Wear OS Unit Tests & Lint\n", "    needs: [detect-changes]\n"),
@@ -1191,7 +1186,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         heavy_target = (
             "  app-build:\n"
             "    name: Android App Debug & Release APKs\n"
-            "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"
+            "    needs: [detect-changes, app-compile-debug]\n"
         )
         self.assertIn(heavy_target, content_heavy)
         workflow_heavy.write_text(
@@ -1199,7 +1194,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 heavy_target,
                 "  app-build:\n"
                 "    name: Android App Debug & Release APKs\n"
-                "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n",
+                "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n",
                 1,
             ),
             encoding="utf-8",
@@ -3351,44 +3346,6 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("check_kotlin_source_invariants error:", result.stderr)
         self.assertIn("SyntheticBadModal.kt", result.stderr)
-
-    def test_sharded_raw_material_icons_allowlist_has_no_count_ceiling_or_stale_failure(
-        self,
-    ) -> None:
-        fixture = self._create_repo_fixture(writable_dirs=("app/src/main/kotlin", "tools/ci"))
-        shard = fixture / "tools/ci/raw_material_icons_allowlist/syntheticlegacyicons.txt"
-        shard.write_text(
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/SyntheticLegacyIcons.kt 1\n",
-            encoding="utf-8",
-        )
-        ui_file = fixture / "app/src/main/kotlin/app/linkpoint/viewer/ui/SyntheticLegacyIcons.kt"
-        ui_file.write_text(
-            "package app.linkpoint.viewer.ui\n"
-            "val icon = Icons.Filled.Folder\n",
-            encoding="utf-8",
-        )
-
-        ok_result = self._run_guardrails(fixture)
-        self.assertEqual(ok_result.returncode, 0, msg=ok_result.stderr)
-
-        # Exceeding the former budget passes (no count ceiling).
-        ui_file.write_text(
-            "package app.linkpoint.viewer.ui\n"
-            "val icon1 = Icons.Filled.Folder\n"
-            "val icon2 = Icons.Filled.Star\n",
-            encoding="utf-8",
-        )
-        over_result = self._run_guardrails(fixture)
-        self.assertEqual(over_result.returncode, 0, msg=over_result.stderr)
-
-        # Migrating to 0 raw icons without deleting the shard also passes.
-        ui_file.write_text(
-            "package app.linkpoint.viewer.ui\n"
-            "val icon = LinkpointIcons.Nav.ChevronRight\n",
-            encoding="utf-8",
-        )
-        stale_result = self._run_guardrails(fixture)
-        self.assertEqual(stale_result.returncode, 0, msg=stale_result.stderr)
 
     def test_fails_when_unused_kotlin_import_is_present(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/main/kotlin",))
@@ -9266,8 +9223,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             reusable_path = fixture / ".github/workflows/reusable-verify.yml"
             content = reusable_path.read_text(encoding="utf-8")
             target = (
-                "  app-build:\n"
-                "    name: Android App Debug & Release APKs\n"
+                "  app-instrumentation:\n"
+                "    name: Android App Instrumentation & JNI Tests\n"
                 "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"
             )
             self.assertIn(target, content)
@@ -9278,7 +9235,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             result = self._run_guardrails(fixture, "--docs-only")
             self.assertNotEqual(result.returncode, 0)
             self.assertIn(
-                "reusable-verify.yml (job app-build): must include fast-wave job core-and-mockgrid in needs for fail-fast stage gating",
+                "reusable-verify.yml (job app-instrumentation): must include fast-wave job core-and-mockgrid in needs for fail-fast stage gating",
                 result.stderr,
             )
 
@@ -9287,8 +9244,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             reusable_path = fixture / ".github/workflows/reusable-verify.yml"
             content = reusable_path.read_text(encoding="utf-8")
             target = (
-                "  app-build:\n"
-                "    name: Android App Debug & Release APKs\n"
+                "  app-instrumentation:\n"
+                "    name: Android App Instrumentation & JNI Tests\n"
                 "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"
                 "    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && "
             )
@@ -9308,7 +9265,62 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             result = self._run_guardrails(fixture, "--docs-only")
             self.assertNotEqual(result.returncode, 0)
             self.assertIn(
-                "reusable-verify.yml (job app-build): \"if\" condition must gate on (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped')",
+                "reusable-verify.yml (job app-instrumentation): \"if\" condition must gate on (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped')",
+                result.stderr,
+            )
+
+        with self.subTest(case="stage1b release job regresses needs"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            reusable_path = fixture / ".github/workflows/reusable-verify.yml"
+            content = reusable_path.read_text(encoding="utf-8")
+            target = (
+                "  app-build:\n"
+                "    name: Android App Debug & Release APKs\n"
+                "    needs: [detect-changes, app-compile-debug]\n"
+            )
+            self.assertIn(target, content)
+            reusable_path.write_text(
+                content.replace(
+                    target,
+                    target.replace("app-compile-debug]", "app-compile-debug, app-unit-tests]", 1),
+                    1,
+                ),
+                encoding="utf-8",
+            )
+            result = self._run_guardrails(fixture, "--docs-only")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                'reusable-verify.yml (job app-build): must declare needs: ["detect-changes", "app-compile-debug"] to run in parallel after Stage 1',
+                result.stderr,
+            )
+
+        with self.subTest(case="stage1b release job omits app-compile-debug from if"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            reusable_path = fixture / ".github/workflows/reusable-verify.yml"
+            content = reusable_path.read_text(encoding="utf-8")
+            target = (
+                "  app-lint-release:\n"
+                "    name: Android App Release Lint\n"
+                "    needs: [detect-changes, app-compile-debug]\n"
+                "    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}\n"
+            )
+            self.assertIn(target, content)
+            reusable_path.write_text(
+                content.replace(
+                    target,
+                    target.replace(
+                        "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && ",
+                        "",
+                        1,
+                    ),
+                    1,
+                ),
+                encoding="utf-8",
+            )
+            result = self._run_guardrails(fixture, "--docs-only")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                "reusable-verify.yml (job app-lint-release): \"if\" condition must gate on detect-changes success and (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped')",
                 result.stderr,
             )
 

@@ -42,6 +42,7 @@ _TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
 if _TOOLS_CI_DIR not in sys.path:
     sys.path.insert(0, _TOOLS_CI_DIR)
 
+from android_res_modules import discover_android_string_res_modules  # noqa: E402
 from kotlin_lexing_helpers import strip_kotlin_comments as _strip_kotlin_comments  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -152,13 +153,13 @@ TOOLS_IGNORE_ATTR = "{http://schemas.android.com/tools}ignore"
 COUNTABLE_NOUN_RE = re.compile(
     r"%\d+\$[ds]\+?\s+(?:[A-Za-z]+\s+){0,2}"
     r"(?:angles?|assets?|avatars?|bytes?|contents?|demos?|faces?|folders?|frames?|groups?|items?|layers?|linksets?|"
-    r"notices?|overrides?|parts?|prims?|seconds?|sliders?|slots?|steps?|swatch(?:es)?|uploads?|wearables?)\b",
+    r"notices?|overrides?|parts?|prims?|seconds?|sliders?|slots?|steps?|swatch(?:es)?|textures?|triangles?|uploads?|wearables?)\b",
     re.IGNORECASE,
 )
 UNSUPPRESSED_INTEGER_COUNT_PLURAL_RE = re.compile(
     r"%\d+\$d\+?\s+(?:[A-Za-z]+\s+){0,2}"
     r"(?:angles|assets|avatars|bytes|contents|demos|faces|folders|frames|groups|items|layers|linksets|"
-    r"notices|overrides|parts|prims|seconds|sliders|slots|steps|swatches|uploads|wearables)\b",
+    r"notices|overrides|parts|prims|seconds|sliders|slots|steps|swatches|textures|triangles|uploads|wearables)\b",
     re.IGNORECASE,
 )
 KNOWN_MULTI_COUNT_PLURAL_EXEMPTIONS: frozenset[str] = frozenset(
@@ -1384,106 +1385,6 @@ def check_protocol_jargon_in_res_dir(
     return violations
 
 
-def check_feature_module_localization_quality(
-    *,
-    res_dir: Path,
-    location_prefix: str = "",
-) -> list[LocalizationViolation]:
-    """Validate Tier-1 feature/UI-component catalogs against shared glossary and non-Latin English-leak rules."""
-    if not res_dir.is_dir():
-        return []
-    values_dir = res_dir / "values"
-    if not values_dir.is_dir():
-        return []
-    xml_files = discover_base_string_catalogs(values_dir)
-    if not xml_files:
-        return []
-
-    violations: list[LocalizationViolation] = []
-    for file_name in xml_files:
-        base_file = values_dir / file_name
-        try:
-            base_root = ET.parse(base_file).getroot()
-        except ET.ParseError:
-            continue
-        base_strings: dict[str, str] = {}
-        base_plurals: dict[str, str] = {}
-        for child in base_root:
-            name = child.attrib.get("name", "")
-            if not name or child.attrib.get("translatable") == "false":
-                continue
-            if child.tag == "string":
-                base_strings[name] = _element_text(child)
-            elif child.tag == "plurals":
-                quantities = {
-                    item.attrib.get("quantity", ""): _element_text(item)
-                    for item in child.findall("item")
-                }
-                base_plurals[name] = quantities.get("other", "")
-
-        for locale_dir_name in sorted(TIER1_LOCALES.keys()):
-            locale_file = res_dir / locale_dir_name / file_name
-            if not locale_file.is_file():
-                continue
-            try:
-                loc_root = ET.parse(locale_file).getroot()
-            except ET.ParseError as exc:
-                violations.append(
-                    LocalizationViolation(
-                        category="xml_parse_error",
-                        location=f"{location_prefix}{locale_dir_name}/{file_name}",
-                        detail=str(exc),
-                    )
-                )
-                continue
-
-            for child in loc_root:
-                name = child.attrib.get("name", "")
-                if not name:
-                    continue
-                if child.tag == "string" and name in base_strings:
-                    text = _element_text(child)
-                    loc = f"{location_prefix}{locale_dir_name}/{file_name}:string:{name}"
-                    violations.extend(
-                        check_glossary_and_prefix_violations(
-                            locale_dir_name=locale_dir_name,
-                            location=loc,
-                            base_text=base_strings[name],
-                            localized_text=text,
-                            resource_name=name,
-                        )
-                    )
-                    violations.extend(
-                        find_non_latin_english_ui_leak_violations(
-                            locale_dir_name=locale_dir_name,
-                            location=loc,
-                            localized_text=text,
-                        )
-                    )
-                elif child.tag == "plurals" and name in base_plurals:
-                    for item in child.findall("item"):
-                        quantity = item.attrib.get("quantity", "")
-                        item_text = _element_text(item)
-                        loc = f"{location_prefix}{locale_dir_name}/{file_name}:plurals:{name}[{quantity}]"
-                        violations.extend(
-                            check_glossary_and_prefix_violations(
-                                locale_dir_name=locale_dir_name,
-                                location=loc,
-                                base_text=base_plurals[name],
-                                localized_text=item_text,
-                                resource_name=name,
-                            )
-                        )
-                        violations.extend(
-                            find_non_latin_english_ui_leak_violations(
-                                locale_dir_name=locale_dir_name,
-                                location=loc,
-                                localized_text=item_text,
-                            )
-                        )
-    return violations
-
-
 def _find_matching_paren(source: str, open_args_start: int) -> int | None:
     """Return index of the closing ')' matching the '(' just before open_args_start."""
     depth = 1
@@ -1631,23 +1532,55 @@ def main(argv: list[str] | None = None) -> int:
         )
         validated_modules.append(("custom", len(discover_base_string_catalogs(res_dir / "values"))))
     else:
-        app_res_dir = repo_root / DEFAULT_RES_REL_PATH
         app_allowlist_path = (
             args.allowlist.resolve()
             if args.allowlist is not None
             else (repo_root / DEFAULT_ALLOWLIST_REL_PATH)
         )
-        violations.extend(
-            check_xml_localization(
-                res_dir=app_res_dir,
-                allowlist_path=app_allowlist_path,
-                require_tier1=args.require_tier1,
-            )
-        )
-        validated_modules.append((":app", len(discover_base_string_catalogs(app_res_dir / "values"))))
+        discovered_modules = discover_android_string_res_modules(repo_root)
+        discovered_names = {module.module_name for module in discovered_modules}
 
-        wear_res_dir = repo_root / WEAR_RES_REL_PATH
-        if wear_res_dir.is_dir() or args.require_wear:
+        if "app" not in discovered_names:
+            app_res_dir = repo_root / DEFAULT_RES_REL_PATH
+            violations.extend(
+                check_xml_localization(
+                    res_dir=app_res_dir,
+                    allowlist_path=app_allowlist_path,
+                    require_tier1=args.require_tier1,
+                )
+            )
+            validated_modules.append((":app", len(discover_base_string_catalogs(app_res_dir / "values"))))
+
+        for module in discovered_modules:
+            if module.module_name == "app":
+                allowlist_path = app_allowlist_path
+                location_prefix = ""
+            elif module.module_name == "wear":
+                allowlist_path = repo_root / WEAR_ALLOWLIST_REL_PATH
+                location_prefix = f"{module.rel_res_dir.as_posix()}/"
+            else:
+                module_allowlist = (
+                    repo_root
+                    / module.module_name
+                    / "src/test/resources/localization/english_passthrough_allowlist.txt"
+                )
+                allowlist_path = module_allowlist if module_allowlist.is_file() else app_allowlist_path
+                location_prefix = f"{module.rel_res_dir.as_posix()}/"
+
+            violations.extend(
+                check_xml_localization(
+                    res_dir=module.res_dir,
+                    allowlist_path=allowlist_path,
+                    require_tier1=args.require_tier1,
+                    location_prefix=location_prefix,
+                )
+            )
+            validated_modules.append(
+                (module.gradle_path, len(discover_base_string_catalogs(module.res_dir / "values")))
+            )
+
+        if "wear" not in discovered_names and args.require_wear:
+            wear_res_dir = repo_root / WEAR_RES_REL_PATH
             wear_allowlist_path = repo_root / WEAR_ALLOWLIST_REL_PATH
             violations.extend(
                 check_xml_localization(
@@ -1660,29 +1593,6 @@ def main(argv: list[str] | None = None) -> int:
             validated_modules.append(
                 (":wear", len(discover_base_string_catalogs(wear_res_dir / "values")))
             )
-
-        for feature_res_rel in MOBILE_FEATURE_RES_REL_PATHS:
-            feature_res_dir = repo_root / feature_res_rel
-            if feature_res_dir.is_dir():
-                feature_prefix = f"{feature_res_rel.as_posix()}/"
-                violations.extend(
-                    check_protocol_jargon_in_res_dir(
-                        res_dir=feature_res_dir,
-                        location_prefix=feature_prefix,
-                    )
-                )
-                violations.extend(
-                    check_feature_module_localization_quality(
-                        res_dir=feature_res_dir,
-                        location_prefix=feature_prefix,
-                    )
-                )
-                validated_modules.append(
-                    (
-                        f":{feature_res_rel.parts[0]}",
-                        len(discover_base_string_catalogs(feature_res_dir / "values")),
-                    )
-                )
 
     if args.app_test_dir is not None:
         violations.extend(
