@@ -1303,27 +1303,38 @@ jobs:
             0)
               RESULTS_ARGS=(
                 --results-dir world/build/test-results/testDebugUnitTest
+                --results-dir world/build/test-results/testDebugJvmUnitTest
                 --results-dir viewer-contracts/build/test-results/testDebugUnitTest
                 --results-dir viewer-theme/build/test-results/testDebugUnitTest
                 --results-dir feature-world-tools/build/test-results/testDebugUnitTest
+                --results-dir feature-world-tools/build/test-results/testDebugJvmUnitTest
               )
               ;;
             1)
               RESULTS_ARGS=(
                 --results-dir viewer-host/build/test-results/testDebugUnitTest
+                --results-dir viewer-host/build/test-results/testDebugJvmUnitTest
                 --results-dir viewer-host-ui/build/test-results/testDebugUnitTest
+                --results-dir viewer-host-ui/build/test-results/testDebugJvmUnitTest
                 --results-dir feature-build-studio/build/test-results/testDebugUnitTest
+                --results-dir feature-build-studio/build/test-results/testDebugJvmUnitTest
                 --results-dir feature-settings/build/test-results/testDebugUnitTest
+                --results-dir feature-settings/build/test-results/testDebugJvmUnitTest
                 --results-dir feature-inventory/build/test-results/testDebugUnitTest
+                --results-dir feature-inventory/build/test-results/testDebugJvmUnitTest
               )
               ;;
             2)
               RESULTS_ARGS=(
                 --results-dir viewer-data/build/test-results/testDebugUnitTest
+                --results-dir viewer-data/build/test-results/testDebugJvmUnitTest
                 --results-dir media-audio/build/test-results/testDebugUnitTest
+                --results-dir media-audio/build/test-results/testDebugJvmUnitTest
                 --results-dir viewer-ui-components/build/test-results/testDebugUnitTest
+                --results-dir viewer-ui-components/build/test-results/testDebugJvmUnitTest
                 --results-dir viewer-ui-state/build/test-results/testDebugUnitTest
                 --results-dir feature-social/build/test-results/testDebugUnitTest
+                --results-dir feature-social/build/test-results/testDebugJvmUnitTest
               )
               ;;
             *)
@@ -1346,30 +1357,52 @@ jobs:
             viewer-contracts/build/reports/tests/testDebugUnitTest/**
             world/build/test-results/testDebugUnitTest/**/*.xml
             world/build/reports/tests/testDebugUnitTest/**
+            world/build/test-results/testDebugJvmUnitTest/**/*.xml
+            world/build/reports/tests/testDebugJvmUnitTest/**
             viewer-data/build/test-results/testDebugUnitTest/**/*.xml
             viewer-data/build/reports/tests/testDebugUnitTest/**
+            viewer-data/build/test-results/testDebugJvmUnitTest/**/*.xml
+            viewer-data/build/reports/tests/testDebugJvmUnitTest/**
             media-audio/build/test-results/testDebugUnitTest/**/*.xml
             media-audio/build/reports/tests/testDebugUnitTest/**
+            media-audio/build/test-results/testDebugJvmUnitTest/**/*.xml
+            media-audio/build/reports/tests/testDebugJvmUnitTest/**
             viewer-host/build/test-results/testDebugUnitTest/**/*.xml
             viewer-host/build/reports/tests/testDebugUnitTest/**
+            viewer-host/build/test-results/testDebugJvmUnitTest/**/*.xml
+            viewer-host/build/reports/tests/testDebugJvmUnitTest/**
             viewer-theme/build/test-results/testDebugUnitTest/**/*.xml
             viewer-theme/build/reports/tests/testDebugUnitTest/**
             viewer-ui-state/build/test-results/testDebugUnitTest/**/*.xml
             viewer-ui-components/build/test-results/testDebugUnitTest/**/*.xml
+            viewer-ui-components/build/test-results/testDebugJvmUnitTest/**/*.xml
             viewer-host-ui/build/test-results/testDebugUnitTest/**/*.xml
+            viewer-host-ui/build/test-results/testDebugJvmUnitTest/**/*.xml
             feature-build-studio/build/test-results/testDebugUnitTest/**/*.xml
+            feature-build-studio/build/test-results/testDebugJvmUnitTest/**/*.xml
             feature-settings/build/test-results/testDebugUnitTest/**/*.xml
+            feature-settings/build/test-results/testDebugJvmUnitTest/**/*.xml
             feature-inventory/build/test-results/testDebugUnitTest/**/*.xml
+            feature-inventory/build/test-results/testDebugJvmUnitTest/**/*.xml
             feature-social/build/test-results/testDebugUnitTest/**/*.xml
+            feature-social/build/test-results/testDebugJvmUnitTest/**/*.xml
             feature-world-tools/build/test-results/testDebugUnitTest/**/*.xml
+            feature-world-tools/build/test-results/testDebugJvmUnitTest/**/*.xml
             viewer-ui-state/build/reports/tests/testDebugUnitTest/**
             viewer-ui-components/build/reports/tests/testDebugUnitTest/**
+            viewer-ui-components/build/reports/tests/testDebugJvmUnitTest/**
             viewer-host-ui/build/reports/tests/testDebugUnitTest/**
+            viewer-host-ui/build/reports/tests/testDebugJvmUnitTest/**
             feature-build-studio/build/reports/tests/testDebugUnitTest/**
+            feature-build-studio/build/reports/tests/testDebugJvmUnitTest/**
             feature-settings/build/reports/tests/testDebugUnitTest/**
+            feature-settings/build/reports/tests/testDebugJvmUnitTest/**
             feature-inventory/build/reports/tests/testDebugUnitTest/**
+            feature-inventory/build/reports/tests/testDebugJvmUnitTest/**
             feature-social/build/reports/tests/testDebugUnitTest/**
+            feature-social/build/reports/tests/testDebugJvmUnitTest/**
             feature-world-tools/build/reports/tests/testDebugUnitTest/**
+            feature-world-tools/build/reports/tests/testDebugJvmUnitTest/**
           if-no-files-found: ignore
 
       - name: Save Gradle configuration cache (lib-unit-tests)
@@ -1665,7 +1698,10 @@ jobs:
           set -euo pipefail
           TIMINGS_OUT="build/reports/app-test-shard-timings-shard-${SHARD_INDEX}.json"
           SHARD_TIMINGS_ARGS=()
-          if [ "${RUN_REF}" = "refs/heads/main" ] && [ -d app/build/test-results/testDebugUnitTest ] && [ -n "$(find app/build/test-results/testDebugUnitTest -type f -name '*.xml' -print -quit)" ]; then
+          if [ "${RUN_REF}" = "refs/heads/main" ] && ( \
+            ( [ -d app/build/test-results/testDebugUnitTest ] && [ -n "$(find app/build/test-results/testDebugUnitTest -type f -name '*.xml' -print -quit)" ] ) || \
+            ( [ -d app/build/test-results/testDebugJvmUnitTest ] && [ -n "$(find app/build/test-results/testDebugJvmUnitTest -type f -name '*.xml' -print -quit)" ] ) \
+          ); then
             SHARD_TIMINGS_ARGS=(
               --write-shard-timings "${TIMINGS_OUT}"
               --passing-classes-only
@@ -1679,6 +1715,7 @@ jobs:
           python3 tools/ci/report_junit.py \
             --title "Android App Unit Tests (Shard ${SHARD_INDEX}/4)" \
             --results-dir app/build/test-results/testDebugUnitTest \
+            --results-dir app/build/test-results/testDebugJvmUnitTest \
             --step-outcome "$STEP_OUTCOME" \
             "${SHARD_TIMINGS_ARGS[@]}"
           if [ "${#SHARD_TIMINGS_ARGS[@]}" -gt 0 ] && [ -s "${TIMINGS_OUT}" ]; then
@@ -1704,6 +1741,8 @@ jobs:
           path: |
             app/build/test-results/testDebugUnitTest/**/*.xml
             app/build/reports/tests/testDebugUnitTest/**
+            app/build/test-results/testDebugJvmUnitTest/**/*.xml
+            app/build/reports/tests/testDebugJvmUnitTest/**
           if-no-files-found: ignore
 
       - name: Save Gradle configuration cache (app-unit-tests)
