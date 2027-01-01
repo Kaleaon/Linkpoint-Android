@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.gles
 
 import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.NativeBufferPool
 import app.linkpoint.viewer.world.shared.PackedClearcoatResult
 import app.linkpoint.viewer.world.shared.RenderMemoryBudget
@@ -86,7 +87,16 @@ internal class GlesSplitClearcoatCache(
     }
 
     companion object {
-        const val DEFAULT_MAX_ENTRIES: Int = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_ENTRIES
-        const val DEFAULT_MAX_BYTES: Long = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SPECULAR_BYTES / 2L
+        const val DEFAULT_MAX_ENTRIES: Int = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_CLEARCOAT_ENTRIES
+        const val DEFAULT_MAX_BYTES: Long = RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_CLEARCOAT_BYTES
+
+        fun fromBudget(
+            budget: MemoryBudgetProfile,
+            stagingPool: NativeBufferPool? = null,
+        ): GlesSplitClearcoatCache = GlesSplitClearcoatCache(
+            maxEntries = budget.gpuSplitClearcoatCacheEntries,
+            maxBytes = budget.gpuSplitClearcoatCacheBytes,
+            stagingPool = stagingPool,
+        )
     }
 }

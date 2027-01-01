@@ -2,8 +2,8 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v7.json",
   "source": "https://github.com/Kaleaon/linkpoint-design",
   "schemaVersion": 7,
-  "sourceCommit": "a4c52e58fdee7d650b8b6f96152f35bca7ba19cb",
-  "contentHash": "sha256:5b537abc123529ee0b03e6933d7eb457dc32182b6b18a6f0fcb07f326e3500f7",
+  "sourceCommit": "f7f019c71444fe15ca91740792a5754237d95b08",
+  "contentHash": "sha256:c276257c964671564eb901f68525a702862e9ea64c5fbade2d656d74f2c15950",
   "desktopAdaptation": {
     "windowChrome": {
       "titleBarHeightDp": 26,
@@ -613,7 +613,61 @@
       "cornerProfile": "ROUNDED",
       "densityProfile": "STANDARD",
       "motionProfile": "STANDARD",
-      "shadowPolicy": "ELEVATED"
+      "shadowPolicy": "ELEVATED",
+      "desktopAdaptation": {
+        "windowChrome": {
+          "titleBarHeightDp": 28,
+          "headerStyle": "STANDARD",
+          "cornerStyle": "ROUNDED",
+          "panelRadiusDp": 12,
+          "controlRadiusDp": 10,
+          "borderWidthDp": 1,
+          "shadow": {
+            "enabled": true,
+            "offsetXDp": 0,
+            "offsetYDp": 14,
+            "blurRadiusDp": 36,
+            "color": "#00000080"
+          }
+        },
+        "menuBar": {
+          "heightDp": 28,
+          "fontSizeSp": 11,
+          "letterSpacingEm": 0.01,
+          "textTransform": "NONE",
+          "dropdownRadiusDp": 12,
+          "dropdownShadow": {
+            "enabled": true,
+            "offsetXDp": 0,
+            "offsetYDp": 12,
+            "blurRadiusDp": 28,
+            "color": "#00000066"
+          }
+        },
+        "taskbar": {
+          "heightDp": 40,
+          "buttonRadiusDp": 8,
+          "dockAlignment": "LEFT",
+          "quickChatBorderRadiusDp": 8
+        },
+        "cameraHud": {
+          "panelRadiusDp": 10,
+          "buttonRadiusDp": 8,
+          "shadow": {
+            "enabled": true,
+            "offsetXDp": 0,
+            "offsetYDp": 8,
+            "blurRadiusDp": 20,
+            "color": "#0000004D"
+          }
+        },
+        "sweep": {
+          "elbowWidthDp": 30,
+          "titleCapRadiusDp": 12,
+          "accentBand": "PRIMARY",
+          "showElbowBar": false
+        }
+      }
     },
     {
       "canonicalId": "lcars",

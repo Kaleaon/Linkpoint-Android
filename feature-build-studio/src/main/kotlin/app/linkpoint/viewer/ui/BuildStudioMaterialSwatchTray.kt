@@ -407,6 +407,7 @@ private fun MaterialSwatchTile(
                         role = ThemedSurfaceRole.BADGE,
                         shape = look.badgeShape,
                         containerColor = contentCs.hudOverlaySurface(look, baseColor = contentCs.surface),
+                        enabled = enabled,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(densityTokens.microSpacing)
@@ -429,6 +430,7 @@ private fun MaterialSwatchTile(
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.badgeShape,
                     containerColor = contentCs.hudOverlaySurface(look, baseColor = contentCs.surface),
+                    enabled = enabled,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(densityTokens.microSpacing),

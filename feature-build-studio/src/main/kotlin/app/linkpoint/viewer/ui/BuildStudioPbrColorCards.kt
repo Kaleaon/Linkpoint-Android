@@ -144,6 +144,7 @@ fun PbrColorCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
+        enabled = enabled,
         modifier = Modifier.fillMaxWidth().testTag(testTagPrefix),
     ) {
         val contentCs = MaterialTheme.colorScheme
@@ -168,6 +169,7 @@ fun PbrColorCard(
                         containerColor = swatchColor,
                         shape = swatchShape,
                         allowRuleBorderRouting = false,
+                        enabled = enabled,
                         modifier = Modifier.size(26.dp),
                     ) {}
                     Text(

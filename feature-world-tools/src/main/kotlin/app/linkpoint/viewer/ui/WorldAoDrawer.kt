@@ -1210,7 +1210,7 @@ private fun AoSitOverrideModeSelector(
 }
 
 @Composable
-private fun AoTransportBar(
+internal fun AoTransportBar(
     enabled: Boolean,
     activeSet: AoSet,
     runtime: AoRuntimeState,
@@ -1238,6 +1238,7 @@ private fun AoTransportBar(
 
     ThemedSurface(
         containerColor = cs.surfaceContainerHigh,
+        enabled = enabled,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("ao_transport_bar"),

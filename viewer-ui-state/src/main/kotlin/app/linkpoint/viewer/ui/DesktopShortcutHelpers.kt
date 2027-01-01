@@ -4,9 +4,9 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 
 /**
- * Guards the `Ctrl+Shift+K` shortcut that cycles [PersistentSidePaneMode] so it never fires while
- * typing in a text field, while a modal dialog/sheet is open, or when the persistent Radar/Map
- * pane is not visible.
+ * Guards the `Ctrl+Shift+K` / `Cmd+Shift+K` shortcut that cycles [PersistentSidePaneMode] so it
+ * never fires while typing in a text field, while a modal dialog/sheet is open, or when the
+ * persistent Radar/Map pane is not visible.
  */
 fun shouldCyclePersistentPaneOnKeyEvent(
     key: Key,
@@ -17,8 +17,9 @@ fun shouldCyclePersistentPaneOnKeyEvent(
     textInputFocused: Boolean,
     hasOpenModal: Boolean,
     isPersistentRadarMapVisible: Boolean,
+    isMetaPressed: Boolean = false,
 ): Boolean = type == KeyEventType.KeyDown &&
-    isCtrlPressed &&
+    (isCtrlPressed != isMetaPressed) &&
     isShiftPressed &&
     !isAltPressed &&
     key == Key.K &&

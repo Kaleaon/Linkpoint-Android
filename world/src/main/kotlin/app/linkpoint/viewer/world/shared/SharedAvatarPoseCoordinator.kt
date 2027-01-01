@@ -606,6 +606,7 @@ class SharedAvatarPoseCoordinator(
         maxAvatarDistanceMeters: Float? = null,
         isolatedLocalId: Long? = null,
         avatarVisibilityFilter: AvatarVisibilityFilter? = null,
+        worldDrawDistanceMeters: Float? = null,
     ) {
         consumePendingSkeletonReset(ownAvatarId)
         seen.clear()
@@ -649,6 +650,9 @@ class SharedAvatarPoseCoordinator(
             maxAvatarDistanceMeters = effectiveVisibilityFilter.normalizedMaxAvatarDistanceMeters,
             isolatedLocalId = effectiveVisibilityFilter.isolatedLocalId,
             visibilityFilter = effectiveVisibilityFilter,
+            frustumCuller = frustumCuller,
+            secondaryVisibility = secondaryVisibility,
+            worldDrawDistanceMeters = worldDrawDistanceMeters,
         )
         resolveMorphCapDemotedAvatars(
             avatars = avatarObjects,
@@ -711,6 +715,10 @@ class SharedAvatarPoseCoordinator(
             nowNanos = nowNanos,
             cameraPos = cameraPos,
             maxActiveWorldAnimesh = maxActiveWorldAnimesh,
+            frustumCuller = frustumCuller,
+            secondaryVisibility = secondaryVisibility,
+            worldDrawDistanceMeters = worldDrawDistanceMeters,
+            animeshCullRadiusLookup = animeshCullRadiusLookup,
         )
         for (o in animeshRoots) {
             seenAnimesh += o.localId
@@ -776,6 +784,7 @@ class SharedAvatarPoseCoordinator(
         maxAvatarDistanceMeters: Float? = null,
         isolatedLocalId: Long? = null,
         avatarVisibilityFilter: AvatarVisibilityFilter? = null,
+        worldDrawDistanceMeters: Float? = null,
     ) {
         consumePendingSkeletonReset(ownAvatarId)
         seen.clear()
@@ -800,6 +809,9 @@ class SharedAvatarPoseCoordinator(
             maxAvatarDistanceMeters = effectiveVisibilityFilter.normalizedMaxAvatarDistanceMeters,
             isolatedLocalId = effectiveVisibilityFilter.isolatedLocalId,
             visibilityFilter = effectiveVisibilityFilter,
+            frustumCuller = frustumCuller,
+            secondaryVisibility = secondaryVisibility,
+            worldDrawDistanceMeters = worldDrawDistanceMeters,
         )
         resolveMorphCapDemotedAvatars(
             avatars = avatarObjects,
@@ -868,6 +880,10 @@ class SharedAvatarPoseCoordinator(
             nowNanos = nowNanos,
             cameraPos = cameraPos,
             maxActiveWorldAnimesh = maxActiveWorldAnimesh,
+            frustumCuller = frustumCuller,
+            secondaryVisibility = secondaryVisibility,
+            worldDrawDistanceMeters = worldDrawDistanceMeters,
+            animeshCullRadiusLookup = animeshCullRadiusLookup,
         )
         for (o in animeshRoots) {
             seenAnimesh += o.localId

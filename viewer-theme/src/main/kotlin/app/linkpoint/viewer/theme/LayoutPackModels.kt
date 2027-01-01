@@ -362,7 +362,7 @@ enum class PaletteFamily(val label: String, @param:StringRes val labelRes: Int) 
     TERMINAL_NEON("Terminal & Neon", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_PALETTE_FAMILY_TERMINAL_NEON)),
     CONSOLE_AMBER("Console & Amber", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_PALETTE_FAMILY_CONSOLE_AMBER)),
     METAL_JEWEL("Metal & Jewel", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_PALETTE_FAMILY_METAL_JEWEL)),
-    MODERN_DARK("Modern Dark", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_PALETTE_FAMILY_MODERN_DARK)),
+    MODERN_DARK("Modern & Dark", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_PALETTE_FAMILY_MODERN_DARK)),
     DAYLIGHT("Daylight", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_PALETTE_FAMILY_DAYLIGHT)),
     DYNAMIC("Dynamic", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.ENUM_PALETTE_FAMILY_DYNAMIC)),
 }

@@ -186,6 +186,7 @@ fun AppearanceBottomSheet(
                 surfaceBright = fallback.surfaceBright,
                 effects = fallback.effects,
                 desktopAdaptation = fallback.desktopAdaptation,
+                colorScheme = fallback.colorScheme,
             )
         }
     }
@@ -215,7 +216,6 @@ fun AppearanceBottomSheet(
             )
         }
     }
-
     val isDirty = remember(draftTheme, persistedCustomTheme, resolvedActivePalette) {
         isCustomThemeDraftDirty(
             draftTheme = draftTheme,

@@ -270,7 +270,60 @@ object CanonicalLayoutPacks {
             chips = true,
             gap = 8.dp,
         ),
-        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,
+        desktopAdaptation = DesktopAdaptation(
+            windowChrome = DesktopWindowChromeTokens(
+                titleBarHeight = 28.dp,
+                headerStyle = DesktopHeaderStyle.STANDARD,
+                cornerStyle = DesktopCornerStyle.ROUNDED,
+                panelRadius = 12.dp,
+                controlRadius = 10.dp,
+                borderWidth = 1.dp,
+                shadow = DesktopShadowSpec(
+                    enabled = true,
+                    offsetX = 0.dp,
+                    offsetY = 14.dp,
+                    blurRadius = 36.dp,
+                    color = Color(0x80000000),
+                ),
+            ),
+            menuBar = DesktopMenuBarTokens(
+                height = 28.dp,
+                fontSize = 11.sp,
+                letterSpacingEm = 0.01f,
+                textTransform = DesktopTextTransform.NONE,
+                dropdownRadius = 12.dp,
+                dropdownShadow = DesktopShadowSpec(
+                    enabled = true,
+                    offsetX = 0.dp,
+                    offsetY = 12.dp,
+                    blurRadius = 28.dp,
+                    color = Color(0x66000000),
+                ),
+            ),
+            taskbar = DesktopTaskbarTokens(
+                height = 40.dp,
+                buttonRadius = 8.dp,
+                dockAlignment = DesktopDockAlignment.LEFT,
+                quickChatBorderRadius = 8.dp,
+            ),
+            cameraHud = DesktopAdaptationCameraHudTokens(
+                panelRadius = 10.dp,
+                buttonRadius = 8.dp,
+                shadow = DesktopShadowSpec(
+                    enabled = true,
+                    offsetX = 0.dp,
+                    offsetY = 8.dp,
+                    blurRadius = 20.dp,
+                    color = Color(0x4D000000),
+                ),
+            ),
+            sweep = DesktopSweepTokens(
+                elbowWidth = 30.dp,
+                titleCapRadius = 12.dp,
+                accentBand = DesktopAccentBand.PRIMARY,
+                showElbowBar = false,
+            ),
+        ),
     )
 
     val LCARS = LayoutPack(
