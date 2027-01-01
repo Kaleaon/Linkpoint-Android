@@ -1477,6 +1477,12 @@ jobs:
               )
             fi
           }
+          BUILD_CACHE_BEFORE_FILE="${RUNNER_TEMP}/build-cache-before.txt"
+          BUILD_CACHE_AFTER_FILE="${RUNNER_TEMP}/build-cache-after.txt"
+          : > "$BUILD_CACHE_BEFORE_FILE"
+          if [ -d "${HOME}/.gradle/caches/build-cache-1" ]; then
+            find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$BUILD_CACHE_BEFORE_FILE"
+          fi
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           GRADLE_RC=0
           ./gradlew \
@@ -1490,6 +1496,17 @@ jobs:
             --build-cache \
             --no-daemon \
             --stacktrace || GRADLE_RC=$?
+          : > "$BUILD_CACHE_AFTER_FILE"
+          if [ -d "${HOME}/.gradle/caches/build-cache-1" ]; then
+            find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$BUILD_CACHE_AFTER_FILE"
+          fi
+          NEW_BUILD_CACHE_ENTRIES="$(comm -13 "$BUILD_CACHE_BEFORE_FILE" "$BUILD_CACHE_AFTER_FILE" | wc -l | tr -d '[:space:]')"
+          echo "Detected ${NEW_BUILD_CACHE_ENTRIES} new Gradle build-cache-1 entries (app-benchmark-dex-check)."
+          if [ "${NEW_BUILD_CACHE_ENTRIES}" -gt 0 ]; then
+            echo "save_build_cache=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "save_build_cache=false" >> "$GITHUB_OUTPUT"
+          fi
           CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
           if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
             echo "save_config_cache=true" >> "$GITHUB_OUTPUT"
@@ -1497,6 +1514,18 @@ jobs:
             echo "save_config_cache=false" >> "$GITHUB_OUTPUT"
           fi
           exit "$GRADLE_RC"
+
+      - name: Prune local Gradle build cache (app-benchmark-dex-check)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.app-benchmark-dex-check.outputs.save_build_cache == 'true'
+        run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir ~/.gradle/caches/build-cache-1 --max-age-days 3 --max-size-mb 384
+
+      - name: Save shared Gradle build cache (app-benchmark-dex-check)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.app-benchmark-dex-check.outputs.save_build_cache == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-app-build-bench-${{ github.sha }}-${{ github.run_attempt }}
 
       - name: Save Gradle configuration cache (app-benchmark-dex-check)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-benchmark-dex-check.outputs.save_config_cache == 'true'

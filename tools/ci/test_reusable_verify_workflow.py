@@ -55,6 +55,10 @@ CANONICAL_BUILD_CACHE_WRITERS = {
         "app-debug",
         ["app-debug-", "app-build-", "core-"],
     ),
+    "app-benchmark-dex-check": (
+        "app-build",
+        ["app-build-", "app-debug-", "core-"],
+    ),
     "app-build": (
         "app-build",
         ["app-build-", "app-debug-", "core-"],
@@ -63,6 +67,10 @@ CANONICAL_BUILD_CACHE_WRITERS = {
         "wear-test",
         ["wear-test-", "core-"],
     ),
+}
+
+EXPECTED_BUILD_CACHE_SAVE_PREFIX_OVERRIDES = {
+    "app-benchmark-dex-check": "app-build-bench",
 }
 
 DEDICATED_LINT_BUILD_CACHE_WRITERS = {
@@ -80,10 +88,6 @@ EXPECTED_BUILD_CACHE_SPECS = {
     "lib-unit-tests": (
         "app-debug",
         ["app-debug-", "app-build-", "core-"],
-    ),
-    "app-benchmark-dex-check": (
-        "app-build",
-        ["app-build-", "app-debug-", "core-"],
     ),
     "app-unit-tests": (
         "app-debug",
@@ -638,7 +642,17 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 if is_canonical_writer:
                     self.assertEqual(len(build_saves), 1, f"{job_id}: canonical writer expected 1 build-cache save step")
                     save_idx, build_save = build_saves[0]
-                    self.assertEqual(build_save["with"]["key"], expected_build_key)
+                    save_prefix = EXPECTED_BUILD_CACHE_SAVE_PREFIX_OVERRIDES.get(job_id, prefix)
+                    expected_save_key = (
+                        f"gradle-build-cache-v2-${{{{ runner.os }}}}-{save_prefix}"
+                        "-${{ github.sha }}-${{ github.run_attempt }}"
+                    )
+                    self.assertEqual(build_save["with"]["key"], expected_save_key)
+                    self.assertIs(
+                        build_save.get("continue-on-error"),
+                        True,
+                        f"{job_id}: build-cache save must set continue-on-error: true",
+                    )
                     build_save_if = str(build_save.get("if") or "")
                     self.assertIn("always()", build_save_if)
                     self.assertIn("!cancelled()", build_save_if)
@@ -1223,6 +1237,14 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 prune_actions_caches.CANONICAL_BUILD_CACHE_PREFIXES.get(expected_key_prefix),
                 prefix,
                 f"prune_actions_caches.py must register canonical build cache scope {prefix!r}",
+            )
+        for job_id, save_prefix in EXPECTED_BUILD_CACHE_SAVE_PREFIX_OVERRIDES.items():
+            parent_prefix, _ = CANONICAL_BUILD_CACHE_WRITERS[job_id]
+            sample_key = f"gradle-build-cache-v2-Linux-{save_prefix}-deadbeef-1"
+            self.assertEqual(
+                prune_actions_caches._classify_build_cache_scope(sample_key),
+                parent_prefix,
+                f"prune_actions_caches.py must classify {sample_key!r} under canonical scope {parent_prefix!r}",
             )
         for prefix in DEDICATED_LINT_BUILD_CACHE_WRITERS.values():
             expected_key_prefix = f"gradle-build-cache-v2-Linux-{prefix}-"
