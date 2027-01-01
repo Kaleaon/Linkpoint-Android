@@ -971,27 +971,13 @@ internal fun Messages(
                     lures = peerLures,
                     queuedMessages = peerQueued,
                     onCancelQueued = { val _ = host.cancelQueuedChatMessage(it) },
-                    onClipToEvidenceLocker = { target ->
-                        val _ = host.clipChatMessageToEvidenceLocker(
-                            messageId = target.messageId,
-                            senderId = target.senderId,
-                            senderName = target.senderName,
-                            bodyText = target.bodyText,
-                            timestampMs = target.timestampMs,
-                            isObject = target.isObject,
-                            channelLabel = target.channelLabel ?: "IM",
-                        )
-                    },
+                    onClipToEvidenceLocker = { clipImMessageToEvidenceLocker(host, it) },
                     keywordMatcher = keywordMatcher,
                     keywordScope = KeywordAlertScope.PRIVATE_IM,
                     keywordHighlightColor = keywordAlertStyle.spanForeground,
                     keywordAlertStyle = keywordAlertStyle,
                     onAcceptLure = { lure ->
-                        val _ = runConnectedSessionAction(
-                            session = host.session,
-                            disconnectedMessage = disconnectedMsg,
-                            onDisconnected = { imError = it },
-                        ) {
+                        val _ = runConnectedSessionAction(host.session, disconnectedMsg, { imError = it }) {
                             host.session.acceptOffer(lure)
                         }
                     },
@@ -1675,4 +1661,19 @@ private fun ImChatComposerSection(
             onDismiss = { showTemplateManagerSheet = false },
         )
     }
+}
+
+private fun clipImMessageToEvidenceLocker(
+    host: ViewerHost,
+    target: ChatMessageActionTarget,
+) {
+    val _ = host.clipChatMessageToEvidenceLocker(
+        messageId = target.messageId,
+        senderId = target.senderId,
+        senderName = target.senderName,
+        bodyText = target.bodyText,
+        timestampMs = target.timestampMs,
+        isObject = target.isObject,
+        channelLabel = target.channelLabel ?: "IM",
+    )
 }

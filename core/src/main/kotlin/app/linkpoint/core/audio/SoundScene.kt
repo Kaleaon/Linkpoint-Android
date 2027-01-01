@@ -37,6 +37,14 @@ interface SoundBackend {
     fun setLoop(channel: Int, loop: Boolean): Boolean = false
 
     /**
+     * Optional: registers a [listener] invoked (on any thread) when a looping channel wraps from
+     * the end of its buffer back to the beginning. Returns `true` if the backend actively reports
+     * loop wraps, or `false` if unsupported (so [SoundScene] falls back to releasing pending sync
+     * slaves when a master channel starts).
+     */
+    fun setOnLoopWrapped(listener: (Int) -> Unit): Boolean = false
+
+    /**
      * Optional 3D listener pose update (region coordinates, Second Life Z-up).
      * Software binaural HRTF and spatializer backends override this to transform 3D sources into ear space.
      */
@@ -223,6 +231,7 @@ class SoundScene(
         val nonSpatial: Boolean = false,
         val activeShot: Shot? = null,
         var generation: Long = 0L,
+        var syncedMasterEpoch: Long = 0L,
     )
     private class Shot(
         val n: Long,
@@ -247,7 +256,13 @@ class SoundScene(
         val nonSpatial: Boolean,
         val shot: Shot? = null,
         val generation: Long = 0L,
-    )
+        val flags: Int = 0,
+    ) {
+        val isSyncMaster: Boolean get() = flags and SoundFlags.SYNC_MASTER != 0
+        val isSyncSlave: Boolean get() = !isSyncMaster && (flags and SoundFlags.SYNC_SLAVE != 0)
+        val isSyncPending: Boolean get() = !isSyncMaster && (flags and SoundFlags.SYNC_PENDING != 0)
+        val isSyncSlaveOrPending: Boolean get() = isSyncSlave || isSyncPending
+    }
 
     private class AttachedEntry(
         val event: SoundEvent.Attached,
@@ -288,6 +303,13 @@ class SoundScene(
     private var nextShot = 1L
     private var nextHistoryId = 1L
     private var nextAttachedGeneration = 1L
+
+    private val backendReportsLoopWraps: Boolean = backend.setOnLoopWrapped(::onChannelLoopWrapped)
+    private var activeSyncMasterChannel: Int? = null
+    private var activeSyncMasterKey: Key.Obj? = null
+    private var preferredSyncMasterObjectId: UUID? = null
+    private var syncMasterEpoch: Long = 0L
+    private var syncWrapPendingRelease: Boolean = false
 
     /** Play-once object sounds that have already played: object -> sound. Cleared when the object stops carrying that sound. */
     private val playedOnce = HashMap<UUID, UUID>()
@@ -466,8 +488,11 @@ class SoundScene(
                 }
 
                 is SoundEvent.Attached -> {
-                    val _ = manuallyStoppedObjectSounds.remove(e.objectId)
                     if (e.flags and SoundFlags.STOP != 0) {
+                        if (preferredSyncMasterObjectId == e.objectId) {
+                            preferredSyncMasterObjectId = null
+                        }
+                        val _ = manuallyStoppedObjectSounds.remove(e.objectId)
                         val _ = gainChanges.remove(e.objectId)
                         val _ = attached.remove(e.objectId)
                         val _ = attachedQueues.remove(e.objectId)
@@ -477,39 +502,51 @@ class SoundScene(
                             ?: e.soundId.takeIf { it != NULL_UUID }
                         putBounded(stoppedObjectSounds, e.objectId, StopOverride(suppressed))
                     } else {
-                        val _ = stoppedObjectSounds.remove(e.objectId)
-                        val isQueued = e.flags and SoundFlags.QUEUE != 0
-                        val hasActiveChannel = Key.Obj(e.objectId) in channels
-                        val existingAttached = attached[e.objectId]
-                        val hasPendingAttached = existingAttached != null && (
-                            existingAttached.event.flags and SoundFlags.LOOP != 0 ||
-                                playedOnce[e.objectId] != existingAttached.event.soundId
-                            )
-                        if (isQueued && (hasActiveChannel || hasPendingAttached)) {
-                            val queue = attachedQueues[e.objectId] ?: ArrayDeque()
-                            if (queue.size < MAX_QUEUED_SOUNDS_PER_OBJECT) {
-                                queue.addLast(e)
-                                putBounded(attachedQueues, e.objectId, queue)
+                        val normalizedOwnerId = e.ownerId?.takeUnless { it == NULL_UUID }
+                        val blocked = e.objectId in muted ||
+                            e.objectId in quarantined ||
+                            (normalizedOwnerId != null && (normalizedOwnerId in muted || normalizedOwnerId in quarantined))
+                        if (!blocked) {
+                            val _ = manuallyStoppedObjectSounds.remove(e.objectId)
+                            val _ = stoppedObjectSounds.remove(e.objectId)
+                            val isQueued = e.flags and SoundFlags.QUEUE != 0
+                            val hasActiveChannel = Key.Obj(e.objectId) in channels
+                            val existingAttached = attached[e.objectId]
+                            val hasPendingAttached = existingAttached != null && (
+                                existingAttached.event.flags and SoundFlags.LOOP != 0 ||
+                                    playedOnce[e.objectId] != existingAttached.event.soundId
+                                )
+                            if (isQueued && (hasActiveChannel || hasPendingAttached)) {
+                                val queue = attachedQueues[e.objectId] ?: ArrayDeque()
+                                if (queue.size < MAX_QUEUED_SOUNDS_PER_OBJECT) {
+                                    queue.addLast(e)
+                                    putBounded(attachedQueues, e.objectId, queue)
+                                    if (!paused && canFetchAssets && e.soundId !in blacklisted) {
+                                        assets.request(e.soundId)
+                                    }
+                                }
+                            } else {
+                                if (e.flags and SoundFlags.SYNC_MASTER != 0) {
+                                    preferredSyncMasterObjectId = e.objectId
+                                } else if (preferredSyncMasterObjectId == e.objectId) {
+                                    preferredSyncMasterObjectId = null
+                                }
+                                val _ = gainChanges.remove(e.objectId)
+                                val _ = playedOnce.remove(e.objectId)
+                                val _ = attachedQueues.remove(e.objectId)
+                                putBounded(
+                                    attached,
+                                    e.objectId,
+                                    AttachedEntry(
+                                        event = e,
+                                        recordedAt = clock(),
+                                        baselineObjectSoundId = lastObjectSoundId[e.objectId],
+                                        generation = nextAttachedGeneration++,
+                                    ),
+                                )
                                 if (!paused && canFetchAssets && e.soundId !in blacklisted) {
                                     assets.request(e.soundId)
                                 }
-                            }
-                        } else {
-                            val _ = gainChanges.remove(e.objectId)
-                            val _ = playedOnce.remove(e.objectId)
-                            val _ = attachedQueues.remove(e.objectId)
-                            putBounded(
-                                attached,
-                                e.objectId,
-                                AttachedEntry(
-                                    event = e,
-                                    recordedAt = clock(),
-                                    baselineObjectSoundId = lastObjectSoundId[e.objectId],
-                                    generation = nextAttachedGeneration++,
-                                ),
-                            )
-                            if (!paused && canFetchAssets && e.soundId !in blacklisted) {
-                                assets.request(e.soundId)
                             }
                         }
                     }
@@ -538,6 +575,7 @@ class SoundScene(
                 for (c in channels.values) ops += BackendOp.Stop(c.id)
                 channels.clear()
                 channelKeys.clear()
+                clearSyncMasterLocked()
                 shots.clear()
                 _activeSources = emptyList()
                 markAllHistoryInactiveLocked()
@@ -559,6 +597,9 @@ class SoundScene(
         synchronized(lock) {
             val key = channelKeys.remove(channel) ?: return
             val removed = channels.remove(key)
+            if (channel == activeSyncMasterChannel) {
+                clearSyncMasterLocked()
+            }
             if (key is Key.Obj) {
                 val queue = attachedQueues[key.id]
                 val nextEvent = queue?.removeFirstOrNull()
@@ -566,6 +607,11 @@ class SoundScene(
                     val _ = attachedQueues.remove(key.id)
                 }
                 if (nextEvent != null) {
+                    if (nextEvent.flags and SoundFlags.SYNC_MASTER != 0) {
+                        preferredSyncMasterObjectId = key.id
+                    } else if (preferredSyncMasterObjectId == key.id) {
+                        preferredSyncMasterObjectId = null
+                    }
                     val _ = gainChanges.remove(key.id)
                     val _ = playedOnce.remove(key.id)
                     putBounded(
@@ -588,6 +634,21 @@ class SoundScene(
         }
     }
 
+    /** The backend reports that a looping [channel] wrapped from the end of its buffer back to the start. */
+    fun onChannelLoopWrapped(channel: Int) {
+        synchronized(lock) {
+            if (channel == activeSyncMasterChannel && channel in channelKeys) {
+                syncWrapPendingRelease = true
+            }
+        }
+    }
+
+    private fun clearSyncMasterLocked() {
+        activeSyncMasterChannel = null
+        activeSyncMasterKey = null
+        syncWrapPendingRelease = false
+    }
+
     /**
      * Stops active channels and queued playback for [soundId] without clearing the recorded sound
      * history log. Currently playing looping object sounds matching [soundId] remain stopped until
@@ -602,9 +663,15 @@ class SoundScene(
                         ops += BackendOp.Stop(c.id)
                         val _ = channels.remove(c.key)
                         val _ = channelKeys.remove(c.id)
+                        if (c.id == activeSyncMasterChannel) {
+                            clearSyncMasterLocked()
+                        }
                         updateHistoryLocked(c.historyEntryId) { it.copy(active = false) }
                         if (c.key is Key.Obj) {
                             manuallyStoppedObjectSounds[c.key.id] = c.soundId
+                            if (preferredSyncMasterObjectId == c.key.id) {
+                                preferredSyncMasterObjectId = null
+                            }
                         }
                     }
                 }
@@ -647,6 +714,8 @@ class SoundScene(
                 }
                 channels.clear()
                 channelKeys.clear()
+                clearSyncMasterLocked()
+                preferredSyncMasterObjectId = null
                 shots.clear()
                 attached.clear()
                 attachedQueues.clear()
@@ -665,6 +734,9 @@ class SoundScene(
                 for (c in channels.values) ops += BackendOp.Stop(c.id)
                 channels.clear()
                 channelKeys.clear()
+                clearSyncMasterLocked()
+                preferredSyncMasterObjectId = null
+                syncMasterEpoch = 0L
                 shots.clear()
                 attached.clear()
                 attachedQueues.clear()
@@ -702,6 +774,7 @@ class SoundScene(
                     for (c in channels.values) ops += BackendOp.Stop(c.id)
                     channels.clear()
                     channelKeys.clear()
+                    clearSyncMasterLocked()
                     shots.clear()
                     lastObjectPositions.clear()
                     lastTickTimeMs = null
@@ -713,6 +786,7 @@ class SoundScene(
                         for (c in channels.values) ops += BackendOp.Stop(c.id)
                         channels.clear()
                         channelKeys.clear()
+                        clearSyncMasterLocked()
                         markAllHistoryInactiveLocked()
                     }
                     val effectiveMaster = if (telemetryOnly) 1f else master
@@ -736,13 +810,18 @@ class SoundScene(
                     fun consider(
                         o: SimObject,
                         soundId: UUID,
-                        loops: Boolean,
+                        flags: Int,
                         baseGain: Float,
                         radius: Float,
                         generation: Long = 0L,
+                        eventOwnerId: UUID? = null,
                     ) {
                         val id = o.fullId ?: return
+                        val loops = flags and SoundFlags.LOOP != 0
                         val _ = seen.add(id)
+                        val effectiveOwnerId = eventOwnerId?.takeUnless { it == NULL_UUID }
+                            ?: o.ownerId?.takeUnless { it == NULL_UUID }
+                            ?: o.sound?.ownerId?.takeUnless { it == NULL_UUID }
                         val nonSpatial = isLocalHud(scene, o, selfLocalId)
                         if (nonSpatial) {
                             val _ = localHudSnapshot.add(id)
@@ -751,7 +830,7 @@ class SoundScene(
                         if (
                             id in muted ||
                             id in quarantined ||
-                            (o.ownerId != null && (o.ownerId in muted || o.ownerId in quarantined)) ||
+                            (effectiveOwnerId != null && (effectiveOwnerId in muted || effectiveOwnerId in quarantined)) ||
                             soundId in blacklisted
                         ) {
                             return
@@ -809,10 +888,10 @@ class SoundScene(
                                     }
                                     val label = o.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
                                         ?: "Object ${id.toString().take(8)}"
-                                    val category = classifySourceCategory(o, scene, id, o.ownerId)
+                                    val category = classifySourceCategory(o, scene, id, effectiveOwnerId)
                                     silencedBySession += ActiveSoundInfo(
                                         objectId = id,
-                                        ownerId = o.ownerId,
+                                        ownerId = effectiveOwnerId,
                                         soundId = soundId,
                                         label = label,
                                         distanceMeters = baselinePose.distance,
@@ -842,11 +921,11 @@ class SoundScene(
                             val p = SpatialParams(pose.gain, pose.gain, pose.distance, true)
                             val label = o.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
                                 ?: "Object ${id.toString().take(8)}"
-                            val category = classifySourceCategory(o, scene, id, o.ownerId)
+                            val category = classifySourceCategory(o, scene, id, effectiveOwnerId)
                             wanted += Candidate(
                                 Key.Obj(id),
                                 id,
-                                o.ownerId,
+                                effectiveOwnerId,
                                 label,
                                 category,
                                 soundId,
@@ -856,6 +935,7 @@ class SoundScene(
                                 pose,
                                 false,
                                 generation = generation,
+                                flags = flags,
                             )
                             return
                         }
@@ -896,11 +976,11 @@ class SoundScene(
                         }
                         val label = o.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
                             ?: "Object ${id.toString().take(8)}"
-                        val category = classifySourceCategory(o, scene, id, o.ownerId)
+                        val category = classifySourceCategory(o, scene, id, effectiveOwnerId)
                         wanted += Candidate(
                             Key.Obj(id),
                             id,
-                            o.ownerId,
+                            effectiveOwnerId,
                             label,
                             category,
                             soundId,
@@ -910,6 +990,7 @@ class SoundScene(
                             pose,
                             nonSpatial,
                             generation = generation,
+                            flags = flags,
                         )
                     }
                     val it = attached.entries.iterator()
@@ -947,10 +1028,11 @@ class SoundScene(
                         consider(
                             o = o,
                             soundId = a.soundId,
-                            loops = loops,
+                            flags = a.flags,
                             baseGain = gainChanges[objId] ?: a.gain,
                             radius = currentObjectSound?.radius ?: 0f,
                             generation = entry.generation,
+                            eventOwnerId = a.ownerId,
                         )
                     }
                     val activeObjectSoundIds = HashSet<UUID>()
@@ -984,9 +1066,10 @@ class SoundScene(
                         consider(
                             o = o,
                             soundId = s.soundId,
-                            loops = s.loops,
+                            flags = s.flags,
                             baseGain = s.gain,
                             radius = s.radius,
+                            eventOwnerId = s.ownerId,
                         )
                     }
                     val _ = lastObjectSoundId.keys.retainAll(activeObjectSoundIds)
@@ -1164,8 +1247,88 @@ class SoundScene(
 
                     knownLocalHudIds = if (localHudSnapshot.isEmpty()) emptySet() else localHudSnapshot
 
-                    // ---- choose the loudest, then reconcile with what is playing
-                    val chosen = wanted.sortedByDescending { it.params.loudness }.take(maxChannels)
+                    // ---- enforce SYNC_MASTER / SYNC_SLAVE / SYNC_PENDING and choose the loudest
+                    fun pickSyncMaster(masters: List<Candidate>): Candidate? {
+                        if (masters.isEmpty()) return null
+                        preferredSyncMasterObjectId?.let { prefId ->
+                            masters.firstOrNull { it.objectId == prefId }?.let { return it }
+                        }
+                        activeSyncMasterKey?.let { activeKey ->
+                            masters.firstOrNull { it.key == activeKey }?.let { return it }
+                        }
+                        return masters.maxByOrNull { it.params.loudness }
+                    }
+
+                    fun isContinuingMaster(cand: Candidate): Boolean {
+                        val existing = channels[cand.key] ?: return false
+                        if (existing.id != activeSyncMasterChannel) return false
+                        if (existing.soundId != cand.soundId || existing.nonSpatial != cand.nonSpatial) return false
+                        val unlooping = existing.loop && !cand.loop &&
+                            existing.generation == cand.generation &&
+                            cand.key is Key.Obj &&
+                            !attachedQueues[cand.key.id].isNullOrEmpty()
+                        return unlooping || (existing.loop == cand.loop && (cand.loop || existing.generation == cand.generation))
+                    }
+
+                    var chosen: List<Candidate>
+                    var chosenMaster: Candidate? = null
+                    if (telemetryOnly) {
+                        chosen = wanted.sortedByDescending { it.params.loudness }.take(maxChannels)
+                    } else {
+                        val masterCandidates = wanted.filter { it.isSyncMaster }
+                        if (masterCandidates.isEmpty()) {
+                            chosen = wanted
+                                .filterNot { it.isSyncSlaveOrPending }
+                                .sortedByDescending { it.params.loudness }
+                                .take(maxChannels)
+                            clearSyncMasterLocked()
+                        } else {
+                            val selectedMaster = pickSyncMaster(masterCandidates)!!
+                            val masterContinues = isContinuingMaster(selectedMaster)
+                            val releasePendingSlaves = if (masterContinues) {
+                                syncWrapPendingRelease || !backendReportsLoopWraps
+                            } else {
+                                !backendReportsLoopWraps
+                            }
+                            val eligibleWanted = wanted.filter { cand ->
+                                if (!cand.isSyncSlaveOrPending) {
+                                    true
+                                } else if (releasePendingSlaves) {
+                                    true
+                                } else if (!masterContinues) {
+                                    false
+                                } else {
+                                    val existing = channels[cand.key]
+                                    existing != null &&
+                                        existing.syncedMasterEpoch == syncMasterEpoch &&
+                                        existing.soundId == cand.soundId &&
+                                        existing.nonSpatial == cand.nonSpatial &&
+                                        !(cand.isSyncPending && existing.generation != cand.generation)
+                                }
+                            }
+                            chosen = eligibleWanted.sortedByDescending { it.params.loudness }.take(maxChannels)
+                            chosenMaster = pickSyncMaster(chosen.filter { it.isSyncMaster })
+                            if (chosenMaster == null) {
+                                // Master was evicted from maxChannels (possibly by louder slaves);
+                                // re-evaluate without sync slaves so a master can still claim a slot.
+                                chosen = wanted
+                                    .filterNot { it.isSyncSlaveOrPending }
+                                    .sortedByDescending { it.params.loudness }
+                                    .take(maxChannels)
+                                chosenMaster = pickSyncMaster(chosen.filter { it.isSyncMaster })
+                            }
+                            if (chosenMaster == null) {
+                                clearSyncMasterLocked()
+                            } else if (isContinuingMaster(chosenMaster)) {
+                                if (syncWrapPendingRelease) {
+                                    syncWrapPendingRelease = false
+                                }
+                            } else {
+                                syncMasterEpoch++
+                                syncWrapPendingRelease = false
+                            }
+                        }
+                    }
                     if (!telemetryOnly) {
                         ops += BackendOp.ListenerPose(listener)
                         ops += BackendOp.AcousticEnvironment(environment)
@@ -1175,6 +1338,9 @@ class SoundScene(
                                 ops += BackendOp.Stop(c.id)
                                 val _ = channels.remove(c.key)
                                 val _ = channelKeys.remove(c.id)
+                                if (c.id == activeSyncMasterChannel) {
+                                    clearSyncMasterLocked()
+                                }
                                 updateHistoryLocked(c.historyEntryId) { it.copy(active = false) }
                             }
                         }
@@ -1194,8 +1360,15 @@ class SoundScene(
                             } else {
                                 null
                             }
+                            val slaveNeedsFreshSyncStart = existing != null &&
+                                cand.isSyncSlaveOrPending &&
+                                (
+                                    existing.syncedMasterEpoch != syncMasterEpoch ||
+                                        (cand.isSyncPending && existing.generation != cand.generation)
+                                    )
                             if (
                                 existing != null &&
+                                !slaveNeedsFreshSyncStart &&
                                 existing.soundId == cand.soundId &&
                                 existing.nonSpatial == cand.nonSpatial &&
                                 (
@@ -1204,6 +1377,13 @@ class SoundScene(
                                     )
                             ) {
                                 existing.generation = cand.generation
+                                if (!cand.isSyncSlaveOrPending) {
+                                    existing.syncedMasterEpoch = 0L
+                                }
+                                if (chosenMaster != null && cand.key == chosenMaster.key) {
+                                    activeSyncMasterChannel = existing.id
+                                    activeSyncMasterKey = cand.key as? Key.Obj
+                                }
                                 if (unloopObjectId != null) {
                                     existing.loop = false
                                     playedOnce[unloopObjectId] = existing.soundId
@@ -1235,6 +1415,9 @@ class SoundScene(
                                 ops += BackendOp.Stop(existing.id)
                                 val _ = channels.remove(cand.key)
                                 val _ = channelKeys.remove(existing.id) // the object switched sounds
+                                if (existing.id == activeSyncMasterChannel) {
+                                    clearSyncMasterLocked()
+                                }
                                 updateHistoryLocked(existing.historyEntryId) { it.copy(active = false) }
                             }
                             val id = nextChannel++
@@ -1259,9 +1442,14 @@ class SoundScene(
                                 nonSpatial = cand.nonSpatial,
                                 activeShot = cand.shot,
                                 generation = cand.generation,
+                                syncedMasterEpoch = if (cand.isSyncSlaveOrPending) syncMasterEpoch else 0L,
                             )
                             channels[cand.key] = ch
                             channelKeys[id] = cand.key
+                            if (chosenMaster != null && cand.key == chosenMaster.key) {
+                                activeSyncMasterChannel = id
+                                activeSyncMasterKey = cand.key as? Key.Obj
+                            }
                             ops += BackendOp.Play(id, cand.soundId, cand.loop, cand.params.left, cand.params.right, cand.nonSpatial)
                             if (!cand.nonSpatial) {
                                 val spatial = SpatialAudio.channelSpatialState(
@@ -1483,7 +1671,13 @@ sealed class SoundEvent {
     data class Trigger(val soundId: UUID, val objectId: UUID, val ownerId: UUID, val position: Vec3, val gain: Float) : SoundEvent()
 
     /** A sound attached to an object (llPlaySound / llLoopSound); [flags] are [app.linkpoint.core.scene.SoundFlags]. */
-    data class Attached(val soundId: UUID, val objectId: UUID, val gain: Float, val flags: Int) : SoundEvent()
+    data class Attached(
+        val soundId: UUID,
+        val objectId: UUID,
+        val gain: Float,
+        val flags: Int,
+        val ownerId: UUID? = null,
+    ) : SoundEvent()
     data class GainChange(val objectId: UUID, val gain: Float) : SoundEvent()
 
     /** Sounds worth fetching before they are triggered. */

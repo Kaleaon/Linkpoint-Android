@@ -167,38 +167,51 @@ class SkeuomorphRoundedBevelForShapeTest {
 
         for (highContrast in listOf(false, true)) {
             val expectedFloor = ColorContrast.chromeFloor(highContrast)
+            val expectedDisabledScale = if (highContrast) {
+                ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA
+            } else {
+                ROUNDED_TACTILE_BEVEL_DISABLED_ALPHA_SCALE
+            }
             val modeLabel = if (highContrast) "HC" else "AA"
 
             for (palette in Palettes.ALL) {
                 val cs = buildLinkpointColorScheme(palette, LayoutPacks.SKEUOMORPH, highContrast = highContrast)
-                val enabledRim = resolveRoundedTactileBevelRimColor(
-                    rimColor = null,
-                    outlineVariant = cs.outlineVariant,
-                    surfaceContainerHigh = cs.surfaceContainerHigh,
-                    enabled = true,
-                    highContrast = highContrast,
+                val rimInputs = listOf(
+                    "default" to null,
+                    "outlineVariant" to cs.outlineVariant,
+                    "primary" to cs.primary,
+                    "error" to cs.error,
                 )
-                val disabledRim = resolveRoundedTactileBevelRimColor(
-                    rimColor = null,
-                    outlineVariant = cs.outlineVariant,
-                    surfaceContainerHigh = cs.surfaceContainerHigh,
-                    enabled = false,
-                    highContrast = highContrast,
-                )
+                for ((rimLabel, customRim) in rimInputs) {
+                    val enabledRim = resolveRoundedTactileBevelRimColor(
+                        rimColor = customRim,
+                        outlineVariant = cs.outlineVariant,
+                        surfaceContainerHigh = cs.surfaceContainerHigh,
+                        enabled = true,
+                        highContrast = highContrast,
+                    )
+                    val disabledRim = resolveRoundedTactileBevelRimColor(
+                        rimColor = customRim,
+                        outlineVariant = cs.outlineVariant,
+                        surfaceContainerHigh = cs.surfaceContainerHigh,
+                        enabled = false,
+                        highContrast = highContrast,
+                    )
 
-                val contrast = ColorContrast.contrastRatio(enabledRim, cs.surfaceContainerHigh)
-                if (contrast < expectedFloor) {
-                    failures += "${palette.key} [$modeLabel] enabled rim contrast=${"%.2f".format(contrast)} < $expectedFloor"
-                }
-                if (enabledRim.alpha < 1f) {
-                    failures += "${palette.key} [$modeLabel] enabled default rim must be opaque (alpha=${enabledRim.alpha})"
-                }
-                val expectedDisabledAlpha = enabledRim.alpha * ROUNDED_TACTILE_BEVEL_DISABLED_ALPHA_SCALE
-                if (kotlin.math.abs(disabledRim.alpha - expectedDisabledAlpha) > 0.005f) {
-                    failures += "${palette.key} [$modeLabel] disabled rim alpha=${disabledRim.alpha} != $expectedDisabledAlpha"
-                }
-                if (disabledRim.copy(alpha = enabledRim.alpha) != enabledRim) {
-                    failures += "${palette.key} [$modeLabel] disabled rim must preserve RGB channels of enabled rim"
+                    val contrast = ColorContrast.contrastRatio(enabledRim, cs.surfaceContainerHigh)
+                    if (contrast < expectedFloor) {
+                        failures += "${palette.key} [$modeLabel/$rimLabel] enabled rim contrast=${"%.2f".format(contrast)} < $expectedFloor"
+                    }
+                    if (enabledRim.alpha < 1f) {
+                        failures += "${palette.key} [$modeLabel/$rimLabel] enabled rim must be opaque (alpha=${enabledRim.alpha})"
+                    }
+                    val expectedDisabledAlpha = enabledRim.alpha * expectedDisabledScale
+                    if (kotlin.math.abs(disabledRim.alpha - expectedDisabledAlpha) > 0.005f) {
+                        failures += "${palette.key} [$modeLabel/$rimLabel] disabled rim alpha=${disabledRim.alpha} != $expectedDisabledAlpha"
+                    }
+                    if (disabledRim.copy(alpha = enabledRim.alpha) != enabledRim) {
+                        failures += "${palette.key} [$modeLabel/$rimLabel] disabled rim must preserve RGB channels of enabled rim"
+                    }
                 }
             }
         }
@@ -210,18 +223,19 @@ class SkeuomorphRoundedBevelForShapeTest {
 
         val explicitRim = Color(red = 0.25f, green = 0.50f, blue = 0.75f, alpha = 0.80f)
         val palette = Palettes.ALL.first()
-        val cs = buildLinkpointColorScheme(palette, LayoutPacks.SKEUOMORPH)
-        assertEquals(
-            explicitRim,
-            resolveRoundedTactileBevelRimColor(
-                rimColor = explicitRim,
-                outlineVariant = cs.outlineVariant,
-                surfaceContainerHigh = cs.surfaceContainerHigh,
-                enabled = true,
-                highContrast = true,
-            ),
+        val cs = buildLinkpointColorScheme(palette, LayoutPacks.SKEUOMORPH, highContrast = true)
+        val enabledExplicitHc = resolveRoundedTactileBevelRimColor(
+            rimColor = explicitRim,
+            outlineVariant = cs.outlineVariant,
+            surfaceContainerHigh = cs.surfaceContainerHigh,
+            enabled = true,
+            highContrast = true,
         )
-        val disabledExplicit = resolveRoundedTactileBevelRimColor(
+        assertTrue(
+            "Explicit custom rimColor must meet 4.5:1 in HC mode",
+            ColorContrast.contrastRatio(enabledExplicitHc, cs.surfaceContainerHigh) >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+        )
+        val disabledExplicitHc = resolveRoundedTactileBevelRimColor(
             rimColor = explicitRim,
             outlineVariant = cs.outlineVariant,
             surfaceContainerHigh = cs.surfaceContainerHigh,
@@ -229,10 +243,35 @@ class SkeuomorphRoundedBevelForShapeTest {
             highContrast = true,
         )
         assertEquals(
-            explicitRim.alpha * ROUNDED_TACTILE_BEVEL_DISABLED_ALPHA_SCALE,
-            disabledExplicit.alpha,
+            enabledExplicitHc.alpha * ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA,
+            disabledExplicitHc.alpha,
             0.005f,
         )
-        assertEquals(explicitRim.copy(alpha = disabledExplicit.alpha), disabledExplicit)
+        assertEquals(enabledExplicitHc.copy(alpha = disabledExplicitHc.alpha), disabledExplicitHc)
+
+        val enabledExplicitStd = resolveRoundedTactileBevelRimColor(
+            rimColor = explicitRim,
+            outlineVariant = cs.outlineVariant,
+            surfaceContainerHigh = cs.surfaceContainerHigh,
+            enabled = true,
+            highContrast = false,
+        )
+        assertTrue(
+            "Explicit custom rimColor must meet 3.0:1 in standard mode",
+            ColorContrast.contrastRatio(enabledExplicitStd, cs.surfaceContainerHigh) >= ColorContrast.WCAG_AA_CHROME,
+        )
+        val disabledExplicitStd = resolveRoundedTactileBevelRimColor(
+            rimColor = explicitRim,
+            outlineVariant = cs.outlineVariant,
+            surfaceContainerHigh = cs.surfaceContainerHigh,
+            enabled = false,
+            highContrast = false,
+        )
+        assertEquals(
+            enabledExplicitStd.alpha * ROUNDED_TACTILE_BEVEL_DISABLED_ALPHA_SCALE,
+            disabledExplicitStd.alpha,
+            0.005f,
+        )
+        assertEquals(enabledExplicitStd.copy(alpha = disabledExplicitStd.alpha), disabledExplicitStd)
     }
 }

@@ -71,6 +71,7 @@ class ViewerHost private constructor(
     private val socialPresenceDomain: ViewerHostSocialPresenceDomainImpl,
     private val notificationsDomain: ViewerHostNotificationsDomainImpl,
     private val worldNavigationDomain: ViewerHostWorldNavigationDomainImpl,
+    private val explorationDomain: ViewerHostExplorationDomainImpl,
     internal val inventoryAppearanceDomain: ViewerHostInventoryAppearanceDomainImpl,
     private val accountGridDomain: ViewerHostAccountGridDomainImpl,
     private val settingsDiagnosticsDomain: ViewerHostSettingsDiagnosticsDomainImpl,
@@ -84,6 +85,7 @@ class ViewerHost private constructor(
     ViewerHostSocialPresenceDomain by socialPresenceDomain,
     ViewerHostNotificationsDomain by notificationsDomain,
     ViewerHostWorldNavigationDomain by worldNavigationDomain,
+    ViewerHostExplorationDomain by explorationDomain,
     ViewerHostInventoryAppearanceDomain by inventoryAppearanceDomain,
     ViewerHostAccountGridDomain by accountGridDomain,
     ViewerHostSettingsDiagnosticsDomain by settingsDiagnosticsDomain {
@@ -98,6 +100,7 @@ class ViewerHost private constructor(
         ViewerHostSocialPresenceDomainImpl(runtime),
         ViewerHostNotificationsDomainImpl(runtime),
         ViewerHostWorldNavigationDomainImpl(runtime),
+        ViewerHostExplorationDomainImpl(runtime.app),
         ViewerHostInventoryAppearanceDomainImpl(runtime),
         ViewerHostAccountGridDomainImpl(runtime),
         ViewerHostSettingsDiagnosticsDomainImpl(runtime),

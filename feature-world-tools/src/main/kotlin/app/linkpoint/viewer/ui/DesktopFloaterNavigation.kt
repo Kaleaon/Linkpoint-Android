@@ -102,7 +102,7 @@ fun toggleDesktopFloaterInWorkspace(
         val panelDef = LpLayoutModel.def(floaterId)
         when {
             panel == null || !panel.open -> LpLayoutModel.openPanel(current, floaterId)
-            panel.minimised -> LpLayoutModel.openPanel(current, floaterId)
+            panel.minimised -> LpLayoutModel.unminimisePanel(current, floaterId)
             panelDef?.canClose == true -> LpLayoutModel.closePanel(current, floaterId)
             panelDef?.canMinimise == true -> LpLayoutModel.minimisePanel(current, floaterId)
             else -> current
@@ -160,7 +160,7 @@ fun clickDesktopFloaterPillInWorkspace(
         val panel = current.panels[floaterId]
         when {
             panel == null || !panel.open -> LpLayoutModel.openPanel(current, floaterId)
-            panel.minimised -> LpLayoutModel.openPanel(current, floaterId)
+            panel.minimised -> LpLayoutModel.unminimisePanel(current, floaterId)
             topFocusedId == floaterId -> LpLayoutModel.minimisePanel(current, floaterId)
             else -> current
         }

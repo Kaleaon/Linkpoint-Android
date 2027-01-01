@@ -113,6 +113,7 @@ interface ViewerHostRenderDomain {
     fun cycleObjectBudgetMetric()
     val parcelLandResourcesReport: StateFlow<Pair<app.linkpoint.core.model.ParcelBudgetScope, LandResourcesReport>?>
     fun updateParcelLandResourcesReport(scope: app.linkpoint.core.model.ParcelBudgetScope, report: LandResourcesReport?)
+    fun clearParcelLandResourcesReport()
     val parcelBudgetSnapshotState: StateFlow<ParcelBudgetSnapshotState>
     fun requestParcelBudgetRefresh()
     var residentTextureBytesProvider: ((UUID) -> Long?)?

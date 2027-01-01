@@ -433,6 +433,7 @@ class AdaptiveActionBarPrimitivesComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("transactions_actions_more_menu").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("transactions_buy_linden_button").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("transactions_web_history_button").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("transactions_export_csv_button").assertIsDisplayed()
     }
 

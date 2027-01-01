@@ -6,6 +6,7 @@ import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.ResolvedPbr
+import app.linkpoint.core.scene.SpecularChannelMode
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.world.gles.GlesDrawItem
@@ -21,6 +22,7 @@ import app.linkpoint.viewer.world.gles.GlesSplitSheenCache
 import app.linkpoint.viewer.world.gles.GlesTextureSlot
 import app.linkpoint.viewer.world.gles.applyUploadedTexturesToDrawItems
 import app.linkpoint.viewer.world.gles.rebindOrClearDrawItemsTexture
+import app.linkpoint.viewer.world.gles.resolveGlesExtUnit12Binding
 import app.linkpoint.viewer.world.gles.resolveGlesExtendedPbrTextures
 import app.linkpoint.viewer.world.gles.resolveGlesFaceMaterial
 import app.linkpoint.viewer.world.shared.ClearcoatChannelMask
@@ -109,6 +111,9 @@ class GlesExtendedPbrTest {
         iridescenceFactor: Float = 0f,
         iridescenceIor: Float = 1.3f,
         iridescenceThickness: Float = 0f,
+        hasSpecularMap: Boolean = false,
+        specularTexGlId: Int = 0,
+        specularChannelMask: Float = if (hasSpecularMap) SpecularChannelMode.MASK_RGBA else SpecularChannelMode.MASK_NONE,
         hasClearcoatMap: Boolean = false,
         clearcoatTexGlId: Int = 0,
         clearcoatChannelMask: Float = ClearcoatChannelMask.NONE,
@@ -151,6 +156,9 @@ class GlesExtendedPbrTest {
         iridescenceFactor = iridescenceFactor,
         iridescenceIor = iridescenceIor,
         iridescenceThickness = iridescenceThickness,
+        hasSpecularMap = hasSpecularMap,
+        specularTexGlId = specularTexGlId,
+        specularChannelMask = specularChannelMask,
         hasClearcoatMap = hasClearcoatMap,
         clearcoatTexGlId = clearcoatTexGlId,
         clearcoatChannelMask = clearcoatChannelMask,
@@ -297,6 +305,16 @@ class GlesExtendedPbrTest {
             assertTrue(es3Std.fragmentSource.contains("evalThinFilmIridescenceFresnel"))
             assertTrue(es3Std.fragmentSource.contains("cotangentFrame"))
             assertTrue(es3Std.fragmentSource.contains("uniform vec2 uClearCoatParams;"))
+            assertTrue(es3Std.fragmentSource.contains("uniform vec4 uSpecularMapParams;"))
+            assertTrue(es3Std.fragmentSource.contains("uniform vec4 uKhrSpecularXform;"))
+            assertTrue(es3Std.fragmentSource.contains("uniform vec2 uKhrSpecularRot;"))
+            assertTrue(es3Std.fragmentSource.contains("uExtMapFlags.y <= 0.5 && uSpecularMapParams.x > 0.5 && uSpecularMapParams.w > 0.5"))
+            assertTrue(es3Std.fragmentSource.contains("specTex = texture(uClearcoatNormalMap, specSampleUv);"))
+            val specModIdx = es3Std.fragmentSource.indexOf("specularColorFactor *= specTex.rgb;")
+            val iridBlendIdx = es3Std.fragmentSource.indexOf("specularColorFactor = mix(specularColorFactor, iridF0Scale, iridFactor);")
+            assertTrue("Specular color modulation must exist", specModIdx >= 0)
+            assertTrue("Thin-film iridescence blend must exist", iridBlendIdx >= 0)
+            assertTrue("Specular color modulation must run before thin-film iridescence blending", specModIdx < iridBlendIdx)
 
             // ES 2.0 and ES 3.0 CONSTRAINED delegate to base lit shader byte-for-byte.
             val baseId = if (id == GlesShaderProgramId.PRIM_LIT_EXT) {
@@ -321,6 +339,10 @@ class GlesExtendedPbrTest {
         val instSamplers = samplerRegex.findAll(instExt.fragmentSource).map { it.groupValues[1] }.toList()
         assertTrue(instSamplers.size <= 16)
         assertTrue("uAnisotropyMap" in instSamplers)
+        assertFalse("uSpecularMap" in instSamplers)
+        assertTrue(instExt.fragmentSource.contains("uniform vec4 uSpecularMapParams;"))
+        assertTrue(instExt.fragmentSource.contains("uniform vec4 uKhrSpecularXform;"))
+        assertTrue(instExt.fragmentSource.contains("uniform vec2 uKhrSpecularRot;"))
         assertTrue("layout(std140) uniform InstanceUniforms" in instExt.vertexSource)
         assertNull(GlesShaderCatalog.instancedShaderPair(GlesShaderProgramId.RIGGED_MESH_EXT))
 
@@ -702,5 +724,114 @@ class GlesExtendedPbrTest {
         assertFalse(dtItems[0].hasSheenMap)
         assertEquals(0, dtItems[0].sheenTexGlId)
         assertEquals(DiffuseTransmissionChannelMask.NONE, dtItems[0].diffuseTransmissionChannelMask)
+    }
+
+    @Test
+    fun extendedPbrUnit12MultiplexingEnforcesMutualExclusionAndSplitsInstancedSpecularBatches() {
+        val whiteTexId = 1
+
+        // Specular map only -> binds specular texture, clearcoat normal inactive.
+        val specOnly = drawItem(
+            localId = 301L,
+            anisotropyStrength = 0.5f,
+            hasSpecularMap = true,
+            specularTexGlId = 901,
+        )
+        val specOnlyBinding = resolveGlesExtUnit12Binding(specOnly, allowLayeredPbr = true, whiteTextureId = whiteTexId)
+        assertTrue(specOnlyBinding.useSpecularMap)
+        assertFalse(specOnlyBinding.useClearcoatNormalMap)
+        assertEquals(901, specOnlyBinding.textureGlId)
+
+        // Clearcoat normal map only -> binds clearcoat normal texture, specular inactive.
+        val ccNormOnly = drawItem(
+            localId = 302L,
+            hasClearcoatNormalMap = true,
+            clearcoatNormalTexGlId = 902,
+        )
+        val ccNormOnlyBinding = resolveGlesExtUnit12Binding(ccNormOnly, allowLayeredPbr = true, whiteTextureId = whiteTexId)
+        assertFalse(ccNormOnlyBinding.useSpecularMap)
+        assertTrue(ccNormOnlyBinding.useClearcoatNormalMap)
+        assertEquals(902, ccNormOnlyBinding.textureGlId)
+
+        // Both maps present -> specular takes precedence on unit 12 and disables clearcoat normal.
+        val bothMaps = drawItem(
+            localId = 303L,
+            hasSpecularMap = true,
+            specularTexGlId = 903,
+            hasClearcoatNormalMap = true,
+            clearcoatNormalTexGlId = 904,
+        )
+        val bothBinding = resolveGlesExtUnit12Binding(bothMaps, allowLayeredPbr = true, whiteTextureId = whiteTexId)
+        assertTrue(bothBinding.useSpecularMap)
+        assertFalse(bothBinding.useClearcoatNormalMap)
+        assertEquals(903, bothBinding.textureGlId)
+
+        // Under thermal throttling / battery saver (allowLayeredPbr = false), specular remains active
+        // while clearcoat normal is disabled.
+        val throttledBothBinding = resolveGlesExtUnit12Binding(bothMaps, allowLayeredPbr = false, whiteTextureId = whiteTexId)
+        assertTrue(throttledBothBinding.useSpecularMap)
+        assertFalse(throttledBothBinding.useClearcoatNormalMap)
+        assertEquals(903, throttledBothBinding.textureGlId)
+
+        val throttledCcNormBinding = resolveGlesExtUnit12Binding(ccNormOnly, allowLayeredPbr = false, whiteTextureId = whiteTexId)
+        assertFalse(throttledCcNormBinding.useSpecularMap)
+        assertFalse(throttledCcNormBinding.useClearcoatNormalMap)
+        assertEquals(whiteTexId, throttledCcNormBinding.textureGlId)
+
+        // Legacy specular mode disables both unit 12 maps and falls back to whiteTextureId.
+        val legacyItem = drawItem(
+            localId = 304L,
+            legacySpecularMode = true,
+            hasSpecularMap = true,
+            specularTexGlId = 905,
+            hasClearcoatNormalMap = true,
+            clearcoatNormalTexGlId = 906,
+        )
+        val legacyBinding = resolveGlesExtUnit12Binding(legacyItem, allowLayeredPbr = true, whiteTextureId = whiteTexId)
+        assertFalse(legacyBinding.useSpecularMap)
+        assertFalse(legacyBinding.useClearcoatNormalMap)
+        assertEquals(whiteTexId, legacyBinding.textureGlId)
+
+        // Static instancing on PRIM_LIT_EXT batches matching specular map bindings and splits when
+        // specular texture GL IDs or channel masks differ.
+        val specExtA1 = drawItem(
+            localId = 310L,
+            mesh = "carPanel",
+            anisotropyStrength = 0.6f,
+            hasSpecularMap = true,
+            specularTexGlId = 910,
+            specularChannelMask = SpecularChannelMode.MASK_RGBA,
+        )
+        val specExtA2 = drawItem(
+            localId = 311L,
+            mesh = "carPanel",
+            anisotropyStrength = 0.6f,
+            hasSpecularMap = true,
+            specularTexGlId = 910,
+            specularChannelMask = SpecularChannelMode.MASK_RGBA,
+        )
+        val specExtDiffTex = drawItem(
+            localId = 312L,
+            mesh = "carPanel",
+            anisotropyStrength = 0.6f,
+            hasSpecularMap = true,
+            specularTexGlId = 911,
+            specularChannelMask = SpecularChannelMode.MASK_RGBA,
+        )
+        val specExtDiffMask = drawItem(
+            localId = 313L,
+            mesh = "carPanel",
+            anisotropyStrength = 0.6f,
+            hasSpecularMap = true,
+            specularTexGlId = 910,
+            specularChannelMask = SpecularChannelMode.MASK_ALPHA,
+        )
+        val specBatches = GlesDrawListPlanner.planOpaqueInstanceBatches(
+            listOf(specExtA1, specExtA2, specExtDiffTex, specExtDiffMask),
+        )
+        assertEquals(3, specBatches.size)
+        val instancedSpecBatch = specBatches.first { it.isInstanced }
+        assertEquals(GlesShaderProgramId.PRIM_LIT_EXT, instancedSpecBatch.programId)
+        assertEquals(2, instancedSpecBatch.instanceCount)
     }
 }

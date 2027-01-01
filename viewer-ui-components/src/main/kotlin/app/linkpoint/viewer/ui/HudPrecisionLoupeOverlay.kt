@@ -64,7 +64,6 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.RadialHudStyle
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
@@ -103,7 +102,7 @@ data class HudLoupeCrosshairStyle(
 /**
  * Pure resolver for [HudPrecisionLoupeOverlay]'s projected crosshair lines.
  *
- * In Cyberpunk mode (`RadialHudStyle.CYBERPUNK_OCTAGON`), the crosshair uses an opaque primary
+ * In Cyberpunk mode (`radialHudChrome.useOctagonGeometry`), the crosshair uses an opaque primary
  * foreground stroke backed by a WCAG-verified contrast halo (`>= look.chromeFloor`) and honors the
  * `2.dp` High Contrast hairline floor via [resolveHighContrastHairlineWidth]. Non-Cyberpunk themes
  * retain the existing unbacked `1.dp` translucent primary crosshair.
@@ -113,7 +112,7 @@ fun resolveHudLoupeCrosshairStyle(
     colorScheme: ColorScheme,
     extra: LinkpointColors,
 ): HudLoupeCrosshairStyle {
-    if (look.radialHudStyle != RadialHudStyle.CYBERPUNK_OCTAGON) {
+    if (!look.radialHudChrome.useOctagonGeometry) {
         return HudLoupeCrosshairStyle(
             strokeColor = colorScheme.primary.copy(alpha = 0.78f),
             haloColor = null,
@@ -433,7 +432,7 @@ fun HudPrecisionLoupeOverlay(
         )
 
         val lp = LocalLinkpoint.current
-        val isCyberpunk = look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON
+        val isCyberpunk = look.radialHudChrome.useOctagonGeometry
         val fingerRingRadiusPx = with(density) { 14.dp.toPx() }
         val fingerRingStrokeWidthPx = with(density) { 2.dp.toPx() }
         val fingerRingHaloPadPx = with(density) { 2.dp.toPx() }
@@ -796,7 +795,7 @@ fun HudTapMacroNameDialog(
     val densityTokens = LocalLinkpointLook.current.densityTokens
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = title,
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),

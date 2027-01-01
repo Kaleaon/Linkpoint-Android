@@ -389,6 +389,10 @@ internal class ViewerHostRenderDomainImpl(
         }
     }
 
+    override fun clearParcelLandResourcesReport() {
+        _parcelLandResourcesReport.value = null
+    }
+
     private val parcelBudgetSnapshotCoordinator: ParcelBudgetSnapshotCoordinator by lazy {
         with(host) {
             ParcelBudgetSnapshotCoordinator(
@@ -403,6 +407,7 @@ internal class ViewerHostRenderDomainImpl(
                 currentScopeProvider = session::currentParcelBudgetScope,
                 referencePosProvider = { session.agentPosition.value },
                 residentTextureBytesLookup = ::residentBytesForTexture,
+                gridCapabilityProfileFlow = session.gridCapabilityProfile,
                 computeDispatcher = Dispatchers.Default,
             )
         }

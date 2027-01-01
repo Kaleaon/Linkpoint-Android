@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.mock.ObjectPackets
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.LandResourcesReport
@@ -8,6 +9,7 @@ import app.linkpoint.core.model.LandScriptObjectEntry
 import app.linkpoint.core.model.ParcelBudgetFootprint
 import app.linkpoint.core.model.ParcelBudgetScope
 import app.linkpoint.core.model.ScriptResourceSummary
+import app.linkpoint.core.net.GridCapabilityProfile
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Received
 import app.linkpoint.core.scene.ObjectCostData
@@ -66,12 +68,14 @@ class ParcelBudgetSnapshotCoordinatorTest {
         localId: Int = 7,
         revision: Long = 1L,
         footprint: ParcelBudgetFootprint = fullRegionFootprint(),
+        gridKey: String = GridCacheKey.DEFAULT,
     ): ParcelBudgetScope = ParcelBudgetScope(
         agentId = agentId,
         regionHandle = regionHandle,
         localId = localId,
         revision = revision,
         footprint = footprint,
+        gridKey = gridKey,
     )
 
     @Test
@@ -510,5 +514,91 @@ class ParcelBudgetSnapshotCoordinatorTest {
             hostScope.cancel()
             bgExecutor.shutdownNow()
         }
+    }
+
+    @Test
+    fun gridCapabilityProfileChangeRecomputesScopeAndIgnoresCachedLandResourcesReportFromPriorGrid() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scene = SceneStore()
+        val objId = UUID.randomUUID()
+        scene.putForTest(
+            SimObject(
+                localId = 101L,
+                fullId = objId,
+                pcode = PCode.PRIM,
+                position = Vec3(20f, 20f, 25f),
+            ),
+        )
+        val footprint = fullRegionFootprint()
+        val gridProfileFlow = MutableStateFlow(GridCapabilityProfile(gridCacheKey = "osgrid"))
+        val scopeOnOsgrid = testScope(footprint = footprint, gridKey = "osgrid")
+        val scopeOnKitely = testScope(footprint = footprint, gridKey = "kitely")
+        val reportOnOsgrid = LandResourcesReport(
+            summary = ScriptResourceSummary(
+                usedMemoryBytes = 256L * 1024L,
+                availableMemoryBytes = 1024L * 1024L,
+                usedUrls = 3,
+                availableUrls = 20,
+            ),
+            objects = listOf(
+                LandScriptObjectEntry(
+                    objectId = objId,
+                    name = "OSGrid Scripted Fountain",
+                    ownerId = null,
+                    memoryBytes = 256L * 1024L,
+                    urls = 3,
+                ),
+            ),
+        )
+        val landResourcesFlow = MutableStateFlow<Pair<ParcelBudgetScope, LandResourcesReport>?>(
+            scopeOnOsgrid to reportOnOsgrid,
+        )
+        val buildCount = AtomicInteger(0)
+
+        val coordinator = ParcelBudgetSnapshotCoordinator(
+            scope = backgroundScope,
+            sceneProvider = { scene },
+            connectionStateFlow = MutableStateFlow(ConnectionState.CONNECTED),
+            regionFlow = MutableStateFlow(null),
+            parcelFlow = MutableStateFlow(null),
+            agentPositionFlow = MutableStateFlow(Vec3(20f, 20f, 25f)),
+            parcelPropertiesRevisionFlow = MutableStateFlow(1L),
+            landResourcesReportFlow = landResourcesFlow,
+            currentScopeProvider = {
+                testScope(footprint = footprint, gridKey = gridProfileFlow.value.gridCacheKey)
+            },
+            referencePosProvider = { Vec3(20f, 20f, 25f) },
+            residentTextureBytesLookup = { null },
+            gridCapabilityProfileFlow = gridProfileFlow,
+            computeDispatcher = dispatcher,
+            debounceMs = 0L,
+            fallbackRefreshIntervalMs = 0L,
+            snapshotBuilder = { s, refPos, report, texLookup, metric, includeRoot ->
+                val _ = buildCount.incrementAndGet()
+                ParcelBudgetAggregator.buildSnapshot(
+                    scene = s,
+                    referencePos = refPos,
+                    landResourcesReport = report,
+                    residentTextureBytesLookup = texLookup,
+                    sortMetric = metric,
+                    includeRoot = includeRoot,
+                )
+            },
+        )
+
+        val job = launch { coordinator.snapshotState.collect {} }
+        runCurrent()
+        assertEquals(1, buildCount.get())
+        assertEquals(scopeOnOsgrid, coordinator.snapshotState.value.scope)
+        assertEquals(256L, coordinator.snapshotState.value.snapshot.totalScriptMemoryKb)
+
+        // Switching grid capability profile recomputes scope and drops prior-grid LandResourcesReport.
+        gridProfileFlow.value = GridCapabilityProfile(gridCacheKey = "kitely")
+        runCurrent()
+        assertEquals(2, buildCount.get())
+        assertEquals(scopeOnKitely, coordinator.snapshotState.value.scope)
+        assertNull(coordinator.snapshotState.value.snapshot.totalScriptMemoryKb)
+
+        job.cancel()
     }
 }

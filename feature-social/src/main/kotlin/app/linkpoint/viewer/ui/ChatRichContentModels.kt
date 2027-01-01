@@ -216,6 +216,7 @@ data class ChatMessageActionTarget(
     val canBlock: Boolean,
     val isMuted: Boolean,
     val canSendIm: Boolean = false,
+    val canFocusCamera: Boolean = false,
     val canTranslate: Boolean = true,
     val isTranslated: Boolean = false,
     val showingOriginal: Boolean = false,

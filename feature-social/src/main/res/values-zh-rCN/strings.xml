@@ -502,6 +502,7 @@
     <string name="social_chat_emoji_recent_empty">暂无最近使用的表情符号</string>
     <string name="social_chat_emoji_search_clear_cd">清除表情符号搜索</string>
     <string name="social_chat_emoji_search_placeholder">搜索表情符号…</string>
+    <string name="social_chat_focus_camera">聚焦镜头</string>
     <string name="social_chat_gesture_chip_cd">插入手势触发词 %1$s（%2$s）</string>
     <string name="social_chat_gesture_play_cd">立即播放手势 %1$s</string>
     <string name="social_chat_group_roster_block_personally">个人屏蔽</string>
@@ -537,12 +538,15 @@
     <string name="social_chat_history_next_cd">下一条已发送消息</string>
     <string name="social_chat_history_recalling">正在调出已发送消息</string>
     <string name="social_chat_logs_loading">正在加载聊天记录…</string>
+    <string name="social_chat_look_at_last_chatter">看向最后发言者</string>
     <string name="social_chat_mention_chip_cd">提及 %1$s</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="other">提及 %1$s，距离 %2$d 米</item>
     </plurals>
     <string name="social_chat_open_profile">打开配置文件</string>
     <string name="social_chat_send_im">发送私信</string>
+    <string name="social_chat_slash_command_chip_cd">插入命令 %1$s（%2$s）</string>
+    <string name="social_chat_slash_command_hint_cd">命令语法 %1$s（%2$s）</string>
     <string name="social_chat_unblock_resident">解除封锁</string>
     <string name="social_contact_set_color_swatch_cd">色块 %1$d</string>
     <string name="social_contact_sets_alerts_muted">已静音提醒</string>
@@ -682,6 +686,15 @@
     <string name="social_presence_vip_skip_auto_reply_summary">不向星标 VIP 好友发送忙碌自动回复</string>
     <string name="social_presence_vip_skip_auto_reply_title">对 VIP 好友跳过忙碌自动回复</string>
     <string name="social_profile_add_pick_here">将当前位置添加到精选</string>
+    <plurals name="social_profile_age_days">
+        <item quantity="other">%1$d天</item>
+    </plurals>
+    <plurals name="social_profile_age_months">
+        <item quantity="other">%1$d个月</item>
+    </plurals>
+    <plurals name="social_profile_age_years">
+        <item quantity="other">%1$d年</item>
+    </plurals>
     <string name="social_profile_classified_ad_default_title">分类广告</string>
     <string name="social_profile_classified_auto_renew_suffix">" · 自动续期"</string>
     <string name="social_profile_classified_details">分类广告详情</string>
@@ -707,6 +720,7 @@
     <string name="social_profile_error_save_pick">无法保存精选地点。</string>
     <string name="social_profile_extras_auto_renew_weekly">每周自动续订</string>
     <string name="social_profile_extras_born">出生日期:%1$s</string>
+    <string name="social_profile_extras_born_with_age">出生日期:%1$s（%2$s）</string>
     <string name="social_profile_extras_classified_default">分类广告</string>
     <string name="social_profile_extras_copy_uuid">复制 UUID</string>
     <string name="social_profile_extras_delete_classified_cd">删除分类广告</string>
@@ -733,6 +747,9 @@
     <string name="social_profile_loading_pick_details">正在加载精选详情…</string>
     <string name="social_profile_new_classified_listing">新建分类广告</string>
     <string name="social_profile_new_pick">新建精选地点</string>
+    <string name="social_profile_payment_info_none">未登记付款信息</string>
+    <string name="social_profile_payment_info_on_file">已登记付款信息</string>
+    <string name="social_profile_payment_info_used">已使用付款信息</string>
     <string name="social_profile_pick_default_name">我的精选</string>
     <string name="social_profile_pick_details">精选地点详情</string>
     <string name="social_profile_pick_fallback_name">精选地点</string>

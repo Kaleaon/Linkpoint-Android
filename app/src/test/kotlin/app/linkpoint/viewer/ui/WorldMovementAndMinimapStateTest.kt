@@ -198,7 +198,7 @@ class WorldMovementAndMinimapStateTest {
         assertTrue("pointerInput must be keyed on Unit so motion/rotation never cancels gestures", ".pointerInput(Unit)" in overlay)
         assertTrue("rememberUpdatedState(selfPos)" in overlay)
         assertTrue("rememberUpdatedState(cameraYawRad)" in overlay)
-        assertTrue("rememberUpdatedState(state.zoom)" in overlay)
+        assertTrue("rememberUpdatedState(state.effectiveSpanMeters)" in overlay)
         assertTrue("rememberUpdatedState(state.rotateWithCamera)" in overlay)
         assertTrue("rememberUpdatedState(onTapWalk)" in overlay)
         assertTrue("rememberUpdatedState(onLongPressTeleport)" in overlay)
@@ -536,7 +536,7 @@ class WorldMovementAndMinimapStateTest {
                 isSeated = false,
                 isFlying = false,
                 hasVerticalScriptCapture = false,
-                hwUp = 1,
+                verticalInput = 1,
                 elapsedMs = 499L,
             ),
         )
@@ -548,12 +548,12 @@ class WorldMovementAndMinimapStateTest {
                 isSeated = false,
                 isFlying = false,
                 hasVerticalScriptCapture = false,
-                hwUp = 1,
+                verticalInput = 1,
                 elapsedMs = 1L,
             ),
         )
 
-        // Remains latched while hwUp stays non-zero (even if flight was rejected by RLVa).
+        // Remains latched while verticalInput stays non-zero (even if flight was rejected by RLVa).
         assertEquals(
             null,
             tracker.step(
@@ -562,7 +562,7 @@ class WorldMovementAndMinimapStateTest {
                 isSeated = false,
                 isFlying = false,
                 hasVerticalScriptCapture = false,
-                hwUp = 1,
+                verticalInput = 1,
                 elapsedMs = 600L,
             ),
         )
@@ -576,7 +576,7 @@ class WorldMovementAndMinimapStateTest {
                 isSeated = false,
                 isFlying = true,
                 hasVerticalScriptCapture = false,
-                hwUp = 0,
+                verticalInput = 0,
                 elapsedMs = 16L,
             ),
         )
@@ -588,7 +588,7 @@ class WorldMovementAndMinimapStateTest {
                 isSeated = false,
                 isFlying = true,
                 hasVerticalScriptCapture = false,
-                hwUp = -1,
+                verticalInput = -1,
                 elapsedMs = 250L,
             ),
         )
@@ -600,7 +600,7 @@ class WorldMovementAndMinimapStateTest {
                 isSeated = false,
                 isFlying = true,
                 hasVerticalScriptCapture = false,
-                hwUp = -1,
+                verticalInput = -1,
                 elapsedMs = 250L,
             ),
         )
@@ -614,7 +614,7 @@ class WorldMovementAndMinimapStateTest {
                 isSeated = false,
                 isFlying = true,
                 hasVerticalScriptCapture = false,
-                hwUp = -1,
+                verticalInput = -1,
                 elapsedMs = 600L,
             ),
         )
@@ -632,7 +632,7 @@ class WorldMovementAndMinimapStateTest {
                 isSeated = false,
                 isFlying = false,
                 hasVerticalScriptCapture = false,
-                hwUp = 1,
+                verticalInput = 1,
                 elapsedMs = 600L,
             ),
         )
@@ -644,7 +644,7 @@ class WorldMovementAndMinimapStateTest {
                 isSeated = false,
                 isFlying = false,
                 hasVerticalScriptCapture = false,
-                hwUp = 1,
+                verticalInput = 1,
                 elapsedMs = 600L,
             ),
         )
@@ -656,7 +656,7 @@ class WorldMovementAndMinimapStateTest {
                 isSeated = true,
                 isFlying = false,
                 hasVerticalScriptCapture = false,
-                hwUp = 1,
+                verticalInput = 1,
                 elapsedMs = 600L,
             ),
         )
@@ -668,7 +668,7 @@ class WorldMovementAndMinimapStateTest {
                 isSeated = false,
                 isFlying = false,
                 hasVerticalScriptCapture = true,
-                hwUp = 1,
+                verticalInput = 1,
                 elapsedMs = 600L,
             ),
         )
@@ -680,8 +680,122 @@ class WorldMovementAndMinimapStateTest {
                 isSeated = false,
                 isFlying = true,
                 hasVerticalScriptCapture = true,
-                hwUp = -1,
+                verticalInput = -1,
                 elapsedMs = 600L,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveAutomaticFlyVerticalInputHandlesTouchHoldsOppositePressesAndHardwarePrecedence() {
+        // Touch jump and crouch holds when hardware input is idle.
+        assertEquals(1, resolveAutomaticFlyVerticalInput(hwUp = 0, upPressed = true, downPressed = false))
+        assertEquals(-1, resolveAutomaticFlyVerticalInput(hwUp = 0, upPressed = false, downPressed = true))
+
+        // Idle and opposite touch presses cancel to 0.
+        assertEquals(0, resolveAutomaticFlyVerticalInput(hwUp = 0, upPressed = false, downPressed = false))
+        assertEquals(0, resolveAutomaticFlyVerticalInput(hwUp = 0, upPressed = true, downPressed = true))
+
+        // Hardware vertical input takes precedence over touch presses.
+        assertEquals(1, resolveAutomaticFlyVerticalInput(hwUp = 1, upPressed = false, downPressed = true))
+        assertEquals(-1, resolveAutomaticFlyVerticalInput(hwUp = -1, upPressed = true, downPressed = false))
+        assertEquals(1, resolveAutomaticFlyVerticalInput(hwUp = 1, upPressed = true, downPressed = true))
+    }
+
+    @Test
+    fun automaticFlyTouchHoldsTriggerTakeoffLandingAndIgnoreTapPulses() {
+        val tracker = AutomaticFlyHoldTracker()
+
+        // Short tap pulses (stepUp only, neither upPressed nor downPressed held) never advance the timer.
+        val tapOnlyInput = resolveAutomaticFlyVerticalInput(hwUp = 0, upPressed = false, downPressed = false)
+        assertEquals(0, tapOnlyInput)
+        assertEquals(
+            null,
+            tracker.step(
+                enabled = true,
+                connected = true,
+                isSeated = false,
+                isFlying = false,
+                hasVerticalScriptCapture = false,
+                verticalInput = tapOnlyInput,
+                elapsedMs = 600L,
+            ),
+        )
+
+        // Holding touch Jump starts accumulating; pressing Crouch simultaneously resets the hold timer.
+        assertEquals(
+            null,
+            tracker.step(
+                enabled = true,
+                connected = true,
+                isSeated = false,
+                isFlying = false,
+                hasVerticalScriptCapture = false,
+                verticalInput = resolveAutomaticFlyVerticalInput(hwUp = 0, upPressed = true, downPressed = false),
+                elapsedMs = 300L,
+            ),
+        )
+        assertEquals(
+            null,
+            tracker.step(
+                enabled = true,
+                connected = true,
+                isSeated = false,
+                isFlying = false,
+                hasVerticalScriptCapture = false,
+                verticalInput = resolveAutomaticFlyVerticalInput(hwUp = 0, upPressed = true, downPressed = true),
+                elapsedMs = 250L,
+            ),
+        )
+        // After opposite-press reset, a fresh 300 ms hold is still below the 500 ms threshold.
+        assertEquals(
+            null,
+            tracker.step(
+                enabled = true,
+                connected = true,
+                isSeated = false,
+                isFlying = false,
+                hasVerticalScriptCapture = false,
+                verticalInput = resolveAutomaticFlyVerticalInput(hwUp = 0, upPressed = true, downPressed = false),
+                elapsedMs = 300L,
+            ),
+        )
+        assertEquals(
+            AutomaticFlyTransition.START_FLYING,
+            tracker.step(
+                enabled = true,
+                connected = true,
+                isSeated = false,
+                isFlying = false,
+                hasVerticalScriptCapture = false,
+                verticalInput = resolveAutomaticFlyVerticalInput(hwUp = 0, upPressed = true, downPressed = false),
+                elapsedMs = 200L,
+            ),
+        )
+
+        // Release touch Jump, then hold touch Crouch while flying to land.
+        assertEquals(
+            null,
+            tracker.step(
+                enabled = true,
+                connected = true,
+                isSeated = false,
+                isFlying = true,
+                hasVerticalScriptCapture = false,
+                verticalInput = resolveAutomaticFlyVerticalInput(hwUp = 0, upPressed = false, downPressed = false),
+                elapsedMs = 16L,
+            ),
+        )
+        assertEquals(
+            AutomaticFlyTransition.STOP_FLYING,
+            tracker.step(
+                enabled = true,
+                connected = true,
+                isSeated = false,
+                isFlying = true,
+                hasVerticalScriptCapture = false,
+                verticalInput = resolveAutomaticFlyVerticalInput(hwUp = 0, upPressed = false, downPressed = true),
+                elapsedMs = 500L,
             ),
         )
     }

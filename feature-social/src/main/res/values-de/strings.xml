@@ -523,6 +523,7 @@
     <string name="social_chat_emoji_recent_empty">Noch keine zuletzt verwendeten Emojis</string>
     <string name="social_chat_emoji_search_clear_cd">Emoji-Suche leeren</string>
     <string name="social_chat_emoji_search_placeholder">Emojis suchen…</string>
+    <string name="social_chat_focus_camera">Kamera fokussieren</string>
     <string name="social_chat_gesture_chip_cd">Gestenauslöser %1$s (%2$s) einfügen</string>
     <string name="social_chat_gesture_play_cd">Geste %1$s jetzt abspielen</string>
     <string name="social_chat_group_roster_block_personally">Persönlich blockieren</string>
@@ -560,6 +561,7 @@
     <string name="social_chat_history_next_cd">Nächste gesendete Nachricht</string>
     <string name="social_chat_history_recalling">Gesendete Nachricht wird abgerufen</string>
     <string name="social_chat_logs_loading">Chatprotokolle werden geladen…</string>
+    <string name="social_chat_look_at_last_chatter">Letzten Sprecher ansehen</string>
     <string name="social_chat_mention_chip_cd">%1$s erwähnen</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="one">%1$s erwähnen, %2$d Meter entfernt</item>
@@ -567,6 +569,8 @@
     </plurals>
     <string name="social_chat_open_profile">Offenes Profil</string>
     <string name="social_chat_send_im">IM senden</string>
+    <string name="social_chat_slash_command_chip_cd">Befehl %1$s einfügen (%2$s)</string>
+    <string name="social_chat_slash_command_hint_cd">Befehlssyntax %1$s (%2$s)</string>
     <string name="social_chat_unblock_resident">Entsperren Resident</string>
     <string name="social_contact_set_color_swatch_cd">Farbmuster %1$d</string>
     <string name="social_contact_sets_alerts_muted">Benachrichtigungen stummgeschaltet</string>
@@ -713,6 +717,18 @@
     <string name="social_presence_vip_skip_auto_reply_summary">Keine automatischen Beschäftigt-Antworten an markierte VIP-Freunde senden</string>
     <string name="social_presence_vip_skip_auto_reply_title">Beschäftigt-Antwort für VIP-Freunde überspringen</string>
     <string name="social_profile_add_pick_here">Favorit am aktuellen Ort hinzufügen</string>
+    <plurals name="social_profile_age_days">
+        <item quantity="one">%1$d Tag</item>
+        <item quantity="other">%1$d Tage</item>
+    </plurals>
+    <plurals name="social_profile_age_months">
+        <item quantity="one">%1$d Monat</item>
+        <item quantity="other">%1$d Monate</item>
+    </plurals>
+    <plurals name="social_profile_age_years">
+        <item quantity="one">%1$d Jahr</item>
+        <item quantity="other">%1$d Jahre</item>
+    </plurals>
     <string name="social_profile_classified_ad_default_title">Kleinanzeige</string>
     <string name="social_profile_classified_auto_renew_suffix">" · Automatisch verlängern"</string>
     <string name="social_profile_classified_details">Kleinanzeigendetails</string>
@@ -740,6 +756,7 @@
     <string name="social_profile_error_save_pick">Empfehlung konnte nicht gespeichert werden.</string>
     <string name="social_profile_extras_auto_renew_weekly">Wöchentlich automatisch verlängern</string>
     <string name="social_profile_extras_born">Geboren: %1$s</string>
+    <string name="social_profile_extras_born_with_age">Geboren: %1$s (%2$s)</string>
     <string name="social_profile_extras_classified_default">Kleinanzeige</string>
     <string name="social_profile_extras_copy_uuid">Kopieren Sie UUID</string>
     <string name="social_profile_extras_delete_classified_cd">Kleinanzeige löschen</string>
@@ -766,6 +783,9 @@
     <string name="social_profile_loading_pick_details">Favoritendetails werden geladen…</string>
     <string name="social_profile_new_classified_listing">Neue Kleinanzeige</string>
     <string name="social_profile_new_pick">Neuer Favorit</string>
+    <string name="social_profile_payment_info_none">Keine Zahlungsdaten hinterlegt</string>
+    <string name="social_profile_payment_info_on_file">Zahlungsdaten hinterlegt</string>
+    <string name="social_profile_payment_info_used">Zahlungsdaten verwendet</string>
     <string name="social_profile_pick_default_name">Meine Wahl</string>
     <string name="social_profile_pick_details">Favoritendetails</string>
     <string name="social_profile_pick_fallback_name">Empfehlung</string>
