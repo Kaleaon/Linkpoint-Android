@@ -121,11 +121,19 @@ fun ThemedAlertDialog(
         onDismissRequest = onDismissRequest,
         headerContent = { style, focusRequester, _ ->
             if (style.topStripHeight > 0.dp) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(style.topStripHeight)
-                        .background(accentColor),
+                val hostMetrics = LocalChromeTopStripHostMetrics.current
+                val resolvedLook = LocalLinkpointLook.current
+                val resolvedSurfaceBg = hostMetrics?.surfaceBackground
+                    ?: containerColor.takeIf { it != Color.Unspecified && it.alpha > 0f }
+                    ?: style.containerColor.takeIf { it.alpha > 0f }
+                    ?: resolvedLook.panelSurface
+                ChromeTopAccentStrip(
+                    height = style.topStripHeight,
+                    accentColor = accentColor,
+                    surfaceBackground = resolvedSurfaceBg,
+                    outerBorderThickness = hostMetrics?.outerBorderThickness ?: 0.dp,
+                    chromeFloor = resolvedLook.chromeFloor,
+                    testTag = "alert_dialog_top_strip",
                 )
             }
             if (icon != null || title != null) {
