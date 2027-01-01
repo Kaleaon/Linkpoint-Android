@@ -7,7 +7,8 @@ Prunes superseded caches so active repository cache usage stays well below the
 1. ``gradle-build-cache-v2-``:
    - on ``refs/heads/main``, retain only the newest entry per canonical scope
      (``core``, ``android-spotless``, ``app-debug``, ``app-lint-debug``,
-     ``lib-lint-debug``, ``app-lint-release``, ``app-build``, ``wear-test``)
+     ``lib-lint-debug``, ``app-lint-release``, ``lib-lint-release``, ``app-build``,
+     ``wear-test``)
      and delete all legacy/non-canonical scopes;
    - on non-PR feature branches (``refs/heads/*`` where ``ref != refs/heads/main``),
      delete unconditionally so stray branch build caches do not linger.
@@ -127,6 +128,7 @@ CANONICAL_BUILD_CACHE_PREFIXES: dict[str, str] = {
     "gradle-build-cache-v2-Linux-app-lint-debug-": "app-lint-debug",
     "gradle-build-cache-v2-Linux-lib-lint-debug-": "lib-lint-debug",
     "gradle-build-cache-v2-Linux-app-lint-release-": "app-lint-release",
+    "gradle-build-cache-v2-Linux-lib-lint-release-": "lib-lint-release",
     "gradle-build-cache-v2-Linux-app-build-": "app-build",
     "gradle-build-cache-v2-Linux-wear-test-": "wear-test",
 }

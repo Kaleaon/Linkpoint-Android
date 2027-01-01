@@ -18,6 +18,9 @@ internal fun WorldScreenState.resetVehicleCockpitInputs(clearStandardPadPreferen
         controlState = vehicleCockpitState,
         clearStandardPadPreference = clearStandardPadPreference,
     )
+    turnStepJob?.cancel()
+    turnStepJob = null
+    stepTurn = 0
 }
 
 internal fun WorldScreenState.toggleVehicleThrottleLatch(direction: Int) {
@@ -49,6 +52,9 @@ internal fun WorldScreenState.nudgeVehicleSteeringTrim(direction: Int) {
 
 internal fun WorldScreenState.centerVehicleSteeringTrim() {
     vehicleCockpitState = vehicleCockpitState.copy(steeringTrim = 0)
+    turnStepJob?.cancel()
+    turnStepJob = null
+    stepTurn = 0
 }
 
 internal fun WorldScreenState.toggleVehicleAutoSlow() {
@@ -63,6 +69,11 @@ internal fun WorldScreenState.setVehiclePreferStandardPad(preferStandard: Boolea
         preferStandardPad = preferStandard,
         latchedThrottle = if (preferStandard) 0 else vehicleCockpitState.latchedThrottle,
     )
+    if (preferStandard) {
+        turnStepJob?.cancel()
+        turnStepJob = null
+        stepTurn = 0
+    }
 }
 
 internal fun WorldScreenState.releaseScriptControlsWithHaptic() {

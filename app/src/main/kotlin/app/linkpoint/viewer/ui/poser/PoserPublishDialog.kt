@@ -511,7 +511,7 @@ fun PoserPublishDialog(
                         label = stringResource(R.string.world_poser_publish_quoting),
                         labelStyle = MaterialTheme.typography.bodyMedium,
                         labelColor = MaterialTheme.colorScheme.onSurface,
-                        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: LinkpointLoadingLayout.Inline embedded inside dialog column
+                        contentPadding = PaddingValues(),
                         modifier = Modifier.testTag("poser_publish_quoting_indicator"),
                     )
                 }
@@ -560,7 +560,7 @@ fun PoserPublishDialog(
                         label = stringResource(R.string.world_poser_publish_uploading),
                         labelStyle = MaterialTheme.typography.bodyMedium,
                         labelColor = MaterialTheme.colorScheme.onSurface,
-                        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: LinkpointLoadingLayout.Inline embedded inside dialog column
+                        contentPadding = PaddingValues(),
                         modifier = Modifier.testTag("poser_publish_uploading_indicator"),
                     )
                 }

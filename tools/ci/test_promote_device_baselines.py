@@ -5239,6 +5239,13 @@ class InspectPromotionCandidateTests(unittest.TestCase):
                     workflow="Benchmark Baseline Refresh",
                 )
 
+    def test_schedule_aligns_after_mon_wed_fri_opensim_refreshes_and_sunday_refreshes(self) -> None:
+        workflow_text = (REPO_ROOT / ".github/workflows/promote-device-baselines.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("cron: '30 9 * * 0,1,3,5'", workflow_text)
+        self.assertIn("permissions:\n  contents: read\n", workflow_text)
+
 
 if __name__ == "__main__":
     unittest.main()

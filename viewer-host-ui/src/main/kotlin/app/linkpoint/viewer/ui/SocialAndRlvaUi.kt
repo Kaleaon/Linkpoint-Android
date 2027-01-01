@@ -999,7 +999,7 @@ fun LovenseConsentBanner(
         accentColor = cs.tertiary,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
             .testTag("lovense_consent_banner"),
     ) {
         Text(

@@ -84,6 +84,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 /**
@@ -91,6 +92,7 @@ import java.util.UUID
  * 11 refactored phone rows and [OutfitsBreadcrumbBar] minimum touch targets.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w320dp-h533dp")
 class NarrowPhoneRows320dpInvariantComposeRobolectricTest {
     @get:Rule
@@ -368,14 +370,16 @@ class NarrowPhoneRows320dpInvariantComposeRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            val nameBounds = composeRule.onNodeWithText(soundName)
-                .assertIsDisplayed()
-                .getUnclippedBoundsInRoot()
             val previewBounds = composeRule.onNodeWithTag("sound_ui_picker_preview_$assetId")
+                .performScrollTo()
                 .assertIsDisplayed()
                 .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
                 .getUnclippedBoundsInRoot()
+            val nameBounds = composeRule.onNodeWithText(soundName)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
             val selectBounds = composeRule.onNodeWithTag("sound_ui_picker_select_$assetId")
+                .performScrollTo()
                 .assertIsDisplayed()
                 .getUnclippedBoundsInRoot()
 
@@ -889,11 +893,13 @@ class NarrowPhoneRows320dpInvariantComposeRobolectricTest {
                 .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
                 .getUnclippedBoundsInRoot()
             val rpBounds = composeRule.onNodeWithTag("outfits_test_breadcrumb_segment_$rpId")
+                .performScrollTo()
                 .assertIsDisplayed()
                 .assertWidthIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
                 .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
                 .getUnclippedBoundsInRoot()
             val slBounds = composeRule.onNodeWithTag("outfits_test_breadcrumb_segment_$slId")
+                .performScrollTo()
                 .assertIsDisplayed()
                 .assertWidthIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
                 .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
@@ -1032,14 +1038,13 @@ class NarrowPhoneRows320dpInvariantComposeRobolectricTest {
                 composeRule.runOnIdle { activeFontScale = scale }
                 composeRule.waitForIdle()
 
-                val titleBounds = composeRule.onNodeWithText(soundName)
-                    .performScrollTo()
-                    .assertIsDisplayed()
-                    .getUnclippedBoundsInRoot()
                 val playBounds = composeRule.onNodeWithTag("blacklist_play_sound_$soundId")
                     .performScrollTo()
                     .assertIsDisplayed()
                     .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+                    .getUnclippedBoundsInRoot()
+                val titleBounds = composeRule.onNodeWithText(soundName)
+                    .assertIsDisplayed()
                     .getUnclippedBoundsInRoot()
                 val copyBounds = composeRule.onNodeWithTag("blacklist_copy_uuid_$soundId")
                     .performScrollTo()

@@ -338,9 +338,12 @@ fun AlertToastHost(
                                 .padding(top = 2.dp)
                                 .size(20.dp),
                         )
-                        val displayTitle = if (privacyShield.isActive) redactedTitle else item.title
-                        val displaySubtitle = if (privacyShield.isActive) "" else item.subtitle
-                        val displayBody = if (privacyShield.isActive) redactedBody else item.body
+                        val resolvedTitle = localizedNotificationTitle(item)
+                        val resolvedSubtitle = localizedNotificationSubtitle(item)
+                        val resolvedBody = localizedNotificationBody(item)
+                        val displayTitle = if (privacyShield.isActive) redactedTitle else resolvedTitle
+                        val displaySubtitle = if (privacyShield.isActive) "" else resolvedSubtitle
+                        val displayBody = if (privacyShield.isActive) redactedBody else resolvedBody
                         Column(
                             modifier = Modifier
                                 .weight(1f)
