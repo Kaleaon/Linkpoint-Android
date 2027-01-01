@@ -38,7 +38,11 @@
   "splitPane": {
     "defaultVisible": false,
     "optInToggleControl": true,
-    "preserveKeyboardShortcutsWhenOpen": ["Ctrl+Shift+K", "Ctrl+K", "Cmd+K"]
+    "preserveKeyboardShortcutsWhenOpen": [
+      "Ctrl+Shift+K",
+      "Ctrl+K",
+      "Cmd+K"
+    ]
   },
   "moreHub": {
     "defaultExpandedCategories": [
@@ -97,7 +101,9 @@
         "manualToggleOverridesSearchAutoExpand": true
       },
       "controls": {
-        "defaultExpandedSections": ["controls_hardware_input"],
+        "defaultExpandedSections": [
+          "controls_hardware_input"
+        ],
         "defaultCollapsedSections": [
           "controls_double_tap_land",
           "controls_action_wheel",
@@ -108,7 +114,9 @@
         "manualToggleOverridesSearchAutoExpand": true
       },
       "developer": {
-        "defaultExpandedSections": ["dev_overview"],
+        "defaultExpandedSections": [
+          "dev_overview"
+        ],
         "defaultCollapsedSections": [
           "dev_3d_hud",
           "dev_keypad_mode",
@@ -154,7 +162,11 @@
   },
   "worldHud": {
     "progressiveDisclosureClusters": true,
-    "defaultTopEssentialsCompact": ["SOUND", "QUICK_PREFS", "TOOLS_MENU"],
+    "defaultTopEssentialsCompact": [
+      "SOUND",
+      "QUICK_PREFS",
+      "TOOLS_MENU"
+    ],
     "defaultTopEssentialsTablet": [
       "SOUND",
       "QUICK_PREFS",
@@ -170,7 +182,10 @@
       "chatMiniFeedExpanded": false
     },
     "poserDrawer": {
-      "alwaysVisibleSections": ["quick_presets", "body_group_joint"],
+      "alwaysVisibleSections": [
+        "quick_presets",
+        "body_group_joint"
+      ],
       "defaultCollapsedSections": [
         "publish_capture",
         "timeline",
@@ -500,11 +515,16 @@
       "atmosphere_clouds_ibl",
       "surface_reflections"
     ],
-    "nonCollapsibleGroups": ["day_cycle_scrubber"],
+    "nonCollapsibleGroups": [
+      "day_cycle_scrubber"
+    ],
     "showActiveOverrideBadgeWhenModified": true,
     "compactFooter": {
       "singlePrimaryRow": true,
-      "primaryActions": ["apply", "save"],
+      "primaryActions": [
+        "apply",
+        "save"
+      ],
       "overflowActions": [
         "applyToParcel",
         "applyToRegion",
@@ -554,7 +574,11 @@
       "apple_live_activity"
     ],
     "activeMode": {
-      "visibleElements": ["PRESENCE_STATUS", "PRIMARY_ACTION", "VOICE_STATUS"],
+      "visibleElements": [
+        "PRESENCE_STATUS",
+        "PRIMARY_ACTION",
+        "VOICE_STATUS"
+      ],
       "hiddenElements": [
         "PARCEL_AUDIO_BAR",
         "SPLIT_PANE",
@@ -565,7 +589,10 @@
       "maxInteractiveControls": 2
     },
     "ambientAodMode": {
-      "visibleElements": ["PRESENCE_STATUS", "CLOCK_TIMESTAMP"],
+      "visibleElements": [
+        "PRESENCE_STATUS",
+        "CLOCK_TIMESTAMP"
+      ],
       "hiddenElements": [
         "PRIMARY_ACTION",
         "VOICE_STATUS",
@@ -616,7 +643,10 @@
     "showActiveOverrideBadges": true
   },
   "routinesAndRules": {
-    "defaultExpandedSections": ["rule_core", "routine_core"],
+    "defaultExpandedSections": [
+      "rule_core",
+      "routine_core"
+    ],
     "defaultCollapsedSections": [
       "rule_guard_conditions",
       "rule_debounce_cooldown",
