@@ -184,6 +184,7 @@ fun BuildStudioLegacyMapCard(
         containerColor = cs.surfaceContainerHigh,
         shape = LocalLinkpointLook.current.tileShape,
         borderColor = if (uuidError != null) cs.error else null,
+        enabled = enabled,
         modifier = Modifier.fillMaxWidth().testTag("${tagPrefix}_map_card"),
     ) {
         val contentCs = MaterialTheme.colorScheme
@@ -313,6 +314,7 @@ fun BuildStudioRepeatsPerMeterRow(
         role = ThemedSurfaceRole.TILE,
         containerColor = cs.surfaceContainerLow,
         borderColor = if (errorMessage != null) cs.error else cs.themedBorderTint(cs.primaryContainer, alpha = 0.35f),
+        enabled = enabled,
         modifier = modifier
             .fillMaxWidth()
             .testTag("${tagPrefix}_repeats_per_meter_card"),
@@ -443,6 +445,7 @@ fun BuildStudioLegacyUvCard(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
         shape = LocalLinkpointLook.current.tileShape,
+        enabled = enabled,
         modifier = Modifier.fillMaxWidth().testTag("${tagPrefix}_uv_card"),
     ) {
         val contentCs = MaterialTheme.colorScheme
@@ -628,6 +631,7 @@ fun BuildStudioLegacyReflectanceCard(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
         shape = LocalLinkpointLook.current.tileShape,
+        enabled = enabled,
         modifier = Modifier.fillMaxWidth().testTag("build_legacy_reflectance_card"),
     ) {
         val contentCs = MaterialTheme.colorScheme
