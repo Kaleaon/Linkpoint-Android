@@ -55,11 +55,11 @@
     "guardrail-allow-modifier-alpha": [],
     "guardrail-allow-disabled-border": [],
     "guardrail-allow-contrast-clamped-border": [
-      "components/DesktopChromeControls.kt"
+      "components/DesktopTaskbarControls.kt"
     ],
     "guardrail-allow-raw-bevel3d": [
       "ClassicWinampShell.kt",
-      "components/DesktopChromeControls.kt",
+      "components/DesktopInlineChatInput.kt",
       "components/ParcelAudioBar.kt",
       "components/ThemedToolChrome.kt"
     ],
@@ -76,6 +76,9 @@
     "DesktopMenuTelemetryStrip.kt",
     "DesktopTaskbar.kt",
     "components/DesktopChromeControls.kt",
+    "components/DesktopInlineChatInput.kt",
+    "components/DesktopMenuBarControls.kt",
+    "components/DesktopTaskbarControls.kt",
     "components/ParcelAudioBar.kt",
     "components/SkinCheckboxControl.kt",
     "components/SkinSliderControl.kt",
@@ -116,10 +119,11 @@
     "components/SkinRadioControl.kt",
     "components/SkinSliderControl.kt",
     "components/SkinSwitchControl.kt",
-    "components/ThemedBottomSheet.kt",
+    "components/ThemedCardsAndClickableSurfaces.kt",
     "components/ThemedControlStateTokens.kt",
     "components/ThemedControls.kt",
     "components/ThemedDialog.kt",
+    "components/ThemedDockedSheetSurface.kt",
     "components/ThemedSurfacesAndCards.kt",
     "components/ThemedTextFields.kt",
     "components/UndoSnackbar.kt"
@@ -174,7 +178,10 @@
     "ShellMetroCompactChrome.kt",
     "ShellNavigationRails.kt",
     "ShellTabLabelsAndBadges.kt",
-    "components/DesktopChromeControls.kt"
+    "components/DesktopChromeControls.kt",
+    "components/DesktopInlineChatInput.kt",
+    "components/DesktopMenuBarControls.kt",
+    "components/DesktopTaskbarControls.kt"
   ],
   "viewport_overlay_guarded_files": [
     "LookCompareOverlay.kt",
@@ -188,6 +195,7 @@
     "PeopleScreens.kt",
     "PipBoyConsoleShell.kt",
     "components/ThemedHudChrome.kt",
+    "components/ThemedHudChromeDecoration.kt",
     "components/ThemedSegmentedSubViewBar.kt"
   ],
   "raw_disabled_modifier_alpha_exempt_files": [
@@ -213,6 +221,7 @@
     "components/ThemedDialog.kt"
   ],
   "circle_shape_exempt_files": [
+    "GamepadActionWheelOverlay.kt",
     "VirtualTouchJoystick.kt",
     "WorldChatBarSupport.kt",
     "WorldRadialPieMenu.kt",

@@ -1102,9 +1102,10 @@ class ThemedModalChromeContractTest {
         "components/SkinRadioControl.kt",
         "components/SkinSliderControl.kt",
         "components/SkinSwitchControl.kt",
-        "components/ThemedBottomSheet.kt",
+        "components/ThemedCardsAndClickableSurfaces.kt",
         "components/ThemedControls.kt",
         "components/ThemedDialog.kt",
+        "components/ThemedDockedSheetSurface.kt",
         "components/ThemedSurfacesAndCards.kt",
         "components/ThemedToolChrome.kt",
     )

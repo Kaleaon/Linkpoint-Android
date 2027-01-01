@@ -56,6 +56,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -841,49 +842,57 @@ fun EepEditorDialog(
             )
         }
 
-        if (adaptiveSheetSpec.twoColumn) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("eep_editor_two_column"),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
+        val eepDensityTokens = LocalLinkpointLook.current.densityTokens
+        MovableTwoPaneLayout(
+            primaryContent = { headerModifier ->
                 Column(
-                    modifier = Modifier.weight(0.42f),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    modifier = headerModifier,
+                    verticalArrangement = Arrangement.spacedBy(eepDensityTokens.compactSpacing),
                 ) {
                     renderTabSelector()
                     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                    renderStatusAndFooter()
+                    if (adaptiveSheetSpec.twoColumn) {
+                        renderStatusAndFooter()
+                    }
                 }
+            },
+            secondaryContent = { bodyModifier ->
                 Column(
-                    modifier = Modifier
-                        .weight(0.58f)
-                        .verticalScroll(tabScrollState)
-                        .padding(vertical = LocalLinkpointLook.current.densityTokens.microSpacing)
-                        .testTag("eep_tab_body"),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    modifier = bodyModifier.testTag("eep_tab_body"),
+                    verticalArrangement = Arrangement.spacedBy(eepDensityTokens.compactSpacing),
                 ) {
                     renderTabBodyContent()
                 }
+            },
+            layoutKey = adaptiveSheetSpec.twoColumn,
+        ) { headerPane, bodyPane ->
+            if (adaptiveSheetSpec.twoColumn) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("eep_editor_two_column"),
+                    horizontalArrangement = Arrangement.spacedBy(eepDensityTokens.listSpacing),
+                ) {
+                    headerPane(Modifier.weight(0.42f))
+                    bodyPane(
+                        Modifier
+                            .weight(0.58f)
+                            .verticalScroll(tabScrollState)
+                            .padding(vertical = eepDensityTokens.microSpacing),
+                    )
+                }
+            } else {
+                headerPane(Modifier.fillMaxWidth())
+
+                bodyPane(
+                    Modifier
+                        .fillMaxWidth()
+                        .compactChromeAdaptiveVerticalScroll(columnScope = this, state = tabScrollState)
+                        .padding(vertical = LocalLinkpointDensity.current.microSpacing),
+                )
+
+                renderStatusAndFooter()
             }
-        } else {
-            renderTabSelector()
-
-            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .compactChromeAdaptiveVerticalScroll(columnScope = this, state = tabScrollState)
-                    .padding(vertical = LocalLinkpointDensity.current.microSpacing)
-                    .testTag("eep_tab_body"),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-            ) {
-                renderTabBodyContent()
-            }
-
-            renderStatusAndFooter()
         }
     }
 

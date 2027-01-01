@@ -210,6 +210,26 @@ class KotlinPackageSourceLookupTest {
             )
             assertTrue(symbolSrc.contains("fun CustomPanel()"))
 
+            val combinedUiSrc = KotlinPackageSourceLookup.readPackageSourceAcrossModules(
+                packageName = "app.linkpoint.viewer.ui",
+                repoRoot = root,
+            )
+            assertTrue(combinedUiSrc.contains("fun LoginTopBar()"))
+            assertTrue(combinedUiSrc.contains("fun CustomPanel()"))
+
+            val combinedUiWithSubpackages = KotlinPackageSourceLookup.readPackageSourceAcrossModules(
+                packageName = "app.linkpoint.viewer.ui",
+                includeSubpackages = true,
+                repoRoot = root,
+            )
+            assertTrue(combinedUiWithSubpackages.contains("fun ThemedToolChrome()"))
+            assertTrue(combinedUiWithSubpackages.contains("fun LoginTopBar()"))
+            assertTrue(combinedUiWithSubpackages.contains("fun CustomPanel()"))
+
+            assertTrue(KotlinPackageSourceLookup.DEFAULT_ANDROID_MODULES.contains("feature-inventory"))
+            assertTrue(KotlinPackageSourceLookup.DEFAULT_ANDROID_MODULES.contains("feature-social"))
+            assertTrue(KotlinPackageSourceLookup.DEFAULT_ANDROID_MODULES.contains("feature-world-tools"))
+
             val uiFiles = KotlinPackageSourceLookup.listPackageFilesAcrossModules(
                 packageName = "app.linkpoint.viewer.ui",
                 includeSubpackages = true,

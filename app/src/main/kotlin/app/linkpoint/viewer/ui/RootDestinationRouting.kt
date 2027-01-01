@@ -77,7 +77,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSplitCockpitWorldPaneBounds
@@ -92,6 +91,7 @@ import app.linkpoint.viewer.ui.components.ThemedScreenHeader
 import app.linkpoint.viewer.ui.components.TopBarLocationCluster
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveCompactScreenHeaderHeightBounds
 import app.linkpoint.viewer.ui.components.resolveHorizontalSplitWorldPaneBounds
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 
@@ -330,6 +330,7 @@ internal fun ShellBodyWithOverlayInsets(
     val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
     val overlayInsets = LocalShellOverlayInsets.current
     val topLeadingClearance = LocalShellTopLeadingClearance.current
+    val topCenterClearance = LocalShellTopCenterClearance.current
     val layoutDirection = LocalLayoutDirection.current
     val isWorld = destination == NavDestination.WORLD
     val showParcelAudioBar = shouldShowShellParcelAudioBar(
@@ -352,13 +353,37 @@ internal fun ShellBodyWithOverlayInsets(
     if (isWorld) {
         var parcelAudioOverlayBottomPx by remember { mutableIntStateOf(0) }
         var parcelAudioOverlayWidthPx by remember { mutableIntStateOf(0) }
+        var parcelAudioBarWidthPx by remember { mutableIntStateOf(0) }
         val density = LocalDensity.current
+        val layout = LocalLinkpointLayout.current
+        val look = LocalLinkpointLook.current
+        val highContrast = LocalHighContrastEnabled.current
+        val useStartRail = LocalShellCompactHeightPolicy.current.useStartRail
+        val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(rememberWindowWidthDp())
+        val splitDividerThicknessDp = resolveThemedDividerStyle(
+            look = look,
+            style = ThemedDividerStyle.SINGLE,
+            highContrast = highContrast,
+        ).thickness
         val worldOverlayStart = overlayInsets.calculateStartPadding(layoutDirection)
         val worldOverlayTop = overlayInsets.calculateTopPadding()
         val worldOverlayEnd = overlayInsets.calculateEndPadding(layoutDirection)
         val worldOverlayBottom = overlayInsets.calculateBottomPadding()
+        val isHorizontalSplit = isSplitCockpitOpen &&
+            (splitMode == SplitCockpitMode.BOOK || splitMode == SplitCockpitMode.WIDE_HORIZONTAL)
+        val useLiquidGlassWideCanopyCap = layout.navChrome == NavChrome.LIQUID_GLASS &&
+            (useStartRail || worldOverlayStart > 0.dp) &&
+            !isHorizontalSplit &&
+            bookLeadingPaneWidthDp == null &&
+            worldOverlayTop <= 0.dp
         val useTopLeadingClearanceForAudio = topLeadingClearance.isActive && worldOverlayTop <= 0.dp
-        val effectiveWorldTopInset = if (showParcelAudioBar && !useTopLeadingClearanceForAudio) {
+        val useTopCenterClearanceForAudio = (topCenterClearance.isActive && worldOverlayTop <= 0.dp) ||
+            useLiquidGlassWideCanopyCap
+        val effectiveWorldTopInset = if (
+            showParcelAudioBar &&
+            !useTopLeadingClearanceForAudio &&
+            !useTopCenterClearanceForAudio
+        ) {
             maxOf(worldOverlayTop, with(density) { parcelAudioOverlayBottomPx.toDp() })
         } else {
             worldOverlayTop
@@ -377,12 +402,47 @@ internal fun ShellBodyWithOverlayInsets(
         } else {
             topLeadingClearance
         }
+        val effectiveTopCenterClearance = if (showParcelAudioBar && useTopCenterClearanceForAudio) {
+            val measuredBottomDp = with(density) { parcelAudioOverlayBottomPx.toDp() }
+            val measuredAudioWidthDp = when {
+                parcelAudioBarWidthPx > 0 -> with(density) { parcelAudioBarWidthPx.toDp() }
+                topCenterClearance.occupiedWidthDp > 0.dp -> topCenterClearance.occupiedWidthDp
+                else -> LIQUID_GLASS_WIDE_CANOPY_MAX_WIDTH
+            }
+            val resolvedHeightDp = maxOf(topCenterClearance.heightDp, measuredBottomDp)
+            val resolvedWidthDp = maxOf(topCenterClearance.occupiedWidthDp, measuredAudioWidthDp)
+            if (resolvedHeightDp > 0.dp && resolvedWidthDp > 0.dp) {
+                ShellTopCenterClearance(
+                    heightDp = resolvedHeightDp,
+                    occupiedWidthDp = resolvedWidthDp,
+                    contentStartOffsetDp = if (topCenterClearance.isActive) {
+                        topCenterClearance.contentStartOffsetDp
+                    } else {
+                        worldOverlayStart
+                    },
+                    includesTopSafeArea = true,
+                )
+            } else {
+                topCenterClearance
+            }
+        } else {
+            topCenterClearance
+        }
         val topLeadingClearanceReporter = LocalShellTopLeadingClearanceReporter.current
+        val topCenterClearanceReporter = LocalShellTopCenterClearanceReporter.current
         if (useTopLeadingClearanceForAudio && showParcelAudioBar) {
             DisposableEffect(topLeadingClearanceReporter, effectiveTopLeadingClearance) {
                 topLeadingClearanceReporter?.invoke(effectiveTopLeadingClearance)
                 onDispose {
                     topLeadingClearanceReporter?.invoke(topLeadingClearance)
+                }
+            }
+        }
+        if (useTopCenterClearanceForAudio && showParcelAudioBar) {
+            DisposableEffect(topCenterClearanceReporter, effectiveTopCenterClearance) {
+                topCenterClearanceReporter?.invoke(effectiveTopCenterClearance)
+                onDispose {
+                    topCenterClearanceReporter?.invoke(topCenterClearance)
                 }
             }
         }
@@ -400,19 +460,11 @@ internal fun ShellBodyWithOverlayInsets(
             CompositionLocalProvider(
                 LocalShellOverlayInsets provides worldContentOverlayInsets,
                 LocalShellTopLeadingClearance provides effectiveTopLeadingClearance,
+                LocalShellTopCenterClearance provides effectiveTopCenterClearance,
             ) {
                 content()
             }
             if (showParcelAudioBar) {
-                val layout = LocalLinkpointLayout.current
-                val look = LocalLinkpointLook.current
-                val highContrast = LocalHighContrastEnabled.current
-                val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(rememberWindowWidthDp())
-                val splitDividerThicknessDp = resolveThemedDividerStyle(
-                    look = look,
-                    style = ThemedDividerStyle.SINGLE,
-                    highContrast = highContrast,
-                ).thickness
                 val leadingPaneWidthDp = resolveHorizontalSplitLeadingPaneWidthDp(
                     splitMode = splitMode,
                     isSplitCockpitOpen = isSplitCockpitOpen,
@@ -421,25 +473,24 @@ internal fun ShellBodyWithOverlayInsets(
                     dividerWidthDp = splitDividerThicknessDp,
                     floatingStartInsetDp = worldOverlayStart,
                 )
+                val useOrbitalWideCanopyCap = layout.navChrome == NavChrome.ORBITAL_HUD &&
+                    (useStartRail || worldOverlayStart > 0.dp)
                 val audioBarHorizontalMargin = if (LookResolver.usesFrostedCapsuleFloaterCorners(layout)) {
                     LpLayoutModel.geometryFor(layout.key).panelGapDp.dp
                 } else {
                     0.dp
                 }
-                val useStartRail = LocalShellCompactHeightPolicy.current.useStartRail
-                val useOrbitalWideCanopyCap = layout.navChrome == NavChrome.ORBITAL_HUD &&
-                    (useStartRail || worldOverlayStart > 0.dp)
-                val parcelAudioTopOffset = if (useTopLeadingClearanceForAudio) {
-                    topLeadingClearance.heightDp
-                } else {
-                    worldOverlayTop
+                val parcelAudioTopOffset = when {
+                    useTopLeadingClearanceForAudio -> topLeadingClearance.heightDp
+                    useTopCenterClearanceForAudio -> topCenterClearance.heightDp
+                    else -> worldOverlayTop
                 }
                 Box(
                     modifier = Modifier.bookLeadingPaneOverlayHost(
                         boxScope = this,
                         bookLeadingPaneWidthDp = leadingPaneWidthDp,
                         bookAlignment = Alignment.TopStart,
-                        defaultAlignment = Alignment.TopStart,
+                        defaultAlignment = if (useLiquidGlassWideCanopyCap) Alignment.TopCenter else Alignment.TopStart,
                         startOffsetDp = worldOverlayStart,
                         verticalSafeAreaSide = if (parcelAudioTopOffset <= 0.dp) WindowInsetsSides.Top else null,
                         applySafeAreaPadding = true,
@@ -456,10 +507,10 @@ internal fun ShellBodyWithOverlayInsets(
                         )
                         .padding(horizontal = audioBarHorizontalMargin)
                         .then(
-                            if (useOrbitalWideCanopyCap) {
-                                Modifier.widthIn(max = ORBITAL_WIDE_CANOPY_MAX_WIDTH)
-                            } else {
-                                Modifier
+                            when {
+                                useOrbitalWideCanopyCap -> Modifier.widthIn(max = ORBITAL_WIDE_CANOPY_MAX_WIDTH)
+                                useLiquidGlassWideCanopyCap -> Modifier.widthIn(max = LIQUID_GLASS_WIDE_CANOPY_MAX_WIDTH)
+                                else -> Modifier
                             },
                         )
                         .fillMaxWidth(),
@@ -467,7 +518,9 @@ internal fun ShellBodyWithOverlayInsets(
                     ParcelAudioBar(
                         host = host,
                         floatingOverlay = true,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onSizeChanged { parcelAudioBarWidthPx = it.width },
                     )
                 }
             }
@@ -805,6 +858,7 @@ internal fun TopOverlayStack(
     modifier: Modifier = Modifier,
     topChromeInsetDp: Dp = 0.dp,
     topLeadingClearance: ShellTopLeadingClearance = ShellTopLeadingClearance.Zero,
+    topCenterClearance: ShellTopCenterClearance = ShellTopCenterClearance.Zero,
     maxHeightDp: Dp = Dp.Unspecified,
     dismissedRestartId: String? = null,
     onDismissRestartId: ((String) -> Unit)? = null,
@@ -888,11 +942,20 @@ internal fun TopOverlayStack(
             startPaddingDp = safeStartDp,
             endPaddingDp = safeEndDp,
         )
-    val effectiveTopChromeInsetDp = if (intersectsLeadingClearance) {
-        maxOf(topChromeInsetDp, topLeadingClearance.heightDp)
-    } else {
-        topChromeInsetDp
-    }
+    val intersectsCenterClearance = topCenterClearance.isActive &&
+        doesCenteredOverlayIntersectCenterClearance(
+            containerWidthDp = windowWidthDp,
+            centeredWidthDp = topOverlayMaxWidth,
+            occupiedCenterWidthDp = topCenterClearance.occupiedWidthDp,
+            contentStartOffsetDp = topCenterClearance.contentStartOffsetDp,
+            startPaddingDp = safeStartDp,
+            endPaddingDp = safeEndDp,
+        )
+    val effectiveTopChromeInsetDp = maxOf(
+        topChromeInsetDp,
+        if (intersectsLeadingClearance) topLeadingClearance.heightDp else 0.dp,
+        if (intersectsCenterClearance) topCenterClearance.heightDp else 0.dp,
+    )
 
     Column(
         modifier = modifier
@@ -1194,7 +1257,6 @@ internal fun ShellHeaderRow(
     val onOpenParcelStatus = state.onOpenParcelStatus
     if (subscreenHeader == null && parcelStatus != null && onOpenParcelStatus != null) {
         val density = LocalDensity.current
-        val effectiveFontScale = currentEffectiveFontScale().coerceAtLeast(1f)
         val scaledTitleLineHeightDp = with(density) {
             val lineHeight = titleStyle.lineHeight
             when {
@@ -1203,19 +1265,20 @@ internal fun ShellHeaderRow(
                 else -> 0.dp
             }
         }
-        val baseCompactMinHeight = minOf(SHELL_COMPACT_HEADER_MIN_HEIGHT, minHeight)
-        val compactMinHeight = (baseCompactMinHeight * effectiveFontScale)
-            .coerceAtLeast(scaledTitleLineHeightDp)
-        val compactMaxHeight = (SHELL_COMPACT_HEADER_MAX_HEIGHT * effectiveFontScale)
-            .coerceAtLeast(compactMinHeight)
+        val compactHeightBounds = resolveCompactScreenHeaderHeightBounds(
+            minHeight = minHeight,
+            scaledTitleLineHeightDp = scaledTitleLineHeightDp,
+            compactMinHeightFloor = SHELL_COMPACT_HEADER_MIN_HEIGHT,
+            compactMaxHeightCeiling = SHELL_COMPACT_HEADER_MAX_HEIGHT,
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(
                     if (compactHeight) {
                         modifier.heightIn(
-                            min = compactMinHeight,
-                            max = compactMaxHeight,
+                            min = compactHeightBounds.minHeight,
+                            max = compactHeightBounds.maxHeight,
                         )
                     } else {
                         Modifier

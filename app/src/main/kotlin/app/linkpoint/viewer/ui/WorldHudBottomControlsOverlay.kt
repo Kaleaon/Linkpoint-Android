@@ -735,11 +735,16 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                 }
             }
             if (showChatBarContent || (!zenMode && hud2dEditLayoutMode)) {
+                val chatBarPosture = LocalWindowPosture.current
+                val startAlignConstrainedBookChat =
+                    chatBarPosture.kind == DevicePostureKind.BOOK &&
+                        isDesktopHudViewport(metrics.maxWidth, metrics.maxHeight) &&
+                        chatBarMaxWidth > 160.dp
                 WorldHud2dClusterSlot(
                     boxScope = boxScope,
                     metrics = metrics,
                     clusterId = Hud2dClusterId.CHAT_BAR,
-                    defaultAlignment = Alignment.BottomCenter,
+                    defaultAlignment = if (startAlignConstrainedBookChat) Alignment.BottomStart else Alignment.BottomCenter,
                     hingeSafeVerticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
                     hingePaneTestTag = "world_chat_bar_hinge_pane",
                     modifierProvider = { overlayMetrics ->

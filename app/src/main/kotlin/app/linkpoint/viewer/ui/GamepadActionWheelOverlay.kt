@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -950,12 +951,13 @@ internal fun GamepadActionWheelContent(
                             modifier = Modifier
                                 .align(Alignment.Center)
                                 .size(geometry.outerRadiusDp * 2f)
-                                .clip(look.badgeShape)
+                                .clip(CircleShape)
                                 .themedLiquidGlass(
                                     cornerRadius = geometry.outerRadiusDp,
                                     alpha = RADIAL_PIE_FROSTED_BACKDROP_ALPHA,
                                     refractionStrength = RADIAL_PIE_FROSTED_BACKDROP_REFRACTION,
-                                ),
+                                )
+                                .testTag("gamepad_action_wheel_ring_frosted_backdrop"),
                         )
                     }
 
@@ -1010,7 +1012,6 @@ internal fun GamepadActionWheelContent(
                                     borderColor = sliceColors.inactiveStroke
                                 }
                             }
-
                             if (isCyberpunk) {
                                 drawCyberpunkFacetedRadialSegment(
                                     center = ringCenter,
@@ -1063,7 +1064,28 @@ internal fun GamepadActionWheelContent(
                                 } else {
                                     drawPath(path = wedgePath, color = fillColor)
                                 }
-                                drawPath(path = wedgePath, color = borderColor, style = sliceStroke)
+                                if (useFrostedGlass) {
+                                    val startRad = startAngle * PI / 180.0
+                                    val startCos = cos(startRad).toFloat()
+                                    val startSin = sin(startRad).toFloat()
+                                    drawLine(
+                                        color = borderColor,
+                                        start = Offset(cx + innerRadiusPx * startCos, cy + innerRadiusPx * startSin),
+                                        end = Offset(cx + outerRadiusPx * startCos, cy + outerRadiusPx * startSin),
+                                        strokeWidth = sliceStrokeWidthPx,
+                                    )
+                                    drawArc(
+                                        color = borderColor,
+                                        startAngle = startAngle,
+                                        sweepAngle = RADIAL_PIE_SLICE_SWEEP_DEG,
+                                        useCenter = false,
+                                        topLeft = innerRect.topLeft,
+                                        size = innerRect.size,
+                                        style = sliceStroke,
+                                    )
+                                } else {
+                                    drawPath(path = wedgePath, color = borderColor, style = sliceStroke)
+                                }
                             }
                         }
                     }
@@ -1138,9 +1160,10 @@ internal fun GamepadActionWheelContent(
                     // Center hub showing highlighted slice preview or Back/Cancel target.
                     ThemedClickableSurface(
                         onClick = onBackOrClose,
+                        applySurfaceTreatment = !useFrostedGlass,
                         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                         shape = look.badgeShape,
-                        color = cs.hudOverlaySurface(look),
+                        color = cs.hudOverlaySurface(look, glassEnabled = glassEnabled),
                         contentColor = cs.onSurface,
                         border = resolveRadialPieButtonBorder(
                             look = look,
@@ -1197,7 +1220,7 @@ internal fun GamepadActionWheelContent(
                 ThemedSurface(
                     role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                     shape = look.buttonShape,
-                    containerColor = cs.hudOverlaySurface(look),
+                    containerColor = cs.hudOverlaySurface(look, glassEnabled = glassEnabled),
                     contentColor = cs.onSurface,
                     border = resolveRadialPieButtonBorder(
                         look = look,

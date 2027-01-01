@@ -399,9 +399,35 @@ class RlvaEngine(
 
     fun canReceiveChat(senderId: UUID? = null): Boolean = canPerformExceptable("recvchat", senderId, directionalDenyBehaviour = "recvchatfrom")
     fun canReceiveEmote(senderId: UUID? = null): Boolean = canPerformExceptable("recvemote", senderId, directionalDenyBehaviour = "recvemotefrom")
-    fun canSendIm(targetId: UUID? = null): Boolean = canPerformExceptable("sendim", targetId, directionalDenyBehaviour = "sendimto")
-    fun canReceiveIm(senderId: UUID? = null): Boolean = canPerformExceptable("recvim", senderId, directionalDenyBehaviour = "recvimfrom")
-    fun canStartIm(targetId: UUID? = null): Boolean = canPerformExceptable("startim", targetId, directionalDenyBehaviour = "startimto")
+    fun canSendIm(
+        targetId: UUID? = null,
+        isGroup: Boolean = false,
+        groupName: String? = null,
+    ): Boolean = canPerformExceptable(
+        behaviour = "sendim",
+        targetKeys = imTargetKeys(targetId = targetId, isGroup = isGroup, groupName = groupName),
+        directionalDenyBehaviour = "sendimto",
+    )
+
+    fun canReceiveIm(
+        senderId: UUID? = null,
+        isGroup: Boolean = false,
+        groupName: String? = null,
+    ): Boolean = canPerformExceptable(
+        behaviour = "recvim",
+        targetKeys = imTargetKeys(targetId = senderId, isGroup = isGroup, groupName = groupName),
+        directionalDenyBehaviour = "recvimfrom",
+    )
+
+    fun canStartIm(
+        targetId: UUID? = null,
+        isGroup: Boolean = false,
+        groupName: String? = null,
+    ): Boolean = canPerformExceptable(
+        behaviour = "startim",
+        targetKeys = imTargetKeys(targetId = targetId, isGroup = isGroup, groupName = groupName),
+        directionalDenyBehaviour = "startimto",
+    )
     fun canFly(): Boolean = !isRestricted("fly")
     fun canOpenInventory(): Boolean = !isRestricted("showinv")
     fun canViewTexture(): Boolean = !isRestricted("viewtexture")

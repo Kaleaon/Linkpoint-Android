@@ -84,6 +84,52 @@ class SwissSheetStripAndFooterRuleTest {
         assertEquals(2.dp, pipBoyLook.toolPanelChrome.topStripHeight)
     }
 
+    @Test
+    fun swissTopStripColorMeetsChromeFloorInLightAndDarkHighContrastModes() {
+        val lightPalette = Palettes.ALL.first { it.light }
+        val darkPalette = Palettes.ALL.first { !it.light }
+        val pack = LayoutPacks.SWISS
+
+        for (palette in listOf(lightPalette, darkPalette)) {
+            val cs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+            val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = true)
+            val look = LookResolver.resolve(pack, cs, extra, highContrast = true)
+            val expectedFloor = maxOf(look.chromeFloor, ColorContrast.WCAG_AA_CHROME)
+
+            val panelSurface = look.panelSurface.copy(alpha = 1f)
+            val clampedPanelStrip = resolveHudSurfaceTopStripColor(
+                accentColor = cs.primary,
+                surfaceBackground = panelSurface,
+                chromeFloor = look.chromeFloor,
+            )
+            val panelRatio = ColorContrast.contrastRatio(clampedPanelStrip, panelSurface)
+            assertTrue(
+                "Expected High Contrast Swiss panel top strip (${palette.key}) contrast >= $expectedFloor, got $panelRatio",
+                panelRatio >= expectedFloor - 0.01,
+            )
+
+            val dialogTokens = modalChromeTokens(
+                pack = pack,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = androidx.compose.material3.Typography(),
+                extra = extra,
+                resolvedLook = look,
+            )
+            val dialogSurface = dialogTokens.opaqueSurfaceRef.copy(alpha = 1f)
+            val clampedDialogStrip = resolveHudSurfaceTopStripColor(
+                accentColor = cs.primary,
+                surfaceBackground = dialogSurface,
+                chromeFloor = look.chromeFloor,
+            )
+            val dialogRatio = ColorContrast.contrastRatio(clampedDialogStrip, dialogSurface)
+            assertTrue(
+                "Expected High Contrast Swiss dialog top strip (${palette.key}) contrast >= $expectedFloor, got $dialogRatio",
+                dialogRatio >= expectedFloor - 0.01,
+            )
+        }
+    }
+
     private fun resolveLookFor(
         pack: app.linkpoint.viewer.theme.LayoutPack,
         palette: app.linkpoint.viewer.theme.PaletteDef,

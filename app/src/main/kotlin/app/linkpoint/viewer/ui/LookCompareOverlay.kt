@@ -632,6 +632,7 @@ internal fun ViewportLookCompareOverlay(
     if (!visible) return
     val shellOverlayInsets = LocalShellOverlayInsets.current
     val topLeadingClearance = LocalShellTopLeadingClearance.current
+    val topCenterClearance = LocalShellTopCenterClearance.current
     val density = LocalDensity.current
     val topSafeAreaInsetDp = if (shellOverlayInsets.calculateTopPadding() <= 0.dp) {
         with(density) { WindowInsets.safeDrawing.getTop(this).toDp() }
@@ -639,6 +640,9 @@ internal fun ViewportLookCompareOverlay(
         0.dp
     }
     val leadingBadgeExtraTopPadding = topLeadingClearance.resolveUnconsumedTopClearanceDp(
+        topSafeAreaInsetDp = topSafeAreaInsetDp,
+    )
+    val centerClearanceExtraTopPadding = topCenterClearance.resolveUnconsumedTopClearanceDp(
         topSafeAreaInsetDp = topSafeAreaInsetDp,
     )
     HingeSafeOverlayFrame(
@@ -662,6 +666,17 @@ internal fun ViewportLookCompareOverlay(
                 .worldHudOverlayInsetPadding(shellOverlayInsets)
                 .then(badgeInsetModifier),
             leadingBadgeExtraTopPadding = leadingBadgeExtraTopPadding,
+            centerClearanceExtraTopPadding = centerClearanceExtraTopPadding,
+            centerClearanceOccupiedWidthDp = if (centerClearanceExtraTopPadding > 0.dp) {
+                topCenterClearance.occupiedWidthDp
+            } else {
+                0.dp
+            },
+            centerClearanceStartOffsetDp = if (centerClearanceExtraTopPadding > 0.dp) {
+                topCenterClearance.contentStartOffsetDp
+            } else {
+                0.dp
+            },
         )
     }
 }
@@ -732,6 +747,9 @@ private fun SplitWipeDividerChrome(
     modifier: Modifier = Modifier,
     badgeInsetModifier: Modifier = Modifier,
     leadingBadgeExtraTopPadding: Dp = 0.dp,
+    centerClearanceExtraTopPadding: Dp = 0.dp,
+    centerClearanceOccupiedWidthDp: Dp = 0.dp,
+    centerClearanceStartOffsetDp: Dp = 0.dp,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -822,16 +840,43 @@ private fun SplitWipeDividerChrome(
 
         // Non-touch-intercepting Before / After badges pinned near the physical top-left / top-right corners
         // to match the physical left-to-right clipRect and Filament sub-viewport geometry in RTL locales.
-        val beforeBadgeExtraTopPadding = if (layoutDirection == LayoutDirection.Ltr) {
-            leadingBadgeExtraTopPadding
-        } else {
-            0.dp
+        val badgeApproxWidthPx = with(density) { 120.dp.toPx() }
+        val badgeEdgeMarginPx = with(density) { 8.dp.toPx() }
+        val centerClearanceExtraTopPx = with(density) { centerClearanceExtraTopPadding.toPx() }
+        val centerClearanceOccupiedWidthPx = with(density) { centerClearanceOccupiedWidthDp.toPx() }
+        val centerClearanceStartOffsetPx = with(density) { centerClearanceStartOffsetDp.toPx() }
+        val beforeBadgeCenterClearanceDp = with(density) {
+            resolveRegionalTopCenterExclusionClampPx(
+                baseSafeTopPx = 0f,
+                overlayLeftPx = badgeEdgeMarginPx,
+                overlayRightPx = badgeEdgeMarginPx + badgeApproxWidthPx,
+                containerWidthPx = widthPx,
+                centerOccupiedWidthPx = centerClearanceOccupiedWidthPx,
+                centerClearanceTopPx = centerClearanceExtraTopPx,
+                contentStartOffsetPx = centerClearanceStartOffsetPx,
+                layoutDirection = layoutDirection,
+            ).toDp()
         }
-        val afterBadgeExtraTopPadding = if (layoutDirection == LayoutDirection.Rtl) {
-            leadingBadgeExtraTopPadding
-        } else {
-            0.dp
+        val afterBadgeCenterClearanceDp = with(density) {
+            resolveRegionalTopCenterExclusionClampPx(
+                baseSafeTopPx = 0f,
+                overlayLeftPx = (widthPx - badgeEdgeMarginPx - badgeApproxWidthPx).coerceAtLeast(0f),
+                overlayRightPx = (widthPx - badgeEdgeMarginPx).coerceAtLeast(0f),
+                containerWidthPx = widthPx,
+                centerOccupiedWidthPx = centerClearanceOccupiedWidthPx,
+                centerClearanceTopPx = centerClearanceExtraTopPx,
+                contentStartOffsetPx = centerClearanceStartOffsetPx,
+                layoutDirection = layoutDirection,
+            ).toDp()
         }
+        val beforeBadgeExtraTopPadding = maxOf(
+            if (layoutDirection == LayoutDirection.Ltr) leadingBadgeExtraTopPadding else 0.dp,
+            beforeBadgeCenterClearanceDp,
+        )
+        val afterBadgeExtraTopPadding = maxOf(
+            if (layoutDirection == LayoutDirection.Rtl) leadingBadgeExtraTopPadding else 0.dp,
+            afterBadgeCenterClearanceDp,
+        )
         Box(
             modifier = Modifier
                 .fillMaxSize()
