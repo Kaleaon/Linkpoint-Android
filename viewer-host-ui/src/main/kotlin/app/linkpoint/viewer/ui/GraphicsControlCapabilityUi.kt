@@ -27,7 +27,6 @@ import app.linkpoint.viewer.world.DisplayPowerTelemetry
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.VSyncDecision
-import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AvatarQualityResolution
 import app.linkpoint.viewer.world.shared.BudgetTier
@@ -284,8 +283,8 @@ fun rememberAvatarQualityUiState(
         rlvaMaxAvatarDistanceMeters,
         maxAttachmentsPerAvatar,
     ) {
-        val effectiveWorldDrawDistance = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
-            userDrawDistanceMeters = worldDrawDistanceMeters,
+        val effectiveWorldDrawDistance = controlCap.effectiveDrawDistanceMeters(
+            rawDrawDistanceMeters = worldDrawDistanceMeters,
             drawDistanceScale = budget.drawDistanceScale,
         )
         val clampedUserAvatarLod = RenderSettingBounds.clampAvatarLodFactor(avatarLodFactor)

@@ -276,8 +276,8 @@ internal fun GraphicsGeneralTabSection(
         modifier = Modifier.testTag("settings_pbr_materials_toggle"),
     )
     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-    val effectiveDrawDistance = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
-        userDrawDistanceMeters = drawDistanceMeters,
+    val effectiveDrawDistance = controlCap.effectiveDrawDistanceMeters(
+        rawDrawDistanceMeters = drawDistanceMeters,
         drawDistanceScale = activeGovernorBudget.drawDistanceScale,
     )
     val drawDistanceScaledDown = effectiveDrawDistance < drawDistanceMeters - 0.5f
@@ -349,8 +349,8 @@ internal fun GraphicsGeneralTabSection(
             sliderModifier = Modifier.testTag("settings_progressive_draw_distance_interval_slider"),
         )
     }
-    val effectiveMaxObjects = WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
-        userMaxDrawnObjects = maxDrawnObjects,
+    val effectiveMaxObjects = controlCap.effectiveMaxDrawnObjects(
+        rawMaxDrawnObjects = maxDrawnObjects,
         drawnObjectsScale = activeGovernorBudget.drawnObjectsScale,
     )
     val maxObjectsScaledDown = effectiveMaxObjects < maxDrawnObjects
@@ -475,8 +475,8 @@ internal fun GraphicsMeshAvatarsTabSection(
         )
     }
 
-    val effectiveLod = WorldRenderOptimization.resolveEffectiveLodFactor(
-        userLodFactor = lodFactor,
+    val effectiveLod = controlCap.effectiveLodFactor(
+        rawLodFactor = lodFactor,
         lodScaleMultiplier = activeGovernorBudget.lodScaleMultiplier,
     )
     val lodScaledDown = effectiveLod < lodFactor - 0.01f

@@ -302,4 +302,56 @@ class GraphicsControlCapabilitiesGovernorTest {
         assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, constrainedCap.adaptiveExposureBadgeKey)
         assertEquals(AdaptiveExposureSummaryKey.CONSTRAINED_TIER, constrainedCap.adaptiveExposureSummaryKey(rawEnabled = true))
     }
+
+    @Test
+    fun `world slider helpers enforce constrained tier caps, governor scales, floors, and CONSTRAINED_TIER badge`() {
+        val constrainedFull = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.CONSTRAINED,
+            governorBudgetTier = BudgetTier.FULL,
+        )
+        val standardFull = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+            governorBudgetTier = BudgetTier.FULL,
+        )
+        val highEndFull = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.HIGH_END,
+            governorBudgetTier = BudgetTier.FULL,
+        )
+
+        // CONSTRAINED caps draw distance at 64m, objects at 350, LOD at 0.75x even at governor FULL.
+        assertEquals(64f, constrainedFull.effectiveDrawDistanceMeters(128f, 1.0f), 0.001f)
+        assertEquals(64f, constrainedFull.effectiveDrawDistanceMeters(64f, 1.0f), 0.001f)
+        assertEquals(48f, constrainedFull.effectiveDrawDistanceMeters(48f, 0.6f), 0.001f)
+        assertEquals(64f, constrainedFull.effectiveDrawDistanceMeters(128f, Float.NaN), 0.001f)
+        assertEquals(350, constrainedFull.effectiveMaxDrawnObjects(500, 1.0f))
+        assertEquals(263, constrainedFull.effectiveMaxDrawnObjects(500, 0.75f))
+        assertEquals(175, constrainedFull.effectiveMaxDrawnObjects(500, 0.50f))
+        assertEquals(350, constrainedFull.effectiveMaxDrawnObjects(500, Float.NaN))
+        assertEquals(0.75f, constrainedFull.effectiveLodFactor(1.5f, 1.0f), 0.001f)
+        assertEquals(0.5625f, constrainedFull.effectiveLodFactor(1.5f, 0.75f), 0.001f)
+        assertEquals(0.25f, constrainedFull.effectiveLodFactor(0.5f, 0.10f), 0.001f)
+        assertEquals(0.75f, constrainedFull.effectiveLodFactor(1.5f, Float.NaN), 0.001f)
+
+        // Badge resolves to CONSTRAINED_TIER when capped below user target at governor FULL.
+        assertEquals(
+            GraphicsCapabilityBadgeKey.CONSTRAINED_TIER,
+            constrainedFull.sliderGovernorBadgeKey(isScaledDown = true),
+        )
+        assertNull(constrainedFull.sliderGovernorBadgeKey(isScaledDown = false))
+
+        // STANDARD and HIGH_END are uncapped at scale 1.0 and scale cleanly with governor.
+        for (cap in listOf(standardFull, highEndFull)) {
+            assertEquals(128f, cap.effectiveDrawDistanceMeters(128f, 1.0f), 0.001f)
+            assertEquals(102.4f, cap.effectiveDrawDistanceMeters(128f, 0.80f), 0.01f)
+            assertEquals(64f, cap.effectiveDrawDistanceMeters(96f, 0.60f), 0.001f)
+            assertEquals(500, cap.effectiveMaxDrawnObjects(500, 1.0f))
+            assertEquals(375, cap.effectiveMaxDrawnObjects(500, 0.75f))
+            assertEquals(150, cap.effectiveMaxDrawnObjects(300, 0.10f))
+            assertEquals(1.5f, cap.effectiveLodFactor(1.5f, 1.0f), 0.001f)
+            assertEquals(1.125f, cap.effectiveLodFactor(1.5f, 0.75f), 0.001f)
+        }
+    }
 }

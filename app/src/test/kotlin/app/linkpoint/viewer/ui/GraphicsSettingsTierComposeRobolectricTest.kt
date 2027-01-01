@@ -1446,6 +1446,110 @@ class GraphicsSettingsTierComposeRobolectricTest {
     }
 
     @Test
+    fun graphicsControlCapabilitiesWorldSliderHelpersMatchWorldRenderOptimization() {
+        val status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+        val drawDistances = listOf(16f, 32f, 48f, 64f, 96f, 128f, 256f, 512f, 1024f)
+        val objectCounts = listOf(50, 300, 350, 500, 1000, 2500, 9999)
+        val lodFactors = listOf(0.25f, 0.5f, 0.75f, 1.25f, 1.5f, 4.0f, 8.0f)
+        val scales = listOf(0.10f, 0.50f, 0.75f, 0.999f, 1.0f, 1.5f)
+
+        for (tier in DeviceTier.entries) {
+            val cap = resolveGraphicsControlCapabilities(
+                status = status,
+                deviceTier = tier,
+            )
+            for (scale in scales) {
+                for (distance in drawDistances) {
+                    assertEquals(
+                        "Draw distance mismatch tier=$tier distance=$distance scale=$scale",
+                        WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(distance, scale, tier),
+                        cap.effectiveDrawDistanceMeters(distance, scale),
+                        0.001f,
+                    )
+                }
+                for (count in objectCounts) {
+                    assertEquals(
+                        "Max objects mismatch tier=$tier count=$count scale=$scale",
+                        WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(count, scale, tier),
+                        cap.effectiveMaxDrawnObjects(count, scale),
+                    )
+                }
+                for (lod in lodFactors) {
+                    assertEquals(
+                        "LOD mismatch tier=$tier lod=$lod scale=$scale",
+                        WorldRenderOptimization.resolveEffectiveLodFactor(lod, scale, tier),
+                        cap.effectiveLodFactor(lod, scale),
+                        0.001f,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun constrainedDeviceShowsConstrainedCapsAndBadgesOnWorldSlidersWithoutMutatingPrefs() {
+        val host = createHostForTier("graphics_constrained_world_sliders", DeviceTier.CONSTRAINED)
+        host.setDrawDistanceMeters(128f)
+        host.setMaxDrawnObjects(500)
+        host.setLodFactor(1.5f)
+        host.latestWorldStats.value = WorldStats(
+            thermalGovernor = ThermalGovernorTelemetry(
+                budgetTier = "FULL",
+                emaFrameTimeMs = 16.0f,
+                targetFrameTimeMs = 16.67f,
+                thermalPressure = "NONE",
+                thermalHeadroom = null,
+                thermalHeadroomTier = "NORMAL",
+                effectiveBatterySaver = false,
+                androidGameMode = "STANDARD",
+                preferPowerEfficiency = false,
+                gpuOverloaded = false,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    GraphicsSettingsPanel(host = host, presetGroup = PaletteFamily.ALL)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Scene & Quality tab: Draw Distance (128m -> 64m) and Max Rendered Objects (500 -> 350).
+        val drawDistBadge = composeRule.onNodeWithTag("settings_draw_distance_governor_badge")
+        val _ = drawDistBadge.performScrollTo()
+        val _ = drawDistBadge.assert(hasAnyDescendant(hasText("Constrained tier", substring = true)))
+        val _ = composeRule.onNodeWithText("128.0 m (active 64.0 m)", substring = true).assertExists()
+
+        val maxObjBadge = composeRule.onNodeWithTag("settings_max_objects_governor_badge")
+        val _ = maxObjBadge.performScrollTo()
+        val _ = maxObjBadge.assert(hasAnyDescendant(hasText("Constrained tier", substring = true)))
+        val _ = composeRule.onNodeWithText("500 (active 350)", substring = true).assertExists()
+
+        // Mesh & Avatars tab: LOD Factor (1.50x -> 0.75x).
+        val meshTab = composeRule.onNodeWithTag("settings_graphics_tab_mesh_avatars")
+        val _ = meshTab.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = meshTab.assertIsSelected()
+
+        val lodBadge = composeRule.onNodeWithTag("settings_lod_factor_governor_badge")
+        val _ = lodBadge.performScrollTo()
+        val _ = lodBadge.assert(hasAnyDescendant(hasText("Constrained tier", substring = true)))
+        val _ = composeRule.onNodeWithText("1.50x (active 0.75x)", substring = true).assertExists()
+
+        // Stored user preferences remain intact.
+        assertEquals(128f, host.drawDistanceMeters.value, 1e-3f)
+        assertEquals(500, host.maxDrawnObjects.value)
+        assertEquals(1.5f, host.lodFactor.value, 1e-3f)
+    }
+
+    @Test
     fun proactiveThermalHeadroomShowsThermalLimitInVsyncLiveSummary() {
         val host = createHostForTier("graphics_proactive_thermal_vsync", DeviceTier.STANDARD)
         host.displayPowerMonitor.setThermalOverrideForTesting(

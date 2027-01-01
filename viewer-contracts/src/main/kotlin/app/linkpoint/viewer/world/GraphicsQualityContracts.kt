@@ -249,6 +249,7 @@ object RenderSettingBounds {
     const val MIN_DRAW_DISTANCE_METERS: Float = 32f
     const val MAX_DRAW_DISTANCE_METERS: Float = 512f
     const val DEFAULT_DRAW_DISTANCE_METERS: Float = 128f
+    const val MIN_EFFECTIVE_DRAW_DISTANCE_FLOOR_METERS: Float = 64f
 
     const val PROGRESSIVE_DRAW_DISTANCE_START_METERS: Float = 32f
     const val MIN_PROGRESSIVE_DRAW_DISTANCE_INTERVAL_SECONDS: Int = 5
@@ -258,10 +259,12 @@ object RenderSettingBounds {
     const val MIN_DRAWN_OBJECTS: Int = 300
     const val MAX_DRAWN_OBJECTS: Int = 2500
     const val DEFAULT_DRAWN_OBJECTS: Int = 1000
+    const val MIN_EFFECTIVE_DRAWN_OBJECTS_FLOOR: Int = 150
 
     const val MIN_LOD_FACTOR: Float = 0.5f
     const val MAX_LOD_FACTOR: Float = 4.0f
     const val DEFAULT_LOD_FACTOR: Float = 1.25f
+    const val MIN_EFFECTIVE_LOD_FACTOR_FLOOR: Float = 0.25f
 
     const val MIN_AVATAR_PHYSICS_DETAIL: Float = 0.0f
     const val MAX_AVATAR_PHYSICS_DETAIL: Float = 1.0f
