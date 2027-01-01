@@ -1,11 +1,15 @@
 package app.linkpoint.viewer.ui
 
+import android.os.Bundle
+import android.os.Parcel
 import android.os.StrictMode
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -34,6 +38,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -1688,6 +1693,317 @@ class NotecardReaderComposeRobolectricTest {
                 .assertTextContains("Base v1 v2", substring = true)
 
             val _ = app.host.notecardDraftStore.clear(accountKey, draftKey)
+        }
+    }
+
+    @Test
+    fun notecardEditorSavedStateStaysUnder4KiBFor64KiBNotecard30AttachmentsAnd512KiBPaste() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setSessionConnectionState(app.host.session, ConnectionState.CONNECTED)
+        val folderId = UUID.fromString("00000000-0000-4000-8000-000000000995")
+        val itemId = UUID.fromString("11111111-1111-4111-8111-000000000995")
+        val item = InventoryItem(
+            id = itemId,
+            parentId = folderId,
+            assetId = UUID.fromString("22222222-2222-4222-8222-000000000995"),
+            name = "Large Catalog Note",
+            description = "",
+            assetType = 7,
+            invType = 7,
+        )
+        val nearCapAttachments = List(30) { index ->
+            NotecardEmbeddedItem(
+                extCharIndex = index,
+                itemId = UUID(0L, 1000L + index),
+                name = "Near Cap Attachment $index",
+                description = "Detailed attachment metadata $index",
+                assetType = 0,
+                invType = 0,
+                assetId = UUID(1L, 2000L + index),
+                rawInvItemBlock = "x".repeat(4_096),
+            )
+        }
+        val initialText64KiB = "A".repeat(NotecardParser.MAX_NOTECARD_BODY_BYTES)
+        val pasted512KiB = "P".repeat(524_288)
+        val registry = SaveableStateRegistry(restoredValues = null, canBeSaved = { true })
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalSaveableStateRegistry provides registry) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        val saver = notecardEditModeSaver(
+                            findItem = { id -> item.takeIf { it.id == id } },
+                            sessionCache = app.host.notecardEditorSessions,
+                        )
+                        val mode by rememberSaveable(stateSaver = saver) {
+                            mutableStateOf<NotecardEditMode?>(
+                                NotecardEditMode.Edit(
+                                    item = item,
+                                    initialText = initialText64KiB,
+                                    embeddedItemsBlock = ByteArray(120_000) { 7 },
+                                    embeddedItemCount = nearCapAttachments.size,
+                                    embeddedItems = nearCapAttachments,
+                                ),
+                            )
+                        }
+                        mode?.let { activeMode ->
+                            NotecardEditorDialog(
+                                host = app.host,
+                                mode = activeMode,
+                                onSaved = {},
+                                onDismiss = {},
+                            )
+                        }
+                    }
+                }
+            }
+
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("notecard_editor_body_input").performTextReplacement(pasted512KiB)
+            composeRule.waitForIdle()
+
+            val savedStateMap = registry.performSave()
+            val parcelBytes = measureSavedStateParcelBytes(savedStateMap)
+            assertTrue(
+                "Expected combined saved-instance state under 4096 bytes, got $parcelBytes bytes",
+                parcelBytes < 4_096,
+            )
+
+            val cached = app.host.notecardEditorSessions.get(notecardEditSessionCacheKey(itemId))
+            assertNotNull("Expected active session snapshot in ViewerHost cache", cached)
+            assertEquals(pasted512KiB, cached?.body)
+            assertEquals(30, cached?.attachments?.size)
+        } finally {
+            app.host.notecardEditorSessions.clear()
+            val _ = app.host.notecardDraftStore.clear(app.host.activeAccountKey(), NotecardDraftKey.Edit(itemId))
+        }
+    }
+
+    @Test
+    fun notecardEditorProcessDeathCacheMissRecoversDraftFromDisk() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setSessionConnectionState(app.host.session, ConnectionState.DISCONNECTED)
+        val folderId = UUID.fromString("00000000-0000-4000-8000-000000000996")
+        val itemId = UUID.fromString("11111111-1111-4111-8111-000000000996")
+        val item = InventoryItem(
+            id = itemId,
+            parentId = folderId,
+            assetId = UUID.fromString("22222222-2222-4222-8222-000000000996"),
+            name = "Process Death Note",
+            description = "",
+            assetType = 7,
+            invType = 7,
+        )
+        val accountKey = app.host.activeAccountKey()
+        val draftKey = NotecardDraftKey.Edit(itemId)
+        val _ = app.host.notecardDraftStore.clear(accountKey, draftKey)
+        app.host.notecardEditorSessions.clear()
+
+        val draftIoScheduler = TestCoroutineScheduler()
+        val draftIoDispatcher = StandardTestDispatcher(draftIoScheduler)
+
+        try {
+            NotecardDraftIo.withDispatcherOverrideForTest(draftIoDispatcher) {
+                var dismissed = false
+                val restorationTester = StateRestorationTester(composeRule)
+                restorationTester.setContent {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        val saver = notecardEditModeSaver(
+                            findItem = { id -> item.takeIf { it.id == id } },
+                            sessionCache = app.host.notecardEditorSessions,
+                        )
+                        var mode by rememberSaveable(stateSaver = saver) {
+                            mutableStateOf<NotecardEditMode?>(
+                                NotecardEditMode.Edit(
+                                    item = item,
+                                    initialText = "Original server text",
+                                    embeddedItemsBlock = byteArrayOf(1, 2, 3),
+                                    embeddedItemCount = 1,
+                                    embeddedItems = sampleAttachments().take(1),
+                                ),
+                            )
+                        }
+                        mode?.let { activeMode ->
+                            NotecardEditorDialog(
+                                host = app.host,
+                                mode = activeMode,
+                                onSaved = {},
+                                onDismiss = {
+                                    dismissed = true
+                                    mode = null
+                                },
+                            )
+                        }
+                    }
+                }
+
+                composeRule.waitForIdle()
+                draftIoScheduler.advanceUntilIdle()
+                composeRule.waitForIdle()
+
+                // Edit body and flush draft to disk via debounce.
+                composeRule.onNodeWithTag("notecard_editor_body_input")
+                    .performTextReplacement("Recovered after process death")
+                composeRule.mainClock.advanceTimeBy(1_000L)
+                composeRule.waitForIdle()
+                draftIoScheduler.advanceUntilIdle()
+                composeRule.waitForIdle()
+
+                // Simulate full process death: clear in-memory host cache before restore.
+                app.host.notecardEditorSessions.clear()
+                restorationTester.emulateSavedInstanceStateRestore()
+                composeRule.waitForIdle()
+                draftIoScheduler.advanceUntilIdle()
+                composeRule.waitForIdle()
+
+                // Unsaved body recovers from NotecardDraftStore cleanly.
+                assertFalse("Dialog should remain open when disk draft recovered", dismissed)
+                val _ = composeRule.onNodeWithTag("notecard_editor_dialog").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("notecard_editor_body_input")
+                    .assertTextContains("Recovered after process death", substring = true)
+            }
+        } finally {
+            app.host.notecardEditorSessions.clear()
+            val _ = app.host.notecardDraftStore.clear(accountKey, draftKey)
+        }
+    }
+
+    @Test
+    fun notecardEditorProcessDeathCacheMissWithoutDraftClosesCleanly() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setSessionConnectionState(app.host.session, ConnectionState.DISCONNECTED)
+        val folderId = UUID.fromString("00000000-0000-4000-8000-000000000998")
+        val itemId = UUID.fromString("11111111-1111-4111-8111-000000000998")
+        val item = InventoryItem(
+            id = itemId,
+            parentId = folderId,
+            assetId = UUID.fromString("22222222-2222-4222-8222-000000000998"),
+            name = "Process Death Empty Draft Note",
+            description = "",
+            assetType = 7,
+            invType = 7,
+        )
+        val accountKey = app.host.activeAccountKey()
+        val draftKey = NotecardDraftKey.Edit(itemId)
+        val _ = app.host.notecardDraftStore.clear(accountKey, draftKey)
+        app.host.notecardEditorSessions.clear()
+
+        val draftIoScheduler = TestCoroutineScheduler()
+        val draftIoDispatcher = StandardTestDispatcher(draftIoScheduler)
+
+        try {
+            NotecardDraftIo.withDispatcherOverrideForTest(draftIoDispatcher) {
+                var dismissed = false
+                val restorationTester = StateRestorationTester(composeRule)
+                restorationTester.setContent {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        val saver = notecardEditModeSaver(
+                            findItem = { id -> item.takeIf { it.id == id } },
+                            sessionCache = app.host.notecardEditorSessions,
+                        )
+                        var mode by rememberSaveable(stateSaver = saver) {
+                            mutableStateOf<NotecardEditMode?>(
+                                NotecardEditMode.Edit(
+                                    item = item,
+                                    initialText = "Unchanged server text",
+                                ),
+                            )
+                        }
+                        mode?.let { activeMode ->
+                            NotecardEditorDialog(
+                                host = app.host,
+                                mode = activeMode,
+                                onSaved = {},
+                                onDismiss = {
+                                    dismissed = true
+                                    mode = null
+                                },
+                            )
+                        }
+                    }
+                }
+
+                composeRule.waitForIdle()
+                draftIoScheduler.advanceUntilIdle()
+                composeRule.waitForIdle()
+
+                // Simulate process death with no unsaved edits (no disk draft) and empty session cache
+                // while offline: dialog closes cleanly instead of displaying a blank/stale editor.
+                app.host.notecardEditorSessions.clear()
+                restorationTester.emulateSavedInstanceStateRestore()
+                composeRule.waitForIdle()
+                draftIoScheduler.advanceUntilIdle()
+                composeRule.waitForIdle()
+
+                assertTrue("Dialog should close cleanly when cache and disk draft are both missing", dismissed)
+                composeRule.onNodeWithTag("notecard_editor_dialog").assertDoesNotExist()
+            }
+        } finally {
+            app.host.notecardEditorSessions.clear()
+            val _ = app.host.notecardDraftStore.clear(accountKey, draftKey)
+        }
+    }
+
+    @Test
+    fun notecardEditorCleanDismissClearsSessionCacheEntry() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setSessionConnectionState(app.host.session, ConnectionState.CONNECTED)
+        val folderId = UUID.fromString("00000000-0000-4000-8000-000000000997")
+        val itemId = UUID.fromString("11111111-1111-4111-8111-000000000997")
+        val item = InventoryItem(
+            id = itemId,
+            parentId = folderId,
+            assetId = UUID.fromString("22222222-2222-4222-8222-000000000997"),
+            name = "Clean Dismiss Note",
+            description = "",
+            assetType = 7,
+            invType = 7,
+        )
+        val cacheKey = notecardEditSessionCacheKey(itemId)
+        app.host.notecardEditorSessions.clear()
+        var dismissed = false
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NotecardEditorDialog(
+                        host = app.host,
+                        mode = NotecardEditMode.Edit(
+                            item = item,
+                            initialText = "Unchanged body",
+                        ),
+                        onSaved = {},
+                        onDismiss = { dismissed = true },
+                    )
+                }
+            }
+
+            composeRule.waitForIdle()
+            assertNotNull("Expected session cache to be seeded on open", app.host.notecardEditorSessions.get(cacheKey))
+
+            val _ = composeRule.onNodeWithText("Cancel").performClick()
+            composeRule.waitForIdle()
+
+            assertTrue("Expected clean dismiss without unsaved edits", dismissed)
+            assertNull("Expected session cache entry cleared on clean dismiss", app.host.notecardEditorSessions.get(cacheKey))
+        } finally {
+            app.host.notecardEditorSessions.clear()
+        }
+    }
+
+    private fun measureSavedStateParcelBytes(saved: Map<String, List<Any?>>): Int {
+        val bundle = Bundle()
+        for ((key, value) in saved) {
+            val arrayList = if (value is ArrayList<*>) value else ArrayList(value)
+            @Suppress("UNCHECKED_CAST")
+            bundle.putSerializable(key, arrayList as ArrayList<Any?>)
+        }
+        val parcel = Parcel.obtain()
+        return try {
+            bundle.writeToParcel(parcel, 0)
+            parcel.dataSize()
+        } finally {
+            parcel.recycle()
         }
     }
 }

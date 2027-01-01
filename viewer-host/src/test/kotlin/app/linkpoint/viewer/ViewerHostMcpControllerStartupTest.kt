@@ -204,7 +204,7 @@ class ViewerHostMcpControllerStartupTest {
 
         assertFalse(enabledPref)
         assertEquals(
-            listOf(McpRuntimeStatus.Failed(McpRuntimeFailureReason.ForegroundServiceStartFailed("permission denied"))),
+            listOf(McpRuntimeStatus.Failed(McpRuntimeFailureReason.ForegroundServiceStartFailed)),
             statuses,
         )
     }

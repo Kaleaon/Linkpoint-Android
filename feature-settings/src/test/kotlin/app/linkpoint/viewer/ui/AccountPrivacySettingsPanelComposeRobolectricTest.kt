@@ -165,6 +165,35 @@ class AccountPrivacySettingsPanelComposeRobolectricTest {
     }
 
     @Test
+    fun updateFailedDisplaysLocalizedMessageWithoutRawExceptionText() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("")) {
+                AccountPrivacySettingsPanelContent(
+                    isConnected = true,
+                    userInfo = UserInfoState(
+                        imViaEmail = false,
+                        directoryVisibility = UserInfoState.DIRECTORY_VISIBILITY_ALL,
+                        email = "resident@example.com",
+                        loaded = true,
+                        updating = false,
+                        lastError = "java.net.SocketException: raw stack detail",
+                        lastErrorReason = UserInfoError.UpdateFailed,
+                    ),
+                    confirmationMessage = null,
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    onToggleOnlyFriendsOnline = {},
+                    onToggleImViaEmail = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("settings_account_privacy_error").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(
+            "Could not update account privacy: The grid could not save your account privacy changes.",
+        ).assertIsDisplayed()
+    }
+
+    @Test
     fun settingsSearchMatchesPrivacyOnlineStatusOfflineImAndEmailForwarding() {
         val descriptor = SETTINGS_PANEL_DESCRIPTORS.first { it.key == SETTINGS_ACCOUNT_PRIVACY_PANEL_KEY }
         assertEquals(SettingsPanelCategory.ACCOUNT_SAFETY, descriptor.category)

@@ -127,7 +127,6 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "test-vectors/",
     "tools/opensim/",
     "tools/j2k/",
-    "tools/ci/raw_material_icons_allowlist/",
 )
 
 TESTS_ONLY_EXACT_FILES: frozenset[str] = frozenset(

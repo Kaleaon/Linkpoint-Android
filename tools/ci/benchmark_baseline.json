@@ -25,7 +25,7 @@
     "sha": "71b38e357b25243611d857aa1681de23e2244b8c",
     "ref": "stitch/add-hot-path-benchmarks-and-scene-rez-gates-jm1-a738190f-2073-46b8-9071-ef80d698a9fe",
     "timestampUtc": "2026-12-31T00:11:49Z",
-    "benchmarksSha256": "2d43e969bf11df7a82b0aea04925182a269f673b1e1c5e9668b9d3934fe432ac"
+    "benchmarksSha256": "9220448b82f88219427a5ae8f54ea03e72fee91dea8823d26381266d2a4824ae"
   },
   "benchmarks": {
     "AdaptiveFrameGovernorBenchmarkTest::record_frame_time_1000_frames": {
@@ -146,7 +146,11 @@
       "sampleCount": 60,
       "median": 6.223434,
       "p05": 5.925851,
-      "p95": 13.906707
+      "p95": 13.906707,
+      "softThresholdPct": 20.0,
+      "hardThresholdPct": 30.0,
+      "p95SoftThresholdPct": 35.0,
+      "p95HardThresholdPct": 50.0
     },
     "AvatarBodyMeshSkinningBenchmarkTest::skin_system_avatar_10_frames": {
       "suite": "AvatarBodyMeshSkinningBenchmarkTest",
@@ -156,7 +160,25 @@
       "sampleCount": 60,
       "median": 0.839778,
       "p05": 0.803121,
-      "p95": 1.060663
+      "p95": 1.060663,
+      "softThresholdPct": 20.0,
+      "hardThresholdPct": 30.0,
+      "p95SoftThresholdPct": 35.0,
+      "p95HardThresholdPct": 50.0
+    },
+    "AvatarBodyMeshSkinningBenchmarkTest::skin_system_avatar_10_frames_alloc_bytes": {
+      "suite": "AvatarBodyMeshSkinningBenchmarkTest",
+      "metric": "skin_system_avatar_10_frames_alloc_bytes",
+      "unit": "bytes",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 379120.0,
+      "p05": 379120.0,
+      "p95": 379120.0,
+      "softThresholdPct": 10.0,
+      "hardThresholdPct": 15.0,
+      "p95SoftThresholdPct": 15.0,
+      "p95HardThresholdPct": 25.0
     },
     "AvatarBodyMeshSkinningBenchmarkTest::skin_system_avatar_morphed_10_frames": {
       "suite": "AvatarBodyMeshSkinningBenchmarkTest",
@@ -166,7 +188,25 @@
       "sampleCount": 60,
       "median": 1.097238,
       "p05": 1.077635,
-      "p95": 1.307611
+      "p95": 1.307611,
+      "softThresholdPct": 20.0,
+      "hardThresholdPct": 30.0,
+      "p95SoftThresholdPct": 35.0,
+      "p95HardThresholdPct": 50.0
+    },
+    "AvatarBodyMeshSkinningBenchmarkTest::skin_system_avatar_morphed_10_frames_alloc_bytes": {
+      "suite": "AvatarBodyMeshSkinningBenchmarkTest",
+      "metric": "skin_system_avatar_morphed_10_frames_alloc_bytes",
+      "unit": "bytes",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 603040.0,
+      "p05": 603040.0,
+      "p95": 603040.0,
+      "softThresholdPct": 10.0,
+      "hardThresholdPct": 15.0,
+      "p95SoftThresholdPct": 15.0,
+      "p95HardThresholdPct": 25.0
     },
     "AvatarPhysicsSolverBenchmarkTest::step_6_channels_active": {
       "suite": "AvatarPhysicsSolverBenchmarkTest",
@@ -216,7 +256,11 @@
       "sampleCount": 40,
       "median": 58.929175,
       "p05": 52.619535,
-      "p95": 137.154342
+      "p95": 137.154342,
+      "softThresholdPct": 20.0,
+      "hardThresholdPct": 30.0,
+      "p95SoftThresholdPct": 35.0,
+      "p95HardThresholdPct": 50.0
     },
     "AvatarSkinningAtlasBenchmarkTest::mark_dirty_and_flush_6_avatars_24_slices": {
       "suite": "AvatarSkinningAtlasBenchmarkTest",
@@ -226,7 +270,25 @@
       "sampleCount": 40,
       "median": 8.83565,
       "p05": 8.17403,
-      "p95": 12.695545
+      "p95": 12.695545,
+      "softThresholdPct": 20.0,
+      "hardThresholdPct": 30.0,
+      "p95SoftThresholdPct": 35.0,
+      "p95HardThresholdPct": 50.0
+    },
+    "AvatarSkinningAtlasBenchmarkTest::mark_dirty_and_flush_6_avatars_24_slices_alloc_bytes": {
+      "suite": "AvatarSkinningAtlasBenchmarkTest",
+      "metric": "mark_dirty_and_flush_6_avatars_24_slices_alloc_bytes",
+      "unit": "bytes",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 432.0,
+      "p05": 432.0,
+      "p95": 432.0,
+      "softThresholdPct": 10.0,
+      "hardThresholdPct": 15.0,
+      "p95SoftThresholdPct": 15.0,
+      "p95HardThresholdPct": 25.0
     },
     "BackgroundFramePrepWorkerBenchmarkTest::has_fresh_or_in_flight_2000_checks": {
       "suite": "BackgroundFramePrepWorkerBenchmarkTest",
@@ -616,7 +678,11 @@
       "sampleCount": 40,
       "median": 0.548271,
       "p05": 0.511128,
-      "p95": 1.219497
+      "p95": 1.219497,
+      "softThresholdPct": 20.0,
+      "hardThresholdPct": 30.0,
+      "p95SoftThresholdPct": 35.0,
+      "p95HardThresholdPct": 50.0
     },
     "FrustumCullerBenchmarkTest::intersects_aabb_4000_bounds": {
       "suite": "FrustumCullerBenchmarkTest",
@@ -626,7 +692,25 @@
       "sampleCount": 40,
       "median": 0.093107,
       "p05": 0.078679,
-      "p95": 0.238468
+      "p95": 0.238468,
+      "softThresholdPct": 20.0,
+      "hardThresholdPct": 30.0,
+      "p95SoftThresholdPct": 35.0,
+      "p95HardThresholdPct": 50.0
+    },
+    "FrustumCullerBenchmarkTest::intersects_aabb_4000_bounds_alloc_bytes": {
+      "suite": "FrustumCullerBenchmarkTest",
+      "metric": "intersects_aabb_4000_bounds_alloc_bytes",
+      "unit": "bytes",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 0.0,
+      "p05": 0.0,
+      "p95": 0.0,
+      "softThresholdPct": 10.0,
+      "hardThresholdPct": 15.0,
+      "p95SoftThresholdPct": 15.0,
+      "p95HardThresholdPct": 25.0
     },
     "FrustumCullerBenchmarkTest::intersects_sphere_4000_bounds": {
       "suite": "FrustumCullerBenchmarkTest",
@@ -636,7 +720,25 @@
       "sampleCount": 40,
       "median": 0.074315,
       "p05": 0.07049,
-      "p95": 0.097288
+      "p95": 0.097288,
+      "softThresholdPct": 20.0,
+      "hardThresholdPct": 30.0,
+      "p95SoftThresholdPct": 35.0,
+      "p95HardThresholdPct": 50.0
+    },
+    "FrustumCullerBenchmarkTest::intersects_sphere_4000_bounds_alloc_bytes": {
+      "suite": "FrustumCullerBenchmarkTest",
+      "metric": "intersects_sphere_4000_bounds_alloc_bytes",
+      "unit": "bytes",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 0.0,
+      "p05": 0.0,
+      "p95": 0.0,
+      "softThresholdPct": 10.0,
+      "hardThresholdPct": 15.0,
+      "p95SoftThresholdPct": 15.0,
+      "p95HardThresholdPct": 25.0
     },
     "GeometryDynamicVertexPackingBenchmarkTest::pack_dynamic_vertices_4k_degenerate_uvs": {
       "suite": "GeometryDynamicVertexPackingBenchmarkTest",
@@ -656,7 +758,25 @@
       "sampleCount": 30,
       "median": 5.722247,
       "p05": 5.344916,
-      "p95": 7.320705
+      "p95": 7.320705,
+      "softThresholdPct": 20.0,
+      "hardThresholdPct": 30.0,
+      "p95SoftThresholdPct": 35.0,
+      "p95HardThresholdPct": 50.0
+    },
+    "GlesDrawListBenchmarkTest::plan_draw_lists_600_items_alloc_bytes": {
+      "suite": "GlesDrawListBenchmarkTest",
+      "metric": "plan_draw_lists_600_items_alloc_bytes",
+      "unit": "bytes",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 197808.0,
+      "p05": 197808.0,
+      "p95": 197808.0,
+      "softThresholdPct": 10.0,
+      "hardThresholdPct": 15.0,
+      "p95SoftThresholdPct": 15.0,
+      "p95HardThresholdPct": 25.0
     },
     "GlesDrawListBenchmarkTest::plan_opaque_and_shadow_batches_into_600_items_15_frames": {
       "suite": "GlesDrawListBenchmarkTest",
@@ -666,7 +786,25 @@
       "sampleCount": 30,
       "median": 5.485438,
       "p05": 5.285978,
-      "p95": 9.670055
+      "p95": 9.670055,
+      "softThresholdPct": 20.0,
+      "hardThresholdPct": 30.0,
+      "p95SoftThresholdPct": 35.0,
+      "p95HardThresholdPct": 50.0
+    },
+    "GlesDrawListBenchmarkTest::plan_opaque_and_shadow_batches_into_600_items_alloc_bytes": {
+      "suite": "GlesDrawListBenchmarkTest",
+      "metric": "plan_opaque_and_shadow_batches_into_600_items_alloc_bytes",
+      "unit": "bytes",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 184880.0,
+      "p05": 184880.0,
+      "p95": 184880.0,
+      "softThresholdPct": 10.0,
+      "hardThresholdPct": 15.0,
+      "p95SoftThresholdPct": 15.0,
+      "p95HardThresholdPct": 25.0
     },
     "GlesDrawListBenchmarkTest::rebind_uploaded_textures_600_items_30_passes": {
       "suite": "GlesDrawListBenchmarkTest",
@@ -676,7 +814,25 @@
       "sampleCount": 30,
       "median": 8.278272,
       "p05": 7.816959,
-      "p95": 12.014526
+      "p95": 12.014526,
+      "softThresholdPct": 20.0,
+      "hardThresholdPct": 30.0,
+      "p95SoftThresholdPct": 35.0,
+      "p95HardThresholdPct": 50.0
+    },
+    "GlesDrawListBenchmarkTest::rebind_uploaded_textures_600_items_alloc_bytes": {
+      "suite": "GlesDrawListBenchmarkTest",
+      "metric": "rebind_uploaded_textures_600_items_alloc_bytes",
+      "unit": "bytes",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 72720.0,
+      "p05": 72720.0,
+      "p95": 72720.0,
+      "softThresholdPct": 10.0,
+      "hardThresholdPct": 15.0,
+      "p95SoftThresholdPct": 15.0,
+      "p95HardThresholdPct": 25.0
     },
     "GlesParticleBatchPackerBenchmarkTest::pack_and_dispatch_1024_particles_32_beacons_10_frames": {
       "suite": "GlesParticleBatchPackerBenchmarkTest",
@@ -1856,7 +2012,25 @@
       "sampleCount": 30,
       "median": 0.684454,
       "p05": 0.624927,
-      "p95": 0.979862
+      "p95": 0.979862,
+      "softThresholdPct": 20.0,
+      "hardThresholdPct": 30.0,
+      "p95SoftThresholdPct": 35.0,
+      "p95HardThresholdPct": 50.0
+    },
+    "RetainedGlesDrawCacheTieringBenchmarkTest::full_resort_1000_objs_alloc_bytes": {
+      "suite": "RetainedGlesDrawCacheTieringBenchmarkTest",
+      "metric": "full_resort_1000_objs_alloc_bytes",
+      "unit": "bytes",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 358152.0,
+      "p05": 358152.0,
+      "p95": 358152.0,
+      "softThresholdPct": 10.0,
+      "hardThresholdPct": 15.0,
+      "p95SoftThresholdPct": 15.0,
+      "p95HardThresholdPct": 25.0
     },
     "RetainedGlesDrawCacheTieringBenchmarkTest::full_resort_2500_objs": {
       "suite": "RetainedGlesDrawCacheTieringBenchmarkTest",
@@ -1866,7 +2040,25 @@
       "sampleCount": 30,
       "median": 1.600682,
       "p05": 1.518277,
-      "p95": 1.682205
+      "p95": 1.682205,
+      "softThresholdPct": 20.0,
+      "hardThresholdPct": 30.0,
+      "p95SoftThresholdPct": 35.0,
+      "p95HardThresholdPct": 50.0
+    },
+    "RetainedGlesDrawCacheTieringBenchmarkTest::full_resort_2500_objs_alloc_bytes": {
+      "suite": "RetainedGlesDrawCacheTieringBenchmarkTest",
+      "metric": "full_resort_2500_objs_alloc_bytes",
+      "unit": "bytes",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 897072.0,
+      "p05": 897072.0,
+      "p95": 897072.0,
+      "softThresholdPct": 10.0,
+      "hardThresholdPct": 15.0,
+      "p95SoftThresholdPct": 15.0,
+      "p95HardThresholdPct": 25.0
     },
     "RetainedGlesDrawCacheTieringBenchmarkTest::transparent_resort_1000_objs": {
       "suite": "RetainedGlesDrawCacheTieringBenchmarkTest",
@@ -1876,7 +2068,25 @@
       "sampleCount": 30,
       "median": 3.7035,
       "p05": 3.57935,
-      "p95": 7.1362
+      "p95": 7.1362,
+      "softThresholdPct": 20.0,
+      "hardThresholdPct": 30.0,
+      "p95SoftThresholdPct": 35.0,
+      "p95HardThresholdPct": 50.0
+    },
+    "RetainedGlesDrawCacheTieringBenchmarkTest::transparent_resort_1000_objs_alloc_bytes": {
+      "suite": "RetainedGlesDrawCacheTieringBenchmarkTest",
+      "metric": "transparent_resort_1000_objs_alloc_bytes",
+      "unit": "bytes",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 680.0,
+      "p05": 680.0,
+      "p95": 680.0,
+      "softThresholdPct": 10.0,
+      "hardThresholdPct": 15.0,
+      "p95SoftThresholdPct": 15.0,
+      "p95HardThresholdPct": 25.0
     },
     "RetainedGlesDrawCacheTieringBenchmarkTest::transparent_resort_2500_objs": {
       "suite": "RetainedGlesDrawCacheTieringBenchmarkTest",
@@ -1886,7 +2096,25 @@
       "sampleCount": 30,
       "median": 7.224,
       "p05": 6.9624,
-      "p95": 15.76285
+      "p95": 15.76285,
+      "softThresholdPct": 20.0,
+      "hardThresholdPct": 30.0,
+      "p95SoftThresholdPct": 35.0,
+      "p95HardThresholdPct": 50.0
+    },
+    "RetainedGlesDrawCacheTieringBenchmarkTest::transparent_resort_2500_objs_alloc_bytes": {
+      "suite": "RetainedGlesDrawCacheTieringBenchmarkTest",
+      "metric": "transparent_resort_2500_objs_alloc_bytes",
+      "unit": "bytes",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 1200.0,
+      "p05": 1200.0,
+      "p95": 1200.0,
+      "softThresholdPct": 10.0,
+      "hardThresholdPct": 15.0,
+      "p95SoftThresholdPct": 15.0,
+      "p95HardThresholdPct": 25.0
     },
     "SecondaryPassVisibilityVolumesBenchmarkTest::build_secondary_pass_volumes_500x": {
       "suite": "SecondaryPassVisibilityVolumesBenchmarkTest",
@@ -1996,7 +2224,25 @@
       "sampleCount": 40,
       "median": 0.569273,
       "p05": 0.505762,
-      "p95": 0.737214
+      "p95": 0.737214,
+      "softThresholdPct": 20.0,
+      "hardThresholdPct": 30.0,
+      "p95SoftThresholdPct": 35.0,
+      "p95HardThresholdPct": 50.0
+    },
+    "SharedSceneCullerBenchmarkTest::collect_candidates_1650_objs_alloc_bytes": {
+      "suite": "SharedSceneCullerBenchmarkTest",
+      "metric": "collect_candidates_1650_objs_alloc_bytes",
+      "unit": "bytes",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 101932.0,
+      "p05": 101512.0,
+      "p95": 103184.0,
+      "softThresholdPct": 10.0,
+      "hardThresholdPct": 15.0,
+      "p95SoftThresholdPct": 15.0,
+      "p95HardThresholdPct": 25.0
     },
     "SharedSceneCullerBenchmarkTest::collect_candidates_1650_objs_kotlin_occlusion": {
       "suite": "SharedSceneCullerBenchmarkTest",
@@ -2006,7 +2252,11 @@
       "sampleCount": 40,
       "median": 3.045508,
       "p05": 2.366841,
-      "p95": 3.663087
+      "p95": 3.663087,
+      "softThresholdPct": 20.0,
+      "hardThresholdPct": 30.0,
+      "p95SoftThresholdPct": 35.0,
+      "p95HardThresholdPct": 50.0
     },
     "SharedSceneCullerBenchmarkTest::select_draw_budget_250_cap": {
       "suite": "SharedSceneCullerBenchmarkTest",
@@ -2016,7 +2266,25 @@
       "sampleCount": 40,
       "median": 0.7365,
       "p05": 0.6355,
-      "p95": 1.3196
+      "p95": 1.3196,
+      "softThresholdPct": 20.0,
+      "hardThresholdPct": 30.0,
+      "p95SoftThresholdPct": 35.0,
+      "p95HardThresholdPct": 50.0
+    },
+    "SharedSceneCullerBenchmarkTest::select_draw_budget_250_cap_alloc_bytes": {
+      "suite": "SharedSceneCullerBenchmarkTest",
+      "metric": "select_draw_budget_250_cap_alloc_bytes",
+      "unit": "bytes",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 32.0,
+      "p05": 32.0,
+      "p95": 32.0,
+      "softThresholdPct": 10.0,
+      "hardThresholdPct": 15.0,
+      "p95SoftThresholdPct": 15.0,
+      "p95HardThresholdPct": 25.0
     },
     "SharedTextureCacheCoordinatorBenchmarkTest::resident_lookup_and_touch_1000_hits": {
       "suite": "SharedTextureCacheCoordinatorBenchmarkTest",
@@ -2346,7 +2614,11 @@
       "sampleCount": 30,
       "median": 1.925934,
       "p05": 1.60976,
-      "p95": 3.232964
+      "p95": 3.232964,
+      "softThresholdPct": 20.0,
+      "hardThresholdPct": 30.0,
+      "p95SoftThresholdPct": 35.0,
+      "p95HardThresholdPct": 50.0
     },
     "UdpProtocolBenchmarkTest::object_update_decode_200_packets": {
       "suite": "UdpProtocolBenchmarkTest",
@@ -2356,7 +2628,25 @@
       "sampleCount": 30,
       "median": 0.93673,
       "p05": 0.883713,
-      "p95": 1.112301
+      "p95": 1.112301,
+      "softThresholdPct": 20.0,
+      "hardThresholdPct": 30.0,
+      "p95SoftThresholdPct": 35.0,
+      "p95HardThresholdPct": 50.0
+    },
+    "UdpProtocolBenchmarkTest::object_update_decode_200_packets_alloc_bytes": {
+      "suite": "UdpProtocolBenchmarkTest",
+      "metric": "object_update_decode_200_packets_alloc_bytes",
+      "unit": "bytes",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 740528.0,
+      "p05": 740528.0,
+      "p95": 740677.2,
+      "softThresholdPct": 10.0,
+      "hardThresholdPct": 15.0,
+      "p95SoftThresholdPct": 15.0,
+      "p95HardThresholdPct": 25.0
     },
     "UdpProtocolBenchmarkTest::packet_codec_roundtrip_400_packets": {
       "suite": "UdpProtocolBenchmarkTest",
@@ -2366,7 +2656,25 @@
       "sampleCount": 30,
       "median": 0.542137,
       "p05": 0.497726,
-      "p95": 0.590379
+      "p95": 0.590379,
+      "softThresholdPct": 20.0,
+      "hardThresholdPct": 30.0,
+      "p95SoftThresholdPct": 35.0,
+      "p95HardThresholdPct": 50.0
+    },
+    "UdpProtocolBenchmarkTest::packet_codec_roundtrip_400_packets_alloc_bytes": {
+      "suite": "UdpProtocolBenchmarkTest",
+      "metric": "packet_codec_roundtrip_400_packets_alloc_bytes",
+      "unit": "bytes",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 578512.0,
+      "p05": 578512.0,
+      "p95": 578512.0,
+      "softThresholdPct": 10.0,
+      "hardThresholdPct": 15.0,
+      "p95SoftThresholdPct": 15.0,
+      "p95HardThresholdPct": 25.0
     },
     "UiStoresCacheBenchmarkTest::gesture_soundboard_load_cold": {
       "suite": "UiStoresCacheBenchmarkTest",

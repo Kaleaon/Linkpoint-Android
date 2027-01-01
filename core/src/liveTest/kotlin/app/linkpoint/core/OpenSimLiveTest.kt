@@ -3,8 +3,6 @@ package app.linkpoint.core
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.HttpAisTransport
-import app.linkpoint.core.llsd.Llsd
-import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginFailure
@@ -12,8 +10,6 @@ import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.EndpointPolicy
-import app.linkpoint.core.net.Http
-import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.*
 import kotlinx.coroutines.*
@@ -22,7 +18,6 @@ import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Runs the viewer core against a REAL OpenSim, not a fake. Skipped unless OPENSIM_LOGIN_URL is set:
@@ -150,120 +145,6 @@ class OpenSimLiveTest {
         }
     }
 
-    /** Lightweight [Http] wrapper recording per-request latency samples for live capabilities. */
-    private class CapabilityTimingHttp(
-        private val delegate: UrlConnectionHttp,
-    ) : Http {
-        val seedUrl = AtomicReference<String?>(null)
-        val eventQueueUrl = AtomicReference<String?>(null)
-        val getTextureUrl = AtomicReference<String?>(null)
-        val getMesh2Url = AtomicReference<String?>(null)
-        val ais3Url = AtomicReference<String?>(null)
-
-        val eventQueueSamplesMs = CopyOnWriteArrayList<Long>()
-        val eventQueueSamplesNs = CopyOnWriteArrayList<Long>()
-        val getTextureSamplesMs = CopyOnWriteArrayList<Long>()
-        val getMesh2SamplesMs = CopyOnWriteArrayList<Long>()
-        val ais3SamplesMs = CopyOnWriteArrayList<Long>()
-
-        private fun recordIfMatched(url: String, elapsedNs: Long) {
-            val elapsedMs = LiveLatencyRecorder.nanosToSampleMs(elapsedNs)
-            val eq = eventQueueUrl.get()
-            if (eq != null && url.startsWith(eq)) {
-                eventQueueSamplesMs += elapsedMs
-                eventQueueSamplesNs += elapsedNs.coerceAtLeast(0L)
-                return
-            }
-            val tex = getTextureUrl.get()
-            if (tex != null && url.startsWith(tex)) {
-                getTextureSamplesMs += elapsedMs
-                return
-            }
-            val mesh = getMesh2Url.get()
-            if (mesh != null && url.startsWith(mesh)) {
-                getMesh2SamplesMs += elapsedMs
-                return
-            }
-            val ais = ais3Url.get()
-            if (ais != null && url.startsWith(ais)) {
-                ais3SamplesMs += elapsedMs
-            }
-        }
-
-        private fun captureCapabilitiesFromSeed(url: String, response: HttpResponse) {
-            if (!response.ok || url != seedUrl.get()) return
-            val map = runCatching { Llsd.parseXml(response.body).asLlsdMap() }.getOrNull() ?: return
-            (map["EventQueueGet"] as? String)?.takeIf { it.isNotBlank() }?.let { val _ = eventQueueUrl.compareAndSet(null, it) }
-            (map["GetTexture"] as? String)?.takeIf { it.isNotBlank() }?.let { val _ = getTextureUrl.compareAndSet(null, it) }
-            ((map["GetMesh2"] ?: map["GetMesh"]) as? String)?.takeIf { it.isNotBlank() }?.let { val _ = getMesh2Url.compareAndSet(null, it) }
-            (map["InventoryAPIv3"] as? String)?.takeIf { it.isNotBlank() }?.let { val _ = ais3Url.compareAndSet(null, it) }
-        }
-
-        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
-            val startNs = System.nanoTime()
-            val response = delegate.get(url, headers, timeoutMs, maxResponseBytes)
-            recordIfMatched(url, System.nanoTime() - startNs)
-            return response
-        }
-
-        override suspend fun post(
-            url: String,
-            body: ByteArray,
-            contentType: String,
-            headers: Map<String, String>,
-            timeoutMs: Int,
-            maxResponseBytes: Int,
-        ): HttpResponse {
-            val startNs = System.nanoTime()
-            val response = delegate.post(url, body, contentType, headers, timeoutMs, maxResponseBytes)
-            val elapsedNs = System.nanoTime() - startNs
-            captureCapabilitiesFromSeed(url, response)
-            // Exclude HTTP 499/502 idle EventQueueGet long-poll timeouts (~25-30s) from latency samples.
-            if (response.ok) {
-                recordIfMatched(url, elapsedNs)
-            }
-            return response
-        }
-
-        override suspend fun put(
-            url: String,
-            body: ByteArray,
-            contentType: String,
-            headers: Map<String, String>,
-            timeoutMs: Int,
-            maxResponseBytes: Int,
-        ): HttpResponse {
-            val startNs = System.nanoTime()
-            val response = delegate.put(url, body, contentType, headers, timeoutMs, maxResponseBytes)
-            recordIfMatched(url, System.nanoTime() - startNs)
-            return response
-        }
-
-        override suspend fun delete(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
-            val startNs = System.nanoTime()
-            val response = delegate.delete(url, headers, timeoutMs, maxResponseBytes)
-            recordIfMatched(url, System.nanoTime() - startNs)
-            return response
-        }
-
-        override suspend fun request(
-            method: String,
-            url: String,
-            body: ByteArray?,
-            contentType: String?,
-            headers: Map<String, String>,
-            timeoutMs: Int,
-            maxResponseBytes: Int,
-        ): HttpResponse {
-            val startNs = System.nanoTime()
-            val response = delegate.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
-            recordIfMatched(url, System.nanoTime() - startNs)
-            return response
-        }
-
-        override fun evictIdleConnections() = delegate.evictIdleConnections()
-    }
-
     /** Needs content in the region, e.g. the OAR from `./gradlew :mockgrid:runOar` or any downloaded one. */
     @Test fun streamsAndDecodesRegionContent() = runBlocking {
         val url = System.getenv("OPENSIM_LOGIN_URL")
@@ -284,10 +165,7 @@ class OpenSimLiveTest {
             val caps = recorder.measure("capabilities", recorder.budgets.capabilitiesMs) {
                 s.capabilities.awaitStateValue(timeoutMs = 30_000L, what = "capabilities") { it.takeIf { map -> "GetTexture" in map } }
             }
-            caps["EventQueueGet"]?.let { val _ = http.eventQueueUrl.compareAndSet(null, it) }
-            caps["GetTexture"]?.let { val _ = http.getTextureUrl.compareAndSet(null, it) }
-            (caps["GetMesh2"] ?: caps["GetMesh"])?.let { val _ = http.getMesh2Url.compareAndSet(null, it) }
-            caps["InventoryAPIv3"]?.let { val _ = http.ais3Url.compareAndSet(null, it) }
+            http.updateCapabilities(caps)
 
             val objStartNs = System.nanoTime()
             awaitSceneSettled(s.scene, quietWindowMs = 500L, maxWaitMs = recorder.budgets.objectStreamingMs)

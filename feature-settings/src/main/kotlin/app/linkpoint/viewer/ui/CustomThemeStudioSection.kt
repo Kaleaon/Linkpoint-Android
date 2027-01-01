@@ -57,6 +57,7 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -288,23 +289,28 @@ fun CustomThemeStudioTabContent(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(FeatureSettingsR.string.theme_studio_name_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
-                    )
-                    Text(
-                        text = "${draftTheme.name.length}/${CustomThemeCodec.MAX_THEME_NAME_LENGTH}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.testTag("theme_studio_name_counter"),
-                    )
-                }
+                ThemedAdaptiveKeyValueRow(
+                    labelWeight = 0.65f,
+                    valueWeight = 0.35f,
+                    rowVerticalAlignment = Alignment.CenterVertically,
+                    stackWidthThreshold = 260.dp,
+                    label = { labelModifier ->
+                        Text(
+                            text = stringResource(FeatureSettingsR.string.theme_studio_name_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurfaceVariant,
+                            modifier = labelModifier,
+                        )
+                    },
+                    value = { valueModifier ->
+                        Text(
+                            text = "${draftTheme.name.length}/${CustomThemeCodec.MAX_THEME_NAME_LENGTH}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+                            color = cs.onSurfaceVariant,
+                            modifier = valueModifier.testTag("theme_studio_name_counter"),
+                        )
+                    },
+                )
                 ThemedTextField(
                     value = draftTheme.name,
                     onValueChange = { updated ->

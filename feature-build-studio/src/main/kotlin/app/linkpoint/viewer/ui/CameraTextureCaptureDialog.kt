@@ -65,13 +65,17 @@ import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.resolveViewportDualToneStrokeColors
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.LocalAdaptiveDialogSpec
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
+import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -934,54 +938,74 @@ fun CameraTextureCaptureDialog(
                                         },
                                         modifier = Modifier.fillMaxSize(),
                                     )
-                                    // 1:1 square crop framing guide + rule-of-thirds grid overlay with dark backing for >= 3:1 contrast
+                                    // 1:1 square crop framing guide + rule-of-thirds grid overlay
+                                    val highContrast = LocalHighContrastEnabled.current || LocalLinkpointLook.current.highContrast
+                                    val extra = LocalLinkpoint.current
+                                    val cropBorderColors = resolveViewportDualToneStrokeColors(
+                                        strokeColor = Color.White, // guardrail-allow-hardcoded-color: framing grid stays white over the live camera preview in both themes
+                                        preferredHalo = extra.reticleHalo,
+                                        alternateHalo = contentCs.scrim,
+                                        highContrast = highContrast,
+                                        preferredHaloAlpha = 0.80f,
+                                        preferredStrokeAlpha = 0.85f,
+                                    )
+                                    val ruleOfThirdsColors = resolveViewportDualToneStrokeColors(
+                                        strokeColor = Color.White, // guardrail-allow-hardcoded-color: framing grid stays white over the live camera preview in both themes
+                                        preferredHalo = extra.reticleHalo,
+                                        alternateHalo = contentCs.scrim,
+                                        highContrast = highContrast,
+                                        preferredHaloAlpha = 0.80f,
+                                        preferredStrokeAlpha = 0.65f,
+                                    )
                                     Canvas(modifier = Modifier.fillMaxSize().testTag("camera_capture_framing_guide")) {
                                         val inset = size.minDimension * 0.04f
                                         val squareSize = size.minDimension - inset * 2f
                                         val topLeft = Offset((size.width - squareSize) / 2f, (size.height - squareSize) / 2f)
-                                        val outerBackingWidth = 4.dp.toPx()
-                                        val outerStrokeWidth = 2.dp.toPx()
-                                        val thirdsBackingWidth = 2.5.dp.toPx()
-                                        val thirdsStrokeWidth = 1.dp.toPx()
+                                        val cropStrokeWidth = if (highContrast) 2.5.dp.toPx() else 2.dp.toPx()
+                                        val cropHaloWidth = if (highContrast) 4.5.dp.toPx() else 4.dp.toPx()
+                                        val gridStrokeWidth = if (highContrast) 1.5.dp.toPx() else 1.dp.toPx()
+                                        val gridHaloWidth = if (highContrast) 3.dp.toPx() else 2.5.dp.toPx()
                                         drawRect(
-                                            color = Color.Black.copy(alpha = 0.70f), // guardrail-allow-hardcoded-color: dark backing behind white crop frame preserves >= 3:1 contrast over bright scenes
+                                            color = cropBorderColors.halo,
                                             topLeft = topLeft,
                                             size = Size(squareSize, squareSize),
-                                            style = Stroke(width = outerBackingWidth),
+                                            style = Stroke(width = cropHaloWidth),
                                         )
                                         drawRect(
-                                            color = Color.White.copy(alpha = 0.90f), // guardrail-allow-hardcoded-color: framing grid stays white over the live camera preview in both themes
+                                            color = cropBorderColors.stroke,
                                             topLeft = topLeft,
                                             size = Size(squareSize, squareSize),
-                                            style = Stroke(width = outerStrokeWidth),
+                                            style = Stroke(width = cropStrokeWidth),
                                         )
                                         val third = squareSize / 3f
                                         for (i in 1..2) {
-                                            val x = topLeft.x + third * i
-                                            val y = topLeft.y + third * i
+                                            val vStart = Offset(topLeft.x + third * i, topLeft.y)
+                                            val vEnd = Offset(topLeft.x + third * i, topLeft.y + squareSize)
                                             drawLine(
-                                                color = Color.Black.copy(alpha = 0.55f), // guardrail-allow-hardcoded-color: dark backing behind rule-of-thirds line preserves contrast over bright scenes
-                                                start = Offset(x, topLeft.y),
-                                                end = Offset(x, topLeft.y + squareSize),
-                                                strokeWidth = thirdsBackingWidth,
+                                                color = ruleOfThirdsColors.halo,
+                                                start = vStart,
+                                                end = vEnd,
+                                                strokeWidth = gridHaloWidth,
                                             )
                                             drawLine(
-                                                color = Color.White.copy(alpha = 0.65f), // guardrail-allow-hardcoded-color: framing grid stays white over the live camera preview in both themes
-                                                start = Offset(x, topLeft.y),
-                                                end = Offset(x, topLeft.y + squareSize),
-                                                strokeWidth = thirdsStrokeWidth,
+                                                color = ruleOfThirdsColors.stroke,
+                                                start = vStart,
+                                                end = vEnd,
+                                                strokeWidth = gridStrokeWidth,
+                                            )
+                                            val hStart = Offset(topLeft.x, topLeft.y + third * i)
+                                            val hEnd = Offset(topLeft.x + squareSize, topLeft.y + third * i)
+                                            drawLine(
+                                                color = ruleOfThirdsColors.halo,
+                                                start = hStart,
+                                                end = hEnd,
+                                                strokeWidth = gridHaloWidth,
                                             )
                                             drawLine(
-                                                color = Color.Black.copy(alpha = 0.55f), // guardrail-allow-hardcoded-color: dark backing behind rule-of-thirds line preserves contrast over bright scenes
-                                                start = Offset(topLeft.x, y),
-                                                end = Offset(topLeft.x + squareSize, y),
-                                                strokeWidth = thirdsBackingWidth,
-                                            )
-                                            drawLine(
-                                                color = Color.White.copy(alpha = 0.65f), // guardrail-allow-hardcoded-color: framing grid stays white over the live camera preview in both themes
-                                                start = Offset(topLeft.x, y),
-                                                end = Offset(topLeft.x + squareSize, y),
-                                                strokeWidth = thirdsStrokeWidth,
+                                                color = ruleOfThirdsColors.stroke,
+                                                start = hStart,
+                                                end = hEnd,
+                                                strokeWidth = gridStrokeWidth,
                                             )
                                         }
                                     }
@@ -1260,22 +1284,28 @@ private fun PbrParamSliderRow(
 ) {
     val cs = MaterialTheme.colorScheme
     Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurface,
-            )
-            Text(
-                text = valueText,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-            )
-        }
+        ThemedAdaptiveKeyValueRow(
+            labelWeight = 0.55f,
+            valueWeight = 0.45f,
+            rowVerticalAlignment = Alignment.CenterVertically,
+            stackWidthThreshold = 260.dp,
+            label = { labelModifier ->
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurface,
+                    modifier = labelModifier,
+                )
+            },
+            value = { valueModifier ->
+                Text(
+                    text = valueText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = valueModifier,
+                )
+            },
+        )
         ThemedSlider(
             value = value,
             onValueChange = onValueChange,

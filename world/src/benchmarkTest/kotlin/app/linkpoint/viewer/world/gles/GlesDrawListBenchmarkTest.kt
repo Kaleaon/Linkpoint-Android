@@ -198,6 +198,34 @@ class GlesDrawListBenchmarkTest {
         assertTrue("Expected blackhole consumption", blackhole.consumedCount >= samples * 3L)
         assertNotEquals("Blackhole accumulator should advance", initialBlackholeState, flushed)
 
+        BenchmarkReporter.recordAllocations(
+            suite = "GlesDrawListBenchmarkTest",
+            metric = "plan_draw_lists_600_items_alloc_bytes",
+            sampleCount = samples,
+            warmupPasses = 4,
+            maxAllowedBytes = 220_000L,
+        ) {
+            blackhole.consume(runPlanDrawListsBatch(iterations = 1))
+        }
+        BenchmarkReporter.recordAllocations(
+            suite = "GlesDrawListBenchmarkTest",
+            metric = "plan_opaque_and_shadow_batches_into_600_items_alloc_bytes",
+            sampleCount = samples,
+            warmupPasses = 4,
+            maxAllowedBytes = 210_000L,
+        ) {
+            blackhole.consume(runScratchBatchingPass(iterations = 1))
+        }
+        BenchmarkReporter.recordAllocations(
+            suite = "GlesDrawListBenchmarkTest",
+            metric = "rebind_uploaded_textures_600_items_alloc_bytes",
+            sampleCount = samples,
+            warmupPasses = 4,
+            maxAllowedBytes = 85_000L,
+        ) {
+            blackhole.consume(runTextureRebindBatch(iterations = 1))
+        }
+
         BenchmarkReporter.recordNanos(
             suite = "GlesDrawListBenchmarkTest",
             metric = "plan_draw_lists_600_items_10_frames",

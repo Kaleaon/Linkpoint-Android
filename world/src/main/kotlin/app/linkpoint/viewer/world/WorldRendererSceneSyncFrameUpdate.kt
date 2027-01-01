@@ -327,6 +327,10 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             neighborTrimCooldown.clear()
             forceSync = true
         }
+        val effectiveLodFov = effectiveLodFovDegrees()
+        if (fovLodSyncDebouncer.shouldTriggerSync(effectiveLodFov, now)) {
+            forceSync = true
+        }
         val anyPendingStreams = hasPendingStreams || hudRenderer.hasPendingHudAssets || geometryWorker.hasPendingWork()
         val syncIntervalNs = WorldRenderOptimization.syncIntervalNanos(anyPendingStreams)
         val shouldSyncNow = FilamentRenderPolicy.shouldRunSceneSync(
@@ -351,6 +355,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 lastLegacyMaterialCompletionVersion = legacyMaterialVer
                 lastSync = now
                 forceSync = false
+                fovLodSyncDebouncer.recordSynced(effectiveLodFov, now)
                 syncObjects(now, simDt, preUploadedTextures = uploadedInUpdate)
                 posesUpdatedThisFrame = !frozen
                 if (!frozen) {
@@ -702,6 +707,7 @@ internal fun shouldForceSyncForMovedMeshLod(
     currentMeshLod: String?,
     effectiveLodFactor: Float,
     isAvatarAttachment: Boolean,
+    fovDegrees: Float = CameraRig.DEFAULT_FOV_DEGREES,
 ): Boolean {
     if (obj.isAvatar || currentMeshLod == null) return false
     if (obj.pcode != PCode.PRIM && !PCode.isFoliage(obj.pcode)) return false
@@ -715,7 +721,13 @@ internal fun shouldForceSyncForMovedMeshLod(
     } else {
         baseRadius
     }
-    val desiredLod = MeshLod.selectLodName(dist, effectiveRadius, effectiveLodFactor, currentLod = currentMeshLod)
+    val desiredLod = MeshLod.selectLodName(
+        dist,
+        effectiveRadius,
+        effectiveLodFactor,
+        currentLod = currentMeshLod,
+        fovDegrees = fovDegrees,
+    )
     return desiredLod != currentMeshLod
 }
 
@@ -873,6 +885,7 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
     with(host) {
         if (movedIds.isEmpty()) return
         val effectiveLodFactor = (lodFactor * currentBudget.lodScaleMultiplier).coerceAtLeast(0.25f)
+        val lodFovDegrees = effectiveLodFovDegrees()
         val avatarQuality = resolveAvatarQualityPolicy()
         batchScope.withLocalTransformTransaction {
             for (i in movedIds.indices) {
@@ -896,6 +909,7 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
                                 currentMeshLod = staticInstancePool.meshLodFor(localId),
                                 effectiveLodFactor = effectiveLodFactor,
                                 isAvatarAttachment = false,
+                                fovDegrees = lodFovDegrees,
                             )
                         ) {
                             forceSync = true
@@ -944,6 +958,7 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
                             currentMeshLod = d.meshLod,
                             effectiveLodFactor = effectiveLodFactor,
                             isAvatarAttachment = false,
+                            fovDegrees = lodFovDegrees,
                         )
                     ) {
                         forceSync = true
@@ -997,6 +1012,7 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
                             currentMeshLod = d.meshLod,
                             effectiveLodFactor = avatarQuality.effectiveAvatarLodFactor,
                             isAvatarAttachment = true,
+                            fovDegrees = lodFovDegrees,
                         )
                     ) {
                         forceSync = true
@@ -1026,6 +1042,7 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
                             currentMeshLod = d.meshLod,
                             effectiveLodFactor = effectiveLodFactor,
                             isAvatarAttachment = false,
+                            fovDegrees = lodFovDegrees,
                         )
                     ) {
                         forceSync = true

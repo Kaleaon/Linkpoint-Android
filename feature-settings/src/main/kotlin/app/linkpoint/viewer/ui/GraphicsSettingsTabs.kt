@@ -49,7 +49,6 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
@@ -69,7 +68,6 @@ import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
-import app.linkpoint.viewer.world.GraphicsPresetApplyScope
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.SavedGraphicsPreset
@@ -82,7 +80,6 @@ import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import app.linkpoint.viewer.xr.XrRuntimeKind
 import kotlin.math.roundToInt
-import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @Composable
 internal fun GraphicsPowerAndFramePacingSection(
@@ -619,6 +616,7 @@ internal fun GraphicsMeshAvatarsTabSection(
     onOpenAvatarRenderSettings: () -> Unit,
 ) {
     val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val ignoreFovZoomForLods by host.ignoreFovZoomForLods.collectAsStateWithLifecycle()
     val maxNonImpostorAvatars by host.maxNonImpostorAvatars.collectAsStateWithLifecycle()
     val avatarLodFactor by host.avatarLodFactor.collectAsStateWithLifecycle()
     val avatarPbrMaterialsMode by host.avatarPbrMaterialsMode.collectAsStateWithLifecycle()
@@ -685,6 +683,13 @@ internal fun GraphicsMeshAvatarsTabSection(
             }
         },
         sliderModifier = Modifier.testTag("settings_lod_factor_slider"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(FeatureSettingsR.string.settings_graphics_ignore_fov_zoom_for_lods_title),
+        summary = stringResource(FeatureSettingsR.string.settings_graphics_ignore_fov_zoom_for_lods_summary),
+        checked = ignoreFovZoomForLods,
+        onCheckedChange = { host.setIgnoreFovZoomForLods(it) },
+        modifier = Modifier.testTag("settings_ignore_fov_zoom_for_lods_switch"),
     )
     val clampedMaxArc = RenderSettingBounds.clampMaxAvatarComplexity(maxArc)
     val maxArcUnlimitedLabel = viewerStringResource(
@@ -953,8 +958,7 @@ private fun LocalAndAttachedLightsBlock(
                 },
                 sliderModifier = Modifier.testTag("settings_max_local_lights_slider"),
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
+            ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(

@@ -3,6 +3,9 @@ package app.linkpoint.viewer
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.DiskSpacePolicy
@@ -10,10 +13,14 @@ import app.linkpoint.core.cache.ExternalStorageClearLifecycle
 import app.linkpoint.core.cache.ExternalStorageReclaimPolicy
 import app.linkpoint.core.cache.PurgeReason
 import app.linkpoint.viewer.data.FileBackedPrefsBlobStore
+import app.linkpoint.viewer.data.MerchantReplyTemplate
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.RegionTrackerSnapshot
+import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.data.ScheduledGroupNotice
 import app.linkpoint.viewer.data.ScheduledNoticeStatus
+import app.linkpoint.viewer.data.ScriptRevisionKey
+import app.linkpoint.viewer.data.ScriptRevisionKind
 import app.linkpoint.viewer.data.StreamBookmark
 import app.linkpoint.viewer.data.StreamLibrarySnapshot
 import app.linkpoint.viewer.data.StreamLibraryStore
@@ -22,6 +29,7 @@ import app.linkpoint.viewer.host.AppViewerHostBridge
 import app.linkpoint.viewer.ui.TrackedRegionEntry
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -32,7 +40,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
+import java.nio.file.FileSystems
+import java.nio.file.StandardWatchEventKinds
+import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 /**
  * Automated wiring guardrail verifying that every external storage contributor registered in
@@ -54,11 +66,14 @@ class ViewerHostCacheWiringGovernanceTest {
 
     private lateinit var app: Application
     private val createdHosts = mutableListOf<ViewerHost>()
+    private val stagedSafTokens = mutableListOf<String>()
 
     @Before
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         AppViewerHostBridge.installIfNeeded()
+        SafPendingActionStore.updateMaxTotalBytes(SafPendingActionStore.DEFAULT_MAX_TOTAL_BYTES)
+        val _ = SafPendingActionStore.stageDir(app.cacheDir).deleteRecursively()
     }
 
     @After
@@ -68,6 +83,12 @@ class ViewerHostCacheWiringGovernanceTest {
             host.close()
         }
         createdHosts.clear()
+        for (token in stagedSafTokens) {
+            val _ = SafPendingActionStore.discardStagedFile(app.cacheDir, token)
+        }
+        stagedSafTokens.clear()
+        SafPendingActionStore.updateMaxTotalBytes(SafPendingActionStore.DEFAULT_MAX_TOTAL_BYTES)
+        val _ = SafPendingActionStore.stageDir(app.cacheDir).deleteRecursively()
         ViewerService.isRunning = false
         ViewerService.stopPending = false
     }
@@ -108,7 +129,7 @@ class ViewerHostCacheWiringGovernanceTest {
             }
         }
 
-        // All 14 bounded user-authored stores must be registered as PRESERVED_ON_MANUAL_CLEAR + Reclaimable.
+        // All 16 bounded user-authored stores must be registered as PRESERVED_ON_MANUAL_CLEAR + Reclaimable.
         val expectedBoundedPreservedIds = setOf(
             AssetCacheManager.CONTRIBUTOR_HOP_ITINERARIES,
             AssetCacheManager.CONTRIBUTOR_RENT_LEASES,
@@ -124,6 +145,8 @@ class ViewerHostCacheWiringGovernanceTest {
             AssetCacheManager.CONTRIBUTOR_GROUP_NOTICE_COMPOSER,
             AssetCacheManager.CONTRIBUTOR_STREAM_LIBRARY,
             AssetCacheManager.CONTRIBUTOR_REGION_TRACKER,
+            AssetCacheManager.CONTRIBUTOR_SCRIPT_REVISIONS,
+            AssetCacheManager.CONTRIBUTOR_MERCHANT_REPLY_TEMPLATES,
         )
         val byId = contributors.associateBy { it.id }
         for (id in expectedBoundedPreservedIds) {
@@ -139,6 +162,22 @@ class ViewerHostCacheWiringGovernanceTest {
                 contributor.reclaimPolicy is ExternalStorageReclaimPolicy.Reclaimable,
             )
         }
+
+        // SAF staging must be registered as CLEARED_ON_ALL_GRIDS_CLEAR + Reclaimable with negative purgePriority.
+        val safContributor = byId[AssetCacheManager.CONTRIBUTOR_SAF_PENDING_ACTIONS]
+        assertNotNull("Expected SAF staging contributor to be registered in ViewerHostCacheWiring", safContributor)
+        assertEquals(
+            ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+            safContributor!!.clearLifecycle,
+        )
+        assertTrue(
+            "SAF staging contributor must have negative purgePriority so it reclaims before persistent stores",
+            safContributor.purgePriority < 0,
+        )
+        assertTrue(
+            "SAF staging contributor must provide a Reclaimable policy",
+            safContributor.reclaimPolicy is ExternalStorageReclaimPolicy.Reclaimable,
+        )
     }
 
     @Test
@@ -284,5 +323,297 @@ class ViewerHostCacheWiringGovernanceTest {
         assertEquals(PurgeReason.LOW_DISK_SPACE, tier4.reason)
         assertTrue(tier4.bytesFreed >= expectedTotalBytes)
         assertEquals(0L, host.regionTrackerStore.totalBytesOnDisk())
+    }
+
+    @Test
+    fun scriptRevisionsMerchantTemplatesAndSafStagingAccountAndReclaimUnderLowDiskSpace() {
+        val sp = app.getSharedPreferences("cache_wiring_three_stores_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp = sp, blobStore = FileBackedPrefsBlobStore(tempFolder.newFolder("blobs_three_stores")))
+        val host = ViewerHost(app = app, prefs = prefs)
+        createdHosts += host
+
+        val activeGridKey = host.caches.activeGridKey()
+        val canonicalScope = "${activeGridKey}_${"b".repeat(64)}"
+        val fallbackScope = "legacy-script-rev-${UUID.randomUUID()}"
+
+        val scriptKey = ScriptRevisionKey.Inventory(UUID.randomUUID())
+        assertNotNull(
+            host.scriptRevisionStore.record(
+                accountKey = canonicalScope,
+                key = scriptKey,
+                source = "default { state_entry() { llSay(0, \"${"a".repeat(256)}\"); } }",
+                kind = ScriptRevisionKind.PRE_SAVE,
+                target = "MONO",
+                timestampMs = 1_000L,
+            ),
+        )
+        assertNotNull(
+            host.scriptRevisionStore.record(
+                accountKey = fallbackScope,
+                key = scriptKey,
+                source = "default { state_entry() { llSay(0, \"${"b".repeat(256)}\"); } }",
+                kind = ScriptRevisionKind.PRE_SAVE,
+                target = "MONO",
+                timestampMs = 2_000L,
+            ),
+        )
+
+        assertTrue(
+            host.merchantReplyTemplateStore.save(
+                accountScope = canonicalScope,
+                templates = listOf(
+                    MerchantReplyTemplate(
+                        id = "tpl-1",
+                        label = "Redelivery",
+                        body = "Redelivered ${"m".repeat(256)}",
+                    ),
+                ),
+            ),
+        )
+
+        val activeSafToken = SafPendingActionStore.stageBytes(app.cacheDir, ByteArray(1024) { 1 })
+        stagedSafTokens += activeSafToken
+        val activeSafFile = requireNotNull(SafPendingActionStore.resolveStagedFile(app.cacheDir, activeSafToken))
+        val staleSafToken = SafPendingActionStore.stageBytes(app.cacheDir, ByteArray(2048) { 2 })
+        stagedSafTokens += staleSafToken
+        SafPendingActionStore.unregisterActiveToken(staleSafToken)
+        val staleSafFile = requireNotNull(SafPendingActionStore.resolveStagedFile(app.cacheDir, staleSafToken))
+
+        val expectedScriptTotal = host.scriptRevisionStore.totalBytesOnDisk()
+        val expectedScriptShared = host.scriptRevisionStore.sharedLegacyBytesOnDisk()
+        val expectedTemplateTotal = host.merchantReplyTemplateStore.totalBytesOnDisk()
+        val expectedSafTotal = SafPendingActionStore.stagedBytesUsed(app.cacheDir)
+        assertTrue(expectedScriptTotal > 0L)
+        assertTrue(expectedScriptShared > 0L)
+        assertTrue(expectedTemplateTotal > 0L)
+        assertEquals(3072L, expectedSafTotal)
+
+        val overview = host.caches.overview()
+        assertEquals(
+            expectedScriptTotal,
+            overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_SCRIPT_REVISIONS],
+        )
+        assertEquals(
+            expectedScriptShared,
+            overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_SCRIPT_REVISIONS],
+        )
+        assertEquals(
+            expectedTemplateTotal,
+            overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_MERCHANT_REPLY_TEMPLATES],
+        )
+        assertEquals(
+            expectedSafTotal,
+            overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_SAF_PENDING_ACTIONS],
+        )
+
+        // Tier 4 LOW_DISK_SPACE reclaims stale SAF bytes, script revisions, and reply templates while preserving active SAF token.
+        host.caches.setDiskSpacePolicy(
+            DiskSpacePolicy(
+                minFreeDiskBytes = Long.MAX_VALUE / 2L,
+                autoPurgeEnabled = true,
+            ),
+        )
+        val tier4 = host.caches.autoPurgeIfNeeded(nowMs = 3_000_000L)
+        assertEquals(PurgeReason.LOW_DISK_SPACE, tier4.reason)
+        assertTrue(tier4.bytesFreed >= 2048L + expectedScriptTotal + expectedTemplateTotal)
+        assertFalse("Stale SAF payload must be reclaimed under LOW_DISK_SPACE", staleSafFile.exists())
+        assertTrue("Active SAF payload must be preserved under LOW_DISK_SPACE", activeSafFile.exists())
+        assertEquals(0L, host.scriptRevisionStore.totalBytesOnDisk())
+        assertEquals(0L, host.merchantReplyTemplateStore.totalBytesOnDisk())
+        assertEquals(1024L, SafPendingActionStore.stagedBytesUsed(app.cacheDir))
+
+        val afterOverview = host.caches.overview()
+        assertEquals(
+            1024L,
+            afterOverview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_SAF_PENDING_ACTIONS],
+        )
+        assertEquals(
+            0L,
+            afterOverview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_SCRIPT_REVISIONS] ?: 0L,
+        )
+        assertEquals(
+            0L,
+            afterOverview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_MERCHANT_REPLY_TEMPLATES] ?: 0L,
+        )
+    }
+
+    @Test
+    fun constrainedStartupCapsRuntimeReclassificationAndTrimMemorySweepSafStaleFiles() {
+        val sp = app.getSharedPreferences("cache_wiring_tier_trim_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(
+            sp = sp,
+            deviceTierDefaults = DeviceTierDefaults.CONSTRAINED,
+            blobStore = FileBackedPrefsBlobStore(tempFolder.newFolder("blobs_tier_trim")),
+        )
+        val host = ViewerHost(app = app, prefs = prefs)
+        createdHosts += host
+
+        // On DeviceTier.CONSTRAINED, all three stores start with constrained caps.
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_SCRIPT_REVISION_MAX_REVISIONS_PER_SCRIPT,
+            host.scriptRevisionStore.maxRevisionsPerScript,
+        )
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_SCRIPT_REVISION_MAX_BYTES,
+            host.scriptRevisionStore.maxTotalBytes,
+        )
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_MERCHANT_REPLY_TEMPLATE_MAX_BYTES,
+            host.merchantReplyTemplateStore.maxTotalBytes,
+        )
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_SAF_PENDING_ACTION_MAX_BYTES,
+            SafPendingActionStore.maxTotalBytes,
+        )
+
+        // Runtime reclassification to STANDARD updates all three stores immediately.
+        host.applyRuntimeDeviceTierReclassification(DeviceTier.STANDARD)
+        assertEquals(
+            DeviceTierDefaults.DEFAULT_SCRIPT_REVISION_MAX_REVISIONS_PER_SCRIPT,
+            host.scriptRevisionStore.maxRevisionsPerScript,
+        )
+        assertEquals(
+            DeviceTierDefaults.DEFAULT_SCRIPT_REVISION_MAX_BYTES,
+            host.scriptRevisionStore.maxTotalBytes,
+        )
+        assertEquals(
+            DeviceTierDefaults.DEFAULT_MERCHANT_REPLY_TEMPLATE_MAX_BYTES,
+            host.merchantReplyTemplateStore.maxTotalBytes,
+        )
+        assertEquals(
+            DeviceTierDefaults.DEFAULT_SAF_PENDING_ACTION_MAX_BYTES,
+            SafPendingActionStore.maxTotalBytes,
+        )
+
+        // Runtime reclassification back to CONSTRAINED clamps caps immediately.
+        host.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_SCRIPT_REVISION_MAX_BYTES,
+            host.scriptRevisionStore.maxTotalBytes,
+        )
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_MERCHANT_REPLY_TEMPLATE_MAX_BYTES,
+            host.merchantReplyTemplateStore.maxTotalBytes,
+        )
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_SAF_PENDING_ACTION_MAX_BYTES,
+            SafPendingActionStore.maxTotalBytes,
+        )
+
+        // trimMemoryImpl removes expired inactive SAF files while preserving active SAF tokens.
+        val activeToken = SafPendingActionStore.stageBytes(app.cacheDir, ByteArray(256) { 1 })
+        stagedSafTokens += activeToken
+        val activeFile = requireNotNull(SafPendingActionStore.resolveStagedFile(app.cacheDir, activeToken))
+        assertTrue(activeFile.setLastModified(System.currentTimeMillis() - SafPendingActionStore.DEFAULT_TTL_MS - 60_000L))
+
+        val expiredToken = SafPendingActionStore.stageBytes(app.cacheDir, ByteArray(256) { 2 })
+        stagedSafTokens += expiredToken
+        SafPendingActionStore.unregisterActiveToken(expiredToken)
+        val expiredFile = requireNotNull(SafPendingActionStore.resolveStagedFile(app.cacheDir, expiredToken))
+        assertTrue(expiredFile.setLastModified(System.currentTimeMillis() - SafPendingActionStore.DEFAULT_TTL_MS - 60_000L))
+
+        val stageDir = SafPendingActionStore.stageDir(app.cacheDir)
+        FileSystems.getDefault().newWatchService().use { watchService ->
+            val _ = stageDir.toPath().register(watchService, StandardWatchEventKinds.ENTRY_DELETE)
+            host.trimMemory(MemoryTrimTier.AGGRESSIVE)
+            if (expiredFile.exists()) {
+                val key = watchService.poll(5L, TimeUnit.SECONDS)
+                val _ = key?.pollEvents()
+                val _ = key?.reset()
+            }
+        }
+        assertFalse("trimMemory must remove expired inactive SAF staging file", expiredFile.exists())
+        assertTrue("trimMemory must preserve active SAF staging file", activeFile.exists())
+    }
+
+    @Test
+    fun everyViewerHostStorePropertyIsRegisteredInCacheWiringOrExplicitlyAllowlisted() {
+        val sp = app.getSharedPreferences("cache_wiring_store_guard_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp = sp, blobStore = FileBackedPrefsBlobStore(tempFolder.newFolder("blobs_store_guard")))
+        val host = ViewerHost(app = app, prefs = prefs)
+        createdHosts += host
+
+        val registeredIds = host.caches.registeredExternalStorageContributors().map { it.id }.toSet()
+
+        val diskStoreContributorMap = mapOf(
+            "chatLogStore" to AssetCacheManager.CONTRIBUTOR_CHAT_LOGS,
+            "gestureSoundboardStore" to AssetCacheManager.CONTRIBUTOR_GESTURE_SOUNDBOARD,
+            "groupNoticeComposerStore" to AssetCacheManager.CONTRIBUTOR_GROUP_NOTICE_COMPOSER,
+            "groupNoticeDigestCacheStore" to AssetCacheManager.CONTRIBUTOR_GROUP_NOTICE_DIGEST,
+            "hopItineraryStore" to AssetCacheManager.CONTRIBUTOR_HOP_ITINERARIES,
+            "hypergridPassportStore" to AssetCacheManager.CONTRIBUTOR_HYPERGRID_PASSPORT,
+            "inventoryItemTagStore" to AssetCacheManager.CONTRIBUTOR_INVENTORY_ITEM_TAGS,
+            "inventorySmartCollectionStore" to AssetCacheManager.CONTRIBUTOR_INVENTORY_SMART_COLLECTIONS,
+            "lindenLedgerStore" to AssetCacheManager.CONTRIBUTOR_LINDEN_LEDGER,
+            "merchantReplyTemplateStore" to AssetCacheManager.CONTRIBUTOR_MERCHANT_REPLY_TEMPLATES,
+            "notecardDraftStore" to AssetCacheManager.CONTRIBUTOR_NOTECARD_DRAFTS,
+            "offlineInventorySnapshotStore" to AssetCacheManager.CONTRIBUTOR_INVENTORY_SNAPSHOTS,
+            "offlineOutboxStore" to AssetCacheManager.CONTRIBUTOR_OFFLINE_OUTBOX,
+            "outfitLookbookStore" to AssetCacheManager.CONTRIBUTOR_OUTFIT_LOOKBOOK,
+            "performanceDeckStore" to AssetCacheManager.CONTRIBUTOR_PERFORMANCE_DECK,
+            "regionTrackerStore" to AssetCacheManager.CONTRIBUTOR_REGION_TRACKER,
+            "rentLeaseStore" to AssetCacheManager.CONTRIBUTOR_RENT_LEASES,
+            "scriptDialogShortcutsStore" to AssetCacheManager.CONTRIBUTOR_SCRIPT_DIALOG_SHORTCUTS,
+            "scriptRevisionStore" to AssetCacheManager.CONTRIBUTOR_SCRIPT_REVISIONS,
+            "shoppingWishlistStore" to AssetCacheManager.CONTRIBUTOR_SHOPPING_WISHLISTS,
+            "snapshotJournalStore" to AssetCacheManager.CONTRIBUTOR_SNAPSHOT_JOURNAL_THUMBNAILS,
+            "spatialPinStore" to AssetCacheManager.CONTRIBUTOR_SPATIAL_PINS,
+            "studioBuildSyncManifestStore" to AssetCacheManager.CONTRIBUTOR_STUDIO_BUILD_SYNC,
+            "studioLocalAssetStore" to AssetCacheManager.CONTRIBUTOR_STUDIO_LOCAL_TEXTURES,
+            "trackJournalStore" to AssetCacheManager.CONTRIBUTOR_TRACK_JOURNAL,
+        )
+
+        // Strictly in-memory or SharedPreferences-backed stores (no dedicated disk directory).
+        val nonDiskStoreAllowlist = setOf(
+            "assetBlacklistStore",
+            "chatDrafts",
+            "chatNavigationState",
+            "chatSentHistory",
+            "dismissedImThreads",
+            "mediaDomainFilterStore",
+            "parcelVenueProfileStore",
+            "parcelVideo",
+            "scriptEditorDrafts",
+        )
+
+        val discoveredStores = LinkedHashMap<String, String>()
+        for (method in ViewerHost::class.java.methods) {
+            if (method.parameterCount != 0) continue
+            if (!method.name.startsWith("get") || method.name.length <= 3) continue
+            val returnSimpleName = method.returnType.simpleName
+            if (!returnSimpleName.endsWith("Store")) continue
+            val rawProp = method.name.removePrefix("get").substringBefore('$')
+            val propName = rawProp.replaceFirstChar { it.lowercase(Locale.ROOT) }
+            if (propName.endsWith("Ref")) continue
+            discoveredStores[propName] = returnSimpleName
+        }
+        val runtimeClass = Class.forName("app.linkpoint.viewer.ViewerHostRuntime")
+        for (field in runtimeClass.declaredFields) {
+            val typeSimpleName = field.type.simpleName
+            if (!typeSimpleName.endsWith("Store")) continue
+            if (field.name.endsWith("Ref")) continue
+            discoveredStores[field.name] = typeSimpleName
+        }
+
+        val unregistered = discoveredStores.filterKeys { name ->
+            name !in diskStoreContributorMap && name !in nonDiskStoreAllowlist
+        }
+        assertTrue(
+            "Unregistered *Store property(ies) on ViewerHost/ViewerHostRuntime: $unregistered. " +
+                "Register each disk-backed store in ViewerHostCacheWiring.externalStorageContributors and add it to " +
+                "diskStoreContributorMap in ViewerHostCacheWiringGovernanceTest, or add strictly in-memory/prefs stores " +
+                "to nonDiskStoreAllowlist.",
+            unregistered.isEmpty(),
+        )
+
+        for ((storeProp, contributorId) in diskStoreContributorMap) {
+            assertTrue(
+                "Mapped disk store '$storeProp' expects contributor '$contributorId' to be registered in ViewerHostCacheWiring",
+                contributorId in registeredIds,
+            )
+        }
     }
 }
