@@ -1492,8 +1492,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="upload_mic_studio_chunk_label">Parte %1$d · %2$.1f s</string>
     <string name="upload_mic_studio_copy_lsl">Copiar LSL</string>
     <string name="upload_mic_studio_elapsed_max">%1$.1f s / %2$.0f s</string>
-    <string name="upload_mic_studio_fade_in">Fade In</string>
-    <string name="upload_mic_studio_fade_out">Fade Out</string>
+    <string name="upload_mic_studio_fade_in">Entrada gradual</string>
+    <string name="upload_mic_studio_fade_out">Saída gradual</string>
     <string name="upload_mic_studio_loop">Repetir</string>
     <string name="upload_mic_studio_lsl_done">Concluído</string>
     <string name="upload_mic_studio_lsl_preview_title">Reprodutor sequencial LSL</string>
