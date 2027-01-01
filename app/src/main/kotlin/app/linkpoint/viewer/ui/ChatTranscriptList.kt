@@ -90,6 +90,9 @@ internal fun TranscriptList(
     onToggleBlock: ((id: UUID, name: String, isObject: Boolean, currentlyMuted: Boolean) -> Unit)? = null,
     onOpenProfile: ((id: UUID, name: String) -> Unit)? = null,
     onSendIm: ((id: UUID, name: String) -> Unit)? = null,
+    onFocusCamera: ((id: UUID, name: String) -> Unit)? = null,
+    nearbyResidentIds: Set<UUID> = emptySet(),
+    rlvaAllowsCameraLookup: Boolean = true,
     onTeleportLandmark: ((SlurlDestination) -> Unit)? = null,
     onViewLandmarkOnMap: ((SlurlDestination) -> Unit)? = null,
     onSaveLandmark: ((SlurlDestination) -> Unit)? = null,
@@ -181,6 +184,7 @@ internal fun TranscriptList(
                     onToggleBlock?.invoke(id, name, isObject, currentlyMuted)
                 },
                 onSendIm = onSendIm,
+                onFocusCamera = onFocusCamera,
                 onTranslateMessage = onTranslateMessage?.let { translate ->
                     { action -> translate(action.messageId, action.bodyText) }
                 },
@@ -234,6 +238,14 @@ internal fun TranscriptList(
             msg = msg,
             selfId = selfId,
         )
+        val canFocusCamera = canFocusCameraForMessage(
+            readOnly = readOnly,
+            hasFocusCameraHandler = onFocusCamera != null,
+            msg = msg,
+            selfId = selfId,
+            nearbyResidentIds = nearbyResidentIds,
+            rlvaAllowsLookup = rlvaAllowsCameraLookup,
+        )
         val isMuted = senderId != null && senderId in mutedIds
         val landmarks = remember(msg.bodyText, readOnly) {
             if (readOnly) emptyList() else extractSlurlDestinations(msg.bodyText)
@@ -279,6 +291,7 @@ internal fun TranscriptList(
                     canBlock = canBlock,
                     isMuted = isMuted,
                     canSendIm = canSendIm,
+                    canFocusCamera = canFocusCamera,
                     canTranslate = canTranslate,
                     isTranslated = translatedEntry != null,
                     showingOriginal = translatedEntry?.showingOriginal == true,

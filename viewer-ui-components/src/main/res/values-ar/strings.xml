@@ -4103,6 +4103,8 @@
     <string name="world_chat_status_landmark_created">تم إنشاء العلامة</string>
     <string name="world_chat_status_landmark_created_named">تم إنشاء العلامة \"%1$s\"</string>
     <string name="world_chat_status_looking_at">جارٍ النظر إلى %1$s</string>
+    <string name="world_chat_status_no_recent_chatter">لا يوجد متحدث محلي حديث للنظر إليه</string>
+    <string name="world_chat_status_speaker_not_nearby">%1$s لم يعد بالقرب منك</string>
     <string name="world_chat_status_teleport_altitude">جارٍ الانتقال الفوري إلى ارتفاع %1$d م</string>
     <string name="world_chat_status_teleport_camera">جارٍ الانتقال الفوري إلى الكاميرا &#x2066;(%1$d، %2$d، %3$d)&#x2069;</string>
     <string name="world_chat_status_teleport_camera_redacted">جارٍ الانتقال الفوري إلى الكاميرا</string>

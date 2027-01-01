@@ -3576,6 +3576,8 @@
     <string name="world_chat_status_landmark_created">Landmark created</string>
     <string name="world_chat_status_landmark_created_named">Landmark \"%1$s\" created</string>
     <string name="world_chat_status_looking_at">Looking at %1$s</string>
+    <string name="world_chat_status_no_recent_chatter">No recent local chatter to look at</string>
+    <string name="world_chat_status_speaker_not_nearby">%1$s is no longer nearby</string>
     <string name="world_chat_status_teleport_altitude">Teleporting to altitude %1$d m</string>
     <string name="world_chat_status_teleport_camera">Teleporting to camera (%1$d, %2$d, %3$d)</string>
     <string name="world_chat_status_teleport_camera_redacted">Teleporting to camera</string>

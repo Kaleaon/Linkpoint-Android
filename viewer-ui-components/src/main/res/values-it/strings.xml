@@ -3695,6 +3695,8 @@
     <string name="world_chat_status_landmark_created">Segnalibro creato</string>
     <string name="world_chat_status_landmark_created_named">Segnalibro \"%1$s\" creato</string>
     <string name="world_chat_status_looking_at">Guardando %1$s</string>
+    <string name="world_chat_status_no_recent_chatter">Nessun parlante locale recente da guardare</string>
+    <string name="world_chat_status_speaker_not_nearby">%1$s non è più nelle vicinanze</string>
     <string name="world_chat_status_teleport_altitude">Teletrasporto alla quota %1$d m</string>
     <string name="world_chat_status_teleport_camera">Teletrasporto alla telecamera (%1$d, %2$d, %3$d)</string>
     <string name="world_chat_status_teleport_camera_redacted">Teletrasporto alla telecamera</string>

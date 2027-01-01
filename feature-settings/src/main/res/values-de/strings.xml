@@ -1010,6 +1010,7 @@
     <string name="settings_local_region_status_hosting_lan">Läuft · Besucher in diesem WLAN/LAN können beitreten</string>
     <string name="settings_local_region_status_idle">Hoste die lokale Linkpoint-Einzelregion-Sandbox</string>
     <string name="settings_local_region_status_starting">Einzelregion-Simulator wird gestartet</string>
+    <string name="settings_lookat_last_chatter_button">Letzten Sprecher ansehen</string>
     <string name="settings_lovense_connected_no_toys">Verbunden — keine gekoppelten Toys gemeldet</string>
     <string name="settings_lovense_discover_toys">Entdecken Sie Spielzeug</string>
     <string name="settings_lovense_discovered_toys_header">Entdecktes Spielzeug (%1$d)</string>

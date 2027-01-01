@@ -1010,6 +1010,7 @@
     <string name="settings_local_region_status_hosting_lan">Em execução · visitantes neste Wi-Fi/LAN podem entrar</string>
     <string name="settings_local_region_status_idle">Hospede o sandbox local fixo de região única do Linkpoint</string>
     <string name="settings_local_region_status_starting">Iniciando o simulador de região única</string>
+    <string name="settings_lookat_last_chatter_button">Olhar para o último falante</string>
     <string name="settings_lovense_connected_no_toys">Conectado — nenhum brinquedo pareado relatado</string>
     <string name="settings_lovense_discover_toys">Descobrir brinquedos</string>
     <string name="settings_lovense_discovered_toys_header">Brinquedos encontrados (%1$d)</string>

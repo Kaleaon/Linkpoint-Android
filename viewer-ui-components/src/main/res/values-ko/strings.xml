@@ -3423,6 +3423,8 @@
     <string name="world_chat_status_landmark_created">랜드마크를 만들었습니다</string>
     <string name="world_chat_status_landmark_created_named">랜드마크 \"%1$s\"을(를) 만들었습니다</string>
     <string name="world_chat_status_looking_at">%1$s 보는 중</string>
+    <string name="world_chat_status_no_recent_chatter">바라볼 최근 로컬 채팅 발화자가 없습니다</string>
+    <string name="world_chat_status_speaker_not_nearby">%1$s님이 더 이상 근처에 없습니다</string>
     <string name="world_chat_status_teleport_altitude">고도 %1$d m로 텔레포트 중</string>
     <string name="world_chat_status_teleport_camera">카메라 (%1$d, %2$d, %3$d)로 텔레포트 중</string>
     <string name="world_chat_status_teleport_camera_redacted">카메라로 텔레포트 중</string>

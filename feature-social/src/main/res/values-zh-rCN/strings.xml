@@ -501,6 +501,7 @@
     <string name="social_chat_emoji_recent_empty">暂无最近使用的表情符号</string>
     <string name="social_chat_emoji_search_clear_cd">清除表情符号搜索</string>
     <string name="social_chat_emoji_search_placeholder">搜索表情符号…</string>
+    <string name="social_chat_focus_camera">聚焦镜头</string>
     <string name="social_chat_gesture_chip_cd">插入手势触发词 %1$s（%2$s）</string>
     <string name="social_chat_gesture_play_cd">立即播放手势 %1$s</string>
     <string name="social_chat_group_roster_block_personally">个人屏蔽</string>
@@ -536,6 +537,7 @@
     <string name="social_chat_history_next_cd">下一条已发送消息</string>
     <string name="social_chat_history_recalling">正在调出已发送消息</string>
     <string name="social_chat_logs_loading">正在加载聊天记录…</string>
+    <string name="social_chat_look_at_last_chatter">看向最后发言者</string>
     <string name="social_chat_mention_chip_cd">提及 %1$s</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="other">提及 %1$s，距离 %2$d 米</item>

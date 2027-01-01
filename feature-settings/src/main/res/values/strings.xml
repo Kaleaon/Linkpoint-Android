@@ -1014,6 +1014,7 @@
     <string name="settings_local_region_status_hosting_lan">Running · visitors on this Wi-Fi/LAN can join</string>
     <string name="settings_local_region_status_idle">Host the fixed Linkpoint single-region sandbox</string>
     <string name="settings_local_region_status_starting">Starting the single-region simulator</string>
+    <string name="settings_lookat_last_chatter_button">Look at last chatter</string>
     <string name="settings_lovense_connected_no_toys">Connected — no paired toys reported</string>
     <string name="settings_lovense_discover_toys">Discover Toys</string>
     <string name="settings_lovense_discovered_toys_header">Discovered Toys (%1$d)</string>

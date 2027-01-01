@@ -1010,6 +1010,7 @@
     <string name="settings_local_region_status_hosting_lan">Работает · гости в этой сети Wi-Fi и LAN могут войти</string>
     <string name="settings_local_region_status_idle">Запустите локальную песочницу одного региона Linkpoint</string>
     <string name="settings_local_region_status_starting">Запуск симулятора одного региона</string>
+    <string name="settings_lookat_last_chatter_button">Посмотреть на последнего собеседника</string>
     <string name="settings_lovense_connected_no_toys">Подключено — спаренных игрушек не обнаружено</string>
     <string name="settings_lovense_discover_toys">Найти устройства</string>
     <string name="settings_lovense_discovered_toys_header">Найденные устройства (%1$d)</string>
