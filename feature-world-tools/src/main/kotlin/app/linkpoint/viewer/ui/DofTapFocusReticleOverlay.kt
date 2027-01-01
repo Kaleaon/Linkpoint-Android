@@ -191,6 +191,7 @@ fun DofTapFocusReticleOverlay(
             with(density) { shellOverlayInsets.calculateTopPadding().toPx() }
         ).coerceAtLeast(0f)
     val topLeadingClearance = LocalShellTopLeadingClearance.current
+    val topCenterClearance = LocalShellTopCenterClearance.current
     val topSafeAreaPx = (filteredSafeAreaInsets?.getTop(density)?.toFloat() ?: 0f).coerceAtLeast(0f)
     val topLeadingClearanceTopPx = if (topLeadingClearance.isActive) {
         topSafeAreaPx + with(density) {
@@ -580,14 +581,25 @@ fun DofTapFocusReticleOverlay(
             } else {
                 320.dp
             }
-            val promptTopPadding = topLeadingClearance.resolveCenteredOverlayTopClearanceDp(
-                baseTopClearanceDp = densityTokens.listSpacing,
-                topSafeAreaInsetDp = promptTopSafeAreaDp,
-                containerWidthDp = overlayMetrics.paneWidthDp,
-                centeredWidthDp = effectivePromptWidthDp,
-                startPaddingDp = promptSafeStartDp + densityTokens.screenPadding,
-                endPaddingDp = promptSafeEndDp + densityTokens.screenPadding,
-                clearanceGapDp = densityTokens.listSpacing,
+            val promptTopPadding = maxOf(
+                topLeadingClearance.resolveCenteredOverlayTopClearanceDp(
+                    baseTopClearanceDp = densityTokens.listSpacing,
+                    topSafeAreaInsetDp = promptTopSafeAreaDp,
+                    containerWidthDp = overlayMetrics.paneWidthDp,
+                    centeredWidthDp = effectivePromptWidthDp,
+                    startPaddingDp = promptSafeStartDp + densityTokens.screenPadding,
+                    endPaddingDp = promptSafeEndDp + densityTokens.screenPadding,
+                    clearanceGapDp = densityTokens.listSpacing,
+                ),
+                topCenterClearance.resolveCenteredOverlayTopClearanceDp(
+                    baseTopClearanceDp = densityTokens.listSpacing,
+                    topSafeAreaInsetDp = promptTopSafeAreaDp,
+                    containerWidthDp = overlayMetrics.paneWidthDp,
+                    centeredWidthDp = effectivePromptWidthDp,
+                    startPaddingDp = promptSafeStartDp + densityTokens.screenPadding,
+                    endPaddingDp = promptSafeEndDp + densityTokens.screenPadding,
+                    clearanceGapDp = densityTokens.listSpacing,
+                ),
             )
             AnimatedVisibility(
                 visible = tapFocusPickMode,
@@ -619,13 +631,19 @@ fun DofTapFocusReticleOverlay(
                 } else {
                     look.badgeShape
                 }
+                val promptPillShadowElevation = resolveShellChromeElevation(
+                    shadowPolicy = look.overlayShadowPolicy,
+                    cardElevation = look.overlayShadowElevation,
+                    surfaceTreatment = look.surfaceTreatment,
+                    glassEnabled = glassEnabled,
+                )
                 ThemedSurface(
                     role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                     shape = promptPillShape,
                     containerColor = promptPillColors.containerColor,
                     contentColor = promptPillColors.contentColor,
                     borderColor = promptPillColors.borderColor,
-                    shadowElevation = look.cardElevation,
+                    shadowElevation = promptPillShadowElevation,
                     modifier = Modifier
                         .safeTopBarPadding()
                         .padding(top = promptTopPadding, start = densityTokens.screenPadding, end = densityTokens.screenPadding)

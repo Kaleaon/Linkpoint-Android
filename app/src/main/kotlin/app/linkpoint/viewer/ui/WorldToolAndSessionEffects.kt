@@ -150,6 +150,7 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
                 showLightRadius = buildGridSettings.showLightRadius,
                 showHiddenSelection = buildGridSettings.showHiddenSelection,
                 referenceObjectLocalId = resolvedReferenceLocalId,
+                editAxisAtRoot = buildGridSettings.editAxisAtRoot,
             ),
         )
     }

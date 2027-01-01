@@ -397,6 +397,7 @@ internal fun OfflineBuildStudioRenderer.syncPrimTransformsInPlace() {
     val sc = scene
     val mats = materials
     val lighting = if (sc != null && mats != null) currentLighting() else null
+    var rebuiltAnyPrim = false
     val _ = syncUploadedStudioPrimsInPlace(
         uploadedPrimsByLocalId = uploadedPrimsByLocalId,
         getObject = session.scene::get,
@@ -421,11 +422,15 @@ internal fun OfflineBuildStudioRenderer.syncPrimTransformsInPlace() {
                     worldPos = worldPos,
                     worldRot = worldRot,
                 )
+                rebuiltAnyPrim = true
             } else {
                 sceneGeometryDirty = true
             }
         },
     )
+    if (rebuiltAnyPrim) {
+        reclaimUnusedRetiredMaterials()
+    }
     for ((localId, lightEntity) in primLightEntitiesByLocalId) {
         val obj = session.scene.get(localId) ?: continue
         val (worldPos, worldRot) = session.scene.worldTransform(obj) ?: (obj.position to obj.rotation)

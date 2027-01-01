@@ -2,6 +2,8 @@ package app.linkpoint.viewer.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import app.linkpoint.core.TestTimeoutRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -58,9 +60,13 @@ class ScreenHeaderStyleResolverTest {
 
         val rule = LookResolver.resolveScreenHeaderStyle(LayoutPacks.RULE_RAIL, cs, defaultTypography)
         assertEquals(HeadStyle.RULE, rule.headStyle)
-        assertEquals(ScreenHeaderDividerStyle.ART_DECO_RULE, rule.dividerStyle)
+        assertEquals(ScreenHeaderDividerStyle.SINGLE, rule.dividerStyle)
+        assertEquals(ScreenHeaderDividerStyle.ART_DECO_RULE, LookResolver.resolveHeadStyleDivider(LayoutPacks.RULE_RAIL))
         assertTrue(rule.showTopRule)
         assertFalse(rule.showSweepEndcaps)
+        assertEquals(LayoutPacks.RULE_RAIL.headerLetterSpacing.sp, rule.titleStyle.letterSpacing)
+        assertEquals(0.08.em, rule.compactTitleStyle.letterSpacing)
+        assertEquals(0.16.em, rule.subtitleStyle.letterSpacing)
 
         val editorial = LookResolver.resolveScreenHeaderStyle(LayoutPacks.PRESS, cs, defaultTypography)
         assertEquals(HeadStyle.EDITORIAL, editorial.headStyle)

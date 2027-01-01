@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import android.content.Context
 import app.linkpoint.core.QueuedChatMessage
+import app.linkpoint.core.RecentPerson
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.chat.OocBracketStyle
 import app.linkpoint.core.griefGuard
@@ -47,6 +48,7 @@ import java.util.UUID
 interface ViewerHostSocialPresenceDomain {
     val canShowNearby: StateFlow<Boolean>
     val visibleNearby: StateFlow<List<NearbyAvatar>>
+    val visibleRecentPeople: StateFlow<List<RecentPerson>>
     val groupChatSilence: StateFlow<GroupChatSilenceState>
     val groupNotificationRules: StateFlow<GroupNotificationRulesState>
     fun isGroupMuted(
@@ -67,6 +69,8 @@ interface ViewerHostSocialPresenceDomain {
     val chatAiDigestUnreadThreshold: MutableStateFlow<Int>
     val commuteBriefingController: CommuteBriefingController
     val groupNoticeDigestCacheStore: app.linkpoint.viewer.data.GroupNoticeDigestCacheStore
+    val groupTitleRegionRuleStore: app.linkpoint.viewer.data.GroupTitleRegionRuleStore
+    val groupTitleRegionCoordinator: GroupTitleRegionCoordinator
     val cachedGroupNoticeDigest: StateFlow<GroupNoticeDigestSnapshot?>
     val digestReadNoticeIds: StateFlow<Set<UUID>>
     val digestAttachmentStates: StateFlow<Map<UUID, NoticeAttachmentState>>
@@ -327,6 +331,39 @@ internal class ViewerHostSocialPresenceDomainImpl(
         )
     }
 
+    /**
+     * Policy-filtered and redacted recent residents list for UI, search, and hub badge consumers.
+     * Raw [app.linkpoint.core.ViewerSession.recentPeople] stays intact so lifting RLVa restrictions
+     * or disabling Privacy Shield restores full history cleanly.
+     */
+    override val visibleRecentPeople: StateFlow<List<RecentPerson>> by lazy {
+        combine(
+            session.recentPeople,
+            host.rlvaEnabled,
+            session.rlvaRestrictions,
+            host.privacyShieldState,
+        ) { recent, rlvaOn, _, shield ->
+            RlvaPrivacyRedactor.redactRecentPeople(
+                people = recent,
+                policy = RlvaPrivacyRedactor.resolve(rlvaEnabled = rlvaOn, rlva = session.rlva),
+                privacyShieldActive = shield.isActive,
+                selfId = session.selfId,
+            )
+        }.stateIn(
+            scope = rlvaPolicyScope,
+            started = SharingStarted.Eagerly,
+            initialValue = RlvaPrivacyRedactor.redactRecentPeople(
+                people = session.recentPeople.value,
+                policy = RlvaPrivacyRedactor.resolve(
+                    rlvaEnabled = host.rlvaEnabled.value,
+                    rlva = session.rlva,
+                ),
+                privacyShieldActive = host.privacyShieldState.value.isActive,
+                selfId = session.selfId,
+            ),
+        )
+    }
+
     /** Single reactive source of truth for per-group chat mute and timed snooze rules. */
     override val groupChatSilence: StateFlow<GroupChatSilenceState> = _groupChatSilence.asStateFlow()
 
@@ -412,6 +449,21 @@ internal class ViewerHostSocialPresenceDomainImpl(
     override val groupNoticeDigestCacheStore = GroupNoticeDigestCacheStore(
         rootDir = File(app.filesDir, GroupNoticeDigestCacheStore.DIRECTORY_NAME),
     ).also { groupNoticeDigestCacheStoreRef = it }
+
+    override val groupTitleRegionRuleStore = GroupTitleRegionRuleStore(app).also {
+        runtime.groupTitleRegionRuleStoreRef = it
+    }
+
+    override val groupTitleRegionCoordinator = GroupTitleRegionCoordinator(
+        store = groupTitleRegionRuleStore,
+        canSetGroupProvider = { with(host) { !rlvaEnabled.value || session.rlva.canSetGroup() } },
+        activeGroupIdProvider = { session.activeGroupId.value },
+        groupTitlesProvider = { session.groupTitles.value },
+        activateGroupAction = { groupId -> session.activateGroup(groupId) },
+        updateGroupTitleAction = { groupId, roleId -> session.updateGroupTitle(groupId, roleId) },
+        scope = scope,
+        ioDispatcher = persistenceIoDispatcher,
+    )
 
     internal val groupNoticeDigestMemoryLock = Any()
     private var digestScopeGeneration = 0L

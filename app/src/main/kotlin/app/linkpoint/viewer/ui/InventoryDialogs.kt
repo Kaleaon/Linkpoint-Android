@@ -368,7 +368,7 @@ internal fun ResidentPickerDialog(
                     modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 4.dp)
+                        .padding(vertical = LocalLinkpointDensity.current.microSpacing)
                         .testTag("inventory_share_verifying_status")
                         .linkpointPoliteStatus(),
                 )
@@ -380,7 +380,7 @@ internal fun ResidentPickerDialog(
                     modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 4.dp)
+                        .padding(vertical = LocalLinkpointDensity.current.microSpacing)
                         .testTag("inventory_share_blocked_error")
                         .linkpointPoliteStatus(),
                 )
@@ -1080,7 +1080,7 @@ internal fun InventoryPropertiesSheet(
                 },
             )
 
-            Spacer(modifier = Modifier.padding(top = 4.dp))
+            Spacer(modifier = Modifier.padding(top = LocalLinkpointDensity.current.microSpacing))
 
             if (saving) {
                 LinkpointLoadingState(
@@ -1211,7 +1211,7 @@ private fun PropertyIdentifierRow(
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(stringResource(R.string.inventory_properties_copy_uuid))
             }
         }

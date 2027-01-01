@@ -35,6 +35,8 @@ fun isStargateCommandLayout(layout: LayoutPack): Boolean = layout.navChrome == N
 
 fun isOrbitalHudLayout(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.ORBITAL_HUD
 
+fun isArtDecoRuleLayout(layout: LayoutPack): Boolean = layout.look.head == HeadStyle.RULE && layout.look.card == CardStyle.RULE
+
 fun resolveFloaterChromeInternal(
     layout: LayoutPack,
     colorScheme: ColorScheme,
@@ -58,6 +60,12 @@ fun resolveFloaterChromeInternal(
     val isBrutalist = isBrutalistLayout(layout)
     val isCyberpunk = isCyberpunkLayout(layout)
     val isStargateTacticalFrame = isStargateCommandLayout(layout)
+    val isArtDecoRule = isArtDecoRuleLayout(layout) &&
+        !isEditorialPress &&
+        !isSwissGrid &&
+        !isBrutalist &&
+        !isCyberpunk &&
+        !isStargateTacticalFrame
     val rawHeaderStyle = when {
         isEditorialPress -> DesktopHeaderStyle.EDITORIAL
         isSwissGrid -> DesktopHeaderStyle.RULE
@@ -68,12 +76,12 @@ fun resolveFloaterChromeInternal(
     }
     val cornerStyle = when {
         isEditorialPress -> DesktopCornerStyle.QUIET
-        isSwissGrid || isBrutalist || isCyberpunk -> DesktopCornerStyle.SHARP
+        isSwissGrid || isBrutalist || isCyberpunk || isArtDecoRule -> DesktopCornerStyle.SHARP
         else -> wc.cornerStyle
     }
-    val effectivePanelRadius = if (isSwissGrid || isBrutalist) 0.dp else wc.panelRadius
-    val effectiveControlRadius = if (isSwissGrid || isBrutalist) 0.dp else wc.controlRadius
-    val effectiveTitleCapRadius = if (isSwissGrid || isBrutalist) 0.dp else sweep.titleCapRadius
+    val effectivePanelRadius = if (isSwissGrid || isBrutalist || isArtDecoRule) 0.dp else wc.panelRadius
+    val effectiveControlRadius = if (isSwissGrid || isBrutalist || isArtDecoRule) 0.dp else wc.controlRadius
+    val effectiveTitleCapRadius = if (isSwissGrid || isBrutalist || isArtDecoRule) 0.dp else sweep.titleCapRadius
     val surfaceTreatment = LookResolver.effectiveSurfaceTreatment(layout, highContrast)
     val isGlossTreatment = surfaceTreatment == SurfaceTreatment.GLOSS
     val isFrostedTreatment = surfaceTreatment == SurfaceTreatment.FROSTED
@@ -110,12 +118,11 @@ fun resolveFloaterChromeInternal(
         else -> colorScheme.surface
     }
     val isCyberpunkCornerTicksFrame = isCyberpunk
-    val isArtDecoRuleLayout = layout.look.head == HeadStyle.RULE && layout.look.card == CardStyle.RULE
     val isGeometricStepped = !isEditorialPress &&
         !isSwissGrid &&
         !isBrutalist &&
         !isCyberpunkCornerTicksFrame &&
-        (isArtDecoRuleLayout || rawHeaderStyle == DesktopHeaderStyle.GEOMETRIC_STEPPED) &&
+        (isArtDecoRule || rawHeaderStyle == DesktopHeaderStyle.GEOMETRIC_STEPPED) &&
         !isBevelFrame &&
         !isTitlebarChrome &&
         !isSweepDesk &&
@@ -148,7 +155,7 @@ fun resolveFloaterChromeInternal(
     var roundedTopCornerRadius: Dp = 0.dp
     var roundedBottomCornerRadius: Dp = 0.dp
     val shape: Shape = when {
-        isBevelFrame || isSharpFlatOverlay || isSwissGrid || isBrutalist -> RectangleShape
+        isBevelFrame || isSharpFlatOverlay || isSwissGrid || isBrutalist || isGeometricStepped -> RectangleShape
 
         isMacAquaChrome -> {
             val radius = if (isShaded) layout.cornerSmall else layout.cornerMedium
@@ -234,8 +241,6 @@ fun resolveFloaterChromeInternal(
             roundedBottomCornerRadius = resolvedRadius
             if (quietRadius <= 0.dp) RectangleShape else RoundedCornerShape(quietRadius)
         }
-
-        isGeometricStepped -> RectangleShape
 
         else -> {
             val radius = if (isShaded) (wc.panelRadius * 0.8f) else wc.panelRadius
@@ -398,7 +403,9 @@ fun resolveFloaterChromeInternal(
         isTitlebarChrome -> if (isActive) colorScheme.primary else colorScheme.secondary
 
         else -> when (headerStyle) {
-            DesktopHeaderStyle.RULE -> if (isActive) colorScheme.surfaceContainerHigh else colorScheme.surfaceContainer
+            DesktopHeaderStyle.RULE,
+            DesktopHeaderStyle.GEOMETRIC_STEPPED,
+            -> if (isActive) colorScheme.surfaceContainerHigh else colorScheme.surfaceContainer
 
             DesktopHeaderStyle.EDITORIAL -> if (isActive) colorScheme.surfaceContainer else windowSurface
 
@@ -422,7 +429,6 @@ fun resolveFloaterChromeInternal(
             }
 
             DesktopHeaderStyle.STANDARD,
-            DesktopHeaderStyle.GEOMETRIC_STEPPED,
             DesktopHeaderStyle.TERMINAL_BAR,
             DesktopHeaderStyle.LCARS_ELBOW,
             -> when {
@@ -493,12 +499,20 @@ fun resolveFloaterChromeInternal(
         }
     } else {
         val preferredTitleFg = when {
-            headerStyle == DesktopHeaderStyle.RULE || headerStyle == DesktopHeaderStyle.EDITORIAL -> colorScheme.onSurface
+            headerStyle == DesktopHeaderStyle.RULE ||
+                headerStyle == DesktopHeaderStyle.GEOMETRIC_STEPPED ||
+                headerStyle == DesktopHeaderStyle.EDITORIAL -> colorScheme.onSurface
+
             headerStyle == DesktopHeaderStyle.STARGATE_TACTICAL -> if (isActive) colorScheme.onSurface else colorScheme.onSurfaceVariant
+
             headerStyle == DesktopHeaderStyle.GLASS && isActive && !highContrast -> colorScheme.onPrimaryContainer
+
             headerStyle == DesktopHeaderStyle.FLAT && !isActive -> colorScheme.onSurfaceVariant
+
             isActive -> colorScheme.onPrimary
+
             isTitlebarChrome -> colorScheme.onSecondary
+
             else -> colorScheme.onSurfaceVariant
         }
         ColorContrast.bestOnColor(

@@ -26,6 +26,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -866,15 +868,20 @@ fun NotificationCardBodyContent(
     hideLocation: Boolean = LocalDisplayPrivacyPolicy.current.hideLocation,
 ) {
     val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val anonymousResidentLabel = stringResource(ViewerResourceBridge.stringResByName("system_dialog_anonymous_resident", "A resident"))
     val lureFallback = stringResource(ViewerResourceBridge.stringResByName("notif_offer_lure_fallback", "Offered a teleport"))
     val teleportRequestFallback = stringResource(ViewerResourceBridge.stringResByName("notif_offer_teleport_request_fallback", "Requested a teleport"))
     val hiddenLocationLabel = stringResource(ViewerResourceBridge.stringResByName("shell_root_location_hidden", "Location Hidden"))
-    val displaySubtitle = resolveNotificationCardSubtitle(
-        item = item,
-        hideNames = hideNames,
-        anonymousResidentLabel = anonymousResidentLabel,
-    )
+    val displaySubtitle = remember(context, activeLocaleTags, item, hideNames, anonymousResidentLabel) {
+        resolveNotificationCardSubtitle(
+            item = item,
+            hideNames = hideNames,
+            anonymousResidentLabel = anonymousResidentLabel,
+            context = context,
+        )
+    }
     if (displaySubtitle.isNotBlank()) {
         Text(
             text = displaySubtitle,
@@ -882,23 +889,37 @@ fun NotificationCardBodyContent(
             color = if (isCautionCard && item.isActive) cs.error else cs.onSurfaceVariant,
         )
     }
-    val displayBody = resolveNotificationCardBody(
-        item = item,
-        hideNames = hideNames,
-        hideLocation = hideLocation,
-        anonymousResidentLabel = anonymousResidentLabel,
-        lureFallback = lureFallback,
-        teleportRequestFallback = teleportRequestFallback,
-        hiddenLocationLabel = hiddenLocationLabel,
-    )
+    val displayBody = remember(
+        context,
+        activeLocaleTags,
+        item,
+        hideNames,
+        hideLocation,
+        anonymousResidentLabel,
+        lureFallback,
+        teleportRequestFallback,
+        hiddenLocationLabel,
+    ) {
+        resolveNotificationCardBody(
+            item = item,
+            hideNames = hideNames,
+            hideLocation = hideLocation,
+            anonymousResidentLabel = anonymousResidentLabel,
+            lureFallback = lureFallback,
+            teleportRequestFallback = teleportRequestFallback,
+            hiddenLocationLabel = hiddenLocationLabel,
+            context = context,
+        )
+    }
     if (displayBody.isNotBlank()) {
         if (item.kind == NotificationKind.GROUP_NOTICE) {
             val groupNoticeFallback = stringResource(ViewerResourceBridge.stringResByName("social_info_group_notice_fallback", "Group Notice"))
+            val resolvedNoticeTitle = localizedNotificationTitle(item)
             LinkifiedMessageText(
                 messageId = item.id,
                 rawText = displayBody,
                 onLinkClick = { uri ->
-                    host.handleViewerUri(uri, sourceLabel = item.title.ifBlank { groupNoticeFallback })
+                    host.handleViewerUri(uri, sourceLabel = resolvedNoticeTitle.ifBlank { groupNoticeFallback })
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (!item.isActive) cs.onSurfaceVariant else cs.onSurface,

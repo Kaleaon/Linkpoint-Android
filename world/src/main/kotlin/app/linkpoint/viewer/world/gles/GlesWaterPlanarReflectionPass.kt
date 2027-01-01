@@ -751,10 +751,15 @@ internal class GlesPlanarReflectionCullingState {
                 deviceTier = deviceTier,
                 sunCascadeReduction = sunCascadeReduction,
             )
+            val cullingHalfExtent = resolveGlesSunShadowCullingHalfExtent(
+                deviceTier = deviceTier,
+                sunCascadeReduction = sunCascadeReduction,
+                policy = policy,
+            )
             sunShadowMaxCasters = policy.maxCasters
             val next = SunShadowCullingVolume.fromHalfExtent(
                 center = focusPos,
-                halfExtentMeters = policy.halfExtent,
+                halfExtentMeters = cullingHalfExtent,
                 drawDistanceMeters = drawDistanceMeters,
                 tinyObjectRadiusMeters = policy.tinyObjectRadiusMeters,
                 tinyObjectMaxDistanceMeters = policy.tinyObjectMaxDistanceMeters,

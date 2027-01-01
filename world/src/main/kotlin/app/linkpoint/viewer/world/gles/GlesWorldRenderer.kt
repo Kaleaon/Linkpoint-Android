@@ -86,6 +86,7 @@ import app.linkpoint.viewer.world.effectiveWorldLodFactor
 import app.linkpoint.viewer.world.recomputeMemoryBudgetForDeviceTier
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
+import app.linkpoint.viewer.world.shared.DiffuseTransmissionPackCache
 import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.FreezeFrameClock
@@ -184,6 +185,13 @@ class GlesWorldRenderer(
     internal val splitSheenPackCache: SplitSheenPackCache
         get() = sharedPool.splitSheenPackCache
     internal val splitSheenGpuCache = GlesSplitSheenCache(
+        maxEntries = memoryBudgetProfile.gpuSplitSpecularCacheEntries,
+        maxBytes = memoryBudgetProfile.gpuSplitSpecularCacheBytes,
+        stagingPool = sharedPool.textureStagingPool,
+    )
+    internal val diffuseTransmissionPackCache: DiffuseTransmissionPackCache
+        get() = sharedPool.diffuseTransmissionPackCache
+    internal val diffuseTransmissionGpuCache = GlesDiffuseTransmissionCache(
         maxEntries = memoryBudgetProfile.gpuSplitSpecularCacheEntries,
         maxBytes = memoryBudgetProfile.gpuSplitSpecularCacheBytes,
         stagingPool = sharedPool.textureStagingPool,
@@ -328,7 +336,10 @@ class GlesWorldRenderer(
         estimateFaceBytes = GlesMeshBuffer::estimatedGpuBytes,
     )
     internal val particleStepCoordinator = SharedParticleStepCoordinator()
-    internal val waterPrimRenderer = GlesWaterPrimRenderer(scratchPool = sharedPool.geometryScratchPool)
+    internal val waterPrimRenderer = GlesWaterPrimRenderer(
+        scratchPool = sharedPool.geometryScratchPool,
+        onTouchReleasedTexture = { textures?.touch(it) },
+    )
     internal val waterPrimSyncCache = SharedWaterPrimSyncCache(
         includeDisplacers = true,
         computeUnderwater = true,
@@ -374,8 +385,16 @@ class GlesWorldRenderer(
 
     @Volatile override var adaptiveExposureEnabled: Boolean = false
 
+    @Volatile internal var es2WindowMsaaReconcileDirty: Boolean = false
+
     @Volatile override var antiAliasingMode: app.linkpoint.viewer.world.AntiAliasingMode =
         app.linkpoint.viewer.world.AntiAliasingMode.DEFAULT
+        set(value) {
+            if (field != value) {
+                field = value
+                es2WindowMsaaReconcileDirty = true
+            }
+        }
 
     @Volatile override var ssaoQuality: app.linkpoint.viewer.world.SsaoQuality =
         app.linkpoint.viewer.world.SsaoQuality.DEFAULT
@@ -567,6 +586,7 @@ class GlesWorldRenderer(
                 displayPowerMonitor.updateAppBatterySaver(value)
                 vsyncDirty = true
                 renderScaleDirty = true
+                es2WindowMsaaReconcileDirty = true
                 val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = false)
             }
         }
@@ -901,6 +921,7 @@ class GlesWorldRenderer(
     internal var lastSplitTransmissionThicknessReadyGeneration: Long = -1L
     internal var lastSplitClearcoatReadyGeneration: Long = -1L
     internal var lastSplitSheenReadyGeneration: Long = -1L
+    internal var lastDiffuseTransmissionReadyGeneration: Long = -1L
     internal val renderScaleController = GlesRenderScaleController()
 
     @Volatile internal var renderScaleDirty = true
@@ -1302,11 +1323,17 @@ class GlesWorldRenderer(
     internal fun shouldAllowEs2WindowMsaa(): Boolean = GlesAntiAliasingPolicy.shouldAllowEs2WindowMsaa(
         requestedMode = antiAliasingMode,
         deviceTier = deviceTier,
-        batterySaverEnabled = effectiveBatterySaver,
+        batterySaverEnabled = SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
+            batterySaverEnabled = batterySaverEnabled,
+            telemetry = displayPowerMonitor.telemetry.value,
+        ),
     )
 
     override fun surfaceCreated(holder: SurfaceHolder) {
         if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
+        if (reconcileEs2WindowMsaaIfNeeded(recoverySurface = holder.surface, forceCheck = true)) {
+            return
+        }
         when (glContext.attachWindowSurfaceStatus(holder.surface, allowEs2WindowMsaa = shouldAllowEs2WindowMsaa())) {
             GlesEglStatus.OK -> {
                 ensureGlInitialized()
@@ -1646,6 +1673,7 @@ class GlesWorldRenderer(
                 }
                 lastResolvedBudget = recomputeMemoryBudgetForDeviceTier(lastResolvedBudget, tier)
                 vsyncDirty = true
+                es2WindowMsaaReconcileDirty = true
                 if (tierResult.renderScaleDirty) {
                     renderScaleDirty = true
                 }

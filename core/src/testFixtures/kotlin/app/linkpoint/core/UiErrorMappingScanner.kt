@@ -139,7 +139,24 @@ object UiErrorMappingScanner {
         "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/LocalizedUploadAndDeliveryMessages.kt" to 6,
     )
 
-    private const val CENTRAL_ERROR_MAPPER_FILE = "LocalizedCoreMessages.kt"
+    private const val CENTRAL_ERROR_MAPPER_FILE = "LocalizedRawErrorMessages.kt"
+
+    /**
+     * Explicit exclusions for non-UI diagnostic, transport rethrow, and developer MCP JSON tool
+     * files under `:viewer-host` so recursive host scanning enforces UI-facing code without false
+     * positives.
+     */
+    val NON_UI_HOST_EXCLUDED_FILES: Set<String> = setOf(
+        "viewer-host/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter.kt",
+        "viewer-host/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReportUploader.kt",
+        "viewer-host/src/main/kotlin/app/linkpoint/viewer/diagnostics/BugReportExporter.kt",
+        "viewer-host/src/main/kotlin/app/linkpoint/viewer/net/Socks5TcpSocketFactory.kt",
+        "viewer-host/src/main/kotlin/app/linkpoint/viewer/McpAppTestRunner.kt",
+        "viewer-host/src/main/kotlin/app/linkpoint/viewer/McpDiagnosticsAndResourceBuilders.kt",
+        "viewer-host/src/main/kotlin/app/linkpoint/viewer/McpInventoryWearableSupport.kt",
+        "viewer-host/src/main/kotlin/app/linkpoint/viewer/McpOkHttpRelayClient.kt",
+        "viewer-host/src/main/kotlin/app/linkpoint/viewer/McpUiAndWorldToolHandlers.kt",
+    )
 
     private val CLASS_SIMPLE_NAME_REGEX = Regex("""::class(?:\.java)?\.simpleName\b""")
     private val DIAGNOSTIC_CALL_REGEX = Regex("""(?:\bLog\.(?:v|d|i|w|e|wtf)|\brecordBreadcrumb)\s*\(""")
@@ -205,11 +222,13 @@ object UiErrorMappingScanner {
 
     /**
      * Resolve top-level UI-facing `*Controller.kt` files directly under `app/linkpoint/viewer/`
-     * across all manifest viewer roots (e.g. `app`, `viewer-ui-state`, `viewer-host`).
+     * across all manifest viewer roots (e.g. `app`, `viewer-ui-state`, `viewer-host`), keyed by
+     * repo-relative path.
      */
     fun resolveViewerControllerFiles(
         repoRoot: File = UiSourceRootManifest.resolveRepoRoot(),
     ): List<Pair<String, File>> {
+        val canonicalRepoRoot = repoRoot.canonicalFile
         val result = mutableListOf<Pair<String, File>>()
         val seen = HashSet<String>()
         for (viewerRoot in UiSourceRootManifest.resolveViewerRoots(repoRoot)) {
@@ -218,12 +237,30 @@ object UiErrorMappingScanner {
                 ?.filter { it.isFile && it.name.endsWith("Controller.kt") }
                 ?.sortedBy { it.name }
                 ?.forEach { file ->
-                    if (seen.add(file.canonicalPath)) {
-                        result += file.name to file
+                    val canonicalFile = file.canonicalFile
+                    if (seen.add(canonicalFile.path)) {
+                        val repoRelPath = canonicalFile.relativeTo(canonicalRepoRoot).invariantSeparatorsPath
+                        result += repoRelPath to file
                     }
                 }
         }
-        return result
+        return result.sortedBy { it.first }
+    }
+
+    /**
+     * Resolve all UI-facing Kotlin files under `:viewer-host` and `:wear` recursively, keyed by
+     * repo-relative path, excluding explicitly listed non-UI diagnostic, transport rethrow, and
+     * developer MCP JSON tool files in [NON_UI_HOST_EXCLUDED_FILES].
+     */
+    fun resolveViewerHostAndWearFiles(
+        repoRoot: File = UiSourceRootManifest.resolveRepoRoot(),
+    ): List<Pair<String, File>> {
+        val roots = listOf(
+            File(repoRoot, "viewer-host/src/main/kotlin"),
+            File(repoRoot, "wear/src/main/kotlin"),
+        ).filter { it.isDirectory }
+        return UiSourceRootManifest.listRepoRelativeKotlinFiles(repoRoot, roots)
+            .filterNot { (relPath, _) -> relPath in NON_UI_HOST_EXCLUDED_FILES }
     }
 
     fun scanFiles(
@@ -284,6 +321,14 @@ object UiErrorMappingScanner {
         allowlist: Map<String, Int> = LEGACY_CONTROLLER_RAW_MESSAGE_ALLOWLIST,
     ): DirectoryScanReport = scanFiles(
         files = controllerFiles,
+        allowlist = allowlist,
+    )
+
+    fun scanViewerHostAndWear(
+        files: List<Pair<String, File>> = resolveViewerHostAndWearFiles(),
+        allowlist: Map<String, Int> = emptyMap(),
+    ): DirectoryScanReport = scanFiles(
+        files = files,
         allowlist = allowlist,
     )
 
@@ -604,7 +649,7 @@ object UiErrorMappingScanner {
             )
         }
 
-        if (filePath == CENTRAL_ERROR_MAPPER_FILE) {
+        if (filePath == CENTRAL_ERROR_MAPPER_FILE || filePath.endsWith("/$CENTRAL_ERROR_MAPPER_FILE")) {
             return violations
         }
 

@@ -7,6 +7,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 private class DebugSettingsTestSharedPreferences : SharedPreferences {
     val data = LinkedHashMap<String, Any?>()
@@ -330,5 +331,43 @@ class PrefsDebugSettingsTest {
         // Undo initial write removes from localeSp again
         assertTrue(prefs.restoreDebugSettingRollback(writeResult.rollback))
         assertFalse(localeSp.contains(Prefs.KEY_APP_LANGUAGE_TAG))
+    }
+
+    @Test
+    fun `float debug setting parser accepts comma and dot decimals in de-DE and en-US and rejects malformed inputs`() {
+        for (locale in listOf(Locale.GERMANY, Locale.US)) {
+            assertEquals(
+                DebugSettingParseResult.Success(TypedPrefValue.FloatVal(1.25f)),
+                DebugSettingValueParser.parse("1,25", PrefValueType.FLOAT, locale = locale),
+            )
+            assertEquals(
+                DebugSettingParseResult.Success(TypedPrefValue.FloatVal(1.25f)),
+                DebugSettingValueParser.parse("1.25", PrefValueType.FLOAT, locale = locale),
+            )
+            assertEquals(
+                DebugSettingParseResult.Success(TypedPrefValue.FloatVal(-12.5f)),
+                DebugSettingValueParser.parse(" -12,5 ", PrefValueType.FLOAT, locale = locale),
+            )
+            assertEquals(
+                DebugSettingWriteError.INVALID_NUMBER,
+                (DebugSettingValueParser.parse("1,2,3", PrefValueType.FLOAT, locale = locale) as DebugSettingParseResult.Failure).error,
+            )
+            assertEquals(
+                DebugSettingWriteError.INVALID_NUMBER,
+                (DebugSettingValueParser.parse("1.2,3", PrefValueType.FLOAT, locale = locale) as DebugSettingParseResult.Failure).error,
+            )
+            assertEquals(
+                DebugSettingWriteError.NON_FINITE_FLOAT,
+                (DebugSettingValueParser.parse("NaN", PrefValueType.FLOAT, locale = locale) as DebugSettingParseResult.Failure).error,
+            )
+            assertEquals(
+                DebugSettingWriteError.NON_FINITE_FLOAT,
+                (DebugSettingValueParser.parse("Infinity", PrefValueType.FLOAT, locale = locale) as DebugSettingParseResult.Failure).error,
+            )
+            assertEquals(
+                DebugSettingWriteError.NON_FINITE_FLOAT,
+                (DebugSettingValueParser.parse("-Infinity", PrefValueType.FLOAT, locale = locale) as DebugSettingParseResult.Failure).error,
+            )
+        }
     }
 }

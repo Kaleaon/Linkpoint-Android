@@ -10,7 +10,9 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.OutfitsInventorySnapshot
+import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.SessionActionResult
 import app.linkpoint.core.tools.RlvaRestriction
 import app.linkpoint.core.wear.WearCommand
@@ -18,6 +20,7 @@ import app.linkpoint.core.wear.WearCompanionKeys
 import app.linkpoint.core.wear.WearDataLayerPaths
 import app.linkpoint.core.wear.WearImUnreadSnapshot
 import app.linkpoint.core.wear.WearOffersSnapshot
+import app.linkpoint.core.wear.WearOpaquePeerToken
 import app.linkpoint.core.wear.WearOutfitsSnapshot
 import app.linkpoint.core.wear.WearRadarSnapshot
 import app.linkpoint.core.wear.WearRoutineRunState
@@ -61,6 +64,8 @@ class WearCompanionPrivacyRobolectricTest {
         setSessionFlow(host.session, "_nearby", emptyList<NearbyAvatar>())
         setSessionFlow(host.session, "_offers", emptyList<PendingOffer>())
         setSessionFlow(host.session, "_outfitsInventorySnapshot", OutfitsInventorySnapshot())
+        setSessionFlow(host.session, "_region", null)
+        setSessionFlow(host.session, "_parcel", null)
         setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
         WearCompanionPublisher.resetForTesting()
         WearPresencePublisher.resetForTesting()
@@ -746,5 +751,200 @@ class WearCompanionPrivacyRobolectricTest {
                 publishedOutfits.value.last().outfits.isEmpty() &&
                 publishedOutfits.value.last().activeOutfitTitle == null,
         )
+    }
+
+    @Test
+    fun rlvaShownamesAndShowlocRedactRadarIdsDistancesImPreviewsOffersAndRouteOpaqueRepliesSafely() {
+        val host = app.host
+        val publishedIms = MutableStateFlow<List<WearImUnreadSnapshot>>(emptyList())
+        val publishedRadar = MutableStateFlow<List<WearRadarSnapshot>>(emptyList())
+        val publishedOffers = MutableStateFlow<List<WearOffersSnapshot>>(emptyList())
+        var now = 2_000_000L
+
+        WearCompanionPublisher.resetForTesting()
+        WearPresencePublisher.resetForTesting()
+        WearPresencePublisher.clockMs = {
+            now += 60_000L
+            now
+        }
+        WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+        WearPresencePublisher.markWatchConnected()
+        WearPresencePublisher.trailingFlushScheduler = { _, _ -> {} }
+        WearPresencePublisher.dataGateway = WearableDataGateway { _, path, map, _ ->
+            val rawJson = map.getString(WearCompanionKeys.PAYLOAD_JSON)
+            when (path) {
+                WearDataLayerPaths.IM_UNREAD_DATA_PATH -> {
+                    publishedIms.value = publishedIms.value + WearImUnreadSnapshot.fromJsonString(rawJson)
+                }
+
+                WearDataLayerPaths.RADAR_NEARBY_DATA_PATH -> {
+                    publishedRadar.value = publishedRadar.value + WearRadarSnapshot.fromJsonString(rawJson)
+                }
+
+                WearDataLayerPaths.OFFERS_PENDING_DATA_PATH -> {
+                    publishedOffers.value = publishedOffers.value + WearOffersSnapshot.fromJsonString(rawJson)
+                }
+            }
+        }
+
+        val peer1 = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val peer2 = UUID.fromString("22222222-3333-4444-5555-666666666666")
+        val sessionId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+        val friendOfferId = UUID.fromString("bbbbbbbb-cccc-dddd-eeee-ffffffffffff")
+        val callingCardOfferId = UUID.fromString("cccccccc-dddd-eeee-ffff-111111111111")
+        val rlvObjectId = UUID.fromString("99999999-8888-7777-6666-555555555555")
+
+        setSessionFlow(
+            host.session,
+            "_region",
+            RegionInfo(name = "SecretRegion", access = 13, handle = 123456L),
+        )
+        setSessionFlow(
+            host.session,
+            "_parcel",
+            ParcelInfo(
+                localId = 7,
+                name = "HiddenGarden",
+                description = "",
+                areaSqm = 512,
+                ownerId = null,
+                maxPrims = 100,
+                totalPrims = 10,
+                musicUrl = "",
+                mediaUrl = "",
+            ),
+        )
+        setSessionFlow(
+            host.session,
+            "_chat",
+            listOf(
+                ChatEntry(
+                    id = 101L,
+                    kind = ChatKind.IM,
+                    fromId = peer1,
+                    fromName = "Alice",
+                    text = "Meet at SecretRegion / HiddenGarden secondlife://SecretRegion/128/128/25",
+                    sessionId = sessionId,
+                    outgoing = false,
+                    timestampMs = 9_000L,
+                    peerName = "Alice",
+                ),
+            ),
+        )
+        setSessionFlow(host.session, "_unreadImCounts", mapOf(sessionId to 1))
+        setSessionFlow(
+            host.session,
+            "_nearby",
+            listOf(
+                NearbyAvatar(peer1, "Alice", 10, 10, 20, 4.2),
+                NearbyAvatar(peer2, "Bob", 14, 14, 20, 12.8),
+            ),
+        )
+        setSessionFlow(
+            host.session,
+            "_offers",
+            listOf(
+                PendingOffer.Friend(id = friendOfferId, fromName = "Alice", text = "Add me from SecretRegion"),
+                PendingOffer.CallingCard(id = callingCardOfferId, fromName = "Bob", text = "Card from HiddenGarden"),
+            ),
+        )
+        host.setRlvaEnabled(true)
+        val _ = host.session.rlva.processCommand(rlvObjectId, "Test Relay", "@shownames=n,showloc=n")
+        setSessionFlow(host.session, "_rlvaRestrictions", host.session.rlva.activeRestrictions())
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+
+        runBlocking {
+            publishedIms.awaitState(timeoutMs = 2_000L, what = "RLVa redacted IM snapshot with opaque peerId") { list ->
+                val thread = list.lastOrNull()?.threads?.singleOrNull()
+                thread != null && WearOpaquePeerToken.isValidToken(thread.peerId)
+            }
+            publishedRadar.awaitState(timeoutMs = 2_000L, what = "RLVa redacted radar snapshot") { list ->
+                val avatars = list.lastOrNull()?.avatars.orEmpty()
+                avatars.size == 2 && avatars.all { it.distanceMeters == null }
+            }
+            publishedOffers.awaitState(timeoutMs = 2_000L, what = "RLVa redacted non-lure offers") { list ->
+                val offers = list.lastOrNull()?.offers.orEmpty()
+                offers.size == 2 && offers.all { it.messagePreview.isEmpty() }
+            }
+        }
+
+        val redactedIm = publishedIms.value.last().threads.single()
+        assertEquals(WearCompanionSnapshotMapper.DEFAULT_REDACTED_RESIDENT_LABEL, redactedIm.peerName)
+        assertTrue(WearOpaquePeerToken.isValidToken(redactedIm.peerId))
+        assertFalse(publishedIms.value.last().toJsonString().contains(peer1.toString()))
+        assertFalse(redactedIm.lastMessagePreview.contains("SecretRegion"))
+        assertFalse(redactedIm.lastMessagePreview.contains("HiddenGarden"))
+        assertFalse(redactedIm.lastMessagePreview.contains("secondlife://"))
+
+        val redactedRadar = publishedRadar.value.last()
+        assertEquals(2, redactedRadar.avatars.size)
+        assertEquals(2, redactedRadar.avatars.map { it.id }.toSet().size)
+        assertTrue(redactedRadar.avatars.all { it.distanceMeters == null })
+        assertFalse(redactedRadar.toJsonString().contains(peer1.toString()))
+        assertFalse(redactedRadar.toJsonString().contains(peer2.toString()))
+
+        // Valid opaque token routes reply to the real peer UUID on the phone.
+        val sentReplies = mutableListOf<Triple<UUID, String, String?>>()
+        assertTrue(
+            handleWearImReply(
+                host = host,
+                peerId = redactedIm.peerId,
+                message = "On my way",
+                peerName = redactedIm.peerName,
+                sendIm = { id, text, name -> sentReplies += Triple(id, text, name) },
+            ),
+        )
+        assertEquals(1, sentReplies.size)
+        assertEquals(peer1, sentReplies.single().first)
+
+        // Toggling @shownames=y invalidates the opaque token so stale replies fail closed.
+        val staleToken = redactedIm.peerId
+        val _ = host.session.rlva.processCommand(rlvObjectId, "Test Relay", "@shownames=y")
+        setSessionFlow(host.session, "_rlvaRestrictions", host.session.rlva.activeRestrictions())
+        assertFalse(
+            handleWearImReply(
+                host = host,
+                peerId = staleToken,
+                message = "Stale after privacy toggle",
+                peerName = "Resident",
+                sendIm = { id, text, name -> sentReplies += Triple(id, text, name) },
+            ),
+        )
+        assertEquals(1, sentReplies.size)
+
+        // Re-enabling @shownames=n mints a fresh token; the old token must still fail closed.
+        val _ = host.session.rlva.processCommand(rlvObjectId, "Test Relay", "@shownames=n")
+        setSessionFlow(host.session, "_rlvaRestrictions", host.session.rlva.activeRestrictions())
+        runBlocking {
+            publishedIms.awaitState(timeoutMs = 2_000L, what = "fresh opaque token after re-enabling shownames") { list ->
+                val thread = list.lastOrNull()?.threads?.singleOrNull()
+                thread != null && WearOpaquePeerToken.isValidToken(thread.peerId) && thread.peerId != staleToken
+            }
+        }
+        val freshToken = publishedIms.value.last().threads.single().peerId
+        assertFalse(
+            handleWearImReply(
+                host = host,
+                peerId = staleToken,
+                message = "Old token must remain invalid",
+                peerName = "Resident",
+                sendIm = { id, text, name -> sentReplies += Triple(id, text, name) },
+            ),
+        )
+        assertEquals(1, sentReplies.size)
+
+        // Disconnecting and reconnecting invalidates freshToken so stale tokens fail closed.
+        setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        assertFalse(
+            handleWearImReply(
+                host = host,
+                peerId = freshToken,
+                message = "Stale after reconnect",
+                peerName = "Resident",
+                sendIm = { id, text, name -> sentReplies += Triple(id, text, name) },
+            ),
+        )
+        assertEquals(1, sentReplies.size)
     }
 }

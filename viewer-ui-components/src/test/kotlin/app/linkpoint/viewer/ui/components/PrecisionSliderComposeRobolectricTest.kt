@@ -20,8 +20,10 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.TestTimeoutRule
@@ -164,6 +166,71 @@ class PrecisionSliderComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(0.62f, current, 0.001f)
         assertEquals(1, finishedCount)
+    }
+
+    @Test
+    fun numericEntryDialogPreservesDraftAcrossExternalValueUpdatesAndSubmitsOnImeDone() {
+        var current by mutableFloatStateOf(0.50f)
+        var finishedCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ThemedLabeledSlider(
+                    label = "Torso Muscle",
+                    value = current,
+                    onValueChange = { current = it },
+                    onValueChangeFinished = { finishedCount++ },
+                    valueRange = 0f..1f,
+                    unit = SliderValueUnit.PERCENT,
+                    precisionStep = 0.01f,
+                    defaultValue = 0.50f,
+                    allowDirectInput = true,
+                    testTagPrefix = "live_muscle",
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("live_muscle_value_pill").performClick()
+        composeRule.mainClock.advanceTimeBy(500L)
+        composeRule.waitForIdle()
+
+        val input = composeRule.onNodeWithTag("live_muscle_numeric_input")
+        val _ = input.assertIsDisplayed()
+
+        // Type partial draft and externally update currentValue while the dialog is open.
+        input.performTextClearance()
+        input.performTextInput("7")
+        composeRule.runOnUiThread { current = 0.25f }
+        composeRule.waitForIdle()
+        assertEquals(
+            "External currentValue updates must not overwrite active numeric draft",
+            "7",
+            input.fetchSemanticsNode().config[SemanticsProperties.EditableText].text,
+        )
+
+        // IME Done on out-of-range value shows range validation error without closing or mutating slider.
+        input.performTextReplacement("150")
+        input.performImeAction()
+        composeRule.waitForIdle()
+        assertEquals(0.25f, current, 0.001f)
+        assertEquals(0, finishedCount)
+        val _ = composeRule.onNodeWithText("Value must be between 0 and 100").assertIsDisplayed()
+
+        // IME Done on invalid text shows parse validation error without closing or mutating slider.
+        input.performTextReplacement("abc")
+        input.performImeAction()
+        composeRule.waitForIdle()
+        assertEquals(0.25f, current, 0.001f)
+        assertEquals(0, finishedCount)
+        val _ = composeRule.onNodeWithText("Enter a valid number").assertIsDisplayed()
+
+        // IME Done on valid value applies value and closes dialog.
+        input.performTextReplacement("75")
+        input.performImeAction()
+        composeRule.waitForIdle()
+        assertEquals(0.75f, current, 0.001f)
+        assertEquals(1, finishedCount)
+        composeRule.onNodeWithTag("live_muscle_numeric_input").assertDoesNotExist()
     }
 
     @Test
