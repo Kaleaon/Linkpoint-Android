@@ -3,27 +3,20 @@ package app.linkpoint.viewer
 import android.graphics.Bitmap
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.ViewerSession
-import app.linkpoint.core.cache.GridCacheKey
-import app.linkpoint.core.classifyDeviceTier
 import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
 import app.linkpoint.core.diagnostics.AvatarComplexitySummary
-import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
 import app.linkpoint.core.diagnostics.NetworkTelemetry
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.SceneMeshScanSummary
 import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
-import app.linkpoint.core.griefGuard
 import app.linkpoint.core.image.LocalTextureEntry
 import app.linkpoint.core.image.PromotionDispatchStatus
 import app.linkpoint.core.image.TextureData
-import app.linkpoint.core.login.Grid
-import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.LandResourcesReport
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.scene.AssetBlacklistEntry
-import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
@@ -34,17 +27,11 @@ import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.ParcelBudgetMetric
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.core.scene.PredictiveTexturePreloader
-import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.ViewerHost.CapturedWorldSceneBundle
-import app.linkpoint.viewer.ViewerHost.Companion.MESH_SCAN_MAX_PRIMS_CONSTRAINED
-import app.linkpoint.viewer.ViewerHost.Companion.MESH_SCAN_MAX_REPORTS_CONSTRAINED
 import app.linkpoint.viewer.ViewerHost.MemoryTrimEvent
 import app.linkpoint.viewer.data.*
-import app.linkpoint.viewer.handoff.AndroidNsdHandoffAdvertiser
-import app.linkpoint.viewer.handoff.AndroidNsdHandoffDiscoverer
 import app.linkpoint.viewer.handoff.HandoffPayload
 import app.linkpoint.viewer.handoff.LocalHandoffCoordinator
-import app.linkpoint.viewer.handoff.LocalHandoffSourceServer
 import app.linkpoint.viewer.handoff.PendingHandoffSession
 import app.linkpoint.viewer.ui.InventoryUndoCommand
 import app.linkpoint.viewer.ui.UiText
@@ -59,7 +46,6 @@ import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPresetApplyScope
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
-import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderMemoryTrimmable
@@ -70,20 +56,12 @@ import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.flow.updateAndGet
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import java.io.File
 import java.util.UUID
 
@@ -316,50 +294,29 @@ interface ViewerHostRenderDomain {
 }
 
 internal class ViewerHostRenderDomainImpl(
-    private val runtime: ViewerHostRuntime,
+    internal val runtime: ViewerHostRuntime,
 ) : ViewerHostRenderDomain {
     private val host: ViewerHost get() = runtime.host
     private val _deviceHardwareProfile get() = runtime._deviceHardwareProfile
     private val app get() = runtime.app
-    private val assetBlacklistStore get() = runtime.assetBlacklistStore
     private val assetHttp get() = runtime.assetHttp
     private val assetStreamingTier get() = runtime.assetStreamingTier
-    private val banLineMode get() = runtime.banLineMode
     private val bugReporter get() = runtime.bugReporter
     private val caches get() = runtime.caches
     private val capabilityHttp get() = runtime.capabilityHttp
-    private val deviceTier get() = runtime.deviceTier
     private val deviceTierState get() = runtime.deviceTierState
-    private val inventorySnapshotJobsLock get() = runtime.inventorySnapshotJobsLock
-    private var lastKnownRegionName get() = runtime.lastKnownRegionName
-        set(value) {
-            runtime.lastKnownRegionName = value
-        }
     private val lslFolders get() = runtime.lslFolders
     private var memoryBudgetProfile get() = runtime.memoryBudgetProfile
         set(value) {
             runtime.memoryBudgetProfile = value
         }
-    private val mouselookSelfVisibility get() = runtime.mouselookSelfVisibility
     private var offlineInventorySnapshotStoreRef get() = runtime.offlineInventorySnapshotStoreRef
         set(value) {
             runtime.offlineInventorySnapshotStoreRef = value
         }
-    private val pendingInventorySnapshotJobsByAccount get() = runtime.pendingInventorySnapshotJobsByAccount
     private val prefs get() = runtime.prefs
-    private val renderBackendProbeDispatcher get() = runtime.renderBackendProbeDispatcher
-    private var renderBackendProbeFailure get() = runtime.renderBackendProbeFailure
-        set(value) {
-            runtime.renderBackendProbeFailure = value
-        }
-    private var retainedGrid get() = runtime.retainedGrid
-        set(value) {
-            runtime.retainedGrid = value
-        }
     private val scope get() = runtime.scope
     private val session get() = runtime.session
-    private val showLandOwners get() = runtime.showLandOwners
-    private val showPropertyLines get() = runtime.showPropertyLines
     private var snapshotJournalStoreRef get() = runtime.snapshotJournalStoreRef
         set(value) {
             runtime.snapshotJournalStoreRef = value
@@ -367,6 +324,8 @@ internal class ViewerHostRenderDomainImpl(
     private val textures get() = runtime.textures
     private val tryOnSandboxController get() = runtime.tryOnSandboxController
     private val vramBudgetMb get() = runtime.vramBudgetMb
+    private val handoffCoordinator = ViewerHostHandoffCoordinator(runtime)
+    private val renderBackendCoordinator = ViewerHostRenderBackendCoordinator(runtime)
     internal val _meshScanTrimSignal = MutableStateFlow(0L)
 
     /** Monotonic signal incremented on `trimMemory` so active mesh integrity scanner panels release cached scan results. */
@@ -566,25 +525,17 @@ internal class ViewerHostRenderDomainImpl(
     override val releaseParkedWorldSignal: StateFlow<Long> = _releaseParkedWorldSignal.asStateFlow()
 
     /** Android 17 Handoff (Continue On) toggle (`android_handoff_enabled`, default on). */
-    override val androidHandoffEnabled = MutableStateFlow(prefs.androidHandoffEnabled)
+    override val androidHandoffEnabled: MutableStateFlow<Boolean> get() = handoffCoordinator.androidHandoffEnabled
 
     /** Opt-in local-network session release during Android 17 Handoff (default off). */
-    override val localHandoffReleaseEnabled = MutableStateFlow(prefs.localHandoffReleaseEnabled)
+    override val localHandoffReleaseEnabled: MutableStateFlow<Boolean> get() = handoffCoordinator.localHandoffReleaseEnabled
 
-    internal val _pendingHandoffSession = MutableStateFlow<PendingHandoffSession?>(null)
+    internal val _pendingHandoffSession: MutableStateFlow<PendingHandoffSession?> get() = handoffCoordinator._pendingHandoffSession
 
     /** Incoming Android 17 Handoff context awaiting login completion on the receiving device. */
-    override val pendingHandoffSession: StateFlow<PendingHandoffSession?> = _pendingHandoffSession.asStateFlow()
+    override val pendingHandoffSession: StateFlow<PendingHandoffSession?> get() = handoffCoordinator.pendingHandoffSession
 
-    private val handoffServerLock = Any()
-
-    private var activeLocalHandoffServer: LocalHandoffSourceServer? = null
-
-    internal val localHandoffCoordinator: LocalHandoffCoordinator by lazy {
-        with(host) {
-            LocalHandoffCoordinator(discoverer = AndroidNsdHandoffDiscoverer(app))
-        }
-    }
+    internal val localHandoffCoordinator: LocalHandoffCoordinator get() = handoffCoordinator.localHandoffCoordinator
 
     private val _activeWorldRenderEngine = MutableStateFlow<WorldRenderEngine?>(null)
 
@@ -770,65 +721,17 @@ internal class ViewerHostRenderDomainImpl(
         }
     }
 
-    /**
-     * Non-null when a previous process died mid-Filament-OpenGL-ES-attempt (or
-     * with a legacy 2-part non-Vulkan marker): the persisted backend is reverted
-     * to Lumiya GLES and a persistent crash-recovery notice is recorded in
-     * [Prefs.renderCrashRecoveryNotice]. When the interrupted attempt used
-     * Vulkan, [recoverInterruptedRenderAttempt] instead latches Auto mode to
-     * Filament OpenGL ES first and returns `null`.
-     */
-    private val interruptedRenderAttemptApi: FilamentGraphicsApi? =
-        ViewerHost.recoverInterruptedRenderAttempt(
-            prefs = prefs,
-            currentAppVersion = RenderBackendProbe.currentAppVersionToken(app),
-        )
-
     /** Active 3D rendering backend (Filament PBR or Lumiya-inspired OpenGL ES 3.0/2.0). */
-    override val renderEngineBackend = MutableStateFlow(
-        RenderEngineBackend.byKey(prefs.renderEngineBackendKey).also { backend ->
-            if (backend == RenderEngineBackend.FILAMENT && prefs.renderCrashRecoveryNotice.isNotEmpty()) {
-                prefs.renderCrashRecoveryNotice = ""
-            }
-        },
-    )
+    override val renderEngineBackend: MutableStateFlow<RenderEngineBackend> get() = renderBackendCoordinator.renderEngineBackend
 
     /** Selected Filament graphics API preference (Auto, Vulkan, or OpenGL ES). */
-    override val filamentGraphicsApi = MutableStateFlow(
-        FilamentGraphicsApi.byKey(prefs.filamentGraphicsApiKey),
-    )
+    override val filamentGraphicsApi: MutableStateFlow<FilamentGraphicsApi> get() = renderBackendCoordinator.filamentGraphicsApi
 
     /** Monotonic nonce incremented when the user explicitly retries Filament/Vulkan after a latch or revert. */
-    override val renderEngineRetryNonce = MutableStateFlow(0)
+    override val renderEngineRetryNonce: MutableStateFlow<Int> get() = renderBackendCoordinator.renderEngineRetryNonce
 
     /** Live 3D render engine capability probe & Filament -> OpenGL ES auto-fallback state. */
-    override val renderBackendStatus = MutableStateFlow(
-        RenderBackendProbe.detectDeviceGlEsVersion(app).let { (major, minor) ->
-            val capability = RenderBackendProbe.detectDeviceVulkanCapability(app, allowEglProbe = false)
-            val recoveredApi = interruptedRenderAttemptApi ?: if (renderEngineBackend.value == RenderEngineBackend.OPENGL_ES) {
-                RenderBackendProbe.decodeCrashRecoveryNotice(prefs.renderCrashRecoveryNotice)
-            } else {
-                null
-            }
-            if (recoveredApi != null) {
-                RenderBackendProbe.buildCrashRecoveryFallback(
-                    apiPreference = recoveredApi,
-                    glesMajor = major,
-                    glesMinor = minor,
-                    vulkanCapability = capability,
-                )
-            } else {
-                RenderBackendProbe.evaluatePreFlight(
-                    requested = renderEngineBackend.value,
-                    glesMajor = major,
-                    glesMinor = minor,
-                    filamentApiPreference = filamentGraphicsApi.value,
-                    vulkanCapability = capability,
-                    vulkanRuntimeFallbackLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, app),
-                )
-            }
-        },
-    )
+    override val renderBackendStatus: MutableStateFlow<RenderBackendStatus> get() = renderBackendCoordinator.renderBackendStatus
 
     /** Compact render stats HUD strip toggle on WorldScreen (Filament/GLES FPS, avatars, meshes). */
     override val showRenderStats = MutableStateFlow(prefs.showRenderStats)
@@ -888,100 +791,16 @@ internal class ViewerHostRenderDomainImpl(
         accountScope: String,
         canonicalGridKey: String,
         delayMs: Long,
-    ): Job {
-        with(host) {
-            val targetScope = accountScope.trim()
-            val targetGridKey = canonicalGridKey.trim()
-            return trackLookbookWriteJob(targetScope) { epoch ->
-                if (delayMs > 0L) {
-                    delay(delayMs)
-                }
-                if (!currentCoroutineContext().isActive) return@trackLookbookWriteJob
-                if (session.state.value != ConnectionState.CONNECTED) return@trackLookbookWriteJob
-                val currentScope = resolveActiveLookbookScopeOrNull()
-                if (currentScope != null && (currentScope.first != targetScope || currentScope.second != targetGridKey)) {
-                    return@trackLookbookWriteJob
-                }
-                val _ = captureOutfitAppearanceSnapshot(
-                    folderId = folderId,
-                    accountScope = targetScope,
-                    canonicalGridKey = targetGridKey,
-                    expectedEpoch = epoch,
-                )
-            }
-        }
-    }
+    ): Job = scheduleOutfitAppearanceSnapshotCaptureImpl(folderId, accountScope, canonicalGridKey, delayMs)
 
-    internal fun cancelPendingInventorySnapshotWritesForAccount(accountScope: String) {
-        with(host) {
-            val normalizedScope = accountScope.trim()
-            if (normalizedScope.isEmpty()) return
-            val jobsToCancel = synchronized(inventorySnapshotJobsLock) {
-                pendingInventorySnapshotJobsByAccount.remove(normalizedScope)?.map { it.job }.orEmpty()
-            }
-            for (job in jobsToCancel) {
-                job.cancel()
-            }
-        }
-    }
+    internal fun cancelPendingInventorySnapshotWritesForAccount(accountScope: String) = cancelPendingInventorySnapshotWritesForAccountImpl(accountScope)
 
     internal fun cancelPendingInventorySnapshotWritesForGrid(
         gridCacheKey: String,
         includeClosingSnapshots: Boolean = true,
-    ) {
-        with(host) {
-            val safeGrid = GridCacheKey.sanitize(gridCacheKey)
-            val jobsToCancel = synchronized(inventorySnapshotJobsLock) {
-                val matchingScopes = pendingInventorySnapshotJobsByAccount.keys.filter { scopeKey ->
-                    OfflineInventorySnapshotStore.matchesGrid(scopeKey, safeGrid)
-                }
-                val collected = ArrayList<Job>()
-                for (scopeKey in matchingScopes) {
-                    val entries = pendingInventorySnapshotJobsByAccount[scopeKey] ?: continue
-                    if (includeClosingSnapshots) {
-                        val _ = pendingInventorySnapshotJobsByAccount.remove(scopeKey)
-                        for (entry in entries) {
-                            val _ = collected.add(entry.job)
-                        }
-                    } else {
-                        val iterator = entries.iterator()
-                        while (iterator.hasNext()) {
-                            val entry = iterator.next()
-                            if (!entry.isClosingSnapshot) {
-                                iterator.remove()
-                                val _ = collected.add(entry.job)
-                            }
-                        }
-                        if (entries.isEmpty()) {
-                            val _ = pendingInventorySnapshotJobsByAccount.remove(scopeKey)
-                        }
-                    }
-                }
-                collected
-            }
-            for (job in jobsToCancel) {
-                job.cancel()
-            }
-        }
-    }
+    ) = cancelPendingInventorySnapshotWritesForGridImpl(gridCacheKey, includeClosingSnapshots)
 
-    internal fun cancelAllPendingInventorySnapshotWrites() {
-        with(host) {
-            val jobsToCancel = synchronized(inventorySnapshotJobsLock) {
-                val collected = ArrayList<Job>()
-                for (jobs in pendingInventorySnapshotJobsByAccount.values) {
-                    for (entry in jobs) {
-                        val _ = collected.add(entry.job)
-                    }
-                }
-                pendingInventorySnapshotJobsByAccount.clear()
-                collected
-            }
-            for (job in jobsToCancel) {
-                job.cancel()
-            }
-        }
-    }
+    internal fun cancelAllPendingInventorySnapshotWrites() = cancelAllPendingInventorySnapshotWritesImpl()
 
     internal fun persistInventorySnapshotAsync(
         state: InventoryState,
@@ -1307,82 +1126,23 @@ internal class ViewerHostRenderDomainImpl(
         id: UUID,
         name: String,
         type: AssetBlacklistType,
-    ): Boolean {
-        with(host) {
-            val selfId = session.selfId
-            if (!AssetBlacklistStore.isValidTarget(id, selfId)) return false
-            val regionName = session.region.value?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName ?: "—"
-            return assetBlacklistStore.addTemporary(
-                entry = AssetBlacklistEntry(
-                    id = id,
-                    name = name.trim(),
-                    type = type,
-                    regionName = regionName,
-                    timestampMs = System.currentTimeMillis(),
-                ),
-                selfAvatarId = selfId,
-            )
-        }
-    }
+    ): Boolean = derenderTemporaryImpl(id, name, type)
 
     /** Permanently blacklist an object, avatar, texture, or sound and persist it for the active account/grid. */
     override fun derenderPermanent(
         id: UUID,
         name: String,
         type: AssetBlacklistType,
-    ): Boolean {
-        with(host) {
-            val selfId = session.selfId
-            if (!AssetBlacklistStore.isValidTarget(id, selfId)) return false
-            val regionName = session.region.value?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName ?: "—"
-            val added = assetBlacklistStore.addPermanent(
-                entry = AssetBlacklistEntry(
-                    id = id,
-                    name = name.trim(),
-                    type = type,
-                    regionName = regionName,
-                    timestampMs = System.currentTimeMillis(),
-                ),
-                selfAvatarId = selfId,
-            )
-            if (added) {
-                prefs.saveAssetBlacklist(
-                    activeAccountKey(),
-                    assetBlacklistStore.state.value.permanentEntries,
-                    legacyActiveAccountKey(),
-                )
-            }
-            return added
-        }
-    }
+    ): Boolean = derenderPermanentImpl(id, name, type)
 
     /** Clear all temporary session-only derenders immediately. */
-    override fun clearTemporaryDerenders(): Boolean {
-        with(host) {
-            val cleared = assetBlacklistStore.clearTemporary()
-            griefGuard.onSessionOrRegionReset()
-            return cleared
-        }
-    }
+    override fun clearTemporaryDerenders(): Boolean = clearTemporaryDerendersImpl()
 
     /**
      * Re-inserts previously cleared temporary derenders preserving original timestamps and region
      * names without overwriting newer permanent entries or derendering the local avatar.
      */
-    override fun restoreTemporaryDerenders(entries: List<AssetBlacklistEntry>): Int {
-        with(host) {
-            val restored = assetBlacklistStore.restoreTemporary(
-                entries = entries,
-                selfAvatarId = session.selfId,
-            )
-            if (restored > 0) {
-                for (entry in entries) {
-                    val _ = griefGuard.revokeSessionExempt(entry.id)
-                }
-            }
-            return restored
-        }
-    }
+    override fun restoreTemporaryDerenders(entries: List<AssetBlacklistEntry>): Int = restoreTemporaryDerendersImpl(entries)
 
     override fun setShadowResolutionScale(scale: Float) {
         with(host) {
@@ -1434,154 +1194,15 @@ internal class ViewerHostRenderDomainImpl(
         }
     }
 
-    override fun setAndroidHandoffEnabled(on: Boolean) {
-        with(host) {
-            prefs.androidHandoffEnabled = on
-            androidHandoffEnabled.value = on
-            if (!on) {
-                shutdownLocalHandoffSourceServer()
-            }
-        }
-    }
+    override fun setAndroidHandoffEnabled(on: Boolean) = handoffCoordinator.setAndroidHandoffEnabled(on)
 
-    override fun setLocalHandoffReleaseEnabled(on: Boolean) {
-        with(host) {
-            prefs.localHandoffReleaseEnabled = on
-            localHandoffReleaseEnabled.value = on
-            if (!on) {
-                shutdownLocalHandoffSourceServer()
-            }
-        }
-    }
+    override fun setLocalHandoffReleaseEnabled(on: Boolean) = handoffCoordinator.setLocalHandoffReleaseEnabled(on)
 
-    override fun shutdownLocalHandoffSourceServer() {
-        with(host) {
-            val toClose = synchronized(handoffServerLock) {
-                val current = activeLocalHandoffServer
-                activeLocalHandoffServer = null
-                current
-            }
-            toClose?.shutdown()
-        }
-    }
+    override fun shutdownLocalHandoffSourceServer() = handoffCoordinator.shutdownLocalHandoffSourceServer()
 
-    /**
-     * Builds the non-PII [HandoffPayload] snapshot for Android 17 `onHandoffActivityDataRequested`.
-     * When [includeLocalRelease] and [localHandoffReleaseEnabled] are both true and a session is
-     * currently connected, starts (or reuses) a short-lived 60-second [LocalHandoffSourceServer]
-     * advertising a single-use release nonce over NsdManager.
-     */
-    override fun buildHandoffPayload(includeLocalRelease: Boolean): HandoffPayload? {
-        with(host) {
-            if (!androidHandoffEnabled.value || isGuestHandoffActive) return null
-            val regionName = session.region.value?.name?.takeIf { it.isNotBlank() }
-                ?: lastKnownRegionName?.takeIf { it.isNotBlank() }
-            val pos = session.agentPosition.value
-            val x = kotlin.math.round(pos?.x ?: 128f).toInt().coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY)
-            val y = kotlin.math.round(pos?.y ?: 128f).toInt().coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY)
-            val z = kotlin.math.round(pos?.z ?: 25f).toInt().coerceIn(SlurlParser.MIN_Z, SlurlParser.MAX_Z)
-            val gridKey = resolveHandoffGridKey()
-            val token = if (includeLocalRelease &&
-                localHandoffReleaseEnabled.value &&
-                session.state.value == ConnectionState.CONNECTED
-            ) {
-                ensureLocalHandoffToken()
-            } else {
-                null
-            }
-            return HandoffPayload(
-                tab = activeAppTab.value,
-                moreScreen = activeMoreSubscreen.value,
-                gridKey = gridKey,
-                regionName = regionName,
-                x = x,
-                y = y,
-                z = z,
-                localServiceId = token?.serviceId,
-                localNonce = token?.nonce,
-                localCertPin = token?.certPin,
-            )
-        }
-    }
+    override fun buildHandoffPayload(includeLocalRelease: Boolean): HandoffPayload? = handoffCoordinator.buildHandoffPayload(includeLocalRelease)
 
-    private fun ensureLocalHandoffToken() = with(host) {
-        synchronized(handoffServerLock) {
-            val existing = activeLocalHandoffServer?.activeToken(minRemainingMs = 15_000L)
-            if (existing != null) {
-                existing
-            } else {
-                activeLocalHandoffServer?.shutdown()
-                val bindAddress = LocalHandoffSourceServer.resolvePrivateLanIpv4Address()
-                if (bindAddress == null) {
-                    activeLocalHandoffServer = null
-                    null
-                } else {
-                    val server = LocalHandoffSourceServer(
-                        advertiser = AndroidNsdHandoffAdvertiser(app),
-                        onReleaseRequested = { logoutForHandoff() },
-                        bindAddress = bindAddress,
-                    )
-                    activeLocalHandoffServer = server
-                    runCatching { server.start() }.getOrElse {
-                        server.shutdown()
-                        if (activeLocalHandoffServer === server) {
-                            activeLocalHandoffServer = null
-                        }
-                        null
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * Restores navigation state and preloads login destination / local release token received from
-     * an Android 17 Handoff launch intent.
-     */
-    override fun handleIncomingHandoff(payload: HandoffPayload) {
-        with(host) {
-            if (isGuestHandoffActive) return
-            bugReporter.recordBreadcrumb(
-                "handoff",
-                "Received handoff intent (tab=${payload.tab}, hasRegion=${payload.regionName != null}, hasLocalToken=${payload.hasLocalReleaseToken})",
-            )
-            requestAppNavigation(
-                tab = payload.tab,
-                moreScreen = payload.moreScreen,
-                clearMoreScreen = payload.moreScreen == null,
-            )
-            val destination = payload.toSlurlDestination()
-            val connected = session.state.value != ConnectionState.DISCONNECTED
-            if (!connected) {
-                val matchedGrid = payload.gridKey?.takeIf { it.isNotBlank() }?.let { key ->
-                    val known = Grid.ALL.any { it.key == key } || customGrids.value.any { it.key == key }
-                    if (known) key else null
-                }
-                if (matchedGrid != null) {
-                    retainedGrid = null
-                    selectActiveGrid(matchedGrid)
-                }
-                if (destination != null) {
-                    prefs.startLocation = destination.toStartLocationUri()
-                    pendingLoginDestination.value = destination
-                }
-                _pendingHandoffSession.value = PendingHandoffSession(
-                    tab = payload.tab,
-                    moreScreen = payload.moreScreen,
-                    gridKey = matchedGrid ?: payload.gridKey,
-                    regionName = destination?.region,
-                    localServiceId = payload.localServiceId,
-                    localNonce = payload.localNonce,
-                    localCertPin = payload.localCertPin,
-                )
-            } else if (destination != null) {
-                val currentRegion = session.region.value?.name
-                if (currentRegion == null || !currentRegion.equals(destination.region, ignoreCase = true)) {
-                    pendingTeleportPrompt.value = destination
-                }
-            }
-        }
-    }
+    override fun handleIncomingHandoff(payload: HandoffPayload) = handoffCoordinator.handleIncomingHandoff(payload)
 
     override fun setKeywordAlertsHighlightStyle(style: KeywordHighlightStyle) {
         with(host) {
@@ -1605,146 +1226,19 @@ internal class ViewerHostRenderDomainImpl(
         }
     }
 
-    /**
-     * Record that a Filament engine attempt is starting, synchronously, so a
-     * native crash during engine creation is detected at next launch and either
-     * steps Vulkan down to Filament OpenGL ES with a fallback latch or
-     * auto-reverts to Lumiya GLES (see [interruptedRenderAttemptApi]).
-     */
-    override fun beginRenderAttempt(resolvedApi: FilamentBackendApi?) {
-        with(host) {
-            if (renderEngineBackend.value == RenderEngineBackend.FILAMENT) {
-                prefs.renderAttemptMarker = RenderBackendProbe.encodeRenderAttemptMarker(
-                    apiPreference = filamentGraphicsApi.value,
-                    resolvedApi = resolvedApi,
-                )
-            }
-        }
-    }
+    override fun beginRenderAttempt(resolvedApi: FilamentBackendApi?) = renderBackendCoordinator.beginRenderAttempt(resolvedApi)
 
-    /** Clear the render-attempt marker once any engine is ready (success or fallback). */
-    override fun completeRenderAttempt() {
-        with(host) {
-            if (prefs.renderAttemptMarker.isNotEmpty()) {
-                prefs.renderAttemptMarker = ""
-            }
-        }
-    }
+    override fun completeRenderAttempt() = renderBackendCoordinator.completeRenderAttempt()
 
-    override fun setRenderEngineBackend(backend: RenderEngineBackend) {
-        with(host) {
-            if (backend != RenderEngineBackend.FILAMENT) {
-                completeRenderAttempt()
-            }
-            if (prefs.renderCrashRecoveryNotice.isNotEmpty()) {
-                prefs.renderCrashRecoveryNotice = ""
-            }
-            prefs.renderEngineBackendKey = backend.key
-            renderEngineBackend.value = backend
-            val cur = renderBackendStatus.value
-            renderBackendStatus.value = RenderBackendProbe.evaluatePreFlight(
-                requested = backend,
-                glesMajor = cur.detectedGlesMajor,
-                glesMinor = cur.detectedGlesMinor,
-                filamentApiPreference = filamentGraphicsApi.value,
-                vulkanCapability = cur.vulkanCapability,
-                vulkanRuntimeFallbackLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, app),
-            )
-        }
-    }
+    override fun setRenderEngineBackend(backend: RenderEngineBackend) = renderBackendCoordinator.setRenderEngineBackend(backend)
 
-    override fun setFilamentGraphicsApi(api: FilamentGraphicsApi) {
-        with(host) {
-            if (prefs.renderCrashRecoveryNotice.isNotEmpty()) {
-                prefs.renderCrashRecoveryNotice = ""
-            }
-            prefs.filamentGraphicsApiKey = api.key
-            filamentGraphicsApi.value = api
-            val cur = renderBackendStatus.value
-            renderBackendStatus.value = RenderBackendProbe.evaluatePreFlight(
-                requested = renderEngineBackend.value,
-                glesMajor = cur.detectedGlesMajor,
-                glesMinor = cur.detectedGlesMinor,
-                filamentApiPreference = api,
-                vulkanCapability = cur.vulkanCapability,
-                vulkanRuntimeFallbackLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, app),
-            )
-        }
-    }
+    override fun setFilamentGraphicsApi(api: FilamentGraphicsApi) = renderBackendCoordinator.setFilamentGraphicsApi(api)
 
-    override fun updateRenderBackendStatus(status: RenderBackendStatus) {
-        with(host) {
-            renderBackendStatus.update { current ->
-                RenderBackendProbe.mergeRenderBackendStatus(
-                    current = current,
-                    incoming = status,
-                )
-            }
-        }
-    }
+    override fun updateRenderBackendStatus(status: RenderBackendStatus) = renderBackendCoordinator.updateRenderBackendStatus(status)
 
-    override fun refreshRenderBackendCapabilityAsync(): kotlinx.coroutines.Job = with(host) {
-        scope.launch(
-            renderBackendProbeDispatcher,
-        ) {
-            try {
-                refreshRenderBackendCapability()
-            } catch (t: CancellationException) {
-                throw t
-            } catch (t: Throwable) {
-                runtime.renderBackendProbeFailure = t
-                throw t
-            }
-        }
-    }
+    override fun refreshRenderBackendCapabilityAsync(): Job = renderBackendCoordinator.refreshRenderBackendCapabilityAsync()
 
-    private fun refreshRenderBackendCapability() {
-        with(host) {
-            val (major, minor) = RenderBackendProbe.detectDeviceGlEsVersion(app)
-            val vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(
-                context = app,
-                allowEglProbe = true,
-                prefs = prefs,
-            )
-            renderBackendStatus.update { current ->
-                RenderBackendProbe.mergeAsyncCapabilityRefresh(
-                    current = current,
-                    requestedBackend = renderEngineBackend.value,
-                    filamentApiPreference = filamentGraphicsApi.value,
-                    glesMajor = major,
-                    glesMinor = minor,
-                    vulkanCapability = vulkanCapability,
-                    vulkanRuntimeFallbackLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(prefs, app),
-                )
-            }
-            val probedRenderer = vulkanCapability.gpuRenderer.trim()
-            val updatedProfile = _deviceHardwareProfile.updateAndGet { current ->
-                current.copy(
-                    glesMajor = if (major > 0) major else current.glesMajor,
-                    glesMinor = if (major > 0) minor else current.glesMinor,
-                    vulkanSupported = vulkanCapability.supported || current.vulkanSupported,
-                    vulkanMajor = if (vulkanCapability.major > 0) vulkanCapability.major else current.vulkanMajor,
-                    vulkanMinor = if (vulkanCapability.minor > 0) vulkanCapability.minor else current.vulkanMinor,
-                    gpuRenderer = probedRenderer.ifBlank { current.gpuRenderer },
-                )
-            }
-            if (probedRenderer.isNotBlank()) {
-                val resolvedTier = classifyDeviceTier(updatedProfile)
-                if (resolvedTier != deviceTier) {
-                    applyRuntimeDeviceTierReclassification(resolvedTier, updatedProfile)
-                }
-            }
-        }
-    }
-
-    override fun dismissRenderFallbackNotice() {
-        with(host) {
-            val cur = renderBackendStatus.value
-            if (!cur.noticeDismissed) {
-                renderBackendStatus.value = cur.copy(noticeDismissed = true)
-            }
-        }
-    }
+    override fun dismissRenderFallbackNotice() = renderBackendCoordinator.dismissRenderFallbackNotice()
 
     /**
      * Dismiss the fallback or crash-recovery notice from Graphics Settings, clearing any
@@ -1809,39 +1303,7 @@ internal class ViewerHostRenderDomainImpl(
     override fun scanLoaded3DMeshes(
         includePrimsAndAvatar: Boolean,
         isCancelled: () -> Boolean,
-    ): SceneMeshScanSummary {
-        with(host) {
-            if (isCancelled()) throw CancellationException("Mesh asset scan cancelled")
-            val propsByUuid = session.objectProperties.value
-            val sceneObjects = session.scene.snapshot()
-            val namesByLocalId = HashMap<Long, String>()
-            for (obj in sceneObjects) {
-                if (isCancelled()) throw CancellationException("Mesh asset scan cancelled")
-                val name = obj.fullId?.let { propsByUuid[it]?.name }?.takeIf { it.isNotBlank() }
-                if (name != null) {
-                    namesByLocalId[obj.localId] = name
-                }
-            }
-            val constrained = deviceTier == DeviceTier.CONSTRAINED
-            val summary = MeshAssetDiagnostics.scanSceneAndLoadedAssets(
-                scene = session.scene,
-                meshFetcher = meshes,
-                sculptFetcher = sculpts,
-                objectNames = namesByLocalId,
-                includePrimsAndAvatar = includePrimsAndAvatar,
-                sceneObjects = sceneObjects,
-                maxPrimScans = if (constrained) MESH_SCAN_MAX_PRIMS_CONSTRAINED else Int.MAX_VALUE,
-                maxReports = if (constrained) MESH_SCAN_MAX_REPORTS_CONSTRAINED else Int.MAX_VALUE,
-                isCancelled = isCancelled,
-            )
-            bugReporter.recordBreadcrumb(
-                "mesh_scan",
-                "Scanned ${summary.totalAssetsScanned} 3D assets: ${summary.flaggedCount} flagged " +
-                    "(revNormals=${summary.reversedNormalsCount}, invUV=${summary.invertedUvsCount}, negScale=${summary.negativeScalingCount})",
-            )
-            return summary
-        }
-    }
+    ): SceneMeshScanSummary = scanLoaded3DMeshesImpl(includePrimsAndAvatar, isCancelled)
 
     /** Live hook registered by [WorldScreen] while mounted to capture the active Filament scene + SurfaceView snapshot. */
     @Volatile
