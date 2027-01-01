@@ -919,6 +919,13 @@
     <string name="settings_graphics_preset_high_ultra">Alto-Máximo</string>
     <string name="settings_graphics_preset_low_mid">Bajo-Medio</string>
     <string name="settings_graphics_preset_mid_high">Medio-Alto</string>
+    <string name="settings_graphics_preset_scope_all">Todo</string>
+    <string name="settings_graphics_preset_scope_avatar_only">Solo avatar</string>
+    <string name="settings_graphics_preset_scope_summary_all">El control deslizante y los chips de perfil aplican juntos todos los ajustes de mundo, prioridad de carga y avatar.</string>
+    <string name="settings_graphics_preset_scope_summary_avatar_only">El control deslizante y los chips de perfil actualizan solo los ajustes de avatar, sin cambiar la calidad del mundo ni la prioridad de carga.</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">El control deslizante y los chips de perfil actualizan solo la calidad del mundo y la prioridad de carga, manteniendo tus ajustes personalizados de avatar.</string>
+    <string name="settings_graphics_preset_scope_title">Alcance del perfil</string>
+    <string name="settings_graphics_preset_scope_world_only">Solo mundo</string>
     <string name="settings_graphics_preset_texture_cap_notice">Las texturas permanecen limitadas a %1$dpx en este dispositivo.</string>
     <string name="settings_graphics_preset_ultra">Máximo</string>
     <string name="settings_graphics_progressive_avatar_summary">Carga tu avatar, residentes cercanos y adjuntos antes que el escenario</string>
@@ -985,6 +992,8 @@
     <string name="settings_graphics_telemetry_verbosity_title">Detalle de telemetría</string>
     <string name="settings_graphics_vram_budget_label">Memoria de texturas GPU (Presupuesto VRAM)</string>
     <string name="settings_graphics_vram_budget_summary">Limita la memoria de texturas GPU decodificadas con expulsión LRU para un rendimiento móvil fluido</string>
+    <string name="settings_graphics_world_differs_from_saved_preset">Los ajustes del mundo difieren del perfil %1$s.</string>
+    <string name="settings_graphics_world_differs_from_tier">Los ajustes del mundo difieren del nivel %1$s.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_off">Mantiene Linkpoint en Modo invitado sin activar la fijación de pantalla de Android.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_on">Inicia la fijación de pantalla de Android al activar el Modo invitado y la libera tras desbloquear.</string>
     <string name="settings_guest_handoff_screen_pinning_title">Fijar aplicación en pantalla en Modo invitado</string>
@@ -1241,7 +1250,6 @@
     <string name="settings_search_keywords_diagnostics">desarrollador diagnóstico error informe registros fallos rendimiento monitor</string>
     <string name="settings_search_keywords_display_accessibility">pantalla accesibilidad densidad compacto texto grande ventanas flotantes escritorio reducir movimiento tamaño fuente</string>
     <string name="settings_search_keywords_display_name">nombre visible nombre de usuario heredado avatar formato</string>
-    <string name="settings_search_keywords_firebase_account">firebase cuenta correo google iniciar sesion nube perfil firestore</string>
     <string name="settings_search_keywords_graphics">gráficos calidad fotogramas distancia dibujado sombras detalle ahorro batería memoria avatar complejidad impostor preajuste térmico complexity preset thermal</string>
     <string name="settings_search_keywords_hud_overlay_layout">interfaz superposición diseño escala relleno área segura margen</string>
     <string name="settings_search_keywords_keyword_alerts">palabras clave alertas chat resaltar mención tono aviso</string>

@@ -8,6 +8,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.viewer.data.ParcelVenueKey
 import app.linkpoint.viewer.data.ParcelVenueProfile
 import app.linkpoint.viewer.data.ParcelVenueProfileStore
@@ -17,6 +18,7 @@ import app.linkpoint.viewer.net.CellularDataSaverPreset
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
 import app.linkpoint.viewer.world.GraphicsPreset
+import app.linkpoint.viewer.world.GraphicsPresetApplyScope
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SsaoQuality
@@ -904,7 +906,11 @@ class ParcelVenueProfileControllerTest {
             host.setMaxAttachmentsPerAvatar(28)
             host.setAvatarPhysicsDetail(0.35f)
 
-            ParcelVenueProfileController.restoreBaselineToViewer(host, baseline, ParcelVenueRuntimeCaps())
+            ParcelVenueProfileController.restoreBaselineToViewer(
+                host,
+                baseline.copy(restoreScope = GraphicsPresetApplyScope.WORLD_ONLY),
+                ParcelVenueRuntimeCaps(),
+            )
 
             val afterRestore = host.currentGraphicsSnapshot()
             assertEquals(GraphicsPreset.HIGH.level, afterRestore.basePresetLevel)
@@ -985,6 +991,211 @@ class ParcelVenueProfileControllerTest {
             assertEquals(0.4f, host.avatarPhysicsDetail.value, 1e-3f)
             assertEquals(2.5f, host.avatarLodFactor.value, 1e-3f)
             assertEquals(24, host.maxAttachmentsPerAvatar.value)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun resolveApplyClampsEmbeddedCustomGraphicsSnapshotUnderAllRuntimeCapsEvenWhenPresetKeyIsNull() {
+        val customGraphics = GraphicsPreset.ULTRA.toSnapshot().copy(
+            drawDistanceMeters = 240f,
+            lodFactor = 2.5f,
+            shadowDetail = 2,
+            pbrMaterialsEnabled = true,
+            maxTextureDimension = 1024,
+            predictiveTexturePreloading = true,
+            maxAvatarComplexity = 250_000,
+            maxNonImpostorAvatars = 24,
+            avatarLodFactor = 2.25f,
+            avatarPbrMaterialsMode = AvatarPbrMaterialsMode.FULL,
+            avatarDrawDistanceMeters = 120f,
+            maxAttachmentsPerAvatar = 32,
+            avatarPhysicsDetail = 0.9f,
+            gpuSkinningEnabled = false,
+        )
+        val customVenue = ParcelVenueSnapshot(
+            graphicsPresetKey = null,
+            drawDistanceMeters = 240f,
+            maxAvatarComplexity = 250_000,
+            musicOn = true,
+            mediaOn = true,
+            graphicsSnapshot = customGraphics,
+            governorDegradationPriorityKey = GovernorDegradationPriority.PROTECT_AVATARS.key,
+            renderFriendsOnly = true,
+        )
+        val quietCurrent = ParcelVenueSnapshot(musicOn = false, mediaOn = false)
+
+        // Uncapped: preserves exact custom world & avatar snapshot with ALL scope.
+        val uncapped = ParcelVenueProfilePolicy.resolveApply(
+            requested = customVenue,
+            caps = ParcelVenueRuntimeCaps(),
+            currentSettings = quietCurrent,
+        )
+        assertFalse(uncapped.clampedByDeviceLimits)
+        assertEquals(GraphicsPresetApplyScope.ALL, uncapped.applyScope)
+        assertNull(uncapped.effectiveGraphicsPreset)
+        assertEquals(customGraphics, uncapped.effectivePresetSnapshot)
+        assertEquals(customGraphics, uncapped.effective.graphicsSnapshot)
+
+        // Thermal protection & CONSTRAINED tier clamp embedded custom snapshot to LOW ceiling.
+        for (caps in listOf(
+            ParcelVenueRuntimeCaps(thermalProtectionActive = true),
+            ParcelVenueRuntimeCaps(deviceTier = DeviceTier.CONSTRAINED),
+        )) {
+            val resolved = ParcelVenueProfilePolicy.resolveApply(
+                requested = customVenue,
+                caps = caps,
+                currentSettings = quietCurrent,
+            )
+            assertTrue(resolved.clampedByDeviceLimits)
+            assertEquals(GraphicsPresetApplyScope.ALL, resolved.applyScope)
+            val snap = resolved.effectivePresetSnapshot!!
+            assertEquals(64f, snap.drawDistanceMeters, 1e-3f)
+            assertEquals(35_000, snap.maxAvatarComplexity)
+            assertEquals(0, snap.shadowDetail)
+            assertFalse(snap.pbrMaterialsEnabled)
+            assertEquals(0.75f, snap.lodFactor, 1e-3f)
+            assertEquals(0.75f, snap.avatarLodFactor, 1e-3f)
+            assertEquals(AvatarPbrMaterialsMode.OFF, snap.avatarPbrMaterialsMode)
+            assertEquals(48f, snap.avatarDrawDistanceMeters, 1e-3f)
+            assertEquals(12, snap.maxAttachmentsPerAvatar)
+            assertEquals(0.0f, snap.avatarPhysicsDetail, 1e-3f)
+        }
+
+        // Battery saver clamps embedded custom snapshot to LOW_MID ceiling.
+        val battery = ParcelVenueProfilePolicy.resolveApply(
+            requested = customVenue,
+            caps = ParcelVenueRuntimeCaps(batterySaverActive = true),
+            currentSettings = quietCurrent,
+        )
+        assertTrue(battery.clampedByDeviceLimits)
+        val batterySnap = battery.effectivePresetSnapshot!!
+        assertEquals(96f, batterySnap.drawDistanceMeters, 1e-3f)
+        assertEquals(60_000, batterySnap.maxAvatarComplexity)
+        assertEquals(0, batterySnap.shadowDetail)
+        assertEquals(1.0f, batterySnap.lodFactor, 1e-3f)
+
+        // Cellular Data Saver clamps texture dimension, preloading, and media/music streams.
+        val cellular = ParcelVenueProfilePolicy.resolveApply(
+            requested = customVenue,
+            caps = ParcelVenueRuntimeCaps(
+                cellularDataSaverActive = true,
+                cellularDataSaverPreset = CellularDataSaverPreset.STRICT,
+            ),
+            currentSettings = quietCurrent,
+        )
+        assertTrue(cellular.clampedByDeviceLimits)
+        val cellularSnap = cellular.effectivePresetSnapshot!!
+        assertEquals(256, cellularSnap.maxTextureDimension)
+        assertFalse(cellularSnap.predictiveTexturePreloading)
+        assertFalse(cellular.effective.musicOn)
+        assertFalse(cellular.effective.mediaOn)
+    }
+
+    @Test
+    fun viewerHostSaveExitAndReenterPreservesCustomWorldAvatarGovernorAndFriendsOnly() {
+        val host = createRealHost("full_snapshot_roundtrip")
+        try {
+            val gridScope = host.activeGridCacheKey.value
+            val clubUuid = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-111111111111")
+            val homeUuid = UUID.fromString("bbbbbbbb-cccc-dddd-eeee-222222222222")
+
+            // Baseline at Home: HIGH preset + custom baseline avatar/governor/friends settings.
+            host.applyGraphicsPreset(GraphicsPreset.HIGH)
+            host.setMaxAvatarComplexity(180_000)
+            host.setMaxNonImpostorAvatars(22)
+            host.setAvatarLodFactor(1.5f)
+            host.setAvatarPbrMaterialsMode(AvatarPbrMaterialsMode.FULL)
+            host.setAvatarDrawDistanceMeters(96f)
+            host.setMaxAttachmentsPerAvatar(28)
+            host.setAvatarPhysicsDetail(0.85f)
+            host.setGpuSkinningEnabled(true)
+            host.setGovernorDegradationPriority(GovernorDegradationPriority.PROTECT_WORLD)
+            host.setRenderFriendsOnly(false)
+
+            // Arrive at unprofiled Club, tune custom world settings (making graphicsPresetKey = null)
+            // plus strict avatar budgets, governor priority, and friends-only, then save.
+            host.parcelVenueProfileController.onLocationChanged(
+                ParcelVenueLocation(gridScope, 100L, "Club Sim", parcel(1, "Custom Club", clubUuid), isConnected = true),
+            )
+            host.setDrawDistanceMeters(112f)
+            host.setShadowDetail(0)
+            host.setLodFactor(1.75f)
+            host.setPbrMaterialsEnabled(false)
+            host.setMaxAvatarComplexity(55_000)
+            host.setMaxNonImpostorAvatars(10)
+            host.setAvatarLodFactor(1.0f)
+            host.setAvatarPbrMaterialsMode(AvatarPbrMaterialsMode.OFF)
+            host.setAvatarDrawDistanceMeters(40f)
+            host.setMaxAttachmentsPerAvatar(12)
+            host.setAvatarPhysicsDetail(0.25f)
+            host.setGpuSkinningEnabled(false)
+            host.setGovernorDegradationPriority(GovernorDegradationPriority.PROTECT_AVATARS)
+            host.setRenderFriendsOnly(true)
+
+            val saved = host.saveCurrentParcelVenueProfile(autoRevertOnExit = true)
+            assertNotNull(saved)
+            assertNull("Custom world tweaks should store null graphicsPresetKey hint", saved!!.snapshot.graphicsPresetKey)
+            assertNotNull("Full graphics snapshot must be persisted", saved.snapshot.graphicsSnapshot)
+            assertEquals(GovernorDegradationPriority.PROTECT_AVATARS.key, saved.snapshot.governorDegradationPriorityKey)
+            assertEquals(true, saved.snapshot.renderFriendsOnly)
+
+            // Teleport to Home (reset viewer to baseline settings explicitly since we saved while already at Club).
+            host.parcelVenueProfileController.onLocationChanged(
+                ParcelVenueLocation(gridScope, 200L, "Home Sim", parcel(2, "Home", homeUuid), isConnected = true),
+            )
+            host.applyGraphicsPreset(GraphicsPreset.HIGH)
+            host.setMaxAvatarComplexity(180_000)
+            host.setMaxNonImpostorAvatars(22)
+            host.setAvatarLodFactor(1.5f)
+            host.setAvatarPbrMaterialsMode(AvatarPbrMaterialsMode.FULL)
+            host.setAvatarDrawDistanceMeters(96f)
+            host.setMaxAttachmentsPerAvatar(28)
+            host.setAvatarPhysicsDetail(0.85f)
+            host.setGpuSkinningEnabled(true)
+            host.setGovernorDegradationPriority(GovernorDegradationPriority.PROTECT_WORLD)
+            host.setRenderFriendsOnly(false)
+
+            // Re-enter Club: every custom world field, avatar budget, governor priority, and friends-only must apply.
+            host.parcelVenueProfileController.onLocationChanged(
+                ParcelVenueLocation(gridScope, 100L, "Club Sim", parcel(1, "Custom Club", clubUuid), isConnected = true),
+            )
+            val atClub = host.currentGraphicsSnapshot()
+            assertEquals(112f, atClub.drawDistanceMeters, 1e-3f)
+            assertEquals(0, atClub.shadowDetail)
+            assertEquals(1.75f, atClub.lodFactor, 1e-3f)
+            assertFalse(atClub.pbrMaterialsEnabled)
+            assertEquals(55_000, atClub.maxAvatarComplexity)
+            assertEquals(10, atClub.maxNonImpostorAvatars)
+            assertEquals(1.0f, atClub.avatarLodFactor, 1e-3f)
+            assertEquals(AvatarPbrMaterialsMode.OFF, atClub.avatarPbrMaterialsMode)
+            assertEquals(40f, atClub.avatarDrawDistanceMeters, 1e-3f)
+            assertEquals(12, atClub.maxAttachmentsPerAvatar)
+            assertEquals(0.25f, atClub.avatarPhysicsDetail, 1e-3f)
+            assertFalse(atClub.gpuSkinningEnabled)
+            assertEquals(GovernorDegradationPriority.PROTECT_AVATARS, host.governorDegradationPriority.value)
+            assertTrue(host.renderFriendsOnly.value)
+
+            // Exit Club back to Home: auto-revert restores every world, avatar, governor, and friends-only baseline field.
+            host.parcelVenueProfileController.onLocationChanged(
+                ParcelVenueLocation(gridScope, 200L, "Home Sim", parcel(2, "Home", homeUuid), isConnected = true),
+            )
+            val backHome = host.currentGraphicsSnapshot()
+            assertEquals(GraphicsPreset.HIGH.drawDistanceMeters, backHome.drawDistanceMeters, 1e-3f)
+            assertEquals(GraphicsPreset.HIGH.shadowDetail, backHome.shadowDetail)
+            assertEquals(GraphicsPreset.HIGH.lodFactor, backHome.lodFactor, 1e-3f)
+            assertTrue(backHome.pbrMaterialsEnabled)
+            assertEquals(180_000, backHome.maxAvatarComplexity)
+            assertEquals(22, backHome.maxNonImpostorAvatars)
+            assertEquals(1.5f, backHome.avatarLodFactor, 1e-3f)
+            assertEquals(AvatarPbrMaterialsMode.FULL, backHome.avatarPbrMaterialsMode)
+            assertEquals(96f, backHome.avatarDrawDistanceMeters, 1e-3f)
+            assertEquals(28, backHome.maxAttachmentsPerAvatar)
+            assertEquals(0.85f, backHome.avatarPhysicsDetail, 1e-3f)
+            assertTrue(backHome.gpuSkinningEnabled)
+            assertEquals(GovernorDegradationPriority.PROTECT_WORLD, host.governorDegradationPriority.value)
+            assertFalse(host.renderFriendsOnly.value)
         } finally {
             host.close()
         }

@@ -919,6 +919,13 @@
     <string name="settings_graphics_preset_high_ultra">Очень высокое</string>
     <string name="settings_graphics_preset_low_mid">Ниже среднего</string>
     <string name="settings_graphics_preset_mid_high">Выше среднего</string>
+    <string name="settings_graphics_preset_scope_all">Все</string>
+    <string name="settings_graphics_preset_scope_avatar_only">Только аватары</string>
+    <string name="settings_graphics_preset_scope_summary_all">Ползунок и чипы профилей применяют сразу все настройки мира, приоритета нагрузки и аватаров.</string>
+    <string name="settings_graphics_preset_scope_summary_avatar_only">Ползунок и чипы профилей обновляют только настройки аватаров, не меняя качество мира и приоритет нагрузки.</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">Ползунок и чипы профилей обновляют только качество мира и приоритет нагрузки, сохраняя пользовательские настройки аватаров.</string>
+    <string name="settings_graphics_preset_scope_title">Область применения профиля</string>
+    <string name="settings_graphics_preset_scope_world_only">Только мир</string>
     <string name="settings_graphics_preset_texture_cap_notice">На этом устройстве текстуры остаются ограничены %1$dpx.</string>
     <string name="settings_graphics_preset_ultra">Ультра</string>
     <string name="settings_graphics_progressive_avatar_summary">Загружает ваш аватар, ближайших жителей и аттачменты раньше окружения</string>
@@ -985,6 +992,8 @@
     <string name="settings_graphics_telemetry_verbosity_title">Подробность телеметрии</string>
     <string name="settings_graphics_vram_budget_label">Память текстур GPU (лимит VRAM)</string>
     <string name="settings_graphics_vram_budget_summary">Ограничивает объём декодированных текстур GPU с вытеснением LRU для плавной работы</string>
+    <string name="settings_graphics_world_differs_from_saved_preset">Настройки мира отличаются от профиля %1$s.</string>
+    <string name="settings_graphics_world_differs_from_tier">Настройки мира отличаются от уровня %1$s.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_off">Блокирует Linkpoint в гостевом режиме без закрепления экрана Android.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_on">Включает закрепление экрана Android при входе и отключает после подтверждённой разблокировки.</string>
     <string name="settings_guest_handoff_screen_pinning_title">Закреплять приложение в гостевом режиме</string>
@@ -1241,7 +1250,6 @@
     <string name="settings_search_keywords_diagnostics">разработчик диагностика ошибка отчёт журналы сбой производительность монитор</string>
     <string name="settings_search_keywords_display_accessibility">экран доступность спецвозможности плотность компактный крупный шрифт плавающие окна рабочий стол уменьшение движения размер текста</string>
     <string name="settings_search_keywords_display_name">отображаемое имя логин старое аватар формат</string>
-    <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore аккаунт почта вход</string>
     <string name="settings_search_keywords_graphics">графика качество кадры дальность прорисовки тени детализация экономия батареи память сглаживание аватар сложность импостор пресет термо avatar complexity impostor preset thermal</string>
     <string name="settings_search_keywords_hud_overlay_layout">интерфейс наложение макет масштаб отступы безопасная зона</string>
     <string name="settings_search_keywords_keyword_alerts">ключевые слова оповещения чат подсветка упоминание сигнал</string>
