@@ -4386,6 +4386,39 @@ class DesktopFloatersHostTest {
     }
 
     @Test
+    fun clickDesktopFloaterPillMinimisesAndRestoresDockedPanel() {
+        var currentDestination = NavDestination.WORLD
+        host.focusLayoutPanel("chat")
+
+        // Clicking the focused docked chat pill minimises it while keeping it open.
+        clickDesktopFloaterPillInWorkspace(
+            floaterId = "chat",
+            host = host,
+            isDesktopFloatersMode = false,
+            onPinWorldDestination = { currentDestination = NavDestination.WORLD },
+            onSelectDestination = { currentDestination = it },
+        )
+        val dockedMinimisedChat = checkNotNull(host.layoutState.value.panels["chat"])
+        assertTrue(dockedMinimisedChat.open)
+        assertTrue("Clicking focused docked pill must minimise chat", dockedMinimisedChat.minimised)
+        assertEquals(NavDestination.WORLD, currentDestination)
+
+        // Clicking the minimised docked chat pill restores it, focuses it, and selects CHAT.
+        clickDesktopFloaterPillInWorkspace(
+            floaterId = "chat",
+            host = host,
+            isDesktopFloatersMode = false,
+            onPinWorldDestination = { currentDestination = NavDestination.WORLD },
+            onSelectDestination = { currentDestination = it },
+        )
+        val dockedRestoredChat = checkNotNull(host.layoutState.value.panels["chat"])
+        assertTrue(dockedRestoredChat.open)
+        assertFalse("Clicking minimised docked pill must restore chat", dockedRestoredChat.minimised)
+        assertEquals("chat", resolveFocusedDesktopFloaterId(host.layoutState.value))
+        assertEquals(NavDestination.CHAT, currentDestination)
+    }
+
+    @Test
     fun handleFloaterKeyEventEscapeMinimisesNonClosableMinimisableAndIgnoresUndismissibleOrCaptured() {
         val viewport = LpViewport(widthDp = 1280, heightDp = 800)
         val rect = LpRect(xDp = 40, yDp = 40, widthDp = 420, heightDp = 300)
