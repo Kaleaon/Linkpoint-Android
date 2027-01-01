@@ -135,6 +135,7 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
         withContext(Dispatchers.IO) {
             uiSounds.stop()
             backgroundCache.resetPendingWrites()
+            invalidateInMemoryAssetFetchers(clearStagedSoundFiles = false)
             try {
                 caches.switchGrid(targetKey)
             } finally {
@@ -161,7 +162,7 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
     }
 }
 
-internal fun ViewerHost.clearInMemoryAssetCaches(clearStagedSoundFiles: Boolean) {
+private fun ViewerHost.invalidateInMemoryAssetFetchers(clearStagedSoundFiles: Boolean) {
     textures.clear()
     sculpts.clear()
     meshes.clear()
@@ -172,18 +173,57 @@ internal fun ViewerHost.clearInMemoryAssetCaches(clearStagedSoundFiles: Boolean)
     session.settingsAssets.clear()
     session.clearLandmarkAssetCache()
     sharedRenderPool.clear()
+    streamingCache.clearMemoryCache()
+    mapTileLoader.clearMemoryCache()
+    if (clearStagedSoundFiles) {
+        inventorySoundPreview.stop()
+    }
+}
+
+private fun ViewerHost.invalidateInMemoryBucketFetchers(bucket: CacheBucket) {
+    when (bucket) {
+        CacheBucket.SOUNDS -> {
+            sounds.clear()
+        }
+
+        CacheBucket.TEXTURES -> {
+            textures.clear()
+            sharedRenderPool.clear()
+        }
+
+        CacheBucket.MESHES_ASSETS -> {
+            meshes.clear()
+            sculpts.clear()
+            animations.clear()
+            session.settingsAssets.clear()
+            session.clearLandmarkAssetCache()
+            sharedRenderPool.clear()
+        }
+
+        CacheBucket.GLTF_ASSETS -> {
+            materials.clear()
+            legacyMaterials.clear()
+            sharedRenderPool.clearPbrMaterialPackCaches()
+        }
+
+        CacheBucket.DOWNLOADS -> {
+            streamingCache.clearMemoryCache()
+            mapTileLoader.clearMemoryCache()
+        }
+
+        CacheBucket.STREAMING -> Unit
+    }
+}
+
+internal fun ViewerHost.clearInMemoryAssetCaches(clearStagedSoundFiles: Boolean) {
+    invalidateInMemoryAssetFetchers(clearStagedSoundFiles = clearStagedSoundFiles)
     activeRenderEngineRegistry.dispatchInvalidateGpuCaches(
         flushTextures = true,
         flushGeometry = true,
         flushMedia = true,
     )
-    streamingCache.clearMemoryCache()
-    mapTileLoader.clearMemoryCache()
     _mapTileCacheTrimSignal.value += 1L
     _assetCacheClearGeneration.update { it + 1L }
-    if (clearStagedSoundFiles) {
-        inventorySoundPreview.stop()
-    }
 }
 
 internal fun ViewerHost.setCacheLocationExternalImpl(external: Boolean) {
@@ -334,20 +374,19 @@ internal fun ViewerHost.clearCacheBucketImpl(bucket: CacheBucket) {
                     if (bucket == CacheBucket.SOUNDS) {
                         inventorySoundPreview.stop()
                     }
+                    invalidateInMemoryBucketFetchers(bucket)
                     caches.clearBucket(bucket)
                     cacheOperationMessage(
                         ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_SUCCESS),
                         cacheBucketLabel(bucket),
                     )
                 } finally {
+                    backgroundCache.resetPendingWrites()
+                    invalidateInMemoryBucketFetchers(bucket)
                     when (bucket) {
-                        CacheBucket.SOUNDS -> {
-                            sounds.clear()
-                        }
+                        CacheBucket.SOUNDS -> Unit
 
                         CacheBucket.TEXTURES -> {
-                            textures.clear()
-                            sharedRenderPool.clear()
                             activeRenderEngineRegistry.dispatchInvalidateGpuCaches(
                                 flushTextures = true,
                                 flushGeometry = false,
@@ -357,27 +396,16 @@ internal fun ViewerHost.clearCacheBucketImpl(bucket: CacheBucket) {
                         }
 
                         CacheBucket.MESHES_ASSETS -> {
-                            meshes.clear()
-                            sculpts.clear()
-                            animations.clear()
-                            session.settingsAssets.clear()
-                            session.clearLandmarkAssetCache()
-                            sharedRenderPool.clear()
                             activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = false, flushGeometry = true)
                             _assetCacheClearGeneration.update { it + 1L }
                         }
 
                         CacheBucket.GLTF_ASSETS -> {
-                            materials.clear()
-                            legacyMaterials.clear()
-                            sharedRenderPool.clearPbrMaterialPackCaches()
                             activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = false)
                             _assetCacheClearGeneration.update { it + 1L }
                         }
 
                         CacheBucket.DOWNLOADS -> {
-                            streamingCache.clearMemoryCache()
-                            mapTileLoader.clearMemoryCache()
                             _mapTileCacheTrimSignal.value += 1L
                         }
 
@@ -418,9 +446,11 @@ internal suspend fun ViewerHost.clearActiveGridCachesLocked() {
             inventorySoundPreview.stop()
             chatTranslationController.resetSessionState()
             chatIntelligenceController.resetSessionState()
+            invalidateInMemoryAssetFetchers(clearStagedSoundFiles = true)
             try {
                 caches.clearAll()
             } finally {
+                backgroundCache.resetPendingWrites()
                 clearInMemoryAssetCaches(clearStagedSoundFiles = true)
             }
             cancelPendingLookbookWritesForGrid(activeKey)
@@ -476,9 +506,11 @@ internal suspend fun ViewerHost.clearAllGridCachesLocked() {
             inventorySoundPreview.stop()
             chatTranslationController.resetSessionState()
             chatIntelligenceController.resetSessionState()
+            invalidateInMemoryAssetFetchers(clearStagedSoundFiles = true)
             try {
                 caches.clearAllGrids()
             } finally {
+                backgroundCache.resetPendingWrites()
                 clearInMemoryAssetCaches(clearStagedSoundFiles = true)
             }
             cancelAllPendingLookbookWrites()
