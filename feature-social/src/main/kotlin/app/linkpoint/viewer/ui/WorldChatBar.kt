@@ -802,7 +802,6 @@ fun WorldChatBar(
                             )
 
                     WorldChatBarChromeStyle.STARGATE_FRAME -> {
-                        val effectiveHighContrast = highContrast || look.highContrast
                         val tactical = stargateTacticalColors(
                             colorScheme = cs,
                             accentColor = if (inputFocused) cs.primary else cs.secondary,
