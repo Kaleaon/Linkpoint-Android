@@ -1253,7 +1253,6 @@
     <string name="settings_search_keywords_diagnostics">개발자 진단 버그 보고서 로그 충돌 성능 모니터</string>
     <string name="settings_search_keywords_display_accessibility">화면 접근성 밀도 컴팩트 큰 글꼴 플로팅 창 데스크톱 동작 줄이기 글자 크기</string>
     <string name="settings_search_keywords_display_name">표시 이름 사용자 이름 레거시 아바타 형식</string>
-    <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore 계정 이메일 로그인</string>
     <string name="settings_search_keywords_graphics">그래픽 품질 프레임 그리기 거리 그림자 절전 배터리 메모리 아바타 복잡도 임포스터 프리셋 발열 avatar complexity impostor preset thermal</string>
     <string name="settings_search_keywords_hud_overlay_layout">오버레이 레이아웃 크기 여백 안전 영역</string>
     <string name="settings_search_keywords_keyword_alerts">키워드 알림 채팅 강조 멘션 소리 감시</string>

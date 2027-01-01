@@ -36,16 +36,6 @@ fun ViewerHost.restoreContactAltGroup(
     }
 }
 
-/** Sets [primaryResidentId] as the primary account for alt group [groupId]. */
-fun ViewerHost.setContactAltPrimary(
-    groupId: String,
-    primaryResidentId: UUID,
-) {
-    updateContactSetsState { state ->
-        ContactSets.setAltGroupPrimary(state = state, groupId = groupId, primaryResidentId = primaryResidentId)
-    }
-}
-
 /** Saves or clears a bounded offline private note for [residentId] in Contact Sets. */
 fun ViewerHost.setContactNote(
     residentId: UUID,

@@ -1253,7 +1253,6 @@
     <string name="settings_search_keywords_diagnostics">المطور التشخيص خطأ تقرير السجلات تعطل الأداء المراقبة</string>
     <string name="settings_search_keywords_display_accessibility">العرض إمكانية الوصول الكثافة مضغوط خط كبير نوافذ عائمة سطح المكتب تقليل الحركة حجم الخط</string>
     <string name="settings_search_keywords_display_name">اسم العرض اسم المستخدم القديم الصورة الرمزية التنسيق</string>
-    <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore حساب بريد تسجيل</string>
     <string name="settings_search_keywords_graphics">الرسوميات الجودة الإطارات مسافة العرض الظلال التفاصيل توفير البطارية الذاكرة الأفاتار التعقيد البدائل الإعداد المسبق الحراري avatar complexity impostor preset thermal</string>
     <string name="settings_search_keywords_hud_overlay_layout">التراكب التخطيط المقياس الحشوة المنطقة الآمنة</string>
     <string name="settings_search_keywords_keyword_alerts">الكلمات المفتاحية تنبيهات الدردشة تمييز إشارة نغمة مراقبة</string>
