@@ -2561,6 +2561,16 @@
     <string name="settings_auto_replace_import_malformed_generic">Il file di sostituzione automatica non è un XML valido.</string>
     <string name="settings_auto_replace_import_no_lists">Nessun elenco di sostituzione valido trovato nel file selezionato.</string>
     <string name="settings_automation_default_rule_name">Regola automatica</string>
+    <string name="settings_cellular_data_saver_breakdown_materials">Materiali</string>
+    <string name="settings_cellular_data_saver_breakdown_meshes">Mesh</string>
+    <string name="settings_cellular_data_saver_breakdown_other">Altro</string>
+    <string name="settings_cellular_data_saver_breakdown_parcel_audio">Audio parcella</string>
+    <string name="settings_cellular_data_saver_breakdown_sculpts">Sculpt</string>
+    <string name="settings_cellular_data_saver_breakdown_textures">Texture</string>
+    <string name="settings_cellular_data_saver_breakdown_udp">Traffico UDP</string>
+    <string name="settings_cellular_data_saver_breakdown_voice">Voce</string>
+    <string name="settings_cellular_data_saver_forecast_rate_mb_hr">%1$s MB/ora</string>
+    <string name="settings_cellular_data_saver_usage_label">Uso a consumo nella sessione: %1$s MB</string>
     <string name="settings_graphics_aa_summary">Smussa i bordi seghettati usando FXAA, TAA temporale o MSAA 4x su Filament</string>
     <string name="settings_graphics_aa_summary_battery_saver">TAA e MSAA in pausa mentre Risparmio energetico è attivo</string>
     <string name="settings_graphics_aa_summary_constrained">TAA e MSAA 4x sono disattivati sui dispositivi limitati; Nessuno e FXAA restano disponibili</string>

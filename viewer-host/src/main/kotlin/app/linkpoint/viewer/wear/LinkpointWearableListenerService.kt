@@ -12,10 +12,12 @@ import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.SessionActionResult
 import app.linkpoint.core.sendInstantMessageResult
 import app.linkpoint.core.teleportHomeResult
+import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.wear.WearCameraCaptureState
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearCommand
+import app.linkpoint.core.wear.WearLocalChatType
 import app.linkpoint.core.wear.WearOpaquePeerToken
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.SessionPresenceSnapshot
@@ -55,6 +57,97 @@ fun canSendWearImReply(
     rlvaEnabled: Boolean,
     canSendIm: Boolean,
 ): Boolean = !privacyShieldActive && (!rlvaEnabled || canSendIm)
+
+/**
+ * Returns `true` when a Wear OS watch local chat message is permitted under the current Privacy
+ * Shield and RLVa `@sendchat` enforcement policy.
+ */
+fun canSendWearLocalChat(
+    privacyShieldActive: Boolean,
+    rlvaEnabled: Boolean,
+    canSendChat: Boolean,
+): Boolean = !privacyShieldActive && (!rlvaEnabled || canSendChat)
+
+/**
+ * Returns `true` when triggering a synced gesture from Wear OS is permitted under the current
+ * Privacy Shield, RLVa `@showinv`, and RLVa `@sendgesture` enforcement policy.
+ */
+fun canTriggerWearGesture(
+    privacyShieldActive: Boolean,
+    hideInventory: Boolean,
+    rlvaEnabled: Boolean,
+    canSendGesture: Boolean,
+): Boolean = !privacyShieldActive && !hideInventory && (!rlvaEnabled || canSendGesture)
+
+fun handleWearSendLocalChat(
+    host: ViewerHost,
+    message: String,
+    chatType: WearLocalChatType,
+    sendChat: ((String, Int, Int) -> Unit)? = null,
+): Boolean {
+    val trimmed = message.trim()
+    if (trimmed.isEmpty()) return false
+    if (host.session.state.value != ConnectionState.CONNECTED) return false
+    if (!canSendWearLocalChat(
+            privacyShieldActive = host.privacyShieldState.value.isActive,
+            rlvaEnabled = host.rlvaEnabled.value,
+            canSendChat = host.session.rlva.canSendChat(0),
+        )
+    ) {
+        return false
+    }
+    return if (sendChat != null) {
+        runCatching {
+            sendChat(trimmed, chatType.wireChatType, 0)
+        }.isSuccess
+    } else {
+        runCatching {
+            host.session.sendChat(text = trimmed, chatType = chatType.wireChatType, channel = 0)
+        }.isSuccess
+    }
+}
+
+fun handleWearTriggerGesture(
+    context: Context,
+    host: ViewerHost,
+    itemId: String,
+    playGesture: ((ActiveGesture) -> Unit)? = null,
+): Boolean {
+    val state = host.session.state.value
+    val privacyPolicy = host.currentWearCompanionPrivacyPolicy()
+    val permitted = state == ConnectionState.CONNECTED && canTriggerWearGesture(
+        privacyShieldActive = privacyPolicy.privacyShieldActive,
+        hideInventory = privacyPolicy.hideInventory,
+        rlvaEnabled = host.rlvaEnabled.value,
+        canSendGesture = host.session.rlva.canSendGesture(),
+    )
+    if (!permitted) {
+        val _ = WearCompanionPublisher.publishActiveGestures(
+            context = context,
+            snapshot = WearCompanionSnapshotMapper.mapActiveGestures(
+                connectionState = state,
+                activeGestures = emptyList(),
+                privacyPolicy = privacyPolicy,
+            ),
+            forceImmediate = true,
+            alreadyNormalized = true,
+        )
+        return false
+    }
+    val targetUuid = runCatching { UUID.fromString(itemId) }.getOrNull() ?: return false
+    val gesture = host.session.activeGestures.value
+        .firstOrNull { it.itemId == targetUuid && it.loaded }
+        ?: return false
+    return if (playGesture != null) {
+        runCatching {
+            playGesture(gesture)
+        }.isSuccess
+    } else {
+        runCatching {
+            host.session.playGesture(gesture)
+        }.isSuccess
+    }
+}
 
 fun handleWearImReply(
     host: ViewerHost,
@@ -248,6 +341,8 @@ object WearCommandCoordinator {
         onTriggerHudMacro: (macroId: String) -> Boolean = { false },
         onRespondToOffer: (offerId: String, accept: Boolean) -> Boolean = { _, _ -> false },
         onWearSavedOutfit: (folderId: String, replace: Boolean) -> Boolean = { _, _ -> false },
+        onSendLocalChat: (message: String, chatType: WearLocalChatType) -> Boolean = { _, _ -> false },
+        onTriggerGesture: (itemId: String) -> Boolean = { false },
         onForceWearSync: (Context, SessionPresenceSnapshot) -> Unit = { ctx, snap ->
             val _ = WearPresencePublisher.publish(ctx, snap, forceImmediate = true)
         },
@@ -389,6 +484,20 @@ object WearCommandCoordinator {
                 }
                 WearCommandResult(executed = succeeded, publishedSnapshot = current)
             }
+
+            is WearCommand.SendLocalChat -> {
+                val succeeded = runCatching {
+                    onSendLocalChat(command.message, command.chatType)
+                }.getOrDefault(false)
+                WearCommandResult(executed = succeeded, publishedSnapshot = current)
+            }
+
+            is WearCommand.TriggerGesture -> {
+                val succeeded = runCatching {
+                    onTriggerGesture(command.itemId)
+                }.getOrDefault(false)
+                WearCommandResult(executed = succeeded, publishedSnapshot = current)
+            }
         }
     }
 
@@ -499,6 +608,22 @@ class LinkpointWearableListenerService : WearableListenerService() {
                     onTriggerWearOutfit = { targetUuid, shouldReplace ->
                         triggerRemoteWearOutfit(activeHost, targetUuid, shouldReplace)
                     },
+                )
+            },
+            onSendLocalChat = { message, chatType ->
+                val activeHost = host ?: return@execute false
+                handleWearSendLocalChat(
+                    host = activeHost,
+                    message = message,
+                    chatType = chatType,
+                )
+            },
+            onTriggerGesture = { itemId ->
+                val activeHost = host ?: return@execute false
+                handleWearTriggerGesture(
+                    context = applicationContext ?: this,
+                    host = activeHost,
+                    itemId = itemId,
                 )
             },
         )

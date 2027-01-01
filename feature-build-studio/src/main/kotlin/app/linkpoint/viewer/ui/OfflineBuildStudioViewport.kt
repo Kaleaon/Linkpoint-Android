@@ -74,56 +74,20 @@ import app.linkpoint.viewer.world.BuildStudioPreFlightDecision
 import app.linkpoint.viewer.world.BuildStudioViewportRenderer
 import app.linkpoint.viewer.world.DressingRoomLightingPreset
 import app.linkpoint.viewer.world.FilamentGraphicsApi
-import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.OfflineBuildStudioRenderer
 import app.linkpoint.viewer.world.OfflineBuildStudioSession
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderMemoryTrimmable
 import app.linkpoint.viewer.world.StudioRenderSettings
-import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.evaluateBuildStudioPreFlight
 import app.linkpoint.viewer.world.shared.GizmoMode
 import app.linkpoint.viewer.world.shared.ProjectedSubObjectOverlay
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
 import java.util.UUID
 import kotlin.math.hypot
-
-val ViewerHost.buildStudioTrimEvent: StateFlow<ViewerHost.MemoryTrimEvent>
-    get() = dressingRoomTrimEvent
-
-fun initialStudioRenderSettings(host: ViewerHost?): StudioRenderSettings = if (host == null) {
-    StudioRenderSettings()
-} else {
-    StudioRenderSettings(
-        batterySaverEnabled = host.batterySaverEnabled.value,
-        frameRateCap = host.frameRateCap.value,
-        vsyncMode = host.vsyncMode.value,
-    )
-}
-
-@Composable
-fun rememberHostStudioRenderSettings(host: ViewerHost?): StudioRenderSettings {
-    val fallbackBatterySaverFlow = remember { MutableStateFlow(false) }
-    val fallbackFrameRateCapFlow = remember { MutableStateFlow(FrameRateCap.AUTO) }
-    val fallbackVsyncModeFlow = remember { MutableStateFlow(VSyncMode.ADAPTIVE) }
-    val batterySaverFlow = host?.batterySaverEnabled ?: fallbackBatterySaverFlow
-    val frameRateCapFlow = host?.frameRateCap ?: fallbackFrameRateCapFlow
-    val vsyncModeFlow = host?.vsyncMode ?: fallbackVsyncModeFlow
-    val batterySaverEnabled by batterySaverFlow.collectAsStateWithLifecycle()
-    val frameRateCap by frameRateCapFlow.collectAsStateWithLifecycle()
-    val vsyncMode by vsyncModeFlow.collectAsStateWithLifecycle()
-    return remember(batterySaverEnabled, frameRateCap, vsyncMode) {
-        StudioRenderSettings(
-            batterySaverEnabled = batterySaverEnabled,
-            frameRateCap = frameRateCap,
-            vsyncMode = vsyncMode,
-        )
-    }
-}
 
 fun handleBuildStudioTrimEvent(
     tier: MemoryTrimTier,

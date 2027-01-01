@@ -1190,8 +1190,7 @@ private fun BuildStudioSheetModals(
                     objectId = objId,
                 )
             },
-            translationController = host.chatTranslationController,
-            documentAudioReader = host.documentAudioReader,
+            host = host,
         )
     }
 

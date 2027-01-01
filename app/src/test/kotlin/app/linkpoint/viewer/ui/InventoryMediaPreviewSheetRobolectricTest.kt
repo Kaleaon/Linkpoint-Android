@@ -37,7 +37,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
-import app.linkpoint.viewer.audio.InventorySoundPreviewController
+import app.linkpoint.viewer.audio.InventorySoundPreviewPlayResult
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -328,15 +328,15 @@ class InventoryMediaPreviewSheetRobolectricTest {
     fun soundPreviewDisplaysInlineWarningForEveryFailureNoticeAndDisablesStop() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val cases = listOf(
-            InventorySoundPreviewController.PlayResult.MUTED to R.string.inventory_preview_status_sound_muted,
-            InventorySoundPreviewController.PlayResult.VOICE_OR_CALL_ACTIVE to R.string.inventory_preview_status_voice_or_call_active,
-            InventorySoundPreviewController.PlayResult.SYSTEM_POLICY_BLOCKED to R.string.inventory_preview_status_system_policy_blocked,
-            InventorySoundPreviewController.PlayResult.AUDIO_FOCUS_DENIED to R.string.inventory_preview_status_audio_focus_denied,
-            InventorySoundPreviewController.PlayResult.ASSET_UNAVAILABLE to R.string.inventory_preview_status_asset_unavailable,
-            InventorySoundPreviewController.PlayResult.APP_BACKGROUNDED to R.string.inventory_preview_status_playback_failed,
-            InventorySoundPreviewController.PlayResult.PLAYBACK_FAILED to R.string.inventory_preview_status_playback_failed,
+            InventorySoundPreviewPlayResult.MUTED to R.string.inventory_preview_status_sound_muted,
+            InventorySoundPreviewPlayResult.VOICE_OR_CALL_ACTIVE to R.string.inventory_preview_status_voice_or_call_active,
+            InventorySoundPreviewPlayResult.SYSTEM_POLICY_BLOCKED to R.string.inventory_preview_status_system_policy_blocked,
+            InventorySoundPreviewPlayResult.AUDIO_FOCUS_DENIED to R.string.inventory_preview_status_audio_focus_denied,
+            InventorySoundPreviewPlayResult.ASSET_UNAVAILABLE to R.string.inventory_preview_status_asset_unavailable,
+            InventorySoundPreviewPlayResult.APP_BACKGROUNDED to R.string.inventory_preview_status_playback_failed,
+            InventorySoundPreviewPlayResult.PLAYBACK_FAILED to R.string.inventory_preview_status_playback_failed,
         )
-        assertEquals(PreviewPlaybackNotice.NONE, InventorySoundPreviewController.PlayResult.STARTED.toPlaybackNotice())
+        assertEquals(PreviewPlaybackNotice.NONE, InventorySoundPreviewPlayResult.STARTED.toPlaybackNotice())
 
         var notice by mutableStateOf(PreviewPlaybackNotice.NONE)
         composeRule.setContent {

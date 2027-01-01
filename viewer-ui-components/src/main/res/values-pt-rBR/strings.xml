@@ -2561,6 +2561,16 @@
     <string name="settings_auto_replace_import_malformed_generic">O arquivo de substituição automática não é um XML válido.</string>
     <string name="settings_auto_replace_import_no_lists">Nenhuma lista de substituição válida encontrada no arquivo selecionado.</string>
     <string name="settings_automation_default_rule_name">Regra automática</string>
+    <string name="settings_cellular_data_saver_breakdown_materials">Materiais</string>
+    <string name="settings_cellular_data_saver_breakdown_meshes">Malhas</string>
+    <string name="settings_cellular_data_saver_breakdown_other">Outros</string>
+    <string name="settings_cellular_data_saver_breakdown_parcel_audio">Áudio da parcela</string>
+    <string name="settings_cellular_data_saver_breakdown_sculpts">Esculturas</string>
+    <string name="settings_cellular_data_saver_breakdown_textures">Texturas</string>
+    <string name="settings_cellular_data_saver_breakdown_udp">Tráfego UDP</string>
+    <string name="settings_cellular_data_saver_breakdown_voice">Voz</string>
+    <string name="settings_cellular_data_saver_forecast_rate_mb_hr">%1$s MB/h</string>
+    <string name="settings_cellular_data_saver_usage_label">Uso tarifado na sessão: %1$s MB</string>
     <string name="settings_graphics_aa_summary">Suaviza as bordas irregulares usando FXAA, TAA temporal, ou 4x MSAA em Filament</string>
     <string name="settings_graphics_aa_summary_battery_saver">TAA e MSAA pararam enquanto Battery Saver está ativa.</string>
     <string name="settings_graphics_aa_summary_constrained">TAA e MSAA 4x ficam desativados em dispositivos limitados; Nenhum e FXAA continuam disponíveis</string>

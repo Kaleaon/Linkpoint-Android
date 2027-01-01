@@ -2561,6 +2561,16 @@
     <string name="settings_auto_replace_import_malformed_generic">El archivo de autorreemplazo no es un XML válido.</string>
     <string name="settings_auto_replace_import_no_lists">No se encontraron listas de reemplazo válidas en el archivo seleccionado.</string>
     <string name="settings_automation_default_rule_name">Regla automática</string>
+    <string name="settings_cellular_data_saver_breakdown_materials">Materiales</string>
+    <string name="settings_cellular_data_saver_breakdown_meshes">Mallas</string>
+    <string name="settings_cellular_data_saver_breakdown_other">Otros</string>
+    <string name="settings_cellular_data_saver_breakdown_parcel_audio">Audio de parcela</string>
+    <string name="settings_cellular_data_saver_breakdown_sculpts">Esculturas</string>
+    <string name="settings_cellular_data_saver_breakdown_textures">Texturas</string>
+    <string name="settings_cellular_data_saver_breakdown_udp">Tráfico UDP</string>
+    <string name="settings_cellular_data_saver_breakdown_voice">Voz</string>
+    <string name="settings_cellular_data_saver_forecast_rate_mb_hr">%1$s MB/h</string>
+    <string name="settings_cellular_data_saver_usage_label">Uso medido de la sesión: %1$s MB</string>
     <string name="settings_graphics_aa_summary">Smooths bordes de jagged usando FXAA, TAA temporal, o MSAA 4x en Filament</string>
     <string name="settings_graphics_aa_summary_battery_saver">TAA y MSAA se detuvo mientras que el guardabosques está activo</string>
     <string name="settings_graphics_aa_summary_constrained">TAA y MSAA 4x están desactivados en dispositivos limitados; Ninguno y FXAA siguen disponibles</string>

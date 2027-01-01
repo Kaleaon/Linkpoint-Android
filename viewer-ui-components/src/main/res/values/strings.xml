@@ -2470,6 +2470,16 @@
     <string name="settings_auto_replace_import_malformed_generic">The auto-replace file is not valid XML.</string>
     <string name="settings_auto_replace_import_no_lists">No valid replacement lists were found in the selected file.</string>
     <string name="settings_automation_default_rule_name">Auto Rule</string>
+    <string name="settings_cellular_data_saver_breakdown_materials">Materials</string>
+    <string name="settings_cellular_data_saver_breakdown_meshes">Meshes</string>
+    <string name="settings_cellular_data_saver_breakdown_other">Other</string>
+    <string name="settings_cellular_data_saver_breakdown_parcel_audio">Parcel audio</string>
+    <string name="settings_cellular_data_saver_breakdown_sculpts">Sculpts</string>
+    <string name="settings_cellular_data_saver_breakdown_textures">Textures</string>
+    <string name="settings_cellular_data_saver_breakdown_udp">UDP traffic</string>
+    <string name="settings_cellular_data_saver_breakdown_voice">Voice</string>
+    <string name="settings_cellular_data_saver_forecast_rate_mb_hr">%1$s MB/hr</string>
+    <string name="settings_cellular_data_saver_usage_label">Session metered usage: %1$s MB</string>
     <string name="settings_graphics_aa_summary">Smooths jagged edges using FXAA, temporal TAA, or 4x MSAA on Filament</string>
     <string name="settings_graphics_aa_summary_battery_saver">TAA and MSAA paused while Battery Saver is active</string>
     <string name="settings_graphics_aa_summary_constrained">TAA and 4x MSAA are disabled on constrained devices; None and FXAA remain available</string>

@@ -2369,6 +2369,16 @@
     <string name="settings_auto_replace_import_malformed_generic">自動置換ファイルは有効なXMLではありません。</string>
     <string name="settings_auto_replace_import_no_lists">選択されたファイルに有効な置換リストが見つかりませんでした。</string>
     <string name="settings_automation_default_rule_name">自動ルール</string>
+    <string name="settings_cellular_data_saver_breakdown_materials">マテリアル</string>
+    <string name="settings_cellular_data_saver_breakdown_meshes">メッシュ</string>
+    <string name="settings_cellular_data_saver_breakdown_other">その他</string>
+    <string name="settings_cellular_data_saver_breakdown_parcel_audio">土地オーディオ</string>
+    <string name="settings_cellular_data_saver_breakdown_sculpts">スカルプト</string>
+    <string name="settings_cellular_data_saver_breakdown_textures">テクスチャ</string>
+    <string name="settings_cellular_data_saver_breakdown_udp">UDP通信</string>
+    <string name="settings_cellular_data_saver_breakdown_voice">ボイス</string>
+    <string name="settings_cellular_data_saver_forecast_rate_mb_hr">%1$s MB/時</string>
+    <string name="settings_cellular_data_saver_usage_label">セッション従量使用量: %1$s MB</string>
     <string name="settings_graphics_aa_summary">FilamentのFXAA、気道TAA、または4x MSAAを使用して、ジェイドエッジをスムース</string>
     <string name="settings_graphics_aa_summary_battery_saver">バッテリーセーバー有効時は TAA と MSAA を一時停止します</string>
     <string name="settings_graphics_aa_summary_constrained">制約端末では TAA と 4x MSAA は無効です。なし と FXAA は引き続き選択できます</string>

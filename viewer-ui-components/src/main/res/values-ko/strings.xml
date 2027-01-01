@@ -2369,6 +2369,16 @@
     <string name="settings_auto_replace_import_malformed_generic">자동 바꾸기 파일이 올바른 XML 형식이 아닙니다.</string>
     <string name="settings_auto_replace_import_no_lists">선택한 파일에서 올바른 치환 목록을 찾을 수 없습니다.</string>
     <string name="settings_automation_default_rule_name">자동 규칙</string>
+    <string name="settings_cellular_data_saver_breakdown_materials">머티리얼</string>
+    <string name="settings_cellular_data_saver_breakdown_meshes">메시</string>
+    <string name="settings_cellular_data_saver_breakdown_other">기타</string>
+    <string name="settings_cellular_data_saver_breakdown_parcel_audio">토지 오디오</string>
+    <string name="settings_cellular_data_saver_breakdown_sculpts">스컬프트</string>
+    <string name="settings_cellular_data_saver_breakdown_textures">텍스처</string>
+    <string name="settings_cellular_data_saver_breakdown_udp">UDP 트래픽</string>
+    <string name="settings_cellular_data_saver_breakdown_voice">보이스</string>
+    <string name="settings_cellular_data_saver_forecast_rate_mb_hr">%1$s MB/시간</string>
+    <string name="settings_cellular_data_saver_usage_label">세션 종량제 사용량: %1$s MB</string>
     <string name="settings_graphics_aa_summary">FXAA, 임시 TAA, 또는 Filament에 4x MSAA를 사용하는 매끄러운 끌 가장자리</string>
     <string name="settings_graphics_aa_summary_battery_saver">TAA 및 MSAA는 배터리 세이스터가 활성화 된 동안 일시 중지</string>
     <string name="settings_graphics_aa_summary_constrained">제한 기기에서는 TAA와 4x MSAA가 비활성화되며 없음 및 FXAA는 계속 사용할 수 있습니다</string>
