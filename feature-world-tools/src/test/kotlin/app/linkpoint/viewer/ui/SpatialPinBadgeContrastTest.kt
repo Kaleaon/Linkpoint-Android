@@ -376,4 +376,76 @@ class SpatialPinBadgeContrastTest {
             assertTrue(ColorContrast.contrastRatio(resolved, fillBg) >= darkLook.chromeFloor)
         }
     }
+
+    @Test
+    fun all64PalettesMeetWcagChromeOnMacAquaPorcelainStandardAndHighContrast() {
+        assertEquals(64, Palettes.ALL.size)
+        val aquaPack = LayoutPacks.MAC_AQUA
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, aquaPack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, aquaPack, cs, highContrast = highContrast)
+                val look = LookResolver.resolve(aquaPack, cs, extra, palette.effects, highContrast = highContrast)
+                val expectedTreatment = if (highContrast) SurfaceTreatment.STANDARD else SurfaceTreatment.AQUA_PORCELAIN
+                assertEquals(
+                    "${palette.key}(hc=$highContrast) expected $expectedTreatment",
+                    expectedTreatment,
+                    look.surfaceTreatment,
+                )
+
+                val surfaces = listOf(
+                    "cardContrastSurface" to look.cardContrastSurface,
+                    "surfaceContainerHigh" to cs.surfaceContainerHigh,
+                )
+                for ((surfaceName, containerSurface) in surfaces) {
+                    val backdrops = look.contrastBackdropsFor(
+                        baseSurface = containerSurface,
+                        colorScheme = cs,
+                        highContrast = highContrast,
+                    )
+                    for (pinColor in SpatialPinColor.entries) {
+                        val raw = Color(pinColor.argb).copy(alpha = 1f)
+                        val resolved = resolveSpatialPinBadgeAccentColor(
+                            pinColor = pinColor,
+                            containerSurface = containerSurface,
+                            colorScheme = cs,
+                            look = look,
+                        )
+
+                        // Verify raw dark presets stay unchanged when already meeting chromeFloor
+                        val rawTintedFills = backdrops.map { bg ->
+                            ColorContrast.blend(bg, raw, SPATIAL_PIN_BADGE_FILL_ALPHA)
+                        }
+                        if ((backdrops + rawTintedFills).all { ColorContrast.contrastRatio(raw, it) >= look.chromeFloor }) {
+                            assertEquals(
+                                "${palette.key}(hc=$highContrast) ${pinColor.name} on $surfaceName should keep raw preset unchanged",
+                                raw,
+                                resolved,
+                            )
+                        }
+
+                        for ((idx, bg) in backdrops.withIndex()) {
+                            val borderRatio = ColorContrast.contrastRatio(resolved, bg)
+                            if (borderRatio + epsilon < look.chromeFloor) {
+                                failures += "${palette.key}(hc=$highContrast) ${pinColor.name} $surfaceName stop=$idx border: ${"%.2f".format(borderRatio)} < ${look.chromeFloor}"
+                            }
+                            val tintedFill = ColorContrast.blend(bg, resolved, SPATIAL_PIN_BADGE_FILL_ALPHA)
+                            val iconRatio = ColorContrast.contrastRatio(resolved, tintedFill)
+                            if (iconRatio + epsilon < look.chromeFloor) {
+                                failures += "${palette.key}(hc=$highContrast) ${pinColor.name} $surfaceName stop=$idx icon-on-18%-fill: ${"%.2f".format(iconRatio)} < ${look.chromeFloor}"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Mac Aqua spatial pin badge contrast failures (${failures.size}):\n${failures.take(30).joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
 }

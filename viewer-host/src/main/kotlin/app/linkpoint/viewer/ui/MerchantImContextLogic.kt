@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
@@ -18,6 +21,24 @@ data class MerchantBuyerPurchase(
 )
 
 /**
+ * Structural projection of the Marketplace Listings inventory subtree used to avoid rebuilding
+ * Marketplace listing rows when unrelated inventory folders or items change.
+ */
+data class MarketplaceInventorySubtreeKey(
+    val marketplaceRootId: UUID?,
+    val folders: Map<UUID, InventoryFolder>,
+    val stockItemCounts: Map<UUID, Int>,
+) {
+    companion object {
+        val EMPTY = MarketplaceInventorySubtreeKey(
+            marketplaceRootId = null,
+            folders = emptyMap(),
+            stockItemCounts = emptyMap(),
+        )
+    }
+}
+
+/**
  * Pure domain helpers for correlating buyer incoming payments, matching Marketplace listings,
  * and expanding merchant reply template placeholders inside active IM threads.
  */
@@ -31,14 +52,13 @@ object MerchantImContextLogic {
     /**
      * Filters [ledgerEntries] for verified incoming payments (`PaymentDirection.INCOMING`,
      * `PaymentStatus.RECEIVED`) from the active IM peer ([peerId] or normalized [peerName]),
-     * sorted newest-first, and matches each purchase description against [listingRows].
+     * sorted newest-first, without requiring Marketplace listing rows.
      */
-    fun matchBuyerPurchases(
+    fun filterIncomingPeerPayments(
         ledgerEntries: List<PaymentNotice>,
         peerId: UUID,
         peerName: String,
-        listingRows: List<MarketplaceListingRow>,
-    ): List<MerchantBuyerPurchase> {
+    ): List<PaymentNotice> {
         if (ledgerEntries.isEmpty()) return emptyList()
         val normalizedPeerName = normalizeResidentName(peerName)
         return ledgerEntries
@@ -46,17 +66,96 @@ object MerchantImContextLogic {
             .filter { it.direction == PaymentDirection.INCOMING && it.status == PaymentStatus.RECEIVED }
             .filter { notice -> matchesPeer(notice, peerId, normalizedPeerName) }
             .sortedWith(compareByDescending<PaymentNotice> { it.timestampMs }.thenByDescending { it.id })
-            .map { notice ->
-                val detail = notice.description.trim().ifBlank { notice.simulatorMessage.trim() }
-                val matched = matchListingRow(detail, notice.simulatorMessage, listingRows)
-                MerchantBuyerPurchase(
-                    notice = notice,
-                    displayDescription = detail,
-                    matchedListing = matched,
-                    redeliveryFolderId = matched?.versionFolderId ?: matched?.folderId,
-                )
-            }
             .toList()
+    }
+
+    /**
+     * Returns the preferred human-readable description for a payment notice, falling back to
+     * its simulator message when the description is blank.
+     */
+    fun displayDescription(notice: PaymentNotice): String = notice.description.trim().ifBlank { notice.simulatorMessage.trim() }
+
+    /**
+     * Projects [state] down to its Marketplace Listings folder subtree (listing folders, version
+     * folders, stock folders, and stock item counts) so unrelated inventory updates do not
+     * invalidate cached Marketplace rows.
+     */
+    fun marketplaceInventorySubtreeKey(state: InventoryState): MarketplaceInventorySubtreeKey {
+        val mktRootId = state.marketplaceListingsFolderId() ?: return MarketplaceInventorySubtreeKey.EMPTY
+        val listingFolders = state.children(mktRootId)
+        if (listingFolders.isEmpty()) {
+            return MarketplaceInventorySubtreeKey(
+                marketplaceRootId = mktRootId,
+                folders = emptyMap(),
+                stockItemCounts = emptyMap(),
+            )
+        }
+        val subtreeFolders = HashMap<UUID, InventoryFolder>(listingFolders.size * 2)
+        val stockCounts = HashMap<UUID, Int>()
+        for (listingFolder in listingFolders) {
+            subtreeFolders[listingFolder.id] = listingFolder
+            val childFolders = state.children(listingFolder.id)
+            for (child in childFolders) {
+                subtreeFolders[child.id] = child
+                if (child.typeDefault == ViewerSession.FT_MARKETPLACE_STOCK) {
+                    state.items[child.id]?.size?.let { stockCounts[child.id] = it }
+                }
+                if (child.typeDefault == ViewerSession.FT_MARKETPLACE_VERSION || child.typeDefault == -1) {
+                    val grandChildren = state.children(child.id)
+                    for (grandChild in grandChildren) {
+                        if (grandChild.typeDefault == ViewerSession.FT_MARKETPLACE_STOCK) {
+                            subtreeFolders[grandChild.id] = grandChild
+                            state.items[grandChild.id]?.size?.let { stockCounts[grandChild.id] = it }
+                        }
+                    }
+                }
+            }
+        }
+        return MarketplaceInventorySubtreeKey(
+            marketplaceRootId = mktRootId,
+            folders = subtreeFolders,
+            stockItemCounts = stockCounts,
+        )
+    }
+
+    /**
+     * Filters [ledgerEntries] for verified incoming payments (`PaymentDirection.INCOMING`,
+     * `PaymentStatus.RECEIVED`) from the active IM peer ([peerId] or normalized [peerName]),
+     * sorted newest-first, and matches each purchase description against [listingRows].
+     */
+    fun matchBuyerPurchases(
+        ledgerEntries: List<PaymentNotice>,
+        peerId: UUID,
+        peerName: String,
+        listingRows: List<MarketplaceListingRow>,
+    ): List<MerchantBuyerPurchase> = matchBuyerPurchases(
+        incomingPayments = filterIncomingPeerPayments(
+            ledgerEntries = ledgerEntries,
+            peerId = peerId,
+            peerName = peerName,
+        ),
+        listingRows = listingRows,
+    )
+
+    /**
+     * Matches pre-filtered [incomingPayments] (newest-first) against [listingRows] for
+     * one-tap redelivery navigation.
+     */
+    fun matchBuyerPurchases(
+        incomingPayments: List<PaymentNotice>,
+        listingRows: List<MarketplaceListingRow>,
+    ): List<MerchantBuyerPurchase> {
+        if (incomingPayments.isEmpty()) return emptyList()
+        return incomingPayments.map { notice ->
+            val detail = displayDescription(notice)
+            val matched = matchListingRow(detail, notice.simulatorMessage, listingRows)
+            MerchantBuyerPurchase(
+                notice = notice,
+                displayDescription = detail,
+                matchedListing = matched,
+                redeliveryFolderId = matched?.versionFolderId ?: matched?.folderId,
+            )
+        }
     }
 
     /**

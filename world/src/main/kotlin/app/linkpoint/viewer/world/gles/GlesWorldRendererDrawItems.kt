@@ -29,8 +29,6 @@ import app.linkpoint.viewer.world.shared.SharedPredictivePreloadCoordinator
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shouldSuppressRlvaSecondaryMaps
 import java.util.UUID
-import kotlin.math.cos
-import kotlin.math.sin
 import kotlin.math.sqrt
 
 internal fun GlesWorldRenderer.buildDrawItems(tex: GlesTextureCache): Boolean {
@@ -695,19 +693,13 @@ internal fun GlesWorldRenderer.uploadKhrUniform(
     rLoc: Int,
     khr: TextureTransform?,
 ) {
-    val ou = khr?.offsetU ?: 0f
-    val ov = khr?.offsetV ?: 0f
-    val su = khr?.scaleU ?: 1f
-    val sv = khr?.scaleV ?: 1f
-    if (drawShadowState.shouldUploadKhrXform(slot, xLoc, ou, ov, su, sv)) {
-        GLES20.glUniform4f(xLoc, ou, ov, su, sv)
-    }
-    val rot = khr?.rotation ?: 0f
-    if (drawShadowState.shouldUploadKhrRot(slot, rLoc, rot)) {
-        if (rot != 0f) {
-            GLES20.glUniform2f(rLoc, cos(rot), sin(rot))
-        } else {
-            GLES20.glUniform2f(rLoc, 1f, 0f)
-        }
-    }
+    uploadKhrUniformWithShadowState(
+        shadowState = drawShadowState,
+        slot = slot,
+        xLoc = xLoc,
+        rLoc = rLoc,
+        khr = khr,
+        uploadXform = { loc, ou, ov, su, sv -> GLES20.glUniform4f(loc, ou, ov, su, sv) },
+        uploadRot = { loc, cosR, sinR -> GLES20.glUniform2f(loc, cosR, sinR) },
+    )
 }

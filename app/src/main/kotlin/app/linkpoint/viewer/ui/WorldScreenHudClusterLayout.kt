@@ -216,6 +216,8 @@ internal fun WorldScreenState.solveActive2dClusterLayout(
         trailingDrawerClearanceDp = trailingDrawerClearance.value,
         imeBottomInsetDp = imeBottomInsetDp.value,
         fixedObstacles = fixedObstacles,
+        sideToolbarStartClearanceDp = sideToolbarStartClearanceDp.value,
+        sideToolbarEndClearanceDp = sideToolbarEndClearanceDp.value,
         isRtl = isRtl,
     )
     return WorldHudSlotLayout.Hud2dActiveLayoutSolution(

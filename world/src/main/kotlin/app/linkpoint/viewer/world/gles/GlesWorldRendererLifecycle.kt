@@ -138,6 +138,7 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
     softwareRendererCaps = caps
     val _ = gpuTimerRing.configure(extensionSupported = glContext.supportsDisjointTimerQuery)
     val es3Pipeline = glContext.isEs3 && caps.allowEs3ShaderPipeline
+    _gpuSkinningSupportedState.value = es3Pipeline && glContext.supportsHardwareSkinning
     legacyBumpCache.configureAnisotropy(glContext.maxTextureAnisotropy)
     splitSpecularGpuCache.configureContext(
         maxTextureSize = glContext.maxTextureSize,
@@ -276,6 +277,8 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
             splitSheenPackCache = splitSheenPackCache,
             splitTransmissionThicknessGpuCache = splitTransmissionThicknessGpuCache,
             splitTransmissionThicknessPackCache = splitTransmissionThicknessPackCache,
+            diffuseTransmissionGpuCache = diffuseTransmissionGpuCache,
+            diffuseTransmissionPackCache = diffuseTransmissionPackCache,
         )
     }
     val onAuxiliaryTextureBeforeDestroy: (Int) -> Unit = { oldGlId ->

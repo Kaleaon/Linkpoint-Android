@@ -331,6 +331,8 @@ internal fun GlesWorldRenderer.drainPendingGpuCacheFlush() {
             splitSheenPackCache = splitSheenPackCache,
             splitTransmissionThicknessGpuCache = splitTransmissionThicknessGpuCache,
             splitTransmissionThicknessPackCache = splitTransmissionThicknessPackCache,
+            diffuseTransmissionGpuCache = diffuseTransmissionGpuCache,
+            diffuseTransmissionPackCache = diffuseTransmissionPackCache,
         )
     }
     while (true) {
@@ -346,6 +348,8 @@ internal fun GlesWorldRenderer.drainPendingGpuCacheFlush() {
             splitSheenPackCache = splitSheenPackCache,
             splitTransmissionThicknessGpuCache = splitTransmissionThicknessGpuCache,
             splitTransmissionThicknessPackCache = splitTransmissionThicknessPackCache,
+            diffuseTransmissionGpuCache = diffuseTransmissionGpuCache,
+            diffuseTransmissionPackCache = diffuseTransmissionPackCache,
         )
     }
     val evictAllLocalMeshes = pendingLocalMeshEviction.getAndSet(false)

@@ -197,6 +197,7 @@ data class RenderBackendStatus(
     val vulkanCapability: VulkanCapabilityInfo = VulkanCapabilityInfo(),
     val autoSelectionReason: VulkanAutoSelectionReason? = null,
     val crashRecoveryReverted: Boolean = false,
+    val gpuSkinningSupported: Boolean = true,
 ) {
     /** Human-readable GPU capability badge (e.g., `OpenGL ES 3.2`, `OpenGL ES 2.0`). */
     val detectedGlesLabel: String
