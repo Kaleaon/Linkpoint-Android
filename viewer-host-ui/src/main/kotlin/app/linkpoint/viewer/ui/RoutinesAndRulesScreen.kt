@@ -422,7 +422,7 @@ fun RoutinesAndRulesContent(
         modifier = modifier.fillMaxWidth(),
         fillMaxHeight = false,
         contentModifier = Modifier.testTag("routines_rules_screen"),
-        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: embedded container inherits parent sheet padding
+        contentPadding = PaddingValues(),
     ) {
         val density = LocalLinkpointLook.current.densityTokens
         Column(
@@ -444,7 +444,7 @@ fun RoutinesAndRulesContent(
                     variant = ThemedButtonVariant.TEXT,
                     contentPadding = PaddingValues(
                         horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                        vertical = 6.dp,
+                        vertical = LocalLinkpointDensity.current.compactSpacing,
                     ),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -530,7 +530,7 @@ fun RoutinesAndRulesContent(
                             ThemedButton(
                                 onClick = onResetKillSwitch,
                                 variant = ThemedButtonVariant.TEXT,
-                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("automation_kill_switch_reset_button"),
@@ -724,7 +724,7 @@ fun RoutinesAndRulesContent(
                                 containerColor = cs.errorContainer,
                                 contentColor = cs.onErrorContainer,
                             ),
-                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("routines_studio_stop_button"),
@@ -748,7 +748,7 @@ fun RoutinesAndRulesContent(
                             ThemedButton(
                                 onClick = onUndoBanner,
                                 variant = ThemedButtonVariant.TEXT,
-                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("routines_studio_undo_button"),
@@ -762,7 +762,7 @@ fun RoutinesAndRulesContent(
                             ThemedButton(
                                 onClick = onDismissBanner,
                                 variant = ThemedButtonVariant.TEXT,
-                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("routines_studio_dismiss_button"),

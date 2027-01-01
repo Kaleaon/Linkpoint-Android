@@ -29,6 +29,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
@@ -36,6 +37,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
+import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -70,6 +72,14 @@ fun ParticipantMixerRow(
     onModeratorToggleMute: ((Boolean) -> Unit)? = null,
     hideNames: Boolean = LocalDisplayPrivacyPolicy.current.hideNames,
     isSelf: Boolean = false,
+    isFriend: Boolean = false,
+    isBlocked: Boolean = false,
+    canBlock: Boolean = !isSelf,
+    isConnected: Boolean = true,
+    onOpenProfile: (() -> Unit)? = null,
+    onSendIm: (() -> Unit)? = null,
+    onAddFriend: (() -> Unit)? = null,
+    onToggleBlock: ((Boolean) -> Unit)? = null,
 ) {
     val anonymousResidentLabel = stringResource(ViewerResourceBridge.stringResByName("system_dialog_anonymous_resident", "A resident"))
     val effectiveDisplayName = if (hideNames && !isSelf) anonymousResidentLabel else displayName
@@ -114,6 +124,66 @@ fun ParticipantMixerRow(
             val densityTokens = LocalLinkpointLook.current.densityTokens
             val fontScale = currentEffectiveFontScale()
             val hasModerationAction = canModerate && onModeratorToggleMute != null
+            val openProfileLabel = stringResource(FeatureSocialR.string.social_chat_open_profile)
+            val sendImLabel = stringResource(FeatureSocialR.string.social_voice_speaker_action_im)
+            val addFriendLabel = stringResource(FeatureSocialR.string.social_voice_speaker_action_add_friend)
+            val blockLabel = stringResource(
+                if (isBlocked) {
+                    FeatureSocialR.string.social_chat_unblock_resident
+                } else {
+                    FeatureSocialR.string.social_chat_block_resident
+                },
+            )
+            val moreActionsCd = stringResource(
+                FeatureSocialR.string.social_voice_speaker_more_actions_cd,
+                effectiveDisplayName,
+            )
+            val residentMenuActions = buildList {
+                if (onOpenProfile != null) {
+                    add(
+                        OverflowMenuAction(
+                            label = openProfileLabel,
+                            icon = LinkpointIcons.Avatar.Profile,
+                            testTag = personIdTestTag("voice_speaker_profile", participant.agentId),
+                            onClick = onOpenProfile,
+                        ),
+                    )
+                }
+                if (!isSelf && onSendIm != null) {
+                    add(
+                        OverflowMenuAction(
+                            label = sendImLabel,
+                            icon = LinkpointIcons.Comms.ChatThread,
+                            testTag = personIdTestTag("voice_speaker_im", participant.agentId),
+                            onClick = onSendIm,
+                        ),
+                    )
+                }
+                if (!isSelf && !isFriend && onAddFriend != null) {
+                    add(
+                        OverflowMenuAction(
+                            label = addFriendLabel,
+                            icon = LinkpointIcons.Avatar.AddFriend,
+                            enabled = isConnected,
+                            testTag = personIdTestTag("voice_speaker_add_friend", participant.agentId),
+                            onClick = onAddFriend,
+                        ),
+                    )
+                }
+                if (!isSelf && canBlock && onToggleBlock != null) {
+                    add(
+                        OverflowMenuAction(
+                            label = blockLabel,
+                            icon = LinkpointIcons.Action.BlockBan,
+                            enabled = isConnected,
+                            destructive = !isBlocked,
+                            testTag = personIdTestTag("voice_speaker_block", participant.agentId),
+                            onClick = { onToggleBlock(!isBlocked) },
+                        ),
+                    )
+                }
+            }
+            val hasOverflowAction = residentMenuActions.isNotEmpty()
             val speakerActions: @Composable () -> Unit = {
                 ThemedFlowActionRow(
                     horizontalSpacing = densityTokens.microSpacing,
@@ -149,13 +219,22 @@ fun ParticipantMixerRow(
                             iconSize = 18.dp,
                         )
                     }
+                    if (hasOverflowAction) {
+                        ThemedOverflowActionMenu(
+                            actions = residentMenuActions,
+                            contentDescription = moreActionsCd,
+                            iconTint = contentCs.onSurfaceVariant,
+                            triggerTestTag = personIdTestTag("voice_speaker_more", participant.agentId),
+                            menuTestTag = personIdTestTag("voice_speaker_more_menu", participant.agentId),
+                        )
+                    }
                 }
             }
 
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val stackActions = shouldStackCompactRosterActions(
                     containerWidth = maxWidth,
-                    canModerate = hasModerationAction,
+                    canModerate = hasModerationAction || hasOverflowAction,
                     effectiveFontScale = fontScale,
                 )
                 Column(

@@ -534,7 +534,7 @@ internal fun ParcelSharedMediaCard(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(R.string.parcel_action_reload_media))
                 }
                 ThemedButton(
@@ -554,7 +554,7 @@ internal fun ParcelSharedMediaCard(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(R.string.settings_parcel_admin_open_shared_media))
                 }
             }

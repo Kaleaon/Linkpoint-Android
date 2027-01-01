@@ -332,7 +332,7 @@ fun NotecardReaderBottomSheet(
                             .testTag("inventory_notecard_edit_button"),
                     ) {
                         Icon(LinkpointIcons.Action.RenameAnnotate, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                         Text(stringResource(ViewerResourceBridge.stringResByName("social_info_edit", "Edit")))
                     }
                 }
@@ -733,7 +733,7 @@ fun NotecardReaderBottomSheet(
                                                                     size = 16.dp,
                                                                     label = stringResource(UiComponentsR.string.notecard_copying_item),
                                                                 )
-                                                                Spacer(Modifier.width(6.dp))
+                                                                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                                                 Text(stringResource(UiComponentsR.string.notecard_copying_item))
                                                             }
                                                         }
@@ -757,7 +757,7 @@ fun NotecardReaderBottomSheet(
                                                                     contentDescription = null,
                                                                     modifier = Modifier.size(18.dp),
                                                                 )
-                                                                Spacer(Modifier.width(6.dp))
+                                                                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                                                 Text(stringResource(UiComponentsR.string.notecard_copied_item))
                                                             }
                                                         }

@@ -20,6 +20,7 @@ import app.linkpoint.core.group.GroupMemberSortMode
 import app.linkpoint.core.model.GroupAccountingState
 import app.linkpoint.core.model.GroupAccountingSubView
 import app.linkpoint.core.model.GroupBanListState
+import app.linkpoint.core.model.GroupExperiencesState
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupMembersState
 import app.linkpoint.core.model.GroupNotice
@@ -116,6 +117,12 @@ internal fun GroupDetailView(
     )
     val parcelsState = parcelsMap[current.id] ?: GroupParcelsState(groupId = current.id)
     val accountingState = accountingMap[current.id] ?: GroupAccountingState(groupId = current.id)
+    val groupExperiencesMap by host.session.groupExperiences.collectAsStateWithLifecycle()
+    val capabilities by host.session.capabilities.collectAsStateWithLifecycle()
+    val groupExperiencesState = groupExperiencesMap[current.id] ?: GroupExperiencesState(
+        groupId = current.id,
+        capabilitiesAvailable = !capabilities["GroupExperiences"].isNullOrBlank(),
+    )
     val totalContributedTier = remember(membersState) {
         if (membersState.complete) {
             membersState.totalContribution ?: membersState.members.sumOf { it.contribution }
@@ -449,7 +456,15 @@ internal fun GroupDetailView(
                 requestGroupAccountingSafe(accountingSubView, accountingInterval)
             }
 
+            GroupDetailTab.EXPERIENCES -> Unit
+
             else -> Unit
+        }
+    }
+
+    LaunchedEffect(current.id, activeTab, isConnected) {
+        if (activeTab == GroupDetailTab.EXPERIENCES && isConnected) {
+            val _ = host.session.refreshGroupExperiences(current.id, force = false)
         }
     }
 
@@ -461,7 +476,7 @@ internal fun GroupDetailView(
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
             widthPolicy = PanelContentWidthPolicy.READING,
-            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: GroupDetailView header, LazyColumn, and footer own inner padding
+            contentPadding = PaddingValues(),
             contentModifier = Modifier.testTag("group_detail_content"),
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -492,7 +507,7 @@ internal fun GroupDetailView(
                                     modifier = actionModifier.testTag("group_open_chat_${current.id}"),
                                 ) {
                                     Icon(LinkpointIcons.Comms.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                     Text(stringResource(R.string.group_action_group_chat))
                                 }
                             }
@@ -514,7 +529,7 @@ internal fun GroupDetailView(
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
-                                    Spacer(Modifier.width(6.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                     Text(
                                         stringResource(
                                             if (isActive) R.string.group_action_clear_tag else R.string.group_action_activate_tag,
@@ -639,6 +654,7 @@ internal fun GroupDetailView(
                         SubViewEntry("roles", stringResource(R.string.social_group_tab_roles)),
                         SubViewEntry("bans", stringResource(R.string.social_group_tab_bans)),
                         SubViewEntry("land_and_money", stringResource(R.string.social_group_tab_land_and_money)),
+                        SubViewEntry("experiences", stringResource(R.string.social_group_tab_experiences)),
                     )
                     ThemedSegmentedSubViewBar(
                         entries = groupDetailTabs,
@@ -657,7 +673,8 @@ internal fun GroupDetailView(
                                 "members" -> stringResource(R.string.group_tab_members)
                                 "roles" -> stringResource(R.string.group_tab_roles)
                                 "bans" -> stringResource(R.string.group_tab_bans)
-                                else -> stringResource(R.string.group_tab_land_and_money)
+                                "land_and_money" -> stringResource(R.string.group_tab_land_and_money)
+                                else -> stringResource(R.string.group_tab_experiences)
                             }
                         },
                         testTagProvider = { entry ->
@@ -667,7 +684,8 @@ internal fun GroupDetailView(
                                 "members" -> "group_tab_members"
                                 "roles" -> "group_tab_roles"
                                 "bans" -> "group_tab_bans"
-                                else -> "group_tab_land_and_money"
+                                "land_and_money" -> "group_tab_land_and_money"
+                                else -> "group_tab_experiences"
                             }
                         },
                     )
@@ -868,6 +886,19 @@ internal fun GroupDetailView(
                                     rolesLoadState = groupRolesLoader.state,
                                     onRetryRoles = groupRolesLoader.retry,
                                 )
+
+                            GroupDetailTab.EXPERIENCES -> groupDetailExperiencesItems(
+                                state = groupExperiencesState,
+                                isConnected = isConnected,
+                                onRefresh = {
+                                    val _ = uiScope.launch {
+                                        val _ = host.session.refreshGroupExperiences(current.id, force = true)
+                                    }
+                                },
+                                onOpenExperience = { experienceId ->
+                                    host.openExperienceInspector(experienceId)
+                                },
+                            )
                         }
                         if (foldBottomActionsIntoList) {
                             item(key = "group_detail_actions_footer") {

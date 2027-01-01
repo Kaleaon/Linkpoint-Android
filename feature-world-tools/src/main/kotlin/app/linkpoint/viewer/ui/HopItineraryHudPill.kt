@@ -130,7 +130,7 @@ fun HopItineraryHudPill(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = scaledHorizontalPadding, vertical = 6.dp * clampedScale),
+                .padding(horizontal = scaledHorizontalPadding, vertical = LocalLinkpointDensity.current.compactSpacing * clampedScale),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -214,7 +214,7 @@ fun HopItineraryHudPill(
                         contentDescription = null,
                         modifier = Modifier.size(iconSize),
                     )
-                    Spacer(Modifier.width(4.dp * clampedScale))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing * clampedScale))
                     Text(
                         text = stringResource(
                             if (isDeferredRetry) {
@@ -243,11 +243,11 @@ fun HopItineraryHudPill(
                             style = labelSmallStyle,
                             color = contentCs.secondary,
                             modifier = Modifier
-                                .padding(horizontal = 6.dp)
+                                .padding(horizontal = LocalLinkpointDensity.current.compactSpacing)
                                 .testTag("hop_hud_deferred_summary"),
                         )
                     }
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
                     ThemedFlowActionRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalSpacing = 6.dp * clampedScale,
@@ -267,7 +267,7 @@ fun HopItineraryHudPill(
                                 contentDescription = null,
                                 modifier = Modifier.size(iconSize),
                             )
-                            Spacer(Modifier.width(4.dp * clampedScale))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing * clampedScale))
                             Text(
                                 text = stringResource(FeatureWorldToolsR.string.hop_itinerary_hud_skip),
                                 style = labelMediumStyle,
@@ -288,7 +288,7 @@ fun HopItineraryHudPill(
                                 contentDescription = null,
                                 modifier = Modifier.size(iconSize),
                             )
-                            Spacer(Modifier.width(4.dp * clampedScale))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing * clampedScale))
                             Text(
                                 text = stringResource(
                                     if (paused) FeatureWorldToolsR.string.hop_itinerary_hud_resume else ViewerResourceBridge.stringResByName("hop_itinerary_hud_pause", "Pause"),
@@ -311,7 +311,7 @@ fun HopItineraryHudPill(
                                 contentDescription = null,
                                 modifier = Modifier.size(iconSize),
                             )
-                            Spacer(Modifier.width(4.dp * clampedScale))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing * clampedScale))
                             Text(
                                 text = stringResource(ViewerResourceBridge.stringResByName("hop_itinerary_hud_exit", "Exit")),
                                 style = labelMediumStyle,

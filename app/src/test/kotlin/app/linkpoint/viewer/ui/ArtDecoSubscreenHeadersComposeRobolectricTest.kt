@@ -47,6 +47,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 /**
@@ -56,6 +57,7 @@ import java.util.UUID
  * minimum 48dp touch targets, and non-clipping layout on narrow screens at 1.3x font scale.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ArtDecoSubscreenHeadersComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -112,7 +114,7 @@ class ArtDecoSubscreenHeadersComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("im_thread_header", useUnmergedTree = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("themed_screen_header_rule_top_bar", useUnmergedTree = true).assertExists()
-        val _ = composeRule.onNodeWithTag("themed_screen_header_art_deco_divider", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("themed_screen_header_single_divider", useUnmergedTree = true).assertExists()
         val titleNode = composeRule.onNodeWithText("Aria Linden", useUnmergedTree = true)
             .assertIsDisplayed()
             .fetchSemanticsNode()
@@ -153,7 +155,7 @@ class ArtDecoSubscreenHeadersComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("conference_thread_header", useUnmergedTree = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("themed_screen_header_rule_top_bar", useUnmergedTree = true).assertExists()
-        val _ = composeRule.onNodeWithTag("themed_screen_header_art_deco_divider", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("themed_screen_header_single_divider", useUnmergedTree = true).assertExists()
         val titleNode = composeRule.onNodeWithText("Design Sync", useUnmergedTree = true)
             .assertIsDisplayed()
             .fetchSemanticsNode()
@@ -209,7 +211,7 @@ class ArtDecoSubscreenHeadersComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("themed_screen_header_rule_top_bar", useUnmergedTree = true).assertExists()
-        val _ = composeRule.onNodeWithTag("themed_screen_header_art_deco_divider", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("themed_screen_header_single_divider", useUnmergedTree = true).assertExists()
         val titleNode = composeRule.onNodeWithText("Artisan Builders", useUnmergedTree = true)
             .assertIsDisplayed()
             .fetchSemanticsNode()
@@ -261,7 +263,7 @@ class ArtDecoSubscreenHeadersComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("themed_screen_header_rule_top_bar", useUnmergedTree = true).assertExists()
-        val _ = composeRule.onNodeWithTag("themed_screen_header_art_deco_divider", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("themed_screen_header_single_divider", useUnmergedTree = true).assertExists()
 
         val backBounds = composeRule.onNodeWithTag("routines_rules_back_button")
             .assertIsDisplayed()
@@ -395,7 +397,7 @@ class ArtDecoSubscreenHeadersComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("group_thread_header", useUnmergedTree = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("themed_screen_header_rule_top_bar", useUnmergedTree = true).assertExists()
-        val _ = composeRule.onNodeWithTag("themed_screen_header_art_deco_divider", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("themed_screen_header_single_divider", useUnmergedTree = true).assertExists()
         val titleNode = composeRule.onNodeWithText("Deco Architects", useUnmergedTree = true)
             .assertIsDisplayed()
             .fetchSemanticsNode()
@@ -458,7 +460,7 @@ class ArtDecoSubscreenHeadersComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("inventory_multi_select_toolbar", useUnmergedTree = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("themed_screen_header_rule_top_bar", useUnmergedTree = true).assertExists()
-        val _ = composeRule.onNodeWithTag("themed_screen_header_art_deco_divider", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("themed_screen_header_single_divider", useUnmergedTree = true).assertExists()
         val countNode = composeRule.onNodeWithTag("inventory_multi_select_count", useUnmergedTree = true)
             .assertIsDisplayed()
             .fetchSemanticsNode()

@@ -1,13 +1,16 @@
 package app.linkpoint.viewer.ui.components
 
+import android.view.View
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -17,6 +20,9 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -119,21 +125,141 @@ class ThemedScreenHeaderComposeRobolectricTest {
     }
 
     @Test
-    fun ruleHeadRendersArtDecoTopAndBottomRules() {
+    fun ruleHeadRendersArtDecoTopRuleCenteredUppercaseSubtitleAndSingleBottomDivider() {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.RULE_RAIL) {
                 ThemedScreenHeader(
                     title = "Profile",
                     subtitle = "Resident",
                     titleTestTag = "rule_title",
+                    subtitleTestTag = "rule_subtitle",
                 )
             }
         }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("rule_title", useUnmergedTree = true).assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("themed_screen_header_rule_top_bar", useUnmergedTree = true).assertExists()
-        val _ = composeRule.onNodeWithTag("themed_screen_header_art_deco_divider", useUnmergedTree = true).assertExists()
+        val titleBounds = composeRule.onNodeWithTag("rule_title", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val topRuleBounds = composeRule.onNodeWithTag("themed_screen_header_rule_top_bar", useUnmergedTree = true)
+            .assertExists()
+            .getUnclippedBoundsInRoot()
+        val _ = composeRule.onNodeWithTag("themed_screen_header_rule_subtitle_row", useUnmergedTree = true)
+            .assertIsDisplayed()
+        val subtitleBounds = composeRule.onNodeWithTag("rule_subtitle", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextEquals("RESIDENT")
+            .getUnclippedBoundsInRoot()
+        val bottomDividerBounds = composeRule.onNodeWithTag("themed_screen_header_single_divider", useUnmergedTree = true)
+            .assertExists()
+            .getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag("themed_screen_header_art_deco_divider", useUnmergedTree = true).assertDoesNotExist()
+
+        assertTrue(
+            "Top Art Deco rule bottom (${topRuleBounds.bottom}) must sit at or above title top (${titleBounds.top})",
+            topRuleBounds.bottom <= titleBounds.top,
+        )
+        assertTrue(
+            "Art Deco subtitle top (${subtitleBounds.top}) must sit below title bottom (${titleBounds.bottom})",
+            subtitleBounds.top >= titleBounds.bottom,
+        )
+        assertTrue(
+            "Bottom hairline divider top (${bottomDividerBounds.top}) must sit at or below subtitle bottom (${subtitleBounds.bottom})",
+            bottomDividerBounds.top >= subtitleBounds.bottom,
+        )
+    }
+
+    @Test
+    fun ruleHeadClearsStatusBarInsetBelowFullBleedContainerWhenSafeTopBarPaddingEnabled() {
+        var hostView: View? = null
+        var densityScale = 1f
+        composeRule.setContent {
+            hostView = LocalView.current
+            densityScale = LocalDensity.current.density
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.RULE_RAIL) {
+                ThemedScreenHeader(
+                    title = "Auto-Replace",
+                    subtitle = "Substitutions",
+                    modifier = Modifier.testTag("rule_safe_container"),
+                    titleTestTag = "rule_safe_title",
+                    applySafeTopBarPadding = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val statusBarHeightDp = 32.dp
+        val statusBarHeightPx = (statusBarHeightDp.value * densityScale).toInt()
+        composeRule.runOnUiThread {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusBarHeightPx, 0, 0))
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(requireNotNull(hostView), insets)
+        }
+        composeRule.waitForIdle()
+
+        val containerBounds = composeRule.onNodeWithTag("rule_safe_container", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val topRuleBounds = composeRule.onNodeWithTag("themed_screen_header_rule_top_bar", useUnmergedTree = true)
+            .assertExists()
+            .getUnclippedBoundsInRoot()
+
+        assertEquals(0.dp, containerBounds.top)
+        assertTrue(
+            "Top Art Deco rule top (${topRuleBounds.top}) must clear status bar inset ($statusBarHeightDp)",
+            topRuleBounds.top >= statusBarHeightDp - 1.dp,
+        )
+    }
+
+    @Test
+    fun ruleHeadCompactCollapseHidesTopRuleAndSubtitle() {
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.4f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.RULE_RAIL) {
+                    ThemedScreenHeader(
+                        title = "Profile",
+                        subtitle = "Hidden when compact",
+                        titleTestTag = "rule_compact_title",
+                        subtitleTestTag = "rule_compact_subtitle",
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("rule_compact_title", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("themed_screen_header_rule_top_bar", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("themed_screen_header_rule_subtitle_row", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("rule_compact_subtitle", useUnmergedTree = true).assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("themed_screen_header_single_divider", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun ruleHeadRespectsSubtitleMaxWidthOverrideOnBelowRowSlot() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.RULE_RAIL) {
+                ThemedScreenHeader(
+                    title = "Profile",
+                    subtitle = "Very long subtitle text that should respect max width override",
+                    subtitleTestTag = "rule_constrained_subtitle",
+                    subtitleMaxWidth = 120.dp,
+                    subtitleMaxLines = 2,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val subtitleBounds = composeRule.onNodeWithTag("rule_constrained_subtitle", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Constrained Art Deco subtitle width (${subtitleBounds.width}) must be <= 120.dp",
+            subtitleBounds.width <= 120.dp + 1.dp,
+        )
     }
 
     @Test
@@ -236,7 +362,8 @@ class ThemedScreenHeaderComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("rule_action_bar", useUnmergedTree = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("themed_screen_header_rule_top_bar", useUnmergedTree = true).assertExists()
-        val _ = composeRule.onNodeWithTag("themed_screen_header_art_deco_divider", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("themed_screen_header_single_divider", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("themed_screen_header_art_deco_divider", useUnmergedTree = true).assertDoesNotExist()
         val titleNode = composeRule.onNodeWithTag("rule_action_bar_title", useUnmergedTree = true)
             .assertIsDisplayed()
             .fetchSemanticsNode()
@@ -264,6 +391,7 @@ class ThemedScreenHeaderComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("plain_action_bar", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("themed_screen_header_rule_top_bar", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("themed_screen_header_single_divider", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithTag("themed_screen_header_art_deco_divider", useUnmergedTree = true).assertDoesNotExist()
     }
 }

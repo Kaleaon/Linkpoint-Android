@@ -104,7 +104,7 @@ internal fun InventorySearchAndStatusSection(
                 text = stringResource(sectionLabelRes),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
             )
         }
         if (visible.unloadedFolderCount > 0 && (visible.isRecentView || visible.isGlobalSearch || selectedAssetTypes.isNotEmpty())) {
@@ -303,7 +303,7 @@ internal fun InventorySearchAndStatusSection(
                 } else {
                     null
                 },
-                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing),
             )
         }
         val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
@@ -340,12 +340,12 @@ internal fun InventorySearchAndStatusSection(
                         onClearClipboard()
                     }
                 },
-                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing),
             )
         }
         if (showSearchAndUtility && showDivider) {
             ThemedHorizontalDivider(
-                modifier = Modifier.padding(top = 4.dp),
+                modifier = Modifier.padding(top = LocalLinkpointDensity.current.microSpacing),
             )
         }
         outfitNotice?.let { note ->
@@ -366,7 +366,7 @@ internal fun InventorySearchAndStatusSection(
         }
         if (visible.folders.isNotEmpty() || items.isNotEmpty() || loading) {
             error?.let { errText ->
-                Column(Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp)) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.microSpacing)) {
                     Text(
                         text = errText,
                         color = MaterialTheme.colorScheme.error,
@@ -387,7 +387,7 @@ internal fun InventorySearchAndStatusSection(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.microSpacing)
                     .testTag("inventory_bulk_error_banner"),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
@@ -453,7 +453,7 @@ internal fun InventoryTrashStatusBanner(
         borderColor = cs.error,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing)
             .testTag("inventory_trash_status_banner"),
     ) {
         val contentCs = MaterialTheme.colorScheme
@@ -502,7 +502,7 @@ internal fun InventoryTrashStatusBanner(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(
                     text = stringResource(R.string.social_info_empty_trash_2),
                     maxLines = 1,
