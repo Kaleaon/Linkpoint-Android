@@ -192,6 +192,7 @@ internal fun EepDayCycleTimelineCard(
             .fillMaxWidth()
             .testTag("eep_day_timeline"),
     ) {
+        val cs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -200,7 +201,7 @@ internal fun EepDayCycleTimelineCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedIconButton(
@@ -226,6 +227,8 @@ internal fun EepDayCycleTimelineCard(
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = cs.onSurface,
                     textAlign = TextAlign.End,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("eep_day_time_readout"),

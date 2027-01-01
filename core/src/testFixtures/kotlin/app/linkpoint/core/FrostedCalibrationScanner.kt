@@ -14,18 +14,22 @@ import java.io.File
  *    `ThemedDialog`, `ThemedAlertDialog`, `ThemedBottomSheet`, `ThemedDropdownMenu`,
  *    `ThemedExposedDropdownMenu`, `FrostedBackdropScope`, `ThemedFrostedGlassHost`) must not read
  *    an outer `MaterialTheme.colorScheme` or `LocalLinkpointColorScheme.current` variable for the
- *    six recalibrated foreground tokens (`onSurface`, `onSurfaceVariant`, `primary`, `secondary`,
- *    `tertiary`, `error`) inside trailing content lambdas or named slot lambdas (`footer`,
+ *    calibrated foreground tokens (`onSurface`, `onSurfaceVariant`, `primary`, `secondary`,
+ *    `tertiary`, `error`, `onPrimaryContainer`, `onSecondaryContainer`, `onTertiaryContainer`,
+ *    `onErrorContainer`) inside trailing content lambdas or named slot lambdas (`footer`,
  *    `headerActions`, `actions`, `header`, `title`, `text`, `confirmButton`, `dismissButton`,
  *    `icon`, `content`), while keeping outer `ColorScheme` reads legal for host parameter arguments
  *    (`containerColor`, `border`, `contentColor`) and allowing captures already taken inside an
  *    enclosing frosted host when no deeper recalibration occurs.
+ * 3. Guarded frosted targets must also avoid reading local `val`/`var` `Color` aliases initialized
+ *    from outer `ColorScheme` foreground tokens inside frosted host lambdas.
  */
 object FrostedCalibrationScanner {
 
     enum class ViolationKind {
         UNCALIBRATED_LIQUID_GLASS,
         OUTER_COLOR_SCHEME_CAPTURE,
+        ALIASED_OUTER_COLOR_CAPTURE,
     }
 
     data class Violation(
@@ -70,7 +74,7 @@ object FrostedCalibrationScanner {
         "content",
     )
 
-    val CALIBRATED_FOREGROUND_TOKENS: Set<String> = setOf(
+    val DIRECT_CALIBRATED_FOREGROUND_TOKENS: Set<String> = setOf(
         "onSurface",
         "onSurfaceVariant",
         "primary",
@@ -79,6 +83,16 @@ object FrostedCalibrationScanner {
         "error",
     )
 
+    val ON_CONTAINER_FOREGROUND_TOKENS: Set<String> = setOf(
+        "onPrimaryContainer",
+        "onSecondaryContainer",
+        "onTertiaryContainer",
+        "onErrorContainer",
+    )
+
+    val CALIBRATED_FOREGROUND_TOKENS: Set<String> =
+        DIRECT_CALIBRATED_FOREGROUND_TOKENS + ON_CONTAINER_FOREGROUND_TOKENS
+
     private val LIQUID_GLASS_CALL_REGEX = Regex("""(?<![A-Za-z0-9_])themedLiquidGlass\s*\(""")
     private val CALIBRATED_HOST_REGEX = Regex("""(?<![A-Za-z0-9_])(ThemedFrostedGlassHost|FrostedBackdropScope)\s*\(""")
     private val FROSTED_HOST_CALL_REGEX = Regex(
@@ -86,10 +100,19 @@ object FrostedCalibrationScanner {
     )
     private val NAMED_ARG_PREFIX_REGEX = Regex("""^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=""")
     private val COLOR_SCHEME_VAL_REGEX = Regex(
-        """\b(?:val|var)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*[A-Za-z0-9_.<>?]+)?\s*=\s*(?:MaterialTheme\.colorScheme|LocalLinkpointColorScheme\.current)\b""",
+        """\b(?:val|var)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*[A-Za-z0-9_.<>?]+)?\s*=\s*(?:MaterialTheme\.colorScheme|LocalLinkpointColorScheme\.current)\b(?!\s*\.)""",
+    )
+    private val DIRECT_FOREGROUND_TOKEN_REGEX = Regex(
+        """(?<![A-Za-z0-9_.])([A-Za-z_][A-Za-z0-9_]*)\.(${DIRECT_CALIBRATED_FOREGROUND_TOKENS.joinToString("|")})\b""",
     )
     private val FOREGROUND_TOKEN_REGEX = Regex(
         """(?<![A-Za-z0-9_.])([A-Za-z_][A-Za-z0-9_]*)\.(${CALIBRATED_FOREGROUND_TOKENS.joinToString("|")})\b""",
+    )
+    private val DIRECT_COLOR_SCHEME_FOREGROUND_REGEX = Regex(
+        """\b(?:MaterialTheme\.colorScheme|LocalLinkpointColorScheme\.current)\.(${CALIBRATED_FOREGROUND_TOKENS.joinToString("|")})\b""",
+    )
+    private val LOCAL_VAR_DECL_REGEX = Regex(
+        """(?<![A-Za-z0-9_.])\b(?:val|var)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*[^=\n]+)?=(?!=)""",
     )
     private val FUN_DECL_REGEX = Regex(
         """(?m)^[ \t]*(?:(?:public|internal|private|inline|override|suspend)\s+)*fun\s+(?:<[^>]+>\s+)?(?:([A-Za-z0-9_.]+)\.)?([A-Za-z_][A-Za-z0-9_]*)\s*\(""",
@@ -136,10 +159,15 @@ object FrostedCalibrationScanner {
 
     fun scanOuterColorSchemeCapturesDirectories(
         mainRoots: List<File> = resolveMainKotlinRoots(),
+        includeOnContainerTokens: Boolean = false,
     ): List<Violation> {
         val violations = mutableListOf<Violation>()
         for ((relativePath, file) in UiSourceRootManifest.listKotlinFiles(mainRoots)) {
-            violations += scanOuterColorSchemeCapturesSource(relativePath, file.readText())
+            violations += scanOuterColorSchemeCapturesSource(
+                filePath = relativePath,
+                source = file.readText(),
+                includeOnContainerTokens = includeOnContainerTokens,
+            )
         }
         return violations
     }
@@ -166,6 +194,43 @@ object FrostedCalibrationScanner {
         mainRoots = listOf(mainRoot),
         guardedTargets = guardedTargets,
     )
+
+    fun scanGuardedAliasedOuterColorCaptures(
+        mainRoots: List<File>,
+        guardedTargets: List<Pair<String, String>>,
+    ): List<Violation> = guardedTargets.flatMap { (relativePath, functionName) ->
+        val file = UiSourceRootManifest.findFileInRoots(relativePath, mainRoots)
+        require(file != null) {
+            "Missing guarded source file '$relativePath' across manifest roots: ${mainRoots.map { it.path }}"
+        }
+        scanNamedFunctionAliasedOuterColorCaptures(
+            filePath = relativePath,
+            source = file.readText(),
+            functionName = functionName,
+        )
+    }
+
+    fun scanGuardedAliasedOuterColorCaptures(
+        mainRoot: File,
+        guardedTargets: List<Pair<String, String>>,
+    ): List<Violation> = scanGuardedAliasedOuterColorCaptures(
+        mainRoots = listOf(mainRoot),
+        guardedTargets = guardedTargets,
+    )
+
+    fun scanGuardedAliasedOuterColorCapturesFiles(
+        mainRoots: List<File>,
+        guardedRelativePaths: List<String>,
+    ): List<Violation> = guardedRelativePaths.flatMap { relativePath ->
+        val file = UiSourceRootManifest.findFileInRoots(relativePath, mainRoots)
+        require(file != null) {
+            "Missing guarded source file '$relativePath' across manifest roots: ${mainRoots.map { it.path }}"
+        }
+        scanAliasedOuterColorCapturesSource(
+            filePath = relativePath,
+            source = file.readText(),
+        )
+    }
 
     fun scanUncalibratedLiquidGlassSource(
         filePath: String,
@@ -213,11 +278,13 @@ object FrostedCalibrationScanner {
     fun scanOuterColorSchemeCapturesSource(
         filePath: String,
         source: String,
+        includeOnContainerTokens: Boolean = true,
     ): List<Violation> {
         val sanitized = maskCommentsAndStrings(source)
         val rawLines = source.lines()
         val functions = extractTopLevelFunctions(sanitized)
         val violations = mutableListOf<Violation>()
+        val tokenRegex = if (includeOnContainerTokens) FOREGROUND_TOKEN_REGEX else DIRECT_FOREGROUND_TOKEN_REGEX
         for (fn in functions) {
             violations += scanFunctionRangeForOuterColorSchemeCaptures(
                 filePath = filePath,
@@ -226,6 +293,7 @@ object FrostedCalibrationScanner {
                 rawLines = rawLines,
                 rangeStart = fn.bodyStart,
                 rangeEnd = fn.bodyEnd,
+                tokenRegex = tokenRegex,
             )
         }
         return violations
@@ -240,6 +308,55 @@ object FrostedCalibrationScanner {
         filePath: String,
         source: String,
         functionName: String,
+        includeOnContainerTokens: Boolean = true,
+    ): List<Violation> {
+        val sanitized = maskCommentsAndStrings(source)
+        val rawLines = source.lines()
+        val functions = extractTopLevelFunctions(sanitized).filter { it.name == functionName }
+        require(functions.isNotEmpty()) {
+            "Expected function $functionName in $filePath"
+        }
+        val violations = mutableListOf<Violation>()
+        val tokenRegex = if (includeOnContainerTokens) FOREGROUND_TOKEN_REGEX else DIRECT_FOREGROUND_TOKEN_REGEX
+        for (fn in functions) {
+            violations += scanFunctionRangeForOuterColorSchemeCaptures(
+                filePath = filePath,
+                source = source,
+                sanitized = sanitized,
+                rawLines = rawLines,
+                rangeStart = fn.bodyStart,
+                rangeEnd = fn.bodyEnd,
+                tokenRegex = tokenRegex,
+            )
+        }
+        return violations
+    }
+
+    fun scanAliasedOuterColorCapturesSource(
+        filePath: String,
+        source: String,
+    ): List<Violation> {
+        val sanitized = maskCommentsAndStrings(source)
+        val rawLines = source.lines()
+        val functions = extractTopLevelFunctions(sanitized)
+        val violations = mutableListOf<Violation>()
+        for (fn in functions) {
+            violations += scanFunctionRangeForAliasedOuterColorCaptures(
+                filePath = filePath,
+                source = source,
+                sanitized = sanitized,
+                rawLines = rawLines,
+                rangeStart = fn.bodyStart,
+                rangeEnd = fn.bodyEnd,
+            )
+        }
+        return violations
+    }
+
+    fun scanNamedFunctionAliasedOuterColorCaptures(
+        filePath: String,
+        source: String,
+        functionName: String,
     ): List<Violation> {
         val sanitized = maskCommentsAndStrings(source)
         val rawLines = source.lines()
@@ -249,7 +366,7 @@ object FrostedCalibrationScanner {
         }
         val violations = mutableListOf<Violation>()
         for (fn in functions) {
-            violations += scanFunctionRangeForOuterColorSchemeCaptures(
+            violations += scanFunctionRangeForAliasedOuterColorCaptures(
                 filePath = filePath,
                 source = source,
                 sanitized = sanitized,
@@ -273,6 +390,22 @@ object FrostedCalibrationScanner {
         val blockEnd: Int,
     )
 
+    private data class LocalVarDecl(
+        val varName: String,
+        val offset: Int,
+        val nameOffset: Int,
+        val blockStart: Int,
+        val blockEnd: Int,
+    )
+
+    private data class AliasedColorDecl(
+        val varName: String,
+        val offset: Int,
+        val blockStart: Int,
+        val blockEnd: Int,
+        val sourceToken: String,
+    )
+
     private data class SlotLambdaSpan(
         val slotName: String,
         val start: Int,
@@ -285,18 +418,12 @@ object FrostedCalibrationScanner {
         val slotLambdas: List<SlotLambdaSpan>,
     )
 
-    private fun scanFunctionRangeForOuterColorSchemeCaptures(
-        filePath: String,
-        source: String,
+    private fun extractFrostedHostCalls(
         sanitized: String,
-        rawLines: List<String>,
         rangeStart: Int,
         rangeEnd: Int,
-    ): List<Violation> {
-        val violations = mutableListOf<Violation>()
+    ): List<FrostedHostCall> {
         val fnSlice = sanitized.substring(rangeStart, rangeEnd + 1)
-        val braceSpans = buildBraceSpans(sanitized, rangeStart, rangeEnd)
-
         val hostCalls = mutableListOf<FrostedHostCall>()
         for (match in FROSTED_HOST_CALL_REGEX.findAll(fnSlice)) {
             val callOffset = rangeStart + match.range.first
@@ -342,9 +469,16 @@ object FrostedCalibrationScanner {
                 )
             }
         }
-        if (hostCalls.isEmpty()) return emptyList()
+        return hostCalls
+    }
 
-        val allHostLambdas = hostCalls.flatMap { it.slotLambdas }
+    private fun extractColorSchemeDecls(
+        sanitized: String,
+        rangeStart: Int,
+        rangeEnd: Int,
+        braceSpans: List<BraceSpan>,
+    ): List<ColorSchemeDecl> {
+        val fnSlice = sanitized.substring(rangeStart, rangeEnd + 1)
         val colorSchemeDecls = mutableListOf<ColorSchemeDecl>()
         for (declMatch in COLOR_SCHEME_VAL_REGEX.findAll(fnSlice)) {
             val offset = rangeStart + declMatch.range.first
@@ -360,6 +494,25 @@ object FrostedCalibrationScanner {
                 blockEnd = enclosing.end,
             )
         }
+        return colorSchemeDecls
+    }
+
+    private fun scanFunctionRangeForOuterColorSchemeCaptures(
+        filePath: String,
+        source: String,
+        sanitized: String,
+        rawLines: List<String>,
+        rangeStart: Int,
+        rangeEnd: Int,
+        tokenRegex: Regex = FOREGROUND_TOKEN_REGEX,
+    ): List<Violation> {
+        val violations = mutableListOf<Violation>()
+        val braceSpans = buildBraceSpans(sanitized, rangeStart, rangeEnd)
+        val hostCalls = extractFrostedHostCalls(sanitized, rangeStart, rangeEnd)
+        if (hostCalls.isEmpty()) return emptyList()
+
+        val allHostLambdas = hostCalls.flatMap { it.slotLambdas }
+        val colorSchemeDecls = extractColorSchemeDecls(sanitized, rangeStart, rangeEnd, braceSpans)
         if (colorSchemeDecls.isEmpty()) return emptyList()
 
         for (call in hostCalls) {
@@ -386,7 +539,7 @@ object FrostedCalibrationScanner {
                     decl.offset in slot.start..slot.end
                 }
                 val lambdaBody = sanitized.substring(slot.start + 1, slot.end)
-                for (fgMatch in FOREGROUND_TOKEN_REGEX.findAll(lambdaBody)) {
+                for (fgMatch in tokenRegex.findAll(lambdaBody)) {
                     val varName = fgMatch.groupValues[1]
                     if (varName !in outerCsVars) continue
                     val absoluteOffset = slot.start + 1 + fgMatch.range.first
@@ -416,6 +569,269 @@ object FrostedCalibrationScanner {
             }
         }
         return violations
+    }
+
+    private fun scanFunctionRangeForAliasedOuterColorCaptures(
+        filePath: String,
+        source: String,
+        sanitized: String,
+        rawLines: List<String>,
+        rangeStart: Int,
+        rangeEnd: Int,
+    ): List<Violation> {
+        val violations = mutableListOf<Violation>()
+        val braceSpans = buildBraceSpans(sanitized, rangeStart, rangeEnd)
+        val hostCalls = extractFrostedHostCalls(sanitized, rangeStart, rangeEnd)
+        if (hostCalls.isEmpty()) return emptyList()
+
+        val allHostLambdas = hostCalls.flatMap { it.slotLambdas }
+        val colorSchemeDecls = extractColorSchemeDecls(sanitized, rangeStart, rangeEnd, braceSpans)
+        val colorSchemeOffsets = colorSchemeDecls.map { it.offset }.toSet()
+
+        val fnSlice = sanitized.substring(rangeStart, rangeEnd + 1)
+        val allLocalDecls = mutableListOf<LocalVarDecl>()
+        val aliasedDecls = mutableListOf<AliasedColorDecl>()
+
+        for (declMatch in LOCAL_VAR_DECL_REGEX.findAll(fnSlice)) {
+            val declOffset = rangeStart + declMatch.range.first
+            val nameGroup = declMatch.groups[1] ?: continue
+            val varName = nameGroup.value
+            val nameOffset = rangeStart + nameGroup.range.first
+            val enclosing = braceSpans
+                .filter { declOffset in it.start..it.end }
+                .minByOrNull { it.end - it.start }
+                ?: BraceSpan(rangeStart, rangeEnd)
+            allLocalDecls += LocalVarDecl(
+                varName = varName,
+                offset = declOffset,
+                nameOffset = nameOffset,
+                blockStart = enclosing.start,
+                blockEnd = enclosing.end,
+            )
+
+            if (declOffset in colorSchemeOffsets) continue
+
+            val initStart = rangeStart + declMatch.range.last + 1
+            var firstNonWs = initStart
+            while (firstNonWs < enclosing.end && sanitized[firstNonWs].isWhitespace()) {
+                firstNonWs++
+            }
+            if (firstNonWs >= enclosing.end || sanitized[firstNonWs] == '{') {
+                // Skip lambda literals (e.g. `val slot: @Composable () -> Unit = { ... }`).
+                continue
+            }
+            val initEnd = findInitializerEnd(sanitized, firstNonWs, enclosing.end)
+            if (initEnd <= firstNonWs) continue
+            val initText = sanitized.substring(firstNonWs, initEnd)
+
+            val inScopeCsVars = colorSchemeDecls
+                .filter { csDecl ->
+                    csDecl.offset < declOffset && declOffset in csDecl.blockStart..csDecl.blockEnd
+                }
+                .map { it.varName }
+                .toSet()
+
+            val directToken = DIRECT_COLOR_SCHEME_FOREGROUND_REGEX.find(initText)?.value
+            val csToken = if (directToken == null && inScopeCsVars.isNotEmpty()) {
+                FOREGROUND_TOKEN_REGEX.findAll(initText)
+                    .firstOrNull { it.groupValues[1] in inScopeCsVars }
+                    ?.value
+            } else {
+                null
+            }
+            val transitiveAlias = if (directToken == null && csToken == null) {
+                val inScopeAliases = aliasedDecls
+                    .filter { alias ->
+                        alias.offset < declOffset && declOffset in alias.blockStart..alias.blockEnd
+                    }
+                    .associateBy { it.varName }
+                findReferencedAliasInSlice(initText, inScopeAliases.keys)
+            } else {
+                null
+            }
+
+            val sourceToken = directToken ?: csToken ?: transitiveAlias
+            if (sourceToken != null) {
+                aliasedDecls += AliasedColorDecl(
+                    varName = varName,
+                    offset = declOffset,
+                    blockStart = enclosing.start,
+                    blockEnd = enclosing.end,
+                    sourceToken = sourceToken,
+                )
+            }
+        }
+        if (aliasedDecls.isEmpty()) return emptyList()
+
+        for (call in hostCalls) {
+            val nestedInOuterHost = allHostLambdas.any { span ->
+                call.callOffset > span.start && call.callOffset < span.end
+            }
+            if (nestedInOuterHost) continue
+
+            val outerAliasesByName = LinkedHashMap<String, AliasedColorDecl>()
+            for (alias in aliasedDecls) {
+                if (alias.offset < call.callOffset && call.callOffset in alias.blockStart..alias.blockEnd) {
+                    outerAliasesByName[alias.varName] = alias
+                }
+            }
+            if (outerAliasesByName.isEmpty()) continue
+
+            val aliasRefRegex = Regex(
+                """(?<![A-Za-z0-9_.])(${outerAliasesByName.keys.joinToString("|") { Regex.escape(it) }})(?![A-Za-z0-9_])""",
+            )
+
+            for (slot in call.slotLambdas) {
+                val innerDecls = allLocalDecls.filter { decl ->
+                    decl.offset in slot.start..slot.end
+                }
+                val innerDeclNameOffsets = innerDecls.map { it.nameOffset }.toSet()
+                val lambdaBody = sanitized.substring(slot.start + 1, slot.end)
+
+                for (refMatch in aliasRefRegex.findAll(lambdaBody)) {
+                    val varName = refMatch.groupValues[1]
+                    val absoluteOffset = slot.start + 1 + refMatch.range.first
+                    val absoluteEnd = slot.start + 1 + refMatch.range.last + 1
+
+                    if (absoluteOffset in innerDeclNameOffsets) continue
+                    if (isNamedArgumentOrAssignmentTarget(sanitized, absoluteEnd, slot.end)) continue
+
+                    val isRebound = innerDecls.any { rebind ->
+                        rebind.varName == varName &&
+                            rebind.offset < absoluteOffset &&
+                            absoluteOffset in rebind.blockStart..rebind.blockEnd
+                    }
+                    if (isRebound) continue
+
+                    val alias = outerAliasesByName[varName] ?: continue
+                    val lineNumber = countNewlinesBefore(source, absoluteOffset) + 1
+                    val slotLabel = if (slot.slotName == "content") {
+                        "${call.hostName} content lambda"
+                    } else {
+                        "${call.hostName} '${slot.slotName}' slot lambda"
+                    }
+                    violations += Violation(
+                        kind = ViolationKind.ALIASED_OUTER_COLOR_CAPTURE,
+                        filePath = filePath,
+                        lineNumber = lineNumber,
+                        line = rawLines.getOrElse(lineNumber - 1) { "" },
+                        detail = "outer aliased Color local '$varName' (from '${alias.sourceToken}') read inside $slotLabel; " +
+                            "re-read calibrated MaterialTheme.colorScheme or LocalContentColor.current inside the frosted lambda instead",
+                    )
+                }
+            }
+        }
+        return violations
+    }
+
+    private fun findInitializerEnd(
+        sanitized: String,
+        start: Int,
+        limit: Int,
+    ): Int {
+        var i = start
+        var parenDepth = 0
+        var braceDepth = 0
+        var bracketDepth = 0
+        while (i < limit) {
+            when (val ch = sanitized[i]) {
+                '(' -> parenDepth++
+
+                ')' -> {
+                    if (parenDepth == 0) return i
+                    parenDepth--
+                }
+
+                '{' -> braceDepth++
+
+                '}' -> {
+                    if (braceDepth == 0) return i
+                    braceDepth--
+                }
+
+                '[' -> bracketDepth++
+
+                ']' -> {
+                    if (bracketDepth == 0) return i
+                    bracketDepth--
+                }
+
+                ';' -> if (parenDepth == 0 && braceDepth == 0 && bracketDepth == 0) {
+                    return i
+                }
+
+                '\n' -> if (parenDepth == 0 && braceDepth == 0 && bracketDepth == 0) {
+                    if (!continuesOnNextLine(sanitized, i, start, limit)) {
+                        return i
+                    }
+                }
+            }
+            i++
+        }
+        return limit
+    }
+
+    private fun continuesOnNextLine(
+        sanitized: String,
+        newlineIndex: Int,
+        exprStart: Int,
+        limit: Int,
+    ): Boolean {
+        var prev = newlineIndex - 1
+        while (prev >= exprStart && (sanitized[prev] == ' ' || sanitized[prev] == '\t' || sanitized[prev] == '\r')) {
+            prev--
+        }
+        if (prev >= exprStart) {
+            val prevCh = sanitized[prev]
+            if (prevCh in setOf('=', '?', ':', '+', '-', '*', '/', ',', '|', '&', '>')) {
+                return true
+            }
+        }
+        var next = newlineIndex + 1
+        while (next < limit && (sanitized[next] == ' ' || sanitized[next] == '\t' || sanitized[next] == '\r')) {
+            next++
+        }
+        if (next >= limit) return false
+        val rest = sanitized.substring(next, (next + 6).coerceAtMost(limit))
+        if (rest.startsWith(".") || rest.startsWith("?.") || rest.startsWith("?:") ||
+            rest.startsWith("||") || rest.startsWith("&&")
+        ) {
+            return true
+        }
+        if (rest.startsWith("else") && (rest.length == 4 || (!rest[4].isLetterOrDigit() && rest[4] != '_'))) {
+            return true
+        }
+        return false
+    }
+
+    private fun findReferencedAliasInSlice(
+        slice: String,
+        aliasNames: Set<String>,
+    ): String? {
+        if (aliasNames.isEmpty()) return null
+        val regex = Regex(
+            """(?<![A-Za-z0-9_.])(${aliasNames.joinToString("|") { Regex.escape(it) }})(?![A-Za-z0-9_])""",
+        )
+        for (match in regex.findAll(slice)) {
+            val after = match.range.last + 1
+            if (!isNamedArgumentOrAssignmentTarget(slice, after, slice.length)) {
+                return match.groupValues[1]
+            }
+        }
+        return null
+    }
+
+    private fun isNamedArgumentOrAssignmentTarget(
+        text: String,
+        afterIdentifier: Int,
+        limit: Int,
+    ): Boolean {
+        var i = afterIdentifier
+        while (i < limit && (text[i] == ' ' || text[i] == '\t')) {
+            i++
+        }
+        if (i >= limit || text[i] != '=') return false
+        return i + 1 >= limit || text[i + 1] != '='
     }
 
     private fun buildBraceSpans(

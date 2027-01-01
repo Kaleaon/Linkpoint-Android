@@ -78,6 +78,7 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -599,6 +600,7 @@ internal fun GamepadActionWheelOverlay(
     renderer: WorldRenderEngine,
     onToggleTool: (ActiveWorldTool) -> Unit,
     modifier: Modifier = Modifier,
+    horizontalAnchor: HingeSafeOverlayHorizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
 ) {
     val wheelState by host.worldInput.actionWheelState.collectAsStateWithLifecycle()
     if (!wheelState.isOpen) return
@@ -815,6 +817,7 @@ internal fun GamepadActionWheelOverlay(
             }
         },
         modifier = modifier,
+        horizontalAnchor = horizontalAnchor,
     )
 }
 
@@ -832,6 +835,7 @@ internal fun GamepadActionWheelContent(
     onSelectSlice: (ActionWheelSliceSpec) -> Unit,
     onBackOrClose: () -> Unit,
     modifier: Modifier = Modifier,
+    horizontalAnchor: HingeSafeOverlayHorizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -903,315 +907,323 @@ internal fun GamepadActionWheelContent(
         else -> null
     }
 
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .semantics { contentDescription = wheelCd }
-            .testTag("gamepad_action_wheel_overlay"),
-        contentAlignment = Alignment.Center,
+    HingeSafeOverlayFrame(
+        verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+        horizontalAnchor = horizontalAnchor,
+        paneContentAlignment = Alignment.Center,
+        paneTestTag = "gamepad_action_wheel_hinge_pane",
+        modifier = modifier.fillMaxSize(),
     ) {
-        val geometry = computeRadialPieGeometry(
-            viewportWidthDp = maxWidth.value,
-            viewportHeightDp = maxHeight.value,
-            fontScale = currentEffectiveFontScale(),
-        )
-        val outerRadiusPx = with(density) { geometry.outerRadiusDp.toPx() }
-        val innerRadiusPx = with(density) { geometry.innerRadiusDp.toPx() }
-        val midRadiusPx = (outerRadiusPx + innerRadiusPx) * 0.5f
-        val sliceTargetPx = with(density) { geometry.sliceTargetDp.toPx() }
-        val ringRadiusPx = with(density) { (geometry.ringDiameterDp * 0.5f).toPx() }
-
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(RADIAL_PIE_MORE_PILL_GAP_DP),
+        BoxWithConstraints(
             modifier = Modifier
-                .scale(effectiveScale)
-                .alpha(effectiveAlpha),
+                .fillMaxSize()
+                .semantics { contentDescription = wheelCd }
+                .testTag("gamepad_action_wheel_overlay"),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
+            val geometry = computeRadialPieGeometry(
+                viewportWidthDp = maxWidth.value,
+                viewportHeightDp = maxHeight.value,
+                fontScale = currentEffectiveFontScale(),
+            )
+            val outerRadiusPx = with(density) { geometry.outerRadiusDp.toPx() }
+            val innerRadiusPx = with(density) { geometry.innerRadiusDp.toPx() }
+            val midRadiusPx = (outerRadiusPx + innerRadiusPx) * 0.5f
+            val sliceTargetPx = with(density) { geometry.sliceTargetDp.toPx() }
+            val ringRadiusPx = with(density) { (geometry.ringDiameterDp * 0.5f).toPx() }
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(RADIAL_PIE_MORE_PILL_GAP_DP),
                 modifier = Modifier
-                    .size(geometry.ringDiameterDp)
-                    .testTag("gamepad_action_wheel_ring"),
-                contentAlignment = Alignment.Center,
+                    .scale(effectiveScale)
+                    .alpha(effectiveAlpha),
             ) {
-                if (useFrostedGlass) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .size(geometry.outerRadiusDp * 2f)
-                            .clip(look.badgeShape)
-                            .themedLiquidGlass(
-                                cornerRadius = geometry.outerRadiusDp,
-                                alpha = RADIAL_PIE_FROSTED_BACKDROP_ALPHA,
-                                refractionStrength = RADIAL_PIE_FROSTED_BACKDROP_REFRACTION,
-                            ),
-                    )
-                }
-
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val cx = size.width * 0.5f
-                    val cy = size.height * 0.5f
-                    val ringCenter = Offset(cx, cy)
-                    val outerRect = Rect(cx - outerRadiusPx, cy - outerRadiusPx, cx + outerRadiusPx, cy + outerRadiusPx)
-                    val innerRect = Rect(cx - innerRadiusPx, cy - innerRadiusPx, cx + innerRadiusPx, cy + innerRadiusPx)
-
-                    if (isGlossSurface) {
-                        drawFrutigerAeroOrbGloss(
-                            center = ringCenter,
-                            radius = outerRadiusPx,
-                            innerRadius = innerRadiusPx,
-                            base = sliceColors.inactiveFill,
-                            accent = aeroGlossColors.accent,
-                            highlight = aeroGlossColors.highlight,
-                            glassEnabled = glassEnabled,
-                            borderColor = sliceColors.inactiveStroke,
-                            borderWidthPx = sliceStrokeWidthPx,
-                            drawBase = true,
-                            drawRim = false,
-                            drawOuterRim = false,
+                Box(
+                    modifier = Modifier
+                        .size(geometry.ringDiameterDp)
+                        .testTag("gamepad_action_wheel_ring"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (useFrostedGlass) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .size(geometry.outerRadiusDp * 2f)
+                                .clip(look.badgeShape)
+                                .themedLiquidGlass(
+                                    cornerRadius = geometry.outerRadiusDp,
+                                    alpha = RADIAL_PIE_FROSTED_BACKDROP_ALPHA,
+                                    refractionStrength = RADIAL_PIE_FROSTED_BACKDROP_REFRACTION,
+                                ),
                         )
                     }
 
-                    for (i in 0 until RADIAL_PIE_SLICE_COUNT) {
-                        val slice = slices.getOrNull(i)
-                        val startAngle = RADIAL_PIE_START_OFFSET_DEG + i * RADIAL_PIE_SLICE_SWEEP_DEG
-                        val isHighlighted = i == wheelState.highlightedSliceIndex && slice != null
-                        val isEnabled = slice?.enabled == true
-                        val fillColor: Color
-                        val borderColor: Color
-                        when {
-                            slice == null || !isEnabled -> {
-                                fillColor = sliceColors.disabledFill
-                                borderColor = if (isHighlighted) sliceColors.activeStroke else sliceColors.disabledStroke
-                            }
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val cx = size.width * 0.5f
+                        val cy = size.height * 0.5f
+                        val ringCenter = Offset(cx, cy)
+                        val outerRect = Rect(cx - outerRadiusPx, cy - outerRadiusPx, cx + outerRadiusPx, cy + outerRadiusPx)
+                        val innerRect = Rect(cx - innerRadiusPx, cy - innerRadiusPx, cx + innerRadiusPx, cy + innerRadiusPx)
 
-                            isHighlighted -> {
-                                fillColor = sliceColors.activeFill
-                                borderColor = sliceColors.activeStroke
-                            }
-
-                            else -> {
-                                fillColor = if (useFrostedGlass) {
-                                    sliceColors.inactiveFill.copy(alpha = 0.58f)
-                                } else {
-                                    sliceColors.inactiveFill
-                                }
-                                borderColor = sliceColors.inactiveStroke
-                            }
-                        }
-
-                        if (isCyberpunk) {
-                            drawCyberpunkFacetedRadialSegment(
+                        if (isGlossSurface) {
+                            drawFrutigerAeroOrbGloss(
                                 center = ringCenter,
+                                radius = outerRadiusPx,
                                 innerRadius = innerRadiusPx,
-                                outerRadius = outerRadiusPx,
-                                startAngleDeg = startAngle.toDouble(),
-                                sweepAngleDeg = RADIAL_PIE_SLICE_SWEEP_DEG.toDouble(),
-                                fillColor = fillColor,
-                                borderColor = borderColor,
-                                strokeWidthPx = if (isHighlighted) sliceStrokeWidthPx * 1.5f else sliceStrokeWidthPx,
-                                wedgePath = wedgePath,
+                                base = sliceColors.inactiveFill,
+                                accent = aeroGlossColors.accent,
+                                highlight = aeroGlossColors.highlight,
+                                glassEnabled = glassEnabled,
+                                borderColor = sliceColors.inactiveStroke,
+                                borderWidthPx = sliceStrokeWidthPx,
+                                drawBase = true,
+                                drawRim = false,
+                                drawOuterRim = false,
                             )
-                        } else {
-                            wedgePath.reset()
-                            wedgePath.arcTo(
-                                rect = outerRect,
-                                startAngleDegrees = startAngle,
-                                sweepAngleDegrees = RADIAL_PIE_SLICE_SWEEP_DEG,
-                                forceMoveTo = true,
-                            )
-                            wedgePath.arcTo(
-                                rect = innerRect,
-                                startAngleDegrees = startAngle + RADIAL_PIE_SLICE_SWEEP_DEG,
-                                sweepAngleDegrees = -RADIAL_PIE_SLICE_SWEEP_DEG,
-                                forceMoveTo = false,
-                            )
-                            wedgePath.close()
-                            if (isAquaPorcelain && glassEnabled && isHighlighted && isEnabled && aquaActivePalette != null && aquaActivePalette.flatFillColor == null) {
-                                val wedgeBounds = wedgePath.getBounds()
-                                drawPath(
-                                    path = wedgePath,
-                                    brush = Brush.verticalGradient(
-                                        colorStops = aquaActivePalette.bodyStops.toTypedArray(),
-                                        startY = wedgeBounds.top,
-                                        endY = wedgeBounds.bottom,
-                                    ),
-                                )
-                                clipPath(wedgePath) {
-                                    val capH = (wedgeBounds.height * 0.44f).coerceAtLeast(4f)
-                                    drawRect(
-                                        brush = Brush.verticalGradient(
-                                            colors = aquaActivePalette.specularStops,
-                                            startY = wedgeBounds.top,
-                                            endY = wedgeBounds.top + capH,
-                                        ),
-                                        topLeft = Offset(wedgeBounds.left, wedgeBounds.top),
-                                        size = Size(wedgeBounds.width, capH),
-                                    )
+                        }
+
+                        for (i in 0 until RADIAL_PIE_SLICE_COUNT) {
+                            val slice = slices.getOrNull(i)
+                            val startAngle = RADIAL_PIE_START_OFFSET_DEG + i * RADIAL_PIE_SLICE_SWEEP_DEG
+                            val isHighlighted = i == wheelState.highlightedSliceIndex && slice != null
+                            val isEnabled = slice?.enabled == true
+                            val fillColor: Color
+                            val borderColor: Color
+                            when {
+                                slice == null || !isEnabled -> {
+                                    fillColor = sliceColors.disabledFill
+                                    borderColor = if (isHighlighted) sliceColors.activeStroke else sliceColors.disabledStroke
                                 }
-                            } else {
-                                drawPath(path = wedgePath, color = fillColor)
+
+                                isHighlighted -> {
+                                    fillColor = sliceColors.activeFill
+                                    borderColor = sliceColors.activeStroke
+                                }
+
+                                else -> {
+                                    fillColor = if (useFrostedGlass) {
+                                        sliceColors.inactiveFill.copy(alpha = 0.58f)
+                                    } else {
+                                        sliceColors.inactiveFill
+                                    }
+                                    borderColor = sliceColors.inactiveStroke
+                                }
                             }
-                            drawPath(path = wedgePath, color = borderColor, style = sliceStroke)
+
+                            if (isCyberpunk) {
+                                drawCyberpunkFacetedRadialSegment(
+                                    center = ringCenter,
+                                    innerRadius = innerRadiusPx,
+                                    outerRadius = outerRadiusPx,
+                                    startAngleDeg = startAngle.toDouble(),
+                                    sweepAngleDeg = RADIAL_PIE_SLICE_SWEEP_DEG.toDouble(),
+                                    fillColor = fillColor,
+                                    borderColor = borderColor,
+                                    strokeWidthPx = if (isHighlighted) sliceStrokeWidthPx * 1.5f else sliceStrokeWidthPx,
+                                    wedgePath = wedgePath,
+                                )
+                            } else {
+                                wedgePath.reset()
+                                wedgePath.arcTo(
+                                    rect = outerRect,
+                                    startAngleDegrees = startAngle,
+                                    sweepAngleDegrees = RADIAL_PIE_SLICE_SWEEP_DEG,
+                                    forceMoveTo = true,
+                                )
+                                wedgePath.arcTo(
+                                    rect = innerRect,
+                                    startAngleDegrees = startAngle + RADIAL_PIE_SLICE_SWEEP_DEG,
+                                    sweepAngleDegrees = -RADIAL_PIE_SLICE_SWEEP_DEG,
+                                    forceMoveTo = false,
+                                )
+                                wedgePath.close()
+                                if (isAquaPorcelain && glassEnabled && isHighlighted && isEnabled && aquaActivePalette != null && aquaActivePalette.flatFillColor == null) {
+                                    val wedgeBounds = wedgePath.getBounds()
+                                    drawPath(
+                                        path = wedgePath,
+                                        brush = Brush.verticalGradient(
+                                            colorStops = aquaActivePalette.bodyStops.toTypedArray(),
+                                            startY = wedgeBounds.top,
+                                            endY = wedgeBounds.bottom,
+                                        ),
+                                    )
+                                    clipPath(wedgePath) {
+                                        val capH = (wedgeBounds.height * 0.44f).coerceAtLeast(4f)
+                                        drawRect(
+                                            brush = Brush.verticalGradient(
+                                                colors = aquaActivePalette.specularStops,
+                                                startY = wedgeBounds.top,
+                                                endY = wedgeBounds.top + capH,
+                                            ),
+                                            topLeft = Offset(wedgeBounds.left, wedgeBounds.top),
+                                            size = Size(wedgeBounds.width, capH),
+                                        )
+                                    }
+                                } else {
+                                    drawPath(path = wedgePath, color = fillColor)
+                                }
+                                drawPath(path = wedgePath, color = borderColor, style = sliceStroke)
+                            }
                         }
                     }
-                }
 
-                // Interactive slice labels positioned at the center of each wedge.
-                for (i in 0 until RADIAL_PIE_SLICE_COUNT) {
-                    val slice = slices.getOrNull(i) ?: continue
-                    val midAngleDeg = RADIAL_PIE_START_OFFSET_DEG + (i + 0.5f) * RADIAL_PIE_SLICE_SWEEP_DEG
-                    val midAngleRad = midAngleDeg * PI / 180.0
-                    val offsetX = (ringRadiusPx + midRadiusPx * cos(midAngleRad).toFloat() - sliceTargetPx * 0.5f).roundToInt()
-                    val offsetY = (ringRadiusPx + midRadiusPx * sin(midAngleRad).toFloat() - sliceTargetPx * 0.5f).roundToInt()
-                    val isHighlighted = i == wheelState.highlightedSliceIndex
-                    val inkColor = when {
-                        !slice.enabled -> sliceColors.disabledText
-                        isHighlighted -> sliceColors.activeText
-                        else -> sliceColors.inactiveText
-                    }
+                    // Interactive slice labels positioned at the center of each wedge.
+                    for (i in 0 until RADIAL_PIE_SLICE_COUNT) {
+                        val slice = slices.getOrNull(i) ?: continue
+                        val midAngleDeg = RADIAL_PIE_START_OFFSET_DEG + (i + 0.5f) * RADIAL_PIE_SLICE_SWEEP_DEG
+                        val midAngleRad = midAngleDeg * PI / 180.0
+                        val offsetX = (ringRadiusPx + midRadiusPx * cos(midAngleRad).toFloat() - sliceTargetPx * 0.5f).roundToInt()
+                        val offsetY = (ringRadiusPx + midRadiusPx * sin(midAngleRad).toFloat() - sliceTargetPx * 0.5f).roundToInt()
+                        val isHighlighted = i == wheelState.highlightedSliceIndex
+                        val inkColor = when {
+                            !slice.enabled -> sliceColors.disabledText
+                            isHighlighted -> sliceColors.activeText
+                            else -> sliceColors.inactiveText
+                        }
 
-                    ThemedClickableSurface(
-                        onClick = { onSelectSlice(slice) },
-                        enabled = slice.enabled,
-                        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-                        shape = resolveRadialPieSliceFocusRingShape(look),
-                        color = Color.Transparent,
-                        contentColor = inkColor,
-                        useDefaultBorder = false,
-                        allowBorderlessInBrutalist = true,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .absoluteOffset { IntOffset(offsetX, offsetY) }
-                            .size(geometry.sliceTargetDp)
-                            .semantics(mergeDescendants = true) {
-                                contentDescription = if (slice.rlvaBlocked) {
-                                    "${slice.label} (${strings.rlvaLockedLabel})"
-                                } else {
-                                    slice.label
-                                }
-                                role = Role.Button
-                                if (!slice.enabled) {
-                                    disabled()
-                                    if (slice.rlvaBlocked) {
-                                        stateDescription = strings.rlvaLockedLabel
+                        ThemedClickableSurface(
+                            onClick = { onSelectSlice(slice) },
+                            enabled = slice.enabled,
+                            role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                            shape = resolveRadialPieSliceFocusRingShape(look),
+                            color = Color.Transparent,
+                            contentColor = inkColor,
+                            useDefaultBorder = false,
+                            allowBorderlessInBrutalist = true,
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .absoluteOffset { IntOffset(offsetX, offsetY) }
+                                .size(geometry.sliceTargetDp)
+                                .semantics(mergeDescendants = true) {
+                                    contentDescription = if (slice.rlvaBlocked) {
+                                        "${slice.label} (${strings.rlvaLockedLabel})"
+                                    } else {
+                                        slice.label
+                                    }
+                                    role = Role.Button
+                                    if (!slice.enabled) {
+                                        disabled()
+                                        if (slice.rlvaBlocked) {
+                                            stateDescription = strings.rlvaLockedLabel
+                                        }
                                     }
                                 }
+                                .testTag("gamepad_action_wheel_slice_$i"),
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxSize().padding(2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Icon(
+                                    imageVector = slice.icon,
+                                    contentDescription = null,
+                                    tint = inkColor,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = slice.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (isHighlighted && slice.enabled) FontWeight.Bold else FontWeight.Medium,
+                                    color = inkColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center,
+                                )
                             }
-                            .testTag("gamepad_action_wheel_slice_$i"),
+                        }
+                    }
+
+                    // Center hub showing highlighted slice preview or Back/Cancel target.
+                    ThemedClickableSurface(
+                        onClick = onBackOrClose,
+                        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                        shape = look.badgeShape,
+                        color = cs.hudOverlaySurface(look),
+                        contentColor = cs.onSurface,
+                        border = resolveRadialPieButtonBorder(
+                            look = look,
+                            fallbackColor = cs.hudOverlayBorderColor(look),
+                        ),
+                        modifier = Modifier
+                            .size(geometry.hubDiameterDp)
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = if (wheelState.isInSubRing) strings.backLabel else strings.cancelLabel
+                                role = Role.Button
+                            }
+                            .testTag("gamepad_action_wheel_hub"),
                     ) {
+                        val hubColors = MaterialTheme.colorScheme
                         Column(
-                            modifier = Modifier.fillMaxSize().padding(2.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(LocalLinkpointDensity.current.microSpacing),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            Icon(
-                                imageVector = slice.icon,
-                                contentDescription = null,
-                                tint = inkColor,
-                                modifier = Modifier.size(18.dp),
-                            )
+                            if (activeSlice != null) {
+                                Icon(
+                                    imageVector = activeSlice.icon,
+                                    contentDescription = null,
+                                    tint = if (activeSlice.enabled) hubColors.primary else hubColors.error,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                             Text(
-                                text = slice.label,
+                                text = hubTitle,
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (isHighlighted && slice.enabled) FontWeight.Bold else FontWeight.Medium,
-                                color = inkColor,
-                                maxLines = 1,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (activeSlice?.rlvaBlocked == true) hubColors.error else hubColors.onSurface,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 textAlign = TextAlign.Center,
                             )
+                            if (hubSubtitle != null) {
+                                Text(
+                                    text = hubSubtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (activeSlice?.rlvaBlocked == true) hubColors.error else hubColors.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
                         }
                     }
                 }
 
-                // Center hub showing highlighted slice preview or Back/Cancel target.
-                ThemedClickableSurface(
-                    onClick = onBackOrClose,
+                // Compact controller hint pill below the wheel.
+                ThemedSurface(
                     role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-                    shape = look.badgeShape,
-                    color = cs.hudOverlaySurface(look),
+                    shape = look.buttonShape,
+                    containerColor = cs.hudOverlaySurface(look),
                     contentColor = cs.onSurface,
                     border = resolveRadialPieButtonBorder(
                         look = look,
                         fallbackColor = cs.hudOverlayBorderColor(look),
                     ),
                     modifier = Modifier
-                        .size(geometry.hubDiameterDp)
-                        .semantics(mergeDescendants = true) {
-                            contentDescription = if (wheelState.isInSubRing) strings.backLabel else strings.cancelLabel
-                            role = Role.Button
-                        }
-                        .testTag("gamepad_action_wheel_hub"),
+                        .widthIn(max = 320.dp)
+                        .defaultMinSize(minHeight = 32.dp)
+                        .testTag("gamepad_action_wheel_hint"),
                 ) {
-                    val hubColors = MaterialTheme.colorScheme
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(LocalLinkpointDensity.current.microSpacing),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
+                    Row(
+                        modifier = Modifier.padding(
+                            horizontal = LocalLinkpointDensity.current.cardPadding,
+                            vertical = LocalLinkpointDensity.current.microSpacing,
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                     ) {
-                        if (activeSlice != null) {
-                            Icon(
-                                imageVector = activeSlice.icon,
-                                contentDescription = null,
-                                tint = if (activeSlice.enabled) hubColors.primary else hubColors.error,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
                         Text(
-                            text = hubTitle,
+                            text = hintText,
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (activeSlice?.rlvaBlocked == true) hubColors.error else hubColors.onSurface,
-                            maxLines = 2,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
                         )
-                        if (hubSubtitle != null) {
-                            Text(
-                                text = hubSubtitle,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (activeSlice?.rlvaBlocked == true) hubColors.error else hubColors.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
                     }
-                }
-            }
-
-            // Compact controller hint pill below the wheel.
-            ThemedSurface(
-                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-                shape = look.buttonShape,
-                containerColor = cs.hudOverlaySurface(look),
-                contentColor = cs.onSurface,
-                border = resolveRadialPieButtonBorder(
-                    look = look,
-                    fallbackColor = cs.hudOverlayBorderColor(look),
-                ),
-                modifier = Modifier
-                    .widthIn(max = 320.dp)
-                    .defaultMinSize(minHeight = 32.dp)
-                    .testTag("gamepad_action_wheel_hint"),
-            ) {
-                Row(
-                    modifier = Modifier.padding(
-                        horizontal = LocalLinkpointDensity.current.cardPadding,
-                        vertical = LocalLinkpointDensity.current.microSpacing,
-                    ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
-                ) {
-                    Text(
-                        text = hintText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                 }
             }
         }

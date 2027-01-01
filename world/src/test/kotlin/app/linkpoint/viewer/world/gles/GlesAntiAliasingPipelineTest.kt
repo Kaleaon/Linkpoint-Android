@@ -522,4 +522,307 @@ class GlesAntiAliasingPipelineTest {
             }
         }
     }
+
+    @Test
+    fun `per-format MSAA probe resolves zero float samples on standard ES 3_0 and preserves RGBA8 MSAA`() {
+        val probedFormats = mutableListOf<Int>()
+        val caps = GlesMsaaCapsPolicy.resolveCaps(
+            glMajorVersion = 3,
+            globalMaxSamples = 4,
+            queryFormatMaxSamples = { internalFormat ->
+                probedFormats.add(internalFormat)
+                GlesMsaaCapsPolicy.resolveFormatMaxSamples(
+                    globalMaxSamples = 4,
+                    drainErrors = { true },
+                    queryNumSampleCounts = {
+                        when (internalFormat) {
+                            GlesOffscreenFormatPolicy.GL_RGBA8 -> 2
+                            else -> 0
+                        }
+                    },
+                    querySamples = { bufSize ->
+                        assertEquals(2, bufSize)
+                        intArrayOf(4, 2)
+                    },
+                    getError = { 0 },
+                )
+            },
+        )
+        assertEquals(
+            listOf(
+                GlesOffscreenFormatPolicy.GL_RGBA8,
+                GlesOffscreenFormatPolicy.GL_R11F_G11F_B10F,
+                GlesOffscreenFormatPolicy.GL_RGBA16F,
+            ),
+            probedFormats,
+        )
+        assertEquals(4, caps.maxRgba8Samples)
+        assertEquals(0, caps.maxR11fG11fB10fSamples)
+        assertEquals(0, caps.maxRgba16fSamples)
+        assertEquals(0, caps.maxHdrSamples)
+        assertEquals(4, caps.maxSamplesForFormat(GlesOffscreenFormatPolicy.GL_RGBA8))
+        assertEquals(0, caps.maxSamplesForFormat(GlesOffscreenFormatPolicy.GL_R11F_G11F_B10F))
+        assertEquals(0, caps.maxSamplesForFormat(GlesOffscreenFormatPolicy.GL_RGBA16F))
+    }
+
+    @Test
+    fun `per-format MSAA probe supports HDR float MSAA and clamps to global maxSamples`() {
+        val caps = GlesMsaaCapsPolicy.resolveCaps(
+            glMajorVersion = 3,
+            globalMaxSamples = 4,
+            queryFormatMaxSamples = { internalFormat ->
+                GlesMsaaCapsPolicy.resolveFormatMaxSamples(
+                    globalMaxSamples = 4,
+                    drainErrors = { true },
+                    queryNumSampleCounts = {
+                        when (internalFormat) {
+                            GlesOffscreenFormatPolicy.GL_RGBA8 -> 3
+                            GlesOffscreenFormatPolicy.GL_R11F_G11F_B10F -> 1
+                            GlesOffscreenFormatPolicy.GL_RGBA16F -> 2
+                            else -> 0
+                        }
+                    },
+                    querySamples = {
+                        when (internalFormat) {
+                            GlesOffscreenFormatPolicy.GL_RGBA8 -> intArrayOf(8, 4, 2)
+                            GlesOffscreenFormatPolicy.GL_R11F_G11F_B10F -> intArrayOf(2)
+                            GlesOffscreenFormatPolicy.GL_RGBA16F -> intArrayOf(4, 2)
+                            else -> IntArray(0)
+                        }
+                    },
+                    getError = { 0 },
+                )
+            },
+        )
+        assertEquals(4, caps.maxRgba8Samples)
+        assertEquals(2, caps.maxR11fG11fB10fSamples)
+        assertEquals(4, caps.maxRgba16fSamples)
+        assertEquals(4, caps.maxHdrSamples)
+
+        // ES 2.0 skips glGetInternalformativ probing completely.
+        var es2Queried = false
+        val es2Caps = GlesMsaaCapsPolicy.resolveCaps(
+            glMajorVersion = 2,
+            globalMaxSamples = 4,
+            queryFormatMaxSamples = {
+                es2Queried = true
+                4
+            },
+        )
+        assertFalse(es2Queried)
+        assertEquals(GlesFormatMsaaCaps(), es2Caps)
+    }
+
+    @Test
+    fun `per-format MSAA probe drains GL errors and treats failing formats as zero samples`() {
+        var drainCount = 0
+        var errorOnNumCounts = 0x0500 // GL_INVALID_ENUM
+        val numCountErrorSamples = GlesMsaaCapsPolicy.resolveFormatMaxSamples(
+            globalMaxSamples = 4,
+            drainErrors = {
+                drainCount++
+                true
+            },
+            queryNumSampleCounts = { 2 },
+            querySamples = { intArrayOf(4, 2) },
+            getError = {
+                val err = errorOnNumCounts
+                errorOnNumCounts = 0
+                err
+            },
+        )
+        assertEquals(0, numCountErrorSamples)
+        assertEquals(2, drainCount)
+
+        var samplesDrainCount = 0
+        var callIndex = 0
+        val samplesQueryError = GlesMsaaCapsPolicy.resolveFormatMaxSamples(
+            globalMaxSamples = 4,
+            drainErrors = {
+                samplesDrainCount++
+                true
+            },
+            queryNumSampleCounts = { 2 },
+            querySamples = { intArrayOf(4, 2) },
+            getError = {
+                callIndex++
+                if (callIndex == 2) 0x0502 else 0 // GL_INVALID_OPERATION on GL_SAMPLES
+            },
+        )
+        assertEquals(0, samplesQueryError)
+        assertEquals(2, samplesDrainCount)
+    }
+
+    @Test
+    fun `policy selects FXAA on frame one for unsupported HDR MSAA and recovers RGBA8 MSAA when HDR disables`() {
+        // Frame 1 with HDR active on standard ES 3.0 (RGBA8=4x, HDR float=0x): immediately selects FXAA.
+        val hdrFrameOne = GlesAntiAliasingPolicy.resolve(
+            requestedMode = AntiAliasingMode.MSAA_4X,
+            isEs3 = true,
+            maxSamples = 4,
+            preferHdrColorTarget = true,
+            maxHdrSamples = 0,
+            hdrMsaaUnsupported = false,
+            msaaUnsupported = false,
+        )
+        assertEquals(GlesEffectiveAntiAliasing.FXAA, hdrFrameOne.effectiveMode)
+        assertTrue(hdrFrameOne.useFxaa)
+        assertFalse(hdrFrameOne.useMsaaFbo)
+        assertEquals(0, hdrFrameOne.msaaSamples)
+        assertTrue(hdrFrameOne.requiresOffscreenScene)
+
+        // When HDR is supported at 2x or 4x, HDR frame uses hardware MSAA clamped to maxHdrSamples.
+        val hdrSupported2x = GlesAntiAliasingPolicy.resolve(
+            requestedMode = AntiAliasingMode.MSAA_4X,
+            isEs3 = true,
+            maxSamples = 4,
+            preferHdrColorTarget = true,
+            maxHdrSamples = 2,
+            hdrMsaaUnsupported = false,
+            msaaUnsupported = false,
+        )
+        assertEquals(GlesEffectiveAntiAliasing.MSAA, hdrSupported2x.effectiveMode)
+        assertTrue(hdrSupported2x.useMsaaFbo)
+        assertEquals(2, hdrSupported2x.msaaSamples)
+
+        // Runtime HDR MSAA failure latches hdrMsaaUnsupported: HDR frames fall back to FXAA.
+        val hdrLatched = GlesAntiAliasingPolicy.resolve(
+            requestedMode = AntiAliasingMode.MSAA_4X,
+            isEs3 = true,
+            maxSamples = 4,
+            preferHdrColorTarget = true,
+            maxHdrSamples = 4,
+            hdrMsaaUnsupported = true,
+            msaaUnsupported = false,
+        )
+        assertEquals(GlesEffectiveAntiAliasing.FXAA, hdrLatched.effectiveMode)
+        assertTrue(hdrLatched.useFxaa)
+        assertFalse(hdrLatched.useMsaaFbo)
+
+        // Once HDR post-processing disables, GL_RGBA8 hardware 4x MSAA recovers despite hdrMsaaUnsupported.
+        val sdrRecovered = GlesAntiAliasingPolicy.resolve(
+            requestedMode = AntiAliasingMode.MSAA_4X,
+            isEs3 = true,
+            maxSamples = 4,
+            preferHdrColorTarget = false,
+            maxHdrSamples = 0,
+            hdrMsaaUnsupported = true,
+            msaaUnsupported = false,
+        )
+        assertEquals(GlesEffectiveAntiAliasing.MSAA, sdrRecovered.effectiveMode)
+        assertFalse(sdrRecovered.useFxaa)
+        assertTrue(sdrRecovered.useMsaaFbo)
+        assertEquals(4, sdrRecovered.msaaSamples)
+
+        // Global msaaUnsupported still forces FXAA even on non-HDR GL_RGBA8.
+        val sdrLatched = GlesAntiAliasingPolicy.resolve(
+            requestedMode = AntiAliasingMode.MSAA_4X,
+            isEs3 = true,
+            maxSamples = 4,
+            preferHdrColorTarget = false,
+            maxHdrSamples = 0,
+            hdrMsaaUnsupported = false,
+            msaaUnsupported = true,
+        )
+        assertEquals(GlesEffectiveAntiAliasing.FXAA, sdrLatched.effectiveMode)
+        assertTrue(sdrLatched.useFxaa)
+        assertFalse(sdrLatched.useMsaaFbo)
+    }
+
+    @Test
+    fun `allocation plan scopes hdrMsaaUnsupported to HDR targets and preserves RGBA8 MSAA`() {
+        val hdrPlan = GlesPostBloomPass.resolveAllocationPlan(
+            isEs3 = true,
+            fboBroken = false,
+            sceneWidth = 1080,
+            sceneHeight = 1920,
+            wantOffscreenScene = true,
+            wantBloom = true,
+            wantDofDepth = false,
+            preferHdrColorTarget = true,
+            wantMsaaSamples = 4,
+            msaaUnsupported = false,
+            hdrMsaaUnsupported = true,
+            wantFxaaLdrTarget = true,
+        )
+        assertFalse(hdrPlan.allocateMsaaFbo)
+        assertEquals(0, hdrPlan.msaaSamples)
+        assertTrue(hdrPlan.allocateSceneFbo)
+        assertTrue(hdrPlan.allocateFxaaLdrFbo)
+
+        val sdrPlan = GlesPostBloomPass.resolveAllocationPlan(
+            isEs3 = true,
+            fboBroken = false,
+            sceneWidth = 1080,
+            sceneHeight = 1920,
+            wantOffscreenScene = true,
+            wantBloom = false,
+            wantDofDepth = false,
+            preferHdrColorTarget = false,
+            wantMsaaSamples = 4,
+            msaaUnsupported = false,
+            hdrMsaaUnsupported = true,
+            needSceneResolveTarget = false,
+        )
+        assertTrue(sdrPlan.allocateMsaaFbo)
+        assertEquals(4, sdrPlan.msaaSamples)
+        assertFalse(sdrPlan.allocateSceneFbo)
+    }
+
+    @Test
+    fun `HDR color target candidates prioritize MSAA-capable float format to match sceneMsaaFbo`() {
+        val rgba16fOnlyMsaa = GlesFormatMsaaCaps(
+            maxRgba8Samples = 4,
+            maxR11fG11fB10fSamples = 0,
+            maxRgba16fSamples = 4,
+        )
+        assertEquals(
+            listOf(
+                GlesOffscreenFormatPolicy.SPEC_RGBA16F,
+                GlesOffscreenFormatPolicy.SPEC_R11F_G11F_B10F,
+                GlesOffscreenFormatPolicy.SPEC_RGBA8,
+            ),
+            GlesOffscreenFormatPolicy.colorTargetCandidates(
+                isEs3 = true,
+                requireHdr = true,
+                wantMsaaSamples = 4,
+                msaaFormatCaps = rgba16fOnlyMsaa,
+            ),
+        )
+
+        // When MSAA is not requested, standard bandwidth-saving R11F_G11F_B10F preference is preserved.
+        assertEquals(
+            listOf(
+                GlesOffscreenFormatPolicy.SPEC_R11F_G11F_B10F,
+                GlesOffscreenFormatPolicy.SPEC_RGBA16F,
+                GlesOffscreenFormatPolicy.SPEC_RGBA8,
+            ),
+            GlesOffscreenFormatPolicy.colorTargetCandidates(
+                isEs3 = true,
+                requireHdr = true,
+                wantMsaaSamples = 0,
+                msaaFormatCaps = rgba16fOnlyMsaa,
+            ),
+        )
+
+        // When both HDR formats support 4x MSAA, R11F_G11F_B10F stays first.
+        val bothHdrMsaa = GlesFormatMsaaCaps(
+            maxRgba8Samples = 4,
+            maxR11fG11fB10fSamples = 4,
+            maxRgba16fSamples = 4,
+        )
+        assertEquals(
+            listOf(
+                GlesOffscreenFormatPolicy.SPEC_R11F_G11F_B10F,
+                GlesOffscreenFormatPolicy.SPEC_RGBA16F,
+                GlesOffscreenFormatPolicy.SPEC_RGBA8,
+            ),
+            GlesOffscreenFormatPolicy.colorTargetCandidates(
+                isEs3 = true,
+                requireHdr = true,
+                wantMsaaSamples = 4,
+                msaaFormatCaps = bothHdrMsaa,
+            ),
+        )
+    }
 }

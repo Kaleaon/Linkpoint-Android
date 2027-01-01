@@ -603,4 +603,101 @@ class LocalGridIarAssetAndBulkUpdateTest {
             val _ = dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun `LocalGridServer importIar remaps colliding root and system folder UUIDs and rejects cyclic parsed trees atomically`(): Unit = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-iar-collision").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "iar-collision-test"))
+            val accountRootId = UUID.fromString(requireNotNull(login.inventoryRootId))
+            val libraryRootId = LocalGridServer.LIBRARY_ROOT_ID
+            val libraryTexturesId = server.libraryFoldersSnapshot().first { it.name == "Textures" && it.parentId == libraryRootId }.id
+            val accountImportRootId = UUID.nameUUIDFromBytes("$accountRootId:Imported IAR".toByteArray(Charsets.UTF_8))
+
+            val rootItemId = UUID.randomUUID()
+            val sysItemId = UUID.randomUUID()
+            val importRootItemId = UUID.randomUUID()
+            val assetId = UUID.randomUUID()
+
+            val iarOut = ByteArrayOutputStream()
+            val _ = LocalGridIarCodec.writeIar(
+                folders = listOf(
+                    IarArchiveFolder(id = libraryRootId, parentId = null, name = "Hijack Library Root", path = "inventory/Hijack Library Root"),
+                    IarArchiveFolder(id = libraryTexturesId, parentId = libraryRootId, name = "Hijack Library Textures", path = "inventory/Hijack Library Root/Hijack Library Textures"),
+                    IarArchiveFolder(id = accountRootId, parentId = null, name = "Hijack Account Root", path = "inventory/Hijack Account Root"),
+                    IarArchiveFolder(id = accountImportRootId, parentId = accountRootId, name = "Hijack Import Root", path = "inventory/Hijack Account Root/Hijack Import Root"),
+                ),
+                items = listOf(
+                    IarArchiveItem(id = rootItemId, parentFolderId = libraryRootId, name = "Root Payload", assetType = 7, assetId = assetId),
+                    IarArchiveItem(id = sysItemId, parentFolderId = libraryTexturesId, name = "Textures Payload", assetType = 7, assetId = assetId),
+                    IarArchiveItem(id = importRootItemId, parentFolderId = accountImportRootId, name = "Import Root Payload", assetType = 7, assetId = assetId),
+                ),
+                assets = listOf(
+                    IarArchiveAsset(assetId = assetId, assetType = 7, path = "assets/${assetId}_notecard.txt", data = "safe-payload".toByteArray(Charsets.UTF_8)),
+                ),
+                output = iarOut,
+            )
+
+            val summary = server.importIar(ByteArrayInputStream(iarOut.toByteArray()))
+            assertEquals(4, summary.importedFolderCount)
+            assertEquals(3, summary.importedItemCount)
+
+            val libFoldersById = server.libraryFoldersSnapshot().associateBy { it.id }
+            assertEquals("Library", libFoldersById[libraryRootId]?.name)
+            assertEquals(UUID(0L, 0L), libFoldersById[libraryRootId]?.parentId)
+            assertEquals("Textures", libFoldersById[libraryTexturesId]?.name)
+            assertEquals(libraryRootId, libFoldersById[libraryTexturesId]?.parentId)
+            assertEquals("Imported IAR", libFoldersById[summary.targetRootFolderId]?.name)
+            assertEquals(libraryRootId, libFoldersById[summary.targetRootFolderId]?.parentId)
+
+            val remappedRootFolder = libFoldersById.values.first { it.name == "Hijack Library Root" }
+            val remappedTexFolder = libFoldersById.values.first { it.name == "Hijack Library Textures" }
+            assertTrue(remappedRootFolder.id != libraryRootId)
+            assertEquals(summary.targetRootFolderId, remappedRootFolder.parentId)
+            assertTrue(remappedTexFolder.id != libraryTexturesId)
+            assertEquals(remappedRootFolder.id, remappedTexFolder.parentId)
+
+            val libItemsById = server.libraryItemsSnapshot().associateBy { it.id }
+            assertEquals(remappedRootFolder.id, libItemsById[rootItemId]?.parentId)
+            assertEquals(remappedTexFolder.id, libItemsById[sysItemId]?.parentId)
+
+            // Cyclic hand-crafted IarInspectResult must be rejected atomically before storing assets or mutating inventory.
+            val beforeLibFolders = server.libraryFoldersSnapshot()
+            val beforeLibItems = server.libraryItemsSnapshot()
+            val cyclicA = UUID.randomUUID()
+            val cyclicB = UUID.randomUUID()
+            val cyclicAssetId = UUID.randomUUID()
+            val cyclicParsed = IarInspectResult(
+                majorVersion = 0,
+                minorVersion = 3,
+                creatorName = "Hostile",
+                createdAtEpochSec = 1_700_000_000L,
+                rootFolderId = UUID.randomUUID(),
+                folders = listOf(
+                    IarArchiveFolder(id = cyclicA, parentId = cyclicB, name = "CycleA", path = "inventory/CycleA"),
+                    IarArchiveFolder(id = cyclicB, parentId = cyclicA, name = "CycleB", path = "inventory/CycleB"),
+                ),
+                items = listOf(
+                    IarArchiveItem(id = UUID.randomUUID(), parentFolderId = cyclicA, name = "Cycle Item", assetType = 7, assetId = cyclicAssetId),
+                ),
+                assets = mapOf(
+                    cyclicAssetId to IarArchiveAsset(cyclicAssetId, 7, "assets/${cyclicAssetId}_notecard.txt", "cyclic".toByteArray()),
+                ),
+                assetEntryCount = 1,
+            )
+
+            assertThrows(IllegalArgumentException::class.java) {
+                val _ = server.importParsedIar(cyclicParsed)
+            }
+            assertEquals(beforeLibFolders, server.libraryFoldersSnapshot())
+            assertEquals(beforeLibItems, server.libraryItemsSnapshot())
+            assertNull(server.importedAssetBytes(cyclicAssetId))
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
 }

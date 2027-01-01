@@ -43,9 +43,11 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.DesktopTextTransform
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -238,12 +240,15 @@ fun DesktopTaskbarWindowPill(
     lockBarTestTag: String? = null,
     badgeCount: Int = 0,
     badgeTestTag: String? = null,
+    textTransform: DesktopTextTransform = DesktopTextTransform.NONE,
+    letterSpacing: TextUnit = TextUnit.Unspecified,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val displayTitle = LookResolver.applyDesktopTextTransform(title, textTransform)
     val compactGap = (look.densityTokens.listSpacing / 2).coerceAtLeast(2.dp)
     val interactionSource = remember { MutableInteractionSource() }
     val hasCustomFrameModifier = frameModifier != null
@@ -430,8 +435,9 @@ fun DesktopTaskbarWindowPill(
                     horizontalArrangement = Arrangement.spacedBy(compactGap, Alignment.CenterHorizontally),
                 ) {
                     Text(
-                        text = title,
+                        text = displayTitle,
                         style = MaterialTheme.typography.labelSmall,
+                        letterSpacing = letterSpacing,
                         fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
                         color = pillContentColor,
                         maxLines = 1,
@@ -475,10 +481,11 @@ fun DesktopTaskbarWindowPill(
                     }
                 }
                 Text(
-                    text = title,
+                    text = displayTitle,
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontStyle = if (isMinimized) FontStyle.Italic else FontStyle.Normal,
                     ),
+                    letterSpacing = letterSpacing,
                     fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
                     color = pillContentColor,
                     maxLines = 1,
