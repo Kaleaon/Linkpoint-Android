@@ -384,7 +384,7 @@
     <string name="settings_background_exact_alarm_title">Будильники и напоминания</string>
     <string name="settings_background_exact_alarm_unavailable">Не удалось автоматически открыть настройки «Будильники и напоминания». Откройте настройки Android, перейдите в «Приложения», выберите Linkpoint и разрешите «Будильники и напоминания».</string>
     <string name="settings_background_keep_wifi_on_summary_off">Выкл. — позволяет Android переводить Wi-Fi в спящий режим для экономии батареи</string>
-    <string name="settings_background_keep_wifi_on_summary_on">Вкл. — удерживает блокировку Wi-Fi с низкой задержкой во время сессии для снижения разрывов в фоне</string>
+    <string name="settings_background_keep_wifi_on_summary_on">Вкл. — удерживает блокировку Wi-Fi с низкой задержкой во время активности, голосовых вызовов или переподключения и освобождает её при простое в фоне</string>
     <string name="settings_background_keep_wifi_on_title">Не отключать Wi-Fi при подключении</string>
     <string name="settings_backup_auto_backup_summary">Включать несекретные настройки вьювера в зашифрованное авторезервирование Android и перенос на другое устройство. Отключите, чтобы хранить настройки локально, сохраняя ручной экспорт.</string>
     <string name="settings_backup_auto_backup_title">Автоматическое резервирование настроек Android</string>

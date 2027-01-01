@@ -377,6 +377,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                     referenceId = scriptDialogRefId(replaced),
                     status = NotificationStatus.EXPIRED,
                     resolutionSummary = SCRIPT_DIALOG_SUPERSEDED_SUMMARY,
+                    resolutionReason = NotificationResolutionReason.ExpiredSupersededDialog,
                 )
             }
             recordScriptDialogNotification(queuedDialog)

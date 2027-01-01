@@ -397,18 +397,23 @@ object WorldHostBridge {
     @Volatile
     private var appVersionTokenProviderImpl: (Context?) -> String = { "" }
 
+    @Volatile
+    private var wrapLocalizedContextImpl: (Context) -> Context = { it }
+
     fun install(
         performHaptic: (View?, WorldHapticCue, Boolean) -> Unit,
         localeFormatter: WorldLocaleFormatter,
         renderBackendPrefsFactory: (Context) -> RenderBackendPrefs?,
         stringProvider: WorldStringResourceProvider,
         appVersionTokenProvider: (Context?) -> String = { "" },
+        wrapLocalizedContext: (Context) -> Context = { it },
     ) {
         hapticHandler = performHaptic
         localeFormatterImpl = localeFormatter
         renderBackendPrefsFactoryImpl = renderBackendPrefsFactory
         stringProviderImpl = stringProvider
         appVersionTokenProviderImpl = appVersionTokenProvider
+        wrapLocalizedContextImpl = wrapLocalizedContext
         installed = true
         appBridgeDiscoveryAttempted = true
     }
@@ -425,6 +430,11 @@ object WorldHostBridge {
                     val _ = method.invoke(null)
                 }
         }
+    }
+
+    fun wrapLocalizedContext(context: Context): Context {
+        ensureDiscovered()
+        return runCatching { wrapLocalizedContextImpl(context) }.getOrDefault(context)
     }
 
     fun performHaptic(
@@ -467,9 +477,10 @@ object WorldHostBridge {
         val provider = stringProviderImpl
         if (provider != null) {
             val id = provider.resId(key)
+            val localizedContext = wrapLocalizedContext(context)
             val resolved =
                 runCatching {
-                    if (args.isEmpty()) context.getString(id) else context.getString(id, *args)
+                    if (args.isEmpty()) localizedContext.getString(id) else localizedContext.getString(id, *args)
                 }.getOrNull()
             if (resolved != null) return resolved
         }

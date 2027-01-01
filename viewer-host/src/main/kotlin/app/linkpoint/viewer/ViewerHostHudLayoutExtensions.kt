@@ -42,6 +42,11 @@ internal fun ViewerHost.setAlwaysFlyAfterTeleportImpl(enabled: Boolean) {
     session.setAlwaysFlyAfterTeleport(enabled)
 }
 
+internal fun ViewerHost.setWorldMapDoubleTapTeleportImpl(enabled: Boolean) {
+    prefs.worldMapDoubleTapTeleport = enabled
+    worldMapDoubleTapTeleport.value = enabled
+}
+
 internal fun ViewerHost.onMultiHudStateMutatedImpl(immediate: Boolean) {
     multiHudPersistence.onMutation(immediate)
     _hudTapMacros.value = multiHudState.hudTapMacros

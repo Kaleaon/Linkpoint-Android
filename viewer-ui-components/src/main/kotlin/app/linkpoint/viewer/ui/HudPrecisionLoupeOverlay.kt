@@ -674,7 +674,7 @@ fun HudPrecisionLoupeOverlay(
                         text = badgeLabel,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
                     )
                 }
             }
@@ -700,13 +700,18 @@ fun HudPrecisionLoupeOverlay(
                             measuredActionPillHeightPx = size.height
                         }
                     }
-                    .padding(top = 4.dp)
+                    .padding(top = densityTokens.microSpacing)
                     .testTag("world_hud_loupe_action_pill"),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    modifier = Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                    modifier = Modifier.padding(
+                        start = densityTokens.screenPadding,
+                        end = densityTokens.compactSpacing,
+                        top = densityTokens.microSpacing,
+                        bottom = densityTokens.microSpacing,
+                    ),
                 ) {
                     Text(
                         text = stringResource(UiComponentsR.string.world_hud_loupe_release_to_tap),

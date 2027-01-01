@@ -138,6 +138,7 @@ internal class ViewerSessionWorldState(
     val _agentExperiences = MutableStateFlow(AgentExperiencesState())
     val _parcelExperiences = MutableStateFlow(ParcelExperiencesState())
     val _regionExperiences = MutableStateFlow(RegionExperiencesState())
+    val _groupExperiences = MutableStateFlow<Map<UUID, GroupExperiencesState>>(emptyMap())
     val experienceSummariesLock = Any()
     val experienceFetchInFlight = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     val scriptControlsLock = Any()

@@ -312,6 +312,7 @@ class ViewerHostSettingsBackupController(
         host.doubleTapLandAction.value = prefs.doubleTapLandAction
         host.alwaysFlyAfterTeleport.value = prefs.alwaysFlyAfterTeleport
         host.session.setAlwaysFlyAfterTeleport(prefs.alwaysFlyAfterTeleport)
+        host.worldMapDoubleTapTeleport.value = prefs.worldMapDoubleTapTeleport
         val reloadedHudLayout = prefs.hudOverlayLayoutSettings
         host.hudOverlayLayoutSettings.value = reloadedHudLayout
         host.quickPrefsLayoutSettings.value = prefs.quickPrefsLayoutSettings

@@ -130,4 +130,26 @@ class DoubleTapLandActionPrefsTest {
         assertEquals(SettingsCategory.CONTROLS_AUDIO, resolved!!.category)
         assertEquals(PrefValueType.BOOLEAN, resolved.valueType)
     }
+
+    @Test
+    fun worldMapDoubleTapTeleportDefaultsTrueAndPersists() {
+        val backing = DoubleTapInMemoryPrefs()
+        val prefs = Prefs(backing)
+
+        assertTrue(prefs.worldMapDoubleTapTeleport)
+
+        prefs.worldMapDoubleTapTeleport = false
+        assertFalse(Prefs(backing).worldMapDoubleTapTeleport)
+
+        prefs.worldMapDoubleTapTeleport = true
+        assertTrue(Prefs(backing).worldMapDoubleTapTeleport)
+    }
+
+    @Test
+    fun worldMapDoubleTapTeleportKeyIsRegisteredForBackupUnderControlsAudio() {
+        val resolved = PrefsKeyRegistry.resolve("world_map_double_tap_teleport")
+        assertNotNull("world_map_double_tap_teleport must be registered in PrefsKeyRegistry", resolved)
+        assertEquals(SettingsCategory.CONTROLS_AUDIO, resolved!!.category)
+        assertEquals(PrefValueType.BOOLEAN, resolved.valueType)
+    }
 }

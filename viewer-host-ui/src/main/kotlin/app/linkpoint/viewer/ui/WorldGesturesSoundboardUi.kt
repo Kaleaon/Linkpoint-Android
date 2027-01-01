@@ -495,7 +495,7 @@ private fun GestureSoundboardTile(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(end = 36.dp),
+                        .padding(end = density.minTouchTarget - density.listSpacing),
                     horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

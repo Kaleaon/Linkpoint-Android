@@ -380,6 +380,9 @@ fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): LocalizedM
     SessionNoticeReason.RlvaViewScriptRestricted ->
         LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_viewscript_restricted", "Viewing or editing scripts is blocked by RLVa restrictions."))
 
+    SessionNoticeReason.RlvaViewTextureRestricted ->
+        LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_viewtexture_restricted", "Viewing or exporting textures is blocked by RLVa restrictions."))
+
     SessionNoticeReason.RlvaSetGroupRestricted ->
         LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_rlva_setgroup_restricted", "Changing your active group or title is blocked by RLVa restrictions."))
 

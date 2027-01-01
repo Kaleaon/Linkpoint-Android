@@ -345,6 +345,8 @@ class ViewerSession private constructor(
 
     internal val _regionExperiences = worldState._regionExperiences
 
+    internal val _groupExperiences = worldState._groupExperiences
+
     internal val _state = worldState._state
 
     internal val _subscribedEventNotifications = worldState._subscribedEventNotifications

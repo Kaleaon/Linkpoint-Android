@@ -86,6 +86,7 @@ interface ViewerHostSettingsDiagnosticsDomain {
     fun dismissWebLinkCaution(markRead: Boolean = true)
     val doubleTapLandAction: MutableStateFlow<app.linkpoint.viewer.data.DoubleTapLandAction>
     val alwaysFlyAfterTeleport: MutableStateFlow<Boolean>
+    val worldMapDoubleTapTeleport: MutableStateFlow<Boolean>
     val landWatchdog: LandWatchdogController
     val avatarMarkColors: MutableStateFlow<Map<UUID, MiniMapMarkColor>>
     val glowOn: MutableStateFlow<Boolean>
@@ -293,6 +294,7 @@ interface ViewerHostSettingsDiagnosticsDomain {
     fun finalizeSettingsRollback(snapshot: SettingsRollbackSnapshot)
     fun setDoubleTapLandAction(action: DoubleTapLandAction)
     fun setAlwaysFlyAfterTeleport(enabled: Boolean)
+    fun setWorldMapDoubleTapTeleport(enabled: Boolean)
     fun setPerformanceOverlaysVisible(enabled: Boolean)
     fun recordUserActivity()
     fun setAvatarMarkColor(avatarId: UUID, color: MiniMapMarkColor)
@@ -477,6 +479,8 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
     override val doubleTapLandAction = MutableStateFlow(prefs.doubleTapLandAction)
 
     override val alwaysFlyAfterTeleport = MutableStateFlow(prefs.alwaysFlyAfterTeleport)
+
+    override val worldMapDoubleTapTeleport = MutableStateFlow(prefs.worldMapDoubleTapTeleport)
 
     override val landWatchdog = LandWatchdogController(
         context = app,
@@ -1444,6 +1448,10 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
 
     override fun setAlwaysFlyAfterTeleport(enabled: Boolean) = with(host) {
         setAlwaysFlyAfterTeleportImpl(enabled)
+    }
+
+    override fun setWorldMapDoubleTapTeleport(enabled: Boolean) = with(host) {
+        setWorldMapDoubleTapTeleportImpl(enabled)
     }
 
     override fun setPerformanceOverlaysVisible(enabled: Boolean) = with(host) {

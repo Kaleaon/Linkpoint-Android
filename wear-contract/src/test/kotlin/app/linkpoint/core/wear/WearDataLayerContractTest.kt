@@ -102,9 +102,11 @@ class WearDataLayerContractTest {
     @Test
     fun `interactive wear commands round-trip and reject malformed payloads`() {
         val peerUuid = "11111111-2222-3333-4444-555555555555"
+        val opaquePeerToken = "opaque-im-0123456789abcdef0123456789abcdef"
         val commands = listOf(
             WearCommand.SendImReply(peerId = peerUuid, message = "On my way!", peerName = "Alice"),
             WearCommand.SendImReply(peerId = peerUuid, message = "Be right there", peerName = null),
+            WearCommand.SendImReply(peerId = opaquePeerToken, message = "Redacted reply", peerName = "Resident"),
             WearCommand.RunQuickRoutine("photo_studio"),
             WearCommand.StopQuickRoutine,
             WearCommand.CaptureSnapshot(countdownSeconds = 0),
@@ -129,6 +131,18 @@ class WearDataLayerContractTest {
             WearCommand.fromPathAndPayload(
                 WearDataLayerPaths.CMD_SEND_IM_REPLY,
                 """{"peerId":"not-a-uuid","message":"hi"}""".toByteArray(),
+            ),
+        )
+        assertNull(
+            WearCommand.fromPathAndPayload(
+                WearDataLayerPaths.CMD_SEND_IM_REPLY,
+                """{"peerId":"opaque-im-too-short","message":"hi"}""".toByteArray(),
+            ),
+        )
+        assertNull(
+            WearCommand.fromPathAndPayload(
+                WearDataLayerPaths.CMD_SEND_IM_REPLY,
+                """{"peerId":"opaque-im-UPPERCASE0123456789","message":"hi"}""".toByteArray(),
             ),
         )
         assertNull(

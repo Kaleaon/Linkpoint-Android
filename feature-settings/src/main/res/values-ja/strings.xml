@@ -384,7 +384,7 @@
     <string name="settings_background_exact_alarm_title">アラームとリマインダー</string>
     <string name="settings_background_exact_alarm_unavailable">アラームとリマインダーの設定を自動で開けませんでした。Android の設定からアプリを開き、Linkpoint を選んでアラームとリマインダーを許可してください。</string>
     <string name="settings_background_keep_wifi_on_summary_off">オフ — バッテリーを節約するためにアイドル時に Android 睡眠 Wi-Fi を許可します</string>
-    <string name="settings_background_keep_wifi_on_summary_on">アクティブ — バックグラウンドドロップを減らすためにログインしながら、低レイテンシのWi-Fiロックを保持</string>
+    <string name="settings_background_keep_wifi_on_summary_on">有効 — アクティブ時、音声通話中、または再接続中は低遅延の Wi-Fi ロックを保持し、バックグラウンドで待機中は解除します</string>
     <string name="settings_background_keep_wifi_on_title">接続中に Wi-Fi をスリープさせない</string>
     <string name="settings_backup_auto_backup_summary">機密ではないビューア設定を暗号化されたAndroid自動バックアップとデバイス転送に含めます。オフにすると設定を端末内に保持し、手動エクスポートのみ利用できます。</string>
     <string name="settings_backup_auto_backup_title">Android設定の自動バックアップ</string>
@@ -1012,7 +1012,7 @@
     <string name="settings_lovense_sending_pulse">テストパルスを送信中…</string>
     <string name="settings_lovense_subtitle_disabled">障害者(オプトイン)</string>
     <string name="settings_lovense_subtitle_enabled">有効・%1$s・キャップ%2$d/20</string>
-    <string name="settings_lovense_subtitle_paused">パユース・パニックストップアクティブ</string>
+    <string name="settings_lovense_subtitle_paused">一時停止中 · パニック停止有効</string>
     <string name="settings_lovense_test_pulse">試験パルス</string>
     <string name="settings_lovense_test_pulse_failed">テストパルスに失敗しました: %1$s</string>
     <string name="settings_lovense_test_pulse_sent">テストパルスを送信しました！</string>

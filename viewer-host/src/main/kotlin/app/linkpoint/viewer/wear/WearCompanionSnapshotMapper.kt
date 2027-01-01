@@ -14,6 +14,7 @@ import app.linkpoint.core.wear.WearImUnreadSnapshot
 import app.linkpoint.core.wear.WearNearbyAvatar
 import app.linkpoint.core.wear.WearOfferKind
 import app.linkpoint.core.wear.WearOffersSnapshot
+import app.linkpoint.core.wear.WearOpaquePeerToken
 import app.linkpoint.core.wear.WearOutfitsSnapshot
 import app.linkpoint.core.wear.WearPendingOfferItem
 import app.linkpoint.core.wear.WearQuickRoutineItem
@@ -22,7 +23,10 @@ import app.linkpoint.core.wear.WearRoutineRunState
 import app.linkpoint.core.wear.WearRoutinesSnapshot
 import app.linkpoint.core.wear.WearSavedOutfitItem
 import app.linkpoint.viewer.PrivacyShieldPolicy
+import app.linkpoint.viewer.RlvaPrivacyPolicy
+import app.linkpoint.viewer.RlvaPrivacyRedactor
 import app.linkpoint.viewer.ui.LocalizedQuickRoutines
+import java.security.SecureRandom
 import java.util.UUID
 
 /**
@@ -48,6 +52,12 @@ data class WearCompanionPrivacyPolicy(
     val hideNearby: Boolean = false,
     val hideInventory: Boolean = false,
 ) {
+    fun toRlvaPrivacyPolicy(): RlvaPrivacyPolicy = RlvaPrivacyPolicy(
+        canShowLocation = !hideLocation,
+        canShowNames = !hideNames,
+        canShowNearby = !hideNearby,
+    )
+
     companion object {
         val UNRESTRICTED = WearCompanionPrivacyPolicy()
 
@@ -75,12 +85,90 @@ data class WearCompanionPrivacyPolicy(
 }
 
 /**
+ * Session-scoped, phone-only registry mapping resident [UUID]s to opaque watch reply tokens while
+ * RLVa `@shownames=n` is active.
+ *
+ * Tokens are cleared whenever the session disconnects, Privacy Shield activates, or `@shownames=n`
+ * is toggled off so stale watch reply tokens always fail closed.
+ */
+object WearOpaqueImTokenStore {
+    private val lock = Any()
+    private val random = SecureRandom()
+    private val hexChars = "0123456789abcdef".toCharArray()
+    private var active: Boolean = false
+    private val peerToToken = HashMap<UUID, String>()
+    private val tokenToPeer = HashMap<String, UUID>()
+
+    fun syncPolicyState(
+        connected: Boolean,
+        privacyShieldActive: Boolean,
+        hideNames: Boolean,
+    ) {
+        val shouldHoldTokens = connected && !privacyShieldActive && hideNames
+        synchronized(lock) {
+            if (!shouldHoldTokens) {
+                peerToToken.clear()
+                tokenToPeer.clear()
+                active = false
+            } else if (!active) {
+                peerToToken.clear()
+                tokenToPeer.clear()
+                active = true
+            }
+        }
+    }
+
+    fun tokenForPeer(peerUuid: UUID): String = synchronized(lock) {
+        active = true
+        peerToToken[peerUuid]?.let { return it }
+        var token: String
+        do {
+            token = generateToken()
+        } while (token in tokenToPeer)
+        peerToToken[peerUuid] = token
+        tokenToPeer[token] = peerUuid
+        token
+    }
+
+    fun resolvePeerUuid(token: String): UUID? = synchronized(lock) {
+        if (!active) return null
+        tokenToPeer[token]
+    }
+
+    fun invalidateAll() {
+        synchronized(lock) {
+            peerToToken.clear()
+            tokenToPeer.clear()
+            active = false
+        }
+    }
+
+    fun resetForTesting() {
+        invalidateAll()
+    }
+
+    private fun generateToken(): String {
+        val bytes = ByteArray(16)
+        random.nextBytes(bytes)
+        val sb = StringBuilder(WearOpaquePeerToken.PREFIX.length + bytes.size * 2)
+        sb.append(WearOpaquePeerToken.PREFIX)
+        for (b in bytes) {
+            val v = b.toInt() and 0xFF
+            sb.append(hexChars[v ushr 4])
+            sb.append(hexChars[v and 0x0F])
+        }
+        return sb.toString()
+    }
+}
+
+/**
  * Pure mappers from live phone `ViewerSession` / `QuickRoutineRunner` state into bounded
  * Wear OS companion snapshots.
  */
 object WearCompanionSnapshotMapper {
     const val DEFAULT_REDACTED_RESIDENT_LABEL = "Resident"
     const val DEFAULT_REDACTED_CONFERENCE_LABEL = PrivacyShieldPolicy.DEFAULT_REDACTED_CONFERENCE_TITLE
+    const val REDACTED_RADAR_ID_PREFIX = "redacted-avatar-"
 
     fun mapUnreadIms(
         connectionState: ConnectionState,
@@ -89,13 +177,22 @@ object WearCompanionSnapshotMapper {
         knownNameLookup: (UUID) -> String? = { null },
         privacyPolicy: WearCompanionPrivacyPolicy = WearCompanionPrivacyPolicy.UNRESTRICTED,
         redactedResidentLabel: String = DEFAULT_REDACTED_RESIDENT_LABEL,
+        regionName: String? = null,
+        parcelName: String? = null,
     ): WearImUnreadSnapshot {
-        if (connectionState != ConnectionState.CONNECTED) {
+        val isConnected = connectionState == ConnectionState.CONNECTED
+        WearOpaqueImTokenStore.syncPolicyState(
+            connected = isConnected,
+            privacyShieldActive = privacyPolicy.privacyShieldActive,
+            hideNames = privacyPolicy.hideNames,
+        )
+        if (!isConnected) {
             return WearImUnreadSnapshot.EMPTY
         }
         if (privacyPolicy.privacyShieldActive || unreadImCounts.isEmpty()) {
             return WearImUnreadSnapshot(connected = true, threads = emptyList())
         }
+        val rlvaPolicy = privacyPolicy.toRlvaPrivacyPolicy()
         val latestBySession = HashMap<UUID, ChatEntry>()
         for (entry in chatEntries) {
             if (entry.kind != ChatKind.IM || entry.outgoing) continue
@@ -118,10 +215,26 @@ object WearCompanionSnapshotMapper {
                 hideNames = privacyPolicy.hideNames,
                 fallback = if (privacyPolicy.hideNames) redactedResidentLabel else null,
             ) ?: return@mapNotNull null
+            val resolvedPeerId = if (privacyPolicy.hideNames) {
+                WearOpaqueImTokenStore.tokenForPeer(peerUuid)
+            } else {
+                peerUuid.toString()
+            }
+            val previewText = if (privacyPolicy.hideLocation) {
+                RlvaPrivacyRedactor.redactChatText(
+                    rawText = entry.text,
+                    kind = entry.kind,
+                    policy = rlvaPolicy,
+                    regionName = regionName,
+                    parcelName = parcelName,
+                )
+            } else {
+                entry.text
+            }
             WearImPreview(
-                peerId = peerUuid.toString(),
+                peerId = resolvedPeerId,
                 peerName = resolvedName,
-                lastMessagePreview = entry.text,
+                lastMessagePreview = previewText,
                 unreadCount = unread,
                 timestampMs = entry.timestampMs,
             )
@@ -149,6 +262,9 @@ object WearCompanionSnapshotMapper {
                 totalCount = 0,
             )
         }
+        val rlvaPolicy = privacyPolicy.toRlvaPrivacyPolicy()
+        val redactedAvatarIds = HashMap<UUID, String>()
+        var nextRedactedIndex = 0
         val avatars = nearby.mapNotNull { av ->
             val rawName = av.name?.trim()?.takeIf { it.isNotEmpty() }
                 ?: knownNameLookup(av.id)?.trim()?.takeIf { it.isNotEmpty() }
@@ -158,10 +274,18 @@ object WearCompanionSnapshotMapper {
                 hideNames = privacyPolicy.hideNames,
                 fallback = redactedResidentLabel,
             ) ?: redactedResidentLabel
+            val resolvedId = if (privacyPolicy.hideNames) {
+                redactedAvatarIds.getOrPut(av.id) {
+                    nextRedactedIndex += 1
+                    "$REDACTED_RADAR_ID_PREFIX$nextRedactedIndex"
+                }
+            } else {
+                av.id.toString()
+            }
             WearNearbyAvatar(
-                id = av.id.toString(),
+                id = resolvedId,
                 displayName = resolvedName,
-                distanceMeters = av.distance,
+                distanceMeters = RlvaPrivacyRedactor.redactDistance(av.distance, rlvaPolicy),
             )
         }
         return WearRadarSnapshot(
@@ -326,37 +450,39 @@ object WearCompanionSnapshotMapper {
             fallback = if (privacyPolicy.hideNames) redactedResidentLabel else null,
         ).orEmpty()
 
+        fun redactOfferPreview(rawText: String): String = PrivacyShieldPolicy.redactLocation(
+            rawLocation = rawText,
+            hideLocation = privacyPolicy.hideLocation,
+        ).orEmpty()
+
         val items = offers.map { offer ->
             when (offer) {
                 is PendingOffer.Lure -> WearPendingOfferItem(
                     id = offer.id.toString(),
                     kind = WearOfferKind.LURE,
                     fromName = redactSenderName(offer.fromName),
-                    messagePreview = PrivacyShieldPolicy.redactLocation(
-                        rawLocation = offer.text,
-                        hideLocation = privacyPolicy.hideLocation,
-                    ).orEmpty(),
+                    messagePreview = redactOfferPreview(offer.text),
                 )
 
                 is PendingOffer.Friend -> WearPendingOfferItem(
                     id = offer.id.toString(),
                     kind = WearOfferKind.FRIEND,
                     fromName = redactSenderName(offer.fromName),
-                    messagePreview = offer.text,
+                    messagePreview = redactOfferPreview(offer.text),
                 )
 
                 is PendingOffer.CallingCard -> WearPendingOfferItem(
                     id = offer.id.toString(),
                     kind = WearOfferKind.INVENTORY,
                     fromName = redactSenderName(offer.fromName),
-                    messagePreview = offer.text,
+                    messagePreview = redactOfferPreview(offer.text),
                 )
 
                 is PendingOffer.InventoryOffer -> WearPendingOfferItem(
                     id = offer.id.toString(),
                     kind = WearOfferKind.INVENTORY,
                     fromName = redactSenderName(offer.fromName),
-                    messagePreview = offer.text,
+                    messagePreview = redactOfferPreview(offer.text),
                     detailLabel = offer.assetTypeLabel,
                 )
 
@@ -372,7 +498,7 @@ object WearCompanionSnapshotMapper {
                         id = offer.id.toString(),
                         kind = WearOfferKind.GROUP_INVITE,
                         fromName = resolvedGroupTitle.ifEmpty { redactedSender },
-                        messagePreview = offer.text,
+                        messagePreview = redactOfferPreview(offer.text),
                         detailLabel = detail,
                         membershipFee = offer.membershipFee,
                     )
@@ -382,10 +508,7 @@ object WearCompanionSnapshotMapper {
                     id = offer.id.toString(),
                     kind = WearOfferKind.TELEPORT_REQUEST,
                     fromName = redactSenderName(offer.fromName),
-                    messagePreview = PrivacyShieldPolicy.redactLocation(
-                        rawLocation = offer.text,
-                        hideLocation = privacyPolicy.hideLocation,
-                    ).orEmpty(),
+                    messagePreview = redactOfferPreview(offer.text),
                 )
 
                 is PendingOffer.ConferenceInvitation -> {
@@ -408,7 +531,7 @@ object WearCompanionSnapshotMapper {
                         } else {
                             resolvedSessionTitle
                         },
-                        messagePreview = offer.text,
+                        messagePreview = redactOfferPreview(offer.text),
                         detailLabel = detail,
                     )
                 }

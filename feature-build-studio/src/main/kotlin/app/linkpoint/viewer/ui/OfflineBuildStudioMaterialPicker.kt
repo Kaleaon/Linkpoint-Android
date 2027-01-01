@@ -9,6 +9,7 @@ import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.MaterialEdit
+import app.linkpoint.core.scene.ParticlePreset
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.applyEdit
 import app.linkpoint.core.scene.resolveEditorState
@@ -26,6 +27,7 @@ enum class OfflineAssetPickerSlot {
     PBR_EMISSIVE,
     SCULPT_MAP,
     LIGHT_PROJECTOR,
+    PARTICLE_TEXTURE,
 }
 
 data class OfflineAssetPickerRequest(
@@ -164,6 +166,14 @@ fun applyOfflineAssetPickerSelection(
                 )
                 ).copy(texture = assetId)
             val applied = backend.updateObjectLightImage(request.primLocalId, nextLight, onError)
+            if (applied) onSceneVersionChanged()
+            applied
+        }
+
+        OfflineAssetPickerSlot.PARTICLE_TEXTURE -> {
+            val nextParticles = (prim.particles ?: ParticlePreset.FIRE.toParticleParams())
+                .copy(textureId = assetId)
+            val applied = backend.updateObjectParticles(request.primLocalId, nextParticles, onError)
             if (applied) onSceneVersionChanged()
             applied
         }

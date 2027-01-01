@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureOps
 import app.linkpoint.core.image.TexturePixelFormat
@@ -43,6 +44,13 @@ fun isDisallowedSplitSpecularTextureId(id: UUID): Boolean = (id.mostSignificantB
 /** True when either source id in this key is disallowed; see [isDisallowedSplitSpecularTextureId]. */
 fun SplitSpecularKey.hasDisallowedTextureId(): Boolean = isDisallowedSplitSpecularTextureId(specularTextureId) ||
     isDisallowedSplitSpecularTextureId(specularColorTextureId)
+
+/** True when this split-specular entry depends on [sourceId] in either texture slot. */
+fun SplitSpecularKey.referencesSourceTexture(sourceId: UUID): Boolean = specularTextureId == sourceId || specularColorTextureId == sourceId
+
+/** True when either source texture in this key is a synthetic Local Texture UUID. */
+fun SplitSpecularKey.referencesLocalTexture(): Boolean = LocalTextureRegistry.isLocalTextureId(specularTextureId) ||
+    LocalTextureRegistry.isLocalTextureId(specularColorTextureId)
 
 /**
  * Output of [packSplitSpecularRgba]: a bottom-up `RGBA8` [TextureData] whose RGB channels come from
@@ -489,6 +497,18 @@ class SplitSpecularPackCache(
             maxDimension = k.targetMaxDimension,
         )
     }
+
+    /**
+     * Evicts all cached split-specular results (and cancels any matching in-flight pack jobs)
+     * whose [SplitSpecularKey] references [sourceId] in either texture slot.
+     */
+    fun evictBySourceTextureId(sourceId: UUID): Int = delegate.evictWhere { it.referencesSourceTexture(sourceId) }
+
+    /**
+     * Evicts all cached split-specular results (and cancels any matching in-flight pack jobs)
+     * referencing any synthetic Local Texture UUID.
+     */
+    fun evictLocalTextures(): Int = delegate.evictWhere { it.referencesLocalTexture() }
 
     /** Updates entry and byte limits and immediately evicts eldest entries exceeding the new budget. */
     fun resize(newMaxEntries: Int, newMaxBytes: Long) {
