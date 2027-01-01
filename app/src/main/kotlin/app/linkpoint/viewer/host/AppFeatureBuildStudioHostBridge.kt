@@ -10,8 +10,6 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.audio.DocumentAudioReaderController
-import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.ui.ArSpatialInspectorSheet
 import app.linkpoint.viewer.ui.BuildStudioPbrScannerCard
 import app.linkpoint.viewer.ui.FeatureBuildStudioHostBridge
@@ -104,8 +102,7 @@ internal object AppFeatureBuildStudioHostBridge {
                     onEdit: () -> Unit,
                     onTeleportSlurl: (SlurlDestination) -> Unit,
                     onCopyItem: suspend (NotecardEmbeddedItem) -> Unit,
-                    translationController: ChatTranslationController?,
-                    documentAudioReader: DocumentAudioReaderController?,
+                    host: ViewerHost?,
                 ) {
                     NotecardReaderBottomSheet(
                         notecardKey = notecardKey,
@@ -120,8 +117,8 @@ internal object AppFeatureBuildStudioHostBridge {
                         onEdit = onEdit,
                         onTeleportSlurl = onTeleportSlurl,
                         onCopyItem = onCopyItem,
-                        translationController = translationController,
-                        documentAudioReader = documentAudioReader,
+                        translationController = host?.chatTranslationController,
+                        documentAudioReader = host?.documentAudioReader,
                     )
                 }
 
