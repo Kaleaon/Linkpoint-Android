@@ -1160,6 +1160,11 @@ fun ViewerSession.attachmentOccupancySnapshot(): AttachmentOccupancySnapshot {
             if (rawId == Messages.NULL_UUID) continue
             val cid = canonicalId(rawId)
             if (cid == Messages.NULL_UUID || cid in temporaryCanonicalIds) continue
+            if (attachmentStateReconciler.isRecentlyDetached(rawId) ||
+                (cid != rawId && attachmentStateReconciler.isRecentlyDetached(cid))
+            ) {
+                continue
+            }
             if (cid !in entriesByKey) {
                 entriesByKey[cid] = resolveEntry(cid)
                 val _ = placedEntryKeys.add(cid)
@@ -1186,6 +1191,11 @@ fun ViewerSession.attachmentOccupancySnapshot(): AttachmentOccupancySnapshot {
         if (rawId == Messages.NULL_UUID) continue
         val cid = canonicalId(rawId)
         if (cid == Messages.NULL_UUID || cid in placedEntryKeys || cid in temporaryCanonicalIds) continue
+        if (attachmentStateReconciler.isRecentlyDetached(rawId) ||
+            (cid != rawId && attachmentStateReconciler.isRecentlyDetached(cid))
+        ) {
+            continue
+        }
         if (cid !in unknownByCanonicalId) {
             unknownByCanonicalId[cid] = resolveEntry(cid)
             val _ = placedEntryKeys.add(cid)
