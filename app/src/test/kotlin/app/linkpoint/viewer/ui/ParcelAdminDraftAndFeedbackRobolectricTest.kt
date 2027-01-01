@@ -759,6 +759,9 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        val _ = composeRule.onNodeWithTag("parcel_prim_capacity_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
         val _ = composeRule.onNodeWithTag("parcel_prim_remaining")
             .performScrollTo()
             .assertIsDisplayed()
@@ -810,6 +813,10 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
             .performScrollTo()
             .assertIsDisplayed()
             .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_terraform_brush_accordion")
+            .performScrollTo()
+            .performClick()
         composeRule.waitForIdle()
 
         composeRule.waitUntil(timeoutMillis = 5_000) {
@@ -888,6 +895,10 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
             .performScrollTo()
             .assertIsDisplayed()
             .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_terraform_brush_accordion")
+            .performScrollTo()
+            .performClick()
         composeRule.waitForIdle()
 
         // Drop the underlying circuit while UI still reflects connected state to simulate a race

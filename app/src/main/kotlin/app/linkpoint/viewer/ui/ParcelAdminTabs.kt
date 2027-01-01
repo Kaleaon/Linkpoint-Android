@@ -166,152 +166,176 @@ internal fun ParcelAdminScreenState.GeneralTabContent(
     groups: List<GroupInfo>,
     landResourcesController: ParcelLandResourcesUiController,
 ) {
-    // Visual prim usage meter card (aligned with Stitch Parcel cockpit mockup)
+    // Visual prim usage meter card (collapsed by default per parcelEstateAdmin contract)
     val primFraction = computePrimUsageFraction(p.totalPrims, p.maxPrims)
     val remainingPrims = computeRemainingPrims(p.totalPrims, p.maxPrims)
+    val hasPrimCounts = p.totalPrims != null && p.maxPrims != null && (p.maxPrims ?: 0) > 0
     val cs = MaterialTheme.colorScheme
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        containerColor = cs.surfaceContainerLow,
-        modifier =
+    var primCapacityExpanded by rememberSaveable {
+        mutableStateOf(isParcelEstateSectionDefaultExpanded(ParcelEstateSectionIds.PARCEL_PRIM_CAPACITY))
+    }
+    ThemedAccordionSection(
+        title = stringResource(R.string.parcel_prim_usage_meter_cd),
+        summary =
+        if (!primCapacityExpanded) {
+            stringResource(
+                R.string.parcel_prim_usage_label,
+                p.totalPrims?.toString() ?: "—",
+                p.maxPrims?.toString() ?: "—",
+            )
+        } else {
+            null
+        },
+        expanded = primCapacityExpanded,
+        onToggle = { primCapacityExpanded = !primCapacityExpanded },
+        count = p.totalPrims?.takeIf { it > 0 },
+        hasActiveOverride = hasPrimCounts && primFraction >= 0.6f,
+        activeBadgeText = if (hasPrimCounts) "${(primFraction * 100f).roundToInt()}%" else null,
+        modifier = Modifier.testTag("parcel_prim_capacity_accordion"),
+        containerModifier =
         Modifier
             .fillMaxWidth()
             .testTag("parcel_prim_usage_card"),
     ) {
-        val contentCs = MaterialTheme.colorScheme
-        Column(
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(LocalLinkpointDensity.current.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedFlowActionRow(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text =
-                    stringResource(
-                        R.string.parcel_prim_usage_label,
-                        p.totalPrims?.toString() ?: "—",
-                        p.maxPrims?.toString() ?: "—",
-                    ),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = contentCs.onSurface,
-                )
-                Text(
-                    text = stringResource(R.string.parcel_area_sqm_label, p.areaSqm.toString()),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = contentCs.onSurfaceVariant,
-                )
-            }
-            val hasPrimCounts = p.totalPrims != null && p.maxPrims != null && (p.maxPrims ?: 0) > 0
-            CapacitySegmentedMeter(
-                ratio = if (hasPrimCounts) primFraction else null,
-                segments = 24,
-                isLive = hasPrimCounts,
-                height = 10.dp,
-                contentDescription = stringResource(R.string.parcel_prim_usage_meter_cd),
+        ThemedAccordionBodyContainer(
+            containerColor = cs.surfaceContainerLow,
+            boxedContentPadding = PaddingValues(LocalLinkpointDensity.current.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
+        ) { contentPadding ->
+            val contentCs = MaterialTheme.colorScheme
+            Column(
                 modifier =
                 Modifier
                     .fillMaxWidth()
-                    .testTag("parcel_prim_usage_meter"),
-            )
-            ThemedFlowActionRow(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(
-                        R.string.parcel_prim_remaining_label,
-                        remainingPrims?.toString() ?: "—",
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (remainingPrims == 0) contentCs.error else contentCs.onSurfaceVariant,
-                    modifier = Modifier.testTag("parcel_prim_remaining"),
-                )
-                val validDwell = p.dwell?.takeIf { it.isFinite() && it >= 0f }
-                Text(
-                    text = if (validDwell != null) {
-                        stringResource(
-                            R.string.parcel_traffic_label,
-                            LocaleFormatters.formatInteger(validDwell.roundToInt()),
-                        )
-                    } else {
-                        stringResource(R.string.parcel_traffic_loading)
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (validDwell != null) contentCs.onSurface else contentCs.onSurfaceVariant,
-                    modifier = Modifier.testTag("parcel_traffic_value"),
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("parcel_prim_breakdown_grid"),
+                    .padding(contentPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ThemedFlowActionRow(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ParcelPrimBreakdownTile(
-                        label = stringResource(R.string.parcel_prim_breakdown_owner),
-                        count = p.ownerPrims,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("parcel_prim_breakdown_owner"),
+                    Text(
+                        text =
+                        stringResource(
+                            R.string.parcel_prim_usage_label,
+                            p.totalPrims?.toString() ?: "—",
+                            p.maxPrims?.toString() ?: "—",
+                        ),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = contentCs.onSurface,
                     )
-                    ParcelPrimBreakdownTile(
-                        label = stringResource(R.string.parcel_prim_breakdown_group),
-                        count = p.groupPrims,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("parcel_prim_breakdown_group"),
+                    Text(
+                        text = stringResource(R.string.parcel_area_sqm_label, p.areaSqm.toString()),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                CapacitySegmentedMeter(
+                    ratio = if (hasPrimCounts) primFraction else null,
+                    segments = 24,
+                    isLive = hasPrimCounts,
+                    height = 10.dp,
+                    contentDescription = stringResource(R.string.parcel_prim_usage_meter_cd),
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .testTag("parcel_prim_usage_meter"),
+                )
+                ThemedFlowActionRow(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ParcelPrimBreakdownTile(
-                        label = stringResource(R.string.parcel_prim_breakdown_others),
-                        count = p.otherPrims,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("parcel_prim_breakdown_others"),
+                    Text(
+                        text = stringResource(
+                            R.string.parcel_prim_remaining_label,
+                            remainingPrims?.toString() ?: "—",
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (remainingPrims == 0) contentCs.error else contentCs.onSurfaceVariant,
+                        modifier = Modifier.testTag("parcel_prim_remaining"),
                     )
-                    ParcelPrimBreakdownTile(
-                        label = stringResource(R.string.parcel_prim_breakdown_temp),
-                        count = p.tempPrims,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("parcel_prim_breakdown_temp"),
+                    val validDwell = p.dwell?.takeIf { it.isFinite() && it >= 0f }
+                    Text(
+                        text = if (validDwell != null) {
+                            stringResource(
+                                R.string.parcel_traffic_label,
+                                LocaleFormatters.formatInteger(validDwell.roundToInt()),
+                            )
+                        } else {
+                            stringResource(R.string.parcel_traffic_loading)
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (validDwell != null) contentCs.onSurface else contentCs.onSurfaceVariant,
+                        modifier = Modifier.testTag("parcel_traffic_value"),
                     )
                 }
-            }
-            if (canManage) {
-                ThemedButton(
-                    onClick = { pendingReturnType = 8L },
-                    enabled = canManage,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = contentCs.error,
-                    ),
-                    border = LocalLinkpointLook.current.borderStroke(
-                        color = contentCs.error,
-                        width = LocalLinkpointLook.current.controlBorderWidth.coerceAtLeast(1.dp),
-                    ),
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("parcel_return_others"),
+                        .testTag("parcel_prim_breakdown_grid"),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
-                    Text(stringResource(R.string.parcel_action_return_others_prims))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    ) {
+                        ParcelPrimBreakdownTile(
+                            label = stringResource(R.string.parcel_prim_breakdown_owner),
+                            count = p.ownerPrims,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("parcel_prim_breakdown_owner"),
+                        )
+                        ParcelPrimBreakdownTile(
+                            label = stringResource(R.string.parcel_prim_breakdown_group),
+                            count = p.groupPrims,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("parcel_prim_breakdown_group"),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    ) {
+                        ParcelPrimBreakdownTile(
+                            label = stringResource(R.string.parcel_prim_breakdown_others),
+                            count = p.otherPrims,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("parcel_prim_breakdown_others"),
+                        )
+                        ParcelPrimBreakdownTile(
+                            label = stringResource(R.string.parcel_prim_breakdown_temp),
+                            count = p.tempPrims,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("parcel_prim_breakdown_temp"),
+                        )
+                    }
+                }
+                if (canManage) {
+                    ThemedButton(
+                        onClick = { pendingReturnType = 8L },
+                        enabled = canManage,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = contentCs.error,
+                        ),
+                        border = LocalLinkpointLook.current.borderStroke(
+                            color = contentCs.error,
+                            width = LocalLinkpointLook.current.controlBorderWidth.coerceAtLeast(1.dp),
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("parcel_return_others"),
+                    ) {
+                        Text(stringResource(R.string.parcel_action_return_others_prims))
+                    }
                 }
             }
         }

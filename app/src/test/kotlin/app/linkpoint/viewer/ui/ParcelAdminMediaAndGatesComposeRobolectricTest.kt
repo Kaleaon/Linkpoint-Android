@@ -564,6 +564,8 @@ class ParcelAdminMediaAndGatesComposeRobolectricTest {
         }
 
         val _ = composeRule.onNodeWithTag("parcel_access_gates_card").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("parcel_access_gates_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule
             .onNodeWithTag("parcel_access_deny_anonymous_switch")
             .performScrollTo()
@@ -621,6 +623,9 @@ class ParcelAdminMediaAndGatesComposeRobolectricTest {
                 ParcelAdminScreen(host = host)
             }
         }
+
+        val _ = composeRule.onNodeWithTag("parcel_access_gates_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("parcel_access_deny_anonymous_switch").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("parcel_access_deny_age_switch").performScrollTo().assertIsNotEnabled()

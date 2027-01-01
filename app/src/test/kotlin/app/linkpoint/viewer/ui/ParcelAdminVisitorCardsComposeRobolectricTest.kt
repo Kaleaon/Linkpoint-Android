@@ -183,10 +183,14 @@ class ParcelAdminVisitorCardsComposeRobolectricTest {
 
         // Prim Capacity card has breakdown and hides manager-only Return Others' Prims
         val _ = composeRule.onNodeWithTag("parcel_prim_usage_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("parcel_prim_capacity_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("parcel_return_others").assertDoesNotExist()
 
         // Ownership & Access card shows 4 summary tiles
         val _ = composeRule.onNodeWithTag("parcel_ownership_access_card").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("parcel_ownership_access_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_ownership_owner").assertTextContains("Harbor Builders", substring = true)
         val _ = composeRule.onNodeWithTag("parcel_ownership_group").assertTextContains("Harbor Builders (Deeded)", substring = true)
         val _ = composeRule.onNodeWithTag("parcel_ownership_sale").assertTextContains("1500", substring = true)
@@ -261,6 +265,8 @@ class ParcelAdminVisitorCardsComposeRobolectricTest {
         composeRule.onNodeWithTag("parcel_hero_description").assertDoesNotExist()
 
         // Return Others' Prims is inside Prim Capacity card and opens confirmation dialog
+        val _ = composeRule.onNodeWithTag("parcel_prim_capacity_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val returnBtn = composeRule.onNodeWithTag("parcel_return_others")
         val _ = returnBtn.performScrollTo().assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(48.dp)
         val _ = returnBtn.performClick()
@@ -342,6 +348,8 @@ class ParcelAdminVisitorCardsComposeRobolectricTest {
             .onNodeWithTag("parcel_music_url_input")
             .performScrollTo()
             .assertTextContains(app.getString(R.string.parcel_audio_url_hidden))
+        val _ = composeRule.onNodeWithTag("parcel_shared_media_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule
             .onNodeWithTag("parcel_media_url_input")
             .performScrollTo()

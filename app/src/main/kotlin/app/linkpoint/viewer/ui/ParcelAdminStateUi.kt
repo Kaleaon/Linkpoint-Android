@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +22,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.type
@@ -50,9 +52,10 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -855,76 +858,89 @@ internal fun ParcelAccountVerificationGatesCard(
     val cs = MaterialTheme.colorScheme
     val denyAnonymous = (draft.flags and ParcelFlags.DENY_ANONYMOUS) != 0L
     val denyAgeUnverified = (draft.flags and ParcelFlags.DENY_AGEUNVERIFIED) != 0L
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        containerColor = cs.surfaceContainerLow,
-        modifier =
+    val activeGateCount = listOf(denyAnonymous, denyAgeUnverified).count { it }
+    var expanded by rememberSaveable {
+        mutableStateOf(isParcelEstateSectionDefaultExpanded(ParcelEstateSectionIds.PARCEL_ACCESS_PASS))
+    }
+    ThemedAccordionSection(
+        title = stringResource(R.string.settings_parcel_admin_access_gates_title),
+        expanded = expanded,
+        onToggle = { expanded = !expanded },
+        count = 2,
+        activeCount = activeGateCount,
+        modifier = Modifier.testTag("parcel_access_gates_accordion"),
+        containerModifier =
         Modifier
             .fillMaxWidth()
             .testTag("parcel_access_gates_card"),
     ) {
-        Column(
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(LocalLinkpointDensity.current.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_access_gates_title))
-            ThemedSwitchRow(
-                title = stringResource(R.string.settings_parcel_admin_deny_anonymous_title),
-                summary = stringResource(R.string.settings_parcel_admin_deny_anonymous_summary),
-                checked = denyAnonymous,
-                onCheckedChange = { on ->
-                    if (canManage) {
-                        val nextFlags =
-                            if (on) {
-                                draft.flags or ParcelFlags.DENY_ANONYMOUS
-                            } else {
-                                draft.flags and ParcelFlags.DENY_ANONYMOUS.inv()
-                            }
-                        onDraftChange(draft.withFlags(nextFlags))
-                    }
-                },
-                enabled = canManage,
-                modifier = Modifier.testTag("parcel_access_deny_anonymous_switch"),
-            )
-            ThemedSwitchRow(
-                title = stringResource(R.string.settings_parcel_admin_deny_age_title),
-                summary = stringResource(R.string.settings_parcel_admin_deny_age_summary),
-                checked = denyAgeUnverified,
-                onCheckedChange = { on ->
-                    if (canManage) {
-                        val nextFlags =
-                            if (on) {
-                                draft.flags or ParcelFlags.DENY_AGEUNVERIFIED
-                            } else {
-                                draft.flags and ParcelFlags.DENY_AGEUNVERIFIED.inv()
-                            }
-                        onDraftChange(draft.withFlags(nextFlags))
-                    }
-                },
-                enabled = canManage,
-                modifier = Modifier.testTag("parcel_access_deny_age_switch"),
-            )
-            ThemedButton(
-                onClick = onApply,
-                enabled = canManage && !saving,
+        ThemedAccordionBodyContainer(
+            containerColor = cs.surfaceContainerLow,
+            boxedContentPadding = PaddingValues(LocalLinkpointDensity.current.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
+        ) { contentPadding ->
+            Column(
                 modifier =
                 Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("parcel_access_gates_apply"),
+                    .padding(contentPadding),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                if (savingGates) {
-                    CrystalLoader(
-                        modifier = Modifier.size(16.dp).testTag("parcel_access_gates_apply_progress"),
-                        variant = CrystalLoaderVariant.Inline,
-                        bounded = true,
-                    )
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+                ThemedSwitchRow(
+                    title = stringResource(R.string.settings_parcel_admin_deny_anonymous_title),
+                    summary = stringResource(R.string.settings_parcel_admin_deny_anonymous_summary),
+                    checked = denyAnonymous,
+                    onCheckedChange = { on ->
+                        if (canManage) {
+                            val nextFlags =
+                                if (on) {
+                                    draft.flags or ParcelFlags.DENY_ANONYMOUS
+                                } else {
+                                    draft.flags and ParcelFlags.DENY_ANONYMOUS.inv()
+                                }
+                            onDraftChange(draft.withFlags(nextFlags))
+                        }
+                    },
+                    enabled = canManage,
+                    modifier = Modifier.testTag("parcel_access_deny_anonymous_switch"),
+                )
+                ThemedSwitchRow(
+                    title = stringResource(R.string.settings_parcel_admin_deny_age_title),
+                    summary = stringResource(R.string.settings_parcel_admin_deny_age_summary),
+                    checked = denyAgeUnverified,
+                    onCheckedChange = { on ->
+                        if (canManage) {
+                            val nextFlags =
+                                if (on) {
+                                    draft.flags or ParcelFlags.DENY_AGEUNVERIFIED
+                                } else {
+                                    draft.flags and ParcelFlags.DENY_AGEUNVERIFIED.inv()
+                                }
+                            onDraftChange(draft.withFlags(nextFlags))
+                        }
+                    },
+                    enabled = canManage,
+                    modifier = Modifier.testTag("parcel_access_deny_age_switch"),
+                )
+                ThemedButton(
+                    onClick = onApply,
+                    enabled = canManage && !saving,
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("parcel_access_gates_apply"),
+                ) {
+                    if (savingGates) {
+                        CrystalLoader(
+                            modifier = Modifier.size(16.dp).testTag("parcel_access_gates_apply_progress"),
+                            variant = CrystalLoaderVariant.Inline,
+                            bounded = true,
+                        )
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+                    }
+                    Text(stringResource(R.string.settings_parcel_admin_access_gates_apply))
                 }
-                Text(stringResource(R.string.settings_parcel_admin_access_gates_apply))
             }
         }
     }

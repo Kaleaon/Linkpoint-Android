@@ -11,6 +11,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -130,6 +131,9 @@ class ParcelAdminTrafficComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        val _ = composeRule.onNodeWithTag("parcel_prim_capacity_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
         val expected = app.getString(R.string.parcel_traffic_loading)
         val _ = composeRule.onNodeWithTag("parcel_traffic_value")
             .assertIsDisplayed()
@@ -147,6 +151,9 @@ class ParcelAdminTrafficComposeRobolectricTest {
                 ParcelAdminScreen(host = app.host)
             }
         }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("parcel_prim_capacity_accordion").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         val expected = app.getString(R.string.parcel_traffic_label, LocaleFormatters.formatInteger(1482))
@@ -168,6 +175,9 @@ class ParcelAdminTrafficComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        val _ = composeRule.onNodeWithTag("parcel_prim_capacity_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
         val expected = app.getString(R.string.parcel_traffic_label, LocaleFormatters.formatInteger(0))
         val _ = composeRule.onNodeWithTag("parcel_traffic_value")
             .assertIsDisplayed()
@@ -185,6 +195,9 @@ class ParcelAdminTrafficComposeRobolectricTest {
                 ParcelAdminScreen(host = app.host)
             }
         }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("parcel_prim_capacity_accordion").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         val expected = app.getString(R.string.parcel_traffic_loading)
@@ -211,6 +224,9 @@ class ParcelAdminTrafficComposeRobolectricTest {
                 }
             }
         }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("parcel_prim_capacity_accordion").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         val primCardBounds = composeRule.onNodeWithTag("parcel_prim_usage_card").performScrollTo().getUnclippedBoundsInRoot()
@@ -296,6 +312,9 @@ class ParcelAdminTrafficComposeRobolectricTest {
                 ParcelAdminScreen(host = app.host)
             }
         }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("parcel_prim_capacity_accordion").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         val expectedRatio = 412f / 1500f

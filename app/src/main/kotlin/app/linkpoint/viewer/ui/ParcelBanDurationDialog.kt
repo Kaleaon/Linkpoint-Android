@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -21,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +47,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveTileGrid
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateDefaults
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -458,104 +462,94 @@ internal fun ParcelSharedMediaCard(
     modifier: Modifier = Modifier,
 ) {
     val look = LocalLinkpointLook.current
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        shape = look.cardShape,
-        containerColor = look.cardSurface,
-        border = look.cardBorder,
-        modifier =
+    val mediaType = parcel.media?.type?.takeIf { it.isNotBlank() && it != "none/none" }
+    var expanded by rememberSaveable {
+        mutableStateOf(isParcelEstateSectionDefaultExpanded(ParcelEstateSectionIds.PARCEL_SHARED_MEDIA))
+    }
+    ThemedAccordionSection(
+        title = stringResource(R.string.parcel_shared_media_title),
+        summary = mediaType,
+        expanded = expanded,
+        onToggle = { expanded = !expanded },
+        hasActiveOverride = activeDraft.mediaUrl.isNotBlank(),
+        modifier = Modifier.testTag("parcel_shared_media_accordion"),
+        containerModifier =
         modifier
             .fillMaxWidth()
             .testTag("parcel_shared_media_card"),
     ) {
-        val contentCs = MaterialTheme.colorScheme
-        Column(
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(LocalLinkpointDensity.current.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedFlowActionRow(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.parcel_shared_media_title),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = contentCs.onSurface,
-                )
-                val mediaType = parcel.media?.type?.takeIf { it.isNotBlank() && it != "none/none" }
-                if (mediaType != null) {
-                    Text(
-                        text = mediaType,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = contentCs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            ThemedTextField(
-                value = if (isMediaObscuredForVisitor) {
-                    stringResource(R.string.parcel_media_url_hidden)
-                } else {
-                    activeDraft.mediaUrl
-                },
-                onValueChange = { if (canManage) onMediaUrlChange(it) },
-                readOnly = !canManage,
-                label = { Text(stringResource(R.string.settings_parcel_admin_parcel_media_url)) },
-                singleLine = true,
+        ThemedAccordionBodyContainer(
+            containerColor = look.cardSurface,
+            boxedContentPadding = PaddingValues(LocalLinkpointDensity.current.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
+        ) { contentPadding ->
+            Column(
                 modifier =
                 Modifier
                     .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
-                    .testTag("parcel_media_url_input"),
-            )
-            ThemedFlowActionRow(
-                horizontalSpacing = 8.dp,
-                verticalSpacing = 8.dp,
+                    .padding(contentPadding),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                ThemedButton(
-                    onClick = onReloadMedia,
-                    enabled = canReloadMedia,
-                    variant = ThemedButtonVariant.TONAL,
+                ThemedTextField(
+                    value = if (isMediaObscuredForVisitor) {
+                        stringResource(R.string.parcel_media_url_hidden)
+                    } else {
+                        activeDraft.mediaUrl
+                    },
+                    onValueChange = { if (canManage) onMediaUrlChange(it) },
+                    readOnly = !canManage,
+                    label = { Text(stringResource(R.string.settings_parcel_admin_parcel_media_url)) },
+                    singleLine = true,
                     modifier =
                     Modifier
-                        .defaultMinSize(
-                            minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                            minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                        )
-                        .testTag("parcel_reload_shared_media"),
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("parcel_media_url_input"),
+                )
+                ThemedFlowActionRow(
+                    horizontalSpacing = 8.dp,
+                    verticalSpacing = 8.dp,
                 ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Refresh,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                    Text(stringResource(R.string.parcel_action_reload_media))
-                }
-                ThemedButton(
-                    onClick = onOpenSharedMedia,
-                    enabled = externalMediaUrl != null,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier =
-                    Modifier
-                        .defaultMinSize(
-                            minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                            minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                    ThemedButton(
+                        onClick = onReloadMedia,
+                        enabled = canReloadMedia,
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier =
+                        Modifier
+                            .defaultMinSize(
+                                minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                            )
+                            .testTag("parcel_reload_shared_media"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
                         )
-                        .testTag("parcel_open_shared_media"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.OpenExternal,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                    Text(stringResource(R.string.settings_parcel_admin_open_shared_media))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                        Text(stringResource(R.string.parcel_action_reload_media))
+                    }
+                    ThemedButton(
+                        onClick = onOpenSharedMedia,
+                        enabled = externalMediaUrl != null,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier =
+                        Modifier
+                            .defaultMinSize(
+                                minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                                minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                            )
+                            .testTag("parcel_open_shared_media"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.OpenExternal,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                        Text(stringResource(R.string.settings_parcel_admin_open_shared_media))
+                    }
                 }
             }
         }
@@ -728,63 +722,69 @@ internal fun ParcelOwnershipAccessCard(
             else -> stringResource(R.string.parcel_ownership_snapshot_private_none)
         }
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        containerColor = cs.surfaceContainerLow,
-        modifier = modifier
+    var expanded by rememberSaveable {
+        mutableStateOf(isParcelEstateSectionDefaultExpanded(ParcelEstateSectionIds.PARCEL_OWNERSHIP_ACCESS))
+    }
+    ThemedAccordionSection(
+        title = stringResource(R.string.parcel_ownership_access_title),
+        expanded = expanded,
+        onToggle = { expanded = !expanded },
+        count = 4,
+        hasActiveOverride = isForSale,
+        modifier = Modifier.testTag("parcel_ownership_access_accordion"),
+        containerModifier = modifier
             .fillMaxWidth()
             .testTag("parcel_ownership_access_card"),
     ) {
-        val contentCs = MaterialTheme.colorScheme
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(LocalLinkpointDensity.current.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            Text(
-                text = stringResource(R.string.parcel_ownership_access_title),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = contentCs.onSurface,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ThemedAccordionBodyContainer(
+            containerColor = cs.surfaceContainerLow,
+            boxedContentPadding = PaddingValues(LocalLinkpointDensity.current.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
+        ) { contentPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                ParcelSummaryFieldTile(
-                    label = stringResource(R.string.parcel_ownership_owner_label),
-                    value = ownerValue,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("parcel_ownership_owner"),
-                )
-                ParcelSummaryFieldTile(
-                    label = stringResource(R.string.parcel_ownership_group_label),
-                    value = groupDeedValue,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("parcel_ownership_group"),
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                ParcelSummaryFieldTile(
-                    label = stringResource(R.string.parcel_ownership_sale_label),
-                    value = saleValue,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("parcel_ownership_sale"),
-                )
-                ParcelSummaryFieldTile(
-                    label = stringResource(R.string.parcel_ownership_snapshot_label),
-                    value = snapshotValue,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("parcel_ownership_snapshot"),
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    ParcelSummaryFieldTile(
+                        label = stringResource(R.string.parcel_ownership_owner_label),
+                        value = ownerValue,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("parcel_ownership_owner"),
+                    )
+                    ParcelSummaryFieldTile(
+                        label = stringResource(R.string.parcel_ownership_group_label),
+                        value = groupDeedValue,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("parcel_ownership_group"),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    ParcelSummaryFieldTile(
+                        label = stringResource(R.string.parcel_ownership_sale_label),
+                        value = saleValue,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("parcel_ownership_sale"),
+                    )
+                    ParcelSummaryFieldTile(
+                        label = stringResource(R.string.parcel_ownership_snapshot_label),
+                        value = snapshotValue,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("parcel_ownership_snapshot"),
+                    )
+                }
             }
         }
     }
