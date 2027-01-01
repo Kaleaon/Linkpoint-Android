@@ -42,8 +42,40 @@ object LookResolver {
 
     const val HIGH_CONTRAST_CHROME_FLOOR = ColorContrast.WCAG_HIGH_CONTRAST_CHROME
 
-    /** Default modal backdrop blur radius (dp) for [SurfaceTreatment.FROSTED] layouts when a palette omits [BlurEffect]. */
+    /** Default modal backdrop blur radius (dp) for Liquid Glass ([NavChrome.LIQUID_GLASS]) when a palette omits [BlurEffect]. */
     const val DEFAULT_FROSTED_BACKDROP_BLUR_RADIUS_DP = 16f
+
+    /** Default modal backdrop blur radius (dp) for Polished ([NavChrome.BOTTOM_DOCK]) soft cards when a palette omits [BlurEffect]. */
+    const val DEFAULT_SOFT_FROSTED_BACKDROP_BLUR_RADIUS_DP = 10f
+
+    private fun defaultFrostedBackdropBlurRadiusDp(navChrome: NavChrome): Float = when (navChrome) {
+        NavChrome.BOTTOM_DOCK -> DEFAULT_SOFT_FROSTED_BACKDROP_BLUR_RADIUS_DP
+
+        NavChrome.PSP_XMB -> 12f
+
+        NavChrome.ORBITAL_HUD -> 14f
+
+        NavChrome.LIQUID_GLASS -> DEFAULT_FROSTED_BACKDROP_BLUR_RADIUS_DP
+
+        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.BOTTOM_TERMINAL,
+        NavChrome.BRUTALIST,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.CYBERPUNK,
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.LEFT_RAIL,
+        NavChrome.M3_EXPRESSIVE,
+        NavChrome.MAC_AQUA,
+        NavChrome.PIP_BOY,
+        NavChrome.SKEUOMORPH,
+        NavChrome.STARGATE_COMMAND,
+        NavChrome.SWISS_GRID,
+        NavChrome.TOP_PIVOT,
+        NavChrome.WIN95_CLASSIC,
+        NavChrome.WINAMP_CLASSIC,
+        -> 0f
+    }
 
     /**
      * Constructs a semantic [BorderStroke] from non-composable style resolvers, avoiding raw
@@ -1642,7 +1674,7 @@ object LookResolver {
         val backdropBlurRadiusDp = when {
             highContrast -> 0f
             rawBlur != null -> if (rawBlur.enabled) rawBlur.radius.coerceAtLeast(0f) else 0f
-            surfaceTreatment == SurfaceTreatment.FROSTED -> DEFAULT_FROSTED_BACKDROP_BLUR_RADIUS_DP
+            surfaceTreatment == SurfaceTreatment.FROSTED -> defaultFrostedBackdropBlurRadiusDp(layout.navChrome)
             else -> 0f
         }
 

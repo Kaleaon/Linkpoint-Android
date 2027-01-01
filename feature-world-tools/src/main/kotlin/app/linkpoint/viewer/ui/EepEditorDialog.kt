@@ -1592,7 +1592,6 @@ private fun EepDayCycleTabContent(
             enabled = !working && draft.canCloneSelectedTrack(),
             variant = ThemedButtonVariant.OUTLINED,
             modifier = Modifier
-                .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("eep_track_clone"),
         ) {
@@ -1607,7 +1606,6 @@ private fun EepDayCycleTabContent(
             enabled = !working && !envLockedByRlva,
             variant = ThemedButtonVariant.OUTLINED,
             modifier = Modifier
-                .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("eep_track_load"),
         ) {
@@ -1622,7 +1620,6 @@ private fun EepDayCycleTabContent(
             enabled = !working && draft.canClearSelectedTrack(),
             variant = ThemedButtonVariant.OUTLINED,
             modifier = Modifier
-                .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("eep_track_clear"),
         ) {

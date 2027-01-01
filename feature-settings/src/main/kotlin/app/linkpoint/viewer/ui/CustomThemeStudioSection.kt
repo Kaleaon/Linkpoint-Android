@@ -511,6 +511,7 @@ fun CustomThemeStudioFooter(
         role = ThemedSurfaceRole.PANEL,
         containerColor = cs.surfaceContainerLow,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = true,
         modifier = modifier.fillMaxWidth(),
     ) {
         val contentCs = MaterialTheme.colorScheme

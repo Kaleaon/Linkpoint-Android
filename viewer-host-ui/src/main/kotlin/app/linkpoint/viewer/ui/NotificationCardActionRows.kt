@@ -87,6 +87,7 @@ private fun NotificationCardTitleRow(
                 containerColor = cs.primaryContainer,
                 contentColor = cs.onPrimaryContainer,
                 useDefaultBorder = false,
+                allowBorderlessInBrutalist = false,
                 modifier = Modifier.testTag("notification_new_badge_${item.id}"),
             ) {
                 Text(
@@ -103,6 +104,7 @@ private fun NotificationCardTitleRow(
                 containerColor = cs.surfaceContainerLowest,
                 contentColor = cs.onSurfaceVariant,
                 useDefaultBorder = false,
+                allowBorderlessInBrutalist = false,
             ) {
                 Text(
                     text = summary,

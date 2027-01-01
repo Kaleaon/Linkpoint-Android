@@ -47,6 +47,7 @@ fun FriendAliasAndSetsSection(
     onToggleSetMembership: (setId: String, isMember: Boolean) -> Unit,
     onOpenSetsManager: () -> Unit,
     modifier: Modifier = Modifier,
+    showTopDivider: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     var aliasDraft by remember(friend.id, resolved.alias) { mutableStateOf(resolved.alias.orEmpty()) }
@@ -57,7 +58,9 @@ fun FriendAliasAndSetsSection(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
-        ThemedHorizontalDivider()
+        if (showTopDivider) {
+            ThemedHorizontalDivider()
+        }
         ThemedSectionTitle(title = stringResource(UiComponentsR.string.social_contact_sets_alias_section))
         if (resolved.hasAlias && !friend.name.isNullOrBlank()) {
             Text(
