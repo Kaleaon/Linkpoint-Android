@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -40,6 +39,7 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.MovableReflowRowOrColumn
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -175,10 +175,9 @@ fun BodyShapePresetChipsRow(
     modifier: Modifier = Modifier,
 ) {
     val look = LocalLinkpointLook.current
-    Row(
+    LinkpointHorizontalScrollStrip(
         modifier = modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
             .testTag("shape_preset_row"),
         horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
         verticalAlignment = Alignment.CenterVertically,
@@ -417,6 +416,7 @@ fun BodyShapeMorphBlenderCard(
             }
 
             // 0-100% Morph Blend slider
+            val morphBlendLabel = stringResource(UiComponentsR.string.settings_outfits_appearance_morph_blend_label)
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
@@ -436,7 +436,7 @@ fun BodyShapeMorphBlenderCard(
                         secondaryColumnModifier = { Modifier.fillMaxWidth() },
                         primaryContent = { slotModifier ->
                             Text(
-                                text = stringResource(UiComponentsR.string.settings_outfits_appearance_morph_blend_label),
+                                text = morphBlendLabel,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = cs.onSurface,
                                 maxLines = if (useRow) 1 else 2,
@@ -483,7 +483,10 @@ fun BodyShapeMorphBlenderCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .semantics { stateDescription = "$percentInt%" }
+                        .semantics {
+                            contentDescription = morphBlendLabel
+                            stateDescription = "$percentInt%"
+                        }
                         .testTag("shape_morph_slider"),
                 )
             }

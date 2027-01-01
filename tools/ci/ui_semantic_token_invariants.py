@@ -458,7 +458,10 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         non_ui_root_composable_allowlist=frozenset(
             {
                 "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureBuildStudioHostBridge.kt",
+                "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureInventoryHostBridge.kt",
                 "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureSettingsHostBridge.kt",
+                "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureSocialHostBridge.kt",
+                "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureWorldToolsHostBridge.kt",
                 "app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt",
                 "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/PresenceLocalizationCompose.kt",
                 "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/theme/SubtleContainerTint.kt",
@@ -666,9 +669,6 @@ class UiRatchetedTokenAllowlists:
     legacy_literal_content_padding_allowlist: Mapping[str, int]
     legacy_literal_spacer_allowlist: Mapping[str, int]
     draw_round_rect_non_chamfer_allowlist: Mapping[str, int]
-    legacy_ad_hoc_max_width_breakpoint_allowlist: Mapping[str, int]
-    legacy_fixed_height_container_allowlist: Mapping[str, int]
-    legacy_ungated_multi_button_row_allowlist: Mapping[str, int]
     inline_spacing_override_allowlist: Mapping[str, int]
 
 
@@ -677,9 +677,6 @@ _RATCHETED_ALLOWLIST_MAP_KEYS = (
     "legacy_literal_content_padding_allowlist",
     "legacy_literal_spacer_allowlist",
     "draw_round_rect_non_chamfer_allowlist",
-    "legacy_ad_hoc_max_width_breakpoint_allowlist",
-    "legacy_fixed_height_container_allowlist",
-    "legacy_ungated_multi_button_row_allowlist",
     "inline_spacing_override_allowlist",
 )
 
@@ -692,9 +689,6 @@ def default_ui_ratcheted_token_allowlists() -> UiRatchetedTokenAllowlists:
         legacy_literal_content_padding_allowlist={},
         legacy_literal_spacer_allowlist={},
         draw_round_rect_non_chamfer_allowlist={},
-        legacy_ad_hoc_max_width_breakpoint_allowlist={},
-        legacy_fixed_height_container_allowlist={},
-        legacy_ungated_multi_button_row_allowlist={},
         inline_spacing_override_allowlist={},
     )
 
@@ -755,9 +749,6 @@ def load_ui_ratcheted_token_allowlists(
             legacy_literal_content_padding_allowlist=parsed_maps["legacy_literal_content_padding_allowlist"],
             legacy_literal_spacer_allowlist=parsed_maps["legacy_literal_spacer_allowlist"],
             draw_round_rect_non_chamfer_allowlist=parsed_maps["draw_round_rect_non_chamfer_allowlist"],
-            legacy_ad_hoc_max_width_breakpoint_allowlist=parsed_maps["legacy_ad_hoc_max_width_breakpoint_allowlist"],
-            legacy_fixed_height_container_allowlist=parsed_maps["legacy_fixed_height_container_allowlist"],
-            legacy_ungated_multi_button_row_allowlist=parsed_maps["legacy_ungated_multi_button_row_allowlist"],
             inline_spacing_override_allowlist=parsed_maps["inline_spacing_override_allowlist"],
         ),
         errors,
@@ -4458,9 +4449,6 @@ def check_ui_semantic_token_invariants(
     observed_literal_content_padding: dict[str, list[str]] = {}
     observed_literal_spacer: dict[str, list[str]] = {}
     observed_draw_round_rect: dict[str, list[str]] = {}
-    observed_ad_hoc_max_width: dict[str, list[str]] = {}
-    observed_fixed_height: dict[str, list[str]] = {}
-    observed_ungated_multi_button_row: dict[str, list[str]] = {}
     observed_inline_spacing_overrides: dict[str, list[str]] = {}
 
     for ui_key, source in ui_sources.items():
@@ -4818,10 +4806,18 @@ def check_ui_semantic_token_invariants(
             observed_non_spacing_waivers.setdefault(marker, set()).add(rel_ui)
 
         # Promoted zero-allowlist checks: literal CornerRadius(<n>.dp.toPx()), fixed .width(>=100.dp),
-        # ad-hoc maxHeight breakpoints, and raw LocalWindowInfo.current.containerSize dp breakpoints
+        # ad-hoc maxWidth/maxHeight breakpoints, fixed .height(>=40.dp) containers, un-gated
+        # multi-button Rows, and raw LocalWindowInfo.current.containerSize dp breakpoints
         violations.extend(find_literal_corner_radius_violations(source, display))
         violations.extend(find_fixed_width_container_violations(source, display))
+        violations.extend(find_ad_hoc_max_width_breakpoint_violations(source, display, rel_ui=rel_ui))
         violations.extend(find_ad_hoc_max_height_breakpoint_violations(source, display, rel_ui=rel_ui))
+        violations.extend(find_fixed_height_container_violations(source, display))
+        hr_row_hits, legacy_row_hits = find_ungated_multi_button_row_violations(
+            source, display, rel_ui=rel_ui
+        )
+        violations.extend(hr_row_hits)
+        violations.extend(legacy_row_hits)
         violations.extend(
             find_raw_window_container_size_breakpoint_violations(
                 source,
@@ -4831,7 +4827,7 @@ def check_ui_semantic_token_invariants(
             )
         )
 
-        # Promoted ratcheted checks: spacing, responsive layout, drawRoundRect, multi-button rows, inline overrides
+        # Promoted ratcheted checks: spacing, drawRoundRect, inline overrides
         pad_hits = find_literal_padding_violations(source, display)
         if pad_hits:
             observed_literal_padding.setdefault(rel_ui, []).extend(pad_hits)
@@ -4844,18 +4840,6 @@ def check_ui_semantic_token_invariants(
         drr_hits = find_unguarded_draw_round_rect_violations(source, display)
         if drr_hits:
             observed_draw_round_rect.setdefault(rel_ui, []).extend(drr_hits)
-        mw_hits = find_ad_hoc_max_width_breakpoint_violations(source, display, rel_ui=rel_ui)
-        if mw_hits:
-            observed_ad_hoc_max_width.setdefault(rel_ui, []).extend(mw_hits)
-        fh_hits = find_fixed_height_container_violations(source, display)
-        if fh_hits:
-            observed_fixed_height.setdefault(rel_ui, []).extend(fh_hits)
-        hr_row_hits, legacy_row_hits = find_ungated_multi_button_row_violations(
-            source, display, rel_ui=rel_ui
-        )
-        violations.extend(hr_row_hits)
-        if legacy_row_hits:
-            observed_ungated_multi_button_row.setdefault(rel_ui, []).extend(legacy_row_hits)
         override_hits = find_inline_spacing_override_markers(source, display)
         if override_hits:
             observed_inline_spacing_overrides.setdefault(rel_ui, []).extend(override_hits)
@@ -4996,36 +4980,6 @@ def check_ui_semantic_token_invariants(
             display_prefix_for_key=_display_for_ui_key,
             strict_manifest_checks=strict_manifest_checks,
             prune_stale_entries=True,
-        )
-    )
-    violations.extend(
-        _evaluate_ratcheted_count_map(
-            observed_ad_hoc_max_width,
-            ratcheted_allowlists.legacy_ad_hoc_max_width_breakpoint_allowlist,
-            allowlist_name="legacy_ad_hoc_max_width_breakpoint_allowlist",
-            label="ad-hoc maxWidth breakpoint",
-            display_prefix_for_key=_display_for_ui_key,
-            strict_manifest_checks=strict_manifest_checks,
-        )
-    )
-    violations.extend(
-        _evaluate_ratcheted_count_map(
-            observed_fixed_height,
-            ratcheted_allowlists.legacy_fixed_height_container_allowlist,
-            allowlist_name="legacy_fixed_height_container_allowlist",
-            label="fixed .height(>=40.dp) container",
-            display_prefix_for_key=_display_for_ui_key,
-            strict_manifest_checks=strict_manifest_checks,
-        )
-    )
-    violations.extend(
-        _evaluate_ratcheted_count_map(
-            observed_ungated_multi_button_row,
-            ratcheted_allowlists.legacy_ungated_multi_button_row_allowlist,
-            allowlist_name="legacy_ungated_multi_button_row_allowlist",
-            label="un-gated multi-button Row",
-            display_prefix_for_key=_display_for_ui_key,
-            strict_manifest_checks=strict_manifest_checks,
         )
     )
     violations.extend(
@@ -5711,7 +5665,7 @@ _BRUTALIST_UI_WASH_KNOWN_SUB_OPAQUE_ALPHAS = frozenset(
 )
 _BRUTALIST_UI_WASH_COPY_ALPHA_RE = re.compile(
     r"\.copy\s*\(\s*alpha\s*=\s*(?:if\s*\([^)]*\)\s*)?"
-    r"(?:(0?\.\d+)[fF]?|([A-Z][A-Z0-9_]*_ALPHA)\b|([a-z][A-Za-z0-9_]*Fraction)\b)"
+    r"(?:(0?\.\d+)[fF]?|([A-Z][A-Z0-9_]*_ALPHA)\b|([a-z][A-Za-z0-9_]*(?:Fraction|Alpha))\b)"
 )
 _BRUTALIST_TINTED_HELPER_CALL_RE = re.compile(
     r"\b(resolve(?:TintedSurface|StatusBadge|StatusCard)Colors)\s*\("
@@ -5743,7 +5697,10 @@ _BRUTALIST_UI_WASH_GUARD_RE = re.compile(
 _BRUTALIST_UI_WASH_HAIRLINE_RE = re.compile(
     r"(?:\.width\s*\(\s*[12]\.dp\s*\)|\.height\s*\(\s*[12]\.dp\s*\)|width\s*=\s*6\.dp)"
 )
-_BRUTALIST_UI_WASH_CANVAS_DRAW_RE = re.compile(r"(?:\bdraw[A-Z]\w*\s*\(|\bCanvas\s*\()")
+_BRUTALIST_UI_WASH_LABEL_FRAME_CALL_RE = re.compile(r"\bdrawProjectedLabelFrame\s*\(")
+_BRUTALIST_UI_WASH_CANVAS_DRAW_RE = re.compile(
+    r"(?:\bdraw(?!ProjectedLabelFrame\b)[A-Z]\w*\s*\(|\bCanvas\s*\()"
+)
 _BRUTALIST_UI_WASH_CANVAS_COMPOSABLE_RE = re.compile(r"\bCanvas\s*\(")
 _BRUTALIST_MODIFIER_ALPHA_DISABLED_RE = re.compile(
     r"(?:\bstateTokens\.disabledAlpha\b|\bdisabledAlpha\b|\bHIGH_CONTRAST_DISABLED_ALPHA\b|\bDISABLED_ALPHA\b)"
@@ -5851,6 +5808,19 @@ def find_unguarded_brutalist_ui_wash_violations(source: str, display_path: str) 
     fn_start_idx = 0
     fn_uses_tinted_helper = False
     fn_headers: list[tuple[int, bool]] = []
+    projected_label_frame_ranges: list[tuple[int, int]] = []
+    if "drawProjectedLabelFrame" in source:
+        for frame_match in _BRUTALIST_UI_WASH_LABEL_FRAME_CALL_RE.finditer(masked):
+            prefix_start = max(0, frame_match.start() - 16)
+            if re.search(r"\bfun\s+(?:\w+\.)?$", masked[prefix_start : frame_match.start()]) is not None:
+                continue
+            open_paren_idx = frame_match.end() - 1
+            close_paren_idx = _find_matching_paren(masked, open_paren_idx)
+            if close_paren_idx < 0:
+                continue
+            start_line = masked.count("\n", 0, frame_match.start())
+            end_line = masked.count("\n", 0, close_paren_idx)
+            projected_label_frame_ranges.append((start_line, end_line))
     if has_tinted_helper:
         for match in _BRUTALIST_TINTED_HELPER_CALL_RE.finditer(masked):
             # Skip function declarations (`fun resolveTintedSurfaceColors(...)`).
@@ -5931,13 +5901,18 @@ def find_unguarded_brutalist_ui_wash_violations(source: str, display_path: str) 
                 continue
             if _BRUTALIST_UI_WASH_HAIRLINE_RE.search(window_masked) is not None:
                 continue
-            canvas_start = max(fn_start_idx, idx - 12)
-            canvas_end = min(n_lines, idx + 20)
-            if (
-                _BRUTALIST_UI_WASH_CANVAS_DRAW_RE.search("\n".join(masked_lines[canvas_start : idx + 1])) is not None
-                or _BRUTALIST_UI_WASH_CANVAS_COMPOSABLE_RE.search("\n".join(masked_lines[idx + 1 : canvas_end])) is not None
-            ):
-                continue
+            in_projected_label_frame_call = any(
+                call_start <= idx <= call_end
+                for call_start, call_end in projected_label_frame_ranges
+            )
+            if not in_projected_label_frame_call:
+                canvas_start = max(fn_start_idx, idx - 12)
+                canvas_end = min(n_lines, idx + 20)
+                if (
+                    _BRUTALIST_UI_WASH_CANVAS_DRAW_RE.search("\n".join(masked_lines[canvas_start : idx + 1])) is not None
+                    or _BRUTALIST_UI_WASH_CANVAS_COMPOSABLE_RE.search("\n".join(masked_lines[idx + 1 : canvas_end])) is not None
+                ):
+                    continue
             raw_line = raw_lines[idx].strip() if idx < len(raw_lines) else ""
             violations.append(
                 f"{display_path}:{idx + 1}: unguarded sub-opaque .copy(alpha = {alpha_desc}) UI wash "
@@ -6022,6 +5997,9 @@ _MOTION_BARE_TRANSITION_CALL_RE = re.compile(
 _MOTION_TOKEN_SOURCE_REF_RE = re.compile(
     r"\b(?:LocalLinkpointMotion|rememberEffectiveLinkpointMotion|ResolvedMotionTokens)\b"
 )
+_MOTION_DECORATIVE_GATE_RE = re.compile(
+    r"\b(?:LocalDecorativeMotionAllowed|decorativeMotionAllowed|shouldRunDecorativeAnimation)\b"
+)
 
 
 def find_motion_token_bypass_violations(
@@ -6040,7 +6018,9 @@ def find_motion_token_bypass_violations(
        `LocalLinkpointMotion` / `rememberEffectiveLinkpointMotion`, with no raw `tween`/`spring`/
        `keyframes` literals.
     3. `rememberInfiniteTransition(...)` must be gated by `isMotionCollapsed` via
-       `LocalLinkpointMotion` / `rememberEffectiveLinkpointMotion`.
+       `LocalLinkpointMotion` / `rememberEffectiveLinkpointMotion` AND by decorative motion policy
+       (`LocalDecorativeMotionAllowed`, `decorativeMotionAllowed`, or
+       `shouldRunDecorativeAnimation`).
     4. `components/SkinSwitchControl.kt` must resolve `toggleSlideSpec` from motion tokens and
        contain zero raw `tween(` calls.
     """
@@ -6097,10 +6077,13 @@ def find_motion_token_bypass_violations(
             line_no = masked.count("\n", 0, match.start()) + 1
             ctx_start = max(0, line_no - 25)
             context = "\n".join(masked_lines[ctx_start:line_no])
-            if not has_motion_ref or "isMotionCollapsed" not in context:
+            has_decorative_gate = _MOTION_DECORATIVE_GATE_RE.search(context) is not None
+            if not has_motion_ref or "isMotionCollapsed" not in context or not has_decorative_gate:
                 violations.append(
                     f"{display_path}:{line_no}: rememberInfiniteTransition is not gated on "
-                    f"LocalLinkpointMotion isMotionCollapsed (use rememberEffectiveLinkpointMotion().isMotionCollapsed)"
+                    f"LocalLinkpointMotion isMotionCollapsed and decorative motion policy "
+                    f"(use AccessibleControlsDefaults.shouldRunDecorativeAnimation with "
+                    f"rememberEffectiveLinkpointMotion().isMotionCollapsed and LocalDecorativeMotionAllowed.current)"
                 )
 
     if is_skin_switch:

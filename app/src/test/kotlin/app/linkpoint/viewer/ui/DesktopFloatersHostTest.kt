@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
@@ -686,34 +687,49 @@ class DesktopFloatersHostTest {
             assertTrue("Caption button $action must preserve >= 48dp hit target height", hitBounds.height.value >= 47.5f)
         }
 
+        // Initially radar is focused (active) and friends is inactive; their titlebars paint
+        // horizontal Win95 gradients from start to end.
         val resolvedActiveGradient = activeGradient!!
         val resolvedInactiveGradient = inactiveGradient!!
-
-        // Initially radar is focused (active) and friends is inactive; their titlebar gradients match resolved stops.
-        fun sampleTitlebarStops(panelId: String): Pair<Color, Color> {
+        fun assertTitlebarGradient(
+            label: String,
+            panelId: String,
+            expected: Win95TitlebarGradientColors,
+        ) {
             val bmp = captureNodeBitmap(rootView, "floater_titlebar_$panelId")
             val sampleY = 2.coerceAtMost(bmp.height - 1)
-            val leftColor = Color(bmp.getPixel(1.coerceAtMost(bmp.width - 1), sampleY))
-            val rightColor = Color(bmp.getPixel((bmp.width - 2).coerceAtLeast(0), sampleY))
-            return leftColor to rightColor
+            val leftX = 1.coerceAtMost(bmp.width - 1)
+            val midX = bmp.width / 3
+            val rightX = (bmp.width - 2).coerceAtLeast(leftX)
+            val maxX = (bmp.width - 1).coerceAtLeast(1).toFloat()
+            assertColorClose(
+                "$label left stop must match Win95 gradient start",
+                expected.start,
+                Color(bmp.getPixel(leftX, sampleY)),
+                tolerance = 0.03f,
+            )
+            assertColorClose(
+                "$label mid stop must match interpolated Win95 gradient",
+                lerp(expected.start, expected.end, midX / maxX),
+                Color(bmp.getPixel(midX, sampleY)),
+                tolerance = 0.03f,
+            )
+            assertColorClose(
+                "$label right stop must match Win95 gradient end",
+                expected.end,
+                Color(bmp.getPixel(rightX, sampleY)),
+                tolerance = 0.03f,
+            )
         }
 
-        val (friendsStartBefore, friendsEndBefore) = sampleTitlebarStops("friends")
-        val (radarStartBefore, radarEndBefore) = sampleTitlebarStops("radar")
-        assertColorClose("Inactive Win95 titlebar start must match resolved inactive gradient start", resolvedInactiveGradient.start, friendsStartBefore)
-        assertColorClose("Inactive Win95 titlebar end must match resolved inactive gradient end", resolvedInactiveGradient.end, friendsEndBefore)
-        assertColorClose("Active Win95 titlebar start must match resolved active gradient start", resolvedActiveGradient.start, radarStartBefore)
-        assertColorClose("Active Win95 titlebar end must match resolved active gradient end", resolvedActiveGradient.end, radarEndBefore)
+        assertTitlebarGradient("Inactive Win95 titlebar (friends before focus)", "friends", resolvedInactiveGradient)
+        assertTitlebarGradient("Active Win95 titlebar (radar before focus)", "radar", resolvedActiveGradient)
 
         // Focusing friends transitions friends to active gradient and radar to inactive gradient.
         composeRule.onNodeWithTag("floater_titlebar_friends").performClick()
         composeRule.waitForIdle()
-        val (friendsStartAfter, friendsEndAfter) = sampleTitlebarStops("friends")
-        val (radarStartAfter, radarEndAfter) = sampleTitlebarStops("radar")
-        assertColorClose("Focused Win95 titlebar start must transition to active gradient start", resolvedActiveGradient.start, friendsStartAfter)
-        assertColorClose("Focused Win95 titlebar end must transition to active gradient end", resolvedActiveGradient.end, friendsEndAfter)
-        assertColorClose("Unfocused Win95 titlebar start must transition to inactive gradient start", resolvedInactiveGradient.start, radarStartAfter)
-        assertColorClose("Unfocused Win95 titlebar end must transition to inactive gradient end", resolvedInactiveGradient.end, radarEndAfter)
+        assertTitlebarGradient("Focused Win95 titlebar (friends after focus)", "friends", resolvedActiveGradient)
+        assertTitlebarGradient("Unfocused Win95 titlebar (radar after focus)", "radar", resolvedInactiveGradient)
 
         // Shading collapses the floater height to the titlebar height (>= 48dp minimum touch target) plus sharp bevel insets.
         composeRule.onNodeWithTag("floater_shade_friends").performClick()

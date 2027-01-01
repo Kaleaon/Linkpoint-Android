@@ -114,6 +114,7 @@ fun BuildStudioFoliageSection(
     canRez: Boolean,
     selection: FoliageRezzerSelectionState,
     onStatus: (String, Boolean) -> Unit,
+    showCardChrome: Boolean = true,
 ) {
     val resources = LocalContext.current.resources
     val density = LocalLinkpointLook.current.densityTokens
@@ -153,17 +154,15 @@ fun BuildStudioFoliageSection(
         onStatus(message, false)
     }
 
-    ThemedCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("build_foliage_card"),
-    ) {
+    val foliageContent: @Composable () -> Unit = {
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_section_linden_foliage))
+            if (showCardChrome) {
+                ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_section_linden_foliage))
+            }
             ThemedRadioChipGroup(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalSpacing = density.itemSpacing,
@@ -345,5 +344,16 @@ fun BuildStudioFoliageSection(
                 }
             }
         }
+    }
+    if (showCardChrome) {
+        ThemedCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("build_foliage_card"),
+        ) {
+            foliageContent()
+        }
+    } else {
+        foliageContent()
     }
 }

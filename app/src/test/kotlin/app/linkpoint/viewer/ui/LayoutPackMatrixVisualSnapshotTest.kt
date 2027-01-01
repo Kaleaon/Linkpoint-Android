@@ -154,6 +154,11 @@ object LayoutPackVisualSnapshotSpec : VisualSnapshotSuiteSpec {
             }
         }
 
+    override val strictDesktopSnapshotFileNames: Set<String>
+        get() = LayoutPacks.ALL.mapTo(linkedSetOf()) { pack ->
+            snapshotFileName(packKey = pack.key, bucket = BUCKET_DESKTOP_1280DP_CHAT)
+        }
+
     override fun ownsSnapshotFile(fileName: String): Boolean = fileName.startsWith("layout_pack_")
 
     fun snapshotFileName(packKey: String, bucket: String): String = "layout_pack_${packKey}_$bucket.png"
@@ -322,9 +327,10 @@ class LayoutPackMatrixVisualSnapshotTest {
                     observedViolations = violations,
                     baselineEntries = baselineEntries,
                 )
-                if (!evaluation.isClean) {
-                    failureReports += evaluation.formatFailureReport()
-                }
+                VisualSnapshotTestSupport.enforceLayoutInvariantEvaluation(
+                    evaluation = evaluation,
+                    collectFailures = failureReports,
+                )
             }
         } finally {
             if (initialConfig.hasDispatchedWindowInsets && resolvedHostView != null) {
@@ -470,9 +476,10 @@ class LayoutPackMatrixVisualSnapshotTest {
                         observedViolations = violations,
                         baselineEntries = baselineEntries,
                     )
-                    if (!evaluation.isClean) {
-                        failureReports += evaluation.formatFailureReport()
-                    }
+                    VisualSnapshotTestSupport.enforceLayoutInvariantEvaluation(
+                        evaluation = evaluation,
+                        collectFailures = failureReports,
+                    )
                 }
             }
         } finally {

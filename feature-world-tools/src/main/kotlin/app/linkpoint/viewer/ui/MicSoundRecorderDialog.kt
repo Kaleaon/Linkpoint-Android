@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -66,6 +68,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
+import app.linkpoint.viewer.ui.components.LocalAdaptiveDialogSpec
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -603,92 +608,20 @@ fun MicSoundRecorderDialog(
         recordJobRef.set(
             scope.launch {
                 val result = try {
-                    withContext(ioDispatcher) {
-                        if (captureRunner != null) {
-                            try {
-                                val mainExecutor = ctx.mainExecutor
-                                captureRunner(captureBuffer, { recordingFlag.get() }) { level, dur, rem ->
-                                    // Never block the capture loop on the main
-                                    // thread: a stalled UI (or a test thread
-                                    // parked on a latch) would otherwise wedge
-                                    // recording past a focus-loss stop.
-                                    mainExecutor.execute {
-                                        if (recordingFlag.get()) {
-                                            liveLevel = level
-                                            elapsedSec = dur
-                                            remainingSec = rem
-                                        }
-                                    }
-                                }.recoverCatching { err ->
-                                    throw MicRecorderLocalizedException(
-                                        (err as? MicRecorderLocalizedException)?.localizedReason
-                                            ?: ctx.getString(ViewerResourceBridge.stringResByName("upload_mic_unavailable", "Microphone audio recorder could not be initialized.")),
-                                    )
-                                }
-                            } catch (ce: CancellationException) {
-                                throw ce
-                            } catch (err: Exception) {
-                                Result.failure(err)
-                            }
-                        } else {
-                            var recorder: MicCaptureAudioHandle? = null
-                            var started = false
-                            try {
-                                if (!recordingFlag.get()) {
-                                    return@withContext Result.success(captureBuffer.toPcm16Array())
-                                }
-                                if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                                    throw SecurityException("RECORD_AUDIO permission denied")
-                                }
-                                @SuppressLint("MissingPermission")
-                                val created = audioFactory.createRecorder(WavPcmParser.SL_SAMPLE_RATE_HZ)
-                                recorder = created
-                                activeRecorder.set(created)
-                                created.startRecording()
-                                started = true
-                                captureMicPcmLoop(
-                                    captureBuffer = captureBuffer,
-                                    isRecordingActive = { recordingFlag.get() },
-                                    readChunk = { chunk -> created.read(chunk, 0, chunk.size) },
-                                    readErrorMessage = { code -> ctx.getString(FeatureWorldToolsR.string.upload_mic_read_failed, code) },
-                                    emptyCaptureMessage = ctx.getString(FeatureWorldToolsR.string.upload_mic_empty_capture),
-                                    onProgress = { level, dur, rem ->
-                                        // Post progress without suspending the
-                                        // capture loop on Dispatchers.Main, as
-                                        // playback already does via mainExecutor.
-                                        ctx.mainExecutor.execute {
-                                            if (recordingFlag.get()) {
-                                                liveLevel = level
-                                                elapsedSec = dur
-                                                remainingSec = rem
-                                            }
-                                        }
-                                    },
-                                ).recoverCatching { err ->
-                                    throw MicRecorderLocalizedException(
-                                        (err as? MicRecorderLocalizedException)?.localizedReason
-                                            ?: ctx.getString(ViewerResourceBridge.stringResByName("upload_mic_unavailable", "Microphone audio recorder could not be initialized.")),
-                                    )
-                                }
-                            } catch (ce: CancellationException) {
-                                throw ce
-                            } catch (err: Exception) {
-                                if (!recordingFlag.get()) {
-                                    Result.success(captureBuffer.toPcm16Array())
-                                } else {
-                                    Result.failure(err)
-                                }
-                            } finally {
-                                if (recorder != null) {
-                                    val _ = activeRecorder.compareAndSet(recorder, null)
-                                    if (started) {
-                                        val _ = runCatching { recorder.stop() }
-                                    }
-                                    val _ = runCatching { recorder.release() }
-                                }
-                            }
-                        }
-                    }
+                    runMicCapture(
+                        ctx = ctx,
+                        ioDispatcher = ioDispatcher,
+                        captureBuffer = captureBuffer,
+                        recordingFlag = recordingFlag,
+                        activeRecorder = activeRecorder,
+                        audioFactory = audioFactory,
+                        captureRunner = captureRunner,
+                        onProgress = { level, dur, rem ->
+                            liveLevel = level
+                            elapsedSec = dur
+                            remainingSec = rem
+                        },
+                    )
                 } finally {
                     recordingFlag.set(false)
                     isRecording = false
@@ -792,82 +725,17 @@ fun MicSoundRecorderDialog(
                         pcm
                     }
                     if (playablePcm.isEmpty() || !playingFlag.get()) return@launch
-                    withContext(ioDispatcher) {
-                        val failedMessage = ctx.getString(FeatureWorldToolsR.string.upload_mic_playback_failed)
-                        if (playbackRunner != null) {
-                            try {
-                                do {
-                                    playbackRunner(playablePcm, { playingFlag.get() }) { progress ->
-                                        ctx.mainExecutor.execute {
-                                            if (playingFlag.get()) {
-                                                playbackProgress = progress
-                                            }
-                                        }
-                                    }.getOrThrow()
-                                } while (loopPlayback && currentCoroutineContext().isActive && playingFlag.get())
-                            } catch (ce: CancellationException) {
-                                throw ce
-                            } catch (err: Exception) {
-                                if (playingFlag.get()) {
-                                    playbackError = MicRecorderLocalizedException(
-                                        (err as? MicRecorderLocalizedException)?.localizedReason
-                                            ?: failedMessage,
-                                    )
-                                }
-                            }
-                        } else {
-                            var track: MicPlaybackAudioHandle? = null
-                            var started = false
-                            try {
-                                if (!playingFlag.get()) return@withContext
-                                val created = audioFactory.createPlayer(WavPcmParser.SL_SAMPLE_RATE_HZ)
-                                track = created
-                                if (!created.isInitialized) {
-                                    playbackError = IllegalStateException("AudioTrack failed to initialize")
-                                    return@withContext
-                                }
-                                activePlayer.set(created)
-                                var lastReportedProgress = -1f
-                                val mainExecutor = ctx.mainExecutor
-                                playMicPcmLoop(
-                                    pcm = playablePcm,
-                                    trackState = AudioTrack.STATE_INITIALIZED,
-                                    isPlaybackActive = { playingFlag.get() },
-                                    startPlay = {
-                                        created.play()
-                                        started = true
-                                    },
-                                    writeChunk = { buffer, offset, count -> created.write(buffer, offset, count) },
-                                    playbackFailedMessage = failedMessage,
-                                    loop = loopPlayback,
-                                    onProgress = { progress ->
-                                        if (progress >= 1f || progress < lastReportedProgress || progress - lastReportedProgress >= 0.05f) {
-                                            lastReportedProgress = progress
-                                            mainExecutor.execute {
-                                                if (playingFlag.get()) {
-                                                    playbackProgress = progress
-                                                }
-                                            }
-                                        }
-                                    },
-                                ).getOrThrow()
-                            } catch (ce: CancellationException) {
-                                throw ce
-                            } catch (err: Exception) {
-                                if (playingFlag.get()) {
-                                    playbackError = err
-                                }
-                            } finally {
-                                if (track != null) {
-                                    val _ = activePlayer.compareAndSet(track, null)
-                                    if (started) {
-                                        val _ = runCatching { track.stop() }
-                                    }
-                                    val _ = runCatching { track.release() }
-                                }
-                            }
-                        }
-                    }
+                    playbackError = runMicPlayback(
+                        ctx = ctx,
+                        ioDispatcher = ioDispatcher,
+                        playablePcm = playablePcm,
+                        playingFlag = playingFlag,
+                        activePlayer = activePlayer,
+                        audioFactory = audioFactory,
+                        playbackRunner = playbackRunner,
+                        loopPlayback = loopPlayback,
+                        onProgress = { progress -> playbackProgress = progress },
+                    )
                 } finally {
                     playingFlag.set(false)
                     isPlaying = false
@@ -889,6 +757,7 @@ fun MicSoundRecorderDialog(
         title = stringResource(FeatureWorldToolsR.string.upload_mic_dialog_title),
         onDismissRequest = { requestDismiss() },
         archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+        scrollableBody = false,
         dismissButton = {
             ThemedButton(
                 enabled = !isEncodingWav,
@@ -902,102 +771,28 @@ fun MicSoundRecorderDialog(
         confirmButton = {
             val pcm = recordedPcm
             if (pcm != null && pcm.isNotEmpty() && !isRecording) {
-                ThemedButton(
-                    enabled = !isEncodingWav && selectedSamples > 0,
-                    onClick = {
-                        if (isEncodingWav) return@ThemedButton
-                        stopPlayback()
+                MicRecorderConfirmButton(
+                    pcm = pcm,
+                    isEncodingWav = isEncodingWav,
+                    selectedSamples = selectedSamples,
+                    isMultiChunk = isMultiChunk,
+                    includeLslScript = includeLslScript,
+                    loopEnabled = loopEnabled,
+                    clipBaseName = clipBaseName,
+                    chunkCount = chunkPlans.size,
+                    editSpec = buildCurrentEditSpec(pcm.size),
+                    applyDsp = hasEdits(pcm.size),
+                    wavEncoder = wavEncoder,
+                    onStopPlayback = { stopPlayback() },
+                    onStartEncoding = {
                         recorderError = null
                         isEncodingWav = true
-                        val editSpec = buildCurrentEditSpec(pcm.size)
-                        val applyDsp = hasEdits(pcm.size)
-                        val exportBaseName = clipBaseName
-                        val exportMultiChunk = isMultiChunk
-                        val exportIncludeLsl = includeLslScript
-                        val exportLoop = loopEnabled
-                        scope.launch {
-                            if (exportMultiChunk) {
-                                val splitRes = withContext(Dispatchers.Default) {
-                                    runCatching {
-                                        val processed = if (applyDsp) {
-                                            SoundStudioDsp.process(pcm, editSpec, WavPcmParser.SL_SAMPLE_RATE_HZ)
-                                        } else {
-                                            pcm
-                                        }
-                                        val split = SoundChunkSplicer.splitAndGenerateLsl(
-                                            pcm16Mono = processed,
-                                            baseName = exportBaseName,
-                                            sampleRateHz = WavPcmParser.SL_SAMPLE_RATE_HZ,
-                                            loopPlayback = exportLoop,
-                                        )
-                                        SoundStudioMultiChunkExport(
-                                            baseName = exportBaseName,
-                                            chunks = split.chunks,
-                                            includeLslScript = exportIncludeLsl,
-                                            lslScriptSource = if (exportIncludeLsl) split.lslScriptSource else "",
-                                            lslScriptName = split.lslScriptName,
-                                            loopPlayback = exportLoop,
-                                        )
-                                    }
-                                }
-                                isEncodingWav = false
-                                splitRes.onSuccess { export ->
-                                    onMultiChunkExport(export)
-                                }.onFailure {
-                                    recorderError = ctx.getString(FeatureWorldToolsR.string.upload_mic_encode_failed)
-                                }
-                            } else {
-                                val encoded = withContext(Dispatchers.Default) {
-                                    runCatching {
-                                        val processed = if (applyDsp) {
-                                            SoundStudioDsp.process(pcm, editSpec, WavPcmParser.SL_SAMPLE_RATE_HZ)
-                                        } else {
-                                            pcm
-                                        }
-                                        wavEncoder(processed)
-                                    }
-                                }
-                                isEncodingWav = false
-                                encoded.onSuccess { wavBytes ->
-                                    onRecorded(wavBytes, "$exportBaseName.wav")
-                                }.onFailure {
-                                    recorderError = ctx.getString(FeatureWorldToolsR.string.upload_mic_encode_failed)
-                                }
-                            }
-                        }
                     },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("mic_record_use_btn"),
-                ) {
-                    if (isEncodingWav) {
-                        CrystalLoader(
-                            size = 18.dp,
-                            variant = CrystalLoaderVariant.Inline,
-                            modifier = Modifier.testTag("mic_record_use_busy"),
-                        )
-                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                        Text(stringResource(FeatureWorldToolsR.string.upload_mic_encoding))
-                    } else if (isMultiChunk) {
-                        Text(
-                            if (includeLslScript) {
-                                pluralStringResource(
-                                    FeatureWorldToolsR.plurals.upload_mic_studio_queue_chunks_lsl,
-                                    chunkPlans.size,
-                                    chunkPlans.size,
-                                )
-                            } else {
-                                pluralStringResource(
-                                    FeatureWorldToolsR.plurals.upload_mic_studio_queue_chunks,
-                                    chunkPlans.size,
-                                    chunkPlans.size,
-                                )
-                            },
-                        )
-                    } else {
-                        Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                        Text(stringResource(FeatureWorldToolsR.string.upload_mic_use_clip))
-                    }
-                }
+                    onFinishEncoding = { isEncodingWav = false },
+                    onEncodeError = { recorderError = it },
+                    onRecorded = onRecorded,
+                    onMultiChunkExport = onMultiChunkExport,
+                )
             }
         },
     ) {
@@ -1055,6 +850,330 @@ fun MicSoundRecorderDialog(
         )
     }
 
+    MicRecorderAuxiliaryDialogs(
+        showLslPreview = showLslPreview,
+        chunkPlans = chunkPlans,
+        clipBaseName = clipBaseName,
+        loopEnabled = loopEnabled,
+        showDiscardConfirm = showDiscardConfirm,
+        onDismissLslPreview = { showLslPreview = false },
+        onConfirmDiscard = {
+            showDiscardConfirm = false
+            stopRecording()
+            stopPlayback()
+            onDismiss()
+        },
+        onDismissDiscard = { showDiscardConfirm = false },
+    )
+}
+
+private suspend fun runMicCapture(
+    ctx: Context,
+    ioDispatcher: CoroutineDispatcher,
+    captureBuffer: MicPcmCaptureBuffer,
+    recordingFlag: AtomicBoolean,
+    activeRecorder: AtomicReference<MicCaptureAudioHandle?>,
+    audioFactory: MicRecorderAudioFactory,
+    captureRunner: (suspend (MicPcmCaptureBuffer, () -> Boolean, suspend (Float, Float, Float) -> Unit) -> Result<ShortArray>)?,
+    onProgress: (level: Float, dur: Float, rem: Float) -> Unit,
+): Result<ShortArray> = withContext(ioDispatcher) {
+    if (captureRunner != null) {
+        try {
+            val mainExecutor = ctx.mainExecutor
+            captureRunner(captureBuffer, { recordingFlag.get() }) { level, dur, rem ->
+                // Never block the capture loop on the main thread: a stalled UI
+                // (or a test thread parked on a latch) would otherwise wedge
+                // recording past a focus-loss stop.
+                mainExecutor.execute {
+                    if (recordingFlag.get()) {
+                        onProgress(level, dur, rem)
+                    }
+                }
+            }.recoverCatching { err ->
+                throw MicRecorderLocalizedException(
+                    (err as? MicRecorderLocalizedException)?.localizedReason
+                        ?: ctx.getString(ViewerResourceBridge.stringResByName("upload_mic_unavailable", "Microphone audio recorder could not be initialized.")),
+                )
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (err: Exception) {
+            Result.failure(err)
+        }
+    } else {
+        var recorder: MicCaptureAudioHandle? = null
+        var started = false
+        try {
+            if (!recordingFlag.get()) {
+                return@withContext Result.success(captureBuffer.toPcm16Array())
+            }
+            if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                throw SecurityException("RECORD_AUDIO permission denied")
+            }
+            @SuppressLint("MissingPermission")
+            val created = audioFactory.createRecorder(WavPcmParser.SL_SAMPLE_RATE_HZ)
+            recorder = created
+            activeRecorder.set(created)
+            created.startRecording()
+            started = true
+            captureMicPcmLoop(
+                captureBuffer = captureBuffer,
+                isRecordingActive = { recordingFlag.get() },
+                readChunk = { chunk -> created.read(chunk, 0, chunk.size) },
+                readErrorMessage = { code -> ctx.getString(FeatureWorldToolsR.string.upload_mic_read_failed, code) },
+                emptyCaptureMessage = ctx.getString(FeatureWorldToolsR.string.upload_mic_empty_capture),
+                onProgress = { level, dur, rem ->
+                    // Post progress without suspending the capture loop on
+                    // Dispatchers.Main, as playback already does via mainExecutor.
+                    ctx.mainExecutor.execute {
+                        if (recordingFlag.get()) {
+                            onProgress(level, dur, rem)
+                        }
+                    }
+                },
+            ).recoverCatching { err ->
+                throw MicRecorderLocalizedException(
+                    (err as? MicRecorderLocalizedException)?.localizedReason
+                        ?: ctx.getString(ViewerResourceBridge.stringResByName("upload_mic_unavailable", "Microphone audio recorder could not be initialized.")),
+                )
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (err: Exception) {
+            if (!recordingFlag.get()) {
+                Result.success(captureBuffer.toPcm16Array())
+            } else {
+                Result.failure(err)
+            }
+        } finally {
+            if (recorder != null) {
+                val _ = activeRecorder.compareAndSet(recorder, null)
+                if (started) {
+                    val _ = runCatching { recorder.stop() }
+                }
+                val _ = runCatching { recorder.release() }
+            }
+        }
+    }
+}
+
+private suspend fun runMicPlayback(
+    ctx: Context,
+    ioDispatcher: CoroutineDispatcher,
+    playablePcm: ShortArray,
+    playingFlag: AtomicBoolean,
+    activePlayer: AtomicReference<MicPlaybackAudioHandle?>,
+    audioFactory: MicRecorderAudioFactory,
+    playbackRunner: (suspend (ShortArray, () -> Boolean, suspend (Float) -> Unit) -> Result<Unit>)?,
+    loopPlayback: Boolean,
+    onProgress: (Float) -> Unit,
+): Throwable? = withContext(ioDispatcher) {
+    var playbackError: Throwable? = null
+    val failedMessage = ctx.getString(FeatureWorldToolsR.string.upload_mic_playback_failed)
+    if (playbackRunner != null) {
+        try {
+            do {
+                playbackRunner(playablePcm, { playingFlag.get() }) { progress ->
+                    ctx.mainExecutor.execute {
+                        if (playingFlag.get()) {
+                            onProgress(progress)
+                        }
+                    }
+                }.getOrThrow()
+            } while (loopPlayback && currentCoroutineContext().isActive && playingFlag.get())
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (err: Exception) {
+            if (playingFlag.get()) {
+                playbackError = MicRecorderLocalizedException(
+                    (err as? MicRecorderLocalizedException)?.localizedReason
+                        ?: failedMessage,
+                )
+            }
+        }
+    } else {
+        var track: MicPlaybackAudioHandle? = null
+        var started = false
+        try {
+            if (!playingFlag.get()) return@withContext null
+            val created = audioFactory.createPlayer(WavPcmParser.SL_SAMPLE_RATE_HZ)
+            track = created
+            if (!created.isInitialized) {
+                return@withContext IllegalStateException("AudioTrack failed to initialize")
+            }
+            activePlayer.set(created)
+            var lastReportedProgress = -1f
+            val mainExecutor = ctx.mainExecutor
+            playMicPcmLoop(
+                pcm = playablePcm,
+                trackState = AudioTrack.STATE_INITIALIZED,
+                isPlaybackActive = { playingFlag.get() },
+                startPlay = {
+                    created.play()
+                    started = true
+                },
+                writeChunk = { buffer, offset, count -> created.write(buffer, offset, count) },
+                playbackFailedMessage = failedMessage,
+                loop = loopPlayback,
+                onProgress = { progress ->
+                    if (progress >= 1f || progress < lastReportedProgress || progress - lastReportedProgress >= 0.05f) {
+                        lastReportedProgress = progress
+                        mainExecutor.execute {
+                            if (playingFlag.get()) {
+                                onProgress(progress)
+                            }
+                        }
+                    }
+                },
+            ).getOrThrow()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (err: Exception) {
+            if (playingFlag.get()) {
+                playbackError = err
+            }
+        } finally {
+            if (track != null) {
+                val _ = activePlayer.compareAndSet(track, null)
+                if (started) {
+                    val _ = runCatching { track.stop() }
+                }
+                val _ = runCatching { track.release() }
+            }
+        }
+    }
+    playbackError
+}
+
+@Composable
+private fun MicRecorderConfirmButton(
+    pcm: ShortArray,
+    isEncodingWav: Boolean,
+    selectedSamples: Int,
+    isMultiChunk: Boolean,
+    includeLslScript: Boolean,
+    loopEnabled: Boolean,
+    clipBaseName: String,
+    chunkCount: Int,
+    editSpec: SoundStudioEditSpec,
+    applyDsp: Boolean,
+    wavEncoder: (ShortArray) -> ByteArray,
+    onStopPlayback: () -> Unit,
+    onStartEncoding: () -> Unit,
+    onFinishEncoding: () -> Unit,
+    onEncodeError: (String) -> Unit,
+    onRecorded: (wavBytes: ByteArray, suggestedName: String) -> Unit,
+    onMultiChunkExport: ((SoundStudioMultiChunkExport) -> Unit)?,
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    ThemedButton(
+        enabled = !isEncodingWav && selectedSamples > 0,
+        onClick = {
+            if (isEncodingWav) return@ThemedButton
+            onStopPlayback()
+            onStartEncoding()
+            val exportBaseName = clipBaseName
+            val exportIncludeLsl = includeLslScript
+            val exportLoop = loopEnabled
+            val multiChunkCallback = if (isMultiChunk) onMultiChunkExport else null
+            scope.launch {
+                if (multiChunkCallback != null) {
+                    val splitRes = withContext(Dispatchers.Default) {
+                        runCatching {
+                            val processed = if (applyDsp) {
+                                SoundStudioDsp.process(pcm, editSpec, WavPcmParser.SL_SAMPLE_RATE_HZ)
+                            } else {
+                                pcm
+                            }
+                            val split = SoundChunkSplicer.splitAndGenerateLsl(
+                                pcm16Mono = processed,
+                                baseName = exportBaseName,
+                                sampleRateHz = WavPcmParser.SL_SAMPLE_RATE_HZ,
+                                loopPlayback = exportLoop,
+                            )
+                            SoundStudioMultiChunkExport(
+                                baseName = exportBaseName,
+                                chunks = split.chunks,
+                                includeLslScript = exportIncludeLsl,
+                                lslScriptSource = if (exportIncludeLsl) split.lslScriptSource else "",
+                                lslScriptName = split.lslScriptName,
+                                loopPlayback = exportLoop,
+                            )
+                        }
+                    }
+                    onFinishEncoding()
+                    splitRes.onSuccess { export ->
+                        multiChunkCallback(export)
+                    }.onFailure {
+                        onEncodeError(ctx.getString(FeatureWorldToolsR.string.upload_mic_encode_failed))
+                    }
+                } else {
+                    val encoded = withContext(Dispatchers.Default) {
+                        runCatching {
+                            val processed = if (applyDsp) {
+                                SoundStudioDsp.process(pcm, editSpec, WavPcmParser.SL_SAMPLE_RATE_HZ)
+                            } else {
+                                pcm
+                            }
+                            wavEncoder(processed)
+                        }
+                    }
+                    onFinishEncoding()
+                    encoded.onSuccess { wavBytes ->
+                        onRecorded(wavBytes, "$exportBaseName.wav")
+                    }.onFailure {
+                        onEncodeError(ctx.getString(FeatureWorldToolsR.string.upload_mic_encode_failed))
+                    }
+                }
+            }
+        },
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("mic_record_use_btn"),
+    ) {
+        if (isEncodingWav) {
+            CrystalLoader(
+                size = 18.dp,
+                variant = CrystalLoaderVariant.Inline,
+                modifier = Modifier.testTag("mic_record_use_busy"),
+            )
+            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+            Text(stringResource(FeatureWorldToolsR.string.upload_mic_encoding))
+        } else if (isMultiChunk) {
+            Text(
+                if (includeLslScript) {
+                    pluralStringResource(
+                        FeatureWorldToolsR.plurals.upload_mic_studio_queue_chunks_lsl,
+                        chunkCount,
+                        chunkCount,
+                    )
+                } else {
+                    pluralStringResource(
+                        FeatureWorldToolsR.plurals.upload_mic_studio_queue_chunks,
+                        chunkCount,
+                        chunkCount,
+                    )
+                },
+            )
+        } else {
+            Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+            Text(stringResource(FeatureWorldToolsR.string.upload_mic_use_clip))
+        }
+    }
+}
+
+@Composable
+private fun MicRecorderAuxiliaryDialogs(
+    showLslPreview: Boolean,
+    chunkPlans: List<SoundChunkPlan>,
+    clipBaseName: String,
+    loopEnabled: Boolean,
+    showDiscardConfirm: Boolean,
+    onDismissLslPreview: () -> Unit,
+    onConfirmDiscard: () -> Unit,
+    onDismissDiscard: () -> Unit,
+) {
+    val ctx = LocalContext.current
     if (showLslPreview && chunkPlans.size > 1) {
         val previewSource = remember(chunkPlans, clipBaseName, loopEnabled) {
             SoundChunkSplicer.generateLslSequentialPlayerScript(
@@ -1070,7 +1189,7 @@ fun MicSoundRecorderDialog(
                 val cm = ctx.getSystemService(ClipboardManager::class.java)
                 cm?.setPrimaryClip(ClipData.newPlainText(clipBaseName, previewSource))
             },
-            onDismiss = { showLslPreview = false },
+            onDismiss = onDismissLslPreview,
         )
     }
 
@@ -1082,15 +1201,8 @@ fun MicSoundRecorderDialog(
             keepEditingLabel = stringResource(FeatureWorldToolsR.string.upload_mic_discard_keep),
             discardTestTag = "mic_record_discard_confirm_btn",
             keepEditingTestTag = "mic_record_discard_keep_btn",
-            onDiscard = {
-                showDiscardConfirm = false
-                stopRecording()
-                stopPlayback()
-                onDismiss()
-            },
-            onKeepEditing = {
-                showDiscardConfirm = false
-            },
+            onDiscard = onConfirmDiscard,
+            onKeepEditing = onDismissDiscard,
         )
     }
 }
@@ -1177,6 +1289,11 @@ private fun MicSoundRecorderDialogContent(
         else -> StatusBadgeTone.NEUTRAL
     }
     val countdownSpoken = stringResource(FeatureWorldToolsR.string.upload_mic_countdown_a11y, remainingSec)
+    val twoColumn = LocalAdaptiveDialogSpec.current.twoColumn
+    val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+    val statusScrollState = rememberScrollState()
+    val controlsScrollState = rememberScrollState()
+    val singleColumnScrollState = rememberScrollState()
     val hasRecordedClip = recordedPcm != null && recordedPcm.isNotEmpty() && !isRecording
 
     Box(modifier = Modifier.fillMaxWidth()) {
@@ -1190,223 +1307,263 @@ private fun MicSoundRecorderDialogContent(
             modifier = Modifier.fillMaxWidth().testTag("mic_record_dialog"),
             verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(FeatureWorldToolsR.string.upload_mic_studio_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(density.compactSpacing))
-                ThemedStatusBadge(
-                    label = statusBadgeLabel,
-                    icon = statusBadgeIcon,
-                    tone = statusBadgeTone,
-                    modifier = Modifier.testTag("mic_record_status_badge"),
-                )
-            }
-
-            recorderError?.let { err ->
-                ThemedInlineStatusBanner(
-                    message = err,
-                    modifier = Modifier.testTag("mic_record_error"),
-                    tone = StatusBadgeTone.ERROR,
-                    textStyle = MaterialTheme.typography.bodySmall,
-                    liveRegionMode = LiveRegionMode.Assertive,
-                )
-            }
-
-            if (hasRecordedClip) {
-                val totalDurationSec = recordedPcm.size.toFloat() / WavPcmParser.SL_SAMPLE_RATE_HZ.toFloat()
-                SoundStudioWaveformScrubber(
-                    waveformPeaks = waveformPeaks,
-                    totalDurationSec = totalDurationSec,
-                    trimStartFraction = trimStartFraction,
-                    trimEndFraction = trimEndFraction,
-                    playbackProgress = playbackProgress,
-                    isPlaying = isPlaying,
-                    chunkPlans = chunkPlans,
-                    enabled = !isEncodingWav,
-                    onTrimStartChange = onTrimStartChange,
-                    onTrimEndChange = onTrimEndChange,
-                )
-            } else {
-                ThemedAdaptiveKeyValueRow(
-                    labelWeight = 0.6f,
-                    valueWeight = 0.4f,
-                    rowVerticalAlignment = Alignment.CenterVertically,
-                    label = { labelModifier ->
-                        Text(
-                            text = stringResource(
-                                FeatureWorldToolsR.string.upload_mic_studio_elapsed_max,
-                                elapsedSec,
-                                maxDurationSec,
-                            ),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = if (isRecording) cs.error else cs.onSurface,
-                            modifier = labelModifier.testTag("mic_record_elapsed"),
-                        )
-                    },
-                    value = { valueModifier ->
-                        Text(
-                            text = stringResource(ViewerResourceBridge.stringResByName("upload_mic_countdown", "-%1\$.1fs"), remainingSec),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = cs.onSurfaceVariant,
-                            modifier = valueModifier
-                                .semantics { contentDescription = countdownSpoken }
-                                .testTag("mic_record_countdown"),
-                        )
-                    },
-                )
-
-                Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
-                    Text(
-                        text = stringResource(FeatureWorldToolsR.string.upload_mic_level_label),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.clearAndSetSemantics {},
-                    )
-                    ThemedLinearTrack(
-                        progress = liveLevel.coerceIn(0f, 1f),
-                        height = 10.dp,
-                        contentDescription = stringResource(FeatureWorldToolsR.string.upload_mic_level_label),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("mic_record_level_meter"),
-                    )
-                }
-            }
-
-            if (isPlaying) {
-                Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
-                    Text(
-                        text = stringResource(FeatureWorldToolsR.string.upload_mic_playback_progress),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.clearAndSetSemantics {},
-                    )
-                    ThemedLinearTrack(
-                        progress = playbackProgress.coerceIn(0f, 1f),
-                        height = 8.dp,
-                        contentDescription = stringResource(FeatureWorldToolsR.string.upload_mic_playback_progress),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("mic_record_playback_progress"),
-                    )
-                }
-            }
-
-            AdaptiveActionButtonGroup(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalSpacing = density.listSpacing,
-            ) { itemModifier ->
-                val recordButtonStateDesc = stringResource(
-                    when {
-                        isRecording -> FeatureWorldToolsR.string.upload_mic_status_recording
-                        recordedPcm != null -> FeatureWorldToolsR.string.upload_mic_status_recorded
-                        else -> FeatureWorldToolsR.string.upload_mic_status_ready
-                    },
-                )
-                ThemedButton(
-                    enabled = isRecording || !isEncodingWav,
-                    onClick = {
-                        if (isRecording) onStopRecording() else onStartRecording()
-                    },
-                    playInteractionSound = false,
-                    stateDescription = recordButtonStateDesc,
-                    modifier = itemModifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag(if (isRecording) "mic_record_stop_btn" else "mic_record_start_btn"),
-                ) {
-                    Icon(
-                        when {
-                            isRecording -> LinkpointIcons.Media.Stop
-                            recordedPcm == null -> LinkpointIcons.Media.VoiceMic
-                            else -> LinkpointIcons.Media.VoiceMic
-                        },
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                    Text(
-                        stringResource(
-                            when {
-                                isRecording -> FeatureWorldToolsR.string.upload_mic_stop
-                                recordedPcm == null -> FeatureWorldToolsR.string.upload_mic_start
-                                else -> FeatureWorldToolsR.string.upload_mic_retake
-                            },
-                        ),
-                    )
-                }
-
-                if (hasRecordedClip) {
-                    ThemedButton(
-                        enabled = !isEncodingWav,
-                        onClick = {
-                            if (isPlaying) onStopPlayback() else onStartPlayback(recordedPcm)
-                        },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        playInteractionSound = false,
-                        modifier = itemModifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("mic_record_play_btn"),
+            MovableTwoPaneContainer(
+                useTwoPane = twoColumn,
+                layoutKey = Pair(twoColumn, isUnifiedScroll),
+                twoPaneModifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
+                stackedModifier = if (isUnifiedScroll) {
+                    Modifier.fillMaxWidth()
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(singleColumnScrollState)
+                },
+                primaryTwoPaneModifier = {
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(statusScrollState)
+                },
+                secondaryTwoPaneModifier = {
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(controlsScrollState)
+                },
+                horizontalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+                primaryContent = { paneModifier ->
+                    Column(
+                        modifier = paneModifier.testTag("mic_record_status_pane"),
+                        verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
                     ) {
-                        Icon(
-                            if (isPlaying) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                        Text(
-                            stringResource(
-                                if (isPlaying) FeatureWorldToolsR.string.upload_mic_stop_play else FeatureWorldToolsR.string.upload_mic_play,
-                            ),
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(FeatureWorldToolsR.string.upload_mic_studio_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(density.compactSpacing))
+                            ThemedStatusBadge(
+                                label = statusBadgeLabel,
+                                icon = statusBadgeIcon,
+                                tone = statusBadgeTone,
+                                modifier = Modifier.testTag("mic_record_status_badge"),
+                            )
+                        }
+
+                        if (hasRecordedClip) {
+                            val totalDurationSec = recordedPcm.size.toFloat() / WavPcmParser.SL_SAMPLE_RATE_HZ.toFloat()
+                            SoundStudioWaveformScrubber(
+                                waveformPeaks = waveformPeaks,
+                                totalDurationSec = totalDurationSec,
+                                trimStartFraction = trimStartFraction,
+                                trimEndFraction = trimEndFraction,
+                                playbackProgress = playbackProgress,
+                                isPlaying = isPlaying,
+                                chunkPlans = chunkPlans,
+                                enabled = !isEncodingWav,
+                                onTrimStartChange = onTrimStartChange,
+                                onTrimEndChange = onTrimEndChange,
+                            )
+                        } else {
+                            ThemedAdaptiveKeyValueRow(
+                                labelWeight = 0.6f,
+                                valueWeight = 0.4f,
+                                rowVerticalAlignment = Alignment.CenterVertically,
+                                label = { labelModifier ->
+                                    Text(
+                                        text = stringResource(
+                                            FeatureWorldToolsR.string.upload_mic_studio_elapsed_max,
+                                            elapsedSec,
+                                            maxDurationSec,
+                                        ),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = if (isRecording) cs.error else cs.onSurface,
+                                        modifier = labelModifier.testTag("mic_record_elapsed"),
+                                    )
+                                },
+                                value = { valueModifier ->
+                                    Text(
+                                        text = stringResource(ViewerResourceBridge.stringResByName("upload_mic_countdown", "-%1\$.1fs"), remainingSec),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = cs.onSurfaceVariant,
+                                        modifier = valueModifier
+                                            .semantics { contentDescription = countdownSpoken }
+                                            .testTag("mic_record_countdown"),
+                                    )
+                                },
+                            )
+
+                            Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
+                                Text(
+                                    text = stringResource(FeatureWorldToolsR.string.upload_mic_level_label),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier.clearAndSetSemantics {},
+                                )
+                                ThemedLinearTrack(
+                                    progress = liveLevel.coerceIn(0f, 1f),
+                                    height = 10.dp,
+                                    contentDescription = stringResource(FeatureWorldToolsR.string.upload_mic_level_label),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("mic_record_level_meter"),
+                                )
+                            }
+                        }
+
+                        if (isPlaying) {
+                            Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
+                                Text(
+                                    text = stringResource(FeatureWorldToolsR.string.upload_mic_playback_progress),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier.clearAndSetSemantics {},
+                                )
+                                ThemedLinearTrack(
+                                    progress = playbackProgress.coerceIn(0f, 1f),
+                                    height = 8.dp,
+                                    contentDescription = stringResource(FeatureWorldToolsR.string.upload_mic_playback_progress),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("mic_record_playback_progress"),
+                                )
+                            }
+                        }
                     }
+                },
+                secondaryContent = { paneModifier ->
+                    Column(
+                        modifier = paneModifier.testTag("mic_record_controls_pane"),
+                        verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+                    ) {
+                        recorderError?.let { err ->
+                            ThemedInlineStatusBanner(
+                                message = err,
+                                modifier = Modifier.testTag("mic_record_error"),
+                                tone = StatusBadgeTone.ERROR,
+                                textStyle = MaterialTheme.typography.bodySmall,
+                                liveRegionMode = LiveRegionMode.Assertive,
+                            )
+                        }
 
-                    ThemedChip(
-                        onClick = onToggleLoop,
-                        selected = loopEnabled,
-                        enabled = !isEncodingWav,
-                        leadingIcon = {
-                            Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                        },
-                        label = {
-                            Text(stringResource(FeatureWorldToolsR.string.upload_mic_studio_loop))
-                        },
-                        modifier = itemModifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("mic_studio_loop_btn"),
-                    )
-                }
-            }
+                        AdaptiveActionButtonGroup(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalSpacing = density.listSpacing,
+                        ) { itemModifier ->
+                            val recordButtonStateDesc = stringResource(
+                                when {
+                                    isRecording -> FeatureWorldToolsR.string.upload_mic_status_recording
+                                    recordedPcm != null -> FeatureWorldToolsR.string.upload_mic_status_recorded
+                                    else -> FeatureWorldToolsR.string.upload_mic_status_ready
+                                },
+                            )
+                            ThemedButton(
+                                enabled = isRecording || !isEncodingWav,
+                                onClick = {
+                                    if (isRecording) onStopRecording() else onStartRecording()
+                                },
+                                playInteractionSound = false,
+                                stateDescription = recordButtonStateDesc,
+                                modifier = itemModifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag(if (isRecording) "mic_record_stop_btn" else "mic_record_start_btn"),
+                            ) {
+                                Icon(
+                                    when {
+                                        isRecording -> LinkpointIcons.Media.Stop
+                                        recordedPcm == null -> LinkpointIcons.Media.VoiceMic
+                                        else -> LinkpointIcons.Media.VoiceMic
+                                    },
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                                Text(
+                                    stringResource(
+                                        when {
+                                            isRecording -> FeatureWorldToolsR.string.upload_mic_stop
+                                            recordedPcm == null -> FeatureWorldToolsR.string.upload_mic_start
+                                            else -> FeatureWorldToolsR.string.upload_mic_retake
+                                        },
+                                    ),
+                                )
+                            }
 
-            if (hasRecordedClip) {
-                SoundStudioDspChipsRow(
-                    fadeInEnabled = fadeInEnabled,
-                    fadeOutEnabled = fadeOutEnabled,
-                    normalizeEnabled = normalizeEnabled,
-                    enabled = !isEncodingWav,
-                    onToggleFadeIn = onToggleFadeIn,
-                    onToggleFadeOut = onToggleFadeOut,
-                    onToggleNormalize = onToggleNormalize,
-                )
+                            if (hasRecordedClip) {
+                                ThemedButton(
+                                    enabled = !isEncodingWav,
+                                    onClick = {
+                                        if (isPlaying) onStopPlayback() else onStartPlayback(recordedPcm)
+                                    },
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    playInteractionSound = false,
+                                    modifier = itemModifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("mic_record_play_btn"),
+                                ) {
+                                    Icon(
+                                        if (isPlaying) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                                    Text(
+                                        stringResource(
+                                            if (isPlaying) FeatureWorldToolsR.string.upload_mic_stop_play else FeatureWorldToolsR.string.upload_mic_play,
+                                        ),
+                                    )
+                                }
 
-                if (chunkPlans.size > 1) {
-                    SoundStudioAutoSplitCard(
-                        chunkPlans = chunkPlans,
-                        estimatedFeeLinden = estimatedFeeLinden,
-                        includeLslScript = includeLslScript,
-                        enabled = !isEncodingWav,
-                        onToggleIncludeLsl = onToggleIncludeLsl,
-                        onPreviewLsl = onPreviewLsl,
-                    )
-                }
-            }
+                                ThemedChip(
+                                    onClick = onToggleLoop,
+                                    selected = loopEnabled,
+                                    enabled = !isEncodingWav,
+                                    leadingIcon = {
+                                        Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    },
+                                    label = {
+                                        Text(stringResource(FeatureWorldToolsR.string.upload_mic_studio_loop))
+                                    },
+                                    modifier = itemModifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("mic_studio_loop_btn"),
+                                )
+                            }
+                        }
+
+                        if (hasRecordedClip) {
+                            SoundStudioDspChipsRow(
+                                fadeInEnabled = fadeInEnabled,
+                                fadeOutEnabled = fadeOutEnabled,
+                                normalizeEnabled = normalizeEnabled,
+                                enabled = !isEncodingWav,
+                                onToggleFadeIn = onToggleFadeIn,
+                                onToggleFadeOut = onToggleFadeOut,
+                                onToggleNormalize = onToggleNormalize,
+                            )
+
+                            if (chunkPlans.size > 1) {
+                                SoundStudioAutoSplitCard(
+                                    chunkPlans = chunkPlans,
+                                    estimatedFeeLinden = estimatedFeeLinden,
+                                    includeLslScript = includeLslScript,
+                                    enabled = !isEncodingWav,
+                                    onToggleIncludeLsl = onToggleIncludeLsl,
+                                    onPreviewLsl = onPreviewLsl,
+                                )
+                            }
+                        }
+                    }
+                },
+            )
         }
     }
 }

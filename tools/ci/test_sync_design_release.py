@@ -84,6 +84,23 @@ def _extract_run_blocks(workflow_text: str) -> list[str]:
     return blocks
 
 
+_GRADLEW_CMD_RE = re.compile(r"(?:^|[\s'\"(&|;])\./gradlew(?=$|[\s'\"])")
+_SPOTLESS_TASK_RE = re.compile(r"(?:^|[\s'\"(=:])spotless(?:Check|Apply)(?=$|[\s'\")])")
+
+
+def _extract_gradlew_invocations(workflow_text: str) -> list[str]:
+    invocations: list[str] = []
+    for block in _extract_run_blocks(workflow_text):
+        unfolded = re.sub(r"\\\r?\n", " ", block)
+        for raw_line in unfolded.splitlines():
+            stripped = raw_line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            if _GRADLEW_CMD_RE.search(stripped):
+                invocations.append(" ".join(stripped.split()))
+    return invocations
+
+
 class SyncDesignReleaseTest(unittest.TestCase):
     def _write_mock_bundle(self, bundle_dir: Path, tag: str = "v1.0.0", commit: str = "a" * 40):
         bundles = {}
@@ -91,7 +108,9 @@ class SyncDesignReleaseTest(unittest.TestCase):
             "canonical-tokens.json",
             "icon-registry.v1.json",
             "skin-contracts.v1.json",
+            "skin-contracts.v2.json",
             "navigation-taxonomy.v1.json",
+            "declutter-contracts.v1.json",
             "screen-catalog.json",
         ):
             payload = json.dumps({"schemaVersion": 1, "sourceCommit": commit, "name": name}) + "\n"
@@ -127,9 +146,13 @@ class SyncDesignReleaseTest(unittest.TestCase):
             self.assertTrue((repo_dir / "app/src/main/design-tokens/canonical-tokens.json").is_file())
             self.assertTrue((repo_dir / "app/src/main/design-tokens/icon-registry.v1.json").is_file())
             self.assertTrue((repo_dir / "app/src/main/design-tokens/skin-contracts.v1.json").is_file())
+            self.assertTrue((repo_dir / "app/src/main/design-tokens/skin-contracts.v2.json").is_file())
             self.assertTrue((repo_dir / "app/src/main/design-tokens/release-manifest.json").is_file())
             self.assertTrue(
                 (repo_dir / "app/src/test/resources/navigation/navigation-taxonomy.v1.json").is_file()
+            )
+            self.assertTrue(
+                (repo_dir / "app/src/test/resources/navigation/declutter-contracts.v1.json").is_file()
             )
             self.assertTrue((repo_dir / "app/src/test/resources/screen-catalog.json").is_file())
 
@@ -395,14 +418,37 @@ class SyncDesignReleaseTest(unittest.TestCase):
         # Design drift check fails closed on commits/main and passes --fail-on-drift.
         self.assertIn("repos/Kaleaon/linkpoint-design/commits/main", drift_wf)
         self.assertIn("--fail-on-drift", drift_wf)
+        self.assertIn("app/src/test/resources/navigation/declutter-contracts.v1.json", drift_wf)
+        self.assertIn("app/src/test/resources/navigation/declutter-contracts.v1.json", sync_wf)
 
-        # Sync design tokens formats with Spotless, mints verified PR token, uses GIT_ASKPASS,
+        # Sync design tokens keeps Spotless enabled on Spotless invocations while opting out on
+        # non-Spotless Gradle invocations, mints verified PR token, uses GIT_ASKPASS,
         # and keeps echo-loop prevention trailers intact.
-        self.assertNotIn("-Plinkpoint.enableSpotless=false", sync_wf)
+        sync_gradlew_invocations = _extract_gradlew_invocations(sync_wf)
+        spotless_invocations = [
+            inv for inv in sync_gradlew_invocations if _SPOTLESS_TASK_RE.search(inv)
+        ]
+        generate_invocations = [
+            inv for inv in sync_gradlew_invocations if ":app:generateDesignTokens" in inv
+        ]
+        self.assertTrue(
+            spotless_invocations,
+            "sync-design-tokens.yml must include Spotless ./gradlew invocations",
+        )
+        self.assertTrue(
+            generate_invocations,
+            "sync-design-tokens.yml must include :app:generateDesignTokens ./gradlew invocation",
+        )
+        for invocation in spotless_invocations:
+            self.assertNotIn("-Plinkpoint.enableSpotless=false", invocation)
+        for invocation in generate_invocations:
+            self.assertIn("-Plinkpoint.enableSpotless=false", invocation)
         self.assertIn(":viewer-theme:spotlessApply", sync_wf)
         self.assertIn(":wear:spotlessApply", sync_wf)
         self.assertIn(":viewer-theme:spotlessCheck", sync_wf)
         self.assertIn(":wear:spotlessCheck", sync_wf)
+        self.assertIn(":app:verifyDesignTokensParity", sync_wf)
+        self.assertIn("app/src/test/resources/navigation/declutter-contracts.v1.json", sync_wf)
         self.assertLess(sync_wf.index("spotlessApply"), sync_wf.index("spotlessCheck"))
 
         self.assertIn("environment: pr-automation", sync_wf)
@@ -461,6 +507,10 @@ class DispatchDesignUpstreamWorkflowTest(unittest.TestCase):
         )
         for expected_path in EXPECTED_SKIN_CONTROL_PATHS:
             self.assertIn(expected_path, watched_paths)
+        self.assertIn(
+            "app/src/test/resources/navigation/declutter-contracts.v1.json",
+            watched_paths,
+        )
 
         for pattern in watched_paths:
             proc = subprocess.run(

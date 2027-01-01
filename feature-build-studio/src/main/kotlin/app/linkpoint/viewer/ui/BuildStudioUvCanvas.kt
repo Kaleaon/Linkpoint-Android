@@ -427,6 +427,7 @@ fun BuildStudioUvCanvasCard(
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
             containerColor = cs.surfaceContainerHigh,
+            enabled = enabled,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("${tagPrefix}_uv_canvas_card"),
@@ -491,6 +492,7 @@ fun BuildStudioUvCanvasCard(
                     containerColor = contentCs.surfaceContainerLowest,
                     shape = LocalLinkpointLook.current.cardShape,
                     allowRuleBorderRouting = false,
+                    enabled = enabled,
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
                         .viewportBoundedAspectRatio(
@@ -792,6 +794,7 @@ fun BuildStudioUvCanvasCard(
                                 role = ThemedSurfaceRole.TILE,
                                 containerColor = contentCs.hudOverlaySurface(look),
                                 allowRuleBorderRouting = false,
+                                enabled = enabled,
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
                                     .padding(density.listSpacing)
@@ -807,92 +810,44 @@ fun BuildStudioUvCanvasCard(
                         }
 
                         if (!lockAspect && enabled) {
-                            val uHandleDesc = stringResource(BuildStudioR.string.world_build_studio_uv_axis_u_handle_cd)
-                            val vHandleDesc = stringResource(BuildStudioR.string.world_build_studio_uv_axis_v_handle_cd)
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .align(Alignment.CenterEnd)
-                                    .size(48.dp)
-                                    .semantics { contentDescription = uHandleDesc }
-                                    .pointerInput(enabled) {
-                                        detectDragGestures(
-                                            onDragStart = {
-                                                isGestureActive = true
-                                                currentOnGestureActiveChange(true)
-                                            },
-                                            onDragEnd = {
-                                                isGestureActive = false
-                                                currentOnGestureActiveChange(false)
-                                            },
-                                            onDragCancel = {
-                                                isGestureActive = false
-                                                currentOnGestureActiveChange(false)
-                                            },
-                                        ) { change, dragAmount ->
-                                            change.consume()
-                                            val nextRaw = BuildStudioTextureLogic.applyUvAxisDrag(
-                                                raw = rawTransform,
-                                                deltaPxU = dragAmount.x,
-                                                deltaPxV = 0f,
-                                                canvasSizePx = canvasWidthPx.coerceAtLeast(1f),
-                                            )
-                                            emitQuantized(nextRaw)
-                                        }
-                                    }
-                                    .testTag("${tagPrefix}_uv_axis_u_handle"),
-                            ) {
-                                ThemedSurface(
-                                    role = ThemedSurfaceRole.TILE,
-                                    containerColor = contentCs.hudOverlaySurface(look),
-                                    shape = look.badgeShape,
-                                    borderColor = contentCs.primary,
-                                    allowRuleBorderRouting = false,
-                                    modifier = Modifier.size(16.dp),
-                                ) {}
-                            }
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .size(48.dp)
-                                    .semantics { contentDescription = vHandleDesc }
-                                    .pointerInput(enabled) {
-                                        detectDragGestures(
-                                            onDragStart = {
-                                                isGestureActive = true
-                                                currentOnGestureActiveChange(true)
-                                            },
-                                            onDragEnd = {
-                                                isGestureActive = false
-                                                currentOnGestureActiveChange(false)
-                                            },
-                                            onDragCancel = {
-                                                isGestureActive = false
-                                                currentOnGestureActiveChange(false)
-                                            },
-                                        ) { change, dragAmount ->
-                                            change.consume()
-                                            val nextRaw = BuildStudioTextureLogic.applyUvAxisDrag(
-                                                raw = rawTransform,
-                                                deltaPxU = 0f,
-                                                deltaPxV = dragAmount.y,
-                                                canvasSizePx = canvasWidthPx.coerceAtLeast(1f),
-                                            )
-                                            emitQuantized(nextRaw)
-                                        }
-                                    }
-                                    .testTag("${tagPrefix}_uv_axis_v_handle"),
-                            ) {
-                                ThemedSurface(
-                                    role = ThemedSurfaceRole.TILE,
-                                    containerColor = contentCs.hudOverlaySurface(look),
-                                    shape = look.badgeShape,
-                                    borderColor = contentCs.primary,
-                                    allowRuleBorderRouting = false,
-                                    modifier = Modifier.size(16.dp),
-                                ) {}
-                            }
+                            BuildStudioUvAxisDragHandle(
+                                contentDescription = stringResource(BuildStudioR.string.world_build_studio_uv_axis_u_handle_cd),
+                                tag = "${tagPrefix}_uv_axis_u_handle",
+                                enabled = enabled,
+                                onGestureActiveChange = { active ->
+                                    isGestureActive = active
+                                    currentOnGestureActiveChange(active)
+                                },
+                                onDrag = { dragAmount ->
+                                    val nextRaw = BuildStudioTextureLogic.applyUvAxisDrag(
+                                        raw = rawTransform,
+                                        deltaPxU = dragAmount.x,
+                                        deltaPxV = 0f,
+                                        canvasSizePx = canvasWidthPx.coerceAtLeast(1f),
+                                    )
+                                    emitQuantized(nextRaw)
+                                },
+                                modifier = Modifier.align(Alignment.CenterEnd),
+                            )
+                            BuildStudioUvAxisDragHandle(
+                                contentDescription = stringResource(BuildStudioR.string.world_build_studio_uv_axis_v_handle_cd),
+                                tag = "${tagPrefix}_uv_axis_v_handle",
+                                enabled = enabled,
+                                onGestureActiveChange = { active ->
+                                    isGestureActive = active
+                                    currentOnGestureActiveChange(active)
+                                },
+                                onDrag = { dragAmount ->
+                                    val nextRaw = BuildStudioTextureLogic.applyUvAxisDrag(
+                                        raw = rawTransform,
+                                        deltaPxU = 0f,
+                                        deltaPxV = dragAmount.y,
+                                        canvasSizePx = canvasWidthPx.coerceAtLeast(1f),
+                                    )
+                                    emitQuantized(nextRaw)
+                                },
+                                modifier = Modifier.align(Alignment.BottomCenter),
+                            )
                         }
                     }
                 }
@@ -944,77 +899,109 @@ fun BuildStudioUvCanvasCard(
         }
 
         // Interactive filter chips + Reset UV
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        UvFilterChipsRow(
+            tagPrefix = tagPrefix,
+            enabled = enabled,
+            showLivePreviewToggle = showLivePreviewToggle,
+            livePreviewEnabled = livePreviewEnabled,
+            onLivePreviewToggle = onLivePreviewToggle,
+            lockAspect = lockAspect,
+            onToggleLockAspect = { lockAspect = !lockAspect },
+            snapRotation15 = snapRotation15,
+            onToggleSnapRotation15 = {
+                val next = !snapRotation15
+                snapRotation15 = next
+                if (next) {
+                    val quantized = BuildStudioTextureLogic.quantizeUvTransform(
+                        state = uvTransform,
+                        snapRotation15 = true,
+                        snapRepeatQuarter = snapRepeatQuarter,
+                    )
+                    rawTransform = quantized
+                    lastEmitted = quantized
+                    onTransformChange(quantized)
+                }
+            },
+            snapRepeatQuarter = snapRepeatQuarter,
+            onToggleSnapRepeatQuarter = {
+                val next = !snapRepeatQuarter
+                snapRepeatQuarter = next
+                if (next) {
+                    val quantized = BuildStudioTextureLogic.quantizeUvTransform(
+                        state = uvTransform,
+                        snapRotation15 = snapRotation15,
+                        snapRepeatQuarter = true,
+                    )
+                    rawTransform = quantized
+                    lastEmitted = quantized
+                    onTransformChange(quantized)
+                }
+            },
+            onResetUv = resetUv,
+        )
+    }
+}
+
+@Composable
+private fun UvFilterChipsRow(
+    tagPrefix: String,
+    enabled: Boolean,
+    showLivePreviewToggle: Boolean,
+    livePreviewEnabled: Boolean,
+    onLivePreviewToggle: ((Boolean) -> Unit)?,
+    lockAspect: Boolean,
+    onToggleLockAspect: () -> Unit,
+    snapRotation15: Boolean,
+    onToggleSnapRotation15: () -> Unit,
+    snapRepeatQuarter: Boolean,
+    onToggleSnapRepeatQuarter: () -> Unit,
+    onResetUv: () -> Unit,
+) {
+    val density = LocalLinkpointLook.current.densityTokens
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+    ) {
+        if (showLivePreviewToggle && onLivePreviewToggle != null) {
+            ThemedToggleChip(
+                checked = livePreviewEnabled && enabled,
+                enabled = enabled,
+                onClick = { onLivePreviewToggle(!livePreviewEnabled) },
+                label = { Text(stringResource(BuildStudioR.string.world_build_studio_uv_chip_live_preview)) },
+                modifier = Modifier.testTag("${tagPrefix}_uv_live_preview_chip"),
+            )
+        }
+        ThemedToggleChip(
+            checked = lockAspect,
+            enabled = enabled,
+            onClick = onToggleLockAspect,
+            label = { Text(stringResource(BuildStudioR.string.world_build_studio_uv_chip_lock_aspect)) },
+            modifier = Modifier.testTag("${tagPrefix}_uv_lock_aspect_chip"),
+        )
+        ThemedToggleChip(
+            checked = snapRotation15,
+            enabled = enabled,
+            onClick = onToggleSnapRotation15,
+            label = { Text(stringResource(BuildStudioR.string.world_build_studio_uv_chip_snap_rotation)) },
+            modifier = Modifier.testTag("${tagPrefix}_uv_snap_rotation_chip"),
+        )
+        ThemedToggleChip(
+            checked = snapRepeatQuarter,
+            enabled = enabled,
+            onClick = onToggleSnapRepeatQuarter,
+            label = { Text(stringResource(BuildStudioR.string.world_build_studio_uv_chip_snap_quarter)) },
+            modifier = Modifier.testTag("${tagPrefix}_uv_snap_repeat_chip"),
+        )
+        ThemedButton(
+            onClick = onResetUv,
+            enabled = enabled,
+            variant = ThemedButtonVariant.TEXT,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("${tagPrefix}_uv_reset_button"),
         ) {
-            if (showLivePreviewToggle && onLivePreviewToggle != null) {
-                ThemedToggleChip(
-                    checked = livePreviewEnabled && enabled,
-                    enabled = enabled,
-                    onClick = { onLivePreviewToggle(!livePreviewEnabled) },
-                    label = { Text(stringResource(BuildStudioR.string.world_build_studio_uv_chip_live_preview)) },
-                    modifier = Modifier.testTag("${tagPrefix}_uv_live_preview_chip"),
-                )
-            }
-            ThemedToggleChip(
-                checked = lockAspect,
-                enabled = enabled,
-                onClick = { lockAspect = !lockAspect },
-                label = { Text(stringResource(BuildStudioR.string.world_build_studio_uv_chip_lock_aspect)) },
-                modifier = Modifier.testTag("${tagPrefix}_uv_lock_aspect_chip"),
-            )
-            ThemedToggleChip(
-                checked = snapRotation15,
-                enabled = enabled,
-                onClick = {
-                    val next = !snapRotation15
-                    snapRotation15 = next
-                    if (next) {
-                        val quantized = BuildStudioTextureLogic.quantizeUvTransform(
-                            state = uvTransform,
-                            snapRotation15 = true,
-                            snapRepeatQuarter = snapRepeatQuarter,
-                        )
-                        rawTransform = quantized
-                        lastEmitted = quantized
-                        onTransformChange(quantized)
-                    }
-                },
-                label = { Text(stringResource(BuildStudioR.string.world_build_studio_uv_chip_snap_rotation)) },
-                modifier = Modifier.testTag("${tagPrefix}_uv_snap_rotation_chip"),
-            )
-            ThemedToggleChip(
-                checked = snapRepeatQuarter,
-                enabled = enabled,
-                onClick = {
-                    val next = !snapRepeatQuarter
-                    snapRepeatQuarter = next
-                    if (next) {
-                        val quantized = BuildStudioTextureLogic.quantizeUvTransform(
-                            state = uvTransform,
-                            snapRotation15 = snapRotation15,
-                            snapRepeatQuarter = true,
-                        )
-                        rawTransform = quantized
-                        lastEmitted = quantized
-                        onTransformChange(quantized)
-                    }
-                },
-                label = { Text(stringResource(BuildStudioR.string.world_build_studio_uv_chip_snap_quarter)) },
-                modifier = Modifier.testTag("${tagPrefix}_uv_snap_repeat_chip"),
-            )
-            ThemedButton(
-                onClick = resetUv,
-                enabled = enabled,
-                variant = ThemedButtonVariant.TEXT,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("${tagPrefix}_uv_reset_button"),
-            ) {
-                Text(stringResource(BuildStudioR.string.world_build_studio_uv_reset))
-            }
+            Text(stringResource(BuildStudioR.string.world_build_studio_uv_reset))
         }
     }
 }
@@ -1212,6 +1199,48 @@ fun BuildStudioUvFlipToggleRow(
                 .weight(1f)
                 .testTag("${tagPrefix}_flip_v"),
         )
+    }
+}
+
+@Composable
+private fun BuildStudioUvAxisDragHandle(
+    contentDescription: String,
+    tag: String,
+    enabled: Boolean,
+    onGestureActiveChange: (Boolean) -> Unit,
+    onDrag: (Offset) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val contentCs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val currentOnGestureActiveChange by rememberUpdatedState(onGestureActiveChange)
+    val currentOnDrag by rememberUpdatedState(onDrag)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(48.dp)
+            .semantics { this.contentDescription = contentDescription }
+            .pointerInput(enabled) {
+                detectDragGestures(
+                    onDragStart = { currentOnGestureActiveChange(true) },
+                    onDragEnd = { currentOnGestureActiveChange(false) },
+                    onDragCancel = { currentOnGestureActiveChange(false) },
+                ) { change, dragAmount ->
+                    change.consume()
+                    currentOnDrag(dragAmount)
+                }
+            }
+            .testTag(tag),
+    ) {
+        ThemedSurface(
+            role = ThemedSurfaceRole.TILE,
+            containerColor = contentCs.hudOverlaySurface(look),
+            shape = look.badgeShape,
+            borderColor = contentCs.primary,
+            allowRuleBorderRouting = false,
+            enabled = enabled,
+            modifier = Modifier.size(16.dp),
+        ) {}
     }
 }
 
