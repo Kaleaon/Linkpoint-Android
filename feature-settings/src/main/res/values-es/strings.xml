@@ -1010,7 +1010,7 @@
     <string name="settings_lovense_sending_pulse">Enviando pulso de prueba…</string>
     <string name="settings_lovense_subtitle_disabled">Discapacitados (opt-in)</string>
     <string name="settings_lovense_subtitle_enabled">Activado · %1$s · Cap %2$d/20</string>
-    <string name="settings_lovense_subtitle_paused">Pausa · Comida de parada de pánico</string>
+    <string name="settings_lovense_subtitle_paused">En pausa · Parada de pánico activa</string>
     <string name="settings_lovense_test_pulse">Pulso de ensayo</string>
     <string name="settings_lovense_test_pulse_failed">Error en el pulso de prueba: %1$s</string>
     <string name="settings_lovense_test_pulse_sent">¡Pulso de prueba enviado!</string>

@@ -59,6 +59,7 @@ import app.linkpoint.feature.buildstudio.R as BuildStudioR
  * Compact inline Grid & Frame bar placed at the top of [BuildStudioObjectTab]:
  * - World / Local / Reference coordinate frame chips (equal-width row, >= 48dp tall)
  * - Snap toggle chip (showing effective grid unit) + Grid Options dialog button
+ * - Edit axis at root switch row anchoring gizmo pivot on the root prim
  * - Optional Reference prim picker row when [BuildCoordinateFrame.REFERENCE] is active
  */
 @Composable
@@ -69,6 +70,7 @@ fun BuildStudioGridFrameBar(
     enabled: Boolean,
     onSelectFrame: (BuildCoordinateFrame) -> Unit,
     onToggleSnap: (Boolean) -> Unit,
+    onToggleEditAxisAtRoot: (Boolean) -> Unit,
     onSelectReferenceLocalId: (Long) -> Unit,
     onOpenGridOptions: () -> Unit,
     modifier: Modifier = Modifier,
@@ -216,6 +218,15 @@ fun BuildStudioGridFrameBar(
                     gridOptionsButton(Modifier.weight(1f))
                 }
             }
+
+            ThemedSwitchRow(
+                title = stringResource(BuildStudioR.string.world_build_studio_edit_axis_at_root_label),
+                summary = stringResource(BuildStudioR.string.world_build_studio_edit_axis_at_root_summary),
+                checked = settings.editAxisAtRoot,
+                enabled = enabled,
+                onCheckedChange = onToggleEditAxisAtRoot,
+                modifier = Modifier.testTag("build_grid_edit_axis_at_root"),
+            )
 
             if (settings.frame == BuildCoordinateFrame.REFERENCE) {
                 val activeCandidate = referenceCandidates.firstOrNull { it.localId == selectedReferenceLocalId }

@@ -244,7 +244,7 @@
     <string name="offline_grid_cache_gauge_cd">Uso da capacidade de cache offline</string>
     <string name="offline_grid_cache_gauge_state">%1$s usados de %2$s (%3$d%%)</string>
     <string name="region_debug_console_open_cd">Abrir console de depuração da região</string>
-    <string name="render_engine_status_gpu">GPU Detectado: %1$s · Activo: %2$s</string>
+    <string name="render_engine_status_gpu">GPU Detectado: %1$s · Ativo: %2$s</string>
     <string name="render_engine_status_requested_active">Solicitado: %1$s · Ativo: %2$s</string>
     <string name="render_fallback_dismiss_action">Dispensar</string>
     <string name="render_fallback_retry_filament">Tentar Filament novamente</string>
@@ -384,7 +384,7 @@
     <string name="settings_background_exact_alarm_title">Alarmes e lembretes</string>
     <string name="settings_background_exact_alarm_unavailable">Não foi possível abrir automaticamente as configurações de Alarmes e lembretes. Abra as Configurações do Android, vá em Apps, selecione Linkpoint e permita Alarmes e lembretes.</string>
     <string name="settings_background_keep_wifi_on_summary_off">Desativado — permite que o Android suspenda o Wi-Fi quando ocioso para economizar bateria</string>
-    <string name="settings_background_keep_wifi_on_summary_on">Activo: mantém uma trava Wi-Fi de baixa latência enquanto faz login para reduzir as gotas de fundo.</string>
+    <string name="settings_background_keep_wifi_on_summary_on">Ativo — mantém uma trava Wi-Fi de baixa latência enquanto você está ativo, em chamadas de voz ou reconectando, e a libera quando ocioso em segundo plano</string>
     <string name="settings_background_keep_wifi_on_title">Mantenha o Wi-Fi acordado enquanto conectado.</string>
     <string name="settings_backup_auto_backup_summary">Incluir preferências não secretas do viewer no Backup Automático criptografado do Android e na Transferência de Dispositivo. Desative para manter as configurações locais mantendo a exportação manual.</string>
     <string name="settings_backup_auto_backup_title">Backup automático de configurações do Android</string>
@@ -1010,7 +1010,7 @@
     <string name="settings_lovense_sending_pulse">Enviando pulso de teste…</string>
     <string name="settings_lovense_subtitle_disabled">Desativado (opt-in)</string>
     <string name="settings_lovense_subtitle_enabled">Activado · %1$s · Cap %2$d/20</string>
-    <string name="settings_lovense_subtitle_paused">Pausa! Pânico! Pare!</string>
+    <string name="settings_lovense_subtitle_paused">Pausado · Parada de emergência ativa</string>
     <string name="settings_lovense_test_pulse">Teste o pulso.</string>
     <string name="settings_lovense_test_pulse_failed">Falha no pulso de teste: %1$s</string>
     <string name="settings_lovense_test_pulse_sent">Pulso de teste enviado!</string>

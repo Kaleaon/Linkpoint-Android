@@ -384,7 +384,7 @@
     <string name="settings_background_exact_alarm_title">알람 및 리마인더</string>
     <string name="settings_background_exact_alarm_unavailable">알람 및 리마인더 설정을 자동으로 열 수 없습니다. Android 설정에서 앱으로 이동하여 Linkpoint를 선택하고 알람 및 리마인더를 허용하세요.</string>
     <string name="settings_background_keep_wifi_on_summary_off">오프 - idle이 배터리를 저장 할 때 Android 수면 Wi-Fi를 허용합니다.</string>
-    <string name="settings_background_keep_wifi_on_summary_on">Active - 백그라운드 드롭을 줄이기 위해 로그인 한 동안 저속 Wi-Fi 잠금을 보유</string>
+    <string name="settings_background_keep_wifi_on_summary_on">활성 — 사용 중이거나 음성 통화 중 또는 재연결 중에는 저지연 Wi-Fi 잠금을 유지하고, 백그라운드에서 유휴 상태일 때는 해제합니다</string>
     <string name="settings_background_keep_wifi_on_title">Wi-Fi를 연결하는 동안 유지하십시오</string>
     <string name="settings_backup_auto_backup_summary">암호화된 Android 자동 백업 및 기기 전송에 비비밀 뷰어 설정을 포함합니다. 끄면 수동 내보내기를 유지하면서 설정을 기기에만 보관합니다.</string>
     <string name="settings_backup_auto_backup_title">Android 설정 자동 백업</string>
@@ -645,7 +645,7 @@
     <string name="settings_compact_density_summary_on">사용 중 — 48dp 터치 영역을 유지하면서 모든 레이아웃의 여백과 목록 간격을 좁힙니다</string>
     <string name="settings_compact_density_title">컴팩트 밀도 모드</string>
     <string name="settings_connection_auto_reconnect_summary_off">떨어져 - 다시 로그인 할 때까지 떨어졌다 연결 유지</string>
-    <string name="settings_connection_auto_reconnect_summary_on">Active - 연결 방울 또는 네트워크를 전환하면 Linkpoint는 마지막 위치에 다시 로그인합니다.</string>
+    <string name="settings_connection_auto_reconnect_summary_on">활성 — 연결이 끊어지거나 네트워크가 변경되면 Linkpoint가 마지막 위치로 자동 재로그인합니다</string>
     <string name="settings_connection_auto_reconnect_title">네트워크 변경 후 자동 연결</string>
     <string name="settings_connection_disk_cache_title">디스크 캐시 용량</string>
     <string name="settings_connection_handoff_enabled_summary_off">꺼짐 — Linkpoint가 근처 Android 17 기기에 활성 세션 탐색 상태를 알리지 않습니다</string>
@@ -1003,14 +1003,14 @@
     <string name="settings_lovense_https_title">로컬 .lovense.club HTTPS 사용</string>
     <string name="settings_lovense_intensity_cap_label">인텐스 캡</string>
     <string name="settings_lovense_intensity_cap_summary">이 천장에 모든 스크립팅 기능과 패턴 모터 레벨을 클램프</string>
-    <string name="settings_lovense_open_control_sheet">열린 제어 및 Panic 스톱 시트</string>
+    <string name="settings_lovense_open_control_sheet">제어 및 긴급 정지 시트 열기</string>
     <string name="settings_lovense_panel_title">Lovense Haptics (표준 API)</string>
     <string name="settings_lovense_pulse_error">테스트 펄스 오류: %1$s</string>
     <string name="settings_lovense_save_endpoint">Endpoint를 저장하십시오</string>
     <string name="settings_lovense_sending_pulse">테스트 펄스 전송 중…</string>
     <string name="settings_lovense_subtitle_disabled">장애인 (opt-in)</string>
     <string name="settings_lovense_subtitle_enabled">사용 가능한 · %1$s · 모자 %2$d/20</string>
-    <string name="settings_lovense_subtitle_paused">Paused · Panic 정지 활동</string>
+    <string name="settings_lovense_subtitle_paused">일시 중지됨 · 긴급 정지 활성화됨</string>
     <string name="settings_lovense_test_pulse">시험 맥박</string>
     <string name="settings_lovense_test_pulse_failed">테스트 펄스 실패: %1$s</string>
     <string name="settings_lovense_test_pulse_sent">테스트 펄스를 보냈습니다!</string>
@@ -1147,7 +1147,7 @@
     <string name="settings_proxy_title">프록시 설정</string>
     <string name="settings_proxy_username_label">사용자 이름</string>
     <string name="settings_reduce_motion_disabled_summary">Android가 애니메이션 설정을 제거; Linkpoint의 비 정신적 동작을 비활성화하기 위해 켜기</string>
-    <string name="settings_reduce_motion_enabled_summary">Enabled — 장식적인 브랜딩 및 복구 애니메이션은 즉시 정적 프레임에 스냅</string>
+    <string name="settings_reduce_motion_enabled_summary">활성화됨 — 장식용 브랜딩 및 복구 애니메이션이 즉시 정적 프레임으로 전환됩니다</string>
     <string name="settings_rlva_disabled_summary">기본 꺼짐 — 스크립트 기반 뷰어 제한을 모두 무시합니다</string>
     <string name="settings_rlva_hide_safety_hub">RLVa 안전 허브 숨기기</string>
     <string name="settings_rlva_mode_allow_all_desc">경고: 소유자는 무능한 검사 — 범위에 있는 어떤 목표든지 RLVa @commands를 발행할 수 있습니다.</string>
@@ -1596,7 +1596,7 @@
     <string name="social_alt_switch_biometric_failed">생체 인식 잠금 해제 실패: %1$s</string>
     <string name="social_confirm_remove_account_action">계정 제거</string>
     <string name="social_confirm_remove_account_message">\"%1$s\"(%2$s) 및 이 장치에 저장된 모든 Keystore-encrypted 암호를 제거합니다.</string>
-    <string name="social_confirm_remove_account_title">Saved 계정 제거?</string>
+    <string name="social_confirm_remove_account_title">저장된 계정을 제거하시겠습니까?</string>
     <string name="social_display_name_format_display_and_username">표시 이름 (username)</string>
     <string name="social_display_name_format_display_only">표시 이름 만</string>
     <string name="social_display_name_format_legacy_only">사용자 이름만</string>

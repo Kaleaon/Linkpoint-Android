@@ -1480,6 +1480,8 @@
     <string name="vehicle_cockpit_return_to_cockpit">조종석</string>
     <string name="vehicle_cockpit_speed_label">속도</string>
     <string name="vehicle_cockpit_standard_pad">패드</string>
+    <string name="vehicle_cockpit_steer_left">조향 좌</string>
+    <string name="vehicle_cockpit_steer_right">조향 우</string>
     <string name="vehicle_cockpit_throttle_forward">전진</string>
     <string name="vehicle_cockpit_throttle_reverse">후진</string>
     <string name="vehicle_cockpit_throttle_stop">정지</string>

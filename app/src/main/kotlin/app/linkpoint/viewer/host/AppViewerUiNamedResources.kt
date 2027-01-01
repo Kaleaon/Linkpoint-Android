@@ -51,6 +51,8 @@ internal object AppViewerUiNamedResources {
         if (c40 != 0) return c40
         val c41 = resolveStringResChunk41(name)
         if (c41 != 0) return c41
+        val c42 = resolveStringResChunk42(name)
+        if (c42 != 0) return c42
         return 0
     }
 

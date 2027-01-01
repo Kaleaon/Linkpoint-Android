@@ -1588,6 +1588,8 @@
     <string name="vehicle_cockpit_return_to_cockpit">Кабина</string>
     <string name="vehicle_cockpit_speed_label">СКОР</string>
     <string name="vehicle_cockpit_standard_pad">Пад</string>
+    <string name="vehicle_cockpit_steer_left">Руль Л</string>
+    <string name="vehicle_cockpit_steer_right">Руль П</string>
     <string name="vehicle_cockpit_throttle_forward">ВПЕР</string>
     <string name="vehicle_cockpit_throttle_reverse">НАЗ</string>
     <string name="vehicle_cockpit_throttle_stop">СТОП</string>

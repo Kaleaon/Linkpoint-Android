@@ -227,6 +227,7 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
     performanceDeckController.bindAccount(activeAccountKey())
     hopItineraryController.bindAccount(activeAccountKey())
     regionTrackerController.bindAccount(activeAccountKey())
+    groupTitleRegionCoordinator.bindAccount(activeAccountKey())
     hypergridPassportController.bindAccount(activeAccountKey())
     shoppingWishlistController.bindAccount(activeAccountKey())
     inventoryOrganizationController.bindAccount(activeAccountKey())

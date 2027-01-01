@@ -61,10 +61,10 @@ import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlinx.coroutines.Dispatchers
@@ -332,31 +332,37 @@ internal fun WorldTargetPickerSheetContent(
         },
         modifier = modifier.testTag("world_target_picker_sheet"),
     ) {
-        ThemedFlowActionRow(
-            modifier = Modifier.testTag("world_target_picker_filters"),
-            horizontalSpacing = densityTokens.listSpacing,
-            verticalSpacing = densityTokens.listSpacing,
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            TargetPickerFilterChip(
-                label = stringResource(R.string.world_area_search_filter_all),
-                selected = selectedFilter == TargetPickerFilter.ALL,
-                onClick = { onSelectFilter(TargetPickerFilter.ALL) },
-                modifier = Modifier.testTag("world_target_picker_filter_all"),
-            )
-            TargetPickerFilterChip(
-                label = stringResource(R.string.world_area_search_avatars),
-                selected = canShowNearby && selectedFilter == TargetPickerFilter.AVATARS,
-                onClick = { onSelectFilter(TargetPickerFilter.AVATARS) },
-                modifier = Modifier.testTag("world_target_picker_filter_avatars"),
-            )
-            TargetPickerFilterChip(
-                label = stringResource(R.string.world_area_search_objects),
-                selected = selectedFilter == TargetPickerFilter.OBJECTS,
-                onClick = { onSelectFilter(TargetPickerFilter.OBJECTS) },
-                modifier = Modifier.testTag("world_target_picker_filter_objects"),
-            )
+        val effectiveSelectedFilter = if (!canShowNearby && selectedFilter == TargetPickerFilter.AVATARS) {
+            TargetPickerFilter.ALL
+        } else {
+            selectedFilter
         }
+        ThemedSegmentedSelector(
+            options = listOf(
+                ThemedSegmentedOption(
+                    value = TargetPickerFilter.ALL,
+                    label = stringResource(R.string.world_area_search_filter_all),
+                    testTag = "world_target_picker_filter_all",
+                ),
+                ThemedSegmentedOption(
+                    value = TargetPickerFilter.AVATARS,
+                    label = stringResource(R.string.world_area_search_avatars),
+                    enabled = canShowNearby,
+                    testTag = "world_target_picker_filter_avatars",
+                ),
+                ThemedSegmentedOption(
+                    value = TargetPickerFilter.OBJECTS,
+                    label = stringResource(R.string.world_area_search_objects),
+                    testTag = "world_target_picker_filter_objects",
+                ),
+            ),
+            selectedValue = effectiveSelectedFilter,
+            onSelect = onSelectFilter,
+            modifier = Modifier.fillMaxWidth(),
+            minTouchTargetHeight = 48.dp,
+            containerTestTag = "world_target_picker_filters",
+            drawBottomHairline = false,
+        )
 
         ThemedHorizontalDivider()
 
@@ -432,30 +438,6 @@ internal fun WorldTargetPickerSheetContent(
             )
         }
     }
-}
-
-@Composable
-private fun TargetPickerFilterChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-) {
-    ThemedChip(
-        onClick = onClick,
-        selected = selected,
-        enabled = enabled,
-        label = {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        modifier = modifier.defaultMinSize(minHeight = 48.dp),
-    )
 }
 
 @Composable

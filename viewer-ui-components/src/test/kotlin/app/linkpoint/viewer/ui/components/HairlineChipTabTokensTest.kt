@@ -94,6 +94,66 @@ class HairlineChipTabTokensTest {
     }
 
     @Test
+    fun resolveHairlineChipTabTokensForwardsCustomAccentAndPreservesDefaultFallback() {
+        val palette = Palettes.byKey("material_design_light")
+        val stdScheme = buildLinkpointColorScheme(palette, LayoutPacks.SWISS, highContrast = false)
+        val stdExtra = buildLinkpointExtraColors(palette, LayoutPacks.SWISS, stdScheme, highContrast = false)
+        val stdLook = LookResolver.resolve(
+            layout = LayoutPacks.SWISS,
+            colorScheme = stdScheme,
+            extra = stdExtra,
+            paletteEffects = palette.effects,
+            paletteDesktopAdaptation = palette.desktopAdaptation,
+            highContrast = false,
+        )
+        val customAccent = Color(0xFFD93025)
+
+        val defaultAccentTokens = resolveHairlineChipTabTokens(
+            selected = true,
+            enabled = true,
+            look = stdLook,
+            colorScheme = stdScheme,
+            highContrast = false,
+            accent = stdScheme.primary.takeIf { it != stdScheme.primary },
+        )
+        assertEquals(stdLook.chipActiveContainer, defaultAccentTokens.underlineColor)
+        assertEquals(2.dp, defaultAccentTokens.underlineWidth)
+
+        val customAccentStdTokens = resolveHairlineChipTabTokens(
+            selected = true,
+            enabled = true,
+            look = stdLook,
+            colorScheme = stdScheme,
+            highContrast = false,
+            accent = customAccent.takeIf { it != stdScheme.primary },
+        )
+        assertEquals(customAccent, customAccentStdTokens.underlineColor)
+        assertEquals(2.dp, customAccentStdTokens.underlineWidth)
+
+        val customAccentHcTokens = resolveHairlineChipTabTokens(
+            selected = true,
+            enabled = true,
+            look = stdLook,
+            colorScheme = stdScheme,
+            highContrast = true,
+            accent = customAccent.takeIf { it != stdScheme.primary },
+        )
+        assertEquals(customAccent, customAccentHcTokens.underlineColor)
+        assertEquals(3.dp, customAccentHcTokens.underlineWidth)
+
+        val disabledCustomAccentTokens = resolveHairlineChipTabTokens(
+            selected = true,
+            enabled = false,
+            look = stdLook,
+            colorScheme = stdScheme,
+            highContrast = true,
+            accent = customAccent.takeIf { it != stdScheme.primary },
+        )
+        assertEquals(3.dp, disabledCustomAccentTokens.underlineWidth)
+        assertTrue(disabledCustomAccentTokens.underlineColor != customAccent)
+    }
+
+    @Test
     fun directConstructorDefaultsUnderlineWidthTo2dp() {
         val tokens = HairlineChipTabTokens(
             containerColor = Color.Transparent,

@@ -93,7 +93,14 @@ class GlesEnvironmentPasses(
     internal var waterNormalFlipY = false
     internal var waterFresnel = floatArrayOf(0.4f, 0.25f)
     internal var waterWaveDirs = floatArrayOf(1.0f, 0.3f, 0.4f, 0.75f)
+    internal var waterNormalScale = floatArrayOf(
+        Env.DEFAULT_WATER.normalScale[0].toFloat(),
+        Env.DEFAULT_WATER.normalScale[1].toFloat(),
+        Env.DEFAULT_WATER.normalScale[2].toFloat(),
+    )
     internal var waterRoughness = WaterGlint.glintRoughness(Env.DEFAULT_WATER.blurMultiplier).toFloat()
+    internal val waterPassStateTracker = GlesWaterPassStateTracker()
+    internal val waterPassUniformSink = GlWaterPassUniformSink()
 
     // ---- Terrain ----
     internal var terrainCompTex = 0
@@ -1249,6 +1256,7 @@ class GlesEnvironmentPasses(
             oldGlId = oldGlId,
             replacementGlId = replacementGlId,
             replacementIsSrgb = replacementIsSrgb,
+            replacementFlipY = replacementFlipY,
         )
     }
 

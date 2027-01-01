@@ -99,7 +99,7 @@ internal fun AreaSearchBulkActionBar(
         LazyRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp)
+                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.compactSpacing)
                 .testTag("area_search_bulk_actions_row"),
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
@@ -114,7 +114,7 @@ internal fun AreaSearchBulkActionBar(
                         .testTag("area_search_bulk_return"),
                 ) {
                     Icon(LinkpointIcons.Action.Undo, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(R.string.world_confirm_return_action))
                 }
             }
@@ -128,7 +128,7 @@ internal fun AreaSearchBulkActionBar(
                         .testTag("area_search_bulk_delete"),
                 ) {
                     Icon(LinkpointIcons.Action.Trash, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(R.string.world_confirm_delete_action))
                 }
             }
@@ -142,7 +142,7 @@ internal fun AreaSearchBulkActionBar(
                         .testTag("area_search_bulk_take"),
                 ) {
                     Icon(LinkpointIcons.Inventory.Object, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(R.string.world_action_take_chip))
                 }
             }
@@ -161,7 +161,7 @@ internal fun AreaSearchBulkActionBar(
                             .testTag("area_search_bulk_buy"),
                     ) {
                         Icon(LinkpointIcons.Inventory.ShoppingCart, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                         Text(
                             stringResource(
                                 R.string.commerce_area_search_buy_price,
@@ -181,7 +181,7 @@ internal fun AreaSearchBulkActionBar(
                         .testTag("area_search_bulk_edit"),
                 ) {
                     Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(R.string.world_build_studio_edit))
                 }
             }
@@ -195,7 +195,7 @@ internal fun AreaSearchBulkActionBar(
                         .testTag("area_search_bulk_blacklist"),
                 ) {
                     Icon(LinkpointIcons.Action.BlockBan, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(R.string.world_area_search_bulk_action_blacklist))
                 }
             }
@@ -209,7 +209,7 @@ internal fun AreaSearchBulkActionBar(
                         .testTag("area_search_bulk_mute"),
                 ) {
                     Icon(LinkpointIcons.Media.VolumeMuted, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(R.string.group_mute_chip_label))
                 }
             }
@@ -490,7 +490,7 @@ internal fun AreaSearchInlineInspectContent(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(R.string.world_area_search_back_to_nearby))
             }
         }

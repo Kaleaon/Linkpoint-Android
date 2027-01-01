@@ -74,10 +74,10 @@ fun SecurityBiometricSettingsPanel(
     var customThresholdInput by rememberSaveable(paymentThreshold) {
         mutableStateOf(paymentThreshold.toString())
     }
-    var guestHandoffStatus by rememberSaveable { mutableStateOf<String?>(null) }
+    var guestHandoffStatus by rememberSaveable(stateSaver = NullableUiTextSaver) { mutableStateOf<UiText?>(null) }
     var guestHandoffStatusIsError by rememberSaveable { mutableStateOf(false) }
     var showClearHistorySheet by rememberSaveable { mutableStateOf(false) }
-    var clearHistoryStatus by rememberSaveable { mutableStateOf<String?>(null) }
+    var clearHistoryStatus by rememberSaveable(stateSaver = NullableUiTextSaver) { mutableStateOf<UiText?>(null) }
     val density = LocalLinkpointDensity.current
 
     val subtitle =
@@ -252,11 +252,11 @@ fun SecurityBiometricSettingsPanel(
             }
             val guestUnlockTitle = stringResource(FeatureSettingsR.string.settings_guest_handoff_unlock_prompt_title)
             val guestUnlockSubtitle = stringResource(FeatureSettingsR.string.settings_guest_handoff_unlock_prompt_subtitle)
-            val guestUnavailableMsg = stringResource(FeatureSettingsR.string.settings_guest_handoff_unavailable_notice)
-            val guestUnlockCancelledMsg = stringResource(FeatureSettingsR.string.settings_guest_handoff_unlock_cancelled)
-            val guestUnlockFailedMsg = stringResource(FeatureSettingsR.string.settings_guest_handoff_unlock_failed)
-            val guestActiveMsg = stringResource(FeatureSettingsR.string.settings_guest_handoff_status_active)
-            val guestExitedMsg = stringResource(FeatureSettingsR.string.settings_guest_handoff_status_exited)
+            val guestUnavailableMsg = UiText.StringResource(FeatureSettingsR.string.settings_guest_handoff_unavailable_notice)
+            val guestUnlockCancelledMsg = UiText.StringResource(FeatureSettingsR.string.settings_guest_handoff_unlock_cancelled)
+            val guestUnlockFailedMsg = UiText.StringResource(FeatureSettingsR.string.settings_guest_handoff_unlock_failed)
+            val guestActiveMsg = UiText.StringResource(FeatureSettingsR.string.settings_guest_handoff_status_active)
+            val guestExitedMsg = UiText.StringResource(FeatureSettingsR.string.settings_guest_handoff_status_exited)
             if (guestHandoffState.active) {
                 ThemedButton(
                     onClick = {
@@ -342,7 +342,7 @@ fun SecurityBiometricSettingsPanel(
                     )
                 }
             }
-            val handoffStatus = guestHandoffStatus
+            val handoffStatus = guestHandoffStatus?.asString()
             if (!handoffStatus.isNullOrBlank()) {
                 ThemedInlineStatusBanner(
                     message = handoffStatus,
@@ -399,7 +399,7 @@ fun SecurityBiometricSettingsPanel(
                 Spacer(Modifier.width(density.compactSpacing))
                 Text(viewerStringResource("settings_clear_history_button", "Clear History"))
             }
-            val statusMessage = clearHistoryStatus
+            val statusMessage = clearHistoryStatus?.asString()
             if (!statusMessage.isNullOrBlank()) {
                 ThemedInlineStatusBanner(
                     message = statusMessage,
@@ -416,7 +416,8 @@ fun SecurityBiometricSettingsPanel(
         ClearHistorySheet(
             host = host,
             onDismissRequest = { showClearHistorySheet = false },
-            onCleared = { summary -> clearHistoryStatus = summary },
+            onCleared = {},
+            onClearedUiText = { summary -> clearHistoryStatus = summary },
         )
     }
 }

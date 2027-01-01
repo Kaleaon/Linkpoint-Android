@@ -1552,6 +1552,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="vehicle_cockpit_return_to_cockpit">Cabina</string>
     <string name="vehicle_cockpit_speed_label">VEL</string>
     <string name="vehicle_cockpit_standard_pad">Pad</string>
+    <string name="vehicle_cockpit_steer_left">Girar I</string>
+    <string name="vehicle_cockpit_steer_right">Girar D</string>
     <string name="vehicle_cockpit_throttle_forward">AVZ</string>
     <string name="vehicle_cockpit_throttle_reverse">ATRÁS</string>
     <string name="vehicle_cockpit_throttle_stop">PARAR</string>

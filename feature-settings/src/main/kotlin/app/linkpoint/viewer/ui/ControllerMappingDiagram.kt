@@ -37,7 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
@@ -70,7 +69,6 @@ import app.linkpoint.viewer.input.LeftStickMode
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -677,8 +675,6 @@ fun VisualGameControllerPanel(
 @Composable
 private fun ControllerSilhouetteBackdrop(modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
-    val guideCornerDp = if (layout.collapsesToZeroCornerRadius) 0.dp else layout.cornerSmall.coerceAtMost(1.dp)
     val contour = cs.outlineVariant.copy(alpha = 0.25f)
     val bridge = cs.surfaceContainerHighest.copy(alpha = 0.35f)
     Canvas(modifier = modifier) {
@@ -701,12 +697,10 @@ private fun ControllerSilhouetteBackdrop(modifier: Modifier = Modifier) {
         drawPath(path = bodyPath, color = contour, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
 
         // Subtle center guide line separating left/right grip zones
-        val guideCornerPx = guideCornerDp.toPx()
-        drawRoundRect(
+        drawRect(
             color = contour,
             topLeft = Offset(w * 0.495f, h * 0.12f),
             size = Size(width = 1.dp.toPx(), height = h * 0.62f),
-            cornerRadius = CornerRadius(guideCornerPx, guideCornerPx),
         )
     }
 }
