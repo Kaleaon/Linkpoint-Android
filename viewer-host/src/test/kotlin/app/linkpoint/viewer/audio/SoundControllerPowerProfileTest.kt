@@ -431,8 +431,9 @@ class SoundControllerPowerProfileTest {
         val requestedAssets = CopyOnWriteArrayList<UUID>()
         val readyAssets = HashSet<UUID>()
         val fakeAssets = object : SoundAssets {
-            override fun request(soundId: UUID) {
+            override fun request(soundId: UUID): Boolean {
                 requestedAssets += soundId
+                return true
             }
             override fun isReady(soundId: UUID): Boolean = soundId in readyAssets
         }

@@ -21,6 +21,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 
 const val VIEWPORT_OVERLAY_TOP_SCRIM_STRONG_ALPHA: Float = 0.92f
 const val VIEWPORT_OVERLAY_TOP_SCRIM_CONTROL_ALPHA: Float = 0.86f
@@ -240,14 +241,11 @@ fun rememberViewportOverlayScrimColors(): ViewportOverlayScrimColors {
     val extra = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val highContrast = LocalHighContrastEnabled.current
-    val controlStateTokens = remember(look, colorScheme, extra.trackFill, highContrast) {
-        ThemedControlStateTokens.resolve(
-            look = look,
-            colorScheme = colorScheme,
-            trackFill = extra.trackFill,
-            highContrast = highContrast,
-        )
-    }
+    val controlStateTokens = rememberThemedControlStateTokens(
+        look = look,
+        colorScheme = colorScheme,
+        highContrast = highContrast,
+    )
     return remember(colorScheme, extra, look, highContrast, controlStateTokens) {
         resolveViewportOverlayScrimColors(
             colorScheme = colorScheme,

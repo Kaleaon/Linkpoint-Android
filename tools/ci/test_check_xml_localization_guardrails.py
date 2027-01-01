@@ -48,76 +48,107 @@ def _write_minimal_valid_repo(root: Path) -> tuple[Path, Path]:
         encoding="utf-8",
     )
 
-    translations: dict[str, dict[str, str]] = {
+    translations: dict[str, dict[str, str | dict[str, str]]] = {
         "values-es": {
             "brush_size": "%1$d px",
             "cognate_date": "Fecha",
             "ease_in_unit": "Entrada suave (s)",
             "greeting": "Hola %1$s",
-            "plural": "%1$s tiene %2$d elemento",
+            "plural": {
+                "one": "%1$s tiene %2$d elemento",
+                "many": "%1$s tiene %2$d elementos",
+                "other": "%1$s tiene %2$d elementos",
+            },
         },
         "values-pt-rBR": {
             "brush_size": "%1$d px",
             "cognate_date": "Data",
             "ease_in_unit": "Entrada suave (s)",
             "greeting": "Olá %1$s",
-            "plural": "%1$s tem %2$d item",
+            "plural": {
+                "one": "%1$s tem %2$d item",
+                "many": "%1$s tem %2$d itens",
+                "other": "%1$s tem %2$d itens",
+            },
         },
         "values-fr": {
             "brush_size": "%1$d px",
             "cognate_date": "Date",
             "ease_in_unit": "Entrée douce (s)",
             "greeting": "Bonjour %1$s",
-            "plural": "%1$s a %2$d élément",
+            "plural": {
+                "one": "%1$s a %2$d élément",
+                "many": "%1$s a %2$d éléments",
+                "other": "%1$s a %2$d éléments",
+            },
         },
         "values-de": {
             "brush_size": "%1$d px",
             "cognate_date": "Datum",
             "ease_in_unit": "Sanfter Einstieg (s)",
             "greeting": "Hallo %1$s",
-            "plural": "%1$s hat %2$d Element",
+            "plural": {
+                "one": "%1$s hat %2$d Element",
+                "other": "%1$s hat %2$d Elemente",
+            },
         },
         "values-it": {
             "brush_size": "%1$d px",
             "cognate_date": "Data",
             "ease_in_unit": "Ingresso morbido (s)",
             "greeting": "Ciao %1$s",
-            "plural": "%1$s ha %2$d elemento",
+            "plural": {
+                "one": "%1$s ha %2$d elemento",
+                "many": "%1$s ha %2$d elementi",
+                "other": "%1$s ha %2$d elementi",
+            },
         },
         "values-ru": {
             "brush_size": "%1$d px",
             "cognate_date": "Дата",
             "ease_in_unit": "Плавный вход (с)",
             "greeting": "Привет, %1$s",
-            "plural": "У %1$s %2$d элемент",
+            "plural": {
+                "one": "У %1$s %2$d элемент",
+                "few": "У %1$s %2$d элемента",
+                "many": "У %1$s %2$d элементов",
+                "other": "У %1$s %2$d элемента",
+            },
         },
         "values-ja": {
             "brush_size": "%1$d px",
             "cognate_date": "日付",
             "ease_in_unit": "イーズイン (秒)",
             "greeting": "こんにちは %1$s",
-            "plural": "%1$s には %2$d 個の項目があります",
+            "plural": {"other": "%1$s には %2$d 個の項目があります"},
         },
         "values-ko": {
             "brush_size": "%1$d px",
             "cognate_date": "날짜",
             "ease_in_unit": "이지 인 (초)",
             "greeting": "안녕하세요 %1$s",
-            "plural": "%1$s에 %2$d개 항목이 있습니다",
+            "plural": {"other": "%1$s에 %2$d개 항목이 있습니다"},
         },
         "values-zh-rCN": {
             "brush_size": "%1$d px",
             "cognate_date": "日期",
             "ease_in_unit": "缓入 (秒)",
             "greeting": "你好 %1$s",
-            "plural": "%1$s 有 %2$d 个项目",
+            "plural": {"other": "%1$s 有 %2$d 个项目"},
         },
         "values-ar": {
             "brush_size": "%1$d بكسل",
             "cognate_date": "التاريخ",
             "ease_in_unit": "دخول سلس (ث)",
             "greeting": "مرحباً %1$s",
-            "plural": "لدى %1$s عدد %2$d عنصر",
+            "plural": {
+                "zero": "لدى %1$s عدد %2$d عنصر",
+                "one": "لدى %1$s عنصر واحد (%2$d)",
+                "two": "لدى %1$s عنصران (%2$d)",
+                "few": "لدى %1$s %2$d عناصر",
+                "many": "لدى %1$s %2$d عنصرًا",
+                "other": "لدى %1$s %2$d عنصر",
+            },
         },
     }
 
@@ -125,8 +156,10 @@ def _write_minimal_valid_repo(root: Path) -> tuple[Path, Path]:
         loc_dir = res_dir / locale
         loc_dir.mkdir(parents=True, exist_ok=True)
         t = translations[locale]
+        plural_map = t["plural"]
+        assert isinstance(plural_map, dict)
         plural_items = "\n".join(
-            f'        <item quantity="{q}">{t["plural"]}</item>' for q in sorted(quantities)
+            f'        <item quantity="{q}">{plural_map[q]}</item>' for q in sorted(quantities)
         )
         (loc_dir / "strings.xml").write_text(
             '<?xml version="1.0" encoding="utf-8"?>\n'
@@ -651,8 +684,8 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
                 ("ok_fr_parcel", "Loading parcel details…", "values-fr", "Chargement des détails de la parcelle…"),
                 ("ok_es_parcel", "Loading parcel details…", "values-es", "Cargando detalles de la parcela…"),
                 ("ok_pt_parcel", "Loading parcel details…", "values-pt-rBR", "Carregando detalhes da parcela…"),
-                ("ok_de_parcel_packet", "UDP packet rate for parcel updates", "values-de", "UDP-Paketrate für Parzellenaktualisierungen"),
-                ("ok_es_parcel_packet", "UDP packet rate for parcel updates", "values-es", "Tasa de paquetes UDP para actualizaciones de la parcela"),
+                ("ok_de_parcel_packet", "Network packet rate for parcel updates", "values-de", "Netzwerk-Paketrate für Parzellenaktualisierungen"),
+                ("ok_es_parcel_packet", "Network packet rate for parcel updates", "values-es", "Tasa de paquetes de red para actualizaciones de la parcela"),
                 ("ok_pt_parcel_package", "Install package for parcel tools", "values-pt-rBR", "Instalar pacote para ferramentas da parcela"),
             ]
             for name, base_text, target_locale, good_text in good_cases:
@@ -879,7 +912,7 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             ar_xml = res_dir / "values-ar/strings.xml"
             ar_xml.write_text(
                 ar_xml.read_text(encoding="utf-8").replace(
-                    '<item quantity="one">لدى %1$s عدد %2$d عنصر</item>',
+                    '<item quantity="one">لدى %1$s عنصر واحد (%2$d)</item>',
                     '<item quantity="one">لدى %1$s عنصر (%2$d</item>',
                 ),
                 encoding="utf-8",
@@ -1129,8 +1162,13 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
                 '    <string name="bad_fixed_angles">Ready (%1$d angles)</string>\n'
                 '    <string name="bad_fixed_folders">Scanned %1$d of %2$d personal folders</string>\n'
                 '    <string name="bad_fixed_demos">Moved %1$d skipped demos</string>\n'
+                '    <string name="bad_fixed_avatars_plus">Crowd reaches %1$d+ avatars</string>\n'
+                '    <string name="bad_fixed_contents">Saved %1$d contents</string>\n'
+                '    <string name="bad_fixed_items">Restored %1$d items</string>\n'
+                '    <string name="bad_fixed_uploads">Completed %1$d uploads</string>\n'
                 '    <string name="bad_suppressed_prims" tools:ignore="PluralsCandidate">%1$d prims</string>\n'
-                '    <string name="world_oxp_backup_summary_counts">%1$d prims · %2$d assets</string>\n'
+                '    <string name="bad_suppressed_crowd" tools:ignore="PluralsCandidate">Crowd drops to %1$d or fewer avatars</string>\n'
+                '    <string name="world_build_rez_studio_plan_failed_missing_asset_payload">%1$d prims · %2$d assets</string>\n'
                 '    <plurals name="items_count">\n'
                 '        <item quantity="one">%1$s has %2$d item</item>\n'
                 '        <item quantity="other">%1$s has %2$d items</item>\n'
@@ -1146,13 +1184,21 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
                 "bad_fixed_angles",
                 "bad_fixed_folders",
                 "bad_fixed_demos",
+                "bad_fixed_avatars_plus",
+                "bad_fixed_contents",
+                "bad_fixed_items",
+                "bad_fixed_uploads",
             ):
                 self.assertIn(f"[fixed_plural_string] values/strings.xml:string:{key}", result.stderr)
             self.assertIn(
                 "[suppressed_countable_plural] values/strings.xml:string:bad_suppressed_prims",
                 result.stderr,
             )
-            self.assertNotIn("world_oxp_backup_summary_counts", result.stderr)
+            self.assertIn(
+                "[suppressed_countable_plural] values/strings.xml:string:bad_suppressed_crowd",
+                result.stderr,
+            )
+            self.assertNotIn("world_build_rez_studio_plan_failed_missing_asset_payload", result.stderr)
 
     def test_arabic_rtl_bidi_detector_unit(self) -> None:
         synthetic_bad = guard.find_arabic_rtl_bidi_violations(
@@ -1339,7 +1385,7 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             ar_xml = res_dir / "values-ar/strings.xml"
             ar_xml.write_text(
                 ar_xml.read_text(encoding="utf-8").replace(
-                    '<item quantity="other">لدى %1$s عدد %2$d عنصر</item>',
+                    '<item quantity="other">لدى %1$s %2$d عنصر</item>',
                     '<item quantity="other">لدى %1$s عدد L$%2$d عنصر</item>',
                 ),
                 encoding="utf-8",
@@ -1601,11 +1647,538 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             result = self._run("--repo-root", str(root), "--require-tier1")
             self.assertEqual(result.returncode, 0, msg=result.stderr)
 
+    def test_protocol_jargon_denylist_flags_raw_capabilities_and_respects_allowlist(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+            _append_case_string(
+                res_dir,
+                "bad_abuse_cap",
+                "Uploads via SendUserReportWithScreenshot.",
+                "values-es",
+                "Sube capturas de forma segura.",
+            )
+            _append_case_string(
+                res_dir,
+                "bad_pbr_cap",
+                "PBR unavailable (ModifyMaterialParams missing).",
+                "values-es",
+                "Edición PBR no disponible.",
+            )
+            _append_case_string(
+                res_dir,
+                "bad_wire_terms",
+                "Exports LLSD XML and Schema v1 JSON using AES-GCM Keystore.",
+                "values-es",
+                "Exporta ajustes en formato compatible.",
+            )
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[protocol_jargon]", result.stderr)
+            self.assertIn("values/strings.xml:string:bad_abuse_cap", result.stderr)
+            self.assertIn("SendUserReportWithScreenshot", result.stderr)
+            self.assertIn("values/strings.xml:string:bad_pbr_cap", result.stderr)
+            self.assertIn("ModifyMaterialParams", result.stderr)
+            self.assertIn("values/strings.xml:string:bad_wire_terms", result.stderr)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+            _append_case_string(
+                res_dir,
+                "diagnostics_udp_inbound_label",
+                "UDP inbound",
+                "values-es",
+                "UDP entrante",
+            )
+            _append_case_string(
+                res_dir,
+                "technical_details_missing_capability",
+                "Missing capability: %1$s",
+                "values-es",
+                "Capacidad faltante: %1$s",
+            )
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertEqual(result.returncode, 0, msg=result.stderr)
+
+    def test_rejects_arabic_doubled_dual_and_collapsed_plurals(self) -> None:
+        # 1. Arabic doubled-dual suffix (عنصرانان / شاشتانان).
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+            ar_xml = res_dir / "values-ar/strings.xml"
+            ar_xml.write_text(
+                ar_xml.read_text(encoding="utf-8").replace(
+                    '<item quantity="two">لدى %1$s عنصران (%2$d)</item>',
+                    '<item quantity="two">لدى %1$s %2$d عنصرانان</item>',
+                ),
+                encoding="utf-8",
+            )
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[arabic_doubled_dual]", result.stderr)
+            self.assertIn("values-ar/strings.xml:plurals:items_count[two]", result.stderr)
+
+        # 2. All-identical Arabic plural quantities.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+            ar_xml = res_dir / "values-ar/strings.xml"
+            ar_xml.write_text(
+                ar_xml.read_text(encoding="utf-8")
+                .replace('<item quantity="one">لدى %1$s عنصر واحد (%2$d)</item>', '<item quantity="one">لدى %1$s عدد %2$d عنصر</item>')
+                .replace('<item quantity="two">لدى %1$s عنصران (%2$d)</item>', '<item quantity="two">لدى %1$s عدد %2$d عنصر</item>')
+                .replace('<item quantity="few">لدى %1$s %2$d عناصر</item>', '<item quantity="few">لدى %1$s عدد %2$d عنصر</item>')
+                .replace('<item quantity="many">لدى %1$s %2$d عنصرًا</item>', '<item quantity="many">لدى %1$s عدد %2$d عنصر</item>')
+                .replace('<item quantity="other">لدى %1$s %2$d عنصر</item>', '<item quantity="other">لدى %1$s عدد %2$d عنصر</item>'),
+                encoding="utf-8",
+            )
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[collapsed_arabic_plural]", result.stderr)
+            self.assertIn("values-ar/strings.xml:plurals:items_count", result.stderr)
+
+        # 3. Arabic dual quantity="two" matching zero/few/many/other.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+            ar_xml = res_dir / "values-ar/strings.xml"
+            ar_xml.write_text(
+                ar_xml.read_text(encoding="utf-8").replace(
+                    '<item quantity="two">لدى %1$s عنصران (%2$d)</item>',
+                    '<item quantity="two">لدى %1$s %2$d عنصر</item>',
+                ),
+                encoding="utf-8",
+            )
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[collapsed_arabic_dual]", result.stderr)
+            self.assertIn("values-ar/strings.xml:plurals:items_count[two]", result.stderr)
+
+    def test_rejects_unallowlisted_european_one_equals_other_and_exempts_invariant_allowlist(self) -> None:
+        # 1. Unallowlisted European one == other collapse fails CI.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+            es_xml = res_dir / "values-es/strings.xml"
+            es_xml.write_text(
+                es_xml.read_text(encoding="utf-8").replace(
+                    '<item quantity="one">%1$s tiene %2$d elemento</item>',
+                    '<item quantity="one">%1$s tiene %2$d elementos</item>',
+                ),
+                encoding="utf-8",
+            )
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[collapsed_european_plural]", result.stderr)
+            self.assertIn("values-es/strings.xml:plurals:items_count[one]", result.stderr)
+
+        # 2. Explicitly allowlisted invariant European forms pass CI.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+            invariant_plurals = {
+                "settings_parcel_admin_highlight_selected_label": {
+                    "values": {"one": "%1$d owner", "other": "%1$d owners"},
+                    "values-de": {"one": "%1$d Eigentümer", "other": "%1$d Eigentümer"},
+                    "values-es": {"one": "%1$d propietario", "many": "%1$d propietarios", "other": "%1$d propietarios"},
+                    "values-fr": {"one": "%1$d propriétaire", "many": "%1$d propriétaires", "other": "%1$d propriétaires"},
+                    "values-it": {"one": "%1$d proprietario", "many": "%1$d proprietari", "other": "%1$d proprietari"},
+                    "values-pt-rBR": {"one": "%1$d proprietário", "many": "%1$d proprietários", "other": "%1$d proprietários"},
+                    "values-ru": {"one": "%1$d владелец", "few": "%1$d владельца", "many": "%1$d владельцев", "other": "%1$d владельца"},
+                    "values-ja": {"other": "%1$d 人の所有者"},
+                    "values-ko": {"other": "소유자 %1$d명"},
+                    "values-zh-rCN": {"other": "%1$d 位所有者"},
+                    "values-ar": {
+                        "zero": "%1$d مالك",
+                        "one": "مالك واحد (%1$d)",
+                        "two": "مالكان (%1$d)",
+                        "few": "%1$d ملاك",
+                        "many": "%1$d مالكًا",
+                        "other": "%1$d مالك",
+                    },
+                },
+                "shell_badge_unread_cd": {
+                    "values": {"one": "%1$d unread", "other": "%1$d unread"},
+                    "values-de": {"one": "%1$d ungelesen", "other": "%1$d ungelesen"},
+                    "values-es": {"one": "%1$d sin leer", "many": "%1$d sin leer", "other": "%1$d sin leer"},
+                    "values-fr": {"one": "%1$d non lu", "many": "%1$d non lus", "other": "%1$d non lus"},
+                    "values-it": {"one": "%1$d non letto", "many": "%1$d non letti", "other": "%1$d non letti"},
+                    "values-pt-rBR": {"one": "%1$d não lida", "many": "%1$d não lidas", "other": "%1$d não lidas"},
+                    "values-ru": {"one": "%1$d непрочитанное", "few": "%1$d непрочитанных", "many": "%1$d непрочитанных", "other": "%1$d непрочитанных"},
+                    "values-ja": {"other": "未読 %1$d 件"},
+                    "values-ko": {"other": "읽지 않음 %1$d"},
+                    "values-zh-rCN": {"other": "%1$d 条未读"},
+                    "values-ar": {
+                        "zero": "%1$d غير مقروء",
+                        "one": "واحد غير مقروء (%1$d)",
+                        "two": "اثنان غير مقروءين (%1$d)",
+                        "few": "%1$d غير مقروءة",
+                        "many": "%1$d غير مقروء",
+                        "other": "%1$d غير مقروء",
+                    },
+                },
+                "wear_nav_radar_count_summary": {
+                    "values": {"one": "%1$d nearby", "other": "%1$d nearby"},
+                    "values-de": {"one": "%1$d in der Nähe", "other": "%1$d in der Nähe"},
+                    "values-es": {"one": "%1$d cerca", "many": "%1$d cerca", "other": "%1$d cerca"},
+                    "values-fr": {"one": "%1$d à proximité", "many": "%1$d à proximité", "other": "%1$d à proximité"},
+                    "values-it": {"one": "%1$d vicino", "many": "%1$d vicini", "other": "%1$d vicini"},
+                    "values-pt-rBR": {"one": "%1$d por perto", "many": "%1$d por perto", "other": "%1$d por perto"},
+                    "values-ru": {"one": "%1$d рядом", "few": "%1$d рядом", "many": "%1$d рядом", "other": "%1$d рядом"},
+                    "values-ja": {"other": "近くに %1$d 人"},
+                    "values-ko": {"other": "주변 %1$d명"},
+                    "values-zh-rCN": {"other": "附近 %1$d 人"},
+                    "values-ar": {
+                        "zero": "%1$d قريب",
+                        "one": "واحد قريب (%1$d)",
+                        "two": "اثنان قريبان (%1$d)",
+                        "few": "%1$d قريبون",
+                        "many": "%1$d قريبًا",
+                        "other": "%1$d قريب",
+                    },
+                },
+            }
+            for plural_name, by_locale in invariant_plurals.items():
+                for locale, items in by_locale.items():
+                    xml_file = res_dir / locale / "strings.xml"
+                    block = "\n".join(
+                        [f'    <plurals name="{plural_name}">']
+                        + [f'        <item quantity="{q}">{txt}</item>' for q, txt in items.items()]
+                        + ["    </plurals>"]
+                    )
+                    xml_file.write_text(
+                        xml_file.read_text(encoding="utf-8").replace("</resources>", f"{block}\n</resources>"),
+                        encoding="utf-8",
+                    )
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertEqual(result.returncode, 0, msg=result.stderr)
+
+    def test_default_multi_module_mode_validates_viewer_ui_components_plurals(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            app_res_dir, _ = _write_minimal_valid_repo(root)
+            ui_res_dir = root / "viewer-ui-components/src/main/res"
+            for xml_file in app_res_dir.rglob("strings.xml"):
+                rel = xml_file.relative_to(app_res_dir)
+                dest = ui_res_dir / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_text(xml_file.read_text(encoding="utf-8"), encoding="utf-8")
+
+            # Clean viewer-ui-components passes and is reported in module summary.
+            ok_result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertEqual(ok_result.returncode, 0, msg=ok_result.stderr)
+            self.assertIn(":viewer-ui-components=", ok_result.stdout)
+
+            # Collapsed Arabic dual in viewer-ui-components fails CI.
+            ui_ar_xml = ui_res_dir / "values-ar/strings.xml"
+            ui_ar_xml.write_text(
+                ui_ar_xml.read_text(encoding="utf-8").replace(
+                    '<item quantity="two">لدى %1$s عنصران (%2$d)</item>',
+                    '<item quantity="two">لدى %1$s %2$d عنصر</item>',
+                ),
+                encoding="utf-8",
+            )
+            bad_result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(bad_result.returncode, 0)
+            self.assertIn("[collapsed_arabic_dual]", bad_result.stderr)
+            self.assertIn(
+                "viewer-ui-components/src/main/res/values-ar/strings.xml:plurals:items_count[two]",
+                bad_result.stderr,
+            )
+
+    def test_new_nmt_glossary_rules_and_pt_br_activo_ban(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+            bad_cases = [
+                ("bad_ja_payusu", "paused", "values-ja", "パユース", "glossary_ja_nmt_hallucination"),
+                (
+                    "bad_ja_frame_passing",
+                    "Paused to protect frame pacing",
+                    "values-ja",
+                    "フレームのパッシングを保護するため一時停止",
+                    "glossary_ja_nmt_hallucination",
+                ),
+                (
+                    "bad_es_comida_parada",
+                    "Paused · Panic stop active",
+                    "values-es",
+                    "Pausa · Comida de parada de pánico",
+                    "glossary_es_nmt_hallucination",
+                ),
+                (
+                    "bad_ko_drops",
+                    "If the connection drops, reconnect automatically",
+                    "values-ko",
+                    "연결 방울이 발생하면 자동으로 다시 연결합니다",
+                    "glossary_ko_nmt_hallucination",
+                ),
+                (
+                    "bad_ko_slow_wifi",
+                    "Holds a low-latency Wi-Fi lock",
+                    "values-ko",
+                    "저속 Wi-Fi 잠금을 유지합니다",
+                    "glossary_ko_nmt_hallucination",
+                ),
+                (
+                    "bad_pt_gotas",
+                    "Releases lock when idle in the background",
+                    "values-pt-rBR",
+                    "Reduz as gotas de fundo",
+                    "glossary_pt_br_nmt_hallucination",
+                ),
+                (
+                    "bad_ar_qatarat",
+                    "Reduces background Wi-Fi drops",
+                    "values-ar",
+                    "يقلل قطرات المعلومات الأساسية",
+                    "glossary_ar_nmt_hallucination",
+                ),
+                (
+                    "bad_zh_dichangtai",
+                    "Holds a low-latency Wi-Fi lock",
+                    "values-zh-rCN",
+                    "保持低常态的 Wi-Fi 锁",
+                    "glossary_zh_nmt_hallucination",
+                ),
+                (
+                    "bad_zh_rizhi",
+                    "Linkpoint logs back in automatically",
+                    "values-zh-rCN",
+                    "Linkpoint 日志会自动返回您的位置",
+                    "glossary_zh_nmt_hallucination",
+                ),
+                (
+                    "bad_pt_activo",
+                    "Active Role",
+                    "values-pt-rBR",
+                    "Papel Activo",
+                    "glossary_pt_br_european_spelling",
+                ),
+            ]
+            for name, base_text, target_locale, bad_text, _ in bad_cases:
+                _append_case_string(res_dir, name, base_text, target_locale, bad_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            for name, _, target_locale, _, category in bad_cases:
+                self.assertIn(f"[{category}]", result.stderr)
+                self.assertIn(f"{target_locale}/strings.xml:string:{name}", result.stderr)
+
+    def test_non_latin_english_ui_leak_detector_flags_leaks_and_allows_technical_tokens(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+            _append_case_string(
+                res_dir,
+                "bad_ar_preview",
+                "Live 3D Preview",
+                "values-ar",
+                "مباشرة 3D Preview",
+            )
+            _append_case_string(
+                res_dir,
+                "bad_ko_active",
+                "Active Role Title",
+                "values-ko",
+                "Active 역할 제목",
+            )
+            _append_case_string(
+                res_dir,
+                "bad_ja_settings",
+                "Enable it in Settings → Advanced &amp; Safety",
+                "values-ja",
+                "Settings → Advanced &amp; Safety で有効にします",
+            )
+            _append_case_string(
+                res_dir,
+                "bad_zh_copy",
+                "Share with Group (Copy)",
+                "values-zh-rCN",
+                "与组共享( Copy)",
+            )
+            # Also verify feature-settings module is scanned by default multi-module mode.
+            feature_res = root / "feature-settings/src/main/res"
+            (feature_res / "values").mkdir(parents=True)
+            (feature_res / "values-ko").mkdir(parents=True)
+            (feature_res / "values/strings.xml").write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                '<resources>\n'
+                '    <string name="feature_leak">Paused · Panic stop active</string>\n'
+                '</resources>\n',
+                encoding="utf-8",
+            )
+            (feature_res / "values-ko/strings.xml").write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                '<resources>\n'
+                '    <string name="feature_leak">Paused · Panic 정지 활동</string>\n'
+                '</resources>\n',
+                encoding="utf-8",
+            )
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[non_latin_english_ui_leak]", result.stderr)
+            self.assertIn("values-ar/strings.xml:string:bad_ar_preview", result.stderr)
+            self.assertIn("values-ko/strings.xml:string:bad_ko_active", result.stderr)
+            self.assertIn("values-ja/strings.xml:string:bad_ja_settings", result.stderr)
+            self.assertIn("values-zh-rCN/strings.xml:string:bad_zh_copy", result.stderr)
+            self.assertIn(
+                "feature-settings/src/main/res/values-ko/strings.xml:string:feature_leak",
+                result.stderr,
+            )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+            technical_ok_cases = [
+                (
+                    "ok_ar_tech",
+                    "Linkpoint Wi-Fi GPU HTTP HTTPS URL 3D",
+                    "values-ar",
+                    "يستخدم Linkpoint اتصال Wi-Fi وبطاقة GPU عبر HTTP وHTTPS وURL للعرض 3D",
+                ),
+                (
+                    "ok_ja_tech",
+                    "TAA MSAA RLVa Lovense",
+                    "values-ja",
+                    "バッテリーセーバー有効時は TAA と MSAA と RLVa と Lovense を管理します",
+                ),
+                (
+                    "ok_ko_tech",
+                    "Second Life Marketplace Wi-Fi Linkpoint",
+                    "values-ko",
+                    "Second Life Marketplace와 Wi-Fi 및 Linkpoint 연결을 확인합니다",
+                ),
+                (
+                    "ok_zh_tech",
+                    "OpenGL ES Filament PBR Wi-Fi GPU",
+                    "values-zh-rCN",
+                    "使用 OpenGL ES 和 Filament PBR 以及 Wi-Fi 和 GPU 渲染",
+                ),
+            ]
+            for name, base_text, target_locale, good_text in technical_ok_cases:
+                _append_case_string(res_dir, name, base_text, target_locale, good_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertEqual(result.returncode, 0, msg=result.stderr)
+
+    def test_auto_discovers_decentralized_gradle_modules_from_settings(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_minimal_valid_repo(root)
+            (root / "settings.gradle.kts").write_text(
+                'include(":app")\n'
+                'include(":feature-custom-panel")\n',
+                encoding="utf-8",
+            )
+            custom_res = root / "feature-custom-panel/src/main/res"
+            (custom_res / "values").mkdir(parents=True, exist_ok=True)
+            (custom_res / "values/strings.xml").write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                "<resources>\n"
+                '    <string name="custom_panel_title">Custom Panel</string>\n'
+                "</resources>\n",
+                encoding="utf-8",
+            )
+            for locale, text in {
+                "values-es": "Panel personalizado",
+                "values-pt-rBR": "Painel personalizado",
+                "values-fr": "Panneau personnalisé",
+                "values-de": "Benutzerdefiniertes Panel",
+                "values-it": "Pannello personalizzato",
+                "values-ru": "Пользовательская панель",
+                "values-ja": "カスタムパネル",
+                "values-ko": "사용자 지정 패널",
+                "values-zh-rCN": "自定义面板",
+                "values-ar": "لوحة مخصصة",
+            }.items():
+                (custom_res / locale).mkdir(parents=True, exist_ok=True)
+                (custom_res / locale / "strings.xml").write_text(
+                    '<?xml version="1.0" encoding="utf-8"?>\n'
+                    "<resources>\n"
+                    f'    <string name="custom_panel_title">{text}</string>\n'
+                    "</resources>\n",
+                    encoding="utf-8",
+                )
+
+            ok_result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertEqual(ok_result.returncode, 0, msg=ok_result.stderr)
+            self.assertIn(":app=1", ok_result.stdout)
+            self.assertIn(":feature-custom-panel=1", ok_result.stdout)
+
+            # Introduce an unallowlisted English passthrough in the discovered module.
+            (custom_res / "values-es/strings.xml").write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                "<resources>\n"
+                '    <string name="custom_panel_title">Custom Panel</string>\n'
+                "</resources>\n",
+                encoding="utf-8",
+            )
+            bad_result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(bad_result.returncode, 0)
+            self.assertIn(
+                "feature-custom-panel/src/main/res/values-es/strings.xml:string:custom_panel_title",
+                bad_result.stderr,
+            )
+
+    def test_flags_fixed_or_suppressed_textures_and_triangles_plurals(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, allowlist_path = _write_minimal_valid_repo(root)
+            base_xml = res_dir / "values/strings.xml"
+            base_xml.write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                '<resources xmlns:tools="http://schemas.android.com/tools">\n'
+                '    <string name="brush_size">%1$d px</string>\n'
+                '    <string name="cognate_date">Date</string>\n'
+                '    <string name="ease_in_unit">Ease-In (s)</string>\n'
+                '    <string name="greeting">Hello %1$s</string>\n'
+                '    <plurals name="items_count">\n'
+                '        <item quantity="one">%1$s has %2$d item</item>\n'
+                '        <item quantity="other">%1$s has %2$d items</item>\n'
+                "    </plurals>\n"
+                '    <string name="world_collada_export_cancelled_summary">COLLADA export cancelled (%1$d of %2$d textures downloaded).</string>\n'
+                '    <string name="world_collada_export_interrupted_summary" tools:ignore="PluralsCandidate">Disconnected during COLLADA export (%1$d of %2$d textures downloaded).</string>\n'
+                '    <string name="mesh_triangle_summary">Exported %1$d triangles.</string>\n'
+                '    <string name="mesh_triangle_suppressed" tools:ignore="PluralsCandidate">Exported %1$d triangles.</string>\n'
+                "</resources>\n",
+                encoding="utf-8",
+            )
+            violations = guard.check_xml_localization(
+                res_dir=res_dir,
+                allowlist_path=allowlist_path,
+                require_tier1=False,
+            )
+            by_loc = {v.location: v.category for v in violations}
+            self.assertEqual(
+                by_loc.get("values/strings.xml:string:world_collada_export_cancelled_summary"),
+                "fixed_plural_string",
+            )
+            self.assertEqual(
+                by_loc.get("values/strings.xml:string:world_collada_export_interrupted_summary"),
+                "suppressed_countable_plural",
+            )
+            self.assertEqual(
+                by_loc.get("values/strings.xml:string:mesh_triangle_summary"),
+                "fixed_plural_string",
+            )
+            self.assertEqual(
+                by_loc.get("values/strings.xml:string:mesh_triangle_suppressed"),
+                "suppressed_countable_plural",
+            )
+
     def test_passes_on_real_repository(self) -> None:
         result = self._run("--repo-root", str(REPO_ROOT), "--require-tier1", "--require-wear")
         self.assertEqual(result.returncode, 0, msg=result.stderr)
         self.assertIn(":app=", result.stdout)
+        self.assertIn(":viewer-ui-components=", result.stdout)
         self.assertIn(":wear=", result.stdout)
+        self.assertIn(":feature-build-studio=", result.stdout)
+        self.assertIn(":feature-world-tools=", result.stdout)
+        self.assertIn(":feature-settings=", result.stdout)
 
 
 if __name__ == "__main__":

@@ -548,10 +548,28 @@ internal fun ViewerSession.activeThrottleBps(): List<Float> {
     }
 }
 
-internal fun ViewerSession.system(text: String) {
+internal fun ViewerSession.system(
+    reason: SystemChatReason,
+    diagnosticText: String = reason.toDiagnosticEnglish(),
+) {
     val _ = appendLiveChat(trackUnread = false) { id ->
-        ChatEntry(id, ChatKind.SYSTEM, null, "System", text, 1, null, false, clock())
+        ChatEntry(
+            id = id,
+            kind = ChatKind.SYSTEM,
+            fromId = null,
+            fromName = "System",
+            text = diagnosticText,
+            chatType = 1,
+            sessionId = null,
+            outgoing = false,
+            timestampMs = clock(),
+            systemReason = reason,
+        )
     }
+}
+
+internal fun ViewerSession.systemRaw(text: String) {
+    system(SystemChatReason.RawServerNotice(text), diagnosticText = text)
 }
 
 internal val ViewerSession.currentInventoryMaxLoadedItems: Int get() = inventoryMaxLoadedItems
@@ -1021,6 +1039,8 @@ internal fun ViewerSession.createAttachmentRlvaGate(): AttachmentRlvaGate = Atta
     attachedItemIdsProvider = { attachmentStateReconciler.snapshotAttachedItemIds() },
     objectNameProvider = { fullId -> _objectProperties.value[fullId]?.name },
     expandAttachmentItemIds = ::expandAttachmentItemIds,
+    itemIdsAtPointProvider = attachmentStateReconciler::itemIdsAtPoint,
+    isRecentlyDetachedSceneObject = attachmentStateReconciler::isRecentlyDetachedSceneObject,
 )
 
 internal fun ViewerSession.createCofCoordinator(): CofSyncCoordinator = CofSyncCoordinator(
@@ -1082,7 +1102,8 @@ internal fun ViewerSession.createGroupLandAccounting(): GroupLandAccountingContr
         }
     },
     requestGroupProfile = { gid -> requestGroupProfile(gid) },
-    onSystemMessage = { msg -> system(msg) },
+    onSystemMessage = { msg -> systemRaw(msg) },
+    onTypedSystemMessage = ::system,
     onTypedErrorNotice = { reason, msg -> val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = reason)) },
     scope = scope,
     maxCachedGroups = tierDefaults.groupLandAccountingCacheGroupsCap,

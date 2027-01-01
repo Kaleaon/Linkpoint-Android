@@ -9,13 +9,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.inventory.MarketplaceListingStatus
 import app.linkpoint.core.model.InventoryFolder
@@ -27,12 +34,16 @@ import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.viewer.MerchantReplyTemplateController
 import app.linkpoint.viewer.data.MerchantReplyTemplate
 import app.linkpoint.viewer.data.MerchantReplyTemplateStore
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -40,6 +51,8 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -134,15 +147,80 @@ class ImMerchantContextAndTemplatesRobolectricTest {
         assertEquals(1, redelivered.size)
         assertEquals(versionFolderId, redelivered.single().redeliveryFolderId)
 
+        // Unmatched purchase rows render the fallback Send item action and invoke callback with null folder
+        assertTrue(composeRule.onAllNodesWithTag("im_merchant_redeliver_5").fetchSemanticsNodes().isEmpty())
+        val _ = composeRule.onNodeWithTag("im_merchant_send_item_5")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(2, redelivered.size)
+        assertEquals(5L, redelivered.last().notice.id)
+        assertNull(redelivered.last().redeliveryFolderId)
+
         // Expand to show all 6 purchases
         val _ = composeRule.onNodeWithTag("im_merchant_context_show_all")
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         val _ = composeRule.onNodeWithTag("im_merchant_purchase_row_1").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("im_merchant_send_item_1")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
 
         // Collapse bar
         val _ = composeRule.onNodeWithTag("im_merchant_context_toggle").performClick()
         assertTrue(composeRule.onAllNodesWithTag("im_merchant_purchases_list").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun merchantContextBarDisablesFallbackSendItemActionWhenDisconnected() {
+        val peerId = UUID.randomUUID()
+        val unmatchedNotice = PaymentNotice(
+            id = 42L,
+            direction = PaymentDirection.INCOMING,
+            status = PaymentStatus.RECEIVED,
+            targetId = peerId,
+            targetName = "Aria Resident",
+            isResident = true,
+            amount = 250,
+            description = "In-world Vendor Booth",
+            timestampMs = System.currentTimeMillis() - 60_000L,
+        )
+        val purchases = MerchantImContextLogic.matchBuyerPurchases(
+            ledgerEntries = listOf(unmatchedNotice),
+            peerId = peerId,
+            peerName = "Aria Resident",
+            listingRows = emptyList(),
+        )
+        var connectedState by mutableStateOf(false)
+        val redelivered = mutableListOf<MerchantBuyerPurchase>()
+
+        composeRule.setContent {
+            MaterialTheme {
+                ImMerchantContextBar(
+                    peerId = peerId,
+                    purchases = purchases,
+                    isConnected = connectedState,
+                    onRedeliver = { redelivered += it },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("im_merchant_send_item_42")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsNotEnabled()
+            .performClick()
+        assertTrue(redelivered.isEmpty())
+
+        connectedState = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("im_merchant_send_item_42")
+            .assertIsEnabled()
+            .performClick()
+        assertEquals(1, redelivered.size)
+        assertEquals(42L, redelivered.single().notice.id)
+        assertNull(redelivered.single().redeliveryFolderId)
     }
 
     @Test
@@ -335,5 +413,99 @@ class ImMerchantContextAndTemplatesRobolectricTest {
         assertEquals(2, reloaded.size)
         assertEquals("Thanks", reloaded[1].label)
         assertTrue(store.load("osgrid_other_merchant").isEmpty())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w320dp-h533dp")
+    fun merchantReplyTemplateManagerStacksActionsBelowFullWidthTextAt320dp() {
+        val templates = listOf(
+            MerchantReplyTemplate(
+                id = "tpl_redeliver",
+                label = "Redelivery Sent Confirmation",
+                body = "Hi {buyer}, I just redelivered {item} ({amount}) to your inventory.",
+            ),
+            MerchantReplyTemplate(
+                id = "tpl_thanks",
+                label = "Order Follow-up",
+                body = "Thanks for visiting the store, {buyer}! Let me know if you need help.",
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.SWISS,
+            ) {
+                MerchantReplyTemplateManagerSheet(
+                    templates = templates,
+                    onSaveTemplate = { _, _, _ -> },
+                    onDeleteTemplate = {},
+                    onMoveTemplate = { _, _ -> },
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val labelNode = composeRule.onNodeWithText("Redelivery Sent Confirmation")
+            .performScrollTo()
+            .assertIsDisplayed()
+        val bodyNode = composeRule.onNodeWithText(
+            "Hi {buyer}, I just redelivered {item} ({amount}) to your inventory.",
+        )
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        val labelBounds = labelNode.getUnclippedBoundsInRoot()
+        val bodyBounds = bodyNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected template label to have readable width at 320dp under Swiss Grid density, " +
+                "got ${labelBounds.width}",
+            labelBounds.width >= 180.dp,
+        )
+        assertTrue(
+            "Expected template body preview to have readable width at 320dp under Swiss Grid density, " +
+                "got ${bodyBounds.width}",
+            bodyBounds.width >= 180.dp,
+        )
+
+        val actionTags = listOf(
+            "im_merchant_template_move_up_tpl_redeliver",
+            "im_merchant_template_move_down_tpl_redeliver",
+            "im_merchant_template_edit_tpl_redeliver",
+            "im_merchant_template_delete_tpl_redeliver",
+        )
+        actionTags.forEach { tag ->
+            val buttonNode = composeRule.onNodeWithTag(tag)
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+            val bounds = buttonNode.getUnclippedBoundsInRoot()
+            val currentBodyBounds = bodyNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected action button $tag to stack below template body text " +
+                    "(button.top=${bounds.top}, body.bottom=${currentBodyBounds.bottom})",
+                bounds.top >= currentBodyBounds.bottom,
+            )
+            assertTrue(
+                "Expected action button $tag to stay within 320dp viewport (right=${bounds.right})",
+                bounds.right <= 320.dp,
+            )
+        }
+
+        val _ = composeRule.onNodeWithTag("im_merchant_template_move_up_tpl_redeliver")
+            .assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("im_merchant_template_move_down_tpl_redeliver")
+            .assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("im_merchant_template_move_up_tpl_thanks")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("im_merchant_template_move_down_tpl_thanks")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
     }
 }

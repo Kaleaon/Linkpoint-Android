@@ -150,6 +150,7 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
                 showLightRadius = buildGridSettings.showLightRadius,
                 showHiddenSelection = buildGridSettings.showHiddenSelection,
                 referenceObjectLocalId = resolvedReferenceLocalId,
+                editAxisAtRoot = buildGridSettings.editAxisAtRoot,
             ),
         )
     }
@@ -198,6 +199,23 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
         baseTimeoutMs = 2_400L,
         onDismiss = { terrainSculptUndoFeedback = null },
     )
+}
+
+@Composable
+internal fun WorldScreenState.SyncTimelapseRecordingState() {
+    LaunchedEffect(renderer) {
+        renderer.videoRecordingState.collect { snapshot ->
+            val timelapseActive = snapshot.isRecording && snapshot.isTimelapseMode
+            if (isTimelapseRecordingActive != timelapseActive) {
+                isTimelapseRecordingActive = timelapseActive
+            }
+        }
+    }
+    DisposableEffect(renderer) {
+        onDispose {
+            isTimelapseRecordingActive = false
+        }
+    }
 }
 
 @Composable
@@ -459,6 +477,25 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
         onCaptureStatusChange = { captureStatus = it },
         onHaptic = performHaptic,
     )
+    LaunchedEffect(renderer) {
+        renderer.videoRecordingState.collect { snapshot ->
+            if (!snapshot.isRecording && !snapshot.isBusy) {
+                if (skyHyperlapseRestoreState != null) {
+                    restoreSkyHyperlapseEnvironment()
+                }
+                if (timelapseDimScreenDismissed) {
+                    timelapseDimScreenDismissed = false
+                }
+            }
+        }
+    }
+    DisposableEffect(renderer) {
+        onDispose {
+            if (skyHyperlapseRestoreState != null) {
+                restoreSkyHyperlapseEnvironment()
+            }
+        }
+    }
     LaunchedEffect(renderer) {
         renderer.freezeFrameEnabled = freezeFrameEnabled
     }

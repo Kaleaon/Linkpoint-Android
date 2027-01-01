@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -32,10 +33,13 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.WearablePermissions
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.SubViewBarWidthPolicy
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocalEmbeddedInFloater
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -65,11 +69,40 @@ fun OutfitsAppearanceScreen(
 ) {
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_OUTFITS] ?: "outfits"
+    val outfitsGridModes by host.subViews.outfitsGridModes.collectAsStateWithLifecycle()
     val pendingWearableEdit by host.pendingWearableEdit.collectAsStateWithLifecycle()
     val inventoryLocked = rememberRlvaInventoryLocked(host)
     var showLayerManager by rememberSaveable { mutableStateOf(false) }
     val splitSelection = LocalNonWorldSplitSelection.current
     val isSplitDetailPaneActive = splitSelection?.isSplitDetailPaneActive == true
+    val canReportMainShellWidthPolicy = !LocalEmbeddedInFloater.current && !LocalInSplitCockpitPane.current
+    val isLayerManagerActive = showLayerManager && (
+        activeSubView == "outfits" ||
+            activeSubView == "saved" ||
+            activeSubView == "starters"
+        )
+    val isOutfitsGridMode = outfitsGridModes[activeSubView] ?: true
+    val reportedWidthPolicy = if (inventoryLocked) {
+        SubViewBarWidthPolicy.READING
+    } else if (
+        isLayerManagerActive ||
+        ((activeSubView == "saved" || activeSubView == "starters") && isOutfitsGridMode)
+    ) {
+        SubViewBarWidthPolicy.WIDE_GRID
+    } else {
+        SubViewBarWidthPolicy.READING
+    }
+    if (canReportMainShellWidthPolicy) {
+        DisposableEffect(host, reportedWidthPolicy) {
+            host.subViews.setActiveWidthPolicy(
+                ScreenSubViewRegistry.SCREEN_OUTFITS,
+                reportedWidthPolicy,
+            )
+            onDispose {
+                host.subViews.clearActiveWidthPolicy(ScreenSubViewRegistry.SCREEN_OUTFITS)
+            }
+        }
+    }
     val resolvedDetailSubView = OutfitsDetailSubView.fromScreenState(
         activeSubView = activeSubView,
         showLayerManager = showLayerManager,
@@ -98,7 +131,7 @@ fun OutfitsAppearanceScreen(
     }
 
     val contentWidthPolicy = if (
-        showLayerManager ||
+        isLayerManagerActive ||
         activeSubView == "saved" ||
         activeSubView == "starters"
     ) {
@@ -109,7 +142,7 @@ fun OutfitsAppearanceScreen(
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
         widthPolicy = contentWidthPolicy,
-        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner outfits and layer manager views own scroll insets
+        contentPadding = PaddingValues(),
         contentModifier = Modifier.testTag("outfits_screen_content"),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -381,7 +414,7 @@ private fun OutfitsAndWornTab(
             },
             onSaveAs = {
                 scope.launch {
-                    candidateThumbnail = runCatching { host.captureOutfitCandidateBitmap() }.getOrNull()
+                    candidateThumbnail = runCatchingCancellable { host.captureOutfitCandidateBitmap() }.getOrNull()
                     showSaveOutfit = true
                 }
             },
@@ -405,7 +438,7 @@ private fun OutfitsAndWornTab(
                         status =
                             OutfitStatusMessage(
                                 text = InventoryActionLogic.formatOutfitActionResult(ctx, res) { ok ->
-                                    ok.detail?.takeIf { it.isNotBlank() } ?: updateInPlaceFallbackMsg
+                                    ok.formatLocalizedDetail(ctx, updateInPlaceFallbackMsg)
                                 },
                                 isError = !res.isSuccess,
                             )
@@ -571,7 +604,7 @@ private fun OutfitsAndWornTab(
                         status =
                             OutfitStatusMessage(
                                 text = InventoryActionLogic.formatOutfitActionResult(ctx, res) { ok ->
-                                    ok.detail?.takeIf { it.isNotBlank() } ?: fallback
+                                    ok.formatLocalizedDetail(ctx, fallback)
                                 },
                                 isError = !res.isSuccess,
                             )

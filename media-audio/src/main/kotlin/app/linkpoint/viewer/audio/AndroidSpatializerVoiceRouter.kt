@@ -150,6 +150,15 @@ internal fun AndroidSoundBackend.onSpatialVoiceFinished(channel: Int) {
     if (finished) onFinished(channel)
 }
 
+internal fun AndroidSoundBackend.onSpatialVoiceLoopWrapped(channel: Int) {
+    val active =
+        synchronized(lock) {
+            val c = channels[channel]
+            c != null && c.spatialActive && c.loop
+        }
+    if (active) onLoopWrapped(channel)
+}
+
 internal fun AndroidSoundBackend.onSpatializerActiveChanged(active: Boolean) {
     val finishedChannels = ArrayList<Int>()
     val detached = AndroidSoundBackend.DetachedResources()

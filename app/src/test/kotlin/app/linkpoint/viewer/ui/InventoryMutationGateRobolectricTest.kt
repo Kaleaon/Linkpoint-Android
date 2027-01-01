@@ -30,6 +30,8 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.core.net.GridCapabilityProfile
+import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
@@ -54,6 +56,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -411,18 +414,20 @@ class InventoryMutationGateRobolectricTest {
             uiState.sharingTarget = InventoryTarget.Item(sampleItem)
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("inventory_share_search_input").assertIsDisplayed()
-        composeRule.onNodeWithTag("inventory_share_recipient_$friendId").assertIsNotEnabled()
+        composeRule.onNodeWithTag("gift_bundle_recipient_search").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("gift_bundle_recipient_row_$friendId").performScrollTo().assertIsNotEnabled()
         composeRule.onNodeWithTag("inventory_mutation_gate_notice")
             .assertIsDisplayed()
             .assertTextContains(app.getString(R.string.inventory_mutation_busy_notice), substring = true)
 
-        // Clear busy -> recipient re-enables and selecting friend routes through runMutation.
+        // Clear busy -> recipient re-enables and sending routes through runMutation.
         composeRule.runOnIdle {
             uiState.mutationBusy = false
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("inventory_share_recipient_$friendId").assertIsEnabled().performClick()
+        composeRule.onNodeWithTag("gift_bundle_recipient_row_$friendId").performScrollTo().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("gift_bundle_send").assertIsEnabled().performClick()
         composeRule.waitForIdle()
         assertEquals(listOf("apply parcel settings", "share item"), recordedLabels)
     }
@@ -1087,5 +1092,422 @@ class InventoryMutationGateRobolectricTest {
         val _ = composeRule.onNodeWithTag("post_unpack_triage_confirm")
             .performScrollTo()
             .assertIsEnabled()
+    }
+
+    @Test
+    fun actionSheetCommonManagementRowsDisableWhenOfflineOrBusyWhileReadOnlyRowsStayEnabled() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = createHost("inventory_gate_sheet_mgmt_test", ConnectionState.DISCONNECTED)
+        setSessionFlow(host.session, "_gridCapabilityProfile", GridCapabilityProfile(platform = GridPlatform.OPENSIM))
+        val suitcaseFolderId = UUID.fromString("00000000-0000-4000-8000-000000000099")
+        val exportableItem = sampleItem.copy(
+            ownerMask = InventoryPermissions.PERM_COPY or
+                InventoryPermissions.PERM_MODIFY or
+                InventoryPermissions.PERM_MOVE or
+                InventoryPermissions.PERM_EXPORT,
+        )
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                objectsFolderId to objectsFolder,
+                suitcaseFolderId to InventoryFolder(suitcaseFolderId, rootId, "My Suitcase", ViewerSession.FT_SUITCASE, 1),
+            ),
+            items = linkedMapOf(objectsFolderId to listOf(exportableItem)),
+            loaded = setOf(rootId, objectsFolderId, suitcaseFolderId),
+        )
+        val offlineNotice = app.getString(R.string.inventory_mutation_offline_notice)
+        val busyNotice = app.getString(R.string.inventory_mutation_busy_notice)
+        val newFolderLabel = app.getString(R.string.social_info_new_folder)
+        val renameLabel = app.getString(FeatureInventoryR.string.social_info_rename)
+        val moveLabel = app.getString(FeatureInventoryR.string.social_info_move_to_folder)
+        var mutationBusy by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                InventoryActionBottomSheet(
+                    target = InventoryTarget.Item(exportableItem),
+                    inv = inv,
+                    host = host,
+                    mutationBusy = mutationBusy,
+                    onDismiss = {},
+                    onPrimaryLandmarkTeleport = {},
+                    onPrimaryReadNotecard = {},
+                    onPreviewTexture = {},
+                    onEditNotecard = {},
+                    onNewNotecard = {},
+                    onWearFolderOutfit = { _, _ -> },
+                    onOpenAttachmentPicker = {},
+                    onOutfitNotice = {},
+                    onOutfitError = {},
+                    onUnpackBox = {},
+                    onRezItem = {},
+                    onAddAnimationToAo = {},
+                    onCreateSubfolder = {},
+                    onRename = {},
+                    onMove = {},
+                    onCopy = {},
+                    onShare = {},
+                    onProperties = {},
+                    onCreateLink = {},
+                    onRestoreFromTrash = {},
+                    onMoveToTrash = {},
+                    onDeletePermanentlyRequest = {},
+                    onEmptyTrashRequest = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Disconnected -> notice visible, mutating rows disabled, Properties read-only row stays enabled.
+        val _ = composeRule.onNodeWithTag("inventory_mutation_gate_notice")
+            .assertIsDisplayed()
+            .assertTextContains(offlineNotice, substring = true)
+        val _ = composeRule.onNodeWithTag("inventory_sheet_properties").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_copy_to_suitcase").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_move_to_suitcase").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_create_link").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithText(newFolderLabel).performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithText(renameLabel).performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithText(moveLabel).performScrollTo().assertIsNotEnabled()
+
+        // Connected + busy -> busy notice visible, mutating rows disabled, Properties stays enabled.
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        mutationBusy = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_mutation_gate_notice")
+            .assertIsDisplayed()
+            .assertTextContains(busyNotice, substring = true)
+        val _ = composeRule.onNodeWithTag("inventory_sheet_properties").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_copy_to_suitcase").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_move_to_suitcase").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_create_link").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithText(newFolderLabel).performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithText(renameLabel).performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithText(moveLabel).performScrollTo().assertIsNotEnabled()
+
+        // Connected + idle -> notice clears, all mutating rows re-enable.
+        mutationBusy = false
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_mutation_gate_notice").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_copy_to_suitcase").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_move_to_suitcase").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_create_link").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithText(newFolderLabel).performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithText(renameLabel).performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithText(moveLabel).performScrollTo().assertIsEnabled()
+    }
+
+    @Test
+    fun actionSheetRestoreFromTrashAndToggleProtectionDisableWhenOfflineOrBusy() {
+        val host = createHost("inventory_gate_sheet_trash_protect_test", ConnectionState.DISCONNECTED)
+        val trashedItem = sampleItem.copy(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000077"),
+            parentId = trashFolderId,
+        )
+        val inv = sampleInventory().copy(
+            items = linkedMapOf(
+                objectsFolderId to listOf(sampleItem),
+                trashFolderId to listOf(trashedItem),
+            ),
+        )
+        var target by mutableStateOf<InventoryTarget>(InventoryTarget.Item(trashedItem))
+        var mutationBusy by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                InventoryActionBottomSheet(
+                    target = target,
+                    inv = inv,
+                    host = host,
+                    mutationBusy = mutationBusy,
+                    onDismiss = {},
+                    onPrimaryLandmarkTeleport = {},
+                    onPrimaryReadNotecard = {},
+                    onPreviewTexture = {},
+                    onEditNotecard = {},
+                    onNewNotecard = {},
+                    onWearFolderOutfit = { _, _ -> },
+                    onOpenAttachmentPicker = {},
+                    onOutfitNotice = {},
+                    onOutfitError = {},
+                    onUnpackBox = {},
+                    onRezItem = {},
+                    onAddAnimationToAo = {},
+                    onCreateSubfolder = {},
+                    onRename = {},
+                    onMove = {},
+                    onCopy = {},
+                    onShare = {},
+                    onProperties = {},
+                    onCreateLink = {},
+                    onRestoreFromTrash = {},
+                    onMoveToTrash = {},
+                    onDeletePermanentlyRequest = {},
+                    onEmptyTrashRequest = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Restore from Trash: offline -> busy -> connected & idle.
+        val _ = composeRule.onNodeWithTag("inventory_sheet_restore_from_trash").performScrollTo().assertIsNotEnabled()
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        mutationBusy = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_restore_from_trash").performScrollTo().assertIsNotEnabled()
+        mutationBusy = false
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_restore_from_trash").performScrollTo().assertIsEnabled()
+
+        // Toggle Protection on user folder: offline -> busy -> connected & idle.
+        target = InventoryTarget.Folder(subFolder)
+        setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_toggle_protection").performScrollTo().assertIsNotEnabled()
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        mutationBusy = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_toggle_protection").performScrollTo().assertIsNotEnabled()
+        mutationBusy = false
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_toggle_protection").performScrollTo().assertIsEnabled()
+    }
+
+    @Test
+    fun actionSheetFolderCreateRowsDisableWhenOfflineOrBusy() {
+        val host = createHost("inventory_gate_folder_create_rows_test", ConnectionState.DISCONNECTED)
+        setSessionFlow(
+            host.session,
+            "_capabilities",
+            mapOf("UpdateMaterialAgentInventory" to "https://example.invalid/material"),
+        )
+        val inv = sampleInventory()
+        var mutationBusy by mutableStateOf(false)
+        val createRowTags = listOf(
+            "inventory_sheet_new_notecard",
+            "inventory_sheet_new_script",
+            "inventory_sheet_new_gesture",
+            "inventory_sheet_new_material",
+            "inventory_sheet_new_clothes",
+            "inventory_sheet_new_body_parts",
+            "inventory_sheet_new_settings",
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                InventoryActionBottomSheet(
+                    target = InventoryTarget.Folder(objectsFolder),
+                    inv = inv,
+                    host = host,
+                    mutationBusy = mutationBusy,
+                    onDismiss = {},
+                    onPrimaryLandmarkTeleport = {},
+                    onPrimaryReadNotecard = {},
+                    onPreviewTexture = {},
+                    onEditNotecard = {},
+                    onNewNotecard = {},
+                    onWearFolderOutfit = { _, _ -> },
+                    onOpenAttachmentPicker = {},
+                    onOutfitNotice = {},
+                    onOutfitError = {},
+                    onUnpackBox = {},
+                    onRezItem = {},
+                    onAddAnimationToAo = {},
+                    onCreateSubfolder = {},
+                    onRename = {},
+                    onMove = {},
+                    onCopy = {},
+                    onShare = {},
+                    onProperties = {},
+                    onCreateLink = {},
+                    onRestoreFromTrash = {},
+                    onMoveToTrash = {},
+                    onDeletePermanentlyRequest = {},
+                    onEmptyTrashRequest = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Disconnected -> all 7 create rows disabled.
+        for (tag in createRowTags) {
+            val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsNotEnabled()
+        }
+
+        // Connected + busy -> all 7 create rows disabled.
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        mutationBusy = true
+        composeRule.waitForIdle()
+        for (tag in createRowTags) {
+            val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsNotEnabled()
+        }
+
+        // Connected + idle -> all 7 create rows enabled.
+        mutationBusy = false
+        composeRule.waitForIdle()
+        for (tag in createRowTags) {
+            val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsEnabled()
+        }
+    }
+
+    @Test
+    fun toolbarEmptyLostAndFoundAndNewFolderDisableWhenOfflineOrBusy() {
+        val inv = sampleInventory()
+        val uiState = createUiState()
+        val tabContext = InventoryTabFolderContext(
+            actionFolderId = lostAndFoundFolderId,
+            actionFolder = lostAndFoundFolder,
+            isTrashRoot = false,
+            isLostAndFoundRoot = true,
+            isInTrashSubtree = false,
+            isInCurrentOutfitSubtree = false,
+            canEmptyTrash = false,
+            canEmptyLostAndFound = true,
+            canCreateInFolder = true,
+            canWearFolderOutfit = false,
+            manualRefreshFolderId = lostAndFoundFolderId,
+            unloadedRefreshFolderId = null,
+        )
+        var isConnected by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                InventoryHeaderAndBreadcrumbs(
+                    uiState = uiState,
+                    inv = inv,
+                    crawlProgress = InventoryCrawlProgress(),
+                    path = listOf(lostAndFoundFolderId),
+                    libraryPath = emptyList(),
+                    onPathChange = {},
+                    onLibraryPathChange = {},
+                    filterQuery = "",
+                    isLibraryTab = false,
+                    filterState = InventoryFilterState(),
+                    hasActiveSearch = false,
+                    clearActiveSelection = {},
+                    clearSearchAndFilters = {},
+                    activePath = listOf(lostAndFoundFolderId),
+                    libraryMissing = false,
+                    current = lostAndFoundFolderId,
+                    currentFolder = lostAndFoundFolder,
+                    visible = InventoryVisibleEntries(
+                        isGlobalSearch = false,
+                        folders = emptyList(),
+                        items = emptyList(),
+                    ),
+                    tabContext = tabContext,
+                    folders = emptyList(),
+                    items = emptyList(),
+                    totalCount = 0,
+                    indexedCount = 0,
+                    isLoaded = true,
+                    isConnected = isConnected,
+                    triggerManualRefresh = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Offline -> both buttons disabled.
+        val _ = composeRule.onNodeWithTag("inventory_empty_lost_and_found").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("inventory_toolbar_new_folder").assertIsNotEnabled()
+
+        // Connected + busy -> both buttons disabled.
+        isConnected = true
+        uiState.mutationBusy = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_empty_lost_and_found").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("inventory_toolbar_new_folder").assertIsNotEnabled()
+
+        // Connected + idle -> both buttons enabled.
+        uiState.mutationBusy = false
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_empty_lost_and_found").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("inventory_toolbar_new_folder").assertIsEnabled()
+    }
+
+    @Test
+    fun contextualActionSheetHostGuardsOnNewScriptAndOnRestoreFromTrashWhenOfflineOrBusy() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = createHost("inventory_gate_host_callbacks_test", ConnectionState.DISCONNECTED)
+        val trashedItem = sampleItem.copy(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000088"),
+            parentId = trashFolderId,
+        )
+        val inv = sampleInventory().copy(
+            items = linkedMapOf(
+                objectsFolderId to listOf(sampleItem),
+                trashFolderId to listOf(trashedItem),
+            ),
+        )
+        val uiState = createUiState().apply {
+            activeSheetTarget = InventoryTarget.Folder(objectsFolder)
+        }
+        val mutationCalls = mutableListOf<String>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                InventoryContextualActionSheetHost(
+                    host = host,
+                    ctx = app,
+                    uiState = uiState,
+                    inv = inv,
+                    isOutfitSwapBusy = false,
+                    crawlProgress = InventoryCrawlProgress(),
+                    uiScope = rememberCoroutineScope(),
+                    filterState = InventoryFilterState(),
+                    hasPersistedLastLogoff = false,
+                    clearActiveSelection = {},
+                    clearSearchAndFilters = {},
+                    applyFindOriginalResolution = {},
+                    runMutation = { label, _ -> mutationCalls += label },
+                    onPasteClipboard = {},
+                    onPasteClipboardAsLink = {},
+                    folders = inv.folders.values.toList(),
+                    items = listOf(sampleItem, trashedItem),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Offline: New Script is disabled, sheet remains open, runMutation not invoked.
+        val _ = composeRule.onNodeWithTag("inventory_sheet_new_script").performScrollTo().assertIsNotEnabled()
+        assertEquals(InventoryTarget.Folder(objectsFolder), uiState.activeSheetTarget)
+        assertTrue(mutationCalls.isEmpty())
+
+        // Connected + busy: New Script stays disabled, sheet remains open, runMutation not invoked.
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        uiState.mutationBusy = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_new_script").performScrollTo().assertIsNotEnabled()
+        assertEquals(InventoryTarget.Folder(objectsFolder), uiState.activeSheetTarget)
+        assertTrue(mutationCalls.isEmpty())
+
+        // Connected + busy: Restore from Trash stays disabled, sheet remains open, runMutation not invoked.
+        uiState.activeSheetTarget = InventoryTarget.Item(trashedItem)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_restore_from_trash").performScrollTo().assertIsNotEnabled()
+        assertEquals(InventoryTarget.Item(trashedItem), uiState.activeSheetTarget)
+        assertTrue(mutationCalls.isEmpty())
+
+        // Offline: Restore from Trash stays disabled, sheet remains open, runMutation not invoked.
+        uiState.mutationBusy = false
+        setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_restore_from_trash").performScrollTo().assertIsNotEnabled()
+        assertEquals(InventoryTarget.Item(trashedItem), uiState.activeSheetTarget)
+        assertTrue(mutationCalls.isEmpty())
+
+        // Connected + idle: Restore from Trash enables and invokes runMutation while dismissing sheet.
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_restore_from_trash")
+            .performScrollTo()
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+        assertNull(uiState.activeSheetTarget)
+        assertEquals(listOf("restore from Trash"), mutationCalls)
     }
 }

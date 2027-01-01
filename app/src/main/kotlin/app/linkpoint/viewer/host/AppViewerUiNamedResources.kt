@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import app.linkpoint.viewer.R
+import app.linkpoint.feature.buildstudio.R as FeatureBuildStudioR
 
 /**
  * Chunked compile-time `R.*` lookup table for extracted Compose UI library modules
@@ -14,6 +15,7 @@ import app.linkpoint.viewer.R
 internal object AppViewerUiNamedResources {
     @StringRes
     fun resolveStringRes(name: String): Int {
+        if (name == "social_voice_title") return R.string.social_voice_title
         val c0 = resolveStringResChunk0(name)
         if (c0 != 0) return c0
         val c7 = resolveStringResChunk7(name)
@@ -48,6 +50,10 @@ internal object AppViewerUiNamedResources {
         if (c39 != 0) return c39
         val c40 = resolveStringResChunk40(name)
         if (c40 != 0) return c40
+        val c41 = resolveStringResChunk41(name)
+        if (c41 != 0) return c41
+        val c42 = resolveStringResChunk42(name)
+        if (c42 != 0) return c42
         return 0
     }
 
@@ -206,14 +212,30 @@ internal object AppViewerUiNamedResources {
         "world_build_studio_swatch_clear_confirm_message" -> R.plurals.world_build_studio_swatch_clear_confirm_message
         "world_build_studio_swatch_count_format" -> R.plurals.world_build_studio_swatch_count_format
         "world_lsl_preproc_diag_output_size_limit_exceeded" -> R.plurals.world_lsl_preproc_diag_output_size_limit_exceeded
+        "world_oxp_backup_cancelled_summary" -> R.plurals.world_oxp_backup_cancelled_summary
         "world_oxp_backup_failed_downloads_assets" -> R.plurals.world_oxp_backup_failed_downloads_assets
         "world_oxp_backup_failed_downloads_contents" -> R.plurals.world_oxp_backup_failed_downloads_contents
+        "world_oxp_backup_failed_summary" -> R.plurals.world_oxp_backup_failed_summary
+        "world_oxp_backup_interrupted_summary" -> R.plurals.world_oxp_backup_interrupted_summary
+        "world_oxp_backup_limit_exceeded_summary" -> R.plurals.world_oxp_backup_limit_exceeded_summary
         "world_oxp_count_materials" -> R.plurals.world_oxp_count_materials
         "world_oxp_count_notecards" -> R.plurals.world_oxp_count_notecards
         "world_oxp_count_prims" -> R.plurals.world_oxp_count_prims
         "world_oxp_count_scripts" -> R.plurals.world_oxp_count_scripts
         "world_oxp_count_sounds" -> R.plurals.world_oxp_count_sounds
         "world_oxp_count_textures" -> R.plurals.world_oxp_count_textures
+        "world_oxp_fragment_assets" -> R.plurals.world_oxp_fragment_assets
+        "world_oxp_fragment_assets_ratio" -> R.plurals.world_oxp_fragment_assets_ratio
+        "world_oxp_fragment_bundled_assets" -> R.plurals.world_oxp_fragment_bundled_assets
+        "world_oxp_fragment_contents" -> R.plurals.world_oxp_fragment_contents
+        "world_oxp_fragment_contents_ratio" -> R.plurals.world_oxp_fragment_contents_ratio
+        "world_oxp_fragment_items" -> R.plurals.world_oxp_fragment_items
+        "world_oxp_fragment_linked_prims" -> R.plurals.world_oxp_fragment_linked_prims
+        "world_oxp_fragment_prims" -> R.plurals.world_oxp_fragment_prims
+        "world_oxp_fragment_prims_ratio" -> R.plurals.world_oxp_fragment_prims_ratio
+        "world_oxp_fragment_restricted_assets" -> R.plurals.world_oxp_fragment_restricted_assets
+        "world_oxp_fragment_restricted_contents" -> R.plurals.world_oxp_fragment_restricted_contents
+        "world_oxp_fragment_uploads" -> R.plurals.world_oxp_fragment_uploads
         "world_oxp_import_failed_summary" -> R.plurals.world_oxp_import_failed_summary
         "world_parcel_highlight_banner_default" -> R.plurals.world_parcel_highlight_banner_default
         "world_parcel_highlight_banner_label_objects" -> R.plurals.world_parcel_highlight_banner_label_objects
@@ -277,6 +299,9 @@ internal object AppViewerUiNamedResources {
         "world_world_ao_slot_count" -> R.plurals.world_world_ao_slot_count
         "outfits_tags_overflow_cd" -> R.plurals.outfits_tags_overflow_cd
         "world_parcel_highlight_banner_label_prims" -> R.plurals.world_parcel_highlight_banner_label_prims
+        "world_build_floorplan_export_success" -> FeatureBuildStudioR.plurals.world_build_floorplan_export_success
+        "world_build_floorplan_preflight_linkset_limit_exceeded" -> FeatureBuildStudioR.plurals.world_build_floorplan_preflight_linkset_limit_exceeded
+        "world_build_floorplan_preflight_parcel_capacity_exceeded" -> FeatureBuildStudioR.plurals.world_build_floorplan_preflight_parcel_capacity_exceeded
         else -> 0
     }
 

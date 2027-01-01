@@ -112,6 +112,18 @@ sealed class PendingOffer {
     ) : PendingOffer()
 
     /**
+     * An incoming calling card offer (`OfferCallingCard`, Low 301) from another resident.
+     */
+    data class CallingCard(
+        override val id: UUID,
+        override val fromName: String,
+        override val text: String,
+        val fromId: UUID,
+    ) : PendingOffer() {
+        override val fromAgentId: UUID get() = fromId
+    }
+
+    /**
      * An incoming inventory offer from another resident (`dialog = 4`, [isTaskOffer] = false)
      * or a scripted in-world object (`dialog = 9`, [isTaskOffer] = true).
      */
@@ -1017,14 +1029,14 @@ data class GridSearchFilter(
         when (tab) {
             GridSearchTab.PLACES -> {
                 if (n.placeCategory != PLACE_CATEGORY_ANY) count++
-                if (n.sortOrder != GridSearchSortOrder.DEFAULT) count++
+                if (n.sortOrder != GridSearchSortOrder.DEFAULT && n.sortOrder != GridSearchSortOrder.DWELL_DESC) count++
             }
 
             GridSearchTab.LAND_SALES -> {
                 if (n.landType != GridSearchLandType.ALL) count++
                 if (n.maxPrice != null && n.maxPrice > 0) count++
                 if (n.minArea != null && n.minArea > 0) count++
-                if (n.sortOrder != GridSearchSortOrder.DEFAULT) count++
+                if (n.sortOrder != GridSearchSortOrder.DEFAULT && n.sortOrder != GridSearchSortOrder.DWELL_DESC) count++
             }
 
             GridSearchTab.EVENTS -> {

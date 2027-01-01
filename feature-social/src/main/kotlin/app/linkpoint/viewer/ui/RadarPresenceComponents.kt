@@ -36,8 +36,10 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -64,6 +66,10 @@ fun RadarPresenceAlertsBottomSheet(
     onBackgroundChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
     soundSummary: String? = null,
+    youngAvatarEnabled: Boolean = false,
+    onYoungAvatarEnabledChange: (Boolean) -> Unit = {},
+    youngAvatarMaxDays: Int = 7,
+    onYoungAvatarMaxDaysChange: (Int) -> Unit = {},
 ) {
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
@@ -98,7 +104,7 @@ fun RadarPresenceAlertsBottomSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("radar_alerts_zones_card"),
-                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: ThemedSwitchRow applies row padding with edge-to-edge dividers
+                    contentPadding = PaddingValues(),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         ThemedSwitchRow(
@@ -131,6 +137,125 @@ fun RadarPresenceAlertsBottomSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .testTag("radar_alerts_young_avatar_section"),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ) {
+                Text(
+                    text = stringResource(FeatureSocialR.string.radar_alerts_section_young_avatar),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = contentCs.primary,
+                    modifier = Modifier.testTag("radar_alerts_young_avatar_heading"),
+                )
+                ThemedCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("radar_alerts_young_avatar_card"),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        ThemedSwitchRow(
+                            title = stringResource(FeatureSocialR.string.radar_alert_young_avatar_title),
+                            summary = stringResource(FeatureSocialR.string.radar_alert_young_avatar_desc),
+                            checked = youngAvatarEnabled,
+                            onCheckedChange = onYoungAvatarEnabledChange,
+                            modifier = Modifier.testTag("radar_alert_young_avatar_switch"),
+                        )
+                        if (youngAvatarEnabled) {
+                            ThemedHorizontalDivider()
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = density.listSpacing),
+                                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                            ) {
+                                Text(
+                                    text = stringResource(FeatureSocialR.string.radar_alert_young_avatar_threshold_label),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = contentCs.onSurfaceVariant,
+                                )
+                                ThemedFlowActionRow(
+                                    horizontalSpacing = 6.dp,
+                                    verticalSpacing = 6.dp,
+                                ) {
+                                    for (presetDays in listOf(1, 7, 14, 30)) {
+                                        ThemedChip(
+                                            selected = youngAvatarMaxDays == presetDays,
+                                            onClick = { onYoungAvatarMaxDaysChange(presetDays) },
+                                            label = {
+                                                Text(
+                                                    text = stringResource(FeatureSocialR.string.radar_alert_young_avatar_days_short, presetDays),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            },
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("radar_alert_young_avatar_preset_$presetDays"),
+                                        )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = stringResource(FeatureSocialR.string.radar_alert_young_avatar_custom_days),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = contentCs.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+                                    ) {
+                                        ThemedIconButton(
+                                            onClick = { onYoungAvatarMaxDaysChange((youngAvatarMaxDays - 1).coerceAtLeast(1)) },
+                                            enabled = youngAvatarMaxDays > 1,
+                                            modifier = Modifier
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                .testTag("radar_alert_young_avatar_decrement"),
+                                        ) {
+                                            Icon(
+                                                imageVector = LinkpointIcons.Action.Decrease,
+                                                contentDescription = stringResource(FeatureSocialR.string.radar_alert_young_avatar_decrease_cd),
+                                            )
+                                        }
+                                        Text(
+                                            text = stringResource(FeatureSocialR.string.radar_alert_young_avatar_days_short, youngAvatarMaxDays),
+                                            style = MaterialTheme.typography.titleSmall.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontFeatureSettings = "tnum",
+                                            ),
+                                            color = contentCs.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.testTag("radar_alert_young_avatar_days_value"),
+                                        )
+                                        ThemedIconButton(
+                                            onClick = { onYoungAvatarMaxDaysChange((youngAvatarMaxDays + 1).coerceAtMost(365)) },
+                                            enabled = youngAvatarMaxDays < 365,
+                                            modifier = Modifier
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                .testTag("radar_alert_young_avatar_increment"),
+                                        ) {
+                                            Icon(
+                                                imageVector = LinkpointIcons.Action.Add,
+                                                contentDescription = stringResource(FeatureSocialR.string.radar_alert_young_avatar_increase_cd),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
                     .testTag("radar_alerts_delivery_section"),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
@@ -144,7 +269,7 @@ fun RadarPresenceAlertsBottomSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("radar_alerts_delivery_card"),
-                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: ThemedSwitchRow applies row padding with edge-to-edge dividers
+                    contentPadding = PaddingValues(),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         ThemedSwitchRow(
@@ -312,7 +437,7 @@ fun RadarElevationBadge(
             color = contentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
         )
     }
 }
@@ -416,7 +541,7 @@ fun RadarDistanceChip(
         borderColor = chipColors.borderColor,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(

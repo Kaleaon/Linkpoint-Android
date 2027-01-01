@@ -187,11 +187,15 @@ internal suspend fun ViewerSession.teardown(
         _nearby.value = emptyList()
         coarse = null
         radarPresenceTracker.reset()
+        cancelAndClearRadarAvatarAgeState()
         clearRecentPeople()
         clearTypingPeers()
         resetOutgoingTypingState()
         expireSessionBoundNotifications()
-        clearRegionRestartState(resolutionSummary = "Session disconnected")
+        clearRegionRestartState(
+            resolutionSummary = "Session disconnected",
+            resolutionReason = NotificationResolutionReason.SessionDisconnected,
+        )
         _mapServerUrl.value = null
         webProfileCredentials = null
         webProfileCookie = null
@@ -202,6 +206,7 @@ internal suspend fun ViewerSession.teardown(
         _isSeated.value = false
         _isGroundSitting.value = false
         _isFlying.value = false
+        pendingFlyAfterTeleportArrival = false
         _alwaysRun.value = false
         _parcelAllowsFly.value = true
         resetCombatStateInternal(clearLog = true)
@@ -292,12 +297,15 @@ internal fun ViewerSession.resetSharedSessionState(uploadCancelReason: String? =
         _agentExperiences.value = AgentExperiencesState()
         _parcelExperiences.value = ParcelExperiencesState()
         _regionExperiences.value = RegionExperiencesState()
+        _groupExperiences.value = emptyMap()
     }
     clearScriptControlState()
     clearFollowCamState()
     _cameraConstraintPlane.value = null
     avatarHealthCoordinator.clearSessionState()
     _activeGestures.value = emptyList()
+    _subscribedEventNotifications.value = emptyList()
+    _eventNotificationsSupported.value = false
     gestureFetchInFlight.clear()
     _gridSearch.value = GridSearchState()
     _parcelAllowedList.value = emptyList()

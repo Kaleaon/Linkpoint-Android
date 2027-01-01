@@ -48,6 +48,8 @@ data class AuroraRenderSettings(
     val progressiveAvatarStreaming: Boolean = true,
     /** Stylized loading silhouette & feet-up reveal mode for streaming avatars. */
     val avatarLoadingSilhouetteMode: AvatarLoadingSilhouetteMode = AvatarLoadingSilhouetteMode.FRESNEL_REVEAL,
+    /** When true, freezes cloud UV scroll drift in place while framing shots in Phototools. */
+    val cloudsPaused: Boolean = false,
 ) {
     fun normalized(): AuroraRenderSettings = copy(
         godRaysIntensity = godRaysIntensity.coerceIn(0f, 1f),

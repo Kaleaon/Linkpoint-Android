@@ -21,6 +21,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PIP_BOY_CROSSHAIR_ALPHA
 import app.linkpoint.viewer.ui.components.PipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.drawPipBoyRadarScope
+import java.text.NumberFormat
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.PI
@@ -33,6 +34,7 @@ enum class RadarAvatarFilter {
     ALL,
     CHAT_RANGE,
     FRIENDS,
+    SAME_PARCEL,
     SAME_ALTITUDE,
     HEAVY,
 }
@@ -42,6 +44,8 @@ enum class RadarAvatarSort {
     NAME,
     ALTITUDE,
     FRIENDS_FIRST,
+    AGE,
+    TIME_IN_REGION,
     COMPLEXITY,
 }
 
@@ -68,7 +72,10 @@ object RadarFilterSortLogic {
 
     fun effectiveAvatarSearchQuery(query: String, hideNames: Boolean): String = if (hideNames) "" else query.trim()
 
-    fun effectiveAvatarFilter(filter: RadarAvatarFilter, hideLocation: Boolean): RadarAvatarFilter = if (hideLocation && filter == RadarAvatarFilter.SAME_ALTITUDE) {
+    fun effectiveAvatarFilter(filter: RadarAvatarFilter, hideLocation: Boolean): RadarAvatarFilter = if (
+        hideLocation &&
+        (filter == RadarAvatarFilter.SAME_ALTITUDE || filter == RadarAvatarFilter.SAME_PARCEL)
+    ) {
         RadarAvatarFilter.ALL
     } else {
         filter
@@ -79,10 +86,25 @@ object RadarFilterSortLogic {
         hideNames: Boolean,
         hideLocation: Boolean,
     ): RadarAvatarSort = when {
-        hideNames && sort == RadarAvatarSort.NAME -> RadarAvatarSort.DISTANCE
+        hideNames && (sort == RadarAvatarSort.NAME || sort == RadarAvatarSort.AGE) -> RadarAvatarSort.DISTANCE
         hideLocation && sort == RadarAvatarSort.ALTITUDE -> RadarAvatarSort.DISTANCE
         else -> sort
     }
+
+    /** Formats a resident's dwell time in the current region as fixed-width `HH:MM:SS` tabular numerals. */
+    fun formatRadarDwellTime(elapsedMs: Long): String {
+        val totalSeconds = (elapsedMs.coerceAtLeast(0L)) / 1_000L
+        val hours = totalSeconds / 3_600L
+        val minutes = (totalSeconds % 3_600L) / 60L
+        val seconds = totalSeconds % 60L
+        return String.format(Locale.ROOT, "%02d:%02d:%02d", hours, minutes, seconds)
+    }
+
+    /** Formats a resident's account age in whole days using locale-aware grouping separators. */
+    fun formatRadarAgeDays(
+        ageDays: Int,
+        locale: Locale = Locale.getDefault(),
+    ): String = NumberFormat.getIntegerInstance(locale).format(ageDays.coerceAtLeast(0))
 
     fun effectiveObjectSort(sort: RadarObjectSort, hideLocation: Boolean): RadarObjectSort = if (hideLocation && sort == RadarObjectSort.ALTITUDE) {
         RadarObjectSort.DISTANCE
@@ -137,6 +159,8 @@ object RadarFilterSortLogic {
 
                 RadarAvatarFilter.FRIENDS -> avatar.id in friendIds
 
+                RadarAvatarFilter.SAME_PARCEL -> avatar.isOnSameParcel
+
                 RadarAvatarFilter.SAME_ALTITUDE -> isSameAltitude(avatar.z.toFloat(), selfZ)
 
                 RadarAvatarFilter.HEAVY ->
@@ -190,6 +214,46 @@ object RadarFilterSortLogic {
                 val friendB = if (b.id in friendIds) 0 else 1
                 val friendCmp = friendA.compareTo(friendB)
                 if (friendCmp != 0) return@Comparator friendCmp
+                val distCmp = avatarDistanceMeters(a, selfX, selfY)
+                    .compareTo(avatarDistanceMeters(b, selfX, selfY))
+                if (distCmp != 0) return@Comparator distCmp
+                if (!hideNames) {
+                    val nameCmp = compareNullableNames(a.name, b.name, nameComparator)
+                    if (nameCmp != 0) return@Comparator nameCmp
+                }
+                a.id.toString().compareTo(b.id.toString())
+            }
+
+            RadarAvatarSort.AGE -> Comparator<NearbyAvatar> { a, b ->
+                val ageA = a.ageDays
+                val ageB = b.ageDays
+                val ageCmp = when {
+                    ageA == null && ageB == null -> 0
+                    ageA == null -> 1
+                    ageB == null -> -1
+                    else -> ageA.compareTo(ageB)
+                }
+                if (ageCmp != 0) return@Comparator ageCmp
+                val distCmp = avatarDistanceMeters(a, selfX, selfY)
+                    .compareTo(avatarDistanceMeters(b, selfX, selfY))
+                if (distCmp != 0) return@Comparator distCmp
+                if (!hideNames) {
+                    val nameCmp = compareNullableNames(a.name, b.name, nameComparator)
+                    if (nameCmp != 0) return@Comparator nameCmp
+                }
+                a.id.toString().compareTo(b.id.toString())
+            }
+
+            RadarAvatarSort.TIME_IN_REGION -> Comparator<NearbyAvatar> { a, b ->
+                val firstA = a.firstSeenMs
+                val firstB = b.firstSeenMs
+                val firstCmp = when {
+                    firstA == null && firstB == null -> 0
+                    firstA == null -> 1
+                    firstB == null -> -1
+                    else -> firstA.compareTo(firstB)
+                }
+                if (firstCmp != 0) return@Comparator firstCmp
                 val distCmp = avatarDistanceMeters(a, selfX, selfY)
                     .compareTo(avatarDistanceMeters(b, selfX, selfY))
                 if (distCmp != 0) return@Comparator distCmp

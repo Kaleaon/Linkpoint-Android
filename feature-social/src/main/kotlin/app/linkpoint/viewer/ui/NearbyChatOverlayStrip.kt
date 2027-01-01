@@ -41,6 +41,7 @@ import app.linkpoint.viewer.chat.MessageTranslationState
 import app.linkpoint.viewer.data.ChatFontSize
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ChamferSurfaceRole
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -244,15 +245,22 @@ fun formatNearbyChatToastPreview(
         selfId = selfId,
         canShowNames = !hideNames,
         localizedFallback = anonymousResidentLabel,
-        systemNoticeLabel = labels.systemNotice,
+        systemNoticeLabel = labels.systemSender,
     )
     val sender = AccessibleControlsDefaults.formatChatSenderHeader(
         fromName = displaySender,
         outgoing = entry.outgoing,
         labels = labels,
     )
-    val rawBody = translatedBody ?: AccessibleControlsDefaults.formatChatBodyText(entry, labels)
-    val body = if (entry.kind == ChatKind.SYSTEM && hideNames) {
+    val rawBody = translatedBody ?: AccessibleControlsDefaults.formatChatBodyText(
+        entry = entry,
+        labels = labels,
+        hideNames = hideNames,
+        residentFallback = anonymousResidentLabel,
+    )
+    val needsLegacySystemRedaction = entry.kind == ChatKind.SYSTEM && hideNames &&
+        (entry.systemReason == null || entry.systemReason is app.linkpoint.core.model.SystemChatReason.RawServerNotice)
+    val body = if (needsLegacySystemRedaction) {
         PrivacyShieldPolicy.redactSystemChatText(
             rawText = rawBody,
             hideNames = true,
@@ -355,15 +363,22 @@ fun NearbyChatOverlayStrip(
                 ageFromNewest = ageFromNewest,
                 highContrast = effectiveHighContrast,
             )
+            val forceOpaqueContainer = look.chromeProfile == ChromeProfile.BRUTALIST || basePillContainerAlpha >= 1f
+            val rawPillContainerColor = if (forceOpaqueContainer) {
+                look.panelSurface.copy(alpha = 1f)
+            } else {
+                look.panelSurface.copy(alpha = basePillContainerAlpha)
+            }
             val pillContainerColor = if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
                 resolveNearbyChatToastGlossContainerColor(
-                    containerColor = look.panelSurface.copy(alpha = basePillContainerAlpha),
+                    containerColor = rawPillContainerColor,
                     colorScheme = cs,
                     extra = lp,
                     highContrast = highContrast,
+                    brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
                 )
             } else {
-                look.panelSurface.copy(alpha = basePillContainerAlpha)
+                rawPillContainerColor
             }
             val pillContainerAlpha = pillContainerColor.alpha
             val pillBorder: BorderStroke? = resolveNearbyChatToastBorder(
@@ -455,6 +470,7 @@ fun NearbyChatOverlayStrip(
                             chamferSize = resolveChamferCutSize(pack, ChamferSurfaceRole.FEED),
                             strokeWidth = 1.25.dp,
                             showChevronNotches = false,
+                            highContrast = effectiveHighContrast,
                         )
                     }
 

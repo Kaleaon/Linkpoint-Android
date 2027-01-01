@@ -167,7 +167,7 @@ internal fun ClassicInventoryBody(
             else -> 840.dp
         },
         respectLookMeasure = !isGridLayout,
-        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner inventory header, list, and marketplace views own scroll insets
+        contentPadding = PaddingValues(),
         contentModifier = Modifier.testTag("inventory_screen_content"),
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -293,7 +293,7 @@ internal fun ClassicInventoryBody(
                                 )
                             }
                             if (!hasStatusBanners && quickRecentItems.isEmpty()) {
-                                ThemedHorizontalDivider(modifier = Modifier.padding(top = 4.dp))
+                                ThemedHorizontalDivider(modifier = Modifier.padding(top = LocalLinkpointDensity.current.microSpacing))
                             }
                         }
                     }
@@ -329,7 +329,7 @@ internal fun ClassicInventoryBody(
                                 showDivider = false,
                             )
                             if (quickRecentItems.isEmpty()) {
-                                ThemedHorizontalDivider(modifier = Modifier.padding(top = 4.dp))
+                                ThemedHorizontalDivider(modifier = Modifier.padding(top = LocalLinkpointDensity.current.microSpacing))
                             }
                         }
                     }
@@ -345,7 +345,7 @@ internal fun ClassicInventoryBody(
                                 onItemTap = handlePrimaryItemTap,
                                 horizontalPadding = headerHorizontalPadding,
                             )
-                            ThemedHorizontalDivider(modifier = Modifier.padding(top = 4.dp))
+                            ThemedHorizontalDivider(modifier = Modifier.padding(top = LocalLinkpointDensity.current.microSpacing))
                         }
                     }
                     val leadingHeaderItems = buildList {
@@ -461,6 +461,15 @@ internal fun handleInventoryPrimaryItemTap(
         InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW,
         InventoryPrimaryTapDecision.OPEN_ANIMATION_PREVIEW,
         -> uiState.previewingMedia = item
+
+        InventoryPrimaryTapDecision.OPEN_CALLING_CARD_PROFILE -> {
+            val creatorId = InventoryActionLogic.callingCardRecipientId(inv, item)
+            if (creatorId != null) {
+                host.openProfile(creatorId, resolved.name.ifBlank { item.name })
+            } else {
+                uiState.activeSheetTarget = InventoryTarget.Item(item)
+            }
+        }
 
         InventoryPrimaryTapDecision.OPEN_ACTION_SHEET -> uiState.activeSheetTarget = InventoryTarget.Item(item)
     }

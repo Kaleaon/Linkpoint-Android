@@ -168,56 +168,18 @@ internal class GlesRenderMetadataOverlayRenderer(
         }
         if (vbo == 0 || vertexCount <= 0) return
 
-        GLES20.glEnable(GLES20.GL_BLEND)
-        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
-        GLES20.glDepthMask(false)
-        GLES20.glDisable(GLES20.GL_CULL_FACE)
-
-        program.use()
-        if (!program.usesFrameUbo) {
-            val vpLoc = program.uniform("uViewProj")
-            if (vpLoc >= 0) GLES20.glUniformMatrix4fv(vpLoc, 1, false, viewProj, 0)
-            val bloomLoc = program.uniform("uBloomStrength")
-            if (bloomLoc >= 0) GLES20.glUniform1f(bloomLoc, 0f)
+        GlesParticleOverlayDrawState.withDrawState(
+            program = program,
+            viewProj = viewProj,
+            whiteTextureId = whiteTextureId,
+            linearOutput = linearOutput,
+            unbindElementArrayBuffer = false,
+        ) { locPos, locCol, locUv ->
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo)
+            GlesParticleOverlayDrawState.bindVertexAttribs(locPos, locCol, locUv)
+            GLES20.glDrawArrays(GLES20.GL_LINES, 0, vertexCount)
+            counters?.recordTriangles(0)
         }
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, whiteTextureId)
-        GLES20.glUniform1i(program.uniform("uTex"), 0)
-        val flipLoc = program.uniform("uTexFlipY")
-        if (flipLoc >= 0) GLES20.glUniform1f(flipLoc, 0f)
-        val linearOutLoc = program.uniform("uLinearOutput")
-        if (linearOutLoc >= 0) GLES20.glUniform1f(linearOutLoc, if (linearOutput) 1f else 0f)
-        val useSceneDepthLoc = program.uniform("uUseSceneDepth")
-        if (useSceneDepthLoc >= 0) GLES20.glUniform1f(useSceneDepthLoc, 0f)
-        val fogModeLoc = program.uniform("uParticleFogMode")
-        if (fogModeLoc >= 0) GLES20.glUniform1f(fogModeLoc, GlesEnvironmentPasses.PARTICLE_FOG_MODE_DISABLED)
-
-        val locPos = program.attrib("aPosition")
-        val locCol = program.attrib("aColor")
-        val locUv = program.attrib("aUv")
-        val locParams = program.attrib("aParticleParams")
-        if (locPos >= 0) GLES20.glEnableVertexAttribArray(locPos)
-        if (locCol >= 0) GLES20.glEnableVertexAttribArray(locCol)
-        if (locUv >= 0) GLES20.glEnableVertexAttribArray(locUv)
-        if (locParams >= 0) {
-            GLES20.glDisableVertexAttribArray(locParams)
-            GLES20.glVertexAttrib2f(locParams, 0f, 1f)
-        }
-
-        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo)
-        if (locPos >= 0) GLES20.glVertexAttribPointer(locPos, 3, GLES20.GL_FLOAT, false, VERTEX_STRIDE_BYTES, 0)
-        if (locCol >= 0) GLES20.glVertexAttribPointer(locCol, 4, GLES20.GL_FLOAT, false, VERTEX_STRIDE_BYTES, 12)
-        if (locUv >= 0) GLES20.glVertexAttribPointer(locUv, 2, GLES20.GL_FLOAT, false, VERTEX_STRIDE_BYTES, 28)
-        GLES20.glDrawArrays(GLES20.GL_LINES, 0, vertexCount)
-        counters?.recordTriangles(0)
-
-        if (locPos >= 0) GLES20.glDisableVertexAttribArray(locPos)
-        if (locCol >= 0) GLES20.glDisableVertexAttribArray(locCol)
-        if (locUv >= 0) GLES20.glDisableVertexAttribArray(locUv)
-        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
-        GLES20.glDepthMask(true)
-        GLES20.glDisable(GLES20.GL_BLEND)
-        GLES20.glEnable(GLES20.GL_CULL_FACE)
     }
 
     internal fun uploadPlan(plan: RenderMetadataOverlayFramePlan) {
@@ -333,7 +295,7 @@ internal class GlesRenderMetadataOverlayRenderer(
     }
 
     companion object {
-        internal const val VERTEX_STRIDE_BYTES: Int = 36 // 3f pos + 4f color + 2f uv
+        internal const val VERTEX_STRIDE_BYTES: Int = GlesParticleOverlayDrawState.VERTEX_STRIDE_BYTES // 3f pos + 4f color + 2f uv
         private const val FLOATS_PER_VERTEX: Int = VERTEX_STRIDE_BYTES / 4
         internal const val STATIC_REFRESH_INTERVAL_NANOS: Long =
             RenderMetadataOverlayBudget.STANDARD_STATIC_REFRESH_INTERVAL_NANOS

@@ -282,11 +282,14 @@ def _resolve_effective_cache_key(job: dict, step: dict) -> str:
                 with_cfg.get("include-shard-timings") or "false"
             ).strip()
             task_signature = str(with_cfg.get("task-signature") or "").strip()
+            extra_key_hash = str(with_cfg.get("extra-key-hash") or "").strip()
             suffix_part = f"-{key_suffix}" if key_suffix else ""
             tasks_part = f"-tasks:{task_signature}" if task_signature else ""
+            extra_hash_part = f"-extra:{extra_key_hash}" if extra_key_hash else ""
             return (
                 f"gradle-config-cache-{key_version}-${{{{ runner.os }}}}-"
-                f"{scope}-import:{include_import}-shard_timings:{include_shard_timings}{tasks_part}{suffix_part}"
+                f"{scope}-import:{include_import}-shard_timings:{include_shard_timings}"
+                f"{tasks_part}{extra_hash_part}{suffix_part}"
             )
         if uses == "./.github/actions/setup-ccache":
             with_cfg = candidate.get("with") or {}
@@ -1146,6 +1149,8 @@ class WorkflowCacheContractsTest(unittest.TestCase):
         host_native_tasks = (
             ":app:compileNativeOpenJpegHost",
             ":app:compileNativeVorbisHost",
+        )
+        removed_benchmark_compile_tasks = (
             ":app:compileNativeOpenJpegHostBenchmark",
             ":app:compileNativeVorbisHostBenchmark",
         )
@@ -1174,6 +1179,9 @@ class WorkflowCacheContractsTest(unittest.TestCase):
         for task in host_native_tasks:
             self.assertIn(task, task_signature)
             self.assertIn(task, compile_run)
+        for removed_task in removed_benchmark_compile_tasks:
+            self.assertNotIn(removed_task, task_signature)
+            self.assertNotIn(removed_task, compile_run)
 
         benchmark_record_steps = loaded["benchmark-record.yml"]["jobs"]["record-benchmark"]["steps"]
         build_cache_restores = [

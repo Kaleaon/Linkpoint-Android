@@ -608,7 +608,7 @@ class UiInteractionAudioAuditTest {
                 "components/AccessiblePrecisionSliders.kt",
                 "components/ThemedControls.kt",
                 "components/ThemedSelectionControls.kt",
-                "components/ThemedSurfacesAndCards.kt",
+                "components/ThemedCardsAndClickableSurfaces.kt",
                 "components/ThemedDialogsAndMenus.kt",
                 "components/ThemedDialog.kt",
                 "components/ThemedBottomSheet.kt",
@@ -1223,10 +1223,11 @@ class UiInteractionAudioAuditTest {
                 val a = Modifier.themedAudioClickable(role = Role.Button) { }
                 val b = Modifier.themedAudioSelectable(selected = true, role = Role.Tab) { }
                 val c = Modifier.themedAudioToggleable(value = false, role = Role.Switch) { }
+                val d = Modifier.themedAudioCombinedClickable(role = Role.Button, onClickLabel = "Open") { }
             }
             """.trimIndent()
         assertTrue(
-            "themedAudioClickable, themedAudioSelectable, and themedAudioToggleable must be accepted",
+            "themedAudioClickable, themedAudioSelectable, themedAudioToggleable, and themedAudioCombinedClickable must be accepted",
             UiInteractionAudioScanner.scanSource("ThemedAudioSampleScreen.kt", approvedSample).isEmpty(),
         )
 

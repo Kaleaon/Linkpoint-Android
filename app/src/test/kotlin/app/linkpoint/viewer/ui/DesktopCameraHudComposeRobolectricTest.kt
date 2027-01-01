@@ -797,6 +797,7 @@ class DesktopCameraHudComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun desktopCameraHudReportsMeasuredDimensionsUnderLargeFontScale() {
         var measuredWidthPx = 0
         var measuredHeightPx = 0
@@ -1063,6 +1064,7 @@ class DesktopCameraHudComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun desktopTaskbarCamHudToggle_emitsDrawerOpenAndCloseCues() {
         val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
         val packs = listOf(LayoutPacks.MAC_AQUA, LayoutPacks.POLISHED, LayoutPacks.WIN95)
@@ -1849,6 +1851,7 @@ class DesktopCameraHudComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun desktopCameraHudAndTaskbarToggleScaleWithActionClusterScaleAndPreserveTouchTargets() {
         var hudScale by mutableFloatStateOf(1.0f)
         val maxWidthCap = 300.dp
@@ -2142,7 +2145,7 @@ class DesktopCameraHudComposeRobolectricTest {
         }
 
         fun readFontSize(tag: String): Float {
-            val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
+            val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
             val results = mutableListOf<TextLayoutResult>()
             val _ = node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
             return results.first().layoutInput.style.fontSize.value
@@ -2302,6 +2305,79 @@ class DesktopCameraHudComposeRobolectricTest {
                 .assertDoesNotExist()
             composeRule.onNodeWithTag("desktop_camera_hud_stargate_divider")
                 .assertDoesNotExist()
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun desktopCameraHudRenders3x3SpatialCrossAboveFullWidthUnclippedModeToggle() {
+        var camMode by mutableStateOf(CameraMode.ORBIT)
+        var hudScale by mutableFloatStateOf(1.0f)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
+                DesktopCameraHud(
+                    camMode = camMode,
+                    onAction = {},
+                    onClose = {},
+                    hudScale = hudScale,
+                )
+            }
+        }
+
+        for (scale in listOf(0.75f, 1.0f, 1.40f)) {
+            composeRule.runOnIdle { hudScale = scale }
+            composeRule.waitForIdle()
+
+            val up = composeRule.onNodeWithTag("desktop_camera_hud_orbit_up").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val down = composeRule.onNodeWithTag("desktop_camera_hud_orbit_down").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val left = composeRule.onNodeWithTag("desktop_camera_hud_orbit_left").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val reset = composeRule.onNodeWithTag("desktop_camera_hud_reset").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val right = composeRule.onNodeWithTag("desktop_camera_hud_orbit_right").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val modeToggle = composeRule.onNodeWithTag("desktop_camera_hud_mode_toggle").assertIsDisplayed().getUnclippedBoundsInRoot()
+
+            assertTrue("Scale $scale: Orbit Up must be above Reset View", up.bottom <= reset.top)
+            assertTrue("Scale $scale: Orbit Down must be below Reset View", down.top >= reset.bottom)
+            assertTrue("Scale $scale: Orbit Left must be left of Reset View", left.right <= reset.left)
+            assertTrue("Scale $scale: Orbit Right must be right of Reset View", right.left >= reset.right)
+            assertEquals("Scale $scale: Orbit Up and Reset View must share column", reset.left.value, up.left.value, 1f)
+            assertEquals("Scale $scale: Orbit Down and Reset View must share column", reset.left.value, down.left.value, 1f)
+            assertEquals("Scale $scale: Orbit Left and Reset View must share row", reset.top.value, left.top.value, 1f)
+            assertEquals("Scale $scale: Orbit Right and Reset View must share row", reset.top.value, right.top.value, 1f)
+
+            // Mode toggle sits below Orbit Down and spans the full 3-column pad width.
+            assertTrue("Scale $scale: Mode toggle must sit below Orbit Down", modeToggle.top >= down.bottom)
+            assertEquals("Scale $scale: Mode toggle left edge must match Orbit Left", left.left.value, modeToggle.left.value, 1.5f)
+            assertEquals("Scale $scale: Mode toggle right edge must match Orbit Right", right.right.value, modeToggle.right.value, 1.5f)
+
+            // Verify neither ORB nor LOOK overflows/ellipsizes.
+            for (mode in listOf(CameraMode.ORBIT, CameraMode.MOUSELOOK)) {
+                composeRule.runOnIdle { camMode = mode }
+                composeRule.waitForIdle()
+                val textLayouts = mutableListOf<TextLayoutResult>()
+                val _ = composeRule.onNodeWithTag("desktop_camera_hud_mode_toggle")
+                    .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
+                        val _ = action(textLayouts)
+                    }
+                assertTrue("Scale $scale mode $mode must produce text layout", textLayouts.isNotEmpty())
+                val layoutResult = textLayouts.first()
+                assertEquals("Scale $scale mode $mode must render on a single line", 1, layoutResult.lineCount)
+                assertFalse(
+                    "Scale $scale mode $mode label must not ellipsize " +
+                        "(size=${layoutResult.size}, constraints=${layoutResult.layoutInput.constraints}, btnBounds=$modeToggle)",
+                    layoutResult.isLineEllipsized(0),
+                )
+                assertFalse(
+                    "Scale $scale mode $mode label must not overflow height " +
+                        "(size=${layoutResult.size}, constraints=${layoutResult.layoutInput.constraints}, btnBounds=$modeToggle)",
+                    layoutResult.didOverflowHeight,
+                )
+                assertTrue(
+                    "Scale $scale mode $mode label (${layoutResult.size.width}px) must fit within available width (${layoutResult.layoutInput.constraints.maxWidth}px)",
+                    layoutResult.size.width <= layoutResult.layoutInput.constraints.maxWidth,
+                )
+            }
         }
     }
 

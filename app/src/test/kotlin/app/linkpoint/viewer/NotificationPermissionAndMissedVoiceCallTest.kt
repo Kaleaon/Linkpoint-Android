@@ -18,7 +18,7 @@ import java.util.UUID
 
 class NotificationPermissionAndMissedVoiceCallTest {
 
-    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
+    private fun loadPackage(packageName: String): String = KotlinPackageSourceLookup.readPackageSourceAcrossModules(packageName)
 
     @Test
     fun `shouldAutoRequestNotificationPermission prompts only once on Android 13+ when not granted`() {
@@ -343,15 +343,15 @@ class NotificationPermissionAndMissedVoiceCallTest {
 
     @Test
     fun `source contracts wire permission status, DND voice guard, missed-call persistence, and Call Back`() {
-        val mainActivity = loadPackage("app", "app.linkpoint.viewer")
+        val mainActivity = loadPackage("app.linkpoint.viewer")
         assertTrue(mainActivity.contains("host.onNotificationPermissionResult(granted)"))
         assertTrue(mainActivity.contains("shouldAutoRequestNotificationPermission("))
 
-        val voiceTrampoline = loadPackage("app", "app.linkpoint.viewer")
+        val voiceTrampoline = loadPackage("app.linkpoint.viewer")
         assertTrue(voiceTrampoline.contains("VoiceCallNotifications.ACTION_CALL_BACK_MISSED_CALL"))
         assertTrue(voiceTrampoline.contains("host.callBackMissedVoiceCall("))
 
-        val settingsPanel = loadPackage("feature-settings", "app.linkpoint.viewer.ui")
+        val settingsPanel = loadPackage("app.linkpoint.viewer.ui")
         assertTrue(settingsPanel.contains("Lifecycle.Event.ON_RESUME"))
         assertTrue(settingsPanel.contains("areNotificationsEnabled()"))
         assertTrue(settingsPanel.contains("settings_notifications_panel_subtitle_blocked"))
@@ -359,8 +359,7 @@ class NotificationPermissionAndMissedVoiceCallTest {
         assertTrue(settingsPanel.contains("settings_notifications_enable_button"))
         assertTrue(settingsPanel.contains("Settings.ACTION_APP_NOTIFICATION_SETTINGS"))
 
-        val viewerHost = loadPackage("viewer-host", "app.linkpoint.viewer") + "\n" +
-            loadPackage("viewer-host", "app.linkpoint.viewer")
+        val viewerHost = loadPackage("app.linkpoint.viewer")
         assertTrue(viewerHost.contains("session.doNotDisturb"))
         assertTrue(viewerHost.contains("shouldPostMissedVoiceCallNotification("))
         assertTrue(viewerHost.contains("session.voice.events.collect"))
@@ -369,12 +368,12 @@ class NotificationPermissionAndMissedVoiceCallTest {
         assertTrue(viewerHost.contains("VoiceCallNotifications.showMissedCall("))
         assertTrue(viewerHost.contains("session.startVoiceCall("))
 
-        val notifCenter = loadPackage("app", "app.linkpoint.viewer.ui")
+        val notifCenter = loadPackage("app.linkpoint.viewer.ui")
         assertTrue(notifCenter.contains("NotificationKind.MISSED_VOICE_CALL"))
         assertTrue(notifCenter.contains("notif_missed_call_callback"))
         assertTrue(notifCenter.contains("host.callBackMissedVoiceCall("))
 
-        val bgNotif = loadPackage("viewer-host", "app.linkpoint.viewer")
+        val bgNotif = loadPackage("app.linkpoint.viewer")
         assertTrue(bgNotif.contains("it.kind != NotificationKind.MISSED_VOICE_CALL"))
     }
 

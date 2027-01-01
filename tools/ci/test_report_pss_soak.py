@@ -1585,6 +1585,92 @@ class ReportPssSoakTest(unittest.TestCase):
                 report_pss_soak.STATUS_FAIL,
             )
 
+    def test_discovers_orchestrator_isolated_multi_teleport_and_region_crossing_reports(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fil_tp_dir = os.path.join(tmp, "debugAndroidTest", "pixel6Api34Atd", "test_filament_tp")
+            fil_rc_dir = os.path.join(tmp, "debugAndroidTest", "pixel6Api34Atd", "test_filament_rc")
+            gles_tp_dir = os.path.join(tmp, "debugAndroidTest", "pixel6Api34Atd", "test_gles_tp")
+            os.makedirs(fil_tp_dir, exist_ok=True)
+            os.makedirs(fil_rc_dir, exist_ok=True)
+            os.makedirs(gles_tp_dir, exist_ok=True)
+            crossing_report = _sample_soak_report("filament")
+            crossing_report["workloadContract"] = baseline_common.build_report_workload_contract("region-crossing")
+            _write_json(
+                os.path.join(fil_tp_dir, "multi-teleport-pss-soak-report-filament.json"),
+                _sample_soak_report("filament"),
+            )
+            _write_json(
+                os.path.join(fil_rc_dir, "region-crossing-pss-soak-report-filament.json"),
+                crossing_report,
+            )
+            _write_json(
+                os.path.join(gles_tp_dir, "multi-teleport-pss-soak-report-gles.json"),
+                _sample_soak_report("gles"),
+            )
+
+            reports, parse_errors, file_count = report_pss_soak.parse_soak_reports([tmp])
+            self.assertEqual(parse_errors, [])
+            self.assertEqual(file_count, 3)
+            self.assertEqual(
+                sorted(reports.keys()),
+                ["filament", "filament::region-crossing", "gles"],
+            )
+
+    def test_validate_distinct_backends_rejects_duplicate_emulator_values_and_accepts_hardware_values(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            emulator_doc = _sample_baseline()
+            emulator_path = os.path.join(tmp, "pss_soak_baseline.json")
+            _write_json(emulator_path, emulator_doc)
+
+            duplicate_physical_doc = json.loads(json.dumps(emulator_doc))
+            duplicate_physical_doc["provenance"]["deviceProfile"] = "panther-api34"
+            duplicate_physical_doc["provenance"]["gpuMode"] = "hardware_vulkan_gles"
+            duplicate_physical_doc["provenance"]["workflow"] = "Physical Device Lab (Vulkan & OpenGL ES)"
+            duplicate_physical_doc["provenance"]["runId"] = "555123456"
+            # Also verify int vs float JSON equivalence is detected as duplicate.
+            duplicate_physical_doc["backends"]["filament"]["peakTotalPssKb"] = int(
+                emulator_doc["backends"]["filament"]["peakTotalPssKb"]
+            )
+            duplicate_path = os.path.join(tmp, "pss_soak_baseline_physical_dup.json")
+            _write_json(duplicate_path, duplicate_physical_doc)
+
+            with self.assertRaisesRegex(ValueError, "duplicates"):
+                report_pss_soak.validate_distinct_backends(
+                    duplicate_physical_doc,
+                    emulator_path,
+                    baseline_source=duplicate_path,
+                )
+
+            stderr_dup = io.StringIO()
+            stdout_dup = io.StringIO()
+            with mock.patch.object(sys, "stderr", stderr_dup), mock.patch.object(sys, "stdout", stdout_dup):
+                rc_dup = report_pss_soak.main([
+                    "--validate-baseline", duplicate_path,
+                    "--require-run-provenance",
+                    "--reject-duplicate-backends-from", emulator_path,
+                ])
+            self.assertEqual(rc_dup, 1)
+            self.assertIn("duplicates", stderr_dup.getvalue())
+            self.assertEqual(stdout_dup.getvalue(), "")
+
+            distinct_physical_doc = json.loads(json.dumps(duplicate_physical_doc))
+            distinct_physical_doc["backends"]["filament"]["peakTotalPssKb"] = 398120.0
+            distinct_path = os.path.join(tmp, "pss_soak_baseline_physical_distinct.json")
+            _write_json(distinct_path, distinct_physical_doc)
+
+            stdout_ok = io.StringIO()
+            stderr_ok = io.StringIO()
+            with mock.patch.object(sys, "stdout", stdout_ok), mock.patch.object(sys, "stderr", stderr_ok):
+                rc_ok = report_pss_soak.main([
+                    "--validate-baseline", distinct_path,
+                    "--require-run-provenance",
+                    "--reject-duplicate-backends-from", emulator_path,
+                ])
+            self.assertEqual(rc_ok, 0, stderr_ok.getvalue())
+            self.assertIn("OK: validated PSS soak baseline", stdout_ok.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

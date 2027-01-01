@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.world
 
-import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.scene.*
@@ -23,47 +22,6 @@ import java.util.UUID
 internal class WorldRendererDiagnosticsDelegate(
     private val host: WorldRenderer,
 ) {
-    fun memoryResidencySnapshot(): app.linkpoint.viewer.RendererMemoryResidency {
-        with(host) {
-            if (destroyed) {
-                return app.linkpoint.viewer.RendererMemoryResidency(0L, 0L, false, 0)
-            }
-            val gpuMem = computeGpuMemoryBreakdown(
-                out = app.linkpoint.viewer.world.shared.GpuMemoryBreakdown(),
-                includeShadowAndPassBuffers = false,
-            )
-            return app.linkpoint.viewer.RendererMemoryResidency(
-                gpuTextureBytes = gpuMem.textureBytes,
-                gpuGeometryBytes = gpuMem.geometryBytes,
-                pendingTrim = pendingTrim.isPending,
-                drawnCount = drawn.size,
-            )
-        }
-    }
-
-    fun updateDeviceTier(tier: DeviceTier) {
-        with(host) {
-            if (destroyed) return
-            if (tier == deviceTier && !pendingDeviceTier.isPending) return
-            pendingDeviceTier.request(tier)
-        }
-    }
-
-    fun invalidateGpuCaches(
-        flushTextures: Boolean,
-        flushGeometry: Boolean,
-        flushMedia: Boolean,
-    ) {
-        with(host) {
-            if (destroyed) return
-            pendingGpuCacheFlush.request(
-                flushTextures = flushTextures,
-                flushGeometry = flushGeometry,
-                flushMedia = flushMedia,
-            )
-        }
-    }
-
     fun detachLocalProbeFromIbl() {
         with(host) {
             detachLocalProbeBeforeRelease(
@@ -154,6 +112,9 @@ internal class WorldRendererDiagnosticsDelegate(
             if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
                 clearcoatIridescenceGpuCache.trimMemory(aggressive)
             }
+            if (diffuseTransmissionGpuCacheLazy.isInitialized()) {
+                diffuseTransmissionGpuCache.trimMemory(aggressive)
+            }
             terrainCoordinator.trimMemory(tier)
             materials.trimCaches(aggressive)
             preparedStaticCandidateCache.clear()
@@ -175,6 +136,7 @@ internal class WorldRendererDiagnosticsDelegate(
             riggedMeshCache.sweepPending(activeFaces) { it.destroy(engine) }
             val _ = sharedAvatarMorphTargetBufferCache.sweepPending(activeMorphBuffers) { engine.destroyMorphTargetBuffer(it) }
             sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
+            val _ = sweepRetiredJellyDollSilhouetteFaces(activeFaces)
             if (aggressive) {
                 val recorder = videoRecorder
                 if (recorder != null) {
@@ -385,13 +347,56 @@ internal class WorldRendererDiagnosticsDelegate(
                 warmCoreMaterialVariants()
             }
             staticInstancePool.destroyAll()
+            flushDisabledPbrRepackCachesForTierPolicy(
+                tierPolicy = nextTierPolicy,
+                flushOrmRepackCaches = {
+                    ormRepackPackCache.clear()
+                    if (ormRepackGpuCacheLazy.isInitialized()) {
+                        ormRepackGpuCache.clear()
+                    }
+                    splitClearcoatPackCache.clear()
+                    if (splitClearcoatGpuCacheLazy.isInitialized()) {
+                        splitClearcoatGpuCache.clear()
+                    }
+                    splitSheenPackCache.clear()
+                    if (splitSheenGpuCacheLazy.isInitialized()) {
+                        splitSheenGpuCache.clear()
+                    }
+                    clearcoatIridescencePackCache.clear()
+                    if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
+                        clearcoatIridescenceGpuCache.clear()
+                    }
+                    diffuseTransmissionPackCache.clear()
+                    if (diffuseTransmissionGpuCacheLazy.isInitialized()) {
+                        diffuseTransmissionGpuCache.clear()
+                    }
+                },
+                flushRefractionRepackCaches = {
+                    splitTransmissionThicknessPackCache.clear()
+                    if (splitTransmissionThicknessGpuCacheLazy.isInitialized()) {
+                        splitTransmissionThicknessGpuCache.clear()
+                    }
+                },
+                flushSpecularRepackCaches = {
+                    splitSpecularPackCache.clear()
+                    if (splitSpecularGpuCacheLazy.isInitialized()) {
+                        splitSpecularGpuCache.clear()
+                    }
+                },
+            )
             lightSyncGate.invalidate()
             forceSync = true
             val powerPolicy = currentPowerLoadPolicy()
             if (FilamentRenderPolicy.shouldReleaseRefractionTarget(effectiveShadowDetail, powerPolicy, nextTier)) {
                 releaseRefractionTargets()
             }
-            if (FilamentRenderPolicy.shouldReleaseLocalProbeTargets(effectiveDynamicSkyIbl, nextTier, powerPolicy)) {
+            if (FilamentRenderPolicy.shouldReleaseLocalProbeTargets(
+                    dynamicSkyIbl = effectiveDynamicSkyIbl,
+                    deviceTier = nextTier,
+                    powerPolicy = powerPolicy,
+                    allowLocalProbeCapture = currentBudget.allowLocalProbeCapture,
+                )
+            ) {
                 materials.unbindLocalBoxProbeToWhiteCubemap()
                 detachLocalProbeFromIbl()
                 if (localProbeCapturePass.hasAllocatedTargets) {
@@ -400,7 +405,13 @@ internal class WorldRendererDiagnosticsDelegate(
                     )
                 }
             }
-            if (FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(effectiveShadowDetail, nextTier, powerPolicy)) {
+            if (FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(
+                    shadowDetail = effectiveShadowDetail,
+                    deviceTier = nextTier,
+                    powerPolicy = powerPolicy,
+                    allowPlanarMirrors = currentBudget.allowPlanarMirrors,
+                )
+            ) {
                 materials.bindPlanarMirrorMap(null, null)
                 planarMirrorWasActive = false
                 planarMirrorLastLocalId = null
@@ -415,6 +426,7 @@ internal class WorldRendererDiagnosticsDelegate(
                     shadowDetail = effectiveShadowDetail,
                     deviceTier = nextTier,
                     powerPolicy = powerPolicy,
+                    allowWaterPlanarReflection = currentBudget.allowPlanarMirrors,
                     pictureInPictureMode = pictureInPictureMode,
                 )
             ) {
@@ -441,19 +453,7 @@ internal class WorldRendererDiagnosticsDelegate(
         }
     }
 
-    fun drainPendingBudget() {
-        with(host) {
-            val budget = pendingBudget.consume() ?: return
-            val effectiveBudget = if (budget.deviceTier == deviceTier) {
-                budget
-            } else {
-                recomputeMemoryBudgetForDeviceTier(budget, deviceTier)
-            }
-            applyResolvedBudgetOnRenderThread(effectiveBudget)
-        }
-    }
-
-    private fun applyResolvedBudgetOnRenderThread(budget: MemoryBudgetProfile) {
+    internal fun applyResolvedBudgetOnRenderThread(budget: MemoryBudgetProfile) {
         with(host) {
             lastResolvedBudget = budget
             gpuTextures.applyBudgetBytes(budget.gpuTextureBudgetBytes)
@@ -491,6 +491,12 @@ internal class WorldRendererDiagnosticsDelegate(
                 clearcoatIridescenceGpuCache.resize(
                     newMaxEntries = budget.gpuOrmRepackCacheEntries,
                     newMaxBytes = budget.gpuOrmRepackCacheBytes,
+                )
+            }
+            if (diffuseTransmissionGpuCacheLazy.isInitialized()) {
+                diffuseTransmissionGpuCache.resize(
+                    newMaxEntries = budget.gpuSplitSpecularCacheEntries,
+                    newMaxBytes = budget.gpuSplitSpecularCacheBytes,
                 )
             }
             val tierPolicy = RenderTierPolicy.forTier(deviceTier)
@@ -647,6 +653,9 @@ internal class WorldRendererDiagnosticsDelegate(
                 if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
                     clearcoatIridescenceGpuCache.clear()
                 }
+                if (diffuseTransmissionGpuCacheLazy.isInitialized()) {
+                    diffuseTransmissionGpuCache.clear()
+                }
                 terrainCoordinator.resetPbrCaches()
                 terrainCoordinator.updateDeviceTier(deviceTier, effectiveTerrainMaxTextureDimension())
             }
@@ -694,6 +703,45 @@ internal class WorldRendererDiagnosticsDelegate(
         }
     }
 
+    fun onRegionChangedBeforeSync(regionHandle: Long): Boolean = with(host) {
+        FilamentRegionChangeCoordinator.handleRegionChangeBeforeSync(
+            previousRegionHandle = lastLightRegionHandle,
+            newRegionHandle = regionHandle,
+            isSoftwareGlRenderer = isSoftwareGlRenderer,
+            updateRegionHandle = { next -> lastLightRegionHandle = next },
+            resetFadeState = {
+                lightFader.reset()
+                lightSyncGate.invalidate()
+                lastBudgetedLightCount = 0
+                lightSpecsScratch.clear()
+                appliedLightVisibility.clear()
+                avatarRevealCoordinator.clear()
+            },
+            onDepartingRegionResetState = {
+                freezeFrameEnabled = false
+                terrain.onRegionChanged()
+                neighborTrimCooldown.clear()
+            },
+            destroyPriorRegionEntities = {
+                for (d in drawn.values) destroyDrawn(d)
+                drawn.clear()
+                destroyAllNeighborObjects()
+                staticInstancePool.destroyAll()
+                ownedDrawnGeometryTracker.clear()
+                animatedDrawnIds.clear()
+                flexDrawnIds.clear()
+                texAnimDrawnIds.clear()
+                clearMultiFaceBlendTracking()
+                cpuSkinRequiredIds.clear()
+                readyAttachmentsVersion++
+                for (localId in lightEntities.keys.toList()) destroyLightEntity(localId)
+            },
+            evictInactiveCaches = { evictInactiveCachesOnRegionChange() },
+            scheduleReclaimMemorySkipFrame = { pendingTrimReclaimMemorySkipFrame = true },
+            markForceSync = { forceSync = true },
+        )
+    }
+
     fun evictInactiveCachesOnRegionChange() {
         with(host) {
             neighborTrimCooldown.clear()
@@ -725,6 +773,9 @@ internal class WorldRendererDiagnosticsDelegate(
             if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
                 clearcoatIridescenceGpuCache.clear()
             }
+            if (diffuseTransmissionGpuCacheLazy.isInitialized()) {
+                diffuseTransmissionGpuCache.clear()
+            }
             val activeFaces = collectActiveGpuFaces()
             val activeMorphBuffers = collectActiveMorphTargetBuffers()
             primCache.trim(aggressive = true, activeFaces = activeFaces)
@@ -738,6 +789,7 @@ internal class WorldRendererDiagnosticsDelegate(
             riggedMeshCache.sweepPending(activeFaces) { it.destroy(engine) }
             val _ = sharedAvatarMorphTargetBufferCache.sweepPending(activeMorphBuffers) { engine.destroyMorphTargetBuffer(it) }
             sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
+            val _ = sweepRetiredJellyDollSilhouetteFaces(activeFaces)
             pickingSupport.clearSculptFaceCache()
         }
     }
@@ -822,7 +874,8 @@ internal class WorldRendererDiagnosticsDelegate(
                 meshCache.pendingRetirementCount == 0 &&
                 riggedMeshCache.pendingRetirementCount == 0 &&
                 sharedAvatarMorphTargetBufferCache.pendingRetirementCount == 0 &&
-                sculptCache.pendingRetirementCount == 0
+                sculptCache.pendingRetirementCount == 0 &&
+                pendingRetiredJellyDollSilhouetteFaces.isEmpty()
             ) {
                 return
             }
@@ -834,6 +887,7 @@ internal class WorldRendererDiagnosticsDelegate(
             riggedMeshCache.sweepPending(activeFaces) { it.destroy(engine) }
             val _ = sharedAvatarMorphTargetBufferCache.sweepPending(activeMorphBuffers) { engine.destroyMorphTargetBuffer(it) }
             sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
+            val _ = sweepRetiredJellyDollSilhouetteFaces(activeFaces)
         }
     }
 

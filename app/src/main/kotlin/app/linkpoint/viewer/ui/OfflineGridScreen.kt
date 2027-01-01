@@ -69,7 +69,6 @@ import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -356,7 +355,7 @@ fun OfflineGridScreen(
                                         variant = ThemedButtonVariant.OUTLINED,
                                     ) {
                                         Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(4.dp))
+                                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                         Text(stringResource(R.string.offline_grid_assets_refresh))
                                     }
                                 },
@@ -511,7 +510,7 @@ fun OfflineGridScreen(
                                         gridLabel = gridLabel,
                                         shareRatio = shareRatio,
                                         barColor = barColor,
-                                        clearEnabled = host != null && !isCacheBusy,
+                                        clearEnabled = host != null && !isCacheBusy && entry.reclaimableBytes > 0L,
                                         onRequestClearGrid = { pendingClearGrid = entry },
                                         rowTestTag = "offline_grid_cached_grid_row_${entry.gridKey}",
                                         activeBadgeTestTag = "offline_grid_cached_grid_active_badge_${entry.gridKey}",
@@ -777,7 +776,7 @@ private fun OfflineGridAccountPanel(
                 .testTag("offline_grid_create_account_button"),
         ) {
             Icon(LinkpointIcons.Avatar.AddFriend, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
             Text(stringResource(R.string.offline_grid_create_account_btn))
         }
         accountNotice?.let { msg ->
@@ -824,7 +823,7 @@ private fun OfflineGridAccountPanel(
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(LinkpointIcons.System.AuthKey, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                             Text(stringResource(R.string.offline_grid_reset_password_btn))
                         }
                     },
@@ -877,58 +876,56 @@ private fun OfflineGridAccountPanel(
                     )
                 }
             }
-            ThemedCard(
+            ThemedHorizontalDivider()
+            Column(
                 modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ThemedSectionTitle(
+                    title = "${stringResource(R.string.offline_grid_reset_password_btn)}: ${target.fullName}",
+                    fillMaxWidth = true,
+                )
+                ThemedTextField(
+                    value = resetPasswordInput,
+                    onValueChange = { resetPasswordInput = it },
+                    label = { Text(stringResource(R.string.offline_grid_new_password)) },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        autoCorrectEnabled = false,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            keyboardController?.hide()
+                            focusManager.clearFocus()
+                            if (resetPasswordInput.isNotBlank()) {
+                                submitResetPassword()
+                            }
+                        },
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("offline_grid_reset_password_input"),
+                )
+                ThemedFlowActionRow(
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
                 ) {
-                    ThemedSectionTitle(
-                        title = "${stringResource(R.string.offline_grid_reset_password_btn)}: ${target.fullName}",
-                        fillMaxWidth = true,
-                    )
-                    ThemedTextField(
-                        value = resetPasswordInput,
-                        onValueChange = { resetPasswordInput = it },
-                        label = { Text(stringResource(R.string.offline_grid_new_password)) },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Password,
-                            autoCorrectEnabled = false,
-                            imeAction = ImeAction.Done,
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onDone = {
-                                keyboardController?.hide()
-                                focusManager.clearFocus()
-                                if (resetPasswordInput.isNotBlank()) {
-                                    submitResetPassword()
-                                }
-                            },
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("offline_grid_reset_password_input"),
-                    )
-                    ThemedFlowActionRow(
-                        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                        verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    ThemedButton(
+                        enabled = resetPasswordInput.isNotBlank(),
+                        onClick = { submitResetPassword() },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     ) {
-                        ThemedButton(
-                            enabled = resetPasswordInput.isNotBlank(),
-                            onClick = { submitResetPassword() },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                        ) {
-                            Text(stringResource(R.string.offline_grid_reset_password_btn))
-                        }
-                        ThemedButton(
-                            onClick = { resetTarget = null },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                            variant = ThemedButtonVariant.TEXT,
-                        ) {
-                            Text(stringResource(R.string.uri_dialog_close))
-                        }
+                        Text(stringResource(R.string.offline_grid_reset_password_btn))
+                    }
+                    ThemedButton(
+                        onClick = { resetTarget = null },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        variant = ThemedButtonVariant.TEXT,
+                    ) {
+                        Text(stringResource(R.string.uri_dialog_close))
                     }
                 }
             }

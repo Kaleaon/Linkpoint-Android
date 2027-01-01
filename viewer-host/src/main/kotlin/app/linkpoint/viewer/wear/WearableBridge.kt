@@ -6,7 +6,9 @@ import android.util.Log
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearDataLayerPaths
+import app.linkpoint.core.wear.WearGesturesSnapshot
 import app.linkpoint.core.wear.WearImUnreadSnapshot
+import app.linkpoint.core.wear.WearLocalChatSnapshot
 import app.linkpoint.core.wear.WearOffersSnapshot
 import app.linkpoint.core.wear.WearOutfitsSnapshot
 import app.linkpoint.core.wear.WearRadarSnapshot
@@ -733,6 +735,10 @@ object WearCompanionPublisher {
     const val CONSTRAINED_OFFERS_MIN_INTERVAL_MS: Long = 5_000L
     const val OUTFITS_MIN_INTERVAL_MS: Long = 4_000L
     const val CONSTRAINED_OUTFITS_MIN_INTERVAL_MS: Long = 12_000L
+    const val LOCAL_CHAT_MIN_INTERVAL_MS: Long = 2_000L
+    const val CONSTRAINED_LOCAL_CHAT_MIN_INTERVAL_MS: Long = 8_000L
+    const val GESTURES_MIN_INTERVAL_MS: Long = 4_000L
+    const val CONSTRAINED_GESTURES_MIN_INTERVAL_MS: Long = 12_000L
 
     private val lock = Any()
     private val imThrottler = PathPayloadThrottler<WearImUnreadSnapshot> { a, b -> a.contentEquals(b) }
@@ -741,6 +747,8 @@ object WearCompanionPublisher {
     private val cameraThrottler = PathPayloadThrottler<WearCameraStatusSnapshot> { a, b -> a.contentEquals(b) }
     private val offersThrottler = PathPayloadThrottler<WearOffersSnapshot> { a, b -> a.contentEquals(b) }
     private val outfitsThrottler = PathPayloadThrottler<WearOutfitsSnapshot> { a, b -> a.contentEquals(b) }
+    private val localChatThrottler = PathPayloadThrottler<WearLocalChatSnapshot> { a, b -> a.contentEquals(b) }
+    private val gesturesThrottler = PathPayloadThrottler<WearGesturesSnapshot> { a, b -> a.contentEquals(b) }
 
     private var latestUnreadIms: WearImUnreadSnapshot? = null
     private var latestRadar: WearRadarSnapshot? = null
@@ -748,12 +756,16 @@ object WearCompanionPublisher {
     private var latestCameraStatus: WearCameraStatusSnapshot? = null
     private var latestOffers: WearOffersSnapshot? = null
     private var latestOutfits: WearOutfitsSnapshot? = null
+    private var latestLocalChat: WearLocalChatSnapshot? = null
+    private var latestGestures: WearGesturesSnapshot? = null
 
     var unreadImsProvider: ((Context) -> WearImUnreadSnapshot)? = null
     var nearbyRadarProvider: ((Context) -> WearRadarSnapshot)? = null
     var routinesProvider: ((Context) -> WearRoutinesSnapshot)? = null
     var pendingOffersProvider: ((Context) -> WearOffersSnapshot)? = null
     var savedOutfitsProvider: ((Context) -> WearOutfitsSnapshot)? = null
+    var localChatProvider: ((Context) -> WearLocalChatSnapshot)? = null
+    var activeGesturesProvider: ((Context) -> WearGesturesSnapshot)? = null
 
     fun publishUnreadIms(
         context: Context,
@@ -1010,6 +1022,90 @@ object WearCompanionPublisher {
         }
     }
 
+    fun publishLocalChat(
+        context: Context,
+        snapshot: WearLocalChatSnapshot,
+        forceImmediate: Boolean = false,
+        alreadyNormalized: Boolean = false,
+    ): Boolean {
+        val normalized = if (alreadyNormalized) snapshot else snapshot.normalized()
+        synchronized(lock) {
+            latestLocalChat = normalized
+        }
+        if (!WearPresencePublisher.ensureWatchConnectedOrProbe(context)) {
+            return false
+        }
+        val appContext = context.applicationContext ?: context
+        val nowMs = WearPresencePublisher.clockMs()
+        val constrained = WearPresencePublisher.powerPolicy.isConstrainedOrPowerSave(appContext)
+        val minIntervalMs = if (constrained) CONSTRAINED_LOCAL_CHAT_MIN_INTERVAL_MS else LOCAL_CHAT_MIN_INTERVAL_MS
+
+        return synchronized(lock) {
+            // Another publication may have installed a redacted or disconnected snapshot
+            // while the watch probe was running. Never submit the superseded plaintext.
+            if (latestLocalChat !== normalized) return@synchronized false
+            if (!localChatThrottler.tryAccept(
+                    candidate = normalized,
+                    nowMs = nowMs,
+                    minIntervalMs = minIntervalMs,
+                    forceImmediate = forceImmediate,
+                )
+            ) {
+                return@synchronized false
+            }
+            val dataMap = WearCompanionDataMapCodec.toDataMap(normalized, updatedAtMs = nowMs)
+            WearPresencePublisher.dataGateway.putPresenceData(
+                context = appContext,
+                path = WearDataLayerPaths.LOCAL_CHAT_DATA_PATH,
+                dataMap = dataMap,
+                urgent = forceImmediate && !constrained,
+            )
+            true
+        }
+    }
+
+    fun publishActiveGestures(
+        context: Context,
+        snapshot: WearGesturesSnapshot,
+        forceImmediate: Boolean = false,
+        alreadyNormalized: Boolean = false,
+    ): Boolean {
+        val normalized = if (alreadyNormalized) snapshot else snapshot.normalized()
+        synchronized(lock) {
+            latestGestures = normalized
+        }
+        if (!WearPresencePublisher.ensureWatchConnectedOrProbe(context)) {
+            return false
+        }
+        val appContext = context.applicationContext ?: context
+        val nowMs = WearPresencePublisher.clockMs()
+        val constrained = WearPresencePublisher.powerPolicy.isConstrainedOrPowerSave(appContext)
+        val minIntervalMs = if (constrained) CONSTRAINED_GESTURES_MIN_INTERVAL_MS else GESTURES_MIN_INTERVAL_MS
+
+        return synchronized(lock) {
+            // Another publication may have installed a redacted or disconnected snapshot
+            // while the watch probe was running. Never submit the superseded plaintext.
+            if (latestGestures !== normalized) return@synchronized false
+            if (!gesturesThrottler.tryAccept(
+                    candidate = normalized,
+                    nowMs = nowMs,
+                    minIntervalMs = minIntervalMs,
+                    forceImmediate = forceImmediate,
+                )
+            ) {
+                return@synchronized false
+            }
+            val dataMap = WearCompanionDataMapCodec.toDataMap(normalized, updatedAtMs = nowMs)
+            WearPresencePublisher.dataGateway.putPresenceData(
+                context = appContext,
+                path = WearDataLayerPaths.GESTURES_ACTIVE_DATA_PATH,
+                dataMap = dataMap,
+                urgent = forceImmediate && !constrained,
+            )
+            true
+        }
+    }
+
     fun publishAllLatest(context: Context, forceImmediate: Boolean = false) {
         val appContext = context.applicationContext ?: context
         val latestCamera = synchronized(lock) { latestCameraStatus }
@@ -1048,6 +1144,18 @@ object WearCompanionPublisher {
                 val _ = publishSavedOutfits(appContext, it, forceImmediate = forceImmediate, alreadyNormalized = true)
             }
         }
+        synchronized(lock) {
+            val localChatSnapshot = localChatProvider?.invoke(appContext) ?: latestLocalChat
+            localChatSnapshot?.let {
+                val _ = publishLocalChat(appContext, it, forceImmediate = forceImmediate, alreadyNormalized = true)
+            }
+        }
+        synchronized(lock) {
+            val gesturesSnapshot = activeGesturesProvider?.invoke(appContext) ?: latestGestures
+            gesturesSnapshot?.let {
+                val _ = publishActiveGestures(appContext, it, forceImmediate = forceImmediate, alreadyNormalized = true)
+            }
+        }
     }
 
     fun onWatchDisconnected() {
@@ -1058,6 +1166,8 @@ object WearCompanionPublisher {
             cameraThrottler.reset()
             offersThrottler.reset()
             outfitsThrottler.reset()
+            localChatThrottler.reset()
+            gesturesThrottler.reset()
         }
     }
 
@@ -1069,17 +1179,24 @@ object WearCompanionPublisher {
             cameraThrottler.reset()
             offersThrottler.reset()
             outfitsThrottler.reset()
+            localChatThrottler.reset()
+            gesturesThrottler.reset()
             latestUnreadIms = null
             latestRadar = null
             latestRoutines = null
             latestCameraStatus = null
             latestOffers = null
             latestOutfits = null
+            latestLocalChat = null
+            latestGestures = null
         }
         unreadImsProvider = null
         nearbyRadarProvider = null
         routinesProvider = null
         pendingOffersProvider = null
         savedOutfitsProvider = null
+        localChatProvider = null
+        activeGesturesProvider = null
+        WearOpaqueImTokenStore.resetForTesting()
     }
 }

@@ -38,6 +38,7 @@ import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.SyncDialogWindowDimBehind
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
+import app.linkpoint.viewer.ui.LocalHostImeVisible
 import app.linkpoint.viewer.ui.LocalKeypadMode
 import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
 import app.linkpoint.viewer.ui.ModalSoftKeyBar
@@ -45,7 +46,7 @@ import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.SoftKeyPriority
 import app.linkpoint.viewer.ui.dispatchComposeKeyEvent
-import app.linkpoint.viewer.ui.rememberImeVisible
+import app.linkpoint.viewer.ui.rememberEffectiveImeVisible
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 /**
  * Consumes pointer taps on modal surface containers so tapping empty space inside a popover or
@@ -121,6 +122,7 @@ fun AccessibleModalOverlayHost(
 
     val dpadCaptureCoordinator = remember { DpadCaptureCoordinator() }
     val hostDensity = LocalDensity.current
+    val hostImeVisible = rememberEffectiveImeVisible()
 
     RegisterBackdropBlurOverlay(enabled = blurBackdrop)
     // ui-audio-primitive: AccessibleModalOverlayHost hosts themed modal Dialog with overlay audio
@@ -152,6 +154,7 @@ fun AccessibleModalOverlayHost(
         val providedLocals = listOfNotNull(
             LocalDensity provides hostDensity,
             LocalDpadCaptureCoordinator provides dpadCaptureCoordinator,
+            LocalHostImeVisible provides hostImeVisible,
             LocalInsideModalWindow provides true,
             LocalEmbeddedInPanelSpine provides false,
             LocalPanelSpineHeaderHeightReporter provides null,
@@ -167,7 +170,7 @@ fun AccessibleModalOverlayHost(
                     panelHasFocus = { panelHasFocus },
                 )
 
-                val imeVisible = rememberImeVisible()
+                val imeVisible = rememberEffectiveImeVisible()
                 val showModalSoftKeyBar = LocalKeypadMode.current.isKeypadActive && !imeVisible
                 val overlayView = LocalView.current
                 Box(

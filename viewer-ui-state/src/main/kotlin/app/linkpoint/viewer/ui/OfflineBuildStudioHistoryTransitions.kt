@@ -53,8 +53,7 @@ internal fun OfflineBuildStudioState.commitMutationImpl(
         val _ = primNameMap.remove(id)
         val _ = editableMeshMap.remove(id)
         if (subObjectEditLocalId == id) {
-            subObjectEditLocalId = null
-            selectedSubObjectIds = emptySet()
+            exitSubObjectEditMode()
         }
     }
     val afterOverrides = snapshotOverrides(allIds)
@@ -236,14 +235,14 @@ internal fun OfflineBuildStudioState.applySceneTransitionImpl(
         lastEditedMeshLocalId = if (targetEditableMeshes.size == 1) targetEditableMeshes.keys.first() else null
         editedMeshRevision++
     }
-    if (subObjectEditLocalId != null && editableMeshMap[subObjectEditLocalId] == null) {
-        subObjectEditLocalId = null
-        selectedSubObjectIds = emptySet()
-    }
-    selectedLocalIds = targetSelectedLocalIds.filter { scene.get(it) != null }
-    referenceLocalId = targetReferenceLocalId?.takeIf { scene.get(it) != null }
+    val nextSelectedLocalIds = targetSelectedLocalIds.filter { scene.get(it) != null }
+    val nextReferenceLocalId = targetReferenceLocalId?.takeIf { scene.get(it) != null }
         ?: scene.snapshot().minByOrNull { it.localId }?.localId
-    selectedFaceIndex = targetSelectedFaceIndex
+    updateSelectionInternal(
+        nextSelectedLocalIds = nextSelectedLocalIds,
+        nextReferenceLocalId = nextReferenceLocalId,
+        nextSelectedFaceIndex = targetSelectedFaceIndex,
+    )
     historyRevision++
     sceneGeometryVersion++
     markSceneMutated()

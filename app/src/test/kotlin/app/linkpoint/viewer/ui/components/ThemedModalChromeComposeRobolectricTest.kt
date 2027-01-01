@@ -1364,4 +1364,77 @@ class ThemedModalChromeComposeRobolectricTest {
             1.5f,
         )
     }
+
+    @Test
+    fun themedAlertDialogStringTitleAppliesPackCasingAndTalkBackContentDescription() {
+        val rawTitle = "Linden Spend Guardrails"
+        val cases = listOf(
+            Triple(LayoutPacks.METRO, "linden spend guardrails", true),
+            Triple(LayoutPacks.LCARS, "LINDEN SPEND GUARDRAILS", true),
+            Triple(LayoutPacks.TERMINAL, "[ LINDEN SPEND GUARDRAILS ]", true),
+            Triple(LayoutPacks.DEFAULT, "Linden Spend Guardrails", false),
+        )
+        var currentPack by mutableStateOf(cases.first().first)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = currentPack) {
+                ThemedAlertDialog(
+                    onDismissRequest = {},
+                    title = rawTitle,
+                    text = { Text("Confirm spending limits before continuing.") },
+                    confirmButton = {
+                        ThemedButton(
+                            onClick = {},
+                            modifier = Modifier.testTag("string_alert_confirm"),
+                        ) {
+                            Text("Save")
+                        }
+                    },
+                    dismissButton = {
+                        ThemedButton(
+                            onClick = {},
+                            variant = ThemedButtonVariant.TEXT,
+                            modifier = Modifier.testTag("string_alert_cancel"),
+                        ) {
+                            Text("Cancel")
+                        }
+                    },
+                    playTransitionSound = false,
+                    focusKey = currentPack.key,
+                )
+            }
+        }
+
+        for ((pack, expectedFormattedTitle, expectContentDescriptionOverride) in cases) {
+            composeRule.runOnIdle { currentPack = pack }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithText(expectedFormattedTitle).assertIsDisplayed()
+            val paneMatcher = SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, rawTitle) and
+                SemanticsMatcher.expectValue(SemanticsProperties.IsTraversalGroup, true)
+            val _ = composeRule.onNode(paneMatcher).assertExists()
+
+            val headingNode = composeRule.onNode(isHeading() and isFocusable())
+            val _ = headingNode.assertIsFocused()
+
+            val headingConfig = headingNode.fetchSemanticsNode().config
+            val contentDescriptions = headingConfig.getOrNull(SemanticsProperties.ContentDescription)
+            if (expectContentDescriptionOverride) {
+                assertEquals(
+                    "Pack '${pack.key}' must set TalkBack contentDescription to raw title when formatted text differs",
+                    listOf(rawTitle),
+                    contentDescriptions,
+                )
+                val _ = composeRule.onNodeWithContentDescription(rawTitle).assertExists()
+            } else {
+                assertNull(
+                    "Pack '${pack.key}' should not set redundant contentDescription when title is unchanged",
+                    contentDescriptions,
+                )
+            }
+
+            val _ = composeRule.onNodeWithTag("string_alert_confirm").assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("string_alert_cancel").assertHeightIsAtLeast(48.dp)
+        }
+    }
 }

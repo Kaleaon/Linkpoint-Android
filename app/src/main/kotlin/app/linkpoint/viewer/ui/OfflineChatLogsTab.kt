@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,11 +39,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.CachedImPeer
@@ -64,13 +63,12 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
-import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -302,7 +300,7 @@ internal fun OfflineChatLogsTab(
                                         .replace(Regex("[^A-Za-z0-9._-]"), "_")
                                         .ifBlank { "linkpoint" }
                                     val shareResult = withContext(Dispatchers.IO) {
-                                        runCatching {
+                                        runCatchingCancellable {
                                             val sharedDir = prepareSharedChatExportDir(context.cacheDir)
                                             val shareFile = File(sharedDir, "linkpoint_chat_$safeName.txt")
                                             val exportedCount = FileOutputStream(shareFile).use { out ->
@@ -334,10 +332,9 @@ internal fun OfflineChatLogsTab(
                                                     account.displayLabel,
                                                 ),
                                             )
-                                            val _ = runCatching {
+                                            val _ = runCatchingCancellable {
                                                 context.startActivity(chooser)
-                                            }.onFailure { error ->
-                                                if (error is CancellationException) throw error
+                                            }.onFailure {
                                                 status = OfflineChatStatus(
                                                     message = context.getString(R.string.offline_hub_chat_share_unavailable),
                                                     isError = true,
@@ -345,7 +342,6 @@ internal fun OfflineChatLogsTab(
                                             }
                                         },
                                         onFailure = { error ->
-                                            if (error is CancellationException) throw error
                                             status = OfflineChatStatus(
                                                 message = context.getString(
                                                     R.string.offline_hub_chat_share_failed,
@@ -399,32 +395,29 @@ internal fun OfflineChatLogsTab(
                     )
 
                     if (window.channels.size > 1) {
-                        ThemedFlowActionRow(
-                            modifier = Modifier
-                                .selectableGroup()
-                                .testTag("offline_hub_chat_channels"),
-                            horizontalSpacing = 6.dp,
-                        ) {
-                            for ((key, label) in window.channels) {
-                                val chipLabel = if (key == ChatLogStore.CHANNEL_ALL) {
-                                    stringResource(R.string.offline_hub_chat_all_channel, window.totalStoredCount)
-                                } else {
-                                    label
-                                }
-                                ThemedChip(
-                                    label = chipLabel,
-                                    selected = selectedChannel == key,
-                                    role = Role.Tab,
-                                    onClick = {
-                                        selectedChannel = key
-                                        displayLimit = pageSize
-                                    },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("offline_hub_chat_channel_$key"),
-                                )
+                        val channelOptions = window.channels.map { (key, label) ->
+                            val chipLabel = if (key == ChatLogStore.CHANNEL_ALL) {
+                                stringResource(R.string.offline_hub_chat_all_channel, window.totalStoredCount)
+                            } else {
+                                label
                             }
+                            ThemedSegmentedOption(
+                                value = key,
+                                label = chipLabel,
+                                testTag = "offline_hub_chat_channel_$key",
+                            )
                         }
+                        ThemedSegmentedSelector(
+                            options = channelOptions,
+                            selectedValue = selectedChannel,
+                            onSelect = { key ->
+                                selectedChannel = key
+                                displayLimit = pageSize
+                            },
+                            scrollable = true,
+                            compact = true,
+                            containerTestTag = "offline_hub_chat_channels",
+                        )
                     }
 
                     status?.let { currentStatus ->
@@ -568,7 +561,7 @@ internal fun OfflineChatLogsTab(
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )
-                                    Spacer(Modifier.width(6.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                     Text(stringResource(R.string.offline_hub_chat_queue_im_reply))
                                 }
                             }
@@ -597,7 +590,7 @@ internal fun OfflineChatLogsTab(
                                     layout = LinkpointLoadingLayout.Inline,
                                     size = 18.dp,
                                     label = stringResource(R.string.offline_hub_chat_loading_more),
-                                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: LinkpointLoadingLayout.Inline inside load-more button
+                                    contentPadding = PaddingValues(),
                                     modifier = Modifier.testTag("offline_hub_chat_load_more_loading"),
                                 )
                             } else {

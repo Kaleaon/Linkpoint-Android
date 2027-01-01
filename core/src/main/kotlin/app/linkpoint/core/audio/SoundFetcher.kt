@@ -87,9 +87,7 @@ class SoundFetcher(
     override fun isReady(soundId: UUID) = peek(soundId) != null
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    override fun request(soundId: UUID) {
-        val _ = requestEntry(soundId, forceRetry = false)
-    }
+    override fun request(soundId: UUID): Boolean = requestEntry(soundId, forceRetry = false) != null
 
     /**
      * Fetches and returns [Sound] (with parsed [OggInfo] duration metadata), awaiting any in-flight download.
@@ -117,10 +115,12 @@ class SoundFetcher(
         val cap = capability()
         if (cap == null && diskCache?.contains(cacheKey) != true) return null
         val reqGen: Long
+        val expectedDirGen: Long?
         val mine = CompletableDeferred<Result<Sound>>()
         val entry: Entry
         synchronized(lock) {
             reqGen = generation.get()
+            expectedDirGen = diskCache?.dirGeneration()
             val existing = entries[soundId]
             if (existing != null) {
                 val done = existing.result.isCompleted
@@ -140,11 +140,14 @@ class SoundFetcher(
                         throw CancellationException("SoundFetcher reset for grid switch")
                     }
                     runCatching {
-                        val cached = diskCache?.get(cacheKey)
+                        val cached = if (expectedDirGen == null || diskCache?.dirGeneration() == expectedDirGen) {
+                            diskCache?.get(cacheKey)
+                        } else {
+                            null
+                        }
                         if (cached != null) {
                             Sound(soundId, cached, OggInfo.parse(cached))
                         } else {
-                            val expectedDirGen = diskCache?.dirGeneration()
                             val activeCap = cap ?: capability() ?: throw java.io.IOException("No ViewerAsset capability for sound $soundId")
                             val sep = if (activeCap.contains('?')) '&' else '?'
                             val soundByteLimit = maxBytesPerSound
@@ -160,7 +163,9 @@ class SoundFetcher(
                             if (!r.ok) throw java.io.IOException("Sound $soundId: HTTP ${r.status}")
                             if (r.body.size > soundByteLimit) throw java.io.IOException("Sound $soundId is ${r.body.size} bytes, more than the $soundByteLimit limit")
                             val parsed = OggInfo.parse(r.body)
-                            diskCache?.put(cacheKey, r.body, expectedDirGeneration = expectedDirGen)
+                            if (expectedDirGen == null || diskCache?.dirGeneration() == expectedDirGen) {
+                                diskCache?.put(cacheKey, r.body, expectedDirGeneration = expectedDirGen)
+                            }
                             Sound(soundId, r.body, parsed)
                         }
                     }.onFailure { err ->

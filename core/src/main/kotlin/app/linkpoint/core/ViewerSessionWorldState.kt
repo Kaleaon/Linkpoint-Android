@@ -4,6 +4,7 @@ import app.linkpoint.core.env.EnvironmentSelection
 import app.linkpoint.core.env.ParcelEnvironmentTracker
 import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.land.LandHoldingsController
+import app.linkpoint.core.login.LoginEventNotification
 import app.linkpoint.core.model.*
 import app.linkpoint.core.model.CategoryDefaultPermissions
 import app.linkpoint.core.model.PrimPreset
@@ -43,6 +44,7 @@ internal data class PendingPostRezPermissions(
  */
 internal class ViewerSessionWorldState(
     private val session: ViewerSession,
+    initialAlwaysFlyAfterTeleport: Boolean = false,
 ) {
     val pendingPostRezLock = Any()
     val pendingPostRezPermissions = ArrayDeque<PendingPostRezPermissions>()
@@ -57,6 +59,7 @@ internal class ViewerSessionWorldState(
     val _inForeground = MutableStateFlow(true)
     val _agentPaused = MutableStateFlow(false)
     val _pocketModeEnabled = MutableStateFlow(false)
+    val _guestHandoffActive = MutableStateFlow(false)
     val watchdogWake = Channel<Unit>(Channel.CONFLATED)
     val _watchdogWakeCount = MutableStateFlow(0L)
     val watchdogWakeCount: StateFlow<Long> = _watchdogWakeCount
@@ -107,6 +110,8 @@ internal class ViewerSessionWorldState(
     val _nearby = MutableStateFlow<List<NearbyAvatar>>(emptyList())
     val _region = MutableStateFlow<RegionInfo?>(null)
     val _accountMaturity = MutableStateFlow(AccountMaturityState())
+    val _subscribedEventNotifications = MutableStateFlow<List<LoginEventNotification>>(emptyList())
+    val _eventNotificationsSupported = MutableStateFlow(false)
     val _userInfo = MutableStateFlow(UserInfoState())
     val _objectOwners = MutableStateFlow<Map<UUID, UUID>>(emptyMap())
 
@@ -133,6 +138,7 @@ internal class ViewerSessionWorldState(
     val _agentExperiences = MutableStateFlow(AgentExperiencesState())
     val _parcelExperiences = MutableStateFlow(ParcelExperiencesState())
     val _regionExperiences = MutableStateFlow(RegionExperiencesState())
+    val _groupExperiences = MutableStateFlow<Map<UUID, GroupExperiencesState>>(emptyMap())
     val experienceSummariesLock = Any()
     val experienceFetchInFlight = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     val scriptControlsLock = Any()
@@ -151,6 +157,10 @@ internal class ViewerSessionWorldState(
     @Volatile var transientRunActive = false
 
     @Volatile var lastSentAlwaysRun = false
+
+    @Volatile var alwaysFlyAfterTeleport: Boolean = initialAlwaysFlyAfterTeleport
+
+    @Volatile var pendingFlyAfterTeleportArrival: Boolean = false
     val _isSeated = MutableStateFlow(false)
     val _cameraConstraintPlane = MutableStateFlow<Vec4?>(null)
     val _locomotion = MutableStateFlow(AoLocomotionState())
@@ -231,6 +241,8 @@ internal class ViewerSessionWorldState(
 
     @Volatile var currentGridKey: String = ""
 
+    @Volatile var currentGrid: app.linkpoint.core.login.Grid? = null
+
     @Volatile var reconnectSnapshot: ReconnectSessionSnapshot? = null
     val _reconnectSnapshotActive = MutableStateFlow(false)
     val _reconnectRestoreWatermark = MutableStateFlow(ReconnectRestoreWatermark.EMPTY)
@@ -306,6 +318,7 @@ internal val ViewerSession.pauseSerial get() = worldState.pauseSerial
 internal val ViewerSession.pauseLock get() = worldState.pauseLock
 internal val ViewerSession._inForeground get() = worldState._inForeground
 internal val ViewerSession._pocketModeEnabled get() = worldState._pocketModeEnabled
+internal val ViewerSession._guestHandoffActive get() = worldState._guestHandoffActive
 internal val ViewerSession.watchdogWake get() = worldState.watchdogWake
 internal val ViewerSession._watchdogWakeCount get() = worldState._watchdogWakeCount
 internal val ViewerSession.watchdogWakeCount get() = worldState.watchdogWakeCount
@@ -428,6 +441,16 @@ internal var ViewerSession.lastSentAlwaysRun: Boolean
     set(value) {
         worldState.lastSentAlwaysRun = value
     }
+internal var ViewerSession.alwaysFlyAfterTeleport: Boolean
+    get() = worldState.alwaysFlyAfterTeleport
+    set(value) {
+        worldState.alwaysFlyAfterTeleport = value
+    }
+internal var ViewerSession.pendingFlyAfterTeleportArrival: Boolean
+    get() = worldState.pendingFlyAfterTeleportArrival
+    set(value) {
+        worldState.pendingFlyAfterTeleportArrival = value
+    }
 internal val ViewerSession._cameraConstraintPlane get() = worldState._cameraConstraintPlane
 internal val ViewerSession._locomotion get() = worldState._locomotion
 internal val ViewerSession._autoAwayActive get() = worldState._autoAwayActive
@@ -543,6 +566,11 @@ internal var ViewerSession.currentGridKey: String
     get() = worldState.currentGridKey
     set(value) {
         worldState.currentGridKey = value
+    }
+internal var ViewerSession.currentGrid: app.linkpoint.core.login.Grid?
+    get() = worldState.currentGrid
+    set(value) {
+        worldState.currentGrid = value
     }
 internal var ViewerSession.reconnectSnapshot: ReconnectSessionSnapshot?
     get() = worldState.reconnectSnapshot

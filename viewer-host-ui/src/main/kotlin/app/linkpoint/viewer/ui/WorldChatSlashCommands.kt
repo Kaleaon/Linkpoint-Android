@@ -26,6 +26,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.text.DecimalFormatSymbols
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.pow
@@ -63,6 +64,441 @@ private val FIRESTORM_COMMAND_TOKENS = setOf(
     "calc",
     "rezplat",
 )
+
+const val DEFAULT_SLASH_COMMAND_MAX_RESULTS: Int = 8
+private const val MIN_BARE_COMMAND_PREFIX_LENGTH: Int = 2
+
+/**
+ * Static metadata describing a viewer slash command or Firestorm chat bar command
+ * for live autocomplete suggestions and inline syntax hints.
+ */
+data class ChatSlashCommandSpec(
+    val token: String,
+    val argsSyntax: String,
+    val description: String,
+    val takesArguments: Boolean,
+    val supportsBareToken: Boolean,
+) {
+    /** Formatted command token preserving `/` when typed or required by the command. */
+    fun displayToken(hasLeadingSlash: Boolean): String = if (hasLeadingSlash || !supportsBareToken) "/$token" else token
+
+    /** Full syntax template such as `/tp <x> <y> [z]` or `gtp <x> <y> [z]`. */
+    fun syntaxTemplate(hasLeadingSlash: Boolean): String {
+        val cmd = displayToken(hasLeadingSlash)
+        return if (argsSyntax.isEmpty()) cmd else "$cmd $argsSyntax"
+    }
+}
+
+/**
+ * Active slash or Firestorm command query extracted from the start of a local chat composer.
+ *
+ * When [isTypingArguments] is `false`, the cursor is within the command token and autocomplete
+ * suggests matching commands. When [isTypingArguments] is `true`, a recognized command token
+ * precedes whitespace and the strip renders an inline argument syntax hint.
+ */
+data class ChatSlashCommandQuery(
+    val startIndex: Int,
+    val endIndex: Int,
+    val rawToken: String,
+    val hasLeadingSlash: Boolean,
+    val isTypingArguments: Boolean,
+)
+
+/** Ranked slash or Firestorm command autocomplete suggestion or inline syntax hint. */
+data class ChatSlashCommandSuggestion(
+    val spec: ChatSlashCommandSpec,
+    val hasLeadingSlash: Boolean,
+    val isArgumentHint: Boolean = false,
+) {
+    val displayToken: String
+        get() = spec.displayToken(hasLeadingSlash)
+
+    val argsSyntax: String
+        get() = spec.argsSyntax
+
+    val syntaxTemplate: String
+        get() = spec.syntaxTemplate(hasLeadingSlash)
+
+    val description: String
+        get() = spec.description
+
+    val takesArguments: Boolean
+        get() = spec.takesArguments
+}
+
+/** Result of inserting a selected slash or Firestorm command into composer text. */
+data class ChatSlashCommandReplacement(
+    val text: String,
+    val cursorPosition: Int,
+    val suggestion: ChatSlashCommandSuggestion,
+)
+
+/**
+ * Ordered catalog of built-in viewer slash commands and Firestorm chat bar commands derived from
+ * [FIRESTORM_COMMAND_TOKENS] and [parseViewerSlashCommand].
+ */
+val CHAT_SLASH_COMMAND_CATALOG: List<ChatSlashCommandSpec> = listOf(
+    ChatSlashCommandSpec(
+        token = "tp",
+        argsSyntax = "<x> <y> [z]",
+        description = "Teleport to coords",
+        takesArguments = true,
+        supportsBareToken = false,
+    ),
+    ChatSlashCommandSpec(
+        token = "tp2",
+        argsSyntax = "<resident>",
+        description = "Teleport to user",
+        takesArguments = true,
+        supportsBareToken = true,
+    ),
+    ChatSlashCommandSpec(
+        token = "tp2cam",
+        argsSyntax = "",
+        description = "Teleport to camera",
+        takesArguments = false,
+        supportsBareToken = true,
+    ),
+    ChatSlashCommandSpec(
+        token = "tph",
+        argsSyntax = "",
+        description = "Teleport home",
+        takesArguments = false,
+        supportsBareToken = true,
+    ),
+    ChatSlashCommandSpec(
+        token = "gtp",
+        argsSyntax = "<x> <y> [z]",
+        description = "Teleport to coords",
+        takesArguments = true,
+        supportsBareToken = true,
+    ),
+    ChatSlashCommandSpec(
+        token = "gth",
+        argsSyntax = "<altitude>",
+        description = "Teleport to altitude",
+        takesArguments = true,
+        supportsBareToken = true,
+    ),
+    ChatSlashCommandSpec(
+        token = "flr",
+        argsSyntax = "",
+        description = "Teleport to ground",
+        takesArguments = false,
+        supportsBareToken = true,
+    ),
+    ChatSlashCommandSpec(
+        token = "mapto",
+        argsSyntax = "<region> [x y z]",
+        description = "Teleport to region",
+        takesArguments = true,
+        supportsBareToken = true,
+    ),
+    ChatSlashCommandSpec(
+        token = "lookat",
+        argsSyntax = "<resident>",
+        description = "Look at resident",
+        takesArguments = true,
+        supportsBareToken = false,
+    ),
+    ChatSlashCommandSpec(
+        token = "follow",
+        argsSyntax = "<resident>",
+        description = "Follow resident",
+        takesArguments = true,
+        supportsBareToken = false,
+    ),
+    ChatSlashCommandSpec(
+        token = "home",
+        argsSyntax = "",
+        description = "Teleport home",
+        takesArguments = false,
+        supportsBareToken = false,
+    ),
+    ChatSlashCommandSpec(
+        token = "sethome",
+        argsSyntax = "",
+        description = "Set home here",
+        takesArguments = false,
+        supportsBareToken = false,
+    ),
+    ChatSlashCommandSpec(
+        token = "landmark",
+        argsSyntax = "[name]",
+        description = "Create landmark here",
+        takesArguments = true,
+        supportsBareToken = false,
+    ),
+    ChatSlashCommandSpec(
+        token = "lm",
+        argsSyntax = "[name]",
+        description = "Create landmark here",
+        takesArguments = true,
+        supportsBareToken = false,
+    ),
+    ChatSlashCommandSpec(
+        token = "dd",
+        argsSyntax = "<meters>",
+        description = "Set draw distance",
+        takesArguments = true,
+        supportsBareToken = true,
+    ),
+    ChatSlashCommandSpec(
+        token = "cao",
+        argsSyntax = "<on|off|toggle>",
+        description = "Client AO mode",
+        takesArguments = true,
+        supportsBareToken = true,
+    ),
+    ChatSlashCommandSpec(
+        token = "calc",
+        argsSyntax = "<expression>",
+        description = "Evaluate math",
+        takesArguments = true,
+        supportsBareToken = true,
+    ),
+    ChatSlashCommandSpec(
+        token = "roll",
+        argsSyntax = "[private] <NdS[+/-M]>",
+        description = "Roll dice",
+        takesArguments = true,
+        supportsBareToken = false,
+    ),
+    ChatSlashCommandSpec(
+        token = "rezplat",
+        argsSyntax = "[0.01-64]",
+        description = "Rez platform",
+        takesArguments = true,
+        supportsBareToken = true,
+    ),
+    ChatSlashCommandSpec(
+        token = "clrchat",
+        argsSyntax = "",
+        description = "Clear local chat",
+        takesArguments = false,
+        supportsBareToken = true,
+    ),
+    ChatSlashCommandSpec(
+        token = "stop",
+        argsSyntax = "",
+        description = "Stop autopilot",
+        takesArguments = false,
+        supportsBareToken = false,
+    ),
+    ChatSlashCommandSpec(
+        token = "me",
+        argsSyntax = "<action>",
+        description = "Emote action",
+        takesArguments = true,
+        supportsBareToken = false,
+    ),
+    ChatSlashCommandSpec(
+        token = "shout",
+        argsSyntax = "<message>",
+        description = "Shout in local chat",
+        takesArguments = true,
+        supportsBareToken = false,
+    ),
+    ChatSlashCommandSpec(
+        token = "whisper",
+        argsSyntax = "<message>",
+        description = "Whisper in local chat",
+        takesArguments = true,
+        supportsBareToken = false,
+    ),
+    ChatSlashCommandSpec(
+        token = "say",
+        argsSyntax = "<message>",
+        description = "Say in local chat",
+        takesArguments = true,
+        supportsBareToken = false,
+    ),
+    ChatSlashCommandSpec(
+        token = "teleport",
+        argsSyntax = "<region/x/y/z>",
+        description = "Teleport to destination",
+        takesArguments = true,
+        supportsBareToken = false,
+    ),
+)
+
+private val CHAT_SLASH_COMMAND_BY_TOKEN: Map<String, ChatSlashCommandSpec> =
+    CHAT_SLASH_COMMAND_CATALOG.associateBy { it.token }
+
+/**
+ * Extracts an active slash command or bare Firestorm command query from local chat [text].
+ *
+ * Returns `null` when:
+ * - Selection is not collapsed (`selectionStart != cursorPosition`),
+ * - The input is blank or the cursor precedes the command token,
+ * - The input starts with `//` or a numeric channel prefix such as `/1` or `/-42`,
+ * - The input has no leading `/` and either [commandLineEnabled] is `false`, the token does not
+ *   start at index `0`, or it does not match a bare Firestorm command prefix.
+ */
+fun extractChatSlashCommandQuery(
+    text: String,
+    cursorPosition: Int,
+    selectionStart: Int = cursorPosition,
+    commandLineEnabled: Boolean = true,
+): ChatSlashCommandQuery? {
+    if (selectionStart != cursorPosition) return null
+    val cursor = cursorPosition.coerceIn(0, text.length)
+    if (cursor == 0) return null
+
+    val firstNonWhitespace = text.indexOfFirst { !it.isWhitespace() }
+    if (firstNonWhitespace < 0 || cursor <= firstNonWhitespace) return null
+
+    val tokenEnd = text.indexOfFirstFrom(firstNonWhitespace) { it.isWhitespace() }
+        .let { if (it < 0) text.length else it }
+
+    if (text[firstNonWhitespace] == '/') {
+        val body = text.substring(firstNonWhitespace + 1, tokenEnd)
+        if (body.startsWith('/')) return null
+        if (body.isNotEmpty() && (body[0].isDigit() || body[0] == '-')) return null
+
+        if (cursor <= tokenEnd) {
+            val rawToken = text.substring(firstNonWhitespace + 1, cursor)
+            if (rawToken.contains('/')) return null
+            return ChatSlashCommandQuery(
+                startIndex = firstNonWhitespace,
+                endIndex = cursor,
+                rawToken = rawToken,
+                hasLeadingSlash = true,
+                isTypingArguments = false,
+            )
+        }
+
+        val spec = CHAT_SLASH_COMMAND_BY_TOKEN[body.lowercase(Locale.ROOT)] ?: return null
+        if (spec.argsSyntax.isEmpty()) return null
+        return ChatSlashCommandQuery(
+            startIndex = firstNonWhitespace,
+            endIndex = tokenEnd,
+            rawToken = body,
+            hasLeadingSlash = true,
+            isTypingArguments = true,
+        )
+    }
+
+    if (!commandLineEnabled || firstNonWhitespace != 0) return null
+
+    if (cursor <= tokenEnd) {
+        val rawToken = text.substring(0, cursor)
+        if (rawToken.length < MIN_BARE_COMMAND_PREFIX_LENGTH) return null
+        val lower = rawToken.lowercase(Locale.ROOT)
+        val hasBareMatch = CHAT_SLASH_COMMAND_CATALOG.any { spec ->
+            spec.supportsBareToken && spec.token.startsWith(lower)
+        }
+        if (!hasBareMatch) return null
+        return ChatSlashCommandQuery(
+            startIndex = 0,
+            endIndex = cursor,
+            rawToken = rawToken,
+            hasLeadingSlash = false,
+            isTypingArguments = false,
+        )
+    }
+
+    val body = text.substring(0, tokenEnd)
+    val spec = CHAT_SLASH_COMMAND_BY_TOKEN[body.lowercase(Locale.ROOT)] ?: return null
+    if (!spec.supportsBareToken || spec.argsSyntax.isEmpty()) return null
+    return ChatSlashCommandQuery(
+        startIndex = 0,
+        endIndex = tokenEnd,
+        rawToken = body,
+        hasLeadingSlash = false,
+        isTypingArguments = true,
+    )
+}
+
+/**
+ * Matches and ranks slash or Firestorm command suggestions for [query].
+ */
+fun matchChatSlashCommandSuggestions(
+    query: ChatSlashCommandQuery,
+    commandLineEnabled: Boolean = true,
+    maxResults: Int = DEFAULT_SLASH_COMMAND_MAX_RESULTS,
+): List<ChatSlashCommandSuggestion> {
+    if (maxResults <= 0) return emptyList()
+    val lower = query.rawToken.lowercase(Locale.ROOT)
+
+    if (query.isTypingArguments) {
+        val spec = CHAT_SLASH_COMMAND_BY_TOKEN[lower] ?: return emptyList()
+        if (!query.hasLeadingSlash && (!commandLineEnabled || !spec.supportsBareToken)) return emptyList()
+        if (spec.argsSyntax.isEmpty()) return emptyList()
+        return listOf(
+            ChatSlashCommandSuggestion(
+                spec = spec,
+                hasLeadingSlash = query.hasLeadingSlash,
+                isArgumentHint = true,
+            ),
+        )
+    }
+
+    if (!query.hasLeadingSlash && !commandLineEnabled) return emptyList()
+
+    val candidates = CHAT_SLASH_COMMAND_CATALOG.filter { spec ->
+        (query.hasLeadingSlash || spec.supportsBareToken) &&
+            (lower.isEmpty() || spec.token.startsWith(lower))
+    }
+    if (candidates.isEmpty()) return emptyList()
+
+    val ranked = if (lower.isEmpty()) {
+        candidates
+    } else {
+        candidates.sortedWith(
+            compareByDescending<ChatSlashCommandSpec> { it.token == lower }
+                .thenBy { it.token.length }
+                .thenBy { it.token },
+        )
+    }
+
+    return ranked.take(maxResults).map { spec ->
+        ChatSlashCommandSuggestion(
+            spec = spec,
+            hasLeadingSlash = query.hasLeadingSlash,
+            isArgumentHint = false,
+        )
+    }
+}
+
+/**
+ * Replaces the active command token span in [text] with [suggestion]'s command token and appends
+ * a trailing space when the command expects arguments.
+ */
+fun applyChatSlashCommand(
+    text: String,
+    query: ChatSlashCommandQuery,
+    suggestion: ChatSlashCommandSuggestion,
+): ChatSlashCommandReplacement {
+    if (query.isTypingArguments || suggestion.isArgumentHint) {
+        return ChatSlashCommandReplacement(
+            text = text,
+            cursorPosition = text.length,
+            suggestion = suggestion,
+        )
+    }
+    val safeStart = query.startIndex.coerceIn(0, text.length)
+    val safeEnd = query.endIndex.coerceIn(safeStart, text.length)
+    val prefix = text.substring(0, safeStart)
+    val suffix = text.substring(safeEnd)
+    val token = suggestion.displayToken
+    val needsSpace = suggestion.takesArguments && (suffix.isEmpty() || !suffix[0].isWhitespace())
+    val insertion = if (needsSpace) "$token " else token
+    val updated = prefix + insertion + suffix
+    val newCursor = (prefix.length + insertion.length).coerceIn(0, updated.length)
+    return ChatSlashCommandReplacement(
+        text = updated,
+        cursorPosition = newCursor,
+        suggestion = suggestion,
+    )
+}
+
+private inline fun String.indexOfFirstFrom(startIndex: Int, predicate: (Char) -> Boolean): Int {
+    for (index in startIndex until length) {
+        if (predicate(this[index])) return index
+    }
+    return -1
+}
 
 /**
  * Returns `true` when [raw] starts with a viewer slash command (`/…`) or—while
@@ -114,8 +550,9 @@ object SafeMathExpressionEvaluator {
 
     fun evaluate(
         expression: String,
+        locale: Locale = LocaleFormatters.defaultLocale(),
     ): MathEvalResult {
-        val parser = Parser(expression)
+        val parser = Parser(expression, locale)
         val value = try {
             val result = parser.parseExpression(depth = 0)
             parser.skipWhitespace()
@@ -134,20 +571,21 @@ object SafeMathExpressionEvaluator {
             return MathEvalResult.Error("Result is not finite", MathEvalErrorKind.RESULT_NOT_FINITE)
         }
         val normalized = if (value == 0.0) 0.0 else value
-        return MathEvalResult.Success(normalized, formatNumber(normalized))
+        return MathEvalResult.Success(normalized, formatNumber(normalized, locale))
     }
 
-    internal fun formatNumber(value: Double): String {
+    internal fun formatNumber(
+        value: Double,
+        locale: Locale = LocaleFormatters.defaultLocale(),
+    ): String {
         val normalized = if (value == 0.0) 0.0 else value
         if (abs(normalized) <= 9_000_000_000_000_000.0 && normalized == normalized.roundToLong().toDouble()) {
             return normalized.roundToLong().toString()
         }
         if (abs(normalized) >= 1e15 || (normalized != 0.0 && abs(normalized) < 1e-9)) {
-            return String.format(Locale.ROOT, "%.8g", normalized)
+            return LocaleFormatters.format("%.8g", normalized, locale = locale)
         }
-        return String.format(Locale.ROOT, "%.10f", normalized)
-            .trimEnd('0')
-            .trimEnd('.')
+        return LocaleFormatters.formatTrimmedDecimal(normalized, maxDecimals = 10, locale = locale)
     }
 
     private class EvalException(
@@ -155,7 +593,11 @@ object SafeMathExpressionEvaluator {
         val kind: MathEvalErrorKind,
     ) : RuntimeException(reason)
 
-    private class Parser(private val input: String) {
+    private class Parser(
+        private val input: String,
+        private val locale: Locale,
+    ) {
+        private val localeDecimalSeparator: Char = DecimalFormatSymbols.getInstance(locale).decimalSeparator
         private var pos = 0
 
         fun isAtEnd(): Boolean = pos >= input.length
@@ -273,17 +715,17 @@ object SafeMathExpressionEvaluator {
         private fun parseNumber(): Double {
             val start = pos
             var hasDigit = false
-            var hasDot = false
+            var hasDecimalSeparator = false
             while (pos < input.length) {
                 val ch = input[pos]
                 when {
-                    ch in '0'..'9' -> {
+                    Character.digit(ch, 10) >= 0 -> {
                         hasDigit = true
                         pos++
                     }
 
-                    ch == '.' && !hasDot -> {
-                        hasDot = true
+                    (ch == '.' || ch == ',' || ch == '\u066B' || ch == localeDecimalSeparator) && !hasDecimalSeparator -> {
+                        hasDecimalSeparator = true
                         pos++
                     }
 
@@ -293,23 +735,35 @@ object SafeMathExpressionEvaluator {
             if (!hasDigit) {
                 throw EvalException("Expected a number", MathEvalErrorKind.EXPECTED_NUMBER)
             }
-            return input.substring(start, pos).toDoubleOrNull()
+            return LocaleFormatters.parseDecimalDouble(input.substring(start, pos), locale)
                 ?: throw EvalException("Invalid number", MathEvalErrorKind.INVALID_NUMBER)
         }
     }
+}
+
+private val COORD_WHITESPACE_OR_SLASH_REGEX = Regex("[\\s/]+")
+private val COORD_COMMA_REGEX = Regex(",")
+
+private fun splitCoordinateTokens(argText: String): List<String> {
+    val trimmed = argText.trim()
+    if (trimmed.isEmpty()) return emptyList()
+    val hasWhitespaceOrSlash = trimmed.any { it.isWhitespace() || it == '/' }
+    val delimiterRegex = if (hasWhitespaceOrSlash) COORD_WHITESPACE_OR_SLASH_REGEX else COORD_COMMA_REGEX
+    return trimmed.split(delimiterRegex).filter { it.isNotEmpty() }
 }
 
 private fun parseFirestormCommand(
     cmdToken: String,
     argText: String,
     hasSlash: Boolean,
+    locale: Locale = LocaleFormatters.defaultLocale(),
 ): SlashCommandAction? = when (cmdToken) {
     "gth" -> {
         if (argText.isEmpty()) {
             // Preserve Lumiya backward compatibility: bare `/gth` with no args teleports home.
             if (hasSlash) SlashCommandAction.TeleportHome else null
         } else {
-            val altitude = argText.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f }
+            val altitude = LocaleFormatters.parseDecimalFloat(argText, locale)?.takeIf { it >= 0f }
             altitude?.let { SlashCommandAction.TeleportToAltitude(it) }
         }
     }
@@ -318,8 +772,8 @@ private fun parseFirestormCommand(
         if (argText.isEmpty()) {
             null
         } else {
-            val tokens = argText.split(Regex("[\\s,/]+")).filter { it.isNotEmpty() }
-            val values = tokens.mapNotNull { it.toFloatOrNull()?.takeIf(Float::isFinite) }
+            val tokens = splitCoordinateTokens(argText)
+            val values = tokens.mapNotNull { LocaleFormatters.parseDecimalFloat(it, locale) }
             if (tokens.size in 2..3 && values.size == tokens.size) {
                 SlashCommandAction.TeleportLocalCoords(
                     x = values[0],
@@ -343,7 +797,7 @@ private fun parseFirestormCommand(
     "mapto" -> if (argText.isEmpty()) null else parseMapToCommandArg(argText)
 
     "dd" -> {
-        val meters = argText.toFloatOrNull()?.takeIf { it.isFinite() && it > 0f }
+        val meters = LocaleFormatters.parseDecimalFloat(argText, locale)?.takeIf { it > 0f }
         meters?.let { SlashCommandAction.SetDrawDistance(it) }
     }
 
@@ -360,7 +814,7 @@ private fun parseFirestormCommand(
         if (argText.isEmpty()) {
             null
         } else {
-            when (val evaluated = SafeMathExpressionEvaluator.evaluate(argText)) {
+            when (val evaluated = SafeMathExpressionEvaluator.evaluate(argText, locale)) {
                 is MathEvalResult.Success -> SlashCommandAction.EvaluateMath(
                     expression = argText,
                     result = evaluated.value,
@@ -376,8 +830,8 @@ private fun parseFirestormCommand(
         if (argText.isEmpty()) {
             SlashCommandAction.RezPlatform(widthMeters = null)
         } else {
-            val width = LocaleFormatters.parseDecimalFloat(argText)?.takeIf {
-                it.isFinite() && it in REZ_PLATFORM_MIN_WIDTH_METERS..REZ_PLATFORM_MAX_WIDTH_METERS
+            val width = LocaleFormatters.parseDecimalFloat(argText, locale)?.takeIf {
+                it in REZ_PLATFORM_MIN_WIDTH_METERS..REZ_PLATFORM_MAX_WIDTH_METERS
             }
             width?.let { SlashCommandAction.RezPlatform(widthMeters = it) }
         }
@@ -397,6 +851,7 @@ fun parseViewerSlashCommand(
     raw: String,
     range: LocalChatRange = LocalChatRange.SAY,
     commandLineEnabled: Boolean = true,
+    locale: Locale = LocaleFormatters.defaultLocale(),
 ): SlashCommandAction? {
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) return null
@@ -414,11 +869,11 @@ fun parseViewerSlashCommand(
                 channel = 0,
             )
         }
-        return parseFirestormCommand(cmdToken, argText, hasSlash = false)
+        return parseFirestormCommand(cmdToken, argText, hasSlash = false, locale = locale)
     }
 
     if (cmdToken in FIRESTORM_COMMAND_TOKENS) {
-        return parseFirestormCommand(cmdToken, argText, hasSlash = true)
+        return parseFirestormCommand(cmdToken, argText, hasSlash = true, locale = locale)
     }
 
     when (cmdToken) {
@@ -438,7 +893,7 @@ fun parseViewerSlashCommand(
         }
 
         "lookat" -> {
-            if (argText.isEmpty()) return null
+            if (argText.isEmpty()) return SlashCommandAction.LookAtLastChatter
             return SlashCommandAction.LookAtResident(argText)
         }
 
@@ -453,7 +908,7 @@ fun parseViewerSlashCommand(
 
         "tp", "teleport" -> {
             if (argText.isEmpty()) return null
-            return parseTeleportCommandArg(argText)
+            return parseTeleportCommandArg(argText, locale = locale)
         }
 
         "roll" -> {
@@ -549,15 +1004,15 @@ fun resolveWorldChatInputDescription(
 }
 
 /**
- * Returns a human-readable validation error when [raw] is a malformed slash or chat bar command
- * rejected by [parseViewerSlashCommand], or `null` when [raw] is blank or valid (WCAG 2.2 SC 3.3.1).
+ * Returns a typed, re-localizable [UiText] validation error when [raw] is a malformed slash or
+ * chat bar command rejected by [parseViewerSlashCommand], or `null` when [raw] is blank or valid
+ * (WCAG 2.2 SC 3.3.1).
  */
-fun validateSlashCommandError(
+fun validateSlashCommandErrorUiText(
     raw: String,
     range: LocalChatRange = LocalChatRange.SAY,
     commandLineEnabled: Boolean = true,
-    context: Context? = null,
-): String? {
+): UiText? {
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) return null
     val hasSlash = trimmed.startsWith("/")
@@ -573,82 +1028,169 @@ fun validateSlashCommandError(
     val prefix = if (hasSlash) "/" else ""
     return when {
         cmdToken == "gth" ->
-            context?.getString(UiComponentsR.string.world_chat_error_usage_gth, prefix) ?: "Usage: ${prefix}gth <altitude>"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_usage_gth, prefix)
 
         cmdToken == "gtp" ->
-            context?.getString(UiComponentsR.string.world_chat_error_usage_gtp, prefix) ?: "Usage: ${prefix}gtp <x> <y> [z]"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_usage_gtp, prefix)
 
         cmdToken == "flr" ->
-            context?.getString(UiComponentsR.string.world_chat_error_usage_flr, prefix) ?: "Usage: ${prefix}flr"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_usage_flr, prefix)
 
         cmdToken == "tp2cam" ->
-            context?.getString(UiComponentsR.string.world_chat_error_usage_tp2cam, prefix) ?: "Usage: ${prefix}tp2cam"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_usage_tp2cam, prefix)
 
         cmdToken == "tp2" ->
-            context?.getString(UiComponentsR.string.world_chat_error_usage_tp2, prefix) ?: "Usage: ${prefix}tp2 <resident name>"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_usage_tp2, prefix)
 
         cmdToken == "tph" ->
-            context?.getString(UiComponentsR.string.world_chat_error_usage_tph, prefix) ?: "Usage: ${prefix}tph"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_usage_tph, prefix)
 
         cmdToken == "mapto" ->
-            context?.getString(UiComponentsR.string.world_chat_error_usage_mapto, prefix) ?: "Usage: ${prefix}mapto <region> [x y z]"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_usage_mapto, prefix)
 
         cmdToken == "dd" ->
-            context?.getString(UiComponentsR.string.world_chat_error_usage_dd, prefix) ?: "Usage: ${prefix}dd <meters>"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_usage_dd, prefix)
 
         cmdToken == "cao" ->
-            context?.getString(UiComponentsR.string.world_chat_error_usage_cao, prefix) ?: "Usage: ${prefix}cao <on|off|toggle>"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_usage_cao, prefix)
 
         cmdToken == "clrchat" ->
-            context?.getString(UiComponentsR.string.world_chat_error_usage_clrchat, prefix) ?: "Usage: ${prefix}clrchat"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_usage_clrchat, prefix)
 
         cmdToken == "rezplat" ->
-            context?.getString(ViewerResourceBridge.stringResByName("world_chat_error_usage_rezplat"), prefix) ?: "Usage: ${prefix}rezplat [0.01-64]"
+            UiText.StringResource(
+                ViewerResourceBridge.stringResByName("world_chat_error_usage_rezplat", "Usage: %1\$srezplat [0.01-64]"),
+                prefix,
+            )
 
         cmdToken == "calc" -> {
             if (argText.isEmpty()) {
-                context?.getString(UiComponentsR.string.world_chat_error_usage_calc, prefix) ?: "Usage: ${prefix}calc <expression>"
+                UiText.StringResource(UiComponentsR.string.world_chat_error_usage_calc, prefix)
             } else {
                 val evalError = SafeMathExpressionEvaluator.evaluate(argText) as? MathEvalResult.Error
-                val err = evalError?.let { error ->
+                val errUiText: UiText? = evalError?.let { error ->
                     val kind = error.kind
-                    if (context != null && kind != null) {
+                    if (kind != null) {
                         if (error.detail != null) {
-                            context.getString(kind.messageRes, error.detail)
+                            UiText.StringResource(kind.messageRes, error.detail)
                         } else {
-                            context.getString(kind.messageRes)
+                            UiText.StringResource(kind.messageRes)
                         }
                     } else {
-                        error.message
+                        UiText.DynamicString(error.message)
                     }
                 }
-                if (err != null) context?.getString(ViewerResourceBridge.stringResByName("world_chat_error_invalid_expression"), err) ?: "Invalid expression: $err" else context?.getString(UiComponentsR.string.world_chat_error_usage_calc, prefix) ?: "Usage: ${prefix}calc <expression>"
+                if (errUiText != null) {
+                    UiText.StringResource(
+                        ViewerResourceBridge.stringResByName("world_chat_error_invalid_expression", "Invalid expression: %1\$s"),
+                        errUiText,
+                    )
+                } else {
+                    UiText.StringResource(UiComponentsR.string.world_chat_error_usage_calc, prefix)
+                }
             }
         }
 
-        cmdToken == "rezplat" ->
-            context?.getString(ViewerResourceBridge.stringResByName("world_chat_error_usage_rezplat"), prefix) ?: "Usage: ${prefix}rezplat [0.01-64]"
-
         cmdToken == "tp" || cmdToken == "teleport" ->
-            context?.getString(UiComponentsR.string.world_chat_error_usage_tp) ?: "Usage: /tp x y [z] or /tp Region/x/y/z"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_usage_tp)
 
         cmdToken == "follow" ->
-            context?.getString(UiComponentsR.string.world_chat_error_usage_follow) ?: "Usage: /follow <resident name>"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_usage_follow)
 
         cmdToken == "lookat" ->
-            context?.getString(UiComponentsR.string.world_chat_error_usage_lookat) ?: "Usage: /lookat <resident name>"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_usage_lookat)
 
         cmdToken == "shout" || cmdToken == "whisper" || cmdToken == "say" ->
-            context?.getString(UiComponentsR.string.world_chat_error_usage_message_command, cmdToken) ?: "Usage: /$cmdToken <message>"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_usage_message_command, cmdToken)
 
         cmdToken == "roll" ->
-            context?.getString(ViewerResourceBridge.stringResByName("world_chat_error_usage_roll")) ?: "Usage: /roll [private] <NdS[+/-M]> (e.g. /roll 1d20+4)"
+            UiText.StringResource(
+                ViewerResourceBridge.stringResByName(
+                    "world_chat_error_usage_roll",
+                    "Usage: /roll [private] <NdS[+/-M]> (e.g. /roll 1d20+4)",
+                ),
+            )
 
         cmdToken.toIntOrNull() != null ->
-            context?.getString(UiComponentsR.string.world_chat_error_usage_message_after_channel, cmdToken) ?: "Enter a message after /$cmdToken"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_usage_message_after_channel, cmdToken)
 
         else ->
-            context?.getString(UiComponentsR.string.world_chat_error_invalid_slash_command, trimmed) ?: "Invalid slash command: $trimmed"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_invalid_slash_command, trimmed)
+    }
+}
+
+/**
+ * Returns a human-readable validation error when [raw] is a malformed slash or chat bar command
+ * rejected by [parseViewerSlashCommand], or `null` when [raw] is blank or valid (WCAG 2.2 SC 3.3.1).
+ */
+fun validateSlashCommandError(
+    raw: String,
+    range: LocalChatRange = LocalChatRange.SAY,
+    commandLineEnabled: Boolean = true,
+    context: Context? = null,
+): String? {
+    if (context != null) {
+        return validateSlashCommandErrorUiText(raw, range, commandLineEnabled)?.asString(context)
+    }
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return null
+    val hasSlash = trimmed.startsWith("/")
+    if (!hasSlash && !commandLineEnabled) return null
+    if (parseViewerSlashCommand(trimmed, range, commandLineEnabled) != null) return null
+
+    val body = if (hasSlash) trimmed.substring(1) else trimmed
+    val spaceIdx = body.indexOfFirst { it.isWhitespace() }
+    val cmdToken = (if (spaceIdx < 0) body else body.substring(0, spaceIdx)).lowercase(Locale.ROOT)
+    val argText = if (spaceIdx < 0) "" else body.substring(spaceIdx + 1).trim()
+    if (!hasSlash && cmdToken !in FIRESTORM_COMMAND_TOKENS) return null
+
+    val prefix = if (hasSlash) "/" else ""
+    return when {
+        cmdToken == "gth" -> "Usage: ${prefix}gth <altitude>"
+
+        cmdToken == "gtp" -> "Usage: ${prefix}gtp <x> <y> [z]"
+
+        cmdToken == "flr" -> "Usage: ${prefix}flr"
+
+        cmdToken == "tp2cam" -> "Usage: ${prefix}tp2cam"
+
+        cmdToken == "tp2" -> "Usage: ${prefix}tp2 <resident name>"
+
+        cmdToken == "tph" -> "Usage: ${prefix}tph"
+
+        cmdToken == "mapto" -> "Usage: ${prefix}mapto <region> [x y z]"
+
+        cmdToken == "dd" -> "Usage: ${prefix}dd <meters>"
+
+        cmdToken == "cao" -> "Usage: ${prefix}cao <on|off|toggle>"
+
+        cmdToken == "clrchat" -> "Usage: ${prefix}clrchat"
+
+        cmdToken == "rezplat" -> "Usage: ${prefix}rezplat [0.01-64]"
+
+        cmdToken == "calc" -> {
+            if (argText.isEmpty()) {
+                "Usage: ${prefix}calc <expression>"
+            } else {
+                val evalError = SafeMathExpressionEvaluator.evaluate(argText) as? MathEvalResult.Error
+                val err = evalError?.message
+                if (err != null) "Invalid expression: $err" else "Usage: ${prefix}calc <expression>"
+            }
+        }
+
+        cmdToken == "tp" || cmdToken == "teleport" -> "Usage: /tp x y [z] or /tp Region/x/y/z"
+
+        cmdToken == "follow" -> "Usage: /follow <resident name>"
+
+        cmdToken == "lookat" -> "Usage: /lookat <resident name>"
+
+        cmdToken == "shout" || cmdToken == "whisper" || cmdToken == "say" -> "Usage: /$cmdToken <message>"
+
+        cmdToken == "roll" -> "Usage: /roll [private] <NdS[+/-M]> (e.g. /roll 1d20+4)"
+
+        cmdToken.toIntOrNull() != null -> "Enter a message after /$cmdToken"
+
+        else -> "Invalid slash command: $trimmed"
     }
 }
 
@@ -668,7 +1210,10 @@ private fun parseMapToCommandArg(argText: String): SlashCommandAction.TeleportDe
     return parsed as? SlashCommandAction.TeleportDestination
 }
 
-private fun parseTeleportCommandArg(argText: String): SlashCommandAction? {
+private fun parseTeleportCommandArg(
+    argText: String,
+    locale: Locale = LocaleFormatters.defaultLocale(),
+): SlashCommandAction? {
     // 1. Check full SLurl or hop:// URI first.
     if (argText.contains("://", ignoreCase = true)) {
         SlurlParser.parse(argText)?.let { dest ->
@@ -682,23 +1227,23 @@ private fun parseTeleportCommandArg(argText: String): SlashCommandAction? {
     }
 
     // 2. Check numeric local coordinates: "/tp 128 128 30", "/tp 128,128,30", "/tp 128/128/30", or "/tp 128 128"
-    val numericTokens = argText
-        .split(Regex("[\\s,/]+"))
-        .filter { it.isNotEmpty() }
-    if (numericTokens.size in 2..3 && numericTokens.all { it.toFloatOrNull() != null }) {
-        val x = numericTokens[0].toFloat()
-        val y = numericTokens[1].toFloat()
-        val z = numericTokens.getOrNull(2)?.toFloat()
-        return SlashCommandAction.TeleportLocalCoords(x = x, y = y, z = z)
+    val numericTokens = splitCoordinateTokens(argText)
+    val parsedNumeric = numericTokens.mapNotNull { LocaleFormatters.parseDecimalFloat(it, locale) }
+    if (numericTokens.size in 2..3 && parsedNumeric.size == numericTokens.size) {
+        return SlashCommandAction.TeleportLocalCoords(
+            x = parsedNumeric[0],
+            y = parsedNumeric[1],
+            z = parsedNumeric.getOrNull(2),
+        )
     }
 
     // 3. Check "RegionName/x/y/z" or "RegionName/x/y"
     if ('/' in argText) {
         val slashParts = argText.split('/').map { it.trim() }.filter { it.isNotEmpty() }
         if (slashParts.size >= 3) {
-            val maybeX = slashParts.getOrNull(1)?.toFloatOrNull()
-            val maybeY = slashParts.getOrNull(2)?.toFloatOrNull()
-            val maybeZ = slashParts.getOrNull(3)?.toFloatOrNull() ?: 25f
+            val maybeX = slashParts.getOrNull(1)?.let { LocaleFormatters.parseDecimalFloat(it, locale) }
+            val maybeY = slashParts.getOrNull(2)?.let { LocaleFormatters.parseDecimalFloat(it, locale) }
+            val maybeZ = slashParts.getOrNull(3)?.let { LocaleFormatters.parseDecimalFloat(it, locale) } ?: 25f
             if (maybeX != null && maybeY != null) {
                 return SlashCommandAction.TeleportDestination(
                     regionName = slashParts[0],
@@ -713,9 +1258,13 @@ private fun parseTeleportCommandArg(argText: String): SlashCommandAction? {
     // 4. Check "RegionName x y [z]" where trailing 2 or 3 tokens are numeric
     val spaceTokens = argText.split(Regex("\\s+")).filter { it.isNotEmpty() }
     if (spaceTokens.size >= 3) {
-        val last = spaceTokens.last().toFloatOrNull()
-        val prev = spaceTokens[spaceTokens.size - 2].toFloatOrNull()
-        val prev2 = if (spaceTokens.size >= 4) spaceTokens[spaceTokens.size - 3].toFloatOrNull() else null
+        val last = LocaleFormatters.parseDecimalFloat(spaceTokens.last(), locale)
+        val prev = LocaleFormatters.parseDecimalFloat(spaceTokens[spaceTokens.size - 2], locale)
+        val prev2 = if (spaceTokens.size >= 4) {
+            LocaleFormatters.parseDecimalFloat(spaceTokens[spaceTokens.size - 3], locale)
+        } else {
+            null
+        }
         if (last != null && prev != null && prev2 != null) {
             val regionName = spaceTokens.subList(0, spaceTokens.size - 3).joinToString(" ")
             if (regionName.isNotBlank()) {
@@ -918,7 +1467,8 @@ fun dispatchChatOrSlashCommandResult(
                             context?.getString(UiComponentsR.string.world_chat_status_teleport_ground, clampedZ.toInt())
                                 ?: "Teleporting to ground (${clampedZ.toInt()} m)"
                         } else {
-                            "Teleporting to ground"
+                            context?.getString(UiComponentsR.string.world_chat_status_teleport_ground_redacted)
+                                ?: "Teleporting to ground"
                         }
                         SlashCommandDispatchResult.Status(status)
                     } else {
@@ -949,7 +1499,8 @@ fun dispatchChatOrSlashCommandResult(
                             context?.getString(UiComponentsR.string.world_chat_status_teleport_camera, clampedX.toInt(), clampedY.toInt(), clampedZ.toInt())
                                 ?: "Teleporting to camera (${clampedX.toInt()}, ${clampedY.toInt()}, ${clampedZ.toInt()})"
                         } else {
-                            "Teleporting to camera"
+                            context?.getString(UiComponentsR.string.world_chat_status_teleport_camera_redacted)
+                                ?: "Teleporting to camera"
                         }
                         SlashCommandDispatchResult.Status(status)
                     } else {
@@ -968,7 +1519,8 @@ fun dispatchChatOrSlashCommandResult(
                 val canShowNearby = RlvaNearbyFilter.canShowNearby(rlvaEnabled, session.rlva)
                 if (privacy.hideNames || !canShowNearby) {
                     return@runCatching SlashCommandDispatchResult.Error(
-                        message = "Resident lookup is restricted by RLVa",
+                        message = context?.getString(UiComponentsR.string.world_chat_error_resident_lookup_rlva)
+                            ?: "Resident lookup is restricted by RLVa",
                         clearInput = true,
                     )
                 }
@@ -1077,7 +1629,8 @@ fun dispatchChatOrSlashCommandResult(
                 val canShowNearby = RlvaNearbyFilter.canShowNearby(rlvaEnabled, session.rlva)
                 if (privacy.hideNames || !canShowNearby) {
                     return@runCatching SlashCommandDispatchResult.Error(
-                        message = "Resident lookup is restricted by RLVa",
+                        message = context?.getString(UiComponentsR.string.world_chat_error_resident_lookup_rlva)
+                            ?: "Resident lookup is restricted by RLVa",
                         clearInput = true,
                     )
                 }
@@ -1107,12 +1660,34 @@ fun dispatchChatOrSlashCommandResult(
                 }
             }
 
+            SlashCommandAction.LookAtLastChatter -> {
+                when (
+                    val result = focusCameraOnLastLocalChatter(
+                        session = session,
+                        rlvaEnabled = rlvaEnabled,
+                        context = context,
+                        onFocusCameraTarget = onFocusCameraTarget,
+                    )
+                ) {
+                    is LookAtLastChatterResult.RlvaRestricted -> SlashCommandDispatchResult.Error(
+                        message = result.message,
+                        clearInput = true,
+                    )
+
+                    is LookAtLastChatterResult.Focused,
+                    is LookAtLastChatterResult.NoRecentChatter,
+                    is LookAtLastChatterResult.SpeakerNotNearby,
+                    -> SlashCommandDispatchResult.Status(result.message)
+                }
+            }
+
             is SlashCommandAction.LookAtResident -> {
                 val privacy = RlvaPrivacyRedactor.resolve(rlvaEnabled, session.rlva)
                 val canShowNearby = RlvaNearbyFilter.canShowNearby(rlvaEnabled, session.rlva)
                 if (privacy.hideNames || !canShowNearby) {
                     return@runCatching SlashCommandDispatchResult.Error(
-                        message = "Resident lookup is restricted by RLVa",
+                        message = context?.getString(UiComponentsR.string.world_chat_error_resident_lookup_rlva)
+                            ?: "Resident lookup is restricted by RLVa",
                         clearInput = true,
                     )
                 }

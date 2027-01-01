@@ -190,6 +190,9 @@ object LocalizedCommandPalette {
         BuiltInRoutines.PHOTO_STUDIO.id -> UiComponentsR.string.cmd_palette_routine_photo_studio_synonyms
         BuiltInRoutines.CLUB_ARRIVAL.id -> UiComponentsR.string.cmd_palette_routine_club_arrival_synonyms
         BuiltInRoutines.BATTERY_SAVER.id -> UiComponentsR.string.cmd_palette_routine_battery_saver_synonyms
+        BuiltInRoutines.LOW_BATTERY_ENDURANCE.id -> UiComponentsR.string.cmd_palette_routine_low_battery_endurance_synonyms
+        BuiltInRoutines.CRITICAL_3D_PAUSE.id -> UiComponentsR.string.cmd_palette_routine_critical_3d_pause_synonyms
+        BuiltInRoutines.CHARGER_RESTORE.id -> UiComponentsR.string.cmd_palette_routine_charger_restore_synonyms
         BuiltInRoutines.STEALTH_AWAY.id -> UiComponentsR.string.cmd_palette_routine_stealth_away_synonyms
         BuiltInRoutines.SAFETY_CHECK.id -> UiComponentsR.string.cmd_palette_routine_safety_check_synonyms
         BuiltInRoutines.PRIVACY_SHIELD.id -> UiComponentsR.string.cmd_palette_routine_privacy_shield_synonyms
@@ -421,6 +424,18 @@ object LocalizedCommandPalette {
     ): String {
         val res = toolTitleResOrNull(toolName)
         return if (res != null) context.getString(res) else fallbackTitle
+    }
+
+    /**
+     * Resolves the localized description for an MCP tool, falling back to [fallbackDescription].
+     */
+    fun localizedToolDescription(
+        context: Context,
+        toolName: String,
+        fallbackDescription: String,
+    ): String {
+        val res = toolDescriptionResOrNull(toolName)
+        return if (res != null) context.getString(res) else fallbackDescription
     }
 
     /**

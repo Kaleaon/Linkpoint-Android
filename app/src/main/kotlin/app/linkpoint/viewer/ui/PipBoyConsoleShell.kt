@@ -50,8 +50,10 @@ import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.CrtStatus
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
+import app.linkpoint.viewer.theme.LocalCrtStatus
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -65,10 +67,10 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
-import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
+import app.linkpoint.viewer.ui.components.themedAudioToggleable
 import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -94,7 +96,13 @@ internal fun PipBoyConsoleShell(
             highContrast = highContrast,
         )
     }
+    val rawCrtStatus = LocalCrtStatus.current
     val crtEnabled = LocalCrtEffectsEnabled.current
+    val baseCrtStatus = if (rawCrtStatus == CrtStatus.ON && !crtEnabled) CrtStatus.OFF else rawCrtStatus
+    val shellCrtStatus = resolvePipBoyShellCrtStatus(
+        baseStatus = baseCrtStatus,
+        selectedDestination = state.selectedDestination,
+    )
     val navShape = state.look.navIndicatorShape
     val spacingUnit = state.layout.spacingUnit
     val listSpacing = state.look.listSpacing
@@ -109,7 +117,7 @@ internal fun PipBoyConsoleShell(
         useStartRail = compactPolicy.useStartRail,
         selectedDestination = state.selectedDestination,
     )
-    val collapseHeaderToSingleLine = compactPolicy.collapseHeaderToSingleLine || isCompactWorldMode
+    val collapseHeaderToSingleLine = rememberShouldCollapseShellHeader(compactPolicy, state) || isCompactWorldMode
     // When compact height suppresses the start rail on non-World tabs (both narrow viewports
     // below 560dp and wide tabletop/keypad postures), keep the restored navigation dock and make
     // telemetry available on demand below the compact header rather than permanently shrinking
@@ -117,7 +125,6 @@ internal fun PipBoyConsoleShell(
     val useCompactNonWorldTelemetry = !compactPolicy.useStartRail &&
         collapseHeaderToSingleLine && !isCompactWorldMode
     val formattedBalance = formatPipBoyBalanceValue(state.balance)
-    val crtStateLabel = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off)
     var worldTelemetryExpanded by rememberSaveable { mutableStateOf(false) }
     var compactNonWorldTelemetryExpanded by rememberSaveable { mutableStateOf(false) }
     var floatingTelemetryHeightPx by remember { mutableIntStateOf(0) }
@@ -285,7 +292,7 @@ internal fun PipBoyConsoleShell(
                         PipBoyRailTelemetryBlock(
                             session = state.host.session,
                             balanceValue = formattedBalance,
-                            crtStateLabel = crtStateLabel,
+                            crtStatus = shellCrtStatus,
                             borderWidth = chromeRuleWidth,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -318,7 +325,7 @@ internal fun PipBoyConsoleShell(
                                     PipBoyTelemetryStrip(
                                         session = state.host.session,
                                         balance = state.balance,
-                                        crtEnabled = crtEnabled,
+                                        crtStatus = shellCrtStatus,
                                         borderWidth = chromeRuleWidth,
                                         contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 3.dp),
                                         modifier = Modifier.testTag("shell_pipboy_telemetry_bar"),
@@ -328,11 +335,8 @@ internal fun PipBoyConsoleShell(
                             },
                         ) {
                             ShellHeaderRow(
-                                state = if (collapseHeaderToSingleLine && !state.isCompactHeight) {
-                                    state.copy(isCompactHeight = true)
-                                } else {
-                                    state
-                                },
+                                state = state,
+                                collapseToSingleLine = collapseHeaderToSingleLine,
                                 titleText = "[ ${state.title} ]",
                                 titleSemanticText = state.title,
                                 subtitleText = state.subtitle.uppercase(),
@@ -382,7 +386,7 @@ internal fun PipBoyConsoleShell(
                             PipBoyTelemetryStrip(
                                 session = state.host.session,
                                 balance = state.balance,
-                                crtEnabled = crtEnabled,
+                                crtStatus = shellCrtStatus,
                                 borderWidth = chromeRuleWidth,
                                 contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 3.dp),
                                 modifier = Modifier.testTag("shell_pipboy_telemetry_bar"),
@@ -677,7 +681,7 @@ internal fun PipBoyConsoleShell(
                                     PipBoyTelemetryStrip(
                                         session = state.host.session,
                                         balance = state.balance,
-                                        crtEnabled = crtEnabled,
+                                        crtStatus = shellCrtStatus,
                                         borderWidth = chromeRuleWidth,
                                         contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 3.dp),
                                         modifier = Modifier.testTag("shell_pipboy_telemetry_bar"),
@@ -697,8 +701,35 @@ internal fun PipBoyConsoleShell(
                 },
             )
         }
-        CrtScanlineOverlay(enabled = crtEnabled && state.selectedDestination != NavDestination.WORLD)
+        CrtScanlineOverlay(enabled = shellCrtStatus == CrtStatus.ON)
     }
+}
+
+internal fun resolvePipBoyShellCrtStatus(
+    baseStatus: CrtStatus,
+    selectedDestination: NavDestination,
+): CrtStatus = if (baseStatus == CrtStatus.ON && selectedDestination == NavDestination.WORLD) {
+    CrtStatus.SUPPRESSED_VIEWPORT
+} else {
+    baseStatus
+}
+
+@Composable
+private fun pipBoyCrtTelemetryValue(crtStatus: CrtStatus): String = stringResource(
+    when (crtStatus) {
+        CrtStatus.ON -> R.string.shell_state_on
+        CrtStatus.OFF -> R.string.shell_state_off
+        CrtStatus.PAUSED_POWER, CrtStatus.PAUSED_A11Y -> R.string.shell_state_paused
+        CrtStatus.SUPPRESSED_VIEWPORT -> R.string.shell_state_3d_off
+    },
+)
+
+@Composable
+private fun pipBoyCrtTelemetryContentDescription(crtStatus: CrtStatus): String? = when (crtStatus) {
+    CrtStatus.ON, CrtStatus.OFF -> null
+    CrtStatus.PAUSED_POWER -> stringResource(R.string.shell_crt_status_paused_power_cd)
+    CrtStatus.PAUSED_A11Y -> stringResource(R.string.shell_crt_status_paused_a11y_cd)
+    CrtStatus.SUPPRESSED_VIEWPORT -> stringResource(R.string.shell_crt_status_suppressed_viewport_cd)
 }
 
 internal val PIPBOY_COMPACT_WORLD_DOCK_MIN_HEIGHT: Dp = 48.dp
@@ -730,7 +761,8 @@ private fun PipBoyWorldTelemetryToggleButton(
             .semantics {
                 contentDescription = toggleDescription
             }
-            .audioToggleable(
+            .themedAudioToggleable(
+                shape = buttonShape,
                 value = expanded,
                 interactionSource = interactionSource,
                 indication = ripple(),
@@ -792,7 +824,7 @@ private fun collectPipBoyCoordinates(session: ViewerSession): String {
 private fun PipBoyTelemetryStrip(
     session: ViewerSession,
     balance: String,
-    crtEnabled: Boolean,
+    crtStatus: CrtStatus,
     borderWidth: Dp,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
@@ -808,7 +840,8 @@ private fun PipBoyTelemetryStrip(
     val balanceLabel = formatPipBoyBalanceLabel(isRtlLayout = isRtlLayout)
     val balanceValue = formatPipBoyBalanceValue(balance)
     val crtLabel = stringResource(R.string.shell_pipboy_telemetry_crt)
-    val crtValue = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off)
+    val crtValue = pipBoyCrtTelemetryValue(crtStatus)
+    val crtContentDescription = pipBoyCrtTelemetryContentDescription(crtStatus)
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val telemetryGap = (LocalLinkpointLook.current.densityTokens.listSpacing * 0.625f).coerceIn(4.dp, 6.dp)
@@ -859,6 +892,7 @@ private fun PipBoyTelemetryStrip(
                         borderWidth = borderWidth,
                         modifier = Modifier.weight(1f),
                         stacked = stacked,
+                        contentDescriptionOverride = crtContentDescription,
                     )
                 }
             }
@@ -894,6 +928,7 @@ private fun PipBoyTelemetryStrip(
                     value = crtValue,
                     borderWidth = borderWidth,
                     modifier = Modifier.weight(0.75f),
+                    contentDescriptionOverride = crtContentDescription,
                 )
             }
         }
@@ -904,7 +939,7 @@ private fun PipBoyTelemetryStrip(
 private fun PipBoyRailTelemetryBlock(
     session: ViewerSession,
     balanceValue: String,
-    crtStateLabel: String,
+    crtStatus: CrtStatus,
     borderWidth: Dp,
     modifier: Modifier = Modifier,
 ) {
@@ -915,6 +950,8 @@ private fun PipBoyRailTelemetryBlock(
     val statusLabel = status.localizedShortLabel().uppercase(Locale.getDefault())
     val isRtlLayout = LocalLayoutDirection.current == LayoutDirection.Rtl
     val balanceLabel = formatPipBoyBalanceLabel(isRtlLayout = isRtlLayout)
+    val crtValue = pipBoyCrtTelemetryValue(crtStatus)
+    val crtContentDescription = pipBoyCrtTelemetryContentDescription(crtStatus)
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -943,10 +980,11 @@ private fun PipBoyRailTelemetryBlock(
         )
         PipBoyTelemetryCell(
             label = stringResource(R.string.shell_pipboy_telemetry_crt),
-            value = crtStateLabel,
+            value = crtValue,
             borderWidth = borderWidth,
             modifier = Modifier.fillMaxWidth(),
             stacked = true,
+            contentDescriptionOverride = crtContentDescription,
         )
     }
 }
@@ -958,6 +996,7 @@ private fun PipBoyTelemetryCell(
     borderWidth: Dp,
     modifier: Modifier = Modifier,
     stacked: Boolean = false,
+    contentDescriptionOverride: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val cellShape = RoundedCornerShape(LocalLinkpointLayout.current.cornerSmall)
@@ -966,7 +1005,8 @@ private fun PipBoyTelemetryCell(
     } else {
         value
     }
-    val cellDescription = stringResource(R.string.shell_pipboy_telemetry_cell_cd, label, spokenValue)
+    val cellDescription = contentDescriptionOverride
+        ?: stringResource(R.string.shell_pipboy_telemetry_cell_cd, label, spokenValue)
     val highContrast = LocalHighContrastEnabled.current
     val cellBackground = remember(cs, highContrast) {
         cs.subtleContainerTint(ContainerTone.PRIMARY, highContrast = highContrast)

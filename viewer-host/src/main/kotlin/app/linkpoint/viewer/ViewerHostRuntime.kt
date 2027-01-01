@@ -92,9 +92,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -174,12 +176,16 @@ interface ViewerHostRuntimeApi {
     val documentAudioReader: DocumentAudioReaderController
     val lastDisconnectNotice: MutableStateFlow<DisconnectNotice?>
     val rentLeaseStore: app.linkpoint.viewer.data.RentLeaseStore
+    val tenantLeaseStore: app.linkpoint.viewer.data.TenantLeaseStore
     val roleplayController: RoleplaySessionController
     val palette: MutableStateFlow<String>
     val showPropertyLines: MutableStateFlow<Boolean>
     val showLandOwners: MutableStateFlow<Boolean>
     val banLineMode: MutableStateFlow<BanLineMode>
     val vramBudgetMb: MutableStateFlow<Int>
+    val memoryBudgetProfileState: StateFlow<MemoryBudgetProfile>
+    val effectiveVramBudgetMb: StateFlow<Int>
+    val maxAllowedVramBudgetMb: StateFlow<Int>
     val assetBlacklistStore: AssetBlacklistStore
     val isInPictureInPictureMode: StateFlow<Boolean>
     val playTypingAnimation: MutableStateFlow<Boolean>
@@ -187,6 +193,14 @@ interface ViewerHostRuntimeApi {
     val sendImTypingIndicators: MutableStateFlow<Boolean>
     val incomingCallRingtone: IncomingCallRingtoneController
     val displayPowerMonitor: DevicePowerDisplayMonitor
+    val isDisplayPowerThermalLimited: Boolean
+        get() =
+            displayPowerMonitor.telemetry.value.powerState.isThermalProtectionActive ||
+                displayPowerMonitor.telemetry.value.powerState.isThermalPreThrottle
+    val displayPowerThermalLimited: Flow<Boolean>
+        get() = displayPowerMonitor.telemetry.map {
+            it.powerState.isThermalProtectionActive || it.powerState.isThermalPreThrottle
+        }
     val lifecycleTracker: SessionLifecycleTracker
     val visibleActivityCount: StateFlow<Int>
     val appInForeground: StateFlow<Boolean>
@@ -194,6 +208,7 @@ interface ViewerHostRuntimeApi {
     val chatDrafts: ChatDraftStore
     val mouselookSelfVisibility: MutableStateFlow<MouselookSelfVisibility>
     val reduceMotionEnabled: MutableStateFlow<Boolean>
+    val telemetryPausedOverride: MutableStateFlow<Boolean?>
     val visualComfortSettings: MutableStateFlow<app.linkpoint.core.scene.VisualComfortSettings>
     val visualComfortMode: MutableStateFlow<app.linkpoint.core.scene.VisualComfortMode>
     val crtEffectsEnabled: MutableStateFlow<Boolean>
@@ -543,6 +558,9 @@ internal class ViewerHostRuntime(
     @Volatile
     internal var scriptRevisionStoreRef: ScriptRevisionStore? = null
 
+    @Volatile
+    internal var merchantReplyTemplateStoreRef: MerchantReplyTemplateStore? = null
+
     internal var trackJournalStoreRef: TrackJournalStore? = null
 
     @Volatile
@@ -562,6 +580,9 @@ internal class ViewerHostRuntime(
 
     @Volatile
     internal var rentLeaseStoreRef: RentLeaseStore? = null
+
+    @Volatile
+    internal var tenantLeaseStoreRef: TenantLeaseStore? = null
 
     @Volatile
     internal var studioLocalAssetStoreRef: StudioLocalAssetStore? = null
@@ -601,6 +622,9 @@ internal class ViewerHostRuntime(
 
     @Volatile
     internal var regionTrackerStoreRef: RegionTrackerStore? = null
+
+    @Volatile
+    internal var groupTitleRegionRuleStoreRef: GroupTitleRegionRuleStore? = null
 
     internal val inventorySmartCollectionStore: InventorySmartCollectionStore = InventorySmartCollectionStore(app)
 
@@ -650,12 +674,33 @@ internal class ViewerHostRuntime(
     override val activeGridDisplayLabel = MutableStateFlow(initialGrid.label)
 
     /** Centralized startup and live-VRAM memory budget profile scaled to JVM heap, device RAM, and VRAM budget. */
-    @Volatile
-    internal var memoryBudgetProfile: MemoryBudgetProfile = MemoryBudgetProfile.forAndroidContext(
-        context = app,
-        vramBudgetMb = prefs.vramBudgetMb,
-        deviceTier = deviceTier,
+    internal val _memoryBudgetProfile = MutableStateFlow(
+        MemoryBudgetProfile.forAndroidContext(
+            context = app,
+            vramBudgetMb = prefs.vramBudgetMb,
+            deviceTier = deviceTier,
+        ),
     )
+
+    override val memoryBudgetProfileState: StateFlow<MemoryBudgetProfile> = _memoryBudgetProfile.asStateFlow()
+
+    internal val _effectiveVramBudgetMb = MutableStateFlow(_memoryBudgetProfile.value.effectiveVramBudgetMb)
+
+    /** Effective GPU texture VRAM budget in MiB after RAM, Java heap, and device-tier clamping. */
+    override val effectiveVramBudgetMb: StateFlow<Int> = _effectiveVramBudgetMb.asStateFlow()
+
+    internal val _maxAllowedVramBudgetMb = MutableStateFlow(_memoryBudgetProfile.value.maxAllowedVramBudgetMb)
+
+    /** Maximum GPU texture VRAM budget ceiling in MiB allowed by device RAM, Java heap, and tier. */
+    override val maxAllowedVramBudgetMb: StateFlow<Int> = _maxAllowedVramBudgetMb.asStateFlow()
+
+    internal var memoryBudgetProfile: MemoryBudgetProfile
+        get() = _memoryBudgetProfile.value
+        set(value) {
+            _memoryBudgetProfile.value = value
+            _effectiveVramBudgetMb.value = value.effectiveVramBudgetMb
+            _maxAllowedVramBudgetMb.value = value.maxAllowedVramBudgetMb
+        }
 
     override val activeExoPlayerRegistry = ActiveExoPlayerRegistry()
 
@@ -762,6 +807,36 @@ internal class ViewerHostRuntime(
         groupMuteRulesLoader = { gridScope, nowMs ->
             with(host) {
                 prefs.loadGroupChatMuteRules(gridScope = gridScope, nowMs = nowMs)
+            }
+        },
+        keywordConfigLoader = { accountScope ->
+            with(host) {
+                val profile = companionSessionManagerRef?.profileFor(accountScope)
+                if (profile != null) {
+                    prefs.loadKeywordAlertConfig(prefs.canonicalAccountScope(profile.gridKey, profile.residentName))
+                } else {
+                    null
+                }
+            }
+        },
+        avatarNameFallbackProvider = { accountScope ->
+            with(host) {
+                companionSessionManagerRef?.profileFor(accountScope)?.residentName
+            }
+        },
+        primaryGroupNotificationRule = { groupId, nowMs ->
+            with(host) {
+                groupNotificationRule(groupId, nowMs)
+            }
+        },
+        primaryIsGroupUntilRelogSnoozed = { groupId ->
+            with(host) {
+                isGroupUntilRelogSnoozed(groupId)
+            }
+        },
+        groupNotificationRulesLoader = { gridScope, nowMs ->
+            with(host) {
+                prefs.loadGroupNotificationRules(gridScope = gridScope, nowMs = nowMs)
             }
         },
     )
@@ -889,6 +964,10 @@ internal class ViewerHostRuntime(
     override val rentLeaseStore = RentLeaseStore(
         rootDir = File(app.filesDir, RentLeaseStore.DIRECTORY_NAME),
     ).also { rentLeaseStoreRef = it }
+
+    override val tenantLeaseStore = TenantLeaseStore(
+        rootDir = File(app.filesDir, TenantLeaseStore.DIRECTORY_NAME),
+    ).also { tenantLeaseStoreRef = it }
 
     override val roleplayController = createViewerHostRoleplayController(this)
 
@@ -1107,6 +1186,9 @@ internal class ViewerHostRuntime(
 
     /** In-app reduced motion preference that suppresses non-essential animations alongside system settings. */
     override val reduceMotionEnabled = MutableStateFlow(prefs.reduceMotionEnabled)
+
+    /** Optional explicit user override for pausing live telemetry (`null` = follow reduced motion). */
+    override val telemetryPausedOverride = MutableStateFlow(prefs.telemetryPausedOverride)
 
     /** Persisted 3D visual comfort shield preset and individual shield switches. */
     override val visualComfortSettings = MutableStateFlow(prefs.visualComfortSettings)

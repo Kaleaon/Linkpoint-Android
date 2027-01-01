@@ -1,8 +1,12 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
@@ -10,6 +14,9 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -29,6 +36,7 @@ import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
+import app.linkpoint.core.model.ParcelExperiencesState
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.ParcelSelectionBounds
@@ -42,6 +50,13 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +68,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -68,6 +84,13 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private var previousAnimatorDurationScale: Float? = null
+
+    @Before
+    fun enableOsReducedMotionForIdle() {
+        previousAnimatorDurationScale = ReducedMotionTestHarness.enableOsReducedMotion()
+    }
+
     private val ownerId = UUID.fromString("11111111-1111-1111-1111-111111111111")
     private val otherId = UUID.fromString("22222222-2222-2222-2222-222222222222")
     private val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -75,9 +98,15 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
 
     @After
     fun tearDown() {
+        ReducedMotionTestHarness.restoreOsReducedMotion(previousAnimatorDurationScale)
+        previousAnimatorDurationScale = null
         composeRule.mainClock.autoAdvance = true
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "general")
+        app.host.session.rlva.clearAll()
+        app.host.setRlvaEnabled(false)
+        app.host.session.clearParcelObjectHighlight()
+        setParcelExperiences(app.host.session, ParcelExperiencesState())
         activeCircuit?.close()
         activeCircuit = null
         testScope.cancel()
@@ -165,6 +194,16 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
         val regionField = ViewerSession::class.java.getDeclaredField("_region")
         regionField.isAccessible = true
         (regionField.get(session) as MutableStateFlow<RegionInfo?>).value = region
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setParcelExperiences(
+        session: ViewerSession,
+        state: ParcelExperiencesState,
+    ) {
+        val expField = ViewerSession::class.java.getDeclaredField("_parcelExperiences")
+        expField.isAccessible = true
+        (expField.get(session) as MutableStateFlow<ParcelExperiencesState>).value = state
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -354,6 +393,68 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
         val _ = composeRule.onNodeWithTag("parcel_admin_loading_state").assertIsDisplayed()
         // When connected with a circuit, requestParcelProperties succeeds without error banner
         composeRule.onNodeWithTag("parcel_admin_status_banner").assertDoesNotExist()
+    }
+
+    @Test
+    fun nullParcelLoadingRetryButtonScrollsClearOfFloatingBottomDockInPolishedGlassShell() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        configureSession(app.host.session, ConnectionState.DISCONNECTED, parcel = null)
+        val polishedPack = LayoutPacks.ALL.first { it.navChrome == NavChrome.BOTTOM_DOCK }
+        val viewportWidth = 360.dp
+        val viewportHeight = 560.dp
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = ShellChromeState(
+                            title = "Parcel",
+                            subtitle = "Ahern · 128,128",
+                            balance = "L$1,250",
+                            isWide = false,
+                            viewportWidthDp = viewportWidth,
+                            snack = snack,
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.MORE,
+                            onSelectDestination = {},
+                            layout = LocalLinkpointLayout.current,
+                            look = LocalLinkpointLook.current,
+                            packGeometry = LpLayoutModel.geometryFor(polishedPack.key),
+                        ),
+                    ) {
+                        ParcelAdminScreen(host = app.host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dockBounds = composeRule.onNodeWithTag("shell_polished_dock")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val loadingColumn = composeRule.onNodeWithTag("parcel_admin_loading_state")
+        val _ = loadingColumn.assertIsDisplayed()
+        val retryBtn = composeRule.onNodeWithTag("parcel_admin_retry_btn")
+        val _ = retryBtn.performScrollTo()
+        // Scroll the container to its bottom edge so the dock overlay padding below the Retry button
+        // lifts the button clear of the floating bottom dock.
+        val _ = loadingColumn.performSemanticsAction(SemanticsActions.ScrollBy) { scrollBy ->
+            val _ = scrollBy(0f, 10_000f)
+        }
+        composeRule.waitForIdle()
+        val _ = retryBtn.assertIsDisplayed()
+        val retryBounds = retryBtn.getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Parcel loading Retry button bottom (${retryBounds.bottom}) must clear floating dock top (${dockBounds.top})",
+            retryBounds.bottom <= dockBounds.top,
+        )
     }
 
     @Test
@@ -731,6 +832,10 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("parcel_prim_remaining").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_prim_capacity_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
         val _ = composeRule.onNodeWithTag("parcel_prim_remaining")
             .performScrollTo()
             .assertIsDisplayed()
@@ -782,6 +887,11 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
             .performScrollTo()
             .assertIsDisplayed()
             .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("parcel_terraform_undo").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_terraform_brush_accordion")
+            .performScrollTo()
+            .performClick()
         composeRule.waitForIdle()
 
         composeRule.waitUntil(timeoutMillis = 5_000) {
@@ -861,6 +971,11 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
             .assertIsDisplayed()
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("parcel_terraform_undo").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_terraform_brush_accordion")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
 
         // Drop the underlying circuit while UI still reflects connected state to simulate a race
         val circuitField = ViewerSession::class.java.getDeclaredField("circuit")
@@ -878,5 +993,153 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
             app.getString(R.string.shell_reconnecting_action_unavailable),
             substring = true,
         ).assertIsDisplayed()
+    }
+
+    @Test
+    fun highlightDenialUnderRlvaShowsNotAuthorizedDoesNotBlockReturnDialogAndClearsOnSuccess() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val parcel = sampleParcel(owner = ownerId)
+        val controllerId = UUID.fromString("44444444-4444-4444-4444-444444444444")
+        configureSession(app.host.session, ConnectionState.CONNECTED, selfId = ownerId, parcel = parcel)
+        app.host.setRlvaEnabled(true)
+        val _ = app.host.session.rlva.processCommand(controllerId, "Collar", "@edit=n")
+
+        composeRule.setContent {
+            ParcelAdminScreen(host = app.host)
+        }
+        composeRule.waitForIdle()
+
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "objects")
+        composeRule.waitForIdle()
+
+        val notAuthorizedText = app.getString(R.string.settings_parcel_admin_not_authorized)
+
+        // Show Owner under RLVa @edit=n returns false and surfaces Not Authorized without Retry
+        val _ = composeRule.onNodeWithTag("parcel_show_owner").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_admin_status_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(notAuthorizedText, substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(R.string.action_retry)).assertDoesNotExist()
+        composeRule.onNodeWithTag("parcel_objects_highlight_banner").assertDoesNotExist()
+
+        // Return Others triggers preview highlight error without blocking the confirmation dialog
+        val _ = composeRule.onNodeWithTag("parcel_return_others").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_confirm_return_others").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(app.getString(R.string.action_cancel)).performClick()
+        composeRule.waitForIdle()
+
+        // Lifting RLVa restriction and highlighting again clears the prior error banner
+        val _ = app.host.session.rlva.processCommand(controllerId, "Collar", "@edit=y")
+        app.host.setRlvaEnabled(false)
+        val _ = composeRule.onNodeWithTag("parcel_show_owner").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("parcel_admin_status_banner").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_objects_highlight_banner").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun highlightAndOwnerRefreshDisconnectErrorsShowReconnectingBannerWithRetry() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val parcel = sampleParcel(owner = ownerId)
+        configureSession(app.host.session, ConnectionState.CONNECTED, selfId = ownerId, parcel = parcel)
+
+        composeRule.setContent {
+            ParcelAdminScreen(host = app.host)
+        }
+        composeRule.waitForIdle()
+
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "objects")
+        composeRule.waitForIdle()
+
+        val disconnectedText = app.getString(R.string.shell_reconnecting_action_unavailable)
+        val retryText = app.getString(R.string.action_retry)
+
+        // Disconnect while keeping parcel loaded
+        configureSession(app.host.session, ConnectionState.RECONNECTING, selfId = ownerId, parcel = parcel)
+        composeRule.waitForIdle()
+
+        // Show Owner throws on disconnect and surfaces reconnecting error with Retry
+        val _ = composeRule.onNodeWithTag("parcel_show_owner").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_admin_status_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(disconnectedText, substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(retryText).assertIsDisplayed()
+
+        // Reconnect and click Retry: highlight succeeds and clears the error banner
+        configureSession(app.host.session, ConnectionState.CONNECTED, selfId = ownerId, parcel = parcel)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText(retryText).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("parcel_admin_status_banner").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_objects_highlight_banner").performScrollTo().assertIsDisplayed()
+
+        // Disconnect again and tap Refresh Owners: surfaces reconnecting error with Retry
+        configureSession(app.host.session, ConnectionState.RECONNECTING, selfId = ownerId, parcel = parcel)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_owners_refresh").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_admin_status_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(disconnectedText, substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(retryText).assertIsDisplayed()
+
+        // Reconnect and click Retry: refresh succeeds and clears the error banner
+        configureSession(app.host.session, ConnectionState.CONNECTED, selfId = ownerId, parcel = parcel)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText(retryText).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("parcel_admin_status_banner").assertDoesNotExist()
+    }
+
+    @Test
+    fun experiencesRefreshDisconnectErrorShowsReconnectingBannerWithRetry() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val parcel = sampleParcel(owner = ownerId)
+        configureSession(app.host.session, ConnectionState.CONNECTED, selfId = ownerId, parcel = parcel)
+
+        composeRule.setContent {
+            ParcelAdminScreen(host = app.host)
+        }
+        composeRule.waitForIdle()
+
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "experiences")
+        composeRule.waitForIdle()
+
+        setParcelExperiences(
+            app.host.session,
+            ParcelExperiencesState(
+                parcelLocalId = parcel.localId,
+                capabilitiesAvailable = true,
+                error = "Failed to load parcel experiences.",
+            ),
+        )
+        composeRule.waitForIdle()
+
+        // Scroll to the Retry button while connected, then simulate connection dropping right as the user taps it
+        val retryBtn = composeRule.onNodeWithTag("parcel_experiences_retry_btn").performScrollTo().assertIsDisplayed()
+        composeRule.mainClock.autoAdvance = false
+        val stateField = ViewerSession::class.java.getDeclaredField("_state")
+        stateField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        (stateField.get(app.host.session) as MutableStateFlow<ConnectionState>).value = ConnectionState.RECONNECTING
+
+        val _ = retryBtn.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+
+        val disconnectedText = app.getString(R.string.shell_reconnecting_action_unavailable)
+        val _ = composeRule.onNodeWithTag("parcel_admin_status_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText(disconnectedText, substring = true).assertIsDisplayed()
+
+        // Restore connection and click Retry on the status banner: refresh succeeds and clears the error banner
+        configureSession(app.host.session, ConnectionState.CONNECTED, selfId = ownerId, parcel = parcel)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_admin_status_banner").assertIsDisplayed()
+        val _ = composeRule.onNode(
+            hasText(app.getString(R.string.action_retry)) and
+                hasAnyAncestor(hasTestTag("parcel_admin_status_banner")),
+        ).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("parcel_admin_status_banner").assertDoesNotExist()
     }
 }

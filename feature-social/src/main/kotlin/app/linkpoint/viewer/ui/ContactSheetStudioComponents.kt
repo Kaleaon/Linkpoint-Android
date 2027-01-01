@@ -10,13 +10,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -54,9 +52,10 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -338,6 +337,7 @@ fun ContactSheetGridPreview(
                                                 contentCs.hudOverlaySurface(look)
                                             },
                                             useDefaultBorder = false,
+                                            allowBorderlessInBrutalist = false,
                                             modifier = Modifier
                                                 .align(badgeAlignment)
                                                 .padding(densityTokens.microSpacing)
@@ -482,57 +482,28 @@ fun ContactSheetGridSelectorRow(
     enabled: Boolean,
     onSelectPreset: (TurnaroundPreset) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val densityTokens = LocalLinkpointDensity.current
-    ThemedFlowActionRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .selectableGroup(),
-        horizontalSpacing = densityTokens.compactSpacing,
-        verticalSpacing = densityTokens.compactSpacing,
-    ) {
-        for (preset in TurnaroundPreset.entries) {
-            val isSelected = preset == selectedPreset
-            val labelRes = when (preset) {
-                TurnaroundPreset.LOOKBOOK_4 -> FeatureSocialR.string.contact_sheet_grid_2x2
-                TurnaroundPreset.VENDOR_6 -> FeatureSocialR.string.contact_sheet_grid_3x2
-                TurnaroundPreset.ORBIT_360_8 -> FeatureSocialR.string.contact_sheet_grid_4x2
-            }
-            ThemedSurface(
-                onClick = { if (enabled) onSelectPreset(preset) },
-                enabled = enabled,
-                role = ThemedSurfaceRole.TILE,
-                containerColor = if (isSelected) {
-                    cs.primaryContainer
-                } else {
-                    cs.surfaceContainerHigh
-                },
-                borderColor = if (isSelected) cs.primary else null,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics {
-                        this.role = Role.RadioButton
-                        selected = isSelected
-                    }
-                    .testTag("contact_sheet_grid_${preset.name.lowercase()}"),
-            ) {
-                val contentCs = MaterialTheme.colorScheme
-                Box(
-                    modifier = Modifier.padding(
-                        horizontal = densityTokens.cardPadding,
-                        vertical = densityTokens.rowVerticalPadding,
-                    ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(labelRes),
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        ),
-                        color = if (isSelected) contentCs.onPrimaryContainer else contentCs.onSurfaceVariant,
-                    )
-                }
-            }
+    val options = TurnaroundPreset.entries.map { preset ->
+        val labelRes = when (preset) {
+            TurnaroundPreset.LOOKBOOK_4 -> FeatureSocialR.string.contact_sheet_grid_2x2
+            TurnaroundPreset.VENDOR_6 -> FeatureSocialR.string.contact_sheet_grid_3x2
+            TurnaroundPreset.ORBIT_360_8 -> FeatureSocialR.string.contact_sheet_grid_4x2
         }
+        ThemedSegmentedOption(
+            value = preset,
+            label = stringResource(labelRes),
+            enabled = enabled,
+            testTag = "contact_sheet_grid_${preset.name.lowercase()}",
+        )
     }
+    ThemedSegmentedSelector(
+        options = options,
+        selectedValue = selectedPreset,
+        onSelect = { preset -> if (enabled) onSelectPreset(preset) },
+        modifier = Modifier.fillMaxWidth(),
+        role = Role.RadioButton,
+        fillMaxWidth = true,
+        wrapContentRows = true,
+        minTouchTargetHeight = 48.dp,
+        containerTestTag = "contact_sheet_grid_selector",
+    )
 }

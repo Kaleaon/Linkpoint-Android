@@ -43,7 +43,19 @@ class DestructiveActionGuardsTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
-    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
+    private fun loadPackage(moduleDir: String, packageName: String): String = if (moduleDir == "app" && packageName == "app.linkpoint.viewer.ui") {
+        KotlinPackageSourceLookup.readPackageSources(
+            "app" to packageName,
+            "feature-build-studio" to packageName,
+            "feature-inventory" to packageName,
+            "feature-settings" to packageName,
+            "feature-social" to packageName,
+            "feature-world-tools" to packageName,
+            "viewer-host-ui" to packageName,
+        )
+    } else {
+        KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
+    }
 
     private object NoOpHttp : Http {
         override suspend fun get(
@@ -132,7 +144,11 @@ class DestructiveActionGuardsTest {
         )
         assertTrue("Root.kt must use LinkpointSnackbarHost", root.contains("LinkpointSnackbarHost(snack)"))
 
-        val worldActionSheet = loadPackage("app", "app.linkpoint.viewer.ui")
+        val worldActionSheet = KotlinPackageSourceLookup.readAppSource(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldActionSheetDialogs.kt",
+        ) + "\n" + KotlinPackageSourceLookup.readAppSource(
+            "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldActionSheetSections.kt",
+        )
         assertTrue(
             "WorldActionSheet delete must use ConfirmDestructiveDialog",
             worldActionSheet.contains("deleteObject") && worldActionSheet.contains("ConfirmDestructiveDialog("),
@@ -224,7 +240,7 @@ class DestructiveActionGuardsTest {
 
     @Test
     fun localResetsProvideUndoSnackbarWith48dpActionTarget() {
-        val undoComponent = loadPackage("app", "app.linkpoint.viewer.ui.components")
+        val undoComponent = loadPackage("viewer-ui-components", "app.linkpoint.viewer.ui.components")
         assertTrue(
             "LinkpointSnackbarHost must enforce 48dp touch height on Undo action",
             undoComponent.contains("minHeight = 48.dp") && undoComponent.contains("undo_snackbar_action"),
@@ -441,5 +457,144 @@ class DestructiveActionGuardsTest {
         assertTrue(store.state.value.isTemporary(emitterId))
         assertEquals(snapshotEntry, store.state.value.temporaryEntries.single { it.id == emitterId })
         assertFalse(coordinator.isSessionExempt(emitterId))
+    }
+
+    @Test
+    fun fiveNewlyAuditedIrreversibleDeletionsUseConfirmDestructiveDialog() {
+        val merchantTemplates = KotlinPackageSourceLookup.readAppSource(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/ImMerchantReplyTemplates.kt",
+        )
+        assertTrue(
+            "ImMerchantReplyTemplates must gate template deletion behind ConfirmDestructiveDialog",
+            merchantTemplates.contains("ConfirmDestructiveDialog(") &&
+                merchantTemplates.contains("im_merchant_template_delete_confirm") &&
+                merchantTemplates.contains("im_merchant_template_delete_dismiss"),
+        )
+
+        val groupNotice = KotlinPackageSourceLookup.readAppSource(
+            "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/PostGroupNoticeDialogContent.kt",
+        )
+        assertTrue(
+            "PostGroupNoticeDialogContent must gate template deletion behind ConfirmDestructiveDialog",
+            groupNotice.contains("ConfirmDestructiveDialog(") &&
+                groupNotice.contains("group_notice_template_delete_confirm") &&
+                groupNotice.contains("group_notice_template_delete_dismiss"),
+        )
+
+        val scriptDialog = KotlinPackageSourceLookup.readAppSource(
+            "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/ScriptDialogInteractionContent.kt",
+        )
+        assertTrue(
+            "ScriptDialogInteractionContent must gate macro deletion behind ConfirmDestructiveDialog",
+            scriptDialog.contains("ConfirmDestructiveDialog(") &&
+                scriptDialog.contains("script_dialog_macro_delete_confirm") &&
+                scriptDialog.contains("script_dialog_macro_delete_dismiss"),
+        )
+
+        val venueProfile = KotlinPackageSourceLookup.readAppSource(
+            "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/ParcelVenueProfileSheet.kt",
+        )
+        assertTrue(
+            "ParcelVenueProfileSheet must gate both sheet and quick-prefs delete buttons behind ConfirmDestructiveDialog",
+            venueProfile.contains("ConfirmDestructiveDialog(") &&
+                venueProfile.contains("venue_profile_delete_confirm") &&
+                venueProfile.contains("venue_profile_delete_dismiss") &&
+                venueProfile.contains("quick_prefs_venue_delete_confirm") &&
+                venueProfile.contains("quick_prefs_venue_delete_dismiss"),
+        )
+
+        val offlinePacks = KotlinPackageSourceLookup.readAppSource(
+            "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/ChatTranslationSettingsSection.kt",
+        )
+        assertTrue(
+            "OfflineLanguagePacksSheet must gate language pack deletion behind ConfirmDestructiveDialog",
+            offlinePacks.contains("ConfirmDestructiveDialog(") &&
+                offlinePacks.contains("offline_pack_delete_confirm") &&
+                offlinePacks.contains("offline_pack_delete_dismiss"),
+        )
+    }
+
+    @Test
+    fun threeNewlyAuditedLocalResetsUseShowUndoSnackbarWithSnapshotRestore() {
+        val graphicsSettings = KotlinPackageSourceLookup.readAppSource(
+            "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt",
+        )
+        assertTrue(
+            "GraphicsSettingsSection must snapshot and restore graphics settings via showUndoSnackbar",
+            graphicsSettings.contains("currentGraphicsSnapshot()") &&
+                graphicsSettings.contains("resetGraphicsToRecommended()") &&
+                graphicsSettings.contains("showUndoSnackbar(") &&
+                graphicsSettings.contains("applyGraphicsSnapshot("),
+        )
+
+        val chatDisplay = KotlinPackageSourceLookup.readAppSource(
+            "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/SettingsChatDisplaySection.kt",
+        )
+        assertTrue(
+            "SettingsChatDisplaySection must snapshot and restore chat text colors via showUndoSnackbar",
+            chatDisplay.contains("resetChatTextColors()") &&
+                chatDisplay.contains("showUndoSnackbar(") &&
+                chatDisplay.contains("restoreChatTextColors("),
+        )
+
+        val soundScreen = KotlinPackageSourceLookup.readAppSource(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt",
+        )
+        assertTrue(
+            "SoundScreen must snapshot and restore spatial audio overrides via showUndoSnackbar",
+            soundScreen.contains("resetSourceOverrides()") &&
+                soundScreen.contains("showUndoSnackbar(") &&
+                soundScreen.contains("restoreSourceOverrides("),
+        )
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun undoSnackbarRestoresSpatialAudioGainAndMuteOverrides() = runTest {
+        val scene = app.linkpoint.core.audio.SoundScene(
+            backend = object : app.linkpoint.core.audio.SoundBackend {
+                override fun play(channel: Int, soundId: UUID, loop: Boolean, left: Float, right: Float) {}
+                override fun setVolume(channel: Int, left: Float, right: Float) {}
+                override fun stop(channel: Int) {}
+            },
+            assets = object : app.linkpoint.core.audio.SoundAssets {
+                override fun request(soundId: UUID): Boolean = true
+                override fun isReady(soundId: UUID): Boolean = true
+            },
+        )
+        val boomboxId = UUID.randomUUID()
+        val fountainId = UUID.randomUUID()
+        scene.setSourceGain(boomboxId, 0.35f)
+        val _ = scene.toggleSessionMute(fountainId)
+
+        val snapshot = scene.sourceOverrides
+        assertEquals(0.35f, snapshot.gainFor(boomboxId), 1e-5f)
+        assertTrue(snapshot.isMuted(fountainId))
+
+        scene.resetSourceOverrides()
+        assertFalse(scene.sourceOverrides.hasOverrides)
+
+        val hostState = SnackbarHostState()
+        val job = launch {
+            val undone = showUndoSnackbar(
+                hostState = hostState,
+                message = "Reset all spatial audio overrides",
+                undoLabel = "Undo",
+                timeoutMs = 2_000L,
+            ) {
+                scene.restoreSourceOverrides(snapshot)
+            }
+            assertTrue("showUndoSnackbar must return true when Undo is tapped", undone)
+        }
+
+        runCurrent()
+        val current = hostState.currentSnackbarData
+        assertTrue("Snackbar should be visible", current != null)
+        current!!.performAction()
+        job.join()
+
+        assertTrue(scene.sourceOverrides.hasOverrides)
+        assertEquals(0.35f, scene.sourceOverrides.gainFor(boomboxId), 1e-5f)
+        assertTrue(scene.sourceOverrides.isMuted(fountainId))
     }
 }

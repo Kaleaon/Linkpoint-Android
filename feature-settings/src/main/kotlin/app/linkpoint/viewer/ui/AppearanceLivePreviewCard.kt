@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -26,6 +27,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.LocalThemedSurfaceBackdropColor
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedFrostedGlassHost
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -195,6 +197,7 @@ fun previewCardInnerContainerColor(
 ): Color = when {
     useEditorialInkRules -> Color.Transparent
     previewCardChrome == PreviewCardChrome.BRUTALIST_FRAME -> colorScheme.surfaceContainer
+    previewCardChrome == PreviewCardChrome.SKEUOMORPH_TACTILE -> colorScheme.surfaceBright
     highContrast -> colorScheme.surfaceBright
     else -> colorScheme.surfaceBright.copy(alpha = 0.85f)
 }
@@ -257,6 +260,7 @@ fun LiveDesignPreviewCard(
     crtPausedByPowerPolicy: Boolean = false,
     glassPausedByPowerPolicy: Boolean = false,
     largeTypeEnabled: Boolean = false,
+    crtPausedByReducedMotion: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -277,9 +281,15 @@ fun LiveDesignPreviewCard(
     val previewShape = previewLook.cardShape
     val isPipBoy = chrome == NavChrome.PIP_BOY
     val supportsGlass = chrome.supportsGlassEffects()
-    val effectiveCrtEnabled = crtEffectsEnabled && !crtPausedByPowerPolicy && !highContrast && !reducedMotion
+    val crtStatus = resolveCrtStatus(
+        crtEffectsEnabled = crtEffectsEnabled,
+        crtPausedByPowerPolicy = crtPausedByPowerPolicy,
+        highContrast = highContrast,
+        reducedMotion = reducedMotion,
+        crtPausedByReducedMotion = crtPausedByReducedMotion,
+    )
+    val effectiveCrtEnabled = crtStatus == CrtStatus.ON
     val effectiveGlassEnabled = glassEffectsEnabled && !glassPausedByPowerPolicy && !highContrast
-
     val useEditorialInkRules = previewCardUsesEditorialInkRules(previewLook.previewCardChrome, chrome)
     val useHairlineInnerFrame = previewCardUsesHairlineInnerFrame(previewLook.previewCardChrome, chrome)
     val cardColor = previewCardContainerColor(
@@ -344,11 +354,12 @@ fun LiveDesignPreviewCard(
         }
 
         PreviewCardChrome.STARGATE_COMMAND -> {
+            val effectiveHighContrast = highContrast || previewLook.highContrast
             val tactical = stargateTacticalColors(
                 colorScheme = cs,
                 accentColor = cs.primary,
                 surfaceBackground = cardColor,
-                highContrast = previewLook.highContrast,
+                highContrast = effectiveHighContrast,
             )
             Modifier
                 .fillMaxWidth()
@@ -356,6 +367,8 @@ fun LiveDesignPreviewCard(
                     borderColor = tactical.border,
                     chevronColor = tactical.chevronActive,
                     chamferSize = resolveChamferCutSize(activeLayout, ChamferSurfaceRole.CARD),
+                    sideChevronColor = tactical.chevronSide,
+                    highContrast = effectiveHighContrast,
                 )
         }
 
@@ -419,6 +432,7 @@ fun LiveDesignPreviewCard(
             LocalLinkpointLook provides previewLook,
             LocalLinkpointLayout provides activeLayout,
             LocalFrostedBackdropHost provides false,
+            LocalAeroGlossHost provides false,
             LocalFrostedCompositeEnvelope provides emptyList(),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
@@ -606,13 +620,25 @@ fun LiveDesignPreviewCard(
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                             if (chrome == NavChrome.WINAMP_CLASSIC) {
-                                                // Omitted levels is intentional here: appearance picker renders a static theme preview.
-                                                WinampEqVisualizer(
+                                                Box(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .height(14.dp),
-                                                    bars = 12,
-                                                )
+                                                        .testTag("appearance_live_preview_winamp_eq_well")
+                                                        .background(contentCs.background)
+                                                        .bevel3DFrame(sunken = true, doubleBevel = false)
+                                                        .padding(
+                                                            horizontal = LocalLinkpointDensity.current.compactSpacing,
+                                                            vertical = LocalLinkpointDensity.current.microSpacing,
+                                                        ),
+                                                ) {
+                                                    // Omitted levels is intentional here: appearance picker renders a static theme preview.
+                                                    WinampEqVisualizer(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(14.dp),
+                                                        bars = 12,
+                                                    )
+                                                }
                                             }
                                             if (chrome == NavChrome.STARGATE_COMMAND) {
                                                 StargateChevronTelemetryAccent(
@@ -642,23 +668,23 @@ fun LiveDesignPreviewCard(
                                                 }
                                                 when {
                                                     isPipBoy -> {
-                                                        val crtPaused = crtPausedByPowerPolicy || (crtEffectsEnabled && (highContrast || reducedMotion))
                                                         SettingsAccentBadge(
                                                             text = stringResource(
-                                                                when {
-                                                                    crtPaused ->
+                                                                when (crtStatus) {
+                                                                    CrtStatus.PAUSED_POWER, CrtStatus.PAUSED_A11Y ->
                                                                         ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_paused", "CRT PAUSED")
 
-                                                                    effectiveCrtEnabled ->
+                                                                    CrtStatus.ON ->
                                                                         ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_on", "CRT ON")
 
-                                                                    else -> ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_off", "CRT OFF")
+                                                                    CrtStatus.OFF, CrtStatus.SUPPRESSED_VIEWPORT ->
+                                                                        ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_off", "CRT OFF")
                                                                 },
                                                             ),
-                                                            accent = when {
-                                                                crtPaused -> lp.warn
-                                                                effectiveCrtEnabled -> lp.ok
-                                                                else -> contentCs.onSurfaceVariant
+                                                            accent = when (crtStatus) {
+                                                                CrtStatus.PAUSED_POWER, CrtStatus.PAUSED_A11Y -> lp.warn
+                                                                CrtStatus.ON -> lp.ok
+                                                                CrtStatus.OFF, CrtStatus.SUPPRESSED_VIEWPORT -> contentCs.onSurfaceVariant
                                                             },
                                                         )
                                                     }
@@ -759,13 +785,12 @@ fun LiveDesignPreviewCard(
                         }
                     }
                 }
-                Row(
+                ThemedFlowActionRow(
                     modifier = Modifier
-                        .fillMaxWidth()
                         .padding(horizontal = LocalLinkpointDensity.current.microSpacing)
                         .testTag("appearance_v3_profile_summary"),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = stringResource(FeatureSettingsR.string.settings_appearance_corners_value, stringResource(activeLayout.cornerProfile.labelRes)),

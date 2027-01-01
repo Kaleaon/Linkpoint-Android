@@ -411,4 +411,77 @@ class ShoppingWishlistStoreTest {
         val clampedStart = ShoppingWishlistReducer.restoreItem(removed, itemB, index = -5)
         assertEquals(listOf("b", "a", "c"), clampedStart.items.map { it.id })
     }
+
+    @Test
+    fun `budget calculator evaluates monthly cap headroom and balance runway delta`() {
+        val nowMs = java.time.ZonedDateTime.of(2026, 4, 15, 12, 0, 0, 0, ZoneOffset.UTC).toInstant().toEpochMilli()
+        val items = listOf(
+            ShoppingWishlistItem(id = "1", title = "Velvet Gown", priceLinden = 1_800, decision = WishlistDecision.BUY),
+            ShoppingWishlistItem(id = "2", title = "Skipped Boots", priceLinden = 900, decision = WishlistDecision.SKIPPED),
+        )
+        // 30-day outflow of 30,000 L$ -> 1,000 L$/day average burn; 24,000 L$ balance -> 24 days runway.
+        // Monthly spend so far = 19,000 L$; with 1,800 L$ wishlist BUY -> 20,800 L$ > 20,000 L$ monthly cap.
+        val ledger = listOf(
+            PaymentNotice(
+                id = 1L,
+                direction = PaymentDirection.OUTGOING,
+                status = PaymentStatus.CONFIRMED,
+                targetId = null,
+                targetName = "Rent Box",
+                isResident = false,
+                amount = 19_000,
+                timestampMs = nowMs - 2L * 86_400_000L,
+            ),
+            PaymentNotice(
+                id = 2L,
+                direction = PaymentDirection.OUTGOING,
+                status = PaymentStatus.CONFIRMED,
+                targetId = null,
+                targetName = "Earlier Shop",
+                isResident = false,
+                amount = 11_000,
+                timestampMs = nowMs - 20L * 86_400_000L,
+            ),
+            PaymentNotice(
+                id = 3L,
+                direction = PaymentDirection.OUTGOING,
+                status = PaymentStatus.FAILED,
+                targetId = null,
+                targetName = "Failed Vendor",
+                isResident = false,
+                amount = 50_000,
+                timestampMs = nowMs - 1L * 86_400_000L,
+            ),
+        )
+
+        val rollup = ShoppingWishlistBudgetCalculator.calculate(
+            items = items,
+            ledger = ledger,
+            config = LindenSpendGuardrailConfig(
+                dailyCapLinden = 0,
+                monthlyCapLinden = 20_000,
+                budgetResetDayOfMonth = 1,
+                mode = SpendGuardrailMode.HARD_BLOCK,
+            ),
+            nowMs = nowMs,
+            zoneId = ZoneOffset.UTC,
+            currentBalanceLinden = 24_000,
+        )
+
+        assertEquals(1_800, rollup.plannedBuyLinden)
+        assertEquals(19_000, rollup.monthlyOutflowLinden)
+        assertEquals(20_800, rollup.combinedProjectedMonthlyLinden)
+        assertTrue(rollup.hasMonthlyCap)
+        assertTrue(rollup.exceedsMonthlyCap)
+        assertTrue(rollup.exceedsAnyBudgetCap)
+        assertEquals(0, rollup.remainingMonthlyCapLinden)
+        assertEquals(800, rollup.overMonthlyCapLinden)
+        assertTrue(rollup.isHardBlocked)
+
+        val runway = requireNotNull(rollup.balanceRunway)
+        assertEquals(BalanceRunwayStatus.BURNING, runway.status)
+        assertEquals(24, runway.daysRemaining)
+        assertEquals(1_800, runway.wishlistBuyLinden)
+        assertEquals(2, runway.wishlistRunwayDeltaDays)
+    }
 }

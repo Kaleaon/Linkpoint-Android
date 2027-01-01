@@ -224,4 +224,78 @@ class LiveThermalSoakConfigTest {
         assertFalse(captureDecision.passed)
         assertFalse("baselineCaptureMode=true should report without failing test", captureDecision.shouldFailTest)
     }
+
+    @Test
+    fun evaluateLiveSoakOutcomeFailsOnPeakSpikeTailLatencyJankOrZeroTeleports() {
+        val defaultSpec = LiveThermalSoakConfig.resolve(enableRaw = "true")
+        assertEquals(LiveThermalSoakConfig.DEFAULT_MAX_PEAK_PACING_RATIO, defaultSpec.maxPeakPacingRatio)
+        assertEquals(LiveThermalSoakConfig.DEFAULT_MAX_JANK_PERCENT, defaultSpec.maxJankPercent)
+        assertEquals(LiveThermalSoakConfig.DEFAULT_MAX_P95_FRAME_TIME_MS, defaultSpec.maxP95FrameTimeMs)
+        assertEquals(LiveThermalSoakConfig.DEFAULT_MAX_P99_FRAME_TIME_MS, defaultSpec.maxP99FrameTimeMs)
+        assertEquals(LiveThermalSoakConfig.DEFAULT_MIN_REQUIRED_TELEPORTS, defaultSpec.minRequiredTeleports)
+
+        val decision = LiveThermalSoakConfig.evaluateLiveSoakOutcome(
+            backendName = "filament-vulkan",
+            thermalOverrideActive = false,
+            sampleCount = 180,
+            observedBudgetTiers = setOf("FULL"),
+            observedThermalPressures = setOf("NONE"),
+            observedHeadroomTiers = setOf("NORMAL"),
+            invalidHeadroomCount = 0,
+            maxOsThermalStatus = 0,
+            finalEmaFrameTimeMs = 15.2f,
+            maxEmaFrameTimeMs = 50.0f,
+            targetFrameTimeMs = 16.67f,
+            maxAllowedPacingRatio = defaultSpec.maxAllowedPacingRatio,
+            maxPeakPacingRatio = defaultSpec.maxPeakPacingRatio,
+            teleportsCompleted = 0,
+            minRequiredTeleports = defaultSpec.minRequiredTeleports,
+            jankPercent = 32.5f,
+            maxJankPercent = defaultSpec.maxJankPercent,
+            p95Ms = 68.0f,
+            maxP95FrameTimeMs = defaultSpec.maxP95FrameTimeMs,
+            p99Ms = 110.0f,
+            maxP99FrameTimeMs = defaultSpec.maxP99FrameTimeMs,
+            oscillationCount = 1,
+            maxAllowedOscillations = defaultSpec.maxAllowedOscillations,
+            baselineCaptureMode = false,
+        )
+        assertFalse(decision.passed)
+        assertTrue(decision.shouldFailTest)
+        assertTrue(decision.violations.any { it.contains("peak pacing ratio") })
+        assertTrue(decision.violations.any { it.contains("completed only 0 teleport") })
+        assertTrue(decision.violations.any { it.contains("jankPercent") })
+        assertTrue(decision.violations.any { it.contains("p95Ms") })
+        assertTrue(decision.violations.any { it.contains("p99Ms") })
+
+        val captureDecision = LiveThermalSoakConfig.evaluateLiveSoakOutcome(
+            backendName = "filament-vulkan",
+            thermalOverrideActive = false,
+            sampleCount = 180,
+            observedBudgetTiers = setOf("FULL"),
+            observedThermalPressures = setOf("NONE"),
+            observedHeadroomTiers = setOf("NORMAL"),
+            invalidHeadroomCount = 0,
+            maxOsThermalStatus = 0,
+            finalEmaFrameTimeMs = 15.2f,
+            maxEmaFrameTimeMs = 50.0f,
+            targetFrameTimeMs = 16.67f,
+            maxAllowedPacingRatio = defaultSpec.maxAllowedPacingRatio,
+            maxPeakPacingRatio = defaultSpec.maxPeakPacingRatio,
+            teleportsCompleted = 0,
+            minRequiredTeleports = defaultSpec.minRequiredTeleports,
+            jankPercent = 32.5f,
+            maxJankPercent = defaultSpec.maxJankPercent,
+            p95Ms = 68.0f,
+            maxP95FrameTimeMs = defaultSpec.maxP95FrameTimeMs,
+            p99Ms = 110.0f,
+            maxP99FrameTimeMs = defaultSpec.maxP99FrameTimeMs,
+            oscillationCount = 1,
+            maxAllowedOscillations = defaultSpec.maxAllowedOscillations,
+            baselineCaptureMode = true,
+        )
+        assertFalse(captureDecision.passed)
+        assertFalse("baselineCaptureMode=true must preserve full diagnostic reporting", captureDecision.shouldFailTest)
+        assertTrue(captureDecision.violations.size >= 5)
+    }
 }

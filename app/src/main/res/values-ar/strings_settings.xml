@@ -104,6 +104,10 @@
     <string name="enum_action_category_interaction">التفاعل</string>
     <string name="enum_action_category_interface">الواجهة</string>
     <string name="enum_action_category_movement">الحركة</string>
+    <string name="enum_action_wheel_mode_hold">اضغط مطولًا للفتح</string>
+    <string name="enum_action_wheel_mode_hold_summary">اضغط مطولًا على زر التفعيل للفتح، ووجّه بالعصا اليمنى، ثم حرّر للتأكيد.</string>
+    <string name="enum_action_wheel_mode_toggle">اضغط للتبديل</string>
+    <string name="enum_action_wheel_mode_toggle_summary">اضغط مرة للفتح، ووجّه بالعصا اليمنى أو لوحة الاتجاهات، واضغط A للتأكيد أو B للإلغاء.</string>
     <string name="enum_anti_aliasing_mode_fxaa">FXAA</string>
     <string name="enum_anti_aliasing_mode_fxaa_short_label">FXAA</string>
     <string name="enum_anti_aliasing_mode_msaa_4x">MSAA 4x</string>
@@ -184,8 +188,10 @@
     <string name="enum_palette_family_daylight">ضوء النهار</string>
     <string name="enum_palette_family_dynamic">ديناميكي</string>
     <string name="enum_palette_family_metal_jewel">معدن وجوهرة</string>
+    <string name="enum_palette_family_modern_dark">عصري وداكن</string>
     <string name="enum_palette_family_terminal_neon">طرفية ونيون</string>
     <string name="enum_parcel_admin_tab_access">الوصول والإرجاع</string>
+    <string name="enum_parcel_admin_tab_environment">البيئة</string>
     <string name="enum_parcel_admin_tab_estate">الأرض والعقار</string>
     <string name="enum_parcel_admin_tab_experiences">التجارب</string>
     <string name="enum_parcel_admin_tab_general">عام</string>
@@ -229,6 +235,7 @@
     <string name="enum_world_action_jump_fly_up">قفز / طيران للأعلى</string>
     <string name="enum_world_action_move_backward">تحرك للخلف</string>
     <string name="enum_world_action_move_forward">تحرك للأمام</string>
+    <string name="enum_world_action_open_action_wheel">عجلة الإجراءات</string>
     <string name="enum_world_action_open_quick_menu">فتح القائمة السريعة</string>
     <string name="enum_world_action_orbit_down">تدوير الكاميرا للأسفل</string>
     <string name="enum_world_action_orbit_left">تدوير الكاميرا لليسار</string>
@@ -285,7 +292,7 @@
     <string name="region_debug_console_copy_error_line">[%1$s] خطأ: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— تم الدخول إلى %1$s —</string>
     <string name="region_debug_console_error_badge">خطأ</string>
-    <string name="region_debug_console_error_capability_unavailable">لا يعلن المحاكي عن SimConsoleAsync أو SimConsole.</string>
+    <string name="region_debug_console_error_capability_unavailable">لا تدعم هذه المنطقة وحدة تحكم التصحيح.</string>
     <string name="region_debug_console_error_http">فشلت %1$s (HTTP %2$d).</string>
     <string name="region_debug_console_error_not_connected">غير متصل بمحاكي.</string>
     <string name="region_debug_console_error_permission_denied">يلزم توفر صلاحيات مدير العقار أو مالك المنطقة.</string>
@@ -764,6 +771,11 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">فئة الجهاز المحدودة نشطة — تم تعطيل عناصر تحكم أشعة الشمس وشفق السماء والتوهج لحماية معدل الإطارات.</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">الحماية الحرارية نشطة — عناصر تحكم أشعة الشمس وشفق السماء والتوهج متوقفة مؤقتاً حتى يبرد الجهاز.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">فئة الجهاز المحدودة نشطة — تم تعطيل TAA و4x MSAA وSSAO وSSR؛ ويظل خيار بلا وFXAA متاحين على Filament.</string>
+    <string name="settings_graphics_phototools_weather_battery_saver_notice">موفر البطارية نشط — تم إيقاف عناصر تحكم الهطول والرياح والبرق والمأوى مؤقتاً حتى إيقاف موفر البطارية.</string>
+    <string name="settings_graphics_phototools_weather_constrained_notice">فئة الجهاز المحدودة نشطة — تبقى عناصر تحكم الطقس متاحة مع تقييد الهطول إلى %1$d قطرة لحماية معدل الإطارات.</string>
+    <string name="settings_graphics_phototools_weather_game_mode_battery_notice">وضع اللعب (البطارية) نشط — تم إيقاف عناصر تحكم الهطول والرياح والبرق والمأوى مؤقتاً حتى الخروج من وضع البطارية.</string>
+    <string name="settings_graphics_phototools_weather_os_power_saver_notice">موفر طاقة النظام نشط — تم إيقاف عناصر تحكم الهطول والرياح والبرق والمأوى مؤقتاً حتى إيقاف موفر طاقة النظام.</string>
+    <string name="settings_graphics_phototools_weather_thermal_notice">الحماية الحرارية نشطة — عناصر تحكم الهطول والرياح والبرق والمأوى متوقفة مؤقتاً حتى يبرد الجهاز.</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="zero">" · تم تحميل %1$d معاينة مسبقاً وترقية %2$d"</item>
         <item quantity="one">" · تم تحميل %1$d معاينة مسبقاً وترقية %2$d"</item>
@@ -1099,6 +1111,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">الشريط السفلي والشريط الجانبي</string>
     <string name="settings_nav_layout_status_bottom_bar_only">الشريط السفلي فقط</string>
     <string name="settings_nav_layout_status_compact_bar">الشريط المضغوط والشريط الجانبي</string>
+    <string name="settings_nav_layout_status_compact_bar_only">الشريط المضغوط فقط</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">المحوري العلوي والسفلي والجانبي</string>
     <string name="settings_nav_layout_status_dual_bars_only">الشريط المحوري العلوي والسفلي</string>
     <string name="settings_nav_layout_status_more_hub">مركز المزيد</string>
@@ -1108,6 +1121,7 @@
     <string name="settings_nav_layout_status_protected">مطلوب · متاح للوصول دائماً</string>
     <string name="settings_nav_layout_status_rail_only">الشريط الجانبي العريض وقائمة الفائض</string>
     <string name="settings_nav_layout_status_saved_compact_bar">محفوظ · الشريط المضغوط والجانبي</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">محفوظ · الشريط المضغوط فقط</string>
     <string name="settings_nav_layout_status_saved_more_hub">محفوظ · مركز المزيد</string>
     <string name="settings_nav_layout_status_saved_wide_rail">محفوظ · الشريط الجانبي العريض</string>
     <string name="settings_nav_layout_status_swap_source">محدد للتبديل · اختر وجهة أخرى</string>
@@ -1146,7 +1160,7 @@
     <string name="settings_outfits_appearance_editable_title">%1$s (قابل للتحرير)</string>
     <string name="settings_outfits_appearance_expand_sheet">ورقة موسعة للتشكيل</string>
     <string name="settings_outfits_appearance_favorites">المفضلة</string>
-    <string name="settings_outfits_appearance_live_3d_preview">مباشرة 3D Preview</string>
+    <string name="settings_outfits_appearance_live_3d_preview">معاينة ثلاثية الأبعاد مباشرة</string>
     <string name="settings_outfits_appearance_live_shape_morphs">تعديلات الشكل المباشرة</string>
     <string name="settings_outfits_appearance_live_shape_subtitle">يحدّث أحجام التصادم للشبكة المتلائمة محلياً ويزامن VisualParams مع الشبكة</string>
     <string name="settings_outfits_appearance_no_inventory_textures">لم يتم تحميل أي خامات في المخزون بعد. افتح مجلد الخامات أو الصق معرّف UUID للخامة أدناه.</string>
@@ -1285,18 +1299,18 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">أدخل معرّف UUID صالحاً للمقيم (مثال: &#x2066;00000000-0000-0000-0000-000000000000&#x2069;).</string>
     <string name="settings_parcel_admin_error_select_resident">ابحث عن مقيم وحدده أولاً.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">إخفاء إدخال UUID المتقدم</string>
-    <string name="settings_parcel_admin_hide_owner_cd">مسح التمييز ثلاثي الأبعاد لـ %1$s</string>
+    <string name="settings_parcel_admin_hide_owner_cd">إظهار كائنات %1$s بشكل ثلاثي الأبعاد — مسح التمييز</string>
     <string name="settings_parcel_admin_highlight_group_label">المجموعة</string>
     <string name="settings_parcel_admin_highlight_others_label">الآخرون</string>
     <string name="settings_parcel_admin_highlight_owner_label">المالك</string>
     <string name="settings_parcel_admin_highlight_selected">تمييز المحدد (%1$d)</string>
     <plurals name="settings_parcel_admin_highlight_selected_label">
-        <item quantity="zero">%1$d ملاك</item>
-        <item quantity="one">%1$d ملاك</item>
-        <item quantity="two">%1$d ملاك</item>
+        <item quantity="zero">%1$d مالك</item>
+        <item quantity="one">مالك واحد (%1$d)</item>
+        <item quantity="two">مالكان (%1$d)</item>
         <item quantity="few">%1$d ملاك</item>
-        <item quantity="many">%1$d ملاك</item>
-        <item quantity="other">%1$d ملاك</item>
+        <item quantity="many">%1$d مالكًا</item>
+        <item quantity="other">%1$d مالك</item>
     </plurals>
     <string name="settings_parcel_admin_keep_editing">متابعة التعديل</string>
     <string name="settings_parcel_admin_keep_local_edits">الاحتفاظ بالتعديلات المحلية</string>
@@ -1374,7 +1388,7 @@
     <string name="settings_parcel_admin_show_group">إظهار المجموعة</string>
     <string name="settings_parcel_admin_show_others">إظهار الآخرين</string>
     <string name="settings_parcel_admin_show_owner">إظهار</string>
-    <string name="settings_parcel_admin_show_owner_cd">تمييز كائنات %1$s بشكل ثلاثي الأبعاد</string>
+    <string name="settings_parcel_admin_show_owner_cd">إظهار كائنات %1$s بشكل ثلاثي الأبعاد</string>
     <string name="settings_parcel_admin_sound_local_summary">يبقي أصوات الإيماءات والكائنات داخل حدود القطعة</string>
     <string name="settings_parcel_admin_sound_local_title">قصر الصوت على هذه القطعة</string>
     <string name="settings_parcel_admin_subtitle">المنطقة: %1$s · %2$d م² · الأشكال %3$s/%4$s</string>
@@ -1488,6 +1502,7 @@
         <item quantity="other">%1$d إعدادًا مسبقًا</item>
     </plurals>
     <string name="settings_settings_theme_style_tagline_daylight">سمات فاتحة عالية الوضوح: ورقية، Aero، مدنية وجليدية</string>
+    <string name="settings_settings_theme_style_tagline_modern_dark">سمات داكنة عصرية بأسلوب الزجاج وMetro والتصميم التعبيري</string>
     <string name="settings_settings_theme_style_v">%1$s ; v%2$s</string>
     <string name="settings_sound_3d_ambient">أصوات الكائنات ثلاثية الأبعاد والمحيط</string>
     <string name="settings_sound_parcel_media">صوت وفيديو وسائط القطعة</string>

@@ -67,10 +67,12 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -277,7 +279,8 @@ class DesktopChromeComposeRobolectricTest {
             taskbarBounds.height >= expectedAdaptation.taskbar.height - 1.dp,
         )
 
-        // All 6 menus exist
+        // All 7 menus exist
+        assertEquals(7, DesktopMenuId.entries.size)
         DesktopMenuId.entries.forEach { menu ->
             val _ = composeRule.onNodeWithTag("desktop_menu_header_${menu.testTagKey}").assertIsDisplayed()
         }
@@ -494,7 +497,7 @@ class DesktopChromeComposeRobolectricTest {
 
         val _ = startNode.performClick()
         composeRule.waitForIdle()
-        assertEquals(NavDestination.MORE, selectedDestination)
+        val _ = composeRule.onNodeWithTag("win95_start_menu_popup").assertIsDisplayed()
         val _ = startNode.assertIsSelected()
         val startSelectedBevels = startNode.fetchSemanticsNode()
             .layoutInfo
@@ -504,6 +507,11 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals("Selected win95_start_button bevel thickness must be 2dp", 2.dp, startSelectedBevels.single().strokeWidth)
         assertTrue("Selected win95_start_button must use doubleBevel", startSelectedBevels.single().doubleBevel)
         assertTrue("Selected win95_start_button bevel must invert to sunken", startSelectedBevels.single().sunken)
+
+        val _ = composeRule.onNodeWithTag("win95_start_menu_item_more").performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.MORE, selectedDestination)
+        val _ = startNode.assertIsSelected()
 
         val sayBevels = composeRule.onNodeWithTag("desktop_taskbar_chat_say")
             .fetchSemanticsNode()
@@ -602,6 +610,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
     fun win95ClassicShell_preservesLegacyChromeWhenDesktopModeDisabled() {
         composeRule.setContent {
             LinkpointTheme(
@@ -1162,6 +1171,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun winampClassicShell_routesDesktopModeThroughWinampChassisWithBeveledMenuAndTaskbar() {
         testHost().networkMonitor.setOnlineStatus(true)
         val toggledFloaters = mutableListOf<String>()
@@ -1377,6 +1387,8 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("win95_start_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_start_menu_item_more").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         assertEquals(NavDestination.MORE, selectedDestination)
 
@@ -2310,6 +2322,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun desktopMenuBars_expandFluidlyAt15xAnd20xFontScalesAcrossDefaultWinampAndWin95() {
         var fontScale by mutableFloatStateOf(1.0f)
         var activeChrome by mutableStateOf(NavChrome.BOTTOM_DOCK)
@@ -2516,6 +2529,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun floaterWindowFrame_expandsActiveAndShadedTitlebarsAtHighFontScalesWith48dpCaptionButtons() {
         var fontScale by mutableFloatStateOf(1.0f)
         var shaded by mutableStateOf(false)
@@ -2908,6 +2922,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun winampClassicShell_desktopMenuBarExpandsAtLargeFontScale() {
         var fontScale by mutableFloatStateOf(1.0f)
 
@@ -2957,6 +2972,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
     fun frutigerAeroDesktopShell_rendersStartOrbAndGlossWithCleanOpaqueFallback() {
         var glassEnabled by mutableStateOf(true)
         var selectedDestinations = mutableListOf<NavDestination>()
@@ -3184,6 +3200,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
     fun brutalistDesktopChrome_resolvesPanelBorderOneDpActiveControlsAndSquareFocusIndicator() {
         val palette = Palettes.byKey("ink")
 
@@ -3458,6 +3475,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
     fun brutalistDesktopChrome_enforcesSharpZeroRadiusZeroTrackingZeroShadowAcrossAllPaletteCornerStyles() {
         val palettesByStyle = listOf(
             DesktopCornerStyle.SHARP,
@@ -3580,6 +3598,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun desktopWorkspaceShell_bindsTaskbarCamHudToViewerHostWithSingleToggle() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -4333,8 +4352,20 @@ class DesktopChromeComposeRobolectricTest {
 
         // Taskbar focus indicator, pills, CAM HUD toggle, and dock buttons render and respond to clicks
         val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("desktop_menu_bar_stargate_divider").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("desktop_taskbar_stargate_divider").assertIsDisplayed()
+        val menuDividerBounds = composeRule.onNodeWithTag("desktop_menu_bar_stargate_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected desktop_menu_bar_stargate_divider height ~4.dp, got ${menuDividerBounds.height}",
+            menuDividerBounds.height in 3.5.dp..4.5.dp,
+        )
+        val taskbarDividerBounds = composeRule.onNodeWithTag("desktop_taskbar_stargate_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected desktop_taskbar_stargate_divider height ~4.dp, got ${taskbarDividerBounds.height}",
+            taskbarDividerBounds.height in 3.5.dp..4.5.dp,
+        )
         val stripBounds = composeRule.onNodeWithTag("stargate_chevron_strip")
             .assertIsDisplayed()
             .getBoundsInRoot()
@@ -4600,6 +4631,70 @@ class DesktopChromeComposeRobolectricTest {
             composeRule.onNodeWithTag("desktop_taskbar_stargate_divider").assertDoesNotExist()
             composeRule.onNodeWithTag("desktop_floater_pill_stargate_lock_inventory", useUnmergedTree = true).assertDoesNotExist()
             composeRule.onNodeWithTag("desktop_floater_pill_stargate_lock_chat", useUnmergedTree = true).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun stargateDesktopBarTacticalDividers_renderAtFourDpWithClearedSemanticsAcrossLtrRtlLightDarkAndHighContrast() {
+        val darkPalette = Palettes.byKey("stargate_atlantis")
+        val lightPalette = Palettes.ALL.first { it.light }
+        var activePalette by mutableStateOf(darkPalette)
+        var activeDirection by mutableStateOf(LayoutDirection.Ltr)
+        var activeHighContrast by mutableStateOf(false)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides activeDirection) {
+                LinkpointTheme(
+                    palette = activePalette,
+                    layout = LayoutPacks.STARGATE,
+                    highContrastOverride = activeHighContrast,
+                ) {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.STARGATE_COMMAND,
+                            state = makeDesktopState(
+                                isWide = true,
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    clockText = "14:25",
+                                    floaters = defaultDesktopFloaters(),
+                                    dockButtons = defaultDesktopDockButtons(),
+                                ),
+                            ),
+                        ) {
+                            Text("Stargate Desktop Body")
+                        }
+                    }
+                }
+            }
+        }
+
+        val matrix = listOf(
+            Triple(darkPalette, LayoutDirection.Ltr, false),
+            Triple(darkPalette, LayoutDirection.Rtl, false),
+            Triple(lightPalette, LayoutDirection.Ltr, false),
+            Triple(lightPalette, LayoutDirection.Rtl, true),
+            Triple(darkPalette, LayoutDirection.Ltr, true),
+        )
+        for ((palette, direction, highContrast) in matrix) {
+            composeRule.runOnUiThread {
+                activePalette = palette
+                activeDirection = direction
+                activeHighContrast = highContrast
+            }
+            composeRule.waitForIdle()
+            for (tag in listOf("desktop_menu_bar_stargate_divider", "desktop_taskbar_stargate_divider")) {
+                val node = composeRule.onNodeWithTag(tag)
+                val bounds = node.assertIsDisplayed().getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Expected $tag height ~4.dp for ${palette.key}/$direction/hc=$highContrast, got ${bounds.height}",
+                    bounds.height in 3.5.dp..4.5.dp,
+                )
+                val config = node.fetchSemanticsNode().config
+                assertNull("Expected cleared ContentDescription on $tag", config.getOrNull(SemanticsProperties.ContentDescription))
+                assertNull("Expected cleared Text on $tag", config.getOrNull(SemanticsProperties.Text))
+                assertNull("Expected cleared Role on $tag", config.getOrNull(SemanticsProperties.Role))
+            }
         }
     }
 
@@ -5301,13 +5396,15 @@ class DesktopChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Desktop win95_start_button opens NavDestination.MORE
+        // Desktop win95_start_button opens Start menu popup, where More hub selects NavDestination.MORE
         val _ = composeRule.onNodeWithTag("win95_start_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_start_menu_item_more").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         assertEquals(NavDestination.MORE, selectedDestination)
 
         // Win95 desktop mode routes through DesktopWorkspaceShell with a single DesktopMenuBar,
-        // DesktopTaskbar + win95_start_button, and no outer Win95 titlebar.
+        // DesktopTaskbar + win95_start_button + sunken taskbar clock tray, and no outer Win95 titlebar.
         composeRule.onNodeWithTag("shell_win95_root").assertDoesNotExist()
         composeRule.onNodeWithTag("shell_win95_top_bar").assertDoesNotExist()
         composeRule.onNodeWithTag("shell_win95_titlebar_icon").assertDoesNotExist()
@@ -5318,7 +5415,9 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_status_balance").assertTextContains("L$ 2,500")
         val _ = composeRule.onNodeWithTag("desktop_status_region").assertTextContains("Ahern [G]")
         val _ = composeRule.onNodeWithTag("desktop_status_fps").assertTextContains("60 FPS")
-        val _ = composeRule.onNodeWithTag("desktop_status_clock").assertTextContains("14:25")
+        composeRule.onNodeWithTag("desktop_status_clock").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("win95_taskbar_clock_tray").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("win95_taskbar_clock_text", useUnmergedTree = true).assertTextContains("14:25")
         val _ = composeRule.onNodeWithTag("desktop_status_theme_trigger").assertIsDisplayed()
         composeRule.onNodeWithTag("topbar_sound_button").assertDoesNotExist()
         composeRule.onNodeWithTag("topbar_balance_button").assertDoesNotExist()
@@ -5382,6 +5481,10 @@ class DesktopChromeComposeRobolectricTest {
         capturedSounds.clear()
 
         val _ = composeRule.onNodeWithTag("win95_start_button").performClick()
+        composeRule.waitForIdle()
+        capturedSounds.clear()
+
+        val _ = composeRule.onNodeWithTag("win95_start_menu_item_more").performClick()
         composeRule.waitForIdle()
 
         assertEquals(NavDestination.MORE, selectedDestination)
@@ -5662,6 +5765,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
     @GraphicsMode(GraphicsMode.Mode.LEGACY)
     fun desktopTaskbarPillsAndDockButtonsEmitModeAwareSemanticAudioCues() {
         val capturedSounds = mutableListOf<UiInteractionSound>()
@@ -5939,7 +6043,8 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_status_balance").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_status_region").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_status_fps").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("desktop_status_clock").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_status_clock").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("win95_taskbar_clock_tray").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_status_theme_trigger").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("win95_start_button").assertIsDisplayed()
 
@@ -7567,6 +7672,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun polishedAndPspXmbDesktopShellsAvoidFloatingFrostedCapsuleChromeAndPreserveAdaptationShapes() {
         val cases = listOf(
             Triple(LayoutPacks.POLISHED, Palettes.byKey("material_design_dark"), 12.dp),
@@ -7685,6 +7791,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun pspXmbDesktopShellExposesSilkWaveBackdropAndFallsBackToSolidFillInHighContrast() {
         var highContrast by mutableStateOf(false)
         var capturedView: View? = null
@@ -7766,6 +7873,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun orbitalHudDesktopShellRetainsFloatingFrostedCapsuleOverlayAndInsets() {
         var glassEnabled by mutableStateOf(true)
         var capturedOverlayInsetsTop = 0.dp
@@ -7979,6 +8087,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun frostedCapsuleDesktopBars_clearSemicircularEndcapsAcrossDensitiesAndBalanceTaskbarAt1024Dp() {
         val floaters = defaultDesktopFloaters().map { floater ->
             if (floater.id == "inventory") {
@@ -8095,6 +8204,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
     fun frostedCapsuleDesktopBars_keepScrolledMenuAndDockViewportsInsideEndcapClearance() {
         composeRule.setContent {
             CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
@@ -8150,6 +8260,7 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
     fun nonCapsuleDesktopBars_preserveBaseHorizontalPadding() {
         composeRule.setContent {
             LinkpointTheme(
@@ -9693,22 +9804,24 @@ class DesktopChromeComposeRobolectricTest {
             backgroundElement,
         )
         val colorField = backgroundElement!!.javaClass.declaredFields.firstOrNull { it.name == "color" }
-        if (colorField != null) {
-            colorField.isAccessible = true
-            val rawColor = colorField.get(backgroundElement)
-            val resolvedColor = when (rawColor) {
-                is Color -> rawColor
-                is Long -> Color(rawColor.toULong())
-                else -> null
-            }
-            assertNotNull("$testTag BackgroundElement must expose a Color value", resolvedColor)
-            assertEquals(
-                "$testTag BackgroundElement must be opaque under LayoutPacks.RETRO_OS",
-                1f,
-                resolvedColor!!.alpha,
-                0.001f,
-            )
+        assertNotNull(
+            "$testTag BackgroundElement must expose color",
+            colorField,
+        )
+        colorField!!.isAccessible = true
+        val rawColor = colorField.get(backgroundElement)
+        val resolvedColor = when (rawColor) {
+            is Color -> rawColor
+            is Long -> Color(rawColor.toULong())
+            else -> null
         }
+        assertNotNull("$testTag BackgroundElement must expose a Color value", resolvedColor)
+        assertEquals(
+            "$testTag BackgroundElement must be opaque under LayoutPacks.RETRO_OS",
+            1f,
+            resolvedColor!!.alpha,
+            0.001f,
+        )
         val bevels = modifiers.filterIsInstance<Bevel3DFrameElement>()
         assertEquals(
             "$testTag must install exactly one Bevel3DFrameElement under LayoutPacks.RETRO_OS",
@@ -9999,6 +10112,8 @@ class DesktopChromeComposeRobolectricTest {
                 else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false, unreadCount = 0)
             }
         }
+        val appContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val titleById = floaters.associate { it.id to appContext.getString(it.titleRes) }
 
         composeRule.setContent {
             LinkpointTheme(
@@ -10019,14 +10134,59 @@ class DesktopChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        val chatPill = composeRule.onNodeWithTag("desktop_floater_pill_chat_active")
+        val chatConfig = chatPill.fetchSemanticsNode().config
+        assertEquals(Role.Button, chatConfig.getOrNull(SemanticsProperties.Role))
+        assertEquals(true, chatConfig.getOrNull(SemanticsProperties.Selected))
+        assertEquals("Active window, 5 unread", chatConfig.getOrNull(SemanticsProperties.StateDescription))
+        assertEquals(listOf(titleById.getValue("chat")), chatConfig.getOrNull(SemanticsProperties.Text)?.map { it.text })
+
+        val friendsPill = composeRule.onNodeWithTag("desktop_floater_pill_friends_minimized")
+        val friendsConfig = friendsPill.fetchSemanticsNode().config
+        assertEquals(Role.Button, friendsConfig.getOrNull(SemanticsProperties.Role))
+        assertEquals(false, friendsConfig.getOrNull(SemanticsProperties.Selected))
+        assertEquals("Minimized, 120 unread", friendsConfig.getOrNull(SemanticsProperties.StateDescription))
+        assertEquals(listOf(titleById.getValue("friends")), friendsConfig.getOrNull(SemanticsProperties.Text)?.map { it.text })
+
+        val groupsPill = composeRule.onNodeWithTag("desktop_floater_pill_groups_unfocused")
+        val groupsConfig = groupsPill.fetchSemanticsNode().config
+        assertEquals(Role.Button, groupsConfig.getOrNull(SemanticsProperties.Role))
+        assertEquals(false, groupsConfig.getOrNull(SemanticsProperties.Selected))
+        assertEquals("Open", groupsConfig.getOrNull(SemanticsProperties.StateDescription))
+        assertEquals(listOf(titleById.getValue("groups")), groupsConfig.getOrNull(SemanticsProperties.Text)?.map { it.text })
+
+        val noticesPill = composeRule.onNodeWithTag("desktop_floater_pill_notices_unfocused")
+        val noticesConfig = noticesPill.fetchSemanticsNode().config
+        assertEquals(Role.Button, noticesConfig.getOrNull(SemanticsProperties.Role))
+        assertEquals(false, noticesConfig.getOrNull(SemanticsProperties.Selected))
+        assertEquals("Open", noticesConfig.getOrNull(SemanticsProperties.StateDescription))
+        assertEquals(listOf(titleById.getValue("notices")), noticesConfig.getOrNull(SemanticsProperties.Text)?.map { it.text })
+
+        // Badges must not form stray non-clickable TalkBack focus stops in the merged tree.
+        composeRule.onNodeWithTag("desktop_floater_pill_badge_chat").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_floater_pill_badge_friends").assertDoesNotExist()
+
+        // Visual badges and formatted count text remain rendered in the unmerged tree.
         val _ = composeRule
             .onNodeWithTag("desktop_floater_pill_badge_chat", useUnmergedTree = true)
             .assertIsDisplayed()
-            .assertTextContains("5")
+        val _ = composeRule
+            .onNode(
+                hasText("5") and hasAnyAncestor(hasTestTag("desktop_floater_pill_badge_chat")),
+                useUnmergedTree = true,
+            )
+            .assertIsDisplayed()
+        val _ = friendsPill.performScrollTo()
+        composeRule.waitForIdle()
         val _ = composeRule
             .onNodeWithTag("desktop_floater_pill_badge_friends", useUnmergedTree = true)
             .assertIsDisplayed()
-            .assertTextContains("99+")
+        val _ = composeRule
+            .onNode(
+                hasText("99+") and hasAnyAncestor(hasTestTag("desktop_floater_pill_badge_friends")),
+                useUnmergedTree = true,
+            )
+            .assertIsDisplayed()
         composeRule
             .onNodeWithTag("desktop_floater_pill_badge_groups", useUnmergedTree = true)
             .assertDoesNotExist()
@@ -10044,6 +10204,8 @@ class DesktopChromeComposeRobolectricTest {
                 else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false, unreadCount = 0)
             }
         }
+        val appContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val chatTitle = appContext.getString(floaters.first { it.id == "chat" }.titleRes)
 
         composeRule.setContent {
             LinkpointTheme(
@@ -10064,13 +10226,27 @@ class DesktopChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        val chatPill = composeRule.onNodeWithTag("desktop_floater_pill_chat_active")
+        val chatConfig = chatPill.fetchSemanticsNode().config
+        assertEquals(Role.Button, chatConfig.getOrNull(SemanticsProperties.Role))
+        assertEquals(true, chatConfig.getOrNull(SemanticsProperties.Selected))
+        assertEquals("Active window, 4 unread", chatConfig.getOrNull(SemanticsProperties.StateDescription))
+        assertEquals(listOf(chatTitle), chatConfig.getOrNull(SemanticsProperties.Text)?.map { it.text })
+
+        composeRule.onNodeWithTag("desktop_floater_pill_badge_chat").assertDoesNotExist()
+
         val _ = composeRule
             .onNodeWithTag("desktop_floater_pill_stargate_lock_chat", useUnmergedTree = true)
             .assertIsDisplayed()
         val _ = composeRule
             .onNodeWithTag("desktop_floater_pill_badge_chat", useUnmergedTree = true)
             .assertIsDisplayed()
-            .assertTextContains("4")
+        val _ = composeRule
+            .onNode(
+                hasText("4") and hasAnyAncestor(hasTestTag("desktop_floater_pill_badge_chat")),
+                useUnmergedTree = true,
+            )
+            .assertIsDisplayed()
     }
 
     @Test
@@ -11142,6 +11318,183 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.onNodeWithTag("desktop_taskbar_chat_input_well").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_form").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_say").assertIsDisplayed()
+    }
+
+    @Test
+    fun artDecoTaskbar_rendersUppercaseTrackedWindowPillsAndCamHudWhileNonArtDecoKeepsMixedCase() {
+        var currentLayout by mutableStateOf(LayoutPacks.RULE_RAIL)
+        var currentPalette by mutableStateOf(Palettes.byKey("deco"))
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "inventory" -> floater.copy(isOpen = true, isMinimized = false, isFocused = true, unreadCount = 3)
+                "friends" -> floater.copy(isOpen = true, isMinimized = false, isFocused = false)
+                "radar" -> floater.copy(isOpen = true, isMinimized = true, isFocused = false)
+                else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false)
+            }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = currentPalette,
+                layout = currentLayout,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 120.dp)) {
+                    DesktopTaskbar(
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                floaters = floaters,
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Art Deco taskbar pills and CAM HUD must render uppercase with 0.18em letter spacing.
+        val artDecoInventoryPill = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active", useUnmergedTree = true)
+        val artDecoFriendsPill = composeRule.onNodeWithTag("desktop_floater_pill_friends_unfocused", useUnmergedTree = true)
+        val artDecoRadarPill = composeRule.onNodeWithTag("desktop_floater_pill_radar_minimized", useUnmergedTree = true)
+        val artDecoCamHud = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle", useUnmergedTree = true)
+
+        val _ = artDecoInventoryPill.performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_badge_inventory", useUnmergedTree = true).assertIsDisplayed()
+        val artDecoInventoryLabel = composeRule.onNode(
+            hasText("INVENTORY") and hasAnyAncestor(hasTestTag("desktop_floater_pill_inventory_active")),
+            useUnmergedTree = true,
+        )
+        val _ = artDecoInventoryLabel.assertIsDisplayed()
+        val artDecoPillStyle = readTextStyle(artDecoInventoryLabel, "Art Deco inventory taskbar pill")
+        assertEquals(0.18.em, artDecoPillStyle.letterSpacing)
+
+        val _ = artDecoFriendsPill.performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNode(
+            hasText("FRIENDS") and hasAnyAncestor(hasTestTag("desktop_floater_pill_friends_unfocused")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+
+        val _ = artDecoRadarPill.performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNode(
+            hasText("RADAR") and hasAnyAncestor(hasTestTag("desktop_floater_pill_radar_minimized")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+
+        val _ = artDecoCamHud.assertIsDisplayed()
+        val artDecoCamHudLabel = composeRule.onNode(
+            hasText("CAM HUD") and hasAnyAncestor(hasTestTag("desktop_taskbar_cam_hud_toggle")),
+            useUnmergedTree = true,
+        )
+        val _ = artDecoCamHudLabel.assertIsDisplayed()
+        val artDecoCamHudStyle = readTextStyle(artDecoCamHudLabel, "Art Deco CAM HUD toggle")
+        assertEquals(0.18.em, artDecoCamHudStyle.letterSpacing)
+
+        // Switching to a non-Art Deco layout must restore mixed-case pill labels and default letter spacing.
+        composeRule.runOnIdle {
+            currentLayout = LayoutPacks.DEFAULT
+            currentPalette = Palettes.ALL.first()
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val defaultInventoryLabel = composeRule.onNode(
+            hasText("Inventory") and hasAnyAncestor(hasTestTag("desktop_floater_pill_inventory_active")),
+            useUnmergedTree = true,
+        )
+        val _ = defaultInventoryLabel.assertIsDisplayed()
+        val defaultPillStyle = readTextStyle(defaultInventoryLabel, "Default inventory taskbar pill")
+        assertNotEquals(0.18.em, defaultPillStyle.letterSpacing)
+
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_friends_unfocused", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val _ = composeRule.onNode(
+            hasText("Friends") and hasAnyAncestor(hasTestTag("desktop_floater_pill_friends_unfocused")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_radar_minimized", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val _ = composeRule.onNode(
+            hasText("Radar") and hasAnyAncestor(hasTestTag("desktop_floater_pill_radar_minimized")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+
+        val defaultCamHudLabel = composeRule.onNode(
+            hasText("CAM HUD") and hasAnyAncestor(hasTestTag("desktop_taskbar_cam_hud_toggle")),
+            useUnmergedTree = true,
+        )
+        val _ = defaultCamHudLabel.assertIsDisplayed()
+        val defaultCamHudStyle = readTextStyle(defaultCamHudLabel, "Default CAM HUD toggle")
+        assertNotEquals(0.18.em, defaultCamHudStyle.letterSpacing)
+    }
+
+    @Test
+    fun desktopMenuBar_avatarMenuDisplaysRecoveryCommandsDispatchesActionsAndReleasesFocus() {
+        val actions = mutableListOf<DesktopMenuAction>()
+        var focusReleases = 0
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.ALL.first(),
+            ) {
+                Box(Modifier.size(width = 1280.dp, height = 800.dp)) {
+                    DesktopMenuBar(
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                isConnected = true,
+                                onMenuAction = { actions += it },
+                                onReleaseMenuFocus = { focusReleases++ },
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_avatar").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_avatar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_avatar_appearance").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_avatar_force_rebake")
+            .assertIsDisplayed()
+            .assertTextContains("Ctrl+Alt+R")
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_avatar_reset_skeleton").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_avatar_force_rebake").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(DesktopMenuAction.ForceAppearanceRebake), actions)
+        assertEquals(1, focusReleases)
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_avatar").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_avatar_reset_skeleton").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(DesktopMenuAction.ForceAppearanceRebake, DesktopMenuAction.ResetSkeleton),
+            actions,
+        )
+        assertEquals(2, focusReleases)
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_avatar").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_avatar_appearance").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(
+                DesktopMenuAction.ForceAppearanceRebake,
+                DesktopMenuAction.ResetSkeleton,
+                DesktopMenuAction.OpenOutfits,
+            ),
+            actions,
+        )
     }
 
     private fun readTextStyle(

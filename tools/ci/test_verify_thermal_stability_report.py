@@ -1887,7 +1887,8 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 provenance_commit_sha="abcdef0123456789abcdef0123456789abcdef01",
                 provenance_timestamp_utc="2026-12-22T00:00:00Z",
             )
-            verifier.validate_baseline_document(current_baseline)
+            with self.assertRaisesRegex(ValueError, r"pacingRatio .* must be <= maxPacingRatio"):
+                verifier.validate_baseline_document(current_baseline)
             for phase, ceiling in expected_ceilings.items():
                 phase_cfg = current_baseline["backends"]["filament"]["phases"][phase]
                 self.assertEqual(
@@ -1895,7 +1896,88 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                     ceiling,
                     f"Phase {phase} maxPacingRatio ratcheted above configured ceiling {ceiling}",
                 )
-                self.assertLessEqual(phase_cfg["pacingRatio"], ceiling)
+                self.assertEqual(phase_cfg["pacingRatio"], round(elevated_ratio, 2))
+                self.assertGreater(phase_cfg["pacingRatio"], ceiling)
+
+        # A subsequent passing run within ceiling validates cleanly while keeping maxPacingRatio anchored.
+        passing_summary = {
+            "backend": "filament",
+            "phases": {
+                phase: {
+                    "budgetTier": "FULL",
+                    "finalEmaFrameTimeMs": 32.0,
+                    "maxEmaFrameTimeMs": 38.0,
+                    "pacingRatio": round(ceiling - 0.15, 2),
+                    "maxAllowedPacingRatio": ceiling,
+                    "jankPercent": 5.0,
+                    "p95Ms": 36.0,
+                }
+                for phase, ceiling in expected_ceilings.items()
+            },
+        }
+        passing_baseline = verifier.build_baseline_document(
+            [passing_summary],
+            existing_baseline=current_baseline,
+            provenance_commit_sha="abcdef0123456789abcdef0123456789abcdef01",
+            provenance_timestamp_utc="2026-12-22T00:00:00Z",
+        )
+        verifier.validate_baseline_document(passing_baseline)
+        for phase, ceiling in expected_ceilings.items():
+            phase_cfg = passing_baseline["backends"]["filament"]["phases"][phase]
+            self.assertEqual(phase_cfg["maxPacingRatio"], ceiling)
+            self.assertEqual(phase_cfg["pacingRatio"], round(ceiling - 0.15, 2))
+
+        # Omitted pacingRatio falls back to previous phase (or min(maxPacingRatio, 1.0)) and enforces the 0.01 lower floor.
+        omitted_and_floor_summary = {
+            "backend": "filament",
+            "phases": {
+                "nominal": {
+                    "budgetTier": "FULL",
+                    "finalEmaFrameTimeMs": 16.0,
+                    "maxEmaFrameTimeMs": 20.0,
+                    "jankPercent": 0.0,
+                    "p95Ms": 19.0,
+                },
+                "throttling": {
+                    "budgetTier": "BALANCED",
+                    "finalEmaFrameTimeMs": 16.0,
+                    "maxEmaFrameTimeMs": 20.0,
+                    "pacingRatio": 0.0,
+                    "jankPercent": 0.0,
+                    "p95Ms": 19.0,
+                },
+                "severe": {
+                    "budgetTier": "THERMAL_EMERGENCY",
+                    "finalEmaFrameTimeMs": 16.0,
+                    "maxEmaFrameTimeMs": 20.0,
+                    "pacingRatio": 1.0,
+                    "jankPercent": 0.0,
+                    "p95Ms": 19.0,
+                },
+                "recovery": {
+                    "budgetTier": "FULL",
+                    "finalEmaFrameTimeMs": 16.0,
+                    "maxEmaFrameTimeMs": 20.0,
+                    "pacingRatio": 1.0,
+                    "jankPercent": 0.0,
+                    "p95Ms": 19.0,
+                },
+            },
+        }
+        fallback_baseline = verifier.build_baseline_document(
+            [omitted_and_floor_summary],
+            existing_baseline=None,
+            provenance_commit_sha="abcdef0123456789abcdef0123456789abcdef01",
+            provenance_timestamp_utc="2026-12-22T00:00:00Z",
+        )
+        self.assertEqual(
+            fallback_baseline["backends"]["filament"]["phases"]["nominal"]["pacingRatio"],
+            1.0,
+        )
+        self.assertEqual(
+            fallback_baseline["backends"]["filament"]["phases"]["throttling"]["pacingRatio"],
+            0.01,
+        )
 
     def test_fail_on_new_promotes_unbaselined_metrics_to_blocking_failure(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -2070,7 +2152,8 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             self.assertIn("::error::", pr_err.getvalue())
 
             # Refresh mode with --allow-ceiling-breach-candidate + --write-baseline emits ::warning
-            # annotations, renders reviewer callout, writes valid candidate JSON, and exits 0.
+            # annotations, renders reviewer callout, writes diagnostic candidate JSON preserving
+            # measured pacingRatio, and exits 0; strict --validate-baseline must then reject it.
             candidate_path = root / "thermal_stability_baseline_candidate.json"
             summary_path = root / "refresh_summary.md"
             refresh_err = io.StringIO()
@@ -2102,13 +2185,59 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             self.assertIn("Candidate Baseline Threshold & Pacing Violations (Review Required)", summary_md)
             self.assertIn("oscillationCount 6", summary_md)
 
-            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            candidate_doc = json.loads(candidate_path.read_text(encoding="utf-8"))
+            nominal_cfg = candidate_doc["backends"]["filament"]["phases"]["nominal"]
+            self.assertEqual(nominal_cfg["pacingRatio"], round(60.0 / 16.67, 2))
+            self.assertGreater(nominal_cfg["pacingRatio"], nominal_cfg["maxPacingRatio"])
+
+            val_err = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(val_err):
                 rc_val = verifier.main([
                     "--validate-baseline", str(candidate_path),
                     "--require-run-provenance",
                     "--check-refresh-workflow", workflow_path,
                 ])
-            self.assertEqual(rc_val, 0)
+            self.assertEqual(rc_val, 1)
+            self.assertIn("pacingRatio", val_err.getvalue())
+            self.assertIn("maxPacingRatio", val_err.getvalue())
+
+            # A passing report (within pacing ceiling) still writes a candidate that validates cleanly.
+            passing_dir = root / "passing_reports"
+            passing_dir.mkdir()
+            (passing_dir / "thermal-stability-report-filament.json").write_text(
+                json.dumps(_valid_report("filament")), encoding="utf-8"
+            )
+            (passing_dir / "thermal-stability-report-gles.json").write_text(
+                json.dumps(_valid_report("gles")), encoding="utf-8"
+            )
+            (passing_dir / "thermal-stability-diagnostics-filament-throttling.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()), encoding="utf-8"
+            )
+            passing_candidate_path = root / "passing_candidate.json"
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc_pass_refresh = verifier.main([
+                    "--results-dir", str(passing_dir),
+                    "--baseline", baseline_path,
+                    "--write-baseline", str(passing_candidate_path),
+                    "--soft-threshold-pct", "20",
+                    "--hard-threshold-pct", "30",
+                    "--provenance-commit-sha", "abcdef0123456789abcdef0123456789abcdef01",
+                    "--provenance-timestamp-utc", "2026-12-23T05:30:00Z",
+                    "--provenance-device-profile", "pixel6Api34Atd",
+                    "--provenance-gpu-mode", "swiftshader_indirect",
+                    "--provenance-workflow", "Thermal Stability Baseline Refresh",
+                    "--provenance-run-id", "51257371040",
+                    "--no-fail-on-regression",
+                    "--allow-ceiling-breach-candidate",
+                ])
+            self.assertEqual(rc_pass_refresh, 0)
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc_pass_val = verifier.main([
+                    "--validate-baseline", str(passing_candidate_path),
+                    "--require-run-provenance",
+                    "--check-refresh-workflow", workflow_path,
+                ])
+            self.assertEqual(rc_pass_val, 0)
 
             # Using --allow-ceiling-breach-candidate without --write-baseline is rejected.
             with contextlib.redirect_stderr(io.StringIO()):
@@ -2916,6 +3045,168 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             self.assertEqual(by_key["filament::nominal::p95Ms"], verifier.STATUS_FAIL)
             self.assertTrue(any("metric=jankPercent" in e for e in errors), errors)
             self.assertTrue(any("metric=p95Ms" in e for e in errors), errors)
+
+    def test_phased_report_rejects_peak_pacing_jank_and_p95_budget_breaches(self) -> None:
+        # Healthy finalEma (12.5ms, ratio=0.75x) but mid-phase peak EMA spike (50.0ms, peak=3.00x > 2.50x),
+        # high jankPercent (32.0% > 25.0%), and high p95Ms (70.0ms > 55.0ms).
+        breach_report = _valid_report(
+            "filament",
+            nominal_final_ema=12.5,
+            nominal_max_ema=50.0,
+            nominal_jank_percent=32.0,
+            nominal_p95_ms=70.0,
+        )
+        _, errors = verifier.validate_report_payload(breach_report, "phased_breach.json")
+        self.assertTrue(any("exceeds maxPeakPacingRatio 2.50" in e for e in errors), errors)
+        self.assertTrue(any("exceeds maxJankPercent 25.00%" in e for e in errors), errors)
+        self.assertTrue(any("exceeds maxP95FrameTimeMs 55.00ms" in e for e in errors), errors)
+
+        # Software emulator profile allows wider peak/jank/p95 budgets (4.50x, 55%, 220ms)
+        # while still rejecting breaches above emulator limits.
+        emu_ok = _valid_report(
+            "filament",
+            nominal_final_ema=12.5,
+            nominal_max_ema=60.0,  # 60.0 / 16.67 = 3.60x <= 4.50x
+            nominal_jank_percent=35.0,
+            nominal_p95_ms=150.0,
+        )
+        emu_ok["executionProfile"] = "software_emulator"
+        emu_ok["isSoftwareEmulator"] = True
+        _, emu_ok_errors = verifier.validate_report_payload(emu_ok, "emu_ok.json")
+        self.assertEqual(emu_ok_errors, [])
+
+        emu_breach = _valid_report(
+            "filament",
+            nominal_final_ema=12.5,
+            nominal_max_ema=85.0,  # 85.0 / 16.67 = 5.10x > 4.50x
+            nominal_jank_percent=65.0,
+            nominal_p95_ms=260.0,
+        )
+        emu_breach["executionProfile"] = "software_emulator"
+        emu_breach["isSoftwareEmulator"] = True
+        _, emu_breach_errors = verifier.validate_report_payload(emu_breach, "emu_breach.json")
+        self.assertTrue(any("exceeds maxPeakPacingRatio 4.50" in e for e in emu_breach_errors), emu_breach_errors)
+        self.assertTrue(any("exceeds maxJankPercent 55.00%" in e for e in emu_breach_errors), emu_breach_errors)
+        self.assertTrue(any("exceeds maxP95FrameTimeMs 220.00ms" in e for e in emu_breach_errors), emu_breach_errors)
+
+    def test_live_soak_report_rejects_zero_teleports_peak_spike_jank_and_tail_latency(self) -> None:
+        bad_live = self._valid_live_soak_report(
+            final_ema_ms=15.2,
+            max_ema_ms=48.0,  # 48.0 / 16.67 = 2.88x > 2.50x
+            target_ms=16.67,
+        )
+        bad_live["teleportsCompleted"] = 0
+        bad_live["framePacing"]["jankPercent"] = 30.0
+        bad_live["framePacing"]["p95Ms"] = 65.0
+        bad_live["framePacing"]["p99Ms"] = 95.0
+
+        _, errors = verifier.validate_live_soak_report_payload(bad_live, "live_breach.json")
+        self.assertTrue(any("teleportsCompleted 0 is below minimum 1" in e for e in errors), errors)
+        self.assertTrue(any("peakPacingRatio" in e and "exceeds maxPeakPacingRatio 2.50" in e for e in errors), errors)
+        self.assertTrue(any("jankPercent 30.00% exceeds maxJankPercent 25.00%" in e for e in errors), errors)
+        self.assertTrue(any("p95Ms 65.00ms exceeds maxP95FrameTimeMs 55.00ms" in e for e in errors), errors)
+        self.assertTrue(any("p99Ms 95.00ms exceeds maxP99FrameTimeMs 85.00ms" in e for e in errors), errors)
+
+        # In refresh candidate mode, soft budget/teleport breaches downgrade to warnings.
+        breach_warnings: list[str] = []
+        _, candidate_errors = verifier.validate_live_soak_report_payload(
+            bad_live,
+            "live_breach.json",
+            allow_ceiling_breach_candidate=True,
+            breach_warnings_out=breach_warnings,
+        )
+        self.assertEqual(candidate_errors, [])
+        self.assertTrue(any("teleportsCompleted 0" in w for w in breach_warnings), breach_warnings)
+        self.assertTrue(any("peakPacingRatio" in w for w in breach_warnings), breach_warnings)
+
+    def test_live_soak_baseline_regression_checks_against_physical_baseline(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline_physical.json")
+        baseline = verifier.load_baseline(baseline_path)
+        assert baseline is not None
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Include valid phased reports for both physical baseline backends.
+            (root / "thermal-stability-report-filament.json").write_text(
+                json.dumps(_valid_report("filament")), encoding="utf-8"
+            )
+            (root / "thermal-stability-report-gles.json").write_text(
+                json.dumps(_valid_report("gles")), encoding="utf-8"
+            )
+            (root / "thermal-stability-diagnostics-filament-nominal.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()), encoding="utf-8"
+            )
+
+            # 1) Healthy live soak report passes against physical baseline.
+            healthy_live = self._valid_live_soak_report("filament-vulkan")
+            (root / "thermal-live-soak-report-filament-vulkan.json").write_text(
+                json.dumps(healthy_live), encoding="utf-8"
+            )
+            _, _, ok_errors, _, ok_comp = verifier.verify_directory_with_baseline(
+                str(root),
+                baseline=baseline,
+            )
+            self.assertEqual(ok_errors, [])
+            self.assertTrue(ok_comp["liveSoakSummaries"][0]["passed"])
+            ok_by_key = {row["key"]: row["status"] for row in ok_comp["rows"]}
+            self.assertIn("filament-vulkan::live_soak::finalEmaFrameTimeMs", ok_by_key)
+
+            # 2) Regressed live soak report (still under absolute caps: final=31ms/16.67=1.86x <= 2.0x,
+            #    max=41ms/16.67=2.46x <= 2.5x, p95=48ms <= 55ms, jank=22% <= 25%) breaches physical
+            #    baseline hardThresholdPct (+35% vs filament elevated baseline 22.0ms / 32.0ms / 15.0%).
+            regressed_live = self._valid_live_soak_report(
+                "filament-vulkan",
+                final_ema_ms=31.0,
+                max_ema_ms=41.0,
+                target_ms=16.67,
+            )
+            regressed_live["framePacing"]["jankPercent"] = 22.0
+            regressed_live["framePacing"]["p95Ms"] = 48.0
+            (root / "thermal-live-soak-report-filament-vulkan.json").write_text(
+                json.dumps(regressed_live), encoding="utf-8"
+            )
+            _, _, reg_errors, _, reg_comp = verifier.verify_directory_with_baseline(
+                str(root),
+                baseline=baseline,
+            )
+            self.assertTrue(
+                any("Hard live-soak thermal pacing regression" in e and "metric=finalEmaFrameTimeMs" in e for e in reg_errors),
+                reg_errors,
+            )
+            self.assertTrue(
+                any("Hard live-soak thermal pacing regression" in e and "metric=p95Ms" in e for e in reg_errors),
+                reg_errors,
+            )
+            self.assertFalse(reg_comp["liveSoakSummaries"][0]["passed"])
+
+
+    def test_discovers_orchestrator_isolated_thermal_reports_and_diagnostics(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fil_dir = root / "debugAndroidTest" / "pixel6Api34Atd" / "test_filament"
+            gles_dir = root / "debugAndroidTest" / "pixel6Api34Atd" / "test_gles"
+            fil_dir.mkdir(parents=True, exist_ok=True)
+            gles_dir.mkdir(parents=True, exist_ok=True)
+            (fil_dir / "thermal-stability-report-filament.json").write_text(
+                json.dumps(_valid_report("filament")),
+                encoding="utf-8",
+            )
+            (fil_dir / "thermal-stability-diagnostics-filament-throttling.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()),
+                encoding="utf-8",
+            )
+            (gles_dir / "thermal-stability-report-gles.json").write_text(
+                json.dumps(_valid_report("gles")),
+                encoding="utf-8",
+            )
+            (gles_dir / "thermal-stability-diagnostics-gles-throttling.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()),
+                encoding="utf-8",
+            )
+            summaries, diag_count, errors = verifier.verify_directory(str(root))
+            self.assertEqual(errors, [])
+            self.assertEqual(diag_count, 2)
+            self.assertEqual(sorted(s["backend"] for s in summaries), ["filament", "gles"])
 
 if __name__ == "__main__":
     unittest.main()

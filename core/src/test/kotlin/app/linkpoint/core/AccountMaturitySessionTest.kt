@@ -383,9 +383,10 @@ class AccountMaturitySessionTest {
             val failed = session.updateAccountMaturity(MaturityRating.MODERATE)
             assertTrue(failed.isFailure)
             assertEquals(
-                AccountMaturityError.UpdateFailed("Connection reset"),
+                AccountMaturityError.UpdateFailed,
                 session.accountMaturity.value.lastErrorReason,
             )
+            assertEquals("Connection reset", session.accountMaturity.value.lastError)
         } finally {
             session.logout()
             scope.cancel()

@@ -12,12 +12,15 @@ import app.linkpoint.core.model.GroupModerationFailureReason
 import app.linkpoint.core.model.GroupModerationResult
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.GroupSessionParticipant
+import app.linkpoint.core.model.InventoryOfferAutoDeclineReason
 import app.linkpoint.core.model.MuteFlags
 import app.linkpoint.core.model.MuteListCodec
+import app.linkpoint.core.model.NotificationResolutionReason
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.RentalDetectionSource
 import app.linkpoint.core.model.RentalNoticeParser
+import app.linkpoint.core.model.SystemChatReason
 import app.linkpoint.core.net.ImDialog
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
@@ -65,7 +68,20 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
                     maybeSendPresenceAutoReply(m, isMuted = false, addLocalEcho = true)
                 }
             } else if (m.sessionId in _activeGroupSessions.value && text.isNotBlank()) {
-                if (from != agentIdBacking && !RlvaImGate.canReceiveGroupOrConferenceIm(rlva, m.sessionId, from, m.fromName)) return
+                val groupName = RlvaImGate.resolveGroupName(this, m.sessionId)
+                if (
+                    from != agentIdBacking &&
+                    !RlvaImGate.canReceiveGroupOrConferenceIm(
+                        rlva = rlva,
+                        sessionId = m.sessionId,
+                        senderId = from,
+                        senderName = m.fromName,
+                        isGroup = true,
+                        groupName = groupName,
+                    )
+                ) {
+                    return
+                }
                 appendGroupChatEntry(m.sessionId, from, m.fromName, text, outgoing = from == agentId)
             }
         }
@@ -94,13 +110,26 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
         ImDialog.SESSION_INVITE -> {
             if (m.sessionId == Messages.NULL_UUID) return
             if (isInstantMessageBlockedByAntiSpam(m, GriefGuardSpamChannel.IM, includeNewlineCheck = true)) return
-            if (from != agentIdBacking && !RlvaImGate.canReceiveGroupOrConferenceIm(rlva, m.sessionId, from, m.fromName)) return
             val isKnownConference = m.sessionId in _conferenceSessions.value
             val isFormalGroup = !isKnownConference && (
                 m.fromGroup ||
                     _groups.value.any { it.id == m.sessionId } ||
                     m.sessionId in _activeGroupSessions.value
                 )
+            val groupName = if (isFormalGroup) RlvaImGate.resolveGroupName(this, m.sessionId) else null
+            if (
+                from != agentIdBacking &&
+                !RlvaImGate.canReceiveGroupOrConferenceIm(
+                    rlva = rlva,
+                    sessionId = m.sessionId,
+                    senderId = from,
+                    senderName = m.fromName,
+                    isGroup = isFormalGroup,
+                    groupName = groupName,
+                )
+            ) {
+                return
+            }
             if (isFormalGroup) {
                 if (m.sessionId in _activeGroupSessions.value && text.isNotBlank()) {
                     appendGroupChatEntry(m.sessionId, from, m.fromName, text, outgoing = from == agentId)
@@ -122,8 +151,25 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
         ImDialog.SESSION_SEND -> {
             if (m.sessionId != UUID(0, 0) && text.isNotBlank()) {
                 if (isInstantMessageBlockedByAntiSpam(m, GriefGuardSpamChannel.IM, includeNewlineCheck = true)) return
-                if (from != agentIdBacking && !RlvaImGate.canReceiveGroupOrConferenceIm(rlva, m.sessionId, from, m.fromName)) return
-                if (m.sessionId in _conferenceSessions.value) {
+                val isConferenceSession = m.sessionId in _conferenceSessions.value
+                val isPendingConference = !isConferenceSession &&
+                    _offers.value.any { it is PendingOffer.ConferenceInvitation && it.sessionId == m.sessionId }
+                val isFormalGroup = !isConferenceSession && !isPendingConference
+                val groupName = if (isFormalGroup) RlvaImGate.resolveGroupName(this, m.sessionId) else null
+                if (
+                    from != agentIdBacking &&
+                    !RlvaImGate.canReceiveGroupOrConferenceIm(
+                        rlva = rlva,
+                        sessionId = m.sessionId,
+                        senderId = from,
+                        senderName = m.fromName,
+                        isGroup = isFormalGroup,
+                        groupName = groupName,
+                    )
+                ) {
+                    return
+                }
+                if (isConferenceSession) {
                     if (!isMuted(m.sessionId, propertyFlag = MuteFlags.TEXT_CHAT)) {
                         appendConferenceChatEntry(m.sessionId, from, m.fromName, text, outgoing = from == agentId)
                         if (from != Messages.NULL_UUID) {
@@ -139,7 +185,7 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
                             }
                         }
                     }
-                } else if (_offers.value.any { it is PendingOffer.ConferenceInvitation && it.sessionId == m.sessionId }) {
+                } else if (isPendingConference) {
                     // Do not pollute formal group chat while an ad-hoc conference invitation is still pending.
                 } else {
                     appendGroupChatEntry(m.sessionId, from, m.fromName, text, outgoing = from == agentId)
@@ -176,8 +222,12 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
             if (!isOffline && (busyAutoDecline || dndActive) && _state.value == ConnectionState.CONNECTED) {
                 val replyText = if (m.dialog == ImDialog.INVENTORY_OFFERED) cfg.activeAutoReplyText().orEmpty() else ""
                 autoDeclineInventoryOffer(m, replyText = replyText)
-                val reason = if (busyAutoDecline) "Busy" else "Do Not Disturb"
-                system("Auto-declined inventory offer from ${m.fromName} while $reason")
+                val declineReason = if (busyAutoDecline) {
+                    InventoryOfferAutoDeclineReason.BUSY
+                } else {
+                    InventoryOfferAutoDeclineReason.DO_NOT_DISTURB
+                }
+                system(SystemChatReason.AutoDeclinedInventoryOffer(m.fromName, declineReason))
                 return
             }
             val parsed = Messages.parseInventoryOfferBucket(m.binaryBucket)
@@ -193,7 +243,7 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
                 fromGroup = m.fromGroup,
                 isOffline = isOffline,
             )
-            system("${m.fromName} offered you an item: $text")
+            system(SystemChatReason.InventoryOfferedByResident(m.fromName, text))
             _offers.update { list -> if (list.any { it.id == offer.id }) list else list + offer }
             recordOfferNotification(offer)
         }
@@ -221,7 +271,7 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
                 roleId = parsed.roleId,
                 useOfflineCap = parsed.useOfflineCap,
             )
-            system("${m.fromName} invited you to join group $displayGroup")
+            system(SystemChatReason.GroupInviteReceived(m.fromName, displayGroup))
             _offers.update { list -> if (list.any { it.id == invite.id }) list else list + invite }
             recordOfferNotification(invite)
         }
@@ -266,10 +316,10 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
             if (rlvaAutoAccept) {
                 val lure = PendingOffer.Lure(m.sessionId, m.fromName, text, from)
                 if (!isTeleportBlockedWhileSeated()) {
-                    system("Auto-accepted teleport offer from ${m.fromName} (RLVa)")
+                    system(SystemChatReason.AutoAcceptedTeleportOffer(m.fromName, rlvaForced = true))
                     acceptAutoTeleportLure(lure)
                 } else {
-                    system("${m.fromName} offered you a teleport: $text")
+                    system(SystemChatReason.TeleportOfferReceived(m.fromName, text))
                     _offers.update { it + lure }
                     recordOfferNotification(lure)
                 }
@@ -290,7 +340,7 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
                         sessionIdForIm = m.sessionId,
                     ),
                 )
-                system("Auto-declined teleport offer from ${m.fromName} while Busy")
+                system(SystemChatReason.AutoDeclinedTeleportOfferWhileBusy(m.fromName))
             } else {
                 val lure = PendingOffer.Lure(m.sessionId, m.fromName, text, from)
                 val canAutoAccept = !isOffline &&
@@ -300,10 +350,10 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
                     rlva.canAcceptTeleportLure(from) &&
                     !isTeleportBlockedWhileSeated()
                 if (canAutoAccept) {
-                    system("Auto-accepted teleport offer from ${m.fromName}")
+                    system(SystemChatReason.AutoAcceptedTeleportOffer(m.fromName, rlvaForced = false))
                     acceptAutoTeleportLure(lure)
                 } else {
-                    system("${m.fromName} offered you a teleport: $text")
+                    system(SystemChatReason.TeleportOfferReceived(m.fromName, text))
                     _offers.update { it + lure }
                     recordOfferNotification(lure)
                 }
@@ -317,7 +367,7 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
                 from != agentIdBacking &&
                 rlva.shouldAutoAcceptTeleportRequest(from)
             if (rlvaAutoAccept) {
-                system("Auto-accepted teleport request from ${m.fromName} (RLVa)")
+                system(SystemChatReason.AutoAcceptedTeleportRequestRlva(m.fromName))
                 circuit?.send(Messages.startLure(agentId, sessionId, from, "Join me"))
                 return
             }
@@ -331,7 +381,7 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
                 text = text,
                 fromId = from,
             )
-            system("${m.fromName} requested a teleport: $text")
+            system(SystemChatReason.TeleportRequestReceived(m.fromName, text))
             _offers.update { list -> if (list.any { it.id == req.id }) list else list + req }
             recordOfferNotification(req)
         }
@@ -381,7 +431,7 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
         }
 
         ImDialog.FRIENDSHIP_ACCEPTED -> {
-            system("${m.fromName} accepted your friendship offer")
+            system(SystemChatReason.FriendshipOfferAccepted(m.fromName))
             _outgoingFriendRequests.update { it - from }
             _friends.update { list -> if (list.any { it.id == from }) list else list + Friend(from, m.fromName, null, 0, 0) }
             names[from] = m.fromName
@@ -391,7 +441,7 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
 
         ImDialog.FRIENDSHIP_DECLINED -> {
             _outgoingFriendRequests.update { it - from }
-            system("${m.fromName} declined your friendship offer")
+            system(SystemChatReason.FriendshipOfferDeclined(m.fromName))
         }
 
         ImDialog.GROUP_NOTICE_REQUESTED -> onGroupNoticeIm(m)
@@ -400,7 +450,7 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
             onGroupNoticeIm(m)
         } else {
             if (isInstantMessageBlockedByAntiSpam(m, GriefGuardSpamChannel.OFFER, includeNewlineCheck = false)) return
-            system("${m.fromName} sent a friendship offer: $text")
+            system(SystemChatReason.FriendshipOfferReceived(m.fromName, text))
             val friendOffer = PendingOffer.Friend(m.sessionId, m.fromName, text, from)
             _offers.update { it + friendOffer }
             recordOfferNotification(friendOffer)
@@ -697,7 +747,7 @@ internal fun ViewerSession.handleIncomingConferenceInvitation(
         }
     }
     if (isNew) {
-        system("$cleanSender invited you to conference $resolvedTitle")
+        system(SystemChatReason.ConferenceInviteReceived(cleanSender, resolvedTitle))
         recordOfferNotification(invite)
     }
 }
@@ -838,13 +888,17 @@ internal fun ViewerSession.handleChatterBoxForceClose(body: Map<String, Any?>) {
         _conferenceSessions.update { it - sid }
         synchronized(unreadCursorLock) { conferenceReadCursorIds.remove(sid) }
         recomputeChatUnreadState()
-        val suffix = reason?.let { ": $it" }.orEmpty()
-        system("Conference \"${removedConf.title}\" closed$suffix")
+        system(SystemChatReason.ConferenceClosed(removedConf.title, reason))
     }
     val hadPendingInvite = _offers.value.any { it is PendingOffer.ConferenceInvitation && it.sessionId == sid }
     if (hadPendingInvite) {
         _offers.update { list -> list.filterNot { it is PendingOffer.ConferenceInvitation && it.sessionId == sid } }
-        resolveNotificationsByReference(sid.toString(), NotificationStatus.EXPIRED, "Closed")
+        resolveNotificationsByReference(
+            referenceId = sid.toString(),
+            status = NotificationStatus.EXPIRED,
+            resolutionSummary = "Closed",
+            resolutionReason = NotificationResolutionReason.Closed,
+        )
     }
     synchronized(groupSessionOrder) {
         if (groupSessionOrder.remove(sid)) {

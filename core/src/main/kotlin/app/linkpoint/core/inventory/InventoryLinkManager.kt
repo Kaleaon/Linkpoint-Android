@@ -6,6 +6,7 @@ import app.linkpoint.core.model.WearableLayerOrderCodec
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.util.DEFAULT_ASSET_BATCH_CONCURRENCY
+import app.linkpoint.core.util.LocaleCollation
 import app.linkpoint.core.util.mapBoundedParallel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -142,15 +143,19 @@ object InventoryLinkScanner {
     private val ZERO_UUID: UUID = UUID(0L, 0L)
     private const val CANCELLATION_CHECK_MASK: Int = 0x3F
 
-    private val LINK_MATCH_COMPARATOR: Comparator<LinkMatch> =
-        compareBy<LinkMatch>({ !it.isMutableInBulk }, { !it.isInMyOutfits })
-            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.folderBreadcrumb }
-            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.linkItem.name }
+    private fun linkMatchComparator(): Comparator<LinkMatch> {
+        val collator = LocaleCollation.stringComparator()
+        return compareBy<LinkMatch>({ !it.isMutableInBulk }, { !it.isInMyOutfits })
+            .thenBy(collator) { it.folderBreadcrumb }
+            .thenBy(collator) { it.linkItem.name }
+    }
 
-    private val BROKEN_LINK_COMPARATOR: Comparator<BrokenLinkEntry> =
-        compareBy<BrokenLinkEntry>({ !it.isDeletableInBulk }, { !it.isInMyOutfits })
-            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.folderBreadcrumb }
-            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.linkItem.name }
+    private fun brokenLinkComparator(): Comparator<BrokenLinkEntry> {
+        val collator = LocaleCollation.stringComparator()
+        return compareBy<BrokenLinkEntry>({ !it.isDeletableInBulk }, { !it.isInMyOutfits })
+            .thenBy(collator) { it.folderBreadcrumb }
+            .thenBy(collator) { it.linkItem.name }
+    }
 
     private inline fun checkActive(isActive: () -> Boolean) {
         if (!isActive()) throw CancellationException()
@@ -220,7 +225,7 @@ object InventoryLinkScanner {
         }
 
         checkActive(isActive)
-        matches.sortWith(LINK_MATCH_COMPARATOR)
+        matches.sortWith(linkMatchComparator())
         return matches
     }
 
@@ -284,7 +289,7 @@ object InventoryLinkScanner {
         }
 
         checkActive(isActive)
-        broken.sortWith(BROKEN_LINK_COMPARATOR)
+        broken.sortWith(brokenLinkComparator())
         return broken
     }
 
@@ -712,7 +717,7 @@ class InventoryLinkManagerCoordinator(
                     val createdId = createResult.value.getOrNull(i)
                     // Over AIS, a valid distinct link UUID confirms creation; over UDP fallback,
                     // a non-throwing chunk succeeded even if the server didn't echo the ID synchronously.
-                    createdMask[i] = !createResult.usedAis ||
+                    createdMask[i] = !createResult.usedAisAt(i) ||
                         isValidCreatedAisLinkId(createdId, folderId, requests[i].targetId)
                 }
             } catch (e: CancellationException) {
@@ -723,7 +728,7 @@ class InventoryLinkManagerCoordinator(
                 val limit = minOf(folderEntries.size, partial.value.size)
                 for (i in 0 until limit) {
                     val createdId = partial.value[i]
-                    createdMask[i] = !partial.usedAis ||
+                    createdMask[i] = !partial.usedAisAt(i) ||
                         isValidCreatedAisLinkId(createdId, folderId, requests[i].targetId)
                 }
                 errors += LinkBulkOperationError(

@@ -9,7 +9,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -20,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -60,8 +63,10 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.tools.ContactSetState
+import app.linkpoint.viewer.ChatNavigationStateStore
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.SubViewBarWidthPolicy
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.inventoryLayoutMode
@@ -78,9 +83,13 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveSheetPresentation
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.LocalEmbeddedInFloater
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_FOOTER_ACTION_ROW_TAG
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -2096,6 +2105,346 @@ class PressChromeAlignmentRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressSubViewBarHostHonorsReportedWidthPolicyOverridePrecedence() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        var activeScreenKey by mutableStateOf(ScreenSubViewRegistry.SCREEN_CHAT)
+
+        try {
+            host.subViews.reset()
+            host.chatNavigationState.clearAll()
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                    Box(Modifier.fillMaxSize()) {
+                        SubViewBarHost(
+                            host = host,
+                            screenKey = activeScreenKey,
+                            hideOnLcars = false,
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
+
+            // Without an override, SCREEN_CHAT falls back to READING width.
+            val initialBounds = composeRule.onNodeWithTag("themed_segmented_subview_bar", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertHorizontallyCenteredWithinMeasure(initialBounds, rootBounds, "Press SubViewBarHost(CHAT fallback)")
+
+            // Reporting FULL_WORKSPACE overrides the fallback and expands to full width.
+            composeRule.runOnIdle {
+                host.subViews.setActiveWidthPolicy(
+                    ScreenSubViewRegistry.SCREEN_CHAT,
+                    SubViewBarWidthPolicy.FULL_WORKSPACE,
+                )
+            }
+            composeRule.waitForIdle()
+            val expandedBounds = composeRule.onNodeWithTag("themed_segmented_subview_bar", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected overridden Press SubViewBarHost(CHAT) width (${expandedBounds.width}) >= 900dp",
+                expandedBounds.width >= 900.dp,
+            )
+
+            // Reporting READING on SCREEN_MAP overrides its FULL_WORKSPACE fallback.
+            composeRule.runOnIdle {
+                host.subViews.setActiveWidthPolicy(
+                    ScreenSubViewRegistry.SCREEN_MAP,
+                    SubViewBarWidthPolicy.READING,
+                )
+                activeScreenKey = ScreenSubViewRegistry.SCREEN_MAP
+            }
+            composeRule.waitForIdle()
+            val narrowedMapBounds = composeRule.onNodeWithTag("themed_segmented_subview_bar", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertHorizontallyCenteredWithinMeasure(narrowedMapBounds, rootBounds, "Press SubViewBarHost(MAP READING override)")
+
+            // Clearing the override restores the SCREEN_MAP FULL_WORKSPACE fallback.
+            composeRule.runOnIdle {
+                host.subViews.clearActiveWidthPolicy(ScreenSubViewRegistry.SCREEN_MAP)
+            }
+            composeRule.waitForIdle()
+            val restoredMapBounds = composeRule.onNodeWithTag("themed_segmented_subview_bar", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected cleared Press SubViewBarHost(MAP) width (${restoredMapBounds.width}) >= 900dp",
+                restoredMapBounds.width >= 900.dp,
+            )
+        } finally {
+            host.subViews.reset()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressSubViewBarHostAlignsWithOutfitsBomLayerManagerAndClearsOnDispose() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        var showOutfits by mutableStateOf(true)
+
+        try {
+            host.subViews.reset()
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                    Column(Modifier.size(1024.dp, 768.dp)) {
+                        SubViewBarHost(
+                            host = host,
+                            screenKey = ScreenSubViewRegistry.SCREEN_OUTFITS,
+                            hideOnLcars = false,
+                        )
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            if (showOutfits) {
+                                OutfitsAppearanceScreen(host = host)
+                            }
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Initial Worn tab uses READING width.
+            assertEquals(
+                SubViewBarWidthPolicy.READING,
+                host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_OUTFITS),
+            )
+            val wornBar = composeRule.onNodeWithTag("themed_segmented_subview_bar", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected Press SubViewBarHost(OUTFITS worn) width (${wornBar.width}) <= 524dp",
+                wornBar.width <= 524.dp,
+            )
+
+            // Opening the BoM Layer Manager widens SubViewBarHost to WIDE_GRID.
+            val _ = composeRule.onNodeWithTag("outfits_tab_layers").performClick()
+            composeRule.waitForIdle()
+            assertEquals(
+                SubViewBarWidthPolicy.WIDE_GRID,
+                host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_OUTFITS),
+            )
+            val bomBar = composeRule.onNodeWithTag("themed_segmented_subview_bar", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected Press SubViewBarHost(OUTFITS BoM Layer Manager) width (${bomBar.width}) >= 900dp",
+                bomBar.width >= 900.dp,
+            )
+
+            // Closing the BoM Layer Manager restores READING width.
+            val _ = composeRule.onNodeWithTag("bom_back_to_outfits_button").performClick()
+            composeRule.waitForIdle()
+            assertEquals(
+                SubViewBarWidthPolicy.READING,
+                host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_OUTFITS),
+            )
+            val restoredBar = composeRule.onNodeWithTag("themed_segmented_subview_bar", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected Press SubViewBarHost(OUTFITS worn restored) width (${restoredBar.width}) <= 524dp",
+                restoredBar.width <= 524.dp,
+            )
+
+            // Disposing OutfitsAppearanceScreen clears the reported override.
+            composeRule.runOnIdle {
+                showOutfits = false
+            }
+            composeRule.waitForIdle()
+            assertNull(
+                "Expected OUTFITS width policy override to clear on disposal",
+                host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_OUTFITS),
+            )
+        } finally {
+            host.subViews.reset()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressSubViewBarHostAlignsWithGroupsChatTwoPaneAndGuardsSecondaryHosts() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val groupId = UUID(0L, 99L)
+        val groupName = "Builders Guild"
+        var containerWidthDp by mutableStateOf(1024.dp)
+        var layoutClass by mutableStateOf(classifyWindowLayout(1024f, 768f, WindowPostureState.FLAT))
+        var showMainGroupsChat by mutableStateOf(true)
+        var showBubbleGroupsChat by mutableStateOf(false)
+        var showFloaterOutfits by mutableStateOf(false)
+        var showSplitCockpitOutfits by mutableStateOf(false)
+
+        try {
+            host.subViews.reset()
+            host.chatNavigationState.clearAll()
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
+            setSessionFlow(
+                host.session,
+                "_groups",
+                listOf(GroupInfo(id = groupId, name = groupName, acceptNotices = true)),
+            )
+            host.chatNavigationState.openGroup(groupId, groupName)
+            val bubbleNavState = ChatNavigationStateStore().apply {
+                openGroup(groupId, groupName)
+            }
+
+            composeRule.setContent {
+                CompositionLocalProvider(LocalWindowLayoutClass provides layoutClass) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                        Column(Modifier.size(containerWidthDp, 768.dp)) {
+                            SubViewBarHost(
+                                host = host,
+                                screenKey = ScreenSubViewRegistry.SCREEN_CHAT,
+                                hideOnLcars = false,
+                            )
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                if (showMainGroupsChat) {
+                                    GroupsChat(
+                                        host = host,
+                                        groupTarget = null,
+                                        isConnected = true,
+                                    )
+                                }
+                                if (showBubbleGroupsChat) {
+                                    GroupsChat(
+                                        host = host,
+                                        groupTarget = groupId to groupName,
+                                        isConnected = true,
+                                        chatNavigationState = bubbleNavState,
+                                        consumeHostTargets = false,
+                                        clearNotificationOnOpen = false,
+                                    )
+                                }
+                                if (showFloaterOutfits) {
+                                    CompositionLocalProvider(LocalEmbeddedInFloater provides true) {
+                                        OutfitsAppearanceScreen(host = host)
+                                    }
+                                }
+                                if (showSplitCockpitOutfits) {
+                                    CompositionLocalProvider(LocalInSplitCockpitPane provides true) {
+                                        OutfitsAppearanceScreen(host = host)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Main-shell GroupsChat on 1024dp tablet expands SubViewBarHost to FULL_WORKSPACE.
+            assertEquals(
+                SubViewBarWidthPolicy.FULL_WORKSPACE,
+                host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_CHAT),
+            )
+            val wideChatBar = composeRule.onNodeWithTag("themed_segmented_subview_bar", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected Press SubViewBarHost(CHAT two-pane) width (${wideChatBar.width}) >= 900dp",
+                wideChatBar.width >= 900.dp,
+            )
+
+            // Narrowing viewport to single-pane width clears the override and restores READING width.
+            composeRule.runOnIdle {
+                containerWidthDp = 500.dp
+                layoutClass = classifyWindowLayout(500f, 768f, WindowPostureState.FLAT)
+            }
+            composeRule.waitForIdle()
+            assertNull(
+                "Expected CHAT width policy override to clear at narrow viewport",
+                host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_CHAT),
+            )
+
+            // Restoring 1024dp re-applies FULL_WORKSPACE; closing the group thread clears it.
+            composeRule.runOnIdle {
+                containerWidthDp = 1024.dp
+                layoutClass = classifyWindowLayout(1024f, 768f, WindowPostureState.FLAT)
+            }
+            composeRule.waitForIdle()
+            assertEquals(
+                SubViewBarWidthPolicy.FULL_WORKSPACE,
+                host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_CHAT),
+            )
+
+            composeRule.runOnIdle {
+                host.chatNavigationState.clearActiveGroup()
+            }
+            composeRule.waitForIdle()
+            assertNull(
+                "Expected CHAT width policy override to clear when closing group thread",
+                host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_CHAT),
+            )
+            val closedThreadBar = composeRule.onNodeWithTag("themed_segmented_subview_bar", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected Press SubViewBarHost(CHAT thread closed) width (${closedThreadBar.width}) <= 524dp",
+                closedThreadBar.width <= 524.dp,
+            )
+
+            // Opening bubble chat (consumeHostTargets = false) on a wide viewport must NOT widen main shell bar.
+            composeRule.runOnIdle {
+                showMainGroupsChat = false
+                showBubbleGroupsChat = true
+            }
+            composeRule.waitForIdle()
+            assertNull(
+                "Expected bubble GroupsChat (consumeHostTargets=false) not to overwrite main shell CHAT width policy",
+                host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_CHAT),
+            )
+            val bubbleBar = composeRule.onNodeWithTag("themed_segmented_subview_bar", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected main shell SubViewBarHost to stay <= 524dp while bubble chat is open (was ${bubbleBar.width})",
+                bubbleBar.width <= 524.dp,
+            )
+
+            // Secondary hosts (desktop floater & split-cockpit pane) must not overwrite or clear main-shell OUTFITS policy.
+            composeRule.runOnIdle {
+                host.subViews.setActiveWidthPolicy(
+                    ScreenSubViewRegistry.SCREEN_OUTFITS,
+                    SubViewBarWidthPolicy.WIDE_GRID,
+                )
+                showBubbleGroupsChat = false
+                showFloaterOutfits = true
+                showSplitCockpitOutfits = true
+            }
+            composeRule.waitForIdle()
+            assertEquals(
+                SubViewBarWidthPolicy.WIDE_GRID,
+                host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_OUTFITS),
+            )
+
+            // Disposing secondary hosts must not clear the main-shell OUTFITS policy.
+            composeRule.runOnIdle {
+                showFloaterOutfits = false
+                showSplitCockpitOutfits = false
+            }
+            composeRule.waitForIdle()
+            assertEquals(
+                SubViewBarWidthPolicy.WIDE_GRID,
+                host.subViews.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_OUTFITS),
+            )
+        } finally {
+            host.chatNavigationState.clearAll()
+            setSessionFlow(host.session, "_groups", emptyList<GroupInfo>())
+            host.subViews.reset()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun pressSubViewBarHostRespectsBookMaxWidthDpOuterCap() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
@@ -2635,5 +2984,227 @@ class PressChromeAlignmentRobolectricTest {
         } finally {
             host.pendingMoreNavigation.value = null
         }
+    }
+
+    private fun extractNodeBackgroundColors(layoutInfo: LayoutInfo): List<Color> = layoutInfo.getModifierInfo().mapNotNull { info ->
+        val modifier = info.modifier
+        if (modifier.javaClass.simpleName != "BackgroundElement") return@mapNotNull null
+        val colorField = generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+            .mapNotNull { cls -> runCatching { cls.getDeclaredField("color") }.getOrNull() }
+            .firstOrNull()
+        colorField?.let { field ->
+            field.isAccessible = true
+            when (val raw = field.get(modifier)) {
+                is Color -> raw
+                is Long -> Color(raw.toULong())
+                else -> null
+            }
+        }
+    }
+
+    @Test
+    fun pressDialogFooterRendersDoubleEditorialDividerOverTransparentActionRowInStandardAndHighContrast() {
+        var highContrast by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PRESS,
+                highContrastOverride = highContrast,
+            ) {
+                ThemedDialog(
+                    onDismissRequest = {},
+                    title = "Confirm Action",
+                    confirmButton = {
+                        ThemedButton(onClick = {}) {
+                            Text("Confirm")
+                        }
+                    },
+                    dismissButton = {
+                        ThemedButton(onClick = {}) {
+                            Text("Cancel")
+                        }
+                    },
+                ) {
+                    Text("Press editorial dialog body")
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val standardDividerBounds = composeRule
+            .onNodeWithTag(THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Standard Press dialog footer divider must render double editorial height >= 3.5.dp, got ${standardDividerBounds.height}",
+            standardDividerBounds.height >= 3.5.dp,
+        )
+        val standardFooterNode = composeRule
+            .onNodeWithTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val standardFooterBackgrounds = extractNodeBackgroundColors(standardFooterNode.layoutInfo)
+        assertTrue(
+            "Standard Press dialog footer action row must stay transparent, got $standardFooterBackgrounds",
+            standardFooterBackgrounds.none { it != Color.Transparent && it.alpha > 0f },
+        )
+
+        highContrast = true
+        composeRule.waitForIdle()
+        val hcDividerBounds = composeRule
+            .onNodeWithTag(THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "High-contrast Press dialog footer divider (${hcDividerBounds.height}) must be thicker than standard (${standardDividerBounds.height})",
+            hcDividerBounds.height > standardDividerBounds.height,
+        )
+        val hcFooterNode = composeRule
+            .onNodeWithTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val hcFooterBackgrounds = extractNodeBackgroundColors(hcFooterNode.layoutInfo)
+        assertTrue(
+            "High-contrast Press dialog footer action row must stay transparent, got $hcFooterBackgrounds",
+            hcFooterBackgrounds.none { it != Color.Transparent && it.alpha > 0f },
+        )
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun pressUntitledBottomSheetFooterRendersDoubleEditorialDividerInStandardAndHighContrast() {
+        var highContrast by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PRESS,
+                highContrastOverride = highContrast,
+            ) {
+                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    ThemedBottomSheet(
+                        onDismissRequest = {},
+                        paneTitleText = "Press Untitled Sheet",
+                        sheetState = sheetState,
+                        playTransitionSound = false,
+                        footer = {
+                            Text("Close")
+                        },
+                    ) {
+                        Text("Untitled sheet body")
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val standardBounds = composeRule
+            .onNodeWithTag("bottom_sheet_footer_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Standard Press untitled sheet footer divider must render double editorial height >= 3.5.dp, got ${standardBounds.height}",
+            standardBounds.height >= 3.5.dp,
+        )
+
+        highContrast = true
+        composeRule.waitForIdle()
+        val hcBounds = composeRule
+            .onNodeWithTag("bottom_sheet_footer_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "High-contrast Press untitled sheet footer divider (${hcBounds.height}) must be thicker than standard (${standardBounds.height})",
+            hcBounds.height > standardBounds.height,
+        )
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun pressTitledBottomSheetAndToolPanelFootersRenderDoubleEditorialDividerInStandardAndHighContrast() {
+        var highContrast by mutableStateOf(false)
+        var showSheet by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PRESS,
+                highContrastOverride = highContrast,
+            ) {
+                if (showSheet) {
+                    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        ThemedBottomSheet(
+                            onDismissRequest = {},
+                            title = "Press Titled Sheet",
+                            sheetState = sheetState,
+                            playTransitionSound = false,
+                            footer = {
+                                Text("Sheet Footer")
+                            },
+                        ) {
+                            Text("Titled sheet body")
+                        }
+                    }
+                } else {
+                    ThemedToolPanel(
+                        title = "Press Tool Panel",
+                        embeddedInSheet = false,
+                        modifier = Modifier.fillMaxWidth(),
+                        footer = {
+                            Text("Panel Footer")
+                        },
+                    ) {
+                        Text("Tool panel body")
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val panelStandardBounds = composeRule
+            .onNodeWithTag("tool_panel_footer_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Standard Press tool panel footer divider must render double editorial height >= 3.5.dp, got ${panelStandardBounds.height}",
+            panelStandardBounds.height >= 3.5.dp,
+        )
+
+        highContrast = true
+        composeRule.waitForIdle()
+        val panelHcBounds = composeRule
+            .onNodeWithTag("tool_panel_footer_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "High-contrast Press tool panel footer divider (${panelHcBounds.height}) must be thicker than standard (${panelStandardBounds.height})",
+            panelHcBounds.height > panelStandardBounds.height,
+        )
+
+        highContrast = false
+        showSheet = true
+        composeRule.waitForIdle()
+        val sheetStandardBounds = composeRule
+            .onNodeWithTag("tool_panel_footer_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Standard Press titled sheet footer divider must render double editorial height >= 3.5.dp, got ${sheetStandardBounds.height}",
+            sheetStandardBounds.height >= 3.5.dp,
+        )
+
+        highContrast = true
+        composeRule.waitForIdle()
+        val sheetHcBounds = composeRule
+            .onNodeWithTag("tool_panel_footer_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "High-contrast Press titled sheet footer divider (${sheetHcBounds.height}) must be thicker than standard (${sheetStandardBounds.height})",
+            sheetHcBounds.height > sheetStandardBounds.height,
+        )
     }
 }

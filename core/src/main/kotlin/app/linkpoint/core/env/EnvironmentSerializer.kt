@@ -37,8 +37,22 @@ sealed interface ParsedEnvironmentSettings {
         val dayCycle: Map<String, Any?>,
         val dayLength: Double = 14400.0,
         val dayOffset: Double = 57600.0,
+        val trackAltitudes: List<Double> = RegionEnvironment.DEFAULT_TRACK_ALTITUDES,
     ) : ParsedEnvironmentSettings {
         override val kind: EnvironmentSettingsKind get() = EnvironmentSettingsKind.DAY_CYCLE
+    }
+}
+
+/** Parsed 5-track EEP day-cycle keyframes (track 0 = Water, tracks 1..4 = Ground & Sky 2..4). */
+data class DayCycleTracks(
+    val waterTrack: List<Pair<Double, Water>>,
+    val skyTrack1: List<Pair<Double, Sky>>,
+    val skyTrack2: List<Pair<Double, Sky>> = emptyList(),
+    val skyTrack3: List<Pair<Double, Sky>> = emptyList(),
+    val skyTrack4: List<Pair<Double, Sky>> = emptyList(),
+) {
+    companion object {
+        const val MAX_KEYFRAMES_PER_TRACK: Int = 20
     }
 }
 
@@ -75,7 +89,8 @@ object EnvironmentSettingsParser {
             val cycle = envEnvelope["day_cycle"].asLlsdMap()!!
             val dayLength = positiveFinite(envEnvelope["day_length"], 14400.0)
             val dayOffset = finiteOrDefault(envEnvelope["day_offset"], 57600.0)
-            return parseDayCycle(cycle, dayLength = dayLength, dayOffset = dayOffset)
+            val trackAltitudes = parseTrackAltitudes(envEnvelope["track_altitudes"])
+            return parseDayCycle(cycle, dayLength = dayLength, dayOffset = dayOffset, trackAltitudes = trackAltitudes)
         }
 
         val rawType = (root["type"] as? String)?.trim()?.lowercase()
@@ -102,7 +117,8 @@ object EnvironmentSettingsParser {
             "daycycle", "day_cycle" -> {
                 val dayLength = positiveFinite(root["day_length"], 14400.0)
                 val dayOffset = finiteOrDefault(root["day_offset"], 57600.0)
-                parseDayCycle(root, dayLength = dayLength, dayOffset = dayOffset)
+                val trackAltitudes = parseTrackAltitudes(root["track_altitudes"])
+                parseDayCycle(root, dayLength = dayLength, dayOffset = dayOffset, trackAltitudes = trackAltitudes)
             }
 
             else -> throw IllegalArgumentException("Unsupported EEP settings type: $inferredType")
@@ -113,6 +129,7 @@ object EnvironmentSettingsParser {
         cycle: Map<String, Any?>,
         dayLength: Double,
         dayOffset: Double,
+        trackAltitudes: List<Double> = RegionEnvironment.DEFAULT_TRACK_ALTITUDES,
     ): ParsedEnvironmentSettings.DayCycleSettings {
         val frames = cycle["frames"].asLlsdMap()
         val tracks = cycle["tracks"].asLlsdList()
@@ -129,7 +146,16 @@ object EnvironmentSettingsParser {
             dayCycle = cycle,
             dayLength = dayLength,
             dayOffset = dayOffset,
+            trackAltitudes = trackAltitudes,
         )
+    }
+
+    private fun parseTrackAltitudes(raw: Any?): List<Double> {
+        val list = raw.asLlsdList() ?: return RegionEnvironment.DEFAULT_TRACK_ALTITUDES
+        val parsed = list.take(3).mapIndexed { idx, v ->
+            positiveFinite(v, RegionEnvironment.DEFAULT_TRACK_ALTITUDES[idx])
+        }
+        return if (parsed.size == 3) parsed else RegionEnvironment.DEFAULT_TRACK_ALTITUDES
     }
 
     private fun inferType(root: Map<String, Any?>): String? = when {
@@ -236,12 +262,14 @@ object EnvironmentSerializer {
         skyFrames: List<Pair<Double, Sky>>,
         waterFrames: List<Pair<Double, Water>>,
         name: String = "Linkpoint Day Cycle",
+        skyTrack2Frames: List<Pair<Double, Sky>> = emptyList(),
+        skyTrack3Frames: List<Pair<Double, Sky>> = emptyList(),
+        skyTrack4Frames: List<Pair<Double, Sky>> = emptyList(),
     ): Map<String, Any?> {
         val frames = LinkedHashMap<String, Any?>()
         val waterTrack = ArrayList<Map<String, Any?>>()
-        val skyTrack = ArrayList<Map<String, Any?>>()
 
-        val sortedWater = waterFrames.sortedBy { it.first }
+        val sortedWater = waterFrames.sortedBy { it.first }.take(DayCycleTracks.MAX_KEYFRAMES_PER_TRACK)
         for ((idx, pair) in sortedWater.withIndex()) {
             val frameKey = "water_$idx"
             frames[frameKey] = waterToLlsd(pair.second, frameKey)
@@ -251,28 +279,71 @@ object EnvironmentSerializer {
             )
         }
 
-        val sortedSky = skyFrames.sortedBy { it.first }
-        for ((idx, pair) in sortedSky.withIndex()) {
-            val frameKey = "sky_$idx"
-            frames[frameKey] = skyToLlsd(pair.second, frameKey)
-            skyTrack += mapOf(
-                "key_keyframe" to pair.first.coerceIn(0.0, 1.0),
-                "key_name" to frameKey,
-            )
+        fun encodeSkyTrack(prefix: String, trackFrames: List<Pair<Double, Sky>>): List<Map<String, Any?>> {
+            val trackList = ArrayList<Map<String, Any?>>()
+            val sorted = trackFrames.sortedBy { it.first }.take(DayCycleTracks.MAX_KEYFRAMES_PER_TRACK)
+            for ((idx, pair) in sorted.withIndex()) {
+                val frameKey = "${prefix}_$idx"
+                frames[frameKey] = skyToLlsd(pair.second, frameKey)
+                trackList += mapOf(
+                    "key_keyframe" to pair.first.coerceIn(0.0, 1.0),
+                    "key_name" to frameKey,
+                )
+            }
+            return trackList
         }
+
+        val skyTrack1 = encodeSkyTrack("sky", skyFrames)
+        val skyTrack2 = encodeSkyTrack("sky2", skyTrack2Frames)
+        val skyTrack3 = encodeSkyTrack("sky3", skyTrack3Frames)
+        val skyTrack4 = encodeSkyTrack("sky4", skyTrack4Frames)
 
         val tracks: List<List<Map<String, Any?>>> = listOf(
             waterTrack,
-            skyTrack,
-            emptyList(),
-            emptyList(),
-            emptyList(),
+            skyTrack1,
+            skyTrack2,
+            skyTrack3,
+            skyTrack4,
         )
         return linkedMapOf(
             "type" to "daycycle",
             "name" to name.ifBlank { "Linkpoint Day Cycle" },
             "frames" to frames,
             "tracks" to tracks,
+        )
+    }
+
+    /** Extract all 5 EEP tracks (Water + Ground + Sky 2..4) from a parsed LLSD day-cycle map. */
+    fun extractDayCycleTracks(cycle: Map<String, Any?>?): DayCycleTracks {
+        if (cycle == null) {
+            return DayCycleTracks(
+                waterTrack = emptyList(),
+                skyTrack1 = emptyList(),
+            )
+        }
+        val frames = cycle["frames"].asLlsdMap() ?: emptyMap()
+        val rawTracks = cycle["tracks"].asLlsdList() ?: emptyList()
+
+        fun <T> decodeTrack(trackIndex: Int, decode: (Map<String, Any?>) -> T): List<Pair<Double, T>> {
+            val entries = rawTracks.getOrNull(trackIndex).asLlsdList() ?: return emptyList()
+            return entries.mapNotNull { entry ->
+                val map = entry.asLlsdMap() ?: return@mapNotNull null
+                val rawTime = map["key_keyframe"] ?: map["keyKeyframe"]
+                val time = (rawTime as? Number)?.toDouble() ?: (rawTime as? String)?.toDoubleOrNull()
+                    ?: return@mapNotNull null
+                if (!time.isFinite()) return@mapNotNull null
+                val keyName = (map["key_name"] ?: map["keyName"])?.toString() ?: return@mapNotNull null
+                val frame = frames[keyName].asLlsdMap() ?: return@mapNotNull null
+                time.coerceIn(0.0, 1.0) to decode(frame)
+            }.sortedBy { it.first }.take(DayCycleTracks.MAX_KEYFRAMES_PER_TRACK)
+        }
+
+        return DayCycleTracks(
+            waterTrack = decodeTrack(0) { Env.normalizeWater(it) },
+            skyTrack1 = decodeTrack(1) { Env.normalizeSky(it) },
+            skyTrack2 = decodeTrack(2) { Env.normalizeSky(it) },
+            skyTrack3 = decodeTrack(3) { Env.normalizeSky(it) },
+            skyTrack4 = decodeTrack(4) { Env.normalizeSky(it) },
         )
     }
 

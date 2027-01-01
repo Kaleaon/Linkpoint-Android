@@ -733,6 +733,10 @@ internal fun resolveInstancedTintMaterialNameImpl(baseName: String, deviceTier: 
 
     RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK -> MATERIAL_PRIM_LIT_EXT_FL2_MASK_INSTANCED
 
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3 -> MATERIAL_PRIM_LIT_EXT_FL3_INSTANCED
+
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_MASK -> MATERIAL_PRIM_LIT_EXT_FL3_MASK_INSTANCED
+
     else -> null
 }
 
@@ -743,12 +747,14 @@ internal fun resolveDisabledInstancedTintMaterialNames(disabledNames: Set<String
                 this += Materials.MATERIAL_PRIM_LIT_EXT_INSTANCED
                 this += Materials.MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED
                 this += MATERIAL_PRIM_LIT_EXT_FL2_INSTANCED
+                this += MATERIAL_PRIM_LIT_EXT_FL3_INSTANCED
             }
 
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK -> {
                 this += Materials.MATERIAL_PRIM_LIT_EXT_MASK_INSTANCED
                 this += Materials.MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED
                 this += MATERIAL_PRIM_LIT_EXT_FL2_MASK_INSTANCED
+                this += MATERIAL_PRIM_LIT_EXT_FL3_MASK_INSTANCED
             }
 
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE -> {
@@ -774,6 +780,14 @@ internal fun resolveDisabledInstancedTintMaterialNames(disabledNames: Set<String
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK -> {
                 this += MATERIAL_PRIM_LIT_EXT_FL2_MASK_INSTANCED
             }
+
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3 -> {
+                this += MATERIAL_PRIM_LIT_EXT_FL3_INSTANCED
+            }
+
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_MASK -> {
+                this += MATERIAL_PRIM_LIT_EXT_FL3_MASK_INSTANCED
+            }
         }
     }
 }
@@ -785,10 +799,12 @@ internal fun resolveLitInstancedTintBaseName(
     useExtendedPbrProj: Boolean,
     defaultBaseName: String?,
     useExtendedPbrFl2: Boolean = false,
+    useExtendedPbrFl3: Boolean = false,
 ): String? {
     if (!useExtendedPbr) return defaultBaseName
     return when (cacheKind) {
         Materials.CacheKind.LIT -> when {
+            useExtendedPbrFl3 -> RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3
             useExtendedPbrFl2 -> RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2
             useExtendedPbrProj -> RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ
             useExtendedPbrProbe -> RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE
@@ -796,6 +812,7 @@ internal fun resolveLitInstancedTintBaseName(
         }
 
         Materials.CacheKind.LIT_MASKED -> when {
+            useExtendedPbrFl3 -> RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_MASK
             useExtendedPbrFl2 -> RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK
             useExtendedPbrProj -> RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK
             useExtendedPbrProbe -> RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK
@@ -821,6 +838,7 @@ internal inline fun <T> resolveLitInstancedTintSelection(
     stripTint: Boolean,
     deviceTier: DeviceTier,
     useExtendedPbrFl2: Boolean = false,
+    useExtendedPbrFl3: Boolean = false,
     loadInstancedTintMaterial: (String) -> T?,
 ): LitInstancedTintSelection<T> {
     val effectiveBaseName = resolveLitInstancedTintBaseName(
@@ -830,6 +848,7 @@ internal inline fun <T> resolveLitInstancedTintSelection(
         useExtendedPbrProj = useExtendedPbrProj,
         defaultBaseName = defaultBaseName,
         useExtendedPbrFl2 = useExtendedPbrFl2,
+        useExtendedPbrFl3 = useExtendedPbrFl3,
     )
     val loaded = if (stripTint && effectiveBaseName != null) {
         Materials.resolveInstancedTintMaterialName(effectiveBaseName, deviceTier)?.let(loadInstancedTintMaterial)
@@ -1201,26 +1220,21 @@ internal class MaterialVariantWarmupCoordinator {
             gpuFallenBehind: Boolean,
         ): Boolean = !destroyed && shaderVariantWarmupSupported && firstFrameCompleted && !gpuFallenBehind
 
-        /** Active non-skinned lit scene variant mask (directional + dynamic lighting, shadow receiver, fog). */
+        /** Active non-skinned lit scene variant mask (directional + dynamic lighting, shadow receiver; built-in Filament fog is filtered out). */
         val SCENE_VARIANT_MASK: Int =
             Material.UserVariantFilterBit.DIRECTIONAL_LIGHTING or
                 Material.UserVariantFilterBit.DYNAMIC_LIGHTING or
-                Material.UserVariantFilterBit.SHADOW_RECEIVER or
-                Material.UserVariantFilterBit.FOG
+                Material.UserVariantFilterBit.SHADOW_RECEIVER
 
         /** Active GPU-skinned lit scene variant mask (adds `SKINNING` to [SCENE_VARIANT_MASK]). */
         val SKINNED_SCENE_VARIANT_MASK: Int =
             SCENE_VARIANT_MASK or Material.UserVariantFilterBit.SKINNING
 
-        /** Unlit sky-dome / self-scattering material variant mask (base variant only: no lighting, shadow, or fog). */
+        /** Unlit non-skinned material variant mask (base variant only: no lighting, shadow receiver, skinning, or built-in fog). */
         const val UNLIT_BASE_VARIANT_MASK: Int = 0
 
-        /** Unlit non-skinned world material variant mask (opt-in Filament fog only). */
-        val UNLIT_FOG_VARIANT_MASK: Int = Material.UserVariantFilterBit.FOG
-
-        /** Unlit GPU-skinned prim variant mask (opt-in Filament fog + GPU skinning). */
-        val UNLIT_SKINNED_VARIANT_MASK: Int =
-            Material.UserVariantFilterBit.FOG or Material.UserVariantFilterBit.SKINNING
+        /** Unlit GPU-skinned prim variant mask (GPU skinning only; built-in Filament fog is filtered out). */
+        val UNLIT_SKINNED_VARIANT_MASK: Int = Material.UserVariantFilterBit.SKINNING
 
         /** Phase 1 core materials warmed immediately on [Material.CompilerPriorityQueue.HIGH]. */
         val CORE_WARMUP_MATERIAL_NAMES: List<String> = listOf(
@@ -1277,7 +1291,8 @@ internal class MaterialVariantWarmupCoordinator {
 
         /**
          * Return the targeted Filament variant mask for [name], matching its `shadingModel`,
-         * skinning support, fog participation, and active [ssrEnabled] / [vsmEnabled] settings.
+         * skinning support, and active [ssrEnabled] / [vsmEnabled] settings. Built-in Filament
+         * fog is permanently disabled in favor of Z-up shader fog, so `FOG` is never requested.
          *
          * When [allowShadows] is `false`, `SHADOW_RECEIVER` and `VSM` bits are masked out; when
          * [allowSkinning] is `false`, `SKINNING` is masked out. This ensures warmup masks never
@@ -1309,6 +1324,10 @@ internal class MaterialVariantWarmupCoordinator {
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_MASK,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_BLEND,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_BLEND_2PASS,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_FL2,
@@ -1319,6 +1338,12 @@ internal class MaterialVariantWarmupCoordinator {
 
                 "prim_lit_low",
                 "prim_lit_mask_low",
+                -> SKINNED_SCENE_VARIANT_MASK
+
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS,
                 -> SKINNED_SCENE_VARIANT_MASK or vsmBit
 
                 "terrain",
@@ -1332,13 +1357,17 @@ internal class MaterialVariantWarmupCoordinator {
                 Materials.MATERIAL_PRIM_LIT_EXT_PROBE_MASK_INSTANCED,
                 Materials.MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED,
                 Materials.MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED,
-                MATERIAL_PRIM_LIT_EXT_FL2_INSTANCED,
-                MATERIAL_PRIM_LIT_EXT_FL2_MASK_INSTANCED,
+                MATERIAL_PRIM_LIT_EXT_FL3_INSTANCED,
+                MATERIAL_PRIM_LIT_EXT_FL3_MASK_INSTANCED,
                 -> SCENE_VARIANT_MASK or ssrBit or vsmBit
 
                 "terrain_low",
                 Materials.MATERIAL_PRIM_LIT_LOW_INSTANCED,
                 Materials.MATERIAL_PRIM_LIT_MASK_LOW_INSTANCED,
+                -> SCENE_VARIANT_MASK
+
+                MATERIAL_PRIM_LIT_EXT_FL2_INSTANCED,
+                MATERIAL_PRIM_LIT_EXT_FL2_MASK_INSTANCED,
                 -> SCENE_VARIANT_MASK or vsmBit
 
                 "prim",
@@ -1352,7 +1381,7 @@ internal class MaterialVariantWarmupCoordinator {
 
                 Materials.MATERIAL_PRIM_INSTANCED,
                 Materials.MATERIAL_PRIM_MASK_INSTANCED,
-                -> UNLIT_FOG_VARIANT_MASK or vsmBit
+                -> UNLIT_BASE_VARIANT_MASK or vsmBit
 
                 "sky",
                 "clouds",
@@ -1361,8 +1390,6 @@ internal class MaterialVariantWarmupCoordinator {
                 "god_rays",
                 "underwater",
                 "probe_ggx_prefilter",
-                -> UNLIT_BASE_VARIANT_MASK
-
                 "water",
                 "weather_precip",
                 "beacon",
@@ -1371,7 +1398,7 @@ internal class MaterialVariantWarmupCoordinator {
                 "particle_multiply",
                 "particle_screen",
                 "flat",
-                -> UNLIT_FOG_VARIANT_MASK
+                -> UNLIT_BASE_VARIANT_MASK
 
                 else -> SCENE_VARIANT_MASK or ssrBit or vsmBit
             }
@@ -1413,6 +1440,15 @@ internal fun Materials.warmCoreVariantsImpl(
         hasPrimLitExtBlend2Pass = primLitExtBlend2Pass != null,
     )
     val effectiveSsrEnabled = ssrEnabled && !usesLowTierLitMaterials
+    val effectiveVsmEnabled = vsmEnabled && !usesLowTierLitMaterials
+    activeWarmupSettings = Materials.WarmupSettings(
+        handler = handler,
+        ssrEnabled = effectiveSsrEnabled,
+        vsmEnabled = effectiveVsmEnabled,
+        allowShadows = allowShadows,
+        allowSkinning = allowSkinning,
+        onVariantWarmed = onVariantWarmed,
+    )
     var scheduled = 0
     for (name in targetNames) {
         val material = coreWarmupMaterialForName(name) ?: continue
@@ -1421,7 +1457,7 @@ internal fun Materials.warmCoreVariantsImpl(
                 name = name,
                 material = material,
                 ssrEnabled = effectiveSsrEnabled,
-                vsmEnabled = vsmEnabled,
+                vsmEnabled = effectiveVsmEnabled,
                 allowShadows = allowShadows,
                 allowSkinning = allowSkinning,
                 priorityQueue = Material.CompilerPriorityQueue.HIGH,
@@ -1450,7 +1486,7 @@ internal fun Materials.warmCoreVariantsImpl(
             name = name,
             material = material,
             ssrEnabled = effectiveSsrEnabled,
-            vsmEnabled = vsmEnabled,
+            vsmEnabled = effectiveVsmEnabled,
             allowShadows = allowShadows,
             allowSkinning = allowSkinning,
             handler = handler,
@@ -1695,6 +1731,7 @@ internal fun Materials.retireDisabledOptionalMaterials(disabledNames: Set<String
         primLitExt = null
         retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ)
         retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2)
+        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3)
     }
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK in disabledNames) {
         val _ = litMaskedInstances.evictWhere { it.useExtendedPbr }
@@ -1702,6 +1739,7 @@ internal fun Materials.retireDisabledOptionalMaterials(disabledNames: Set<String
         primLitExtMask = null
         retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK)
         retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK)
+        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_MASK)
     }
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND in disabledNames) {
         val _ = litBlendInstances.evictWhere { it.useExtendedPbr }
@@ -1709,6 +1747,7 @@ internal fun Materials.retireDisabledOptionalMaterials(disabledNames: Set<String
         primLitExtBlend = null
         retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND)
         retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND)
+        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_BLEND)
     }
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS in disabledNames) {
         val _ = litBlendInstances.evictWhere { it.useExtendedPbr && it.twoPassBlend }
@@ -1716,6 +1755,7 @@ internal fun Materials.retireDisabledOptionalMaterials(disabledNames: Set<String
         primLitExtBlend2Pass = null
         retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS)
         retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS)
+        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_BLEND_2PASS)
     }
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE in disabledNames) {
         val _ = litInstances.evictWhere { it.useExtendedPbrProbe }

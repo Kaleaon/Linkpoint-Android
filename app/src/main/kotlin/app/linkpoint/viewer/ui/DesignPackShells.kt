@@ -123,20 +123,21 @@ internal fun LiquidGlassShell(
     // LiquidGlass compact-height book foldables use the floating start rail (canopy
     // constrained between rail and hinge) instead of a leading-pane bottom dock.
     // Shared compact-height policy stays unchanged for other shells.
-    val useBookCompactRail = shouldUseLiquidGlassBookCompactRail(
+    val effectiveCompactPolicy = resolveEffectiveShellCompactHeightPolicy(
         effectiveNavChrome = effectiveNavChrome,
         keypadActive = keypadActive,
         hasBookLeadingPane = bookLeadingPaneWidthDp != null,
         isCompactHeight = state.isCompactHeight,
         compactPolicy = compactPolicy,
     )
-    val useStartRail = compactPolicy.useStartRail || useBookCompactRail
+    val useBookCompactRail = effectiveCompactPolicy.useStartRail && !compactPolicy.useStartRail
+    val useStartRail = effectiveCompactPolicy.useStartRail
     val renderedNavChromeMode = if (useStartRail) {
         RenderedNavChromeMode.START_RAIL
     } else {
         RenderedNavChromeMode.COMPACT_BAR
     }
-    val showBottomDock = !compactPolicy.hideBottomBar && !useBookCompactRail && !imeVisible
+    val showBottomDock = !effectiveCompactPolicy.hideBottomBar && !imeVisible
     val bookDockWidthDp = if (!useStartRail) bookLeadingPaneWidthDp else null
     val dockAvailableWidthDp = rememberFloatingDockAvailableWidthDp(
         outerHorizontalMarginDp = panelGap,
@@ -148,6 +149,7 @@ internal fun LiquidGlassShell(
         fontScale = currentEffectiveFontScale(),
     )
     var topBarHeightPx by remember { mutableIntStateOf(0) }
+    var topBarCapsuleWidthPx by remember { mutableIntStateOf(0) }
     var mergedErrorBannerHeightPx by remember { mutableIntStateOf(0) }
     var bottomDockHeightPx by remember { mutableIntStateOf(0) }
     var dockSurfaceHeightPx by remember { mutableIntStateOf(0) }
@@ -211,29 +213,63 @@ internal fun LiquidGlassShell(
         floatingStartInsetDp = if (useStartRail) startOverlayInsetDp else 0.dp,
     )
 
+    val isHorizontalSplit = state.isSplitCockpitOpen &&
+        (state.splitMode == SplitCockpitMode.BOOK || state.splitMode == SplitCockpitMode.WIDE_HORIZONTAL)
+    val useTopCenterCanopyClearance = isWorldDestination &&
+        useStartRail &&
+        !compactPolicy.mergeHeaderIntoRail &&
+        !isHorizontalSplit &&
+        bookLeadingPaneWidthDp == null
+    val topCenterClearance = if (useTopCenterCanopyClearance && topOverlayInsetDp > 0.dp) {
+        val measuredCanopyWidthDp = if (topBarCapsuleWidthPx > 0) {
+            with(density) { topBarCapsuleWidthPx.toDp() }
+        } else {
+            LIQUID_GLASS_WIDE_CANOPY_MAX_WIDTH
+        }
+        ShellTopCenterClearance(
+            heightDp = topOverlayInsetDp,
+            occupiedWidthDp = measuredCanopyWidthDp,
+            contentStartOffsetDp = startOverlayInsetDp,
+            includesTopSafeArea = true,
+        )
+    } else {
+        ShellTopCenterClearance.Zero
+    }
+    val floatingTopOverlayInsetDp = if (useTopCenterCanopyClearance) 0.dp else topOverlayInsetDp
+
     val topInsetReporter = LocalShellTopOverlayInsetReporter.current
-    DisposableEffect(topInsetReporter, topOverlayInsetDp) {
-        topInsetReporter?.invoke(topOverlayInsetDp)
+    val topCenterClearanceReporter = LocalShellTopCenterClearanceReporter.current
+    val reportedFullWidthTopInsetDp = if (topCenterClearanceReporter != null) {
+        floatingTopOverlayInsetDp
+    } else {
+        topOverlayInsetDp
+    }
+    DisposableEffect(topInsetReporter, reportedFullWidthTopInsetDp) {
+        topInsetReporter?.invoke(reportedFullWidthTopInsetDp)
         onDispose {
             topInsetReporter?.invoke(0.dp)
         }
     }
+    DisposableEffect(topCenterClearanceReporter, topCenterClearance) {
+        topCenterClearanceReporter?.invoke(topCenterClearance)
+        onDispose {
+            topCenterClearanceReporter?.invoke(ShellTopCenterClearance.Zero)
+        }
+    }
 
-    val overlayInsets = remember(startOverlayInsetDp, topOverlayInsetDp, bottomOverlayInsetDp) {
+    val overlayInsets = remember(startOverlayInsetDp, floatingTopOverlayInsetDp, bottomOverlayInsetDp) {
         PaddingValues(
             start = startOverlayInsetDp,
-            top = topOverlayInsetDp,
+            top = floatingTopOverlayInsetDp,
             bottom = bottomOverlayInsetDp,
         )
     }
 
-    val isHorizontalSplit = state.isSplitCockpitOpen &&
-        (state.splitMode == SplitCockpitMode.BOOK || state.splitMode == SplitCockpitMode.WIDE_HORIZONTAL)
     val topCoversLeadingPaneOnly = horizontalSplitLeadingPaneWidthDp != null ||
         (isHorizontalSplit && useStartRail)
     val bottomCoversLeadingPaneOnly = bookDockWidthDp != null
     val coveredSafeAreaSides = resolveFloatingChromeCoveredSafeAreaSides(
-        hasTopOverlayInset = topOverlayInsetDp > 0.dp,
+        hasTopOverlayInset = floatingTopOverlayInsetDp > 0.dp,
         hasBottomOverlayInset = bottomOverlayInsetDp > 0.dp,
         hasStartOverlayInset = startOverlayInsetDp > 0.dp,
         topCoversLeadingPaneOnly = topCoversLeadingPaneOnly,
@@ -242,7 +278,7 @@ internal fun LiquidGlassShell(
     val coveredSafeAreaInsets = coveredSafeAreaSides?.let { safeAreaChromeInsets().only(it) }
 
     var uncoveredSafeAreaSides: WindowInsetsSides = WindowInsetsSides.End
-    if (topOverlayInsetDp <= 0.dp) {
+    if (floatingTopOverlayInsetDp <= 0.dp) {
         uncoveredSafeAreaSides += WindowInsetsSides.Top
     }
     if (bottomOverlayInsetDp <= 0.dp) {
@@ -289,7 +325,9 @@ internal fun LiquidGlassShell(
         ) {
             CompositionLocalProvider(
                 LocalShellOverlayInsets provides overlayInsets,
+                LocalShellTopCenterClearance provides topCenterClearance,
                 LocalShellLeadingPaneBottomDock provides (showBottomDock && bookDockWidthDp != null),
+                LocalShellCompactHeightPolicy provides effectiveCompactPolicy,
                 LocalRenderedNavChromeMode provides renderedNavChromeMode,
             ) {
                 content()
@@ -355,6 +393,7 @@ internal fun LiquidGlassShell(
                             labelLineHeight = railLabelLineHeight,
                             overflowFadeColor = cs.surfaceContainerHigh,
                             surfaceTreatment = look.surfaceTreatment,
+                            fillMaxHeight = false,
                         ) {
                             val isCompressed = fitMetrics.compressionPass > 0
                             if (compactPolicy.mergeHeaderIntoRail) {
@@ -466,7 +505,7 @@ internal fun LiquidGlassShell(
                 null
             }
             val resolvedLeadingCanopyMaxWidthDp = when {
-                leadingRailCanopyMaxWidth != null && state.isWide -> minOf(400.dp, leadingRailCanopyMaxWidth)
+                leadingRailCanopyMaxWidth != null && state.isWide -> minOf(LIQUID_GLASS_WIDE_CANOPY_MAX_WIDTH, leadingRailCanopyMaxWidth)
                 leadingRailCanopyMaxWidth != null -> leadingRailCanopyMaxWidth
                 else -> horizontalSplitLeadingPaneWidthDp
             }
@@ -502,14 +541,14 @@ internal fun LiquidGlassShell(
                                 when {
                                     leadingRailCanopyMaxWidth != null -> {
                                         val maxCanopyWidth = if (state.isWide) {
-                                            minOf(400.dp, leadingRailCanopyMaxWidth)
+                                            minOf(LIQUID_GLASS_WIDE_CANOPY_MAX_WIDTH, leadingRailCanopyMaxWidth)
                                         } else {
                                             leadingRailCanopyMaxWidth
                                         }
                                         Modifier.widthIn(max = maxCanopyWidth).fillMaxWidth()
                                     }
 
-                                    state.isWide -> Modifier.widthIn(max = 400.dp).fillMaxWidth()
+                                    state.isWide -> Modifier.widthIn(max = LIQUID_GLASS_WIDE_CANOPY_MAX_WIDTH).fillMaxWidth()
 
                                     state.isUltraCompactWidth && isWorldDestination -> {
                                         Modifier.widthIn(max = 208.dp).fillMaxWidth()
@@ -518,6 +557,7 @@ internal fun LiquidGlassShell(
                                     else -> Modifier.fillMaxWidth()
                                 },
                             )
+                            .onSizeChanged { topBarCapsuleWidthPx = it.width }
                             .shadow(chromeElevation, glassContainerShape)
                             .themedLiquidGlass(
                                 cornerRadius = layout.cornerLarge,

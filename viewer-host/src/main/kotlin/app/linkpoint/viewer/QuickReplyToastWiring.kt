@@ -119,29 +119,35 @@ class QuickReplyToastWiring(
     }
 
     private fun observeVisibleToastDrafts(store: ChatDraftStore) {
-        scope.launch {
+        val releaseExternalDraftSync = controller.acquireExternalDraftSync()
+        val job = scope.launch {
             val activeCollectors = HashMap<ChatDraftKey, Job>()
-            controller.items.collect { items ->
-                val visibleKeys = items.mapNotNullTo(HashSet()) { it.draftKey() }
-                val iterator = activeCollectors.entries.iterator()
-                while (iterator.hasNext()) {
-                    val (key, job) = iterator.next()
-                    if (key !in visibleKeys) {
-                        job.cancel()
-                        iterator.remove()
+            try {
+                controller.items.collect { items ->
+                    val visibleKeys = items.mapNotNullTo(HashSet()) { it.draftKey() }
+                    val iterator = activeCollectors.entries.iterator()
+                    while (iterator.hasNext()) {
+                        val (key, collectorJob) = iterator.next()
+                        if (key !in visibleKeys) {
+                            collectorJob.cancel()
+                            iterator.remove()
+                        }
                     }
-                }
-                for (key in visibleKeys) {
-                    if (key !in activeCollectors) {
-                        activeCollectors[key] = launch {
-                            store.draftFlow(key).collect { draft ->
-                                controller.syncDraft(key, draft)
+                    for (key in visibleKeys) {
+                        if (key !in activeCollectors) {
+                            activeCollectors[key] = launch {
+                                store.draftFlow(key).collect { draft ->
+                                    controller.syncDraft(key, draft)
+                                }
                             }
                         }
                     }
                 }
+            } finally {
+                releaseExternalDraftSync()
             }
         }
+        val _ = job.invokeOnCompletion { releaseExternalDraftSync() }
     }
 
     private fun observeChat() {

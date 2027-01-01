@@ -301,8 +301,7 @@ class QuickReplyToastControllerTest {
             canSendIm = { true },
             dispatch = { _, _, _, _ -> throw IllegalStateException("circuit closed") },
         )
-        assertTrue(transportResult is QuickReplySendFailure.TransportError)
-        assertEquals("circuit closed", (transportResult as QuickReplySendFailure.TransportError).detail)
+        assertEquals(QuickReplySendFailure.TransportError, transportResult)
 
         // Proactive availability helper matches offline / RLVa / missing target / available
         assertEquals(
@@ -362,5 +361,93 @@ class QuickReplyToastControllerTest {
         assertNull(controller.nextExpiryMs())
         assertTrue(controller.pruneExpired(Long.MAX_VALUE - 1L).isEmpty())
         assertEquals(1, controller.items.value.size)
+    }
+
+    @Test
+    fun syncDraftIgnoresStaleInFlightEchoesAndAppliesGenuineExternalEditsAndClears() {
+        val peerId = UUID.fromString("11111111-1111-1111-1111-111111111111")
+        val draftKey = ChatDraftKey.Im(peerId)
+        val draftStore = ChatDraftStore()
+        val controller = QuickReplyToastController(draftStore = draftStore)
+        val shown = controller.offer(
+            candidate = candidate(conversationKey = "im:$peerId"),
+            title = "Ada",
+            text = "ping",
+            context = context(nowMs = 100_000L),
+            replyTargetId = peerId,
+        )
+        val coalesceKey = shown.item!!.coalesceKey
+
+        // Rapid local keystrokes advance item.draft before async store emissions catch up.
+        controller.setDraft(coalesceKey, "h")
+        controller.setDraft(coalesceKey, "he")
+        controller.setDraft(coalesceKey, "hel")
+
+        // Stale delayed emissions from ChatDraftStore must not revert newer local drafts.
+        controller.syncDraft(draftKey, "h")
+        assertEquals("hel", controller.items.value.single().draft)
+        controller.syncDraft(draftKey, "he")
+        assertEquals("hel", controller.items.value.single().draft)
+
+        // Catch-up emission matching current draft drains pending queue.
+        controller.syncDraft(draftKey, "hel")
+        assertEquals("hel", controller.items.value.single().draft)
+
+        // Genuine external edit from full chat thread updates the toast draft.
+        controller.syncDraft(draftKey, "edited in full chat")
+        assertEquals("edited in full chat", controller.items.value.single().draft)
+
+        // Genuine external clear (e.g. sent from full chat) clears the toast draft.
+        controller.syncDraft(draftKey, "")
+        assertEquals("", controller.items.value.single().draft)
+    }
+
+    @Test
+    fun syncDraftIgnoresDelayedBlankPruneEchoAfterLocalWhitespaceTransition() {
+        val peerId = UUID.fromString("11111111-1111-1111-1111-111111111111")
+        val draftKey = ChatDraftKey.Im(peerId)
+        val draftStore = ChatDraftStore()
+        val controller = QuickReplyToastController(draftStore = draftStore)
+        val shown = controller.offer(
+            candidate = candidate(conversationKey = "im:$peerId"),
+            title = "Ada",
+            text = "ping",
+            context = context(nowMs = 100_000L),
+            replyTargetId = peerId,
+        )
+        val coalesceKey = shown.item!!.coalesceKey
+
+        // Transition non-blank -> blank (ChatDraftStore emits "") -> non-blank rapidly.
+        controller.setDraft(coalesceKey, "hi")
+        controller.setDraft(coalesceKey, " ")
+        controller.setDraft(coalesceKey, " ok")
+
+        // Delayed "" emission from pruning " " must not clobber " ok".
+        controller.syncDraft(draftKey, "")
+        assertEquals(" ok", controller.items.value.single().draft)
+
+        // Once " ok" catches up, a subsequent genuine external clear applies.
+        controller.syncDraft(draftKey, " ok")
+        controller.syncDraft(draftKey, "")
+        assertEquals("", controller.items.value.single().draft)
+    }
+
+    @Test
+    fun acquireExternalDraftSyncIsReferenceCountedAndIdempotentOnRelease() {
+        val controller = QuickReplyToastController()
+        assertFalse(controller.hasExternalDraftSync.value)
+
+        val releaseFirst = controller.acquireExternalDraftSync()
+        assertTrue(controller.hasExternalDraftSync.value)
+        val releaseSecond = controller.acquireExternalDraftSync()
+        assertTrue(controller.hasExternalDraftSync.value)
+
+        // Calling releaseFirst twice only decrements once.
+        releaseFirst()
+        releaseFirst()
+        assertTrue(controller.hasExternalDraftSync.value)
+
+        releaseSecond()
+        assertFalse(controller.hasExternalDraftSync.value)
     }
 }

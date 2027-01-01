@@ -73,91 +73,118 @@ fun resolveProjectedLookAtFrameStyle(
     colorScheme: ColorScheme,
     extraColors: LinkpointColors,
     glassEnabled: Boolean = true,
-): ProjectedLookAtFrameStyle = when {
-    layout.look.card == CardStyle.CHAMFER || look.look.card == CardStyle.CHAMFER -> {
-        val rawBorder = (look.panelBorder?.brush as? SolidColor)?.value ?: look.controlBorder
-        val fillColor = resolveProjectedOverlaySurfaceColor(
-            baseColor = look.panelSurface,
-            look = look,
-            glassEnabled = glassEnabled,
-            translucentAlpha = LOOKAT_PILL_ALPHA,
-        )
-        ProjectedLookAtFrameStyle(
-            cornerStyle = HudOverlayCornerStyle.CHAMFER,
-            fillColor = fillColor,
-            borderColor = resolveProjectedOverlayBorderColor(
-                rawBorder = rawBorder,
+): ProjectedLookAtFrameStyle {
+    val effectiveGlassEnabled = glassEnabled && !look.highContrast
+    return when {
+        layout.look.card == CardStyle.CHAMFER || look.look.card == CardStyle.CHAMFER -> {
+            val rawBorder = (look.panelBorder?.brush as? SolidColor)?.value ?: look.controlBorder
+            val fillColor = resolveProjectedOverlaySurfaceColor(
+                baseColor = look.panelSurface,
+                look = look,
+                glassEnabled = glassEnabled,
+                translucentAlpha = LOOKAT_PILL_ALPHA,
+            )
+            ProjectedLookAtFrameStyle(
+                cornerStyle = HudOverlayCornerStyle.CHAMFER,
                 fillColor = fillColor,
-                minRatio = look.chromeFloor,
-            ),
-            borderWidthDp = look.panelBorder?.width ?: look.controlBorderWidth,
-            chamferCutDp = layout.cornerSmall.coerceAtLeast(4.dp),
-            cornerRadiusDp = 0.dp,
-            chamferMode = resolveHudOverlayChamferMode(layout, look),
-        )
-    }
+                borderColor = resolveProjectedOverlayBorderColor(
+                    rawBorder = rawBorder,
+                    fillColor = fillColor,
+                    minRatio = look.chromeFloor,
+                ),
+                borderWidthDp = look.panelBorder?.width ?: look.controlBorderWidth,
+                chamferCutDp = layout.cornerSmall.coerceAtLeast(4.dp),
+                cornerRadiusDp = 0.dp,
+                chamferMode = resolveHudOverlayChamferMode(layout, look),
+            )
+        }
 
-    layout.collapsesToZeroCornerRadius -> {
-        val fillColor = resolveProjectedOverlaySurfaceColor(
-            baseColor = colorScheme.surfaceContainerLowest,
-            look = look,
-            glassEnabled = glassEnabled,
-            translucentAlpha = LOOKAT_PILL_ALPHA,
-        )
-        ProjectedLookAtFrameStyle(
-            cornerStyle = HudOverlayCornerStyle.SHARP,
-            fillColor = fillColor,
-            borderColor = resolveProjectedOverlayBorderColor(
-                rawBorder = extraColors.trackOutline,
+        layout.collapsesToZeroCornerRadius -> {
+            val fillColor = resolveProjectedOverlaySurfaceColor(
+                baseColor = colorScheme.surfaceContainerLowest,
+                look = look,
+                glassEnabled = glassEnabled,
+                translucentAlpha = LOOKAT_PILL_ALPHA,
+            )
+            ProjectedLookAtFrameStyle(
+                cornerStyle = HudOverlayCornerStyle.SHARP,
                 fillColor = fillColor,
-                minRatio = look.chromeFloor,
-            ),
-            borderWidthDp = 1.dp,
-            chamferCutDp = 0.dp,
-            cornerRadiusDp = 0.dp,
-        )
-    }
+                borderColor = resolveProjectedOverlayBorderColor(
+                    rawBorder = extraColors.trackOutline,
+                    fillColor = fillColor,
+                    minRatio = look.chromeFloor,
+                ),
+                borderWidthDp = 1.dp,
+                chamferCutDp = 0.dp,
+                cornerRadiusDp = 0.dp,
+            )
+        }
 
-    layout.isSharpCorners -> {
-        val fillColor = resolveProjectedOverlaySurfaceColor(
-            baseColor = colorScheme.surfaceContainerLowest,
-            look = look,
-            glassEnabled = glassEnabled,
-            translucentAlpha = LOOKAT_PILL_ALPHA,
-        )
-        ProjectedLookAtFrameStyle(
-            cornerStyle = HudOverlayCornerStyle.ROUNDED,
-            fillColor = fillColor,
-            borderColor = resolveProjectedOverlayBorderColor(
-                rawBorder = extraColors.trackOutline,
+        look.isCommandPromptChrome -> {
+            val fillColor = resolveProjectedOverlaySurfaceColor(
+                baseColor = colorScheme.surfaceContainerLowest,
+                look = look,
+                glassEnabled = glassEnabled,
+                translucentAlpha = LOOKAT_PILL_ALPHA,
+            )
+            val rawBorder = (look.viewportOverlayBorder?.brush as? SolidColor)?.value ?: look.controlBorder
+            val borderAlpha = if (effectiveGlassEnabled) look.hudOverlayBorderAlpha.coerceIn(0f, 1f) else 1f
+            ProjectedLookAtFrameStyle(
+                cornerStyle = HudOverlayCornerStyle.ROUNDED,
                 fillColor = fillColor,
-                minRatio = look.chromeFloor,
-            ),
-            borderWidthDp = 1.dp,
-            chamferCutDp = 0.dp,
-            cornerRadiusDp = layout.cornerSmall,
-        )
-    }
+                borderColor = resolveProjectedOverlayBorderColor(
+                    rawBorder = rawBorder,
+                    fillColor = fillColor,
+                    minRatio = look.chromeFloor,
+                    borderAlpha = borderAlpha,
+                ),
+                borderWidthDp = look.viewportOverlayBorder?.width ?: look.controlBorderWidth,
+                chamferCutDp = 0.dp,
+                cornerRadiusDp = layout.cornerSmall,
+            )
+        }
 
-    else -> {
-        val fillColor = resolveProjectedOverlaySurfaceColor(
-            baseColor = colorScheme.surfaceContainerLowest,
-            look = look,
-            glassEnabled = glassEnabled,
-            translucentAlpha = LOOKAT_PILL_ALPHA,
-        )
-        ProjectedLookAtFrameStyle(
-            cornerStyle = HudOverlayCornerStyle.ROUNDED,
-            fillColor = fillColor,
-            borderColor = resolveProjectedOverlayBorderColor(
-                rawBorder = extraColors.trackOutline,
+        layout.isSharpCorners -> {
+            val fillColor = resolveProjectedOverlaySurfaceColor(
+                baseColor = colorScheme.surfaceContainerLowest,
+                look = look,
+                glassEnabled = glassEnabled,
+                translucentAlpha = LOOKAT_PILL_ALPHA,
+            )
+            ProjectedLookAtFrameStyle(
+                cornerStyle = HudOverlayCornerStyle.ROUNDED,
                 fillColor = fillColor,
-                minRatio = look.chromeFloor,
-            ),
-            borderWidthDp = 1.dp,
-            chamferCutDp = 0.dp,
-            cornerRadiusDp = 999.dp,
-        )
+                borderColor = resolveProjectedOverlayBorderColor(
+                    rawBorder = extraColors.trackOutline,
+                    fillColor = fillColor,
+                    minRatio = look.chromeFloor,
+                ),
+                borderWidthDp = 1.dp,
+                chamferCutDp = 0.dp,
+                cornerRadiusDp = layout.cornerSmall,
+            )
+        }
+
+        else -> {
+            val fillColor = resolveProjectedOverlaySurfaceColor(
+                baseColor = colorScheme.surfaceContainerLowest,
+                look = look,
+                glassEnabled = glassEnabled,
+                translucentAlpha = LOOKAT_PILL_ALPHA,
+            )
+            ProjectedLookAtFrameStyle(
+                cornerStyle = HudOverlayCornerStyle.ROUNDED,
+                fillColor = fillColor,
+                borderColor = resolveProjectedOverlayBorderColor(
+                    rawBorder = extraColors.trackOutline,
+                    fillColor = fillColor,
+                    minRatio = look.chromeFloor,
+                ),
+                borderWidthDp = 1.dp,
+                chamferCutDp = 0.dp,
+                cornerRadiusDp = 999.dp,
+            )
+        }
     }
 }
 

@@ -73,6 +73,8 @@ interface ViewerHostSettingsDiagnosticsDomain {
     fun localizedHostString(resId: Int, vararg args: Any): String
     val autoBackupSettingsEnabled: MutableStateFlow<Boolean>
     fun setAutoBackupSettingsEnabled(enabled: Boolean)
+    val autoBackupResidentStoresEnabled: MutableStateFlow<Boolean>
+    fun setAutoBackupResidentStoresEnabled(enabled: Boolean)
     var activeColladaStagedExportPath: String?
     val showFavoritesBar: MutableStateFlow<Boolean>
     fun setShowFavoritesBar(enabled: Boolean)
@@ -85,6 +87,8 @@ interface ViewerHostSettingsDiagnosticsDomain {
     fun openWebLinkCaution(url: String, senderName: String? = null, body: String = "")
     fun dismissWebLinkCaution(markRead: Boolean = true)
     val doubleTapLandAction: MutableStateFlow<app.linkpoint.viewer.data.DoubleTapLandAction>
+    val alwaysFlyAfterTeleport: MutableStateFlow<Boolean>
+    val worldMapDoubleTapTeleport: MutableStateFlow<Boolean>
     val landWatchdog: LandWatchdogController
     val avatarMarkColors: MutableStateFlow<Map<UUID, MiniMapMarkColor>>
     val glowOn: MutableStateFlow<Boolean>
@@ -241,7 +245,6 @@ interface ViewerHostSettingsDiagnosticsDomain {
     fun setExternalRoutineIntentEnabled(enabled: Boolean)
     fun syncAppFunctions(forcePushAll: Boolean = false)
     fun setMcpAccessScope(scopeMode: McpAccessScope)
-    fun setMcpLanEnabled(lan: Boolean)
     fun setMcpPublicEndpointUrl(url: String)
     fun setMcpRelayUrl(url: String)
     fun setMcpPort(port: Int)
@@ -279,6 +282,7 @@ interface ViewerHostSettingsDiagnosticsDomain {
     fun setBeaconWidthMeters(widthMeters: Float)
     fun clearDiagnosticOverlays()
     fun setReduceMotionEnabled(enabled: Boolean)
+    fun setTelemetryPausedOverride(paused: Boolean?)
     fun setDeveloperModeEnabled(enabled: Boolean)
     fun setKeypadModeOverride(override: KeypadModeOverride)
     fun setPerformanceMonitorEnabled(enabled: Boolean)
@@ -292,6 +296,8 @@ interface ViewerHostSettingsDiagnosticsDomain {
     fun restoreSettingsRollback(snapshot: SettingsRollbackSnapshot)
     fun finalizeSettingsRollback(snapshot: SettingsRollbackSnapshot)
     fun setDoubleTapLandAction(action: DoubleTapLandAction)
+    fun setAlwaysFlyAfterTeleport(enabled: Boolean)
+    fun setWorldMapDoubleTapTeleport(enabled: Boolean)
     fun setPerformanceOverlaysVisible(enabled: Boolean)
     fun recordUserActivity()
     fun setAvatarMarkColor(avatarId: UUID, color: MiniMapMarkColor)
@@ -346,6 +352,7 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
     private val prefs get() = runtime.prefs
     private val reduceMotionEnabled get() = runtime.reduceMotionEnabled
     private val rentLeaseStore get() = runtime.rentLeaseStore
+    private val tenantLeaseStore get() = runtime.tenantLeaseStore
     private val scope get() = runtime.scope
     private val session get() = runtime.session
     override val carModeMonitor: CarModeMonitor = CarModeMonitor(app)
@@ -386,6 +393,15 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
         with(host) {
             prefs.autoBackupSettingsEnabled = enabled
             autoBackupSettingsEnabled.value = enabled
+        }
+    }
+
+    override val autoBackupResidentStoresEnabled = MutableStateFlow(prefs.autoBackupResidentStoresEnabled)
+
+    override fun setAutoBackupResidentStoresEnabled(enabled: Boolean) {
+        with(host) {
+            prefs.autoBackupResidentStoresEnabled = enabled
+            autoBackupResidentStoresEnabled.value = enabled
         }
     }
 
@@ -474,11 +490,16 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
 
     override val doubleTapLandAction = MutableStateFlow(prefs.doubleTapLandAction)
 
+    override val alwaysFlyAfterTeleport = MutableStateFlow(prefs.alwaysFlyAfterTeleport)
+
+    override val worldMapDoubleTapTeleport = MutableStateFlow(prefs.worldMapDoubleTapTeleport)
+
     override val landWatchdog = LandWatchdogController(
         context = app,
         store = rentLeaseStore,
         scope = scope,
         ioDispatcher = runtime.persistenceIoDispatcher,
+        tenantStore = tenantLeaseStore,
     )
 
     override val avatarMarkColors = MutableStateFlow<Map<UUID, MiniMapMarkColor>>(emptyMap())
@@ -1182,10 +1203,6 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
         mcpController.setMcpAccessScope(scopeMode)
     }
 
-    override fun setMcpLanEnabled(lan: Boolean) = with(host) {
-        mcpController.setMcpLanEnabled(lan)
-    }
-
     override fun setMcpPublicEndpointUrl(url: String) = with(host) {
         mcpController.setMcpPublicEndpointUrl(url)
     }
@@ -1361,6 +1378,13 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
         }
     }
 
+    override fun setTelemetryPausedOverride(paused: Boolean?) {
+        with(host) {
+            prefs.telemetryPausedOverride = paused
+            telemetryPausedOverride.value = paused
+        }
+    }
+
     override fun setDeveloperModeEnabled(enabled: Boolean) {
         with(host) {
             prefs.developerModeEnabled = enabled
@@ -1439,6 +1463,14 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
 
     override fun setDoubleTapLandAction(action: DoubleTapLandAction) = with(host) {
         setDoubleTapLandActionImpl(action)
+    }
+
+    override fun setAlwaysFlyAfterTeleport(enabled: Boolean) = with(host) {
+        setAlwaysFlyAfterTeleportImpl(enabled)
+    }
+
+    override fun setWorldMapDoubleTapTeleport(enabled: Boolean) = with(host) {
+        setWorldMapDoubleTapTeleportImpl(enabled)
     }
 
     override fun setPerformanceOverlaysVisible(enabled: Boolean) = with(host) {

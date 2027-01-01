@@ -71,8 +71,8 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -504,7 +504,7 @@ fun SpatialPinEditorSheet(
                                 contentDescription = swatchCd
                                 selected = isSelected
                             }
-                            .audioClickable(role = Role.RadioButton) { color = swatch }
+                            .themedAudioClickable(drawBorder = false, role = Role.RadioButton) { color = swatch }
                             .testTag("spatial_pin_color_${swatch.wireKey}"),
                         contentAlignment = Alignment.Center,
                     ) {

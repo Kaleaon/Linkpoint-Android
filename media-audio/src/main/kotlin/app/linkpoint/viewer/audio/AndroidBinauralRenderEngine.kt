@@ -352,3 +352,11 @@ internal fun AndroidSoundBackend.onBinauralChannelFinished(channel: Int) {
     }
     if (finished) onFinished(channel)
 }
+
+internal fun AndroidSoundBackend.onBinauralChannelLoopWrapped(channel: Int) {
+    val active = synchronized(lock) {
+        val c = channels[channel]
+        c != null && c.binauralActive && c.loop
+    }
+    if (active) onLoopWrapped(channel)
+}

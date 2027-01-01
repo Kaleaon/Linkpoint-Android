@@ -44,6 +44,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
+import app.linkpoint.viewer.ui.components.LocalAdaptiveDialogSpec
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -53,6 +56,7 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -85,6 +89,7 @@ fun LslRecoveredDraftBanner(
             .testTag("lsl_recovered_draft_banner"),
         containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -98,14 +103,14 @@ fun LslRecoveredDraftBanner(
                 Icon(
                     imageVector = LinkpointIcons.Nav.History,
                     contentDescription = null,
-                    tint = cs.primary,
+                    tint = contentCs.primary,
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
                     text = "${stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_recovered_draft_title)} · $formattedTime",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Medium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -162,7 +167,6 @@ fun LslScriptRevisionHistoryDialog(
     onRollback: (ScriptRevision) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val density = LocalLinkpointDensity.current
     val look = LocalLinkpointLook.current
@@ -206,51 +210,23 @@ fun LslScriptRevisionHistoryDialog(
         onDismissRequest = onDismiss,
         archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         scrollableBody = false,
-        compactHeightScrollAdaptive = false,
+        compactHeightScrollAdaptive = true,
+        compactBodyHeaderReserve = 180.dp,
         closeTestTag = "lsl_history_close_button",
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
         ),
     ) {
+        val cs = MaterialTheme.colorScheme
+        val twoColumn = LocalAdaptiveDialogSpec.current.twoColumn
+        val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("lsl_history_dialog"),
             verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
         ) {
-            if (selectedRevision != null && baselineSource != null) {
-                ThemedFlowActionRow(
-                    horizontalSpacing = density.itemSpacing,
-                    verticalSpacing = density.itemSpacing,
-                ) {
-                    ThemedChip(
-                        selected = compareMode == ScriptDiffCompareMode.CURRENT_DRAFT,
-                        onClick = { compareMode = ScriptDiffCompareMode.CURRENT_DRAFT },
-                        label = {
-                            Text(
-                                text = stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_history_compare_current),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        modifier = Modifier.testTag("lsl_diff_compare_current"),
-                    )
-                    ThemedChip(
-                        selected = compareMode == ScriptDiffCompareMode.LIVE_SOURCE,
-                        onClick = { compareMode = ScriptDiffCompareMode.LIVE_SOURCE },
-                        label = {
-                            Text(
-                                text = stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_history_compare_live),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        modifier = Modifier.testTag("lsl_diff_compare_live"),
-                    )
-                }
-            }
-
             if (revisions.isEmpty() && baselineSource == null) {
                 Text(
                     text = stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_history_empty),
@@ -261,227 +237,320 @@ fun LslScriptRevisionHistoryDialog(
                         .testTag("lsl_history_empty"),
                 )
             } else {
-                LazyColumn(
-                    modifier = Modifier
+                MovableTwoPaneContainer(
+                    useTwoPane = twoColumn,
+                    layoutKey = Pair(twoColumn, isUnifiedScroll),
+                    twoPaneModifier = Modifier
                         .fillMaxWidth()
-                        .weight(0.4f, fill = false)
-                        .testTag("lsl_revision_list"),
-                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
-                ) {
-                    if (baselineSource != null) {
-                        item(key = "live_diff") {
-                            val isSelected = selectedRevision == null
-                            ThemedClickableSurface(
-                                onClick = { selectedRevisionId = null },
-                                color = if (isSelected) {
-                                    cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
-                                } else {
-                                    cs.surfaceContainerLow
-                                },
+                        .weight(1f, fill = false),
+                    stackedModifier = if (isUnifiedScroll) {
+                        Modifier.fillMaxWidth()
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                    },
+                    primaryTwoPaneModifier = { Modifier.weight(0.4f) },
+                    secondaryTwoPaneModifier = { Modifier.weight(0.6f) },
+                    primaryStackedModifier = {
+                        if (isUnifiedScroll) {
+                            Modifier.fillMaxWidth()
+                        } else {
+                            Modifier
+                                .fillMaxWidth()
+                                .weight(0.5f, fill = false)
+                        }
+                    },
+                    secondaryStackedModifier = {
+                        if (isUnifiedScroll) {
+                            Modifier.fillMaxWidth()
+                        } else {
+                            Modifier
+                                .fillMaxWidth()
+                                .weight(0.5f, fill = false)
+                        }
+                    },
+                    horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
+                    verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
+                    divider = {
+                        ThemedVerticalDivider(style = ThemedDividerStyle.SUBTLE)
+                    },
+                    primaryContent = { paneModifier ->
+                        Column(
+                            modifier = paneModifier.testTag("lsl_history_revisions_pane"),
+                            verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
+                        ) {
+                            if (selectedRevision != null && baselineSource != null) {
+                                ThemedFlowActionRow(
+                                    horizontalSpacing = density.itemSpacing,
+                                    verticalSpacing = density.itemSpacing,
+                                ) {
+                                    ThemedChip(
+                                        selected = compareMode == ScriptDiffCompareMode.CURRENT_DRAFT,
+                                        onClick = { compareMode = ScriptDiffCompareMode.CURRENT_DRAFT },
+                                        label = {
+                                            Text(
+                                                text = stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_history_compare_current),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("lsl_diff_compare_current"),
+                                    )
+                                    ThemedChip(
+                                        selected = compareMode == ScriptDiffCompareMode.LIVE_SOURCE,
+                                        onClick = { compareMode = ScriptDiffCompareMode.LIVE_SOURCE },
+                                        label = {
+                                            Text(
+                                                text = stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_history_compare_live),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("lsl_diff_compare_live"),
+                                    )
+                                }
+                            }
+
+                            LazyColumn(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .testTag("lsl_revision_live_diff_item"),
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = density.controlHorizontalPadding, vertical = density.itemSpacing),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Action.Compare,
-                                        contentDescription = null,
-                                        tint = cs.primary,
-                                        modifier = Modifier.size(18.dp),
+                                    .adaptiveDialogListHeight(
+                                        columnScope = this,
+                                        unifiedScrollMaxHeight = 200.dp,
                                     )
-                                    Text(
-                                        text = stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_history_current_vs_live),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                        color = cs.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
+                                    .testTag("lsl_revision_list"),
+                                verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
+                            ) {
+                                if (baselineSource != null) {
+                                    item(key = "live_diff") {
+                                        val isSelected = selectedRevision == null
+                                        ThemedClickableSurface(
+                                            onClick = { selectedRevisionId = null },
+                                            color = if (isSelected) {
+                                                cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
+                                            } else {
+                                                cs.surfaceContainerLow
+                                            },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("lsl_revision_live_diff_item"),
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = density.controlHorizontalPadding, vertical = density.itemSpacing),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
+                                            ) {
+                                                Icon(
+                                                    imageVector = LinkpointIcons.Action.Compare,
+                                                    contentDescription = null,
+                                                    tint = cs.primary,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                                Text(
+                                                    text = stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_history_current_vs_live),
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                                    color = cs.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                itemsIndexed(items = revisions, key = { _, rev -> rev.id }) { index, rev ->
+                                    RevisionRowItem(
+                                        revision = rev,
+                                        selected = rev.id == selectedRevisionId,
+                                        index = index,
+                                        onSelect = { selectedRevisionId = rev.id },
                                     )
                                 }
                             }
                         }
-                    }
-
-                    itemsIndexed(items = revisions, key = { _, rev -> rev.id }) { index, rev ->
-                        RevisionRowItem(
-                            revision = rev,
-                            selected = rev.id == selectedRevisionId,
-                            index = index,
-                            onSelect = { selectedRevisionId = rev.id },
-                        )
-                    }
-                }
-
-                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-
-                // Diff summary header + Rollback button
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
-                ) {
-                    Text(
-                        text = if (diffResult.hasChanges) {
-                            stringResource(
-                                FeatureWorldToolsR.string.world_lsl_script_editor_history_diff_summary,
-                                diffResult.addedLines,
-                                diffResult.removedLines,
-                            )
-                        } else {
-                            stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_history_diff_identical)
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("lsl_diff_summary"),
-                    )
-                    if (selectedRevision != null && !readOnly) {
-                        ThemedButton(
-                            onClick = { onRollback(selectedRevision) },
-                            variant = ThemedButtonVariant.PRIMARY,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("lsl_revision_rollback_button"),
+                    },
+                    secondaryContent = { paneModifier ->
+                        Column(
+                            modifier = paneModifier.testTag("lsl_history_diff_pane"),
+                            verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
                         ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.ResetUndo,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(look.densityTokens.microSpacing))
-                            Text(
-                                text = stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_history_rollback),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
+                            if (!twoColumn) {
+                                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                            }
 
-                if (diffResult.truncated) {
-                    Text(
-                        text = stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_history_diff_truncated),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.tertiary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                // Unified diff preview
-                ThemedSurface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(0.6f, fill = false)
-                        .heightIn(min = 120.dp)
-                        .testTag("lsl_revision_diff_preview"),
-                    containerColor = cs.surfaceContainerLowest,
-                ) {
-                    if (!diffResult.hasChanges) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(density.sectionSpacing),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_history_diff_identical),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
-                    } else {
-                        val hScroll = rememberScrollState()
-                        val codeStyle = MaterialTheme.typography.bodySmall.copy(
-                            fontFamily = look.monoFontFamily,
-                        )
-                        val addedBg = cs.themedSubtleContainerTint(ContainerTone.SECONDARY)
-                        val removedBg = cs.themedSubtleContainerTint(ContainerTone.ERROR)
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = density.itemSpacing),
-                        ) {
-                            diffResult.hunks.forEachIndexed { hunkIdx, hunk ->
-                                item(key = "hunk_hdr_$hunkIdx") {
-                                    Text(
-                                        text = "@@ -${hunk.oldStart},${hunk.oldCount} +${hunk.newStart},${hunk.newCount} @@",
-                                        style = codeStyle,
-                                        color = cs.primary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                            // Diff summary header + Rollback button
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
+                            ) {
+                                Text(
+                                    text = if (diffResult.hasChanges) {
+                                        stringResource(
+                                            FeatureWorldToolsR.string.world_lsl_script_editor_history_diff_summary,
+                                            diffResult.addedLines,
+                                            diffResult.removedLines,
+                                        )
+                                    } else {
+                                        stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_history_diff_identical)
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("lsl_diff_summary"),
+                                )
+                                if (selectedRevision != null && !readOnly) {
+                                    ThemedButton(
+                                        onClick = { onRollback(selectedRevision) },
+                                        variant = ThemedButtonVariant.PRIMARY,
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(cs.surfaceContainerLow)
-                                            .padding(horizontal = density.controlHorizontalPadding, vertical = 2.dp),
-                                    )
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("lsl_revision_rollback_button"),
+                                    ) {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Action.ResetUndo,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Spacer(Modifier.width(look.densityTokens.microSpacing))
+                                        Text(
+                                            text = stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_history_rollback),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
-                                itemsIndexed(
-                                    items = hunk.lines,
-                                    key = { lineIdx, _ -> "hunk_${hunkIdx}_line_$lineIdx" },
-                                ) { _, line ->
-                                    val prefix = when (line.kind) {
-                                        ScriptDiffLineKind.ADDED -> "+"
-                                        ScriptDiffLineKind.REMOVED -> "-"
-                                        ScriptDiffLineKind.UNCHANGED -> " "
-                                    }
-                                    val rowBg = when (line.kind) {
-                                        ScriptDiffLineKind.ADDED -> addedBg
-                                        ScriptDiffLineKind.REMOVED -> removedBg
-                                        ScriptDiffLineKind.UNCHANGED -> cs.surfaceContainerLowest
-                                    }
-                                    val prefixColor = when (line.kind) {
-                                        ScriptDiffLineKind.ADDED -> lp.ok
-                                        ScriptDiffLineKind.REMOVED -> cs.error
-                                        ScriptDiffLineKind.UNCHANGED -> lp.mutedOnSurface
-                                    }
-                                    val lineNoLabel = (line.newLineNumber ?: line.oldLineNumber)?.toString().orEmpty()
-                                    Row(
+                            }
+
+                            if (diffResult.truncated) {
+                                Text(
+                                    text = stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_history_diff_truncated),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.tertiary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+
+                            // Unified diff preview
+                            ThemedSurface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .adaptiveDialogListHeight(
+                                        columnScope = this,
+                                        unifiedScrollMinHeight = 120.dp,
+                                        unifiedScrollMaxHeight = 240.dp,
+                                    )
+                                    .heightIn(min = 120.dp)
+                                    .testTag("lsl_revision_diff_preview"),
+                                containerColor = cs.surfaceContainerLowest,
+                            ) {
+                                if (!diffResult.hasChanges) {
+                                    Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .background(rowBg)
-                                            .horizontalScroll(hScroll)
-                                            .padding(horizontal = density.itemSpacing, vertical = 1.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
+                                            .padding(density.sectionSpacing),
+                                        contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
-                                            text = lineNoLabel,
-                                            style = codeStyle.copy(fontFeatureSettings = "tnum"),
-                                            color = lp.mutedOnSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.width(36.dp),
+                                            text = stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_history_diff_identical),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = cs.onSurfaceVariant,
                                         )
-                                        Text(
-                                            text = prefix,
-                                            style = codeStyle,
-                                            color = prefixColor,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.width(14.dp),
-                                        )
-                                        Text(
-                                            text = line.text,
-                                            style = codeStyle,
-                                            color = cs.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
+                                    }
+                                } else {
+                                    val hScroll = rememberScrollState()
+                                    val codeStyle = MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = look.monoFontFamily,
+                                    )
+                                    val addedBg = cs.themedSubtleContainerTint(ContainerTone.SECONDARY)
+                                    val removedBg = cs.themedSubtleContainerTint(ContainerTone.ERROR)
+                                    LazyColumn(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = density.itemSpacing),
+                                    ) {
+                                        diffResult.hunks.forEachIndexed { hunkIdx, hunk ->
+                                            item(key = "hunk_hdr_$hunkIdx") {
+                                                Text(
+                                                    text = "@@ -${hunk.oldStart},${hunk.oldCount} +${hunk.newStart},${hunk.newCount} @@",
+                                                    style = codeStyle,
+                                                    color = cs.primary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .background(cs.surfaceContainerLow)
+                                                        .padding(horizontal = density.controlHorizontalPadding, vertical = 2.dp),
+                                                )
+                                            }
+                                            itemsIndexed(
+                                                items = hunk.lines,
+                                                key = { lineIdx, _ -> "hunk_${hunkIdx}_line_$lineIdx" },
+                                            ) { _, line ->
+                                                val prefix = when (line.kind) {
+                                                    ScriptDiffLineKind.ADDED -> "+"
+                                                    ScriptDiffLineKind.REMOVED -> "-"
+                                                    ScriptDiffLineKind.UNCHANGED -> " "
+                                                }
+                                                val rowBg = when (line.kind) {
+                                                    ScriptDiffLineKind.ADDED -> addedBg
+                                                    ScriptDiffLineKind.REMOVED -> removedBg
+                                                    ScriptDiffLineKind.UNCHANGED -> cs.surfaceContainerLowest
+                                                }
+                                                val prefixColor = when (line.kind) {
+                                                    ScriptDiffLineKind.ADDED -> lp.ok
+                                                    ScriptDiffLineKind.REMOVED -> cs.error
+                                                    ScriptDiffLineKind.UNCHANGED -> lp.mutedOnSurface
+                                                }
+                                                val lineNoLabel = (line.newLineNumber ?: line.oldLineNumber)?.toString().orEmpty()
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .background(rowBg)
+                                                        .horizontalScroll(hScroll)
+                                                        .padding(horizontal = density.itemSpacing, vertical = 1.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    Text(
+                                                        text = lineNoLabel,
+                                                        style = codeStyle.copy(fontFeatureSettings = "tnum"),
+                                                        color = lp.mutedOnSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.width(36.dp),
+                                                    )
+                                                    Text(
+                                                        text = prefix,
+                                                        style = codeStyle,
+                                                        color = prefixColor,
+                                                        fontWeight = FontWeight.Bold,
+                                                        modifier = Modifier.width(14.dp),
+                                                    )
+                                                    Text(
+                                                        text = line.text,
+                                                        style = codeStyle,
+                                                        color = cs.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                }
+                    },
+                )
             }
         }
     }
@@ -521,6 +590,7 @@ private fun RevisionRowItem(
             .fillMaxWidth()
             .testTag("lsl_revision_item_$index"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -533,7 +603,7 @@ private fun RevisionRowItem(
                     text = kindLabel,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -541,7 +611,7 @@ private fun RevisionRowItem(
                 Text(
                     text = formattedTime,
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -550,13 +620,13 @@ private fun RevisionRowItem(
             Box(
                 modifier = Modifier
                     .clip(look.badgeShape)
-                    .background(cs.surfaceContainerHigh)
+                    .background(contentCs.surfaceContainerHigh)
                     .padding(horizontal = look.densityTokens.compactSpacing, vertical = 2.dp),
             ) {
                 Text(
                     text = revision.target,
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -567,7 +637,7 @@ private fun RevisionRowItem(
                     Box(
                         modifier = Modifier
                             .clip(look.badgeShape)
-                            .background(cs.themedSubtleContainerTint(ContainerTone.SECONDARY))
+                            .background(contentCs.themedSubtleContainerTint(ContainerTone.SECONDARY))
                             .padding(horizontal = look.densityTokens.compactSpacing, vertical = 2.dp)
                             .testTag("lsl_revision_badge_compiled_$index"),
                     ) {
@@ -590,14 +660,14 @@ private fun RevisionRowItem(
                     Box(
                         modifier = Modifier
                             .clip(look.badgeShape)
-                            .background(cs.themedSubtleContainerTint(ContainerTone.ERROR))
+                            .background(contentCs.themedSubtleContainerTint(ContainerTone.ERROR))
                             .padding(horizontal = look.densityTokens.compactSpacing, vertical = 2.dp)
                             .testTag("lsl_revision_badge_failed_$index"),
                     ) {
                         Text(
                             text = failLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.error,
+                            color = contentCs.error,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

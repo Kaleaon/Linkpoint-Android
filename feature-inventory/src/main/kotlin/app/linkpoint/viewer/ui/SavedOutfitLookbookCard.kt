@@ -31,11 +31,12 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedCard
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import java.util.UUID
@@ -203,7 +204,7 @@ fun SavedOutfitLookbookCard(
         modifier = modifier.testTag("outfit_card_${folder.id}"),
         border = if (isActiveOutfit) look.borderStroke(cs.primary, width = look.emphasisBorderWidth()) else null,
         accentBarColor = if (isActiveOutfit) cs.primary else null,
-        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: full-bleed thumbnail header at top of outfit card
+        contentPadding = PaddingValues(),
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
@@ -223,7 +224,7 @@ fun SavedOutfitLookbookCard(
                 invSnapshot = inv,
             )
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointLook.current.densityTokens.cardPadding, vertical = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointLook.current.densityTokens.cardPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Row(
@@ -231,7 +232,8 @@ fun SavedOutfitLookbookCard(
                     Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .audioClickable(
+                        .themedAudioClickable(
+                            drawBorder = false,
                             role = Role.Button,
                             onClickLabel = stringResource(
                                 if (isExpanded) ViewerResourceBridge.stringResByName("outfits_collapse_contents_cd", "Hide outfit contents") else ViewerResourceBridge.stringResByName("outfits_expand_contents_cd", "Show outfit contents"),
@@ -393,7 +395,7 @@ fun SavedOutfitLookbookCard(
                     } else {
                         null
                     },
-                    modifier = Modifier.padding(bottom = 6.dp),
+                    modifier = Modifier.padding(bottom = LocalLinkpointDensity.current.compactSpacing),
                 )
             }
         }

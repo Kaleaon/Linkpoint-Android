@@ -659,8 +659,8 @@ fun ArSpatialInspectorContent(
                         .padding(
                             start = horizontalChromePadding,
                             end = horizontalChromePadding,
-                            top = if (isCompactHeight) 6.dp else density.cardPadding,
-                            bottom = if (isCompactHeight) 4.dp else density.listSpacing,
+                            top = if (isCompactHeight) LocalLinkpointDensity.current.compactSpacing else density.cardPadding,
+                            bottom = if (isCompactHeight) LocalLinkpointDensity.current.microSpacing else density.listSpacing,
                         ),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) density.compactSpacing else density.listSpacing),
@@ -695,7 +695,7 @@ fun ArSpatialInspectorContent(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(
                                     horizontal = density.menuItemHorizontalPadding,
-                                    vertical = if (isCompactHeight) 4.dp else 6.dp,
+                                    vertical = if (isCompactHeight) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.compactSpacing,
                                 ),
                             )
                         }
@@ -738,7 +738,7 @@ fun ArSpatialInspectorContent(
                         .padding(
                             start = horizontalChromePadding,
                             end = horizontalChromePadding,
-                            top = if (isCompactHeight) 4.dp else density.listSpacing,
+                            top = if (isCompactHeight) LocalLinkpointDensity.current.microSpacing else density.listSpacing,
                             bottom = if (isCompactHeight) density.listSpacing else density.sectionSpacing,
                         )
                         .then(
@@ -965,7 +965,7 @@ private fun MetricCalloutPill(
             // Keep the full text metrics; reclaim padding from non-interactive callouts.
             modifier = Modifier.padding(
                 horizontal = LocalLinkpointDensity.current.listSpacing,
-                vertical = if (compact) 0.dp else 4.dp,
+                vertical = if (compact) 0.dp else LocalLinkpointDensity.current.microSpacing,
             ),
         )
     }
@@ -1047,7 +1047,7 @@ private fun ArInspectorBottomDock(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.microSpacing)
                         .testTag("ar_spatial_inspector_lod_row"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),

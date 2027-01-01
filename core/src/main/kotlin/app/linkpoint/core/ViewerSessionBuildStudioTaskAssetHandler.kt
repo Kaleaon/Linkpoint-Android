@@ -89,7 +89,7 @@ internal fun ViewerSession.createTaskScriptImpl(
         reqAgentId = reqAgentId,
         reqSessionId = reqSessionId,
     )
-    system("Created script \"$name\" in object #$localId")
+    system(SystemChatReason.CreatedScriptInObject(name, localId))
 }
 
 private fun ViewerSession.scheduleTaskDropFolderRefresh(
@@ -212,11 +212,11 @@ internal fun ViewerSession.copyInventoryToTaskImpl(localId: Long, item: Inventor
         )
     }
     system(
-        if (currentItem.canOwnerCopy) {
-            "Added \"${currentItem.name}\" to object #$localId"
-        } else {
-            "Moved \"${currentItem.name}\" to object #$localId"
-        },
+        SystemChatReason.DroppedItemIntoObject(
+            itemName = currentItem.name,
+            localId = localId,
+            copied = currentItem.canOwnerCopy,
+        ),
     )
 }
 
@@ -286,7 +286,7 @@ internal fun ViewerSession.updateTaskInventoryItemPermissionsImpl(
         reqAgentId = reqAgentId,
         reqSessionId = reqSessionId,
     )
-    system("Requested permission update for \"${item.name}\" in object #$localId; verify refreshed contents")
+    system(SystemChatReason.RequestedObjectItemPermissionUpdate(item.name, localId))
 }
 
 internal suspend fun ViewerSession.bulkUpdateTaskInventoryPermissionsImpl(
@@ -367,7 +367,7 @@ internal fun ViewerSession.resetScriptImpl(objectId: UUID, itemId: UUID): Boolea
     if (!worldInteractionRlvaGate.requireRlvaEditAllowed(objectId = objectId)) return false
     requireCanModifyTaskObject(objectId = objectId)
     circuit!!.send(Messages.scriptReset(agentId, sessionId, objectId, itemId))
-    system("Reset script")
+    system(SystemChatReason.ResetScript)
     return true
 }
 
@@ -413,6 +413,7 @@ internal suspend fun ViewerSession.fetchAssetTextImpl(assetId: UUID, assetType: 
  * then HTTP `GetTexture` / `ViewerAsset`, and finally UDP `RequestImage` fallback.
  */
 internal suspend fun ViewerSession.fetchRawTextureBytesForExportImpl(textureId: UUID): ByteArray? {
+    requireRlvaCanViewTexture()
     // The null UUID and Bakes on Mesh sentinels name no texture asset:
     // never serve a poisoned disk entry or download ?texture_id= for
     // one. The blank and built-in invisible textures stay fetchable --
@@ -459,6 +460,8 @@ internal suspend fun ViewerSession.fetchRawAssetBytesForExportImpl(assetId: UUID
     if (assetType == 0 || assetType == 12 || assetType == 15 || assetType == 18 || assetType == 19) {
         return fetchRawTextureBytesForExport(assetId)
     }
+    if (assetType == 7) requireRlvaCanViewNote()
+    if (assetType == 10) requireRlvaCanViewScript()
     // Non-texture export (sound/notecard/script/animation/material):
     // the null UUID and the blank/invisible/default-avatar/BoM
     // texture sentinels can
@@ -519,6 +522,9 @@ internal suspend fun ViewerSession.fetchTaskAssetBytesImpl(
     ownerId: UUID? = null,
     assetId: UUID? = null,
 ): ByteArray {
+    if (assetType == 0 || assetType == 12 || assetType == 15 || assetType == 18 || assetType == 19) {
+        requireRlvaCanViewTexture()
+    }
     if (assetType == 7) requireRlvaCanViewNote()
     if (assetType == 10) requireRlvaCanViewScript()
     // The null UUID and the blank/invisible/BoM texture sentinels can

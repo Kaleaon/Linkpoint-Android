@@ -32,6 +32,7 @@ import app.linkpoint.core.tools.AoLocomotionState
 import app.linkpoint.core.tools.AoProfile
 import app.linkpoint.core.tools.AoRuntimeState
 import app.linkpoint.core.tools.AoSet
+import app.linkpoint.core.tools.AoSitOverrideMode
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.ExternalAoConflictKind
 import app.linkpoint.viewer.data.Prefs
@@ -508,7 +509,8 @@ class ViewerHostExternalAoDetectionTest {
         val standId = UUID.randomUUID()
         val hudPostureAnimId = UUID.randomUUID()
         val hudBentoAnimId = UUID.randomUUID()
-        val hudObjId = UUID.randomUUID()
+        val bentoHudObjId = UUID.randomUUID()
+        val aoHudObjId = UUID.randomUUID()
 
         val releaseDecodeGate = CompletableDeferred<Unit>()
         val animPayloads = mapOf(
@@ -560,9 +562,17 @@ class ViewerHostExternalAoDetectionTest {
                 host.session.scene.putObject(
                     SimObject(
                         localId = 40L,
-                        fullId = hudObjId,
+                        fullId = bentoHudObjId,
                         parentId = 1L,
                         attachmentPoint = app.linkpoint.core.scene.AttachmentPoint.HUD_TOP_RIGHT,
+                    ),
+                )
+                host.session.scene.putObject(
+                    SimObject(
+                        localId = 41L,
+                        fullId = aoHudObjId,
+                        parentId = 1L,
+                        attachmentPoint = app.linkpoint.core.scene.AttachmentPoint.HUD_BOTTOM_RIGHT,
                     ),
                 )
 
@@ -575,7 +585,7 @@ class ViewerHostExternalAoDetectionTest {
                     host = host,
                     avatarId = agentId,
                     animations = listOf(AvatarAnimations.STAND_ID, standId, hudBentoAnimId),
-                    sources = listOf(hudObjId),
+                    sources = listOf(bentoHudObjId),
                 )
                 host.evaluateAoNowInternal(allowManualStopRestart = false)
                 assertFalse(host.aoRuntime.value.yieldedToHudAo)
@@ -586,7 +596,7 @@ class ViewerHostExternalAoDetectionTest {
                     host = host,
                     avatarId = agentId,
                     animations = listOf(AvatarAnimations.STAND_ID, hudBentoAnimId, hudPostureAnimId),
-                    sources = listOf(hudObjId),
+                    sources = listOf(bentoHudObjId, aoHudObjId),
                 )
                 host.evaluateAoNowInternal(allowManualStopRestart = false)
                 assertFalse("Uncached HUD anim must not block or prematurely yield", host.aoRuntime.value.yieldedToHudAo)
@@ -656,6 +666,126 @@ class ViewerHostExternalAoDetectionTest {
             assertEquals("Scheduler must stay paused when yielded to BODY_ATTACHMENT", 0, cycleCount)
         } finally {
             job.cancel()
+        }
+    }
+
+    @Test
+    fun bentoHudOnScriptedFurnitureWithAlwaysSitOverridePlaysClientSitWithoutConflictBanner() = runBlocking {
+        val host = createHost("bento_furniture_always_sit")
+        val standId = UUID.randomUUID()
+        val sitId = UUID.randomUUID()
+        val bentoFaceAnimId = UUID.randomUUID()
+        val chairSitAnimId = UUID.randomUUID()
+        val bentoHudObjId = UUID.randomUUID()
+        val chairObjId = UUID.randomUUID()
+
+        val animPayloads = mapOf(
+            bentoFaceAnimId.toString() to buildV01AnimBytes("mFaceLipUpperCenter", "mHandIndex1Left"),
+            chairSitAnimId.toString() to buildV01AnimBytes("mPelvis", "mTorso"),
+        )
+        val fakeHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val animId = url.substringAfter("animation_id=").substringBefore('&')
+                val bytes = animPayloads[animId] ?: return HttpResponse(404, ByteArray(0), emptyMap())
+                return HttpResponse(200, bytes, emptyMap())
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0), emptyMap())
+        }
+
+        val testScope = liveIoTestScope().also { createdScopes += it }
+        val testFetcher = AnimFetcher(
+            http = fakeHttp,
+            scope = testScope,
+            capability = { "https://sim.example.test/cap/anim" },
+        )
+        host.session.animFetcher = testFetcher
+
+        val set = AoSet(
+            id = "main",
+            name = "Main AO",
+            slots = mapOf(
+                AoSlot.STAND to listOf(AoAnimEntry(UUID.randomUUID(), standId, "Stand 1")),
+                AoSlot.SIT to listOf(AoAnimEntry(UUID.randomUUID(), sitId, "Sit 1")),
+            ),
+            yieldToHudAo = true,
+            sitOverrideMode = AoSitOverrideMode.ALWAYS,
+        )
+        host.updateAoProfile { AoProfile(enabled = true, activeSetId = "main", sets = listOf(set)) }
+
+        CapturingUdpSim().use { sim ->
+            val (circuit, agentId) = attachConnectedSession(host, sim, testScope)
+            try {
+                host.session.scene.putObject(
+                    SimObject(
+                        localId = 40L,
+                        fullId = bentoHudObjId,
+                        parentId = 1L,
+                        attachmentPoint = app.linkpoint.core.scene.AttachmentPoint.HUD_TOP_LEFT,
+                    ),
+                )
+                host.session.scene.putObject(
+                    SimObject(
+                        localId = 50L,
+                        fullId = chairObjId,
+                        parentId = 0L,
+                    ),
+                )
+
+                awaitCondition(host, sim, { "initial AO stand starts (runtime=${host.aoRuntime.value})" }) {
+                    host.aoRuntime.value.playingAssetId == standId
+                }
+
+                // Pre-decode animations and start Bento HUD facial animation.
+                val _ = testFetcher.request(bentoFaceAnimId)!!.await()
+                val _ = testFetcher.request(chairSitAnimId)!!.await()
+                deliverAvatarAnimation(
+                    host = host,
+                    avatarId = agentId,
+                    animations = listOf(AvatarAnimations.STAND_ID, standId, bentoFaceAnimId),
+                    sources = listOf(bentoHudObjId),
+                )
+                host.evaluateAoNowInternal(allowManualStopRestart = false)
+                assertFalse(host.aoRuntime.value.externalAoConflictDetected)
+
+                // Sit on scripted chair: parent avatar to chair and deliver chair sit posture animation.
+                host.session.scene.putObject(
+                    SimObject(
+                        localId = 1L,
+                        fullId = agentId,
+                        parentId = 50L,
+                        pcode = PCode.AVATAR,
+                    ),
+                )
+                deliverAvatarAnimation(
+                    host = host,
+                    avatarId = agentId,
+                    animations = listOf(AvatarAnimations.STAND_ID, bentoFaceAnimId, chairSitAnimId),
+                    sources = listOf(bentoHudObjId, chairObjId),
+                )
+
+                awaitCondition(host, sim, { "Client AO plays SIT clip without Bento conflict banner (runtime=${host.aoRuntime.value})" }) {
+                    host.aoRuntime.value.playingAssetId == sitId &&
+                        !host.aoRuntime.value.yieldedToHudAo &&
+                        !host.aoRuntime.value.externalAoConflictDetected &&
+                        host.aoRuntime.value.externalAoConflictKind == null &&
+                        sim.agentAnimations.any { updates -> updates.any { it == (sitId to true) } }
+                }
+            } finally {
+                circuit.close()
+            }
         }
     }
 }

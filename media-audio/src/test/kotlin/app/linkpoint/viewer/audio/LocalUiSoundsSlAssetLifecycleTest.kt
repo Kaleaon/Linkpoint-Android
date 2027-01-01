@@ -131,8 +131,9 @@ class LocalUiSoundsSlAssetLifecycleTest {
         var lastOnFailed: (() -> Unit)? = null
         var playResult: Boolean = true
 
-        override fun preload(soundIds: Collection<UUID>) {
+        override fun preload(soundIds: Collection<UUID>): List<UUID> {
             val _ = preloadedIds.addAll(soundIds)
+            return soundIds.toList()
         }
 
         override fun isAssetReady(soundId: UUID): Boolean {

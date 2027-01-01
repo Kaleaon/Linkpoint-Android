@@ -69,6 +69,10 @@
     <string name="enum_action_category_interaction">상호작용</string>
     <string name="enum_action_category_interface">인터페이스</string>
     <string name="enum_action_category_movement">이동</string>
+    <string name="enum_action_wheel_mode_hold">길게 눌러 열기</string>
+    <string name="enum_action_wheel_mode_hold_summary">트리거 버튼을 길게 눌러 열고 오른쪽 스틱으로 선택한 뒤 놓아 확정합니다.</string>
+    <string name="enum_action_wheel_mode_toggle">탭하여 전환</string>
+    <string name="enum_action_wheel_mode_toggle_summary">한 번 눌러 열고 오른쪽 스틱 또는 방향 패드로 선택한 뒤 A로 확정하거나 B로 취소합니다.</string>
     <string name="enum_anti_aliasing_mode_fxaa">FXAA</string>
     <string name="enum_anti_aliasing_mode_fxaa_short_label">FXAA</string>
     <string name="enum_anti_aliasing_mode_msaa_4x">MSAA 4x</string>
@@ -149,8 +153,10 @@
     <string name="enum_palette_family_daylight">주광</string>
     <string name="enum_palette_family_dynamic">다이내믹</string>
     <string name="enum_palette_family_metal_jewel">메탈 및 주얼</string>
+    <string name="enum_palette_family_modern_dark">모던 및 다크</string>
     <string name="enum_palette_family_terminal_neon">터미널 및 네온</string>
     <string name="enum_parcel_admin_tab_access">접근 및 반환</string>
+    <string name="enum_parcel_admin_tab_environment">환경</string>
     <string name="enum_parcel_admin_tab_estate">토지 및 에스테이트</string>
     <string name="enum_parcel_admin_tab_experiences">익스피리언스</string>
     <string name="enum_parcel_admin_tab_general">일반</string>
@@ -194,6 +200,7 @@
     <string name="enum_world_action_jump_fly_up">점프 / 위로 비행</string>
     <string name="enum_world_action_move_backward">뒤로 이동</string>
     <string name="enum_world_action_move_forward">앞으로 이동</string>
+    <string name="enum_world_action_open_action_wheel">액션 휠</string>
     <string name="enum_world_action_open_quick_menu">빠른 메뉴 열기</string>
     <string name="enum_world_action_orbit_down">카메라 아래로 공전</string>
     <string name="enum_world_action_orbit_left">카메라 왼쪽으로 공전</string>
@@ -250,7 +257,7 @@
     <string name="region_debug_console_copy_error_line">[%1$s] 오류: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— %1$s 입장 —</string>
     <string name="region_debug_console_error_badge">오류</string>
-    <string name="region_debug_console_error_capability_unavailable">시뮬레이터가 SimConsoleAsync 또는 SimConsole을 지원하지 않습니다.</string>
+    <string name="region_debug_console_error_capability_unavailable">이 리전은 디버그 콘솔을 지원하지 않습니다.</string>
     <string name="region_debug_console_error_http">%1$s 실패(HTTP %2$d).</string>
     <string name="region_debug_console_error_not_connected">시뮬레이터에 연결되어 있지 않습니다.</string>
     <string name="region_debug_console_error_permission_denied">에스테이트 관리자 또는 리전 소유자 권한이 필요합니다.</string>
@@ -594,6 +601,11 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">제한 기기 등급이 활성화되어 있습니다 — 프레임 보호를 위해 빛줄기, 하늘 오로라, 블룸 조절이 비활성화됩니다.</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">발열 보호 활성화됨 — 기기가 식을 때까지 빛줄기, 하늘 오로라, 블룸 조절이 일시 중지됩니다.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">제한 기기 등급이 활성화되어 있습니다 — TAA, 4x MSAA, SSAO, SSR은 비활성화되며 Filament에서 없음 및 FXAA는 계속 선택할 수 있습니다.</string>
+    <string name="settings_graphics_phototools_weather_battery_saver_notice">배터리 절약 모드가 활성화되어 있습니다 — 해제할 때까지 강수, 바람, 번개 및 실내 가림 조절이 일시 중지됩니다.</string>
+    <string name="settings_graphics_phototools_weather_constrained_notice">제한 기기 등급이 활성화되어 있습니다 — 날씨 조절은 계속 사용할 수 있으며 프레임 보호를 위해 강수량이 최대 %1$d방울로 제한됩니다.</string>
+    <string name="settings_graphics_phototools_weather_game_mode_battery_notice">게임 모드(배터리)가 활성화되어 있습니다 — 배터리 모드를 해제할 때까지 강수, 바람, 번개 및 실내 가림 조절이 일시 중지됩니다.</string>
+    <string name="settings_graphics_phototools_weather_os_power_saver_notice">OS 절전 모드가 활성화되어 있습니다 — 해제할 때까지 강수, 바람, 번개 및 실내 가림 조절이 일시 중지됩니다.</string>
+    <string name="settings_graphics_phototools_weather_thermal_notice">발열 보호 활성화됨 — 기기가 식을 때까지 강수, 바람, 번개 및 실내 가림 조절이 일시 중지됩니다.</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="other">" · 미리보기 밉 %1$d개 선로드, %2$d개 업그레이드"</item>
     </plurals>
@@ -606,7 +618,7 @@
     <string name="settings_graphics_sky_aurora_summary_constrained">제한 기기에서 선택 후처리 효과가 제한되어 비활성화됨</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">GPU 발열을 줄이기 위해 발열 보호가 활성화된 동안 일시 중지됨</string>
     <string name="settings_graphics_slider_effective_value">%1$s (활성 %2$s)</string>
-    <string name="settings_graphics_ssr_summary_battery_saver">배터리 Saver는 프레임 패싱을 보호하기 위해 활성</string>
+    <string name="settings_graphics_ssr_summary_battery_saver">배터리 절약 모드가 활성화되어 있는 동안 프레임 페이싱을 보호하기 위해 일시 중지됩니다</string>
     <string name="settings_graphics_ssr_summary_constrained">GPU 프레임 시간을 예산 내로 유지하기 위해 제한 기기에서는 비활성화됨</string>
     <string name="settings_graphics_ssr_summary_gles">화면 공간 반사는 OpenGL ES 3.0+가 필요합니다 (OpenGL ES 2.0에서는 사용 불가)</string>
     <string name="settings_graphics_ssr_summary_thermal">기기 온도를 안전하게 유지하기 위해 발열 보호가 활성화된 동안 일시 중지됨</string>
@@ -854,6 +866,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">하단 바 및 레일</string>
     <string name="settings_nav_layout_status_bottom_bar_only">하단 바 전용</string>
     <string name="settings_nav_layout_status_compact_bar">컴팩트 바 및 레일</string>
+    <string name="settings_nav_layout_status_compact_bar_only">컴팩트 바 전용</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">상단 피벗, 하단 바 및 레일</string>
     <string name="settings_nav_layout_status_dual_bars_only">상단 피벗 및 하단 바</string>
     <string name="settings_nav_layout_status_more_hub">더 보기 허브</string>
@@ -863,6 +876,7 @@
     <string name="settings_nav_layout_status_protected">필수 · 항상 접근 가능</string>
     <string name="settings_nav_layout_status_rail_only">와이드 레일 및 오버플로</string>
     <string name="settings_nav_layout_status_saved_compact_bar">저장됨 · 컴팩트 및 레일</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">저장됨 · 컴팩트 바 전용</string>
     <string name="settings_nav_layout_status_saved_more_hub">저장됨 · 더보기 허브</string>
     <string name="settings_nav_layout_status_saved_wide_rail">저장됨 · 와이드 레일</string>
     <string name="settings_nav_layout_status_swap_source">교체 대상으로 선택됨 · 다른 항목을 선택하세요</string>
@@ -1010,7 +1024,7 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">올바른 주민 UUID를 입력하세요(예: 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">먼저 주민을 검색하여 선택해 주세요.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">UUID 항목 숨기기</string>
-    <string name="settings_parcel_admin_hide_owner_cd">%1$s의 3D 강조 표시 해제</string>
+    <string name="settings_parcel_admin_hide_owner_cd">표시: %1$s의 3D 강조 표시 해제</string>
     <string name="settings_parcel_admin_highlight_group_label">그룹</string>
     <string name="settings_parcel_admin_highlight_others_label">기타</string>
     <string name="settings_parcel_admin_highlight_owner_label">소유자</string>
@@ -1094,7 +1108,7 @@
     <string name="settings_parcel_admin_show_group">그룹 표시</string>
     <string name="settings_parcel_admin_show_others">기타 표시</string>
     <string name="settings_parcel_admin_show_owner">표시</string>
-    <string name="settings_parcel_admin_show_owner_cd">%1$s의 오브젝트를 3D로 강조 표시</string>
+    <string name="settings_parcel_admin_show_owner_cd">표시: %1$s의 오브젝트를 3D로 강조 표시</string>
     <string name="settings_parcel_admin_sound_local_summary">제스처 및 오브젝트 소리를 토지 경계 내로 제한합니다</string>
     <string name="settings_parcel_admin_sound_local_title">이 토지로 소리 제한</string>
     <string name="settings_parcel_admin_subtitle">지역: %1$s · %2$d m² · 프림 %3$s/%4$s</string>
@@ -1193,6 +1207,7 @@
         <item quantity="other">프리셋 %1$d개</item>
     </plurals>
     <string name="settings_settings_theme_style_tagline_daylight">가독성 높은 페이퍼, 에어로, 시빅 및 빙하 라이트 테마</string>
+    <string name="settings_settings_theme_style_tagline_modern_dark">모던 다크 글래스, 메트로 및 익스프레시브 테마</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
     <string name="settings_sound_3d_ambient">3D 오브젝트 및 환경음</string>
     <string name="settings_sound_parcel_media">구획 미디어 오디오 및 비디오</string>

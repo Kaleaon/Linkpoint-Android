@@ -3,6 +3,7 @@ package app.linkpoint.viewer.security
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.util.Log
 import androidx.credentials.CreatePasswordRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
@@ -36,13 +37,19 @@ data class ResolvedCredentialIdentity(
     val matchedKnownGrid: Boolean,
 )
 
+/** Typed failure category for Android Credential Manager operations. */
+enum class CredentialFailureReason {
+    PROVIDER_ERROR,
+    UNEXPECTED,
+}
+
 /** Outcome of retrieving a saved password from Android Credential Manager. */
 sealed interface CredentialGetResult {
     data class Success(val id: String, val password: String) : CredentialGetResult
     data object Cancelled : CredentialGetResult
     data object NoCredential : CredentialGetResult
     data object Unsupported : CredentialGetResult
-    data class Failed(val message: String) : CredentialGetResult
+    data class Failed(val reason: CredentialFailureReason = CredentialFailureReason.UNEXPECTED) : CredentialGetResult
 }
 
 /** Outcome of saving a password to Android Credential Manager. */
@@ -50,7 +57,7 @@ sealed interface CredentialSaveResult {
     data object Saved : CredentialSaveResult
     data object Cancelled : CredentialSaveResult
     data object Unsupported : CredentialSaveResult
-    data class Failed(val message: String) : CredentialSaveResult
+    data class Failed(val reason: CredentialFailureReason = CredentialFailureReason.UNEXPECTED) : CredentialSaveResult
 }
 
 /**
@@ -167,11 +174,16 @@ object LoginCredentialPolicy {
 
         is GetCredentialUnsupportedException -> CredentialGetResult.Unsupported
 
-        else -> CredentialGetResult.Failed(
-            exception.errorMessage?.toString()?.takeIf { it.isNotBlank() }
-                ?: exception.message
-                ?: "Credential retrieval failed.",
-        )
+        else -> {
+            val _ = runCatching {
+                Log.w(
+                    "LoginCredentialGateway",
+                    "Credential retrieval failed (${exception::class.java.simpleName}): ${exception.errorMessage ?: exception.message}",
+                    exception,
+                )
+            }
+            CredentialGetResult.Failed(CredentialFailureReason.PROVIDER_ERROR)
+        }
     }
 
     fun mapCreateCredentialException(exception: CreateCredentialException): CredentialSaveResult = when (exception) {
@@ -181,11 +193,16 @@ object LoginCredentialPolicy {
         is CreateCredentialNoCreateOptionException,
         -> CredentialSaveResult.Unsupported
 
-        else -> CredentialSaveResult.Failed(
-            exception.errorMessage?.toString()?.takeIf { it.isNotBlank() }
-                ?: exception.message
-                ?: "Credential save failed.",
-        )
+        else -> {
+            val _ = runCatching {
+                Log.w(
+                    "LoginCredentialGateway",
+                    "Credential save failed (${exception::class.java.simpleName}): ${exception.errorMessage ?: exception.message}",
+                    exception,
+                )
+            }
+            CredentialSaveResult.Failed(CredentialFailureReason.PROVIDER_ERROR)
+        }
     }
 }
 
@@ -222,7 +239,10 @@ class AndroidLoginCredentialGateway(
     } catch (e: GetCredentialException) {
         LoginCredentialPolicy.mapGetCredentialException(e)
     } catch (e: Exception) {
-        CredentialGetResult.Failed(e.message ?: "Credential retrieval failed.")
+        val _ = runCatching {
+            Log.w("LoginCredentialGateway", "Unexpected credential retrieval error (${e::class.java.simpleName}): ${e.message}", e)
+        }
+        CredentialGetResult.Failed(CredentialFailureReason.UNEXPECTED)
     }
 
     override suspend fun savePasswordCredential(
@@ -239,7 +259,10 @@ class AndroidLoginCredentialGateway(
     } catch (e: CreateCredentialException) {
         LoginCredentialPolicy.mapCreateCredentialException(e)
     } catch (e: Exception) {
-        CredentialSaveResult.Failed(e.message ?: "Credential save failed.")
+        val _ = runCatching {
+            Log.w("LoginCredentialGateway", "Unexpected credential save error (${e::class.java.simpleName}): ${e.message}", e)
+        }
+        CredentialSaveResult.Failed(CredentialFailureReason.UNEXPECTED)
     }
 }
 

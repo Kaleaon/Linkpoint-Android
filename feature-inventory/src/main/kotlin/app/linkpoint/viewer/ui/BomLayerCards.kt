@@ -53,10 +53,9 @@ fun BomChannelInspectorCard(
             modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.listSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
+            ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = stringResource(diag.spec.labelRes()),
@@ -107,7 +106,7 @@ fun BomChannelInspectorCard(
             )
             if (onSketchChannel != null || (diag.hasLocalPreview && onClearLocalPreview != null)) {
                 ThemedFlowActionRow(
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = LocalLinkpointDensity.current.microSpacing),
                     horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
                     verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
                 ) {
@@ -235,11 +234,11 @@ fun WearableSlotStackCard(
             stack.layers.forEachIndexed { idx, layer ->
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
-                    shape = LocalLinkpointLook.current.badgeShape,
                     containerColor = contentCs.surfaceContainer,
+                    modifier = Modifier.testTag("bom_layer_row_${layer.itemId}"),
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
@@ -247,6 +246,7 @@ fun WearableSlotStackCard(
                             role = ThemedSurfaceRole.BADGE,
                             containerColor = contentCs.surfaceContainerHighest,
                             useDefaultBorder = false,
+                            allowBorderlessInBrutalist = false,
                         ) {
                             Text(
                                 text = when {
@@ -257,7 +257,7 @@ fun WearableSlotStackCard(
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 3.dp),
                             )
                         }
                         Text(
@@ -265,7 +265,7 @@ fun WearableSlotStackCard(
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+                            modifier = Modifier.weight(1f).padding(horizontal = LocalLinkpointDensity.current.microSpacing),
                         )
                         if (stack.allowsStacking && stack.layers.size > 1) {
                             ThemedIconButton(

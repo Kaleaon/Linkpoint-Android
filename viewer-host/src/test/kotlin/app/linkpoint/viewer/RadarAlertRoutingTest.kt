@@ -247,6 +247,8 @@ class RadarAlertRoutingTest {
             Prefs.KEY_RADAR_ALERT_CHAT_RANGE,
             Prefs.KEY_RADAR_ALERT_DRAW_DISTANCE,
             Prefs.KEY_RADAR_ALERT_REGION,
+            Prefs.KEY_RADAR_ALERT_YOUNG_AVATAR_ENABLED,
+            Prefs.KEY_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS,
             Prefs.KEY_RADAR_ALERT_LOCAL_CHAT,
             Prefs.KEY_RADAR_ALERT_TOAST,
             Prefs.KEY_RADAR_ALERT_SOUND,
@@ -255,6 +257,113 @@ class RadarAlertRoutingTest {
             val spec = PrefsKeyRegistry.resolve(key)
             assertNotNull("Expected '$key' in PrefsKeyRegistry", spec)
             assertEquals(SettingsCategory.SOCIAL_AO, spec!!.category)
+        }
+    }
+
+    @Test
+    fun youngAvatarAlertFormatsAgeAndRespectsEnabledMutedAndRlvaNameRestrictions() {
+        val newbie = UUID.randomUUID()
+        val event = RadarPresenceEvent(
+            avatarId = newbie,
+            displayName = "Aria Vance",
+            zone = RadarPresenceZone.YOUNG_AVATAR,
+            transition = RadarPresenceTransition.ENTER,
+            distanceMeters = 12.0,
+            timestampMs = 5_000L,
+            ageDays = 3,
+        )
+
+        assertEquals(
+            "Aria Vance entered the region (account age 3d)",
+            RadarAlertFormatter.formatMessage(event, canShowNames = true, canShowLocation = true),
+        )
+        assertTrue(
+            RadarAlertFormatter.shouldSuppress(
+                event = event,
+                mutedIds = emptySet(),
+                chatRangeEnabled = true,
+                drawDistanceEnabled = true,
+                regionEnabled = true,
+                youngAvatarEnabled = false,
+                canShowNames = true,
+            ),
+        )
+        assertTrue(
+            RadarAlertFormatter.shouldSuppress(
+                event = event,
+                mutedIds = setOf(newbie),
+                chatRangeEnabled = true,
+                drawDistanceEnabled = true,
+                regionEnabled = true,
+                youngAvatarEnabled = true,
+                canShowNames = true,
+            ),
+        )
+        assertTrue(
+            RadarAlertFormatter.shouldSuppress(
+                event = event,
+                mutedIds = emptySet(),
+                chatRangeEnabled = true,
+                drawDistanceEnabled = true,
+                regionEnabled = true,
+                youngAvatarEnabled = true,
+                canShowNames = false,
+            ),
+        )
+        assertFalse(
+            RadarAlertFormatter.shouldSuppress(
+                event = event,
+                mutedIds = emptySet(),
+                chatRangeEnabled = false,
+                drawDistanceEnabled = false,
+                regionEnabled = false,
+                youngAvatarEnabled = true,
+                canShowNames = true,
+            ),
+        )
+    }
+
+    @Test
+    fun formatterSuppressesAllZonesAndTransitionsWhenCanShowNearbyIsFalse() {
+        val avatarId = UUID.randomUUID()
+        for (zone in RadarPresenceZone.entries) {
+            for (transition in RadarPresenceTransition.entries) {
+                val event = RadarPresenceEvent(
+                    avatarId = avatarId,
+                    displayName = "Alice",
+                    zone = zone,
+                    transition = transition,
+                    distanceMeters = 14.0,
+                    timestampMs = 2_000L,
+                    ageDays = 2,
+                )
+                assertTrue(
+                    "Expected $zone/$transition suppressed when canShowNearby=false",
+                    RadarAlertFormatter.shouldSuppress(
+                        event = event,
+                        mutedIds = emptySet(),
+                        chatRangeEnabled = true,
+                        drawDistanceEnabled = true,
+                        regionEnabled = true,
+                        youngAvatarEnabled = true,
+                        canShowNames = true,
+                        canShowNearby = false,
+                    ),
+                )
+                assertFalse(
+                    "Expected $zone/$transition allowed when canShowNearby=true",
+                    RadarAlertFormatter.shouldSuppress(
+                        event = event,
+                        mutedIds = emptySet(),
+                        chatRangeEnabled = true,
+                        drawDistanceEnabled = true,
+                        regionEnabled = true,
+                        youngAvatarEnabled = true,
+                        canShowNames = true,
+                        canShowNearby = true,
+                    ),
+                )
+            }
         }
     }
 }

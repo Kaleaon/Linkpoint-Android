@@ -7,6 +7,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -19,8 +20,11 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedStatusBadge
+import java.time.LocalDate
 import java.util.UUID
 import app.linkpoint.feature.social.R as FeatureSocialR
 
@@ -32,6 +36,7 @@ fun ProfileAboutHeader(
     partnerName: String?,
     residentId: UUID,
     onStatus: (String, Boolean) -> Unit,
+    today: LocalDate = LocalDate.now(),
 ) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -42,6 +47,7 @@ fun ProfileAboutHeader(
     }.collectAsStateWithLifecycle()
     val bornOn = p?.bornOn
     val parsedRezDay = remember(bornOn) { RezDayReminderSupport.parseBornOn(bornOn) }
+    val accountAge = remember(bornOn, today) { RezDayReminderSupport.computeAccountAge(bornOn, today) }
     val isRezDayReminderScheduled = remember(reminders, residentId, activeGridScope) {
         hasScheduledRezDayReminder(reminders, residentId, activeGridScope)
     }
@@ -65,11 +71,71 @@ fun ProfileAboutHeader(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
+            val bornOnDisplay = p?.bornOn?.takeIf { it.isNotBlank() } ?: "—"
+            val bornText = if (accountAge != null) {
+                val yearsText = if (accountAge.years > 0) {
+                    pluralStringResource(FeatureSocialR.plurals.social_profile_age_years, accountAge.years, accountAge.years)
+                } else {
+                    ""
+                }
+                val monthsText = if (accountAge.months > 0) {
+                    pluralStringResource(FeatureSocialR.plurals.social_profile_age_months, accountAge.months, accountAge.months)
+                } else {
+                    ""
+                }
+                val daysText = if (accountAge.years == 0 && accountAge.months == 0) {
+                    pluralStringResource(FeatureSocialR.plurals.social_profile_age_days, accountAge.days, accountAge.days)
+                } else {
+                    ""
+                }
+                val formattedAge = RezDayReminderSupport.formatAccountAge(
+                    age = accountAge,
+                    yearsLabel = { yearsText },
+                    monthsLabel = { monthsText },
+                    daysLabel = { daysText },
+                )
+                stringResource(FeatureSocialR.string.social_profile_extras_born_with_age, bornOnDisplay, formattedAge)
+            } else {
+                stringResource(FeatureSocialR.string.social_profile_extras_born, bornOnDisplay)
+            }
             Text(
-                text = stringResource(FeatureSocialR.string.social_profile_extras_born, p?.bornOn?.takeIf { it.isNotBlank() } ?: "—"),
+                text = bornText,
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("profile_about_born_on"),
             )
+            if (p != null) {
+                val paymentStatus = ProfileFlagBits.decodePaymentInfoStatus(p.flags)
+                val paymentLabel = when (paymentStatus) {
+                    ProfilePaymentInfoStatus.PAYMENT_INFO_USED ->
+                        stringResource(FeatureSocialR.string.social_profile_payment_info_used)
+
+                    ProfilePaymentInfoStatus.PAYMENT_INFO_ON_FILE ->
+                        stringResource(FeatureSocialR.string.social_profile_payment_info_on_file)
+
+                    ProfilePaymentInfoStatus.NO_PAYMENT_INFO ->
+                        stringResource(FeatureSocialR.string.social_profile_payment_info_none)
+                }
+                val paymentIcon = when (paymentStatus) {
+                    ProfilePaymentInfoStatus.PAYMENT_INFO_USED,
+                    ProfilePaymentInfoStatus.PAYMENT_INFO_ON_FILE,
+                    -> LinkpointIcons.Status.CheckCircle
+
+                    ProfilePaymentInfoStatus.NO_PAYMENT_INFO -> null
+                }
+                val paymentTone = when (paymentStatus) {
+                    ProfilePaymentInfoStatus.PAYMENT_INFO_USED -> StatusBadgeTone.PRIMARY
+                    ProfilePaymentInfoStatus.PAYMENT_INFO_ON_FILE -> StatusBadgeTone.POSITIVE
+                    ProfilePaymentInfoStatus.NO_PAYMENT_INFO -> StatusBadgeTone.NEUTRAL
+                }
+                ThemedStatusBadge(
+                    label = paymentLabel,
+                    icon = paymentIcon,
+                    tone = paymentTone,
+                    stateDescriptionText = paymentLabel,
+                    modifier = Modifier.testTag("profile_payment_info_status"),
+                )
+            }
             if (parsedRezDay != null) {
                 RezDayReminderControls(
                     rezDay = parsedRezDay,

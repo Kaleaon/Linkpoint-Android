@@ -41,6 +41,7 @@ val MAC_AQUA_ORB_DIAMETER: Dp = 12.dp
 val MAC_AQUA_ORB_GAP: Dp = 8.dp
 val STARGATE_CHEVRON_BADGE_WIDTH: Dp = 16.dp
 val STARGATE_CHEVRON_BADGE_HEIGHT: Dp = 12.dp
+val ORBITAL_BEACON_DIAMETER: Dp = 8.dp
 
 /**
  * Typed non-color symbol glyphs rendered inside [MacAquaTrafficLightOrbButton] on hover, press,
@@ -129,7 +130,7 @@ fun resolveShadedFloaterOuterHeightDp(
     layout: LayoutPack,
 ): Dp {
     val chrome = look.resolveFloaterChrome(isActive = true, isShaded = true)
-    val isSharpBevel = LookResolver.isSharpBevel(layout) || chrome.isBevelFrame
+    val isSharpBevel = !chrome.isWinampClassicChrome && (LookResolver.isSharpBevel(layout) || chrome.isBevelFrame)
     val sharpBevelFrameInset = resolveFloaterSharpBevelFrameInset(
         look = look,
         layout = layout,
@@ -186,10 +187,13 @@ fun shouldCollapseFloaterCaptionActions(
     }
     val hasStargateChevronBadge = chrome.headerStyle == DesktopHeaderStyle.STARGATE_TACTICAL
     val stargateBadgeWidth = if (hasStargateChevronBadge) STARGATE_CHEVRON_BADGE_WIDTH else 0.dp
+    val hasOrbitalBeacon = chrome.isOrbitalHudChrome
+    val orbitalBeaconWidth = if (hasOrbitalBeacon) ORBITAL_BEACON_DIAMETER else 0.dp
     val rowChildCount = 2 +
         (if (useTrafficLightControls) 1 else 0) +
         (if (chrome.elbowBadge.visible) 1 else 0) +
         (if (hasStargateChevronBadge) 1 else 0) +
+        (if (hasOrbitalBeacon) 1 else 0) +
         (if (extraActionWidth > 0.dp) 1 else 0)
     val gapsWidth = chrome.titleBarGap * (rowChildCount - 1)
     val horizontalPadding = chrome.titleBarPadding.calculateLeftPadding(layoutDirection) +
@@ -197,11 +201,48 @@ fun shouldCollapseFloaterCaptionActions(
     val requiredInlineWidth = horizontalPadding +
         elbowBadgeWidth +
         stargateBadgeWidth +
+        orbitalBeaconWidth +
         gapsWidth +
         minTitleWidth +
         buttonsWidth +
         extraActionWidth
     return floaterWidthDp < requiredInlineWidth
+}
+
+/**
+ * Returns `true` when [extraActionWidth] cannot fit on the titlebar row alongside the elbow
+ * badge, the collapsed caption buttons (overflow + close), gaps, padding, and a minimum title
+ * reservation, so the extra action must move to a second header row instead of squeezing the
+ * weighted title text to zero width (seen at font scale 2.0x on a 346dp LCARS floater).
+ */
+fun shouldWrapFloaterExtraActionToSecondRow(
+    floaterWidthDp: Dp,
+    chrome: ResolvedFloaterChrome,
+    minTouchTarget: Dp,
+    useTrafficLightControls: Boolean,
+    canClose: Boolean,
+    extraActionWidth: Dp,
+    measuredElbowBadgeWidth: Dp?,
+    layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+    minTitleWidth: Dp = 24.dp,
+): Boolean {
+    if (extraActionWidth <= 0.dp) return false
+    val collapsedButtonsWidth = if (useTrafficLightControls) {
+        (if (canClose) MAC_AQUA_ORB_DIAMETER else 0.dp) + minTouchTarget
+    } else {
+        minTouchTarget * (1 + if (canClose) 1 else 0)
+    }
+    val elbowWidth = if (chrome.elbowBadge.visible) {
+        measuredElbowBadgeWidth?.coerceAtLeast(0.dp) ?: chrome.elbowBadge.elbowWidth
+    } else {
+        0.dp
+    }
+    val horizontalPadding = chrome.titleBarPadding.calculateLeftPadding(layoutDirection) +
+        chrome.titleBarPadding.calculateRightPadding(layoutDirection)
+    val gapsWidth = chrome.titleBarGap * 3
+    val requiredWidth = horizontalPadding + elbowWidth + gapsWidth +
+        minTitleWidth + collapsedButtonsWidth + extraActionWidth
+    return floaterWidthDp < requiredWidth
 }
 
 /**

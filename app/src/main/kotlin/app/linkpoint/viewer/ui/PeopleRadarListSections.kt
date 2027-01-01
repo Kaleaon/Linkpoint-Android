@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -56,6 +57,7 @@ import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -313,7 +315,7 @@ internal fun ColumnScope.RadarObjectListSection(
                         border = objectBorderStyle.border,
                         borderColor = objectBorderStyle.borderColor,
                         accentBarColor = objectBorderStyle.accentBarColor,
-                        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
+                        contentPadding = PaddingValues(),
                     ) {
                         val contentCs = MaterialTheme.colorScheme
                         Column(modifier = Modifier.fillMaxWidth()) {
@@ -721,7 +723,11 @@ internal fun ColumnScope.RadarAvatarListSection(
     nearbyComplexity: Map<UUID, AvatarComplexityReport>,
     avatarOverrides: Map<UUID, AvatarRenderOverride>,
     maxAvatarComplexity: Int,
+    dwellNowMs: Long = System.currentTimeMillis(),
+    youngAvatarAlertEnabled: Boolean = false,
+    youngAvatarAlertMaxDays: Int = 7,
     headerContent: (@Composable () -> Unit)? = null,
+    canShowName: (UUID?) -> Boolean = { !hideNames },
 ) {
     val cs = MaterialTheme.colorScheme
     with(uiState) {
@@ -823,6 +829,7 @@ internal fun ColumnScope.RadarAvatarListSection(
                     }
                 }
                 items(displayedNearby, key = { it.id }) { a ->
+                    val hideAvatarName = hideNames && a.id != host.session.selfId && !canShowName(a.id)
                     RadarAvatarCard(
                         host = host,
                         uiState = uiState,
@@ -839,13 +846,16 @@ internal fun ColumnScope.RadarAvatarListSection(
                         canModerateLand = canModerateLand,
                         canModerateParcelAvatars = canModerateParcelAvatars,
                         canManageEstate = canManageEstate,
-                        hideNames = hideNames,
+                        hideNames = hideAvatarName,
                         hideLocation = hideLocation,
                         friendIdSet = friendIdSet,
                         selectedAvatar = selectedAvatar,
                         complexityReport = nearbyComplexity[a.id],
                         avatarOverride = avatarOverrides[a.id] ?: AvatarRenderOverride.AUTO,
                         maxAvatarComplexity = maxAvatarComplexity,
+                        dwellNowMs = dwellNowMs,
+                        youngAvatarAlertEnabled = youngAvatarAlertEnabled,
+                        youngAvatarAlertMaxDays = youngAvatarAlertMaxDays,
                     )
                 }
             }
@@ -877,6 +887,9 @@ private fun RadarAvatarCard(
     complexityReport: AvatarComplexityReport?,
     avatarOverride: AvatarRenderOverride,
     maxAvatarComplexity: Int,
+    dwellNowMs: Long = System.currentTimeMillis(),
+    youngAvatarAlertEnabled: Boolean = false,
+    youngAvatarAlertMaxDays: Int = 7,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -920,12 +933,29 @@ private fun RadarAvatarCard(
             isFriend -> stringResource(R.string.social_people_radar_legend_friend)
             else -> stringResource(R.string.social_people_radar_legend_resident)
         }
+        val activeLocale = LocalConfiguration.current.locales.get(0)
+            ?: LocaleFormatters.defaultLocale()
+        val ageDays = a.ageDays
+        val firstSeenMs = a.firstSeenMs
         val baseDetail = if (hideLocation || bearing == null) roleLabel else "$bearing · $roleLabel"
-        val detail = if (!hideNames && resolvedSet.hasAlias && !a.name.isNullOrBlank()) {
-            "${a.name} · $baseDetail"
-        } else {
-            baseDetail
+        val detailParts = buildList {
+            if (!hideNames && resolvedSet.hasAlias && !a.name.isNullOrBlank()) {
+                add(a.name!!)
+            }
+            add(baseDetail)
+            if (!hideNames && ageDays != null) {
+                add(
+                    stringResource(
+                        R.string.radar_avatar_age_days,
+                        RadarFilterSortLogic.formatRadarAgeDays(ageDays, activeLocale),
+                    ),
+                )
+            }
+            if (firstSeenMs != null) {
+                add(RadarFilterSortLogic.formatRadarDwellTime(dwellNowMs - firstSeenMs))
+            }
         }
+        val detail = detailParts.joinToString(" · ")
         val residentFallback = stringResource(R.string.social_people_resident_fallback)
         val residentDisplayName = if (hideNames) {
             stringResource(R.string.social_people_a_resident_fallback)
@@ -949,17 +979,34 @@ private fun RadarAvatarCard(
             border = avatarBorderStyle.border,
             borderColor = avatarBorderStyle.borderColor,
             accentBarColor = avatarBorderStyle.accentBarColor,
-            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
+            contentPadding = PaddingValues(),
         ) {
             val contentCs = MaterialTheme.colorScheme
             val fontScale = currentEffectiveFontScale()
             val showComplexityControls = complexityReport != null && a.id != host.session.selfId
-            val hasStatusBadges = isFriend || blocked || resolvedSet.sets.isNotEmpty() || showComplexityControls || (!hideNames && (resolvedSet.hasLinkedAlts || resolvedSet.hasPrivateNote))
+            val youngAvatarAgeDays = ageDays?.takeIf { !hideNames && youngAvatarAlertEnabled && it <= youngAvatarAlertMaxDays }
+            val showSitting = a.isSitting
+            val showTyping = a.isTyping
+            val showOnParcel = !hideLocation && a.isOnSameParcel
+            val hasStatusBadges = youngAvatarAgeDays != null || isFriend || blocked || showSitting || showTyping || showOnParcel || resolvedSet.sets.isNotEmpty() || showComplexityControls || (!hideNames && (resolvedSet.hasLinkedAlts || resolvedSet.hasPrivateNote))
             val statusBadgesRow: @Composable () -> Unit = {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
+                    if (youngAvatarAgeDays != null) {
+                        val youngLabel = stringResource(
+                            R.string.radar_badge_young_avatar,
+                            RadarFilterSortLogic.formatRadarAgeDays(youngAvatarAgeDays, activeLocale),
+                        )
+                        ThemedStatusBadge(
+                            label = youngLabel,
+                            icon = LinkpointIcons.Status.Warning,
+                            tone = StatusBadgeTone.ERROR,
+                            stateDescriptionText = youngLabel,
+                            modifier = Modifier.testTagForPersonId("radar_young_avatar_badge", a.id),
+                        )
+                    }
                     if (isFriend) {
                         val friendLabel = stringResource(R.string.social_people_badge_friend)
                         ThemedStatusBadge(label = friendLabel, icon = LinkpointIcons.Status.Confirm, tone = StatusBadgeTone.POSITIVE, stateDescriptionText = friendLabel)
@@ -971,6 +1018,36 @@ private fun RadarAvatarCard(
                         for (set in resolvedSet.sets.take(2)) {
                             ContactSetBadge(set = set, modifier = Modifier.testTagForPersonId("radar_set_badge", a.id, set.id))
                         }
+                    }
+                    if (showSitting) {
+                        val sittingLabel = stringResource(R.string.radar_badge_sitting)
+                        ThemedStatusBadge(
+                            label = sittingLabel,
+                            icon = LinkpointIcons.Avatar.Sit,
+                            tone = StatusBadgeTone.NEUTRAL,
+                            stateDescriptionText = sittingLabel,
+                            modifier = Modifier.testTagForPersonId("radar_sitting_badge", a.id),
+                        )
+                    }
+                    if (showTyping) {
+                        val typingLabel = stringResource(R.string.radar_badge_typing)
+                        ThemedStatusBadge(
+                            label = typingLabel,
+                            icon = LinkpointIcons.Comms.TypingInput,
+                            tone = StatusBadgeTone.PRIMARY,
+                            stateDescriptionText = typingLabel,
+                            modifier = Modifier.testTagForPersonId("radar_typing_badge", a.id),
+                        )
+                    }
+                    if (showOnParcel) {
+                        val onParcelLabel = stringResource(R.string.radar_badge_on_parcel)
+                        ThemedStatusBadge(
+                            label = onParcelLabel,
+                            icon = LinkpointIcons.World.LocationPlace,
+                            tone = StatusBadgeTone.NEUTRAL,
+                            stateDescriptionText = onParcelLabel,
+                            modifier = Modifier.testTagForPersonId("radar_on_parcel_badge", a.id),
+                        )
                     }
                     if (!hideNames) {
                         val radarKnownNames by host.session.knownNames.collectAsStateWithLifecycle()
@@ -1058,7 +1135,7 @@ private fun RadarAvatarCard(
                             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                                 Text(
                                     text = detail,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                     color = contentCs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -1414,6 +1491,24 @@ private fun RadarAvatarCard(
                                                         dismissAvatarSheet()
                                                     },
                                                     modifier = Modifier.testTag("radar_action_friend"),
+                                                )
+                                                val callingCardLabel = stringResource(R.string.social_profile_offer_calling_card)
+                                                ThemedChip(
+                                                    label = callingCardLabel,
+                                                    icon = LinkpointIcons.Avatar.ContactCard,
+                                                    enabled = isConnected,
+                                                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                                        callingCardLabel,
+                                                        residentDisplayName,
+                                                        stringResource(R.string.social_people_resident_fallback),
+                                                    ),
+                                                    onClick = {
+                                                        val _ = runConnectedSessionAction(host.session) {
+                                                            host.session.offerCallingCard(a.id)
+                                                        }
+                                                        dismissAvatarSheet()
+                                                    },
+                                                    modifier = Modifier.testTag("radar_action_calling_card"),
                                                 )
                                                 val payRadarLabel = stringResource(R.string.social_people_pay_l)
                                                 ThemedChip(

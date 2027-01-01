@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
@@ -102,6 +103,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.DESKTOP_FLOATER_ACCESSIBLE_STEP_DP
 import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
 import app.linkpoint.viewer.ui.components.LCARS_ELBOW_LABEL_MAX_FONT_SCALE
 import app.linkpoint.viewer.ui.components.LcarsDecorativeLabelKey
@@ -111,8 +113,10 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.Win95TitlebarGradientColors
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceBackdropPolicy
+import app.linkpoint.viewer.ui.components.resolveWin95TitlebarGradientColors
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -4320,7 +4324,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val palette = Palettes.byKey("win95_classic")
         val cases = listOf(
             Triple(LayoutPacks.WIN95, true, 4.dp),
-            Triple(LayoutPacks.WINAMP, true, 1.25.dp),
+            Triple(LayoutPacks.WINAMP, false, 0.dp),
             Triple(LayoutPacks.SKEUOMORPH, false, 0.dp),
             Triple(LayoutPacks.MAC_AQUA, false, 0.dp),
             Triple(LayoutPacks.POLISHED, false, 0.dp),
@@ -4332,7 +4336,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                 extra = buildLinkpointExtraColors(palette, layout),
             )
             val chrome = look.resolveFloaterChrome(isActive = true, isShaded = false)
-            val isSharpBevel = LookResolver.isSharpBevel(layout) || chrome.isBevelFrame
+            val isSharpBevel = !chrome.isWinampClassicChrome && (LookResolver.isSharpBevel(layout) || chrome.isBevelFrame)
             assertEquals("${layout.key} isSharpBevel mismatch", expectedSharp, isSharpBevel)
             assertEquals(
                 "${layout.key} sharp-bevel frame inset mismatch",
@@ -4357,7 +4361,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         )
         val cases = listOf(
             LayoutPacks.WIN95 to 8.dp,
-            LayoutPacks.WINAMP to 2.5.dp,
+            LayoutPacks.WINAMP to 0.dp,
             genericSharpBevel to 4.dp,
             LayoutPacks.POLISHED to 0.dp,
             LayoutPacks.SKEUOMORPH to 0.dp,
@@ -4463,13 +4467,13 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
     fun sharpBevelFloatersInsetTitlebarAndBodyWithoutStackedTitlebarBevelAcrossWin95AndWinamp() {
         val packConfigs = listOf(
             Triple(LayoutPacks.WIN95, "win95_classic", 4.dp),
-            Triple(LayoutPacks.WINAMP, "ink", 1.25.dp),
         )
         var activeLayout by mutableStateOf(packConfigs.first().first)
         var activePaletteKey by mutableStateOf(packConfigs.first().second)
         var isFocused by mutableStateOf(true)
         var isShaded by mutableStateOf(false)
         var capturedChrome: ResolvedFloaterChrome? = null
+        var capturedWin95Gradient: Win95TitlebarGradientColors? = null
         lateinit var rootView: View
 
         composeRule.setContent {
@@ -4479,10 +4483,22 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                     palette = Palettes.byKey(activePaletteKey),
                     layout = activeLayout,
                 ) {
-                    capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                    val look = LocalLinkpointLook.current
+                    val resolvedChrome = look.resolveFloaterChrome(
                         isActive = isFocused,
                         isShaded = isShaded,
                     )
+                    capturedChrome = resolvedChrome
+                    capturedWin95Gradient = if (activeLayout == LayoutPacks.WIN95) {
+                        resolveWin95TitlebarGradientColors(
+                            colorScheme = MaterialTheme.colorScheme,
+                            highContrast = look.highContrast,
+                            startColor = resolvedChrome.titleBarBackground,
+                            preferredContent = resolvedChrome.titleBarForeground,
+                        )
+                    } else {
+                        null
+                    }
                     Box(modifier = Modifier.fillMaxSize()) {
                         FloaterWindowFrame(
                             panelId = "sharp_bevel_inset",
@@ -4569,7 +4585,10 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                     val sampleX = (bitmap.width * 0.35f).roundToInt()
                     val titlebarHeightPx = (titlebarBounds.height.value * densityScale).roundToInt()
                     val titlebarMidY = insetPx + titlebarHeightPx / 2
-                    val expectedFlatTitlebarArgb = chrome.titleBarBackground.toArgb()
+                    val titlebarWidthPx = (bitmap.width - insetPx * 2).coerceAtLeast(2)
+                    val expectedGradient = requireNotNull(capturedWin95Gradient)
+                    val sampleFraction = ((sampleX - insetPx).toFloat() / (titlebarWidthPx - 1).toFloat()).coerceIn(0f, 1f)
+                    val expectedSampleColor = lerp(expectedGradient.start, expectedGradient.end, sampleFraction)
 
                     // Outer 3D bevel must remain raised: top edge brighter than bottom edge.
                     val outerTopLum = pixelLuminance(bitmap.getPixel(midX, 1))
@@ -4579,36 +4598,59 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                         outerTopLum > outerBottomLum,
                     )
 
-                    // Titlebar interior edges immediately inside the outer bevel band must render flat
-                    // (no inner 1.25dp titlebar bevel stroke along top, left, or bottom edges).
+                    // Titlebar interior edges immediately inside the outer bevel band must paint
+                    // the Win95 horizontal gradient without an embossed vertical inner bevel ridge.
                     val titlebarTopEdgePx = bitmap.getPixel(sampleX, insetPx + 1)
                     val titlebarBottomEdgePx = bitmap.getPixel(sampleX, insetPx + titlebarHeightPx - 2)
                     val titlebarLeftEdgePx = bitmap.getPixel(insetPx + 1, titlebarMidY)
-                    assertEquals(
-                        "$label titlebar top edge inside outer bevel must be flat titleBarBackground",
-                        expectedFlatTitlebarArgb,
-                        titlebarTopEdgePx,
+                    val titlebarRightEdgePx = bitmap.getPixel(bitmap.width - insetPx - 2, insetPx + 1)
+                    assertColorClose(
+                        "$label titlebar top and bottom edges at sampleX must match (no embossed inner bevel ridge)",
+                        Color(titlebarTopEdgePx),
+                        Color(titlebarBottomEdgePx),
+                        tolerance = 0.01f,
                     )
-                    assertEquals(
-                        "$label titlebar bottom edge must have no embossed inner bevel ridge",
-                        expectedFlatTitlebarArgb,
-                        titlebarBottomEdgePx,
+                    assertColorClose(
+                        "$label titlebar top edge at sampleX must match Win95 horizontal gradient stop",
+                        expectedSampleColor,
+                        Color(titlebarTopEdgePx),
                     )
-                    assertEquals(
-                        "$label titlebar left edge inside outer bevel must be flat titleBarBackground",
-                        expectedFlatTitlebarArgb,
-                        titlebarLeftEdgePx,
+                    assertColorClose(
+                        "$label titlebar left edge inside outer bevel must match Win95 gradient start",
+                        expectedGradient.start,
+                        Color(titlebarLeftEdgePx),
+                    )
+                    assertColorClose(
+                        "$label titlebar right edge inside outer bevel must match Win95 gradient end",
+                        expectedGradient.end,
+                        Color(titlebarRightEdgePx),
                     )
                 }
             }
         }
+
+        // Winamp titlebar must remain horizontally flat (no Win95 horizontal gradient).
+        composeRule.runOnIdle {
+            activeLayout = LayoutPacks.WINAMP
+            activePaletteKey = Palettes.ALL.first().key
+            isFocused = true
+            isShaded = false
+        }
+        composeRule.waitForIdle()
+        val winampBitmap = captureNodeBitmap(rootView, "floater_titlebar_sharp_bevel_inset")
+        val winampLeftPx = winampBitmap.getPixel(2, 2)
+        val winampRightPx = winampBitmap.getPixel(winampBitmap.width - 3, 2)
+        assertEquals(
+            "Winamp titlebar must keep horizontally flat fill without Win95 horizontal gradient",
+            winampLeftPx,
+            winampRightPx,
+        )
     }
 
     @Test
     fun sharpBevelFloatersPreserveOuter3DBevelDuringMoveAndResizeDragsAcrossWin95AndWinamp() {
         val packConfigs = listOf(
             LayoutPacks.WIN95 to "win95_classic",
-            LayoutPacks.WINAMP to "ink",
         )
         var activeLayout by mutableStateOf(packConfigs.first().first)
         var activePaletteKey by mutableStateOf(packConfigs.first().second)
@@ -5897,5 +5939,214 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             .assertDoesNotExist()
         composeRule.onNodeWithTag("floater_header_divider_stargate_rtl", useUnmergedTree = true)
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun orbitalFloater_rendersLeadingBeaconInLtrAndRtl_omitsOnNonOrbitalPacks_andReservesCaptionWidth() {
+        val orbitalPalette = Palettes.byKey("liquid_glass_dark")
+        val orbitalLook = LookResolver.resolve(
+            layout = LayoutPacks.ORBITAL,
+            colorScheme = buildLinkpointColorScheme(orbitalPalette, LayoutPacks.ORBITAL),
+            extra = buildLinkpointExtraColors(orbitalPalette, LayoutPacks.ORBITAL),
+        )
+        val orbitalChrome = orbitalLook.resolveFloaterChrome(isActive = true, isShaded = false)
+        assertTrue("ORBITAL floater chrome must set isOrbitalHudChrome", orbitalChrome.isOrbitalHudChrome)
+        assertNotEquals(Color.Unspecified, orbitalChrome.orbitalBeaconColor)
+
+        val nonOrbitalChrome = orbitalChrome.copy(isOrbitalHudChrome = false)
+        val minTouchTarget = orbitalLook.densityTokens.minTouchTarget
+        val elbowPad = orbitalLook.lcars.headerHorizontalPadding
+        val baselineBoundary = (180..420).first { width ->
+            !shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = width.dp,
+                chrome = nonOrbitalChrome,
+                minTouchTarget = minTouchTarget,
+                elbowBadgeHorizontalPadding = elbowPad,
+                useTrafficLightControls = false,
+                canMinimise = true,
+                canClose = true,
+            )
+        }
+        val orbitalBoundary = (180..440).first { width ->
+            !shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = width.dp,
+                chrome = orbitalChrome,
+                minTouchTarget = minTouchTarget,
+                elbowBadgeHorizontalPadding = elbowPad,
+                useTrafficLightControls = false,
+                canMinimise = true,
+                canClose = true,
+            )
+        }
+        val expectedReservationDp = (ORBITAL_BEACON_DIAMETER + orbitalChrome.titleBarGap).value.toInt()
+        assertEquals(
+            "Orbital floater caption collapse must reserve ORBITAL_BEACON_DIAMETER + one titleBarGap (${expectedReservationDp}dp)",
+            baselineBoundary + expectedReservationDp,
+            orbitalBoundary,
+        )
+        assertTrue(
+            "Orbital floater at baseline width ${baselineBoundary}dp must collapse due to beacon reservation",
+            shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = baselineBoundary.dp,
+                chrome = orbitalChrome,
+                minTouchTarget = minTouchTarget,
+                elbowBadgeHorizontalPadding = elbowPad,
+                useTrafficLightControls = false,
+                canMinimise = true,
+                canClose = true,
+            ),
+        )
+
+        var activeLayout by mutableStateOf(LayoutPacks.ORBITAL)
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                LinkpointTheme(
+                    palette = orbitalPalette,
+                    layout = activeLayout,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "orbital_beacon_test",
+                            title = "Inventory",
+                            rect = LpRect(20, 20, 360, 220),
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = true,
+                            shaded = false,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Items")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // LTR: beacon sits on the leading (left) edge before the title.
+        val ltrBeaconBounds = composeRule.onNodeWithTag("floater_orbital_beacon_orbital_beacon_test", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+        val ltrTitleBounds = composeRule.onNodeWithTag("floater_title_orbital_beacon_test", useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .boundsInRoot
+        assertTrue(
+            "In LTR, Orbital beacon must sit to the left of the title (${ltrBeaconBounds.right} <= ${ltrTitleBounds.left})",
+            ltrBeaconBounds.right <= ltrTitleBounds.left + 1f,
+        )
+
+        // RTL: beacon mirrors automatically to the leading (right) edge of the titlebar.
+        composeRule.runOnIdle {
+            layoutDirection = LayoutDirection.Rtl
+        }
+        composeRule.waitForIdle()
+        val rtlBeaconBounds = composeRule.onNodeWithTag("floater_orbital_beacon_orbital_beacon_test", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+        val rtlTitleBounds = composeRule.onNodeWithTag("floater_title_orbital_beacon_test", useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .boundsInRoot
+        assertTrue(
+            "In RTL, Orbital beacon must mirror to the right of the title (${rtlBeaconBounds.left} >= ${rtlTitleBounds.right})",
+            rtlBeaconBounds.left >= rtlTitleBounds.right - 1f,
+        )
+
+        // Non-Orbital packs omit the Orbital beacon dot.
+        for (nonOrbitalPack in listOf(LayoutPacks.LIQUID_GLASS, LayoutPacks.POLISHED, LayoutPacks.STARGATE)) {
+            composeRule.runOnIdle {
+                activeLayout = nonOrbitalPack
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("floater_orbital_beacon_orbital_beacon_test", useUnmergedTree = true)
+                .assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun rtlGeometryPopoverPreservesPhysicalLeftToRightMoveControlsAndDeltaXDirection() {
+        val initialRect = LpRect(120, 120, 360, 280)
+        var currentRect by mutableStateOf(initialRect)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.POLISHED,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        DesktopWindowGeometryPopover(
+                            panelId = "rtl_move",
+                            windowTitle = "Chat",
+                            rect = currentRect,
+                            viewport = LpViewport(1280, 800),
+                            onFocus = {},
+                            onRectChange = { currentRect = it },
+                            onReset = {},
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val moveLeftBounds = composeRule.onNodeWithTag("floater_move_left_rtl_move")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val moveUpBounds = composeRule.onNodeWithTag("floater_move_up_rtl_move")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val moveDownBounds = composeRule.onNodeWithTag("floater_move_down_rtl_move")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val moveRightBounds = composeRule.onNodeWithTag("floater_move_right_rtl_move")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "In RTL, floater_move_left ($moveLeftBounds) must stay physically left of floater_move_right ($moveRightBounds)",
+            moveLeftBounds.right <= moveRightBounds.left + 0.5.dp,
+        )
+        assertTrue(
+            "In RTL, floater_move_left ($moveLeftBounds) must stay physically left of floater_move_up ($moveUpBounds)",
+            moveLeftBounds.right <= moveUpBounds.left + 0.5.dp,
+        )
+        assertTrue(
+            "In RTL, floater_move_down ($moveDownBounds) must stay physically left of floater_move_right ($moveRightBounds)",
+            moveDownBounds.right <= moveRightBounds.left + 0.5.dp,
+        )
+
+        val _ = composeRule.onNodeWithTag("floater_move_left_rtl_move").performClick()
+        composeRule.waitForIdle()
+        assertEquals(initialRect.xDp - DESKTOP_FLOATER_ACCESSIBLE_STEP_DP, currentRect.xDp)
+
+        val _ = composeRule.onNodeWithTag("floater_move_right_rtl_move").performClick()
+        composeRule.waitForIdle()
+        assertEquals(initialRect.xDp, currentRect.xDp)
+    }
+
+    private fun assertColorClose(
+        message: String,
+        expected: Color,
+        actual: Color,
+        tolerance: Float = 0.03f,
+    ) {
+        val dr = abs(expected.red - actual.red)
+        val dg = abs(expected.green - actual.green)
+        val db = abs(expected.blue - actual.blue)
+        assertTrue(
+            "$message: expected=$expected actual=$actual (dr=$dr dg=$dg db=$db)",
+            dr <= tolerance && dg <= tolerance && db <= tolerance,
+        )
     }
 }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -13,14 +14,17 @@ import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performKeyPress
@@ -32,12 +36,18 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
+import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedPopup
+import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -174,10 +184,11 @@ class ImeVisibilityComposeRobolectricTest {
     }
 
     @Test
-    fun themedDialogBlocksHardwareSoftKeyWhenFloatingKeyboardIsOpen() {
+    fun themedDialogBlocksNonOptInSoftKeyAndAllowsOptInCloseWhenFloatingKeyboardIsOpen() {
         RuntimeEnvironment.setQualifiers("w320dp-h533dp")
         val softKeyHost = SoftKeyHost()
         var showDialog by mutableStateOf(true)
+        var leftInvoked = 0
         var dialogDismissed = 0
         var dialogView: View? = null
 
@@ -186,6 +197,7 @@ class ImeVisibilityComposeRobolectricTest {
                 if (showDialog) {
                     ThemedDialog(
                         title = "Floating IME Modal",
+                        softKeyLeft = SoftKeyAction("Options") { leftInvoked++ },
                         onDismissRequest = {
                             dialogDismissed++
                             showDialog = false
@@ -214,15 +226,13 @@ class ImeVisibilityComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("floating_ime_dialog_body").requestFocus()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("floating_ime_dialog_body").performKeyPress(
-            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)),
         )
         composeRule.waitForIdle()
-        assertEquals("Floating keyboard must block hardware soft-key dismissal", 0, dialogDismissed)
+        assertEquals("Floating keyboard must block non-opt-in left soft key", 0, leftInvoked)
         assertTrue(showDialog)
 
-        // Hide floating keyboard -> soft-key bar returns and right soft key dismisses the dialog.
-        dispatchImeInsets(view = modalView, visible = false, bottomPx = 0)
-        val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+        // Opt-in Close action (allowDuringTextInput = true) still dismisses while floating keyboard is open.
         val _ = composeRule.onNodeWithTag("floating_ime_dialog_body").performKeyPress(
             ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
         )
@@ -233,7 +243,7 @@ class ImeVisibilityComposeRobolectricTest {
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Test
-    fun themedDropdownMenuPopupAndExposedDropdownBlockSoftKeysWhenDockedOrFloatingKeyboardIsOpen() {
+    fun themedDropdownMenuPopupAndExposedDropdownAllowOptInCloseWhenDockedOrFloatingKeyboardIsOpen() {
         RuntimeEnvironment.setQualifiers("w320dp-h533dp")
         val softKeyHost = SoftKeyHost()
         var hostView: View? = null
@@ -312,22 +322,8 @@ class ImeVisibilityComposeRobolectricTest {
         val view = checkNotNull(hostView)
         assertNotNull(softKeyHost.activeEntry.value)
 
-        // 1. ThemedDropdownMenu: blocked for floating and docked IME, dismissed once IME hides.
+        // 1. ThemedDropdownMenu: opt-in Close dismisses cleanly during floating keyboard.
         dispatchImeInsets(view = view, visible = true, bottomPx = 0)
-        val _ = composeRule.onNodeWithTag("ime_dropdown_item").performKeyPress(
-            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
-        )
-        composeRule.waitForIdle()
-        assertEquals("Floating keyboard must block ThemedDropdownMenu soft-key dismissal", 0, dropdownDismissed)
-
-        dispatchImeInsets(view = view, visible = true, bottomPx = 280)
-        val _ = composeRule.onNodeWithTag("ime_dropdown_item").performKeyPress(
-            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
-        )
-        composeRule.waitForIdle()
-        assertEquals("Docked keyboard must block ThemedDropdownMenu soft-key dismissal", 0, dropdownDismissed)
-
-        dispatchImeInsets(view = view, visible = false, bottomPx = 0)
         val _ = composeRule.onNodeWithTag("ime_dropdown_item").performKeyPress(
             ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
         )
@@ -336,27 +332,13 @@ class ImeVisibilityComposeRobolectricTest {
         assertEquals(0, parentBackCount)
         assertEquals("Back", softKeyHost.activeEntry.value?.right?.label)
 
-        // 2. ThemedPopup: blocked for floating and docked IME, dismissed once IME hides.
+        // 2. ThemedPopup: opt-in Close dismisses cleanly during docked keyboard.
         composeRule.runOnUiThread { popupOpen = true }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("ime_popup_item").requestFocus()
         composeRule.waitForIdle()
 
-        dispatchImeInsets(view = view, visible = true, bottomPx = 0)
-        val _ = composeRule.onNodeWithTag("ime_popup_item").performKeyPress(
-            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
-        )
-        composeRule.waitForIdle()
-        assertEquals("Floating keyboard must block ThemedPopup soft-key dismissal", 0, popupDismissed)
-
         dispatchImeInsets(view = view, visible = true, bottomPx = 280)
-        val _ = composeRule.onNodeWithTag("ime_popup_item").performKeyPress(
-            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
-        )
-        composeRule.waitForIdle()
-        assertEquals("Docked keyboard must block ThemedPopup soft-key dismissal", 0, popupDismissed)
-
-        dispatchImeInsets(view = view, visible = false, bottomPx = 0)
         val _ = composeRule.onNodeWithTag("ime_popup_item").performKeyPress(
             ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
         )
@@ -365,7 +347,7 @@ class ImeVisibilityComposeRobolectricTest {
         assertEquals(0, parentBackCount)
         assertEquals("Back", softKeyHost.activeEntry.value?.right?.label)
 
-        // 3. ThemedExposedDropdownMenu: blocked for floating and docked IME, dismissed once IME hides.
+        // 3. ThemedExposedDropdownMenu: opt-in Close dismisses cleanly during floating keyboard.
         composeRule.runOnUiThread { exposedExpanded = true }
         composeRule.waitForIdle()
 
@@ -374,22 +356,303 @@ class ImeVisibilityComposeRobolectricTest {
             ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
         )
         composeRule.waitForIdle()
-        assertEquals("Floating keyboard must block ThemedExposedDropdownMenu soft-key dismissal", 0, exposedDismissed)
-
-        dispatchImeInsets(view = view, visible = true, bottomPx = 280)
-        val _ = composeRule.onNodeWithTag("ime_exposed_item").performKeyPress(
-            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
-        )
-        composeRule.waitForIdle()
-        assertEquals("Docked keyboard must block ThemedExposedDropdownMenu soft-key dismissal", 0, exposedDismissed)
-
-        dispatchImeInsets(view = view, visible = false, bottomPx = 0)
-        val _ = composeRule.onNodeWithTag("ime_exposed_item").performKeyPress(
-            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
-        )
-        composeRule.waitForIdle()
         assertEquals(1, exposedDismissed)
         assertEquals(0, parentBackCount)
         assertEquals("Back", softKeyHost.activeEntry.value?.right?.label)
+    }
+
+    @Test
+    fun themedDialogAndAlertDialogInheritHostFloatingImeOnFirstFrameAndRestoreOnDismiss() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        val softKeyHost = SoftKeyHost()
+        var hostView: View? = null
+        var hostImeVisible = false
+        var showDialog by mutableStateOf(false)
+        var showAlert by mutableStateOf(false)
+        var dialogDismissed = 0
+        var alertDismissed = 0
+        var dialogDisposals = 0
+        var alertDisposals = 0
+
+        composeRule.setContent {
+            KeypadTestShell(softKeyHost = softKeyHost) {
+                hostView = LocalView.current
+                hostImeVisible = rememberImeVisible()
+                Box(Modifier.fillMaxSize()) {
+                    if (showDialog) {
+                        ThemedDialog(
+                            title = "Host Floating IME Dialog",
+                            onDismissRequest = {
+                                dialogDismissed++
+                                showDialog = false
+                            },
+                            confirmButton = {
+                                ThemedButton(onClick = {}) { Text("OK") }
+                            },
+                        ) {
+                            var text by remember { mutableStateOf("") }
+                            DisposableEffect(Unit) { onDispose { dialogDisposals++ } }
+                            ThemedTextField(
+                                value = text,
+                                onValueChange = { text = it },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("host_floating_dialog_input"),
+                            )
+                        }
+                    }
+                    if (showAlert) {
+                        ThemedAlertDialog(
+                            onDismissRequest = {
+                                alertDismissed++
+                                showAlert = false
+                            },
+                            title = { Text("Host Floating IME Alert") },
+                            text = {
+                                var text by remember { mutableStateOf("") }
+                                DisposableEffect(Unit) { onDispose { alertDisposals++ } }
+                                ThemedTextField(
+                                    value = text,
+                                    onValueChange = { text = it },
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("host_floating_alert_input"),
+                                )
+                            },
+                            confirmButton = {
+                                ThemedButton(onClick = {}) { Text("OK") }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val host = checkNotNull(hostView)
+        dispatchImeInsets(view = host, visible = true, bottomPx = 0)
+        assertTrue("Host window must report floating IME visible before opening modal", hostImeVisible)
+
+        // 1. ThemedDialog opened while host floating IME is active.
+        showDialog = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("modal_soft_key_bar").assertDoesNotExist()
+        val dialogInput = composeRule.onNodeWithTag("host_floating_dialog_input")
+        val _ = dialogInput.requestFocus()
+        composeRule.waitForIdle()
+        val _ = dialogInput.assertIsFocused()
+        val _ = dialogInput.performKeyPress(
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+        )
+        composeRule.waitForIdle()
+        assertEquals(0, dialogDismissed)
+        assertEquals(0, dialogDisposals)
+
+        dispatchImeInsets(view = host, visible = false, bottomPx = 0)
+        val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+        val _ = dialogInput.assertIsFocused()
+        assertEquals(0, dialogDisposals)
+        val _ = dialogInput.performKeyPress(
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+        )
+        composeRule.waitForIdle()
+        assertEquals(1, dialogDismissed)
+        assertFalse(showDialog)
+
+        // 2. ThemedAlertDialog opened while host floating IME is active.
+        dispatchImeInsets(view = host, visible = true, bottomPx = 0)
+        showAlert = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("modal_soft_key_bar").assertDoesNotExist()
+        val alertInput = composeRule.onNodeWithTag("host_floating_alert_input")
+        val _ = alertInput.requestFocus()
+        composeRule.waitForIdle()
+        val _ = alertInput.assertIsFocused()
+        val _ = alertInput.performKeyPress(
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+        )
+        composeRule.waitForIdle()
+        assertEquals(0, alertDismissed)
+        assertEquals(0, alertDisposals)
+
+        dispatchImeInsets(view = host, visible = false, bottomPx = 0)
+        val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+        val _ = alertInput.assertIsFocused()
+        assertEquals(0, alertDisposals)
+        val _ = alertInput.performKeyPress(
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+        )
+        composeRule.waitForIdle()
+        assertEquals(1, alertDismissed)
+        assertFalse(showAlert)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun accessibleOverlayAndBottomSheetWithNestedDialogPropagateHostFloatingIme() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        val softKeyHost = SoftKeyHost()
+        var hostView: View? = null
+        var hostImeVisible = false
+        var showOverlay by mutableStateOf(false)
+        var showSheet by mutableStateOf(false)
+        var showNestedDialog by mutableStateOf(false)
+        var overlayDismissed = 0
+        var sheetDismissed = 0
+        var nestedDismissed = 0
+        var overlayDisposals = 0
+        var sheetDisposals = 0
+        var nestedObservedHostIme = false
+
+        composeRule.setContent {
+            KeypadTestShell(softKeyHost = softKeyHost) {
+                hostView = LocalView.current
+                hostImeVisible = rememberImeVisible()
+                Box(Modifier.fillMaxSize()) {
+                    if (showOverlay) {
+                        AccessibleModalOverlayHost(
+                            paneTitle = "Host Floating IME Overlay",
+                            onDismiss = {
+                                overlayDismissed++
+                                showOverlay = false
+                            },
+                        ) { headerFocusRequester, _ ->
+                            var text by remember { mutableStateOf("") }
+                            DisposableEffect(Unit) { onDispose { overlayDisposals++ } }
+                            Text(
+                                text = "Overlay Header",
+                                modifier = Modifier.linkpointFocusableHeader(headerFocusRequester),
+                            )
+                            ThemedTextField(
+                                value = text,
+                                onValueChange = { text = it },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("host_floating_overlay_input"),
+                            )
+                        }
+                    }
+                    if (showSheet) {
+                        ThemedBottomSheet(
+                            title = "Host Floating IME Sheet",
+                            onDismissRequest = {
+                                sheetDismissed++
+                                showSheet = false
+                            },
+                        ) {
+                            var text by remember { mutableStateOf("") }
+                            DisposableEffect(Unit) { onDispose { sheetDisposals++ } }
+                            ThemedTextField(
+                                value = text,
+                                onValueChange = { text = it },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("host_floating_sheet_input"),
+                            )
+                            if (showNestedDialog) {
+                                ThemedDialog(
+                                    title = "Nested Dialog",
+                                    onDismissRequest = {
+                                        nestedDismissed++
+                                        showNestedDialog = false
+                                    },
+                                    confirmButton = {
+                                        ThemedButton(onClick = {}) { Text("OK") }
+                                    },
+                                ) {
+                                    nestedObservedHostIme = LocalHostImeVisible.current
+                                    var nestedText by remember { mutableStateOf("") }
+                                    ThemedTextField(
+                                        value = nestedText,
+                                        onValueChange = { nestedText = it },
+                                        singleLine = true,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("host_floating_nested_input"),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val host = checkNotNull(hostView)
+        dispatchImeInsets(view = host, visible = true, bottomPx = 0)
+        assertTrue("Host window must report floating IME visible before opening overlay", hostImeVisible)
+
+        // 1. AccessibleModalOverlayHost opened while host floating IME is active.
+        showOverlay = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("modal_soft_key_bar").assertDoesNotExist()
+        val overlayInput = composeRule.onNodeWithTag("host_floating_overlay_input")
+        val _ = overlayInput.requestFocus()
+        composeRule.waitForIdle()
+        val _ = overlayInput.assertIsFocused()
+        val _ = overlayInput.performKeyPress(
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+        )
+        composeRule.waitForIdle()
+        assertEquals(0, overlayDismissed)
+        assertEquals(0, overlayDisposals)
+
+        dispatchImeInsets(view = host, visible = false, bottomPx = 0)
+        val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+        val _ = overlayInput.assertIsFocused()
+        assertEquals(0, overlayDisposals)
+        val _ = overlayInput.performKeyPress(
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+        )
+        composeRule.waitForIdle()
+        assertEquals(1, overlayDismissed)
+        assertFalse(showOverlay)
+
+        // 2. ThemedBottomSheet + nested ThemedDialog while host floating IME is active.
+        dispatchImeInsets(view = host, visible = true, bottomPx = 0)
+        showSheet = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("modal_soft_key_bar").assertDoesNotExist()
+        val sheetInput = composeRule.onNodeWithTag("host_floating_sheet_input")
+        val _ = sheetInput.requestFocus()
+        composeRule.waitForIdle()
+        val _ = sheetInput.assertIsFocused()
+        val _ = sheetInput.performKeyPress(
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+        )
+        composeRule.waitForIdle()
+        assertEquals(0, sheetDismissed)
+        assertEquals(0, sheetDisposals)
+
+        showNestedDialog = true
+        composeRule.waitForIdle()
+        assertTrue(nestedObservedHostIme)
+        composeRule.onNodeWithTag("modal_soft_key_bar").assertDoesNotExist()
+        assertEquals(0, sheetDisposals)
+        val nestedInput = composeRule.onNodeWithTag("host_floating_nested_input")
+        val _ = nestedInput.requestFocus()
+        composeRule.waitForIdle()
+        val _ = nestedInput.assertIsFocused()
+        val _ = nestedInput.performKeyPress(
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+        )
+        composeRule.waitForIdle()
+        assertEquals(0, nestedDismissed)
+
+        dispatchImeInsets(view = host, visible = false, bottomPx = 0)
+        assertFalse(nestedObservedHostIme)
+        assertEquals(0, sheetDisposals)
+        val _ = nestedInput.performKeyPress(
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+        )
+        composeRule.waitForIdle()
+        assertEquals(1, nestedDismissed)
+        assertFalse(showNestedDialog)
+        val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
     }
 }

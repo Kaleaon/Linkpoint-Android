@@ -46,6 +46,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
+import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -866,7 +867,7 @@ fun PbrScannerDialogHost(
     memoryTrimEvents: StateFlow<ViewerHost.MemoryTrimEvent>? = null,
 ) {
     if (!visible) return
-    CameraTextureCaptureDialog(
+    FeatureWorldToolsHostBridge.modals.CameraTextureCaptureDialog(
         mode = CameraCaptureMode.PBR_MATERIAL,
         maxDimension = maxDimension,
         memoryTrimEvents = memoryTrimEvents,
@@ -952,26 +953,32 @@ fun PbrPackUploadSummaryCard(
                 val confirmedId = pack.confirmedTextureIds[slot]
                 val bytesSize = pack.encodedMapsJ2c[slot]?.size ?: 0
                 val mapLabel = stringResource(slot.labelRes)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "$mapLabel · ${AssetUploadLogic.formatByteSize(bytesSize)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = contentCs.onSurface,
-                    )
-                    Text(
-                        text = if (confirmedId != null) {
-                            stringResource(FeatureWorldToolsR.string.upload_pbr_map_confirmed)
-                        } else {
-                            stringResource(FeatureWorldToolsR.string.upload_pbr_map_pending)
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (confirmedId != null) lp.ok else contentCs.onSurfaceVariant,
-                    )
-                }
+                ThemedAdaptiveKeyValueRow(
+                    labelWeight = 0.65f,
+                    valueWeight = 0.35f,
+                    rowVerticalAlignment = Alignment.CenterVertically,
+                    stackWidthThreshold = 260.dp,
+                    label = { labelModifier ->
+                        Text(
+                            text = "$mapLabel · ${AssetUploadLogic.formatByteSize(bytesSize)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = contentCs.onSurface,
+                            modifier = labelModifier,
+                        )
+                    },
+                    value = { valueModifier ->
+                        Text(
+                            text = if (confirmedId != null) {
+                                stringResource(FeatureWorldToolsR.string.upload_pbr_map_confirmed)
+                            } else {
+                                stringResource(FeatureWorldToolsR.string.upload_pbr_map_pending)
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (confirmedId != null) lp.ok else contentCs.onSurfaceVariant,
+                            modifier = valueModifier,
+                        )
+                    },
+                )
             }
             if (pack.faceTargets.isNotEmpty()) {
                 Row(

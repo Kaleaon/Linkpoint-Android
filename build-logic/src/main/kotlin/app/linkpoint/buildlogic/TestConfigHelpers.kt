@@ -21,17 +21,24 @@ import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskProvider
 import org.gradle.api.tasks.testing.Test
 import org.gradle.api.tasks.testing.TestDescriptor
 import org.gradle.api.tasks.testing.TestListener
 import org.gradle.api.tasks.testing.TestResult
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.gradle.api.tasks.util.PatternSet
 import org.gradle.process.CommandLineArgumentProvider
 import org.slf4j.LoggerFactory
+import java.io.BufferedInputStream
+import java.io.DataInputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.Serializable
 import java.lang.management.ManagementFactory
 import java.security.MessageDigest
+import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
@@ -54,6 +61,17 @@ const val EXCLUDE_ROBORAZZI_PROPERTY = "linkpoint.excludeRoborazzi"
 const val UNIT_TEST_METHOD_TIMEOUT_SECONDS_PROPERTY = "linkpoint.unitTestMethodTimeoutSeconds"
 const val DEFAULT_JVM_UNIT_TEST_METHOD_TIMEOUT_SECONDS = 30L
 const val DEFAULT_ANDROID_UNIT_TEST_METHOD_TIMEOUT_SECONDS = 60L
+const val PURE_JVM_DEBUG_UNIT_TEST_TASK_NAME = "testDebugJvmUnitTest"
+const val DEFAULT_PURE_JVM_UNIT_TEST_MAX_HEAP_SIZE = "512m"
+
+val BENCHMARK_TEST_CLASS_PATTERNS: List<String> =
+    listOf(
+        "**/*BenchmarkTest.class",
+        "**/*BenchmarkTest\$*.class",
+    )
+
+fun isPureJvmUnitTestTaskName(taskName: String): Boolean = taskName == PURE_JVM_DEBUG_UNIT_TEST_TASK_NAME ||
+    (taskName.startsWith("test") && taskName.endsWith("JvmUnitTest"))
 
 val ROBORAZZI_TEST_CLASS_PATTERNS: List<String> =
     listOf(
@@ -1114,4 +1132,429 @@ class GeneratedMaterialsDirArgProvider(
     override fun asArguments(): Iterable<String> = listOf(
         "-Dlinkpoint.generated.materials.dir=${materialsDir.get().absolutePath}",
     )
+}
+
+internal fun isRobolectricRunnerDescriptor(descriptor: String): Boolean = descriptor.startsWith("Lorg/robolectric/") ||
+    descriptor == "Landroidx/test/ext/junit/runners/AndroidJUnit4;" ||
+    descriptor.startsWith("Landroidx/test/runner/") ||
+    descriptor.contains("Robolectric")
+
+/**
+ * Inspects a compiled JVM `.class` file's `RuntimeVisibleAnnotations` without loading the class
+ * into the Gradle daemon JVM, returning `true` when the class is annotated with a Robolectric /
+ * AndroidX `@RunWith(...)` runner or `@org.robolectric.annotation.Config`.
+ */
+fun isRobolectricCompiledClassFile(classFile: File): Boolean {
+    if (!classFile.isFile || !classFile.name.endsWith(".class")) {
+        return false
+    }
+    return runCatching {
+        DataInputStream(BufferedInputStream(FileInputStream(classFile))).use { input ->
+            if (input.readInt() != 0xCAFEBABE.toInt()) {
+                return false
+            }
+            val _ = input.readUnsignedShort() // minor_version
+            val _ = input.readUnsignedShort() // major_version
+            val constantPoolCount = input.readUnsignedShort()
+            val utf8Entries = arrayOfNulls<String>(constantPoolCount)
+            var index = 1
+            while (index < constantPoolCount) {
+                when (val tag = input.readUnsignedByte()) {
+                    1 -> utf8Entries[index] = input.readUTF()
+
+                    3, 4 -> skipFully(input, 4)
+
+                    5, 6 -> {
+                        skipFully(input, 8)
+                        index++ // Long and Double occupy two constant pool slots.
+                    }
+
+                    7, 8, 16, 19, 20 -> skipFully(input, 2)
+
+                    9, 10, 11, 12, 17, 18 -> skipFully(input, 4)
+
+                    15 -> skipFully(input, 3)
+
+                    else -> return false
+                }
+                index++
+            }
+
+            skipFully(input, 6) // access_flags, this_class, super_class
+            val interfacesCount = input.readUnsignedShort()
+            skipFully(input, interfacesCount * 2L)
+
+            val fieldsCount = input.readUnsignedShort()
+            repeat(fieldsCount) {
+                skipMemberInfo(input)
+            }
+            val methodsCount = input.readUnsignedShort()
+            repeat(methodsCount) {
+                skipMemberInfo(input)
+            }
+
+            val attributesCount = input.readUnsignedShort()
+            repeat(attributesCount) {
+                val attrNameIndex = input.readUnsignedShort()
+                val attrLength = input.readInt().toLong() and 0xFFFFFFFFL
+                val attrName = utf8Entries.getOrNull(attrNameIndex)
+                if (attrName == "RuntimeVisibleAnnotations") {
+                    if (scanRuntimeVisibleAnnotationsForRobolectric(input, utf8Entries)) {
+                        return true
+                    }
+                } else {
+                    skipFully(input, attrLength)
+                }
+            }
+            false
+        }
+    }.getOrDefault(false)
+}
+
+private fun skipFully(
+    input: DataInputStream,
+    bytes: Long,
+) {
+    var remaining = bytes
+    while (remaining > 0L) {
+        val skipped = input.skip(remaining)
+        if (skipped > 0L) {
+            remaining -= skipped
+        } else {
+            val _ = input.readByte()
+            remaining--
+        }
+    }
+}
+
+private fun skipMemberInfo(input: DataInputStream) {
+    skipFully(input, 6) // access_flags, name_index, descriptor_index
+    val attrsCount = input.readUnsignedShort()
+    repeat(attrsCount) {
+        val _ = input.readUnsignedShort() // attribute_name_index
+        val attrLength = input.readInt().toLong() and 0xFFFFFFFFL
+        skipFully(input, attrLength)
+    }
+}
+
+private fun scanRuntimeVisibleAnnotationsForRobolectric(
+    input: DataInputStream,
+    utf8Entries: Array<String?>,
+): Boolean {
+    val numAnnotations = input.readUnsignedShort()
+    repeat(numAnnotations) {
+        if (scanAnnotationForRobolectric(input, utf8Entries)) {
+            return true
+        }
+    }
+    return false
+}
+
+private fun scanAnnotationForRobolectric(
+    input: DataInputStream,
+    utf8Entries: Array<String?>,
+): Boolean {
+    val typeIndex = input.readUnsignedShort()
+    val typeDesc = utf8Entries.getOrNull(typeIndex)
+    val numElementValuePairs = input.readUnsignedShort()
+    if (typeDesc == "Lorg/robolectric/annotation/Config;") {
+        return true
+    }
+    val isRunWith = typeDesc == "Lorg/junit/runner/RunWith;"
+    repeat(numElementValuePairs) {
+        val elementNameIndex = input.readUnsignedShort()
+        val elementName = utf8Entries.getOrNull(elementNameIndex)
+        if (isRunWith && elementName == "value") {
+            val tag = input.readUnsignedByte().toChar()
+            if (tag == 'c') {
+                val classInfoIndex = input.readUnsignedShort()
+                val runnerDesc = utf8Entries.getOrNull(classInfoIndex)
+                if (runnerDesc != null && isRobolectricRunnerDescriptor(runnerDesc)) {
+                    return true
+                }
+            } else {
+                skipElementValueBody(tag, input)
+            }
+        } else {
+            skipElementValue(input)
+        }
+    }
+    return false
+}
+
+private fun skipElementValue(input: DataInputStream) {
+    val tag = input.readUnsignedByte().toChar()
+    skipElementValueBody(tag, input)
+}
+
+private fun skipElementValueBody(
+    tag: Char,
+    input: DataInputStream,
+) {
+    when (tag) {
+        'B', 'C', 'D', 'F', 'I', 'J', 'S', 'Z', 's', 'c' -> skipFully(input, 2)
+
+        'e' -> skipFully(input, 4)
+
+        '@' -> {
+            val _ = input.readUnsignedShort() // type_index
+            val pairCount = input.readUnsignedShort()
+            repeat(pairCount) {
+                val _ = input.readUnsignedShort() // element_name_index
+                skipElementValue(input)
+            }
+        }
+
+        '[' -> {
+            val numValues = input.readUnsignedShort()
+            repeat(numValues) {
+                skipElementValue(input)
+            }
+        }
+
+        else -> throw IllegalStateException("Unsupported JVM annotation element_value tag '$tag'")
+    }
+}
+
+/**
+ * Classifies a compiled `.class` file (and its top-level outer class when nested) as Robolectric
+ * or pure-JVM using deterministic bytecode annotation inspection.
+ */
+fun isRobolectricTestClassFile(classFile: File): Boolean {
+    if (!classFile.isFile || !classFile.name.endsWith(".class")) {
+        return false
+    }
+    if (isRobolectricCompiledClassFile(classFile)) {
+        return true
+    }
+    val fileName = classFile.name
+    val dollarIndex = fileName.indexOf('$')
+    if (dollarIndex > 0) {
+        val outerFile = File(classFile.parentFile, "${fileName.substring(0, dollarIndex)}.class")
+        if (outerFile.isFile && isRobolectricCompiledClassFile(outerFile)) {
+            return true
+        }
+    }
+    return false
+}
+
+/**
+ * Deterministic, mutually exclusive [Spec] partitioning compiled unit test `.class` files between
+ * Robolectric (`includeRobolectric = true`) and pure-JVM (`includeRobolectric = false`) Gradle
+ * [Test] tasks.
+ *
+ * Passed to `Test.exclude(...)`: returns `true` for classes that must be **excluded** from the
+ * task. Because both modes evaluate the exact same [isRobolectricTestClassFile] predicate with
+ * opposite polarity, every compiled `.class` file is assigned to exactly one task.
+ */
+class RobolectricTestClassPartitionSpec(
+    private val includeRobolectric: Boolean,
+) : Spec<FileTreeElement>,
+    Serializable {
+    override fun isSatisfiedBy(element: FileTreeElement): Boolean {
+        if (element.isDirectory) {
+            return false
+        }
+        val path = element.relativePath.pathString
+        if (!path.endsWith(".class")) {
+            return false
+        }
+        val isRobolectric = isRobolectricTestClassFile(element.file)
+        return if (includeRobolectric) !isRobolectric else isRobolectric
+    }
+
+    companion object {
+        private const val serialVersionUID: Long = 1L
+    }
+}
+
+data class UnitTestPartitionReport(
+    val pureJvmClasses: List<String>,
+    val robolectricClasses: List<String>,
+    val skippedClasses: List<String>,
+    val duplicateClasses: List<String>,
+) {
+    val totalClasses: Int
+        get() = pureJvmClasses.size + robolectricClasses.size + skippedClasses.size
+}
+
+private class FileBackedClassTreeElement(
+    private val classFile: File,
+    relativeClassPath: String,
+) : FileTreeElement {
+    private val parsedPath = RelativePath.parse(true, relativeClassPath)
+
+    override fun getFile(): File = classFile
+
+    override fun isDirectory(): Boolean = false
+
+    override fun getLastModified(): Long = classFile.lastModified()
+
+    override fun getSize(): Long = classFile.length()
+
+    override fun open() = FileInputStream(classFile)
+
+    override fun copyTo(output: java.io.OutputStream) = throw UnsupportedOperationException()
+
+    override fun copyTo(target: File): Boolean = throw UnsupportedOperationException()
+
+    override fun getName(): String = parsedPath.lastName
+
+    override fun getPath(): String = parsedPath.pathString
+
+    override fun getRelativePath(): RelativePath = parsedPath
+
+    override fun getPermissions() = throw UnsupportedOperationException()
+}
+
+/**
+ * Verifies that every compiled unit-test `.class` file across [classRoots] (excluding
+ * [excludePatterns]) matches either the pure-JVM partition or the Robolectric partition with zero
+ * skipped classes and zero duplicates.
+ */
+fun verifyUnitTestPartition(
+    classRoots: Iterable<File>,
+    excludePatterns: Collection<String> = BENCHMARK_TEST_CLASS_PATTERNS,
+): UnitTestPartitionReport {
+    val excludeSpec =
+        if (excludePatterns.isEmpty()) {
+            null
+        } else {
+            PatternSet().include(excludePatterns).asSpec
+        }
+    val pureJvmExcludeSpec = RobolectricTestClassPartitionSpec(includeRobolectric = false)
+    val robolectricExcludeSpec = RobolectricTestClassPartitionSpec(includeRobolectric = true)
+
+    val pureJvm = mutableListOf<String>()
+    val robolectric = mutableListOf<String>()
+    val skipped = mutableListOf<String>()
+    val duplicates = mutableListOf<String>()
+
+    for (root in classRoots) {
+        if (!root.isDirectory) continue
+        root
+            .walkTopDown()
+            .filter { it.isFile && it.name.endsWith(".class") }
+            .sortedBy { it.path }
+            .forEach { classFile ->
+                val relPath = classFile.relativeTo(root).path.replace(File.separatorChar, '/')
+                val element = FileBackedClassTreeElement(classFile, relPath)
+                if (excludeSpec != null && excludeSpec.isSatisfiedBy(element)) {
+                    return@forEach
+                }
+                val inPureJvm = !pureJvmExcludeSpec.isSatisfiedBy(element)
+                val inRobolectric = !robolectricExcludeSpec.isSatisfiedBy(element)
+                when {
+                    inPureJvm && inRobolectric -> duplicates += relPath
+                    !inPureJvm && !inRobolectric -> skipped += relPath
+                    inPureJvm -> pureJvm += relPath
+                    else -> robolectric += relPath
+                }
+            }
+    }
+
+    if (skipped.isNotEmpty() || duplicates.isNotEmpty()) {
+        throw GradleException(
+            "Unit test partition integrity check failed: " +
+                "${skipped.size} skipped class(es) (${skipped.take(5)}), " +
+                "${duplicates.size} duplicate class(es) (${duplicates.take(5)}).",
+        )
+    }
+
+    return UnitTestPartitionReport(
+        pureJvmClasses = pureJvm,
+        robolectricClasses = robolectric,
+        skippedClasses = skipped,
+        duplicateClasses = duplicates,
+    )
+}
+
+fun attachUnitTestPartitionSafeguard(
+    test: Test,
+    excludePatterns: Collection<String> = BENCHMARK_TEST_CLASS_PATTERNS,
+) {
+    val patternsCopy = excludePatterns.toList()
+    test.doFirst(
+        Action<Task> { task ->
+            val testTask = task as Test
+            val _ =
+                verifyUnitTestPartition(
+                    classRoots = testTask.testClassesDirs.files,
+                    excludePatterns = patternsCopy,
+                )
+        },
+    )
+}
+
+/**
+ * Registers the lightweight pure-JVM unit-test [Test] task (`testDebugJvmUnitTest`) alongside AGP's
+ * Robolectric-configured `testDebugUnitTest` task.
+ *
+ * The registered task reuses `testDebugUnitTest`'s compiled `testClassesDirs` and `classpath`,
+ * runs only non-Robolectric test classes with a `512m` default heap, `512m` Metaspace cap,
+ * adaptive parallel forks, and zero `RobolectricOfflineArgProvider` / `appRobolectricTestLimiter`
+ * overhead.
+ */
+fun registerPureJvmUnitTestTask(
+    project: Project,
+    taskName: String = PURE_JVM_DEBUG_UNIT_TEST_TASK_NAME,
+    enabled: Boolean,
+    maxHeapSize: String = DEFAULT_PURE_JVM_UNIT_TEST_MAX_HEAP_SIZE,
+    configuredMaxParallelForks: Int?,
+    defaultMaxForksCap: Int = 2,
+    forkEvery: Long = DEFAULT_JVM_UNIT_TEST_FORK_EVERY,
+    timeoutMinutes: Long = 10L,
+    methodTimeoutSeconds: Long = DEFAULT_JVM_UNIT_TEST_METHOD_TIMEOUT_SECONDS,
+    extraConfigure: (Test) -> Unit = {},
+): TaskProvider<Test> = project.tasks.register(taskName, Test::class.java) { test ->
+    test.group = "verification"
+    test.description =
+        "Runs pure-JVM debug unit tests (non-Robolectric) with lightweight worker settings."
+    test.enabled = enabled
+    test.useJUnit()
+    test.binaryResultsDirectory.convention(
+        project.layout.buildDirectory.dir("test-results/$taskName/binary"),
+    )
+    test.reports.junitXml.outputLocation.convention(
+        project.layout.buildDirectory.dir("test-results/$taskName"),
+    )
+    test.reports.html.outputLocation.convention(
+        project.layout.buildDirectory.dir("reports/tests/$taskName"),
+    )
+    val _ = test.exclude(BENCHMARK_TEST_CLASS_PATTERNS)
+    val _ = test.exclude(RobolectricTestClassPartitionSpec(includeRobolectric = false))
+    test.inputs.property("linkpoint.unitTestPartition", "pure-jvm")
+    test.maxHeapSize = maxHeapSize
+    test.timeout.set(Duration.ofMinutes(timeoutMinutes))
+    configureUnitTestMethodTimeoutWatchdog(
+        test = test,
+        thresholdSeconds = methodTimeoutSeconds,
+    )
+    configureAdaptiveMaxParallelForks(
+        test = test,
+        configuredMaxParallelForks = configuredMaxParallelForks,
+        defaultCap = defaultMaxForksCap,
+    )
+    configureTestWorkerIsolation(
+        test = test,
+        forkEvery = forkEvery,
+        maxMetaspaceSize = DEFAULT_JVM_UNIT_TEST_MAX_METASPACE_SIZE,
+    )
+    attachUnitTestPartitionSafeguard(test)
+    val debugUnitTests =
+        project.tasks
+            .withType(Test::class.java)
+            .matching { it.name == "testDebugUnitTest" }
+    test.testClassesDirs =
+        project.files(project.providers.provider { debugUnitTests.map { it.testClassesDirs } })
+    test.classpath =
+        project.files(project.providers.provider { debugUnitTests.map { it.classpath } })
+    test.testLogging { logging ->
+        logging.events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
+        logging.exceptionFormat = TestExceptionFormat.FULL
+        logging.showExceptions = true
+        logging.showCauses = true
+        logging.showStackTraces = true
+    }
+    extraConfigure(test)
 }

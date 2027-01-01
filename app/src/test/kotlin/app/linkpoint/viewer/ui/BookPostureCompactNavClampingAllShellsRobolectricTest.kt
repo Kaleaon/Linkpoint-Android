@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -44,9 +45,11 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -67,6 +70,19 @@ class BookPostureCompactNavClampingAllShellsRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    private var previousAnimatorDurationScale: Float? = null
+
+    @Before
+    fun enableOsReducedMotionForIdle() {
+        previousAnimatorDurationScale = ReducedMotionTestHarness.enableOsReducedMotion()
+    }
+
+    @After
+    fun restoreAnimatorDurationScale() {
+        ReducedMotionTestHarness.restoreOsReducedMotion(previousAnimatorDurationScale)
+        previousAnimatorDurationScale = null
+    }
 
     private fun testHost() = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
 
@@ -278,6 +294,94 @@ class BookPostureCompactNavClampingAllShellsRobolectricTest {
     @Test
     fun allAffectedShells_720dpBookRtl_keepNavChromeInsideLeadingPane() {
         verifyAllClampedShellsAt720Book(LayoutDirection.Rtl)
+    }
+
+    @Test
+    fun m3ExpressiveHighContrast_720dpBookLtrAndRtl_clampsDockTopDividerToLeadingPane() {
+        val host = testHost()
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+
+        val viewportWidthInt = 720
+        val viewportHeightInt = 900
+        val hingeLeftDp = 352f
+        val hingeRightDp = 368f
+        val m3Pack = packFor(NavChrome.M3_EXPRESSIVE)
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+
+        composeRule.setContent {
+            val density = LocalDensity.current.density
+            val bookPosture = buildCenteredBookPosture(
+                viewportWidthDp = viewportWidthInt,
+                viewportHeightDp = viewportHeightInt,
+                density = density,
+            )
+            val isWide = shouldUseWideNavChrome(
+                availWidthDp = viewportWidthInt.toFloat(),
+                posture = bookPosture,
+            )
+            assertFalse("720dp BOOK posture must remain in compact nav mode", isWide)
+            CompositionLocalProvider(
+                LocalWindowPosture provides bookPosture,
+                LocalLayoutDirection provides layoutDirection,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = m3Pack,
+                    highContrastOverride = true,
+                ) {
+                    M3ExpressiveShell(
+                        state = makeState(
+                            pack = m3Pack,
+                            isWide = isWide,
+                            viewportWidthDp = viewportWidthInt.dp,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+
+        for (dir in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            composeRule.runOnUiThread { layoutDirection = dir }
+            composeRule.waitForIdle()
+
+            val dockBounds = composeRule
+                .onNodeWithTag("shell_m3_expressive_dock", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val dividerBounds = composeRule
+                .onNodeWithTag(M3_EXPRESSIVE_PORTRAIT_NAV_TOP_DIVIDER_TAG, useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertInsideLeadingBookPane(
+                label = "M3_EXPRESSIVE High Contrast ($dir) $M3_EXPRESSIVE_PORTRAIT_NAV_TOP_DIVIDER_TAG",
+                bounds = dividerBounds,
+                viewportWidthDp = viewportWidthInt.toFloat(),
+                hingeLeftDp = hingeLeftDp,
+                hingeRightDp = hingeRightDp,
+                layoutDirection = dir,
+            )
+            assertEquals(
+                "M3_EXPRESSIVE High Contrast ($dir) top divider left edge must match dock",
+                dockBounds.left.value,
+                dividerBounds.left.value,
+                1.5f,
+            )
+            assertEquals(
+                "M3_EXPRESSIVE High Contrast ($dir) top divider right edge must match dock",
+                dockBounds.right.value,
+                dividerBounds.right.value,
+                1.5f,
+            )
+            assertEquals(
+                "M3_EXPRESSIVE High Contrast ($dir) top divider must sit flush with dock top",
+                dockBounds.top.value,
+                dividerBounds.bottom.value,
+                1.5f,
+            )
+        }
     }
 
     @Test

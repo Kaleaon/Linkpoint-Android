@@ -52,6 +52,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.ui.components.CapabilityTechnicalDetailsDisclosure
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StatePrimitivesDefaults
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -411,7 +412,7 @@ private fun GroupRoleCard(
                         text = pluralStringResource(ViewerResourceBridge.pluralResByName("group_member_count", "%1\$d member", "%1\$d members"), role.memberCount, role.memberCount),
                         style = MaterialTheme.typography.labelSmall,
                         color = contentCs.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                     )
                 }
             }
@@ -443,7 +444,7 @@ private fun GroupRoleCard(
                                 .testTagForRoleId("group_role_edit", role.roleId),
                         ) {
                             Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(stringResource(FeatureSocialR.string.group_role_action_edit))
                         }
                     }
@@ -457,7 +458,7 @@ private fun GroupRoleCard(
                                 .testTagForRoleId("group_role_delete", role.roleId),
                         ) {
                             Icon(LinkpointIcons.Action.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(stringResource(FeatureSocialR.string.group_role_action_delete))
                         }
                     }
@@ -514,15 +515,21 @@ fun LazyListScope.groupBansTabContent(
                 title = stringResource(FeatureSocialR.string.group_bans_cap_unavailable_title),
                 modifier = Modifier.testTag("group_bans_cap_unavailable"),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Icon(LinkpointIcons.Status.SecurityFailed, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        text = stringResource(FeatureSocialR.string.group_bans_cap_unavailable_body),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    ) {
+                        Icon(LinkpointIcons.Status.SecurityFailed, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = stringResource(FeatureSocialR.string.group_bans_cap_unavailable_body),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    CapabilityTechnicalDetailsDisclosure(
+                        missingCapability = "GroupBanList",
+                        testTagPrefix = "group_bans_capability_details",
                     )
                 }
             }
@@ -544,7 +551,7 @@ fun LazyListScope.groupBansTabContent(
                         .testTag("group_ban_resident_button"),
                 ) {
                     Icon(LinkpointIcons.Action.BlockBan, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(FeatureSocialR.string.group_action_ban_resident), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }

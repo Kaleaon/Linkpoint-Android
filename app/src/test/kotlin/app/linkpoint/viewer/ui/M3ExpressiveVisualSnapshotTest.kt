@@ -68,6 +68,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.roborazziSystemPropertyOutputDirectory
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -191,6 +192,12 @@ object M3ExpressiveVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     override val expectedSnapshotFileNames: List<String>
         get() = REQUIRED_SNAPSHOTS
 
+    override val strictDesktopSnapshotFileNames: Set<String> = linkedSetOf(
+        SNAPSHOT_TABLET_MATERIAL_DARK_DESKTOP_WORKSPACE,
+        SNAPSHOT_TABLET_MATERIAL_DARK_HIGH_CONTRAST_DESKTOP_WORKSPACE,
+        SNAPSHOT_TABLET_MATERIAL_LIGHT_DESKTOP_WORKSPACE,
+    )
+
     override fun ownsSnapshotFile(fileName: String): Boolean = fileName.startsWith("m3_expressive_")
 }
 
@@ -279,6 +286,7 @@ class M3ExpressiveVisualSnapshotTest {
         settleTimeMs: Long = 0L,
         useDialogRootIfPresent: Boolean = false,
         fontScale: Float? = null,
+        roborazziOptions: RoborazziOptions? = null,
     ) {
         advanceDeterministicFrames(frameCount = frameCount, settleTimeMs = settleTimeMs)
         val configName = VisualSnapshotTestSupport.invariantConfigNameForSnapshot(fileName)
@@ -289,6 +297,8 @@ class M3ExpressiveVisualSnapshotTest {
             filePath = snapshotOutputPath(fileName),
             useDialogRootIfPresent = useDialogRootIfPresent,
             fontScale = fontScale,
+            roborazziOptions = roborazziOptions
+                ?: M3ExpressiveVisualSnapshotSpec.strictDesktopRoborazziOptionsOrNull(fileName),
         )
     }
 
@@ -641,6 +651,7 @@ class M3ExpressiveVisualSnapshotTest {
         }
         captureRootSnapshot(
             fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_TABLET_MATERIAL_DARK_DESKTOP_WORKSPACE,
+            roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS,
         )
     }
 
@@ -854,6 +865,7 @@ class M3ExpressiveVisualSnapshotTest {
         }
         captureRootSnapshot(
             fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_TABLET_MATERIAL_DARK_HIGH_CONTRAST_DESKTOP_WORKSPACE,
+            roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS,
         )
     }
 
@@ -1402,6 +1414,7 @@ class M3ExpressiveVisualSnapshotTest {
         }
         captureRootSnapshot(
             fileName = M3ExpressiveVisualSnapshotSpec.SNAPSHOT_TABLET_MATERIAL_LIGHT_DESKTOP_WORKSPACE,
+            roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS,
         )
     }
 

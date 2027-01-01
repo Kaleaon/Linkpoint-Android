@@ -18,8 +18,10 @@ import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.AvatarPoseTimelineState
+import app.linkpoint.core.scene.MiniMapNavigation
 import app.linkpoint.core.scene.MiniMapSpatialPin
 import app.linkpoint.core.scene.MiniMapState
+import app.linkpoint.core.scene.MiniMapZoom
 import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
@@ -44,6 +46,7 @@ import app.linkpoint.viewer.theme.CustomThemeJsonCodec
 import app.linkpoint.viewer.theme.ThemeValidationResult
 import app.linkpoint.viewer.ui.AppearanceDraftController
 import app.linkpoint.viewer.ui.LocalChatRange
+import app.linkpoint.viewer.ui.NotecardEditorSessionStore
 import app.linkpoint.viewer.ui.ScriptEditorDraftStore
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import kotlinx.coroutines.Dispatchers
@@ -75,9 +78,11 @@ interface ViewerHostChatDomain {
     val oxpBackupTrimEvent: StateFlow<MemoryTrimEvent>
     val creativeToolTrimEvent: StateFlow<MemoryTrimEvent>
     val scriptEditorTrimEvent: StateFlow<MemoryTrimEvent>
+    val notecardEditorTrimEvent: StateFlow<MemoryTrimEvent>
     val sharedMediaTrimEvent: StateFlow<MemoryTrimEvent>
     fun emitSharedMediaTrim(tier: MemoryTrimTier)
     val scriptEditorDrafts: ScriptEditorDraftStore
+    val notecardEditorSessions: NotecardEditorSessionStore
     val appearanceDraft: AppearanceDraftController
     val scriptDebugMirrorToLocalChat: MutableStateFlow<Boolean>
     fun setScriptDebugMirrorToLocalChat(enabled: Boolean)
@@ -134,6 +139,7 @@ interface ViewerHostChatDomain {
     val pendingChatDropPayload: MutableStateFlow<app.linkpoint.viewer.ui.InventoryDragPayload?>
     val chatSentHistory: ChatSentHistoryStore
     val dismissedImThreads: ImDismissedThreadStore
+    val imInboxTriage: ImInboxTriageController
     val chatNavigationState: ChatNavigationStateStore
     val chatTabTarget: MutableStateFlow<Pair<Long, Int>?>
     val pendingChatCommandPrompt: MutableStateFlow<PendingChatCommand?>
@@ -165,8 +171,18 @@ interface ViewerHostChatDomain {
     fun canQueueOutboundChat(): Boolean
     fun activeChatSessionGridKey(): String?
     fun activeChatSessionAccountId(): UUID?
-    fun canSendImTo(targetId: UUID?, targetName: String? = null): Boolean
-    fun canStartImTo(targetId: UUID?, targetName: String? = null): Boolean
+    fun canSendImTo(
+        targetId: UUID?,
+        targetName: String? = null,
+        isGroup: Boolean = false,
+        groupName: String? = null,
+    ): Boolean
+    fun canStartImTo(
+        targetId: UUID?,
+        targetName: String? = null,
+        isGroup: Boolean = false,
+        groupName: String? = null,
+    ): Boolean
     fun enqueuePrivateIm(
         peerId: UUID,
         text: String,
@@ -224,6 +240,8 @@ interface ViewerHostChatDomain {
     ): UploadedAssetResult
     fun setMiniMapVisible(visible: Boolean)
     fun cycleMiniMapZoom()
+    fun updateMiniMapPinchZoom(spanMeters: Float, panOffsetX: Float, panOffsetY: Float)
+    fun commitMiniMapSpanMeters(spanMeters: Float)
     fun toggleMiniMapRotation()
     fun panMiniMap(panOffsetX: Float, panOffsetY: Float)
     fun recenterMiniMap()
@@ -435,6 +453,14 @@ internal class ViewerHostChatDomainImpl(
      */
     override val scriptEditorTrimEvent: StateFlow<MemoryTrimEvent> = _scriptEditorTrimEvent.asStateFlow()
 
+    internal val _notecardEditorTrimEvent = MutableStateFlow(MemoryTrimEvent())
+
+    /**
+     * Monotonic memory trim signal emitted on [trimMemory] so open notecard editors can prune
+     * non-active session cache entries while protecting the currently open editor key.
+     */
+    override val notecardEditorTrimEvent: StateFlow<MemoryTrimEvent> = _notecardEditorTrimEvent.asStateFlow()
+
     internal val _sharedMediaTrimEvent = MutableStateFlow(MemoryTrimEvent())
 
     /**
@@ -457,6 +483,12 @@ internal class ViewerHostChatDomainImpl(
      * preserve unsaved script text without overflowing Android's Binder saved-instance Bundle.
      */
     override val scriptEditorDrafts = ScriptEditorDraftStore()
+
+    /**
+     * Bounded account-scoped holder for active notecard edit snapshots (text and embedded items)
+     * so configuration changes preserve edits without overflowing Android's Binder Bundle.
+     */
+    override val notecardEditorSessions = NotecardEditorSessionStore()
 
     /** Shared appearance draft state hoisted across AppearanceEditorTab and BodyShapeStudioSheet. */
     override val appearanceDraft = AppearanceDraftController(
@@ -658,6 +690,7 @@ internal class ViewerHostChatDomainImpl(
     ).also {
         chatLogStoreRef = it
         MobileMaterialCompiler.updateMaxCacheBytes(prefs.deviceTierDefaults.filamatCacheMaxBytes)
+        SafPendingActionStore.updateMaxTotalBytes(prefs.deviceTierDefaults.safPendingActionMaxBytes)
     }
 
     /** Account-scoped persistent drafts for unsaved notecard edits (title/body only). */
@@ -670,6 +703,8 @@ internal class ViewerHostChatDomainImpl(
     /** Grid- and hashed-account-scoped persistent revision store for LSL/SLua scripts. */
     override val scriptRevisionStore = ScriptRevisionStore(
         rootDir = File(app.filesDir, ScriptRevisionStore.DIRECTORY_NAME),
+        maxRevisionsPerScript = prefs.deviceTierDefaults.scriptRevisionMaxRevisionsPerScript,
+        maxTotalBytes = prefs.deviceTierDefaults.scriptRevisionMaxBytes,
     ).also { runtime.scriptRevisionStoreRef = it }
 
     /** Grid- and account-scoped persistent store for group notice drafts, templates, and scheduled notices. */
@@ -680,7 +715,8 @@ internal class ViewerHostChatDomainImpl(
     /** Grid- and account-scoped persistent store for reusable merchant IM support reply templates. */
     override val merchantReplyTemplateStore = MerchantReplyTemplateStore(
         rootDir = MerchantReplyTemplateStore.defaultRootDir(app),
-    )
+        maxTotalBytes = prefs.deviceTierDefaults.merchantReplyTemplateMaxBytes,
+    ).also { runtime.merchantReplyTemplateStoreRef = it }
 
     override val merchantReplyTemplates = MerchantReplyTemplateController(
         store = merchantReplyTemplateStore,
@@ -781,6 +817,9 @@ internal class ViewerHostChatDomainImpl(
     /** In-memory session-scoped map of dismissed 1-to-1 IM peers to dismissal timestamps. */
     override val dismissedImThreads = ImDismissedThreadStore()
 
+    /** Account-scoped persisted store and alarm coordinator for IM pins, snoozes, and bookmarks. */
+    override val imInboxTriage = ImInboxTriageController(appContext = runtime.app)
+
     /** In-memory session-scoped chat thread selection, filters, transcript search, and scroll anchors. */
     override val chatNavigationState = ChatNavigationStateStore()
 
@@ -801,6 +840,9 @@ internal class ViewerHostChatDomainImpl(
     override val miniMapState = MutableStateFlow(
         MiniMapState(
             visible = prefs.miniMapVisible,
+            zoom = MiniMapZoom.nearestForSpan(prefs.miniMapSpanMeters),
+            spanMeters = prefs.miniMapSpanMeters,
+            rotateWithCamera = prefs.miniMapRotateWithCamera,
             autoCenter = prefs.miniMapAutoCenter,
             showChatRings = prefs.miniMapShowChatRings,
             showWhisperRing = prefs.miniMapShowWhisperRing,
@@ -934,16 +976,36 @@ internal class ViewerHostChatDomainImpl(
      * Returns `true` if sending an IM to [targetId] / [targetName] is permitted under the active
      * RLVa `@sendim` rules (respecting `rlvaEnabled` and Linden Lab staff exemptions).
      */
-    override fun canSendImTo(targetId: UUID?, targetName: String?): Boolean = with(host) {
-        canSendImToImpl(targetId = targetId, targetName = targetName)
+    override fun canSendImTo(
+        targetId: UUID?,
+        targetName: String?,
+        isGroup: Boolean,
+        groupName: String?,
+    ): Boolean = with(host) {
+        canSendImToImpl(
+            targetId = targetId,
+            targetName = targetName,
+            isGroup = isGroup,
+            groupName = groupName,
+        )
     }
 
     /**
      * Returns `true` if starting an IM thread with [targetId] / [targetName] is permitted under
      * the active RLVa `@startim` rules (respecting `rlvaEnabled` and Linden Lab staff exemptions).
      */
-    override fun canStartImTo(targetId: UUID?, targetName: String?): Boolean = with(host) {
-        canStartImToImpl(targetId = targetId, targetName = targetName)
+    override fun canStartImTo(
+        targetId: UUID?,
+        targetName: String?,
+        isGroup: Boolean,
+        groupName: String?,
+    ): Boolean = with(host) {
+        canStartImToImpl(
+            targetId = targetId,
+            targetName = targetName,
+            isGroup = isGroup,
+            groupName = groupName,
+        )
     }
 
     /** Enqueues a 1:1 IM into [outboundChatQueue] while reconnecting. */
@@ -1320,13 +1382,53 @@ internal class ViewerHostChatDomainImpl(
 
     override fun cycleMiniMapZoom() {
         with(host) {
-            miniMapState.update { it.copy(zoom = it.zoom.next()) }
+            var nextSpan = MiniMapNavigation.DEFAULT_SPAN_METERS
+            miniMapState.update { current ->
+                val nextPreset = MiniMapZoom.nextPresetForSpan(current.spanMeters)
+                nextSpan = nextPreset.spanMeters
+                current.copy(zoom = nextPreset, spanMeters = nextSpan)
+            }
+            prefs.miniMapSpanMeters = nextSpan
+        }
+    }
+
+    override fun updateMiniMapPinchZoom(spanMeters: Float, panOffsetX: Float, panOffsetY: Float) {
+        with(host) {
+            if (!spanMeters.isFinite() || !panOffsetX.isFinite() || !panOffsetY.isFinite()) return
+            val clampedSpan = MiniMapNavigation.clampSpanMeters(spanMeters)
+            miniMapState.update {
+                it.copy(
+                    zoom = MiniMapZoom.nearestForSpan(clampedSpan),
+                    spanMeters = clampedSpan,
+                    panOffsetX = panOffsetX,
+                    panOffsetY = panOffsetY,
+                )
+            }
+        }
+    }
+
+    override fun commitMiniMapSpanMeters(spanMeters: Float) {
+        with(host) {
+            if (!spanMeters.isFinite()) return
+            val clampedSpan = MiniMapNavigation.clampSpanMeters(spanMeters)
+            prefs.miniMapSpanMeters = clampedSpan
+            miniMapState.update {
+                it.copy(
+                    zoom = MiniMapZoom.nearestForSpan(clampedSpan),
+                    spanMeters = clampedSpan,
+                )
+            }
         }
     }
 
     override fun toggleMiniMapRotation() {
         with(host) {
-            miniMapState.update { it.copy(rotateWithCamera = !it.rotateWithCamera) }
+            var nextRotate = true
+            miniMapState.update {
+                nextRotate = !it.rotateWithCamera
+                it.copy(rotateWithCamera = nextRotate)
+            }
+            prefs.miniMapRotateWithCamera = nextRotate
         }
     }
 

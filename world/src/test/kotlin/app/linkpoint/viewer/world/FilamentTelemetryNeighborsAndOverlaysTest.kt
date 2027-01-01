@@ -6,6 +6,9 @@ import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.RenderMetadataOverlay
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.GlesFrameCounters
@@ -21,6 +24,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.nio.Buffer
@@ -439,5 +445,200 @@ class FilamentTelemetryNeighborsAndOverlaysTest {
         override fun bufferData(sizeBytes: Int, data: Buffer?, usage: Int) = Unit
 
         override fun bufferSubData(offsetBytes: Int, sizeBytes: Int, data: Buffer) = Unit
+    }
+
+    private data class FakeStaticBatch(
+        val memberIds: LongArray,
+        val activeCount: Int,
+        val faceIndexCounts: IntArray,
+        val castShadows: Boolean,
+    )
+
+    @Test
+    fun visibleDrawnAndStaticPoolHelpersFilterByVisibleCandidateIds() {
+        val drawnMap = linkedMapOf(
+            1L to FakeDrawnObject(faceIndexCounts = intArrayOf(36, 18), appliedHidden = booleanArrayOf(false, false)),
+            2L to FakeDrawnObject(faceIndexCounts = intArrayOf(60), appliedHidden = booleanArrayOf(false)),
+            3L to FakeDrawnObject(faceIndexCounts = intArrayOf(90, 30), appliedHidden = booleanArrayOf(true, false)),
+        )
+        val visibleIds = setOf(1L, 3L)
+
+        var drawnCalls = 0
+        var drawnTris = 0
+        accumulateVisibleDrawnMapLoad(
+            entries = drawnMap,
+            visibleKeys = visibleIds,
+            faceCountOf = { it.faceIndexCounts.size },
+            faceIndexCountAt = { obj, i -> obj.faceIndexCounts[i] },
+            appliedHiddenOf = { it.appliedHidden },
+        ) { _, faceTris ->
+            drawnCalls++
+            drawnTris += faceTris
+        }
+        // Object 1: 12 + 6 = 18 tris (2 calls); Object 2 culled; Object 3: face 0 hidden, face 1 = 10 tris (1 call).
+        assertEquals(3, drawnCalls)
+        assertEquals(28, drawnTris)
+
+        val batches = listOf(
+            FakeStaticBatch(
+                memberIds = longArrayOf(10L, 11L, StaticInstancingPolicy.VACANT_SLOT_MEMBER_ID),
+                activeCount = 2,
+                faceIndexCounts = intArrayOf(36, 24), // 12 + 8 = 20 tris per instance
+                castShadows = true,
+            ),
+            FakeStaticBatch(
+                memberIds = longArrayOf(20L, 21L),
+                activeCount = 2,
+                faceIndexCounts = intArrayOf(30), // 10 tris per instance
+                castShadows = false,
+            ),
+        )
+        var staticCalls = 0
+        var staticTris = 0
+        accumulateVisibleStaticPoolLoad(
+            forEachBatch = { action -> batches.forEach(action) },
+            visibleLocalIds = setOf(10L),
+            memberIdsOf = { it.memberIds },
+            activeCountOf = { it.activeCount },
+            faceCountOf = { it.faceIndexCounts.size },
+            faceIndexCountAt = { batch, i -> batch.faceIndexCounts[i] },
+        ) { _, batchCalls, batchTris ->
+            staticCalls += batchCalls
+            staticTris += batchTris
+        }
+        // Only batch 0 has 1 visible member (10L): 2 face draw calls, 20 tris. Batch 1 is fully culled.
+        assertEquals(2, staticCalls)
+        assertEquals(20, staticTris)
+    }
+
+    @Test
+    fun refreshVisibleCandidateIdsFromFrustumUpdatesOnCameraRotationWithoutSceneSync() {
+        val scene = SceneStore()
+        scene.putForTest(
+            SimObject(
+                localId = 100L,
+                fullId = UUID.randomUUID(),
+                position = Vec3(0f, 15f, 25f),
+                scale = Vec3(1f, 1f, 1f),
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 200L,
+                fullId = UUID.randomUUID(),
+                position = Vec3(0f, -15f, 25f),
+                scale = Vec3(1f, 1f, 1f),
+            ),
+        )
+        val residentIds = listOf(100L, 200L)
+        val visibleIds = HashSet<Long>()
+
+        // Camera looking +Y sees object 100L only.
+        val sigNorth = computeFilamentCameraDrawLoadSignature(
+            camX = 0f,
+            camY = 0f,
+            camZ = 25f,
+            targetX = 0f,
+            targetY = 10f,
+            targetZ = 25f,
+            fovDegrees = 60f,
+        )
+        val northCuller = FrustumCuller.fromCamera(
+            pose = CameraPose(
+                eye = Vec3(0f, 0f, 25f),
+                center = Vec3(0f, 10f, 25f),
+                up = Vec3(0f, 0f, 1f),
+                fovYDegrees = 60f,
+            ),
+            aspect = 16f / 9f,
+            near = 0.25f,
+            far = 128f,
+        )
+        assertTrue(refreshVisibleCandidateIdsFromFrustum(scene, residentIds, northCuller, visibleIds))
+        assertEquals(setOf(100L), visibleIds)
+
+        // Calling again with unchanged frustum reports no change.
+        assertFalse(refreshVisibleCandidateIdsFromFrustum(scene, residentIds, northCuller, visibleIds))
+
+        // Rotating camera to -Y changes signature and swaps visible candidate set to 200L.
+        val sigSouth = computeFilamentCameraDrawLoadSignature(
+            camX = 0f,
+            camY = 0f,
+            camZ = 25f,
+            targetX = 0f,
+            targetY = -10f,
+            targetZ = 25f,
+            fovDegrees = 60f,
+        )
+        assertNotEquals(sigNorth, sigSouth)
+        val southCuller = FrustumCuller.fromCamera(
+            pose = CameraPose(
+                eye = Vec3(0f, 0f, 25f),
+                center = Vec3(0f, -10f, 25f),
+                up = Vec3(0f, 0f, 1f),
+                fovYDegrees = 60f,
+            ),
+            aspect = 16f / 9f,
+            near = 0.25f,
+            far = 128f,
+        )
+        assertTrue(refreshVisibleCandidateIdsFromFrustum(scene, residentIds, southCuller, visibleIds))
+        assertEquals(setOf(200L), visibleIds)
+    }
+
+    @Test
+    fun populateFilamentFrameDrawLoadSeparatesMainAndOffscreenPassesAndSumsTotals() {
+        val acc = FilamentDrawLoadAccumulator()
+        val _ = populateFilamentFrameDrawLoad(
+            out = acc,
+            primAndAvatarDrawCalls = 40,
+            primAndAvatarTriangles = 12_000,
+            rootTerrainDrawCalls = 4,
+            rootTerrainTriangles = 4_000,
+            neighborTerrainDrawCalls = 0,
+            neighborTerrainTriangles = 0,
+            skyAndWaterDrawCalls = 2,
+            skyAndWaterTriangles = 500,
+            particleDrawCalls = 1,
+            particleTriangles = 100,
+            hudDrawCalls = 1,
+            hudTriangles = 20,
+            parcelOverlayFaceCount = 0,
+            parcelOverlayTriangles = 0,
+            physicsOverlayDrawCalls = 0,
+            physicsOverlayTriangles = 0,
+            arrayGhostOverlayDrawCalls = 0,
+            arrayGhostOverlayTriangles = 0,
+            renderMetadataOverlayDrawCalls = 0,
+            beaconAddedToScene = false,
+            beaconEntity = 0,
+            beaconFaceIndexCount = 0,
+            categoryBeaconInScene = emptyList(),
+            objectUpdateBlipInScene = emptyList(),
+            objectUpdateBlipFaceIndexCount = 0,
+            shadowCasterDrawCalls = 25,
+            shadowCasterTriangles = 8_000,
+            sunShadowCascadeCount = 2,
+            projectorShadowSlotCount = 1,
+            localProbeSceneRedraw = true,
+            planarMirrorRedraw = false,
+            waterPlanarReflectionRedraw = true,
+            refractionPassCount = 1,
+            sceneDepthRedraw = true,
+        )
+
+        // Main pass: 40 + 4 + 2 + 1 + 1 = 48 calls; 12_000 + 4_000 + 500 + 100 + 20 = 16_620 tris.
+        assertEquals(48, acc.mainPassDrawCalls)
+        assertEquals(16_620, acc.mainPassTriangleCount)
+
+        // Offscreen:
+        // - Shadows: (2 sun + 1 projector = 3) * (25 + 4 = 29 calls, 8_000 + 4_000 = 12_000 tris) => 87 calls, 36_000 tris
+        // - Reflection/Probe/Refraction: (1 probe + 1 water + 1 refraction = 3) * (40 + 4 + 2 = 46 calls, 16_500 tris) => 138 calls, 49_500 tris
+        // - Scene depth: 1 * (40 + 4 = 44 calls, 16_000 tris)
+        // Total offscreen: 87 + 138 + 44 = 269 calls; 36_000 + 49_500 + 16_000 = 101_500 tris.
+        assertEquals(269, acc.offscreenDrawCalls)
+        assertEquals(101_500, acc.offscreenTriangleCount)
+        assertEquals(acc.mainPassDrawCalls + acc.offscreenDrawCalls, acc.drawCalls)
+        assertEquals(acc.mainPassTriangleCount + acc.offscreenTriangleCount, acc.triangleCount)
     }
 }

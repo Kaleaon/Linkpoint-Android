@@ -28,6 +28,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,6 +47,7 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
@@ -56,8 +59,9 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.delay
+import java.util.UUID
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
@@ -109,7 +113,7 @@ fun InlineTranslationFooter(
                     label = stringResource(UiComponentsR.string.social_chat_translating),
                     labelStyle = MaterialTheme.typography.labelSmall,
                     labelColor = cs.onSurfaceVariant,
-                    contentPadding = PaddingValues(top = 4.dp),
+                    contentPadding = PaddingValues(top = LocalLinkpointDensity.current.microSpacing),
                     modifier = Modifier.testTag("${tagPrefix}_loading_$tagKey"),
                 )
             }
@@ -126,7 +130,8 @@ fun InlineTranslationFooter(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .audioClickable(
+                        .themedAudioClickable(
+                            drawBorder = false,
                             role = Role.Button,
                             onClickLabel = toggleLabel,
                             onClick = onToggleOriginal,
@@ -176,7 +181,7 @@ fun InlineTranslationFooter(
                     ThemedButton(
                         onClick = onRetry,
                         variant = ThemedButtonVariant.TEXT,
-                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("${tagPrefix}_retry_$tagKey"),
@@ -210,6 +215,11 @@ fun TranslatableTextBlock(
     textStyle: TextStyle = MaterialTheme.typography.bodyMedium,
     textColor: Color = MaterialTheme.colorScheme.onSurface,
     selectable: Boolean = false,
+    onLinkClick: ((String) -> Unit)? = null,
+    resolveAgentName: ((UUID) -> String?)? = null,
+    resolveGroupName: ((UUID) -> String?)? = null,
+    textTransform: (@Composable (String) -> AnnotatedString)? = null,
+    onTextLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
     val canTranslate = remember(rawText) {
         !TranslationExclusionPolicy.shouldExclude(rawText, excludeSlashCommands = false)
@@ -223,27 +233,48 @@ fun TranslatableTextBlock(
 
         else -> rawText
     }
+    val transformedText = textTransform?.invoke(displayText)
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
-        if (selectable) {
-            SelectionContainer {
+        val renderBody: @Composable () -> Unit = {
+            if (transformedText != null) {
+                Text(
+                    text = transformedText,
+                    style = textStyle,
+                    color = textColor,
+                    onTextLayout = { onTextLayout?.invoke(it) },
+                    modifier = textModifier,
+                )
+            } else if (onLinkClick != null) {
+                LinkifiedMessageText(
+                    messageId = contentKey,
+                    rawText = displayText,
+                    onLinkClick = onLinkClick,
+                    modifier = textModifier,
+                    style = textStyle,
+                    color = textColor,
+                    resolveAgentName = resolveAgentName,
+                    resolveGroupName = resolveGroupName,
+                )
+            } else {
                 Text(
                     text = displayText,
                     style = textStyle,
                     color = textColor,
+                    onTextLayout = { onTextLayout?.invoke(it) },
                     modifier = textModifier,
                 )
             }
+        }
+        if (selectable) {
+            SelectionContainer {
+                renderBody()
+            }
         } else {
-            Text(
-                text = displayText,
-                style = textStyle,
-                color = textColor,
-                modifier = textModifier,
-            )
+            renderBody()
         }
 
         if (canTranslate) {
@@ -293,6 +324,11 @@ fun TranslatableTextBlock(
     textStyle: TextStyle = MaterialTheme.typography.bodyMedium,
     textColor: Color = MaterialTheme.colorScheme.onSurface,
     selectable: Boolean = false,
+    onLinkClick: ((String) -> Unit)? = null,
+    resolveAgentName: ((UUID) -> String?)? = null,
+    resolveGroupName: ((UUID) -> String?)? = null,
+    textTransform: (@Composable (String) -> AnnotatedString)? = null,
+    onTextLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
     val contentStates by controller.contentStates.collectAsStateWithLifecycle()
     TranslatableTextBlock(
@@ -307,6 +343,11 @@ fun TranslatableTextBlock(
         textStyle = textStyle,
         textColor = textColor,
         selectable = selectable,
+        onLinkClick = onLinkClick,
+        resolveAgentName = resolveAgentName,
+        resolveGroupName = resolveGroupName,
+        textTransform = textTransform,
+        onTextLayout = onTextLayout,
     )
 }
 
@@ -500,7 +541,7 @@ fun OutgoingTranslationPreviewStrip(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
@@ -579,7 +620,7 @@ fun ModelDownloadConfirmationDialog(
     }
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(titleRes)) },
+        title = stringResource(titleRes),
         text = { Text(body) },
         confirmButton = {
             if (prompt.isLowStorage) {

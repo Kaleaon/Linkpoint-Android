@@ -112,9 +112,13 @@ fun resolveMinimapRadarChromeTokens(
     reducedMotion: Boolean = false,
     highContrast: Boolean = false,
     brutalist: Boolean = false,
+    radarSurfaceColor: Color = if (LookResolver.radarChromeProfileFor(navChrome).perimeterStyle == RadarPerimeterStyle.PIP_BOY_SCOPE) {
+        colorScheme.background
+    } else {
+        colorScheme.surfaceContainerLow
+    },
 ): MinimapRadarChromeTokens {
     val radarProfile = LookResolver.radarChromeProfileFor(navChrome)
-    val radarSurfaceColor = colorScheme.surfaceContainerLow
     val stargateTickColors = if (radarProfile.perimeterStyle == RadarPerimeterStyle.STARGATE_CHEVRONS) {
         resolveStargateRadarTickColors(
             primary = colorScheme.primary,

@@ -183,6 +183,12 @@ class PreparedFilamentTexture(
     }
 }
 
+/** Composite lookup key for CPU-pooled and streaming textures isolated by semantic [TextureUsage]. */
+data class SharedTextureKey(
+    val id: UUID,
+    val usage: TextureUsage,
+)
+
 /** Pooled decoded texture entry held transiently until GPU upload (or across an explicit backend swap pin). */
 class SharedTextureEntry internal constructor(
     val id: UUID,
@@ -190,6 +196,9 @@ class SharedTextureEntry internal constructor(
     val dataBytes: Long,
     internal var filamentPrepared: PreparedFilamentTexture? = null,
 ) {
+    val key: SharedTextureKey
+        get() = SharedTextureKey(id, data.usage)
+
     internal var filamentPreparedBytes: Long = filamentPrepared?.byteSize ?: 0L
 
     internal val totalBytes: Long
@@ -330,6 +339,36 @@ class SharedRenderResourcePool(
         workerPermitLimiter = splitPackWorkerPermitLimiter,
     )
 
+    /** Shared bounded LRU background cache for CPU-packed sRGB RGB + linear A diffuse transmission textures. */
+    val diffuseTransmissionPackCache: DiffuseTransmissionPackCache = DiffuseTransmissionPackCache(
+        workerPermitLimiter = splitPackWorkerPermitLimiter,
+    )
+
+    @Volatile
+    private var _syntheticPbrCompressionConfig: SyntheticPbrPackCompressionConfig =
+        SyntheticPbrPackCompressionConfig.UNCOMPRESSED
+
+    /** Active compression target configuration for all seven shared synthetic PBR CPU repack caches. */
+    val syntheticPbrCompressionConfig: SyntheticPbrPackCompressionConfig
+        get() = _syntheticPbrCompressionConfig
+
+    /**
+     * Configures hardware block compression targets across all seven shared synthetic PBR CPU
+     * repack caches. Any cache whose effective output pixel format changes immediately clears its
+     * cached entries and cancels stale in-flight jobs so backend swaps between Filament and
+     * OpenGL ES never cross-contaminate compressed and uncompressed entries.
+     */
+    fun configureSyntheticPbrCompression(config: SyntheticPbrPackCompressionConfig) {
+        _syntheticPbrCompressionConfig = config
+        splitSpecularPackCache.configureCompression(config.srgbFormat, config.blockCompressor)
+        splitSheenPackCache.configureCompression(config.srgbFormat, config.blockCompressor)
+        diffuseTransmissionPackCache.configureCompression(config.srgbFormat, config.blockCompressor)
+        ormRepackPackCache.configureCompression(config.linearFormat, config.blockCompressor)
+        splitClearcoatPackCache.configureCompression(config.linearRgFormat, config.blockCompressor)
+        splitTransmissionThicknessPackCache.configureCompression(config.linearRgFormat, config.blockCompressor)
+        clearcoatIridescencePackCache.configureCompression(config.linearFormat, config.blockCompressor)
+    }
+
     internal fun currentTextureEpoch(): Long = textureEpoch.get()
 
     internal fun advanceTextureEpoch(): Long = synchronized(textureLock) {
@@ -369,7 +408,7 @@ class SharedRenderResourcePool(
         backendSwapPinDepth.updateAndGet { depth -> (depth - 1).coerceAtLeast(0) }
     }
 
-    private val textureLru = LinkedHashMap<UUID, SharedTextureEntry>(128, 0.75f, true)
+    private val textureLru = LinkedHashMap<SharedTextureKey, SharedTextureEntry>(128, 0.75f, true)
     private var _texturePoolBytes: Long = 0L
 
     private val geometryLru = LinkedHashMap<SharedGeometryKey, SharedGeometryEntry>(128, 0.75f, true)
@@ -469,6 +508,10 @@ class SharedRenderResourcePool(
             newMaxEntries = profile.ormRepackPackCacheEntries,
             newMaxBytes = profile.ormRepackPackCacheBytes,
         )
+        diffuseTransmissionPackCache.resize(
+            newMaxEntries = profile.splitSpecularPackCacheEntries,
+            newMaxBytes = profile.splitSpecularPackCacheBytes,
+        )
         synchronized(workerConcurrencyLock) {
             val tierWorkers = SharedFramePacingCoordinator.workerCountForDeviceTier(profile.deviceTier)
             val effectiveWorkers = powerConstrainedWorkerCap?.let { cap -> minOf(tierWorkers, cap) } ?: tierWorkers
@@ -537,11 +580,11 @@ class SharedRenderResourcePool(
         )
     }
 
-    /** Retrieve a pooled decoded texture without re-decoding or hitting disk. */
-    fun getTexture(id: UUID): SharedTextureEntry? {
+    /** Retrieve a pooled decoded texture for `(id, usage)` without re-decoding or hitting disk. */
+    fun getTexture(id: UUID, usage: TextureUsage): SharedTextureEntry? {
         if (isNonFetchableTextureId(id)) return null
         return synchronized(textureLock) {
-            val entry = textureLru[id]
+            val entry = textureLru[SharedTextureKey(id, usage)]
             if (entry != null) {
                 _textureHits++
             } else {
@@ -551,8 +594,44 @@ class SharedRenderResourcePool(
         }
     }
 
-    /** Peek without mutating hit/miss stats (useful for preload checks). */
-    fun peekTexture(id: UUID): SharedTextureEntry? = if (isNonFetchableTextureId(id)) null else synchronized(textureLock) { textureLru[id] }
+    /** Retrieve any pooled decoded texture variant for [id] without re-decoding or hitting disk. */
+    fun getTexture(id: UUID): SharedTextureEntry? {
+        if (isNonFetchableTextureId(id)) return null
+        return synchronized(textureLock) {
+            var entry: SharedTextureEntry? = null
+            for (usage in TextureUsage.entries) {
+                val found = textureLru[SharedTextureKey(id, usage)]
+                if (found != null) {
+                    entry = found
+                    break
+                }
+            }
+            if (entry != null) {
+                _textureHits++
+            } else {
+                _textureMisses++
+            }
+            entry
+        }
+    }
+
+    /** Peek a pooled texture for `(id, usage)` without mutating hit/miss stats. */
+    fun peekTexture(id: UUID, usage: TextureUsage): SharedTextureEntry? = if (isNonFetchableTextureId(id)) {
+        null
+    } else {
+        synchronized(textureLock) { textureLru[SharedTextureKey(id, usage)] }
+    }
+
+    /** Peek any pooled texture variant for [id] without mutating hit/miss stats (useful for alpha/preload checks). */
+    fun peekTexture(id: UUID): SharedTextureEntry? {
+        if (isNonFetchableTextureId(id)) return null
+        return synchronized(textureLock) {
+            for (usage in TextureUsage.entries) {
+                textureLru[SharedTextureKey(id, usage)]?.let { return@synchronized it }
+            }
+            null
+        }
+    }
 
     /**
      * Store decoded [TextureData] in the cross-backend LRU pool.
@@ -574,7 +653,7 @@ class SharedRenderResourcePool(
                 filamentPrepared = filamentPrepared,
             )
         }
-        var evictedTextures: List<UUID> = emptyList()
+        var evictedTextures: List<SharedTextureKey> = emptyList()
         val stored = synchronized(textureLock) {
             putTextureLocked(id, data, dataBytes, filamentPrepared) { evictedTextures = it }
         }
@@ -596,7 +675,7 @@ class SharedRenderResourcePool(
         if (isNonFetchableTextureId(id)) return null
         if (textureEpoch.get() != expectedEpoch) return null
         val dataBytes = estimateTextureBytes(data)
-        var evictedTextures: List<UUID> = emptyList()
+        var evictedTextures: List<SharedTextureKey> = emptyList()
         val stored = synchronized(textureLock) {
             if (textureEpoch.get() != expectedEpoch) return@synchronized null
             putTextureLocked(id, data, dataBytes, filamentPrepared) { evictedTextures = it }
@@ -612,10 +691,11 @@ class SharedRenderResourcePool(
         data: TextureData,
         dataBytes: Long,
         filamentPrepared: PreparedFilamentTexture?,
-        onEvicted: (List<UUID>) -> Unit,
+        onEvicted: (List<SharedTextureKey>) -> Unit,
     ): SharedTextureEntry {
-        val existing = textureLru[id]
-        if (existing != null && existing.data.usage == data.usage && existing.data.pixelFormat == data.pixelFormat) {
+        val key = SharedTextureKey(id, data.usage)
+        val existing = textureLru[key]
+        if (existing != null && existing.data.pixelFormat == data.pixelFormat) {
             if (!existing.data.isPreviewMip && data.isPreviewMip) {
                 return existing
             }
@@ -644,9 +724,9 @@ class SharedRenderResourcePool(
                 if (existing != null) {
                     _texturePoolBytes = (_texturePoolBytes - existing.totalBytes).coerceAtLeast(0L)
                 }
-                textureLru[id] = minimal
+                textureLru[key] = minimal
                 _texturePoolBytes += minimal.totalBytes
-                onEvicted(evictTexturesToBudgetLocked(maxTexturePoolBytes, protectKey = id))
+                onEvicted(evictTexturesToBudgetLocked(maxTexturePoolBytes, protectKey = key))
                 return minimal
             }
             // Too large for the configured pool budget; do not wipe the rest of the cache.
@@ -655,51 +735,94 @@ class SharedRenderResourcePool(
         if (existing != null) {
             _texturePoolBytes = (_texturePoolBytes - existing.totalBytes).coerceAtLeast(0L)
         }
-        textureLru[id] = candidate
+        textureLru[key] = candidate
         _texturePoolBytes += entryBytes
-        onEvicted(evictTexturesToBudgetLocked(maxTexturePoolBytes, protectKey = id))
+        onEvicted(evictTexturesToBudgetLocked(maxTexturePoolBytes, protectKey = key))
         return candidate
     }
 
     /**
-     * Evict a decoded texture entry from CPU RAM once uploaded to the active GPU backend,
-     * unless [beginBackendSwapPin] is currently active.
+     * Evict a decoded texture entry for `(id, usage)` from CPU RAM once uploaded to the active GPU
+     * backend, unless [beginBackendSwapPin] is currently active.
      */
-    fun consumeAfterGpuUpload(id: UUID): Boolean {
+    fun consumeAfterGpuUpload(id: UUID, usage: TextureUsage): Boolean {
         if (isBackendSwapPinned) return false
+        val key = SharedTextureKey(id, usage)
         val removed = synchronized(textureLock) {
-            val entry = textureLru.remove(id)
+            val entry = textureLru.remove(key)
             if (entry != null) {
                 _texturePoolBytes = (_texturePoolBytes - entry.totalBytes).coerceAtLeast(0L)
             }
             entry != null
+        }
+        textureStreamer.onTextureConsumed(key)
+        return removed
+    }
+
+    /**
+     * Evict all decoded texture entries for [id] from CPU RAM once uploaded to the active GPU
+     * backend, unless [beginBackendSwapPin] is currently active.
+     */
+    fun consumeAfterGpuUpload(id: UUID): Boolean {
+        if (isBackendSwapPinned) return false
+        val removed = synchronized(textureLock) {
+            var anyRemoved = false
+            for (usage in TextureUsage.entries) {
+                val entry = textureLru.remove(SharedTextureKey(id, usage))
+                if (entry != null) {
+                    _texturePoolBytes = (_texturePoolBytes - entry.totalBytes).coerceAtLeast(0L)
+                    anyRemoved = true
+                }
+            }
+            anyRemoved
         }
         textureStreamer.onTextureConsumed(id)
         return removed
     }
 
     /** Evict an unread texture entry when [SharedTextureStreamer] trims its ready-for-GPU queue. */
-    internal fun evictUnpinnedTexture(id: UUID): Boolean {
+    internal fun evictUnpinnedTexture(key: SharedTextureKey): Boolean {
         if (isBackendSwapPinned) return false
         return synchronized(textureLock) {
-            val entry = textureLru.remove(id) ?: return@synchronized false
+            val entry = textureLru.remove(key) ?: return@synchronized false
             _texturePoolBytes = (_texturePoolBytes - entry.totalBytes).coerceAtLeast(0L)
             true
         }
     }
 
     /**
-     * Unconditionally remove [id] from the shared texture pool and streamer queues (even while
-     * [isBackendSwapPinned] is active), used when a pooled texture's pixel format is incompatible
-     * with the active GPU backend.
+     * Unconditionally remove `(id, usage)` from the shared texture pool and streamer queues (even
+     * while [isBackendSwapPinned] is active), used when a pooled texture's pixel format is
+     * incompatible with the active GPU backend.
      */
-    fun removeTexture(id: UUID): Boolean {
+    fun removeTexture(id: UUID, usage: TextureUsage): Boolean {
+        val key = SharedTextureKey(id, usage)
         val removed = synchronized(textureLock) {
-            val entry = textureLru.remove(id)
+            val entry = textureLru.remove(key)
             if (entry != null) {
                 _texturePoolBytes = (_texturePoolBytes - entry.totalBytes).coerceAtLeast(0L)
             }
             entry != null
+        }
+        textureStreamer.onTexturePurged(key)
+        return removed
+    }
+
+    /**
+     * Unconditionally remove all usages of [id] from the shared texture pool and streamer queues
+     * (even while [isBackendSwapPinned] is active).
+     */
+    fun removeTexture(id: UUID): Boolean {
+        val removed = synchronized(textureLock) {
+            var anyRemoved = false
+            for (usage in TextureUsage.entries) {
+                val entry = textureLru.remove(SharedTextureKey(id, usage))
+                if (entry != null) {
+                    _texturePoolBytes = (_texturePoolBytes - entry.totalBytes).coerceAtLeast(0L)
+                    anyRemoved = true
+                }
+            }
+            anyRemoved
         }
         textureStreamer.onTexturePurged(id)
         return removed
@@ -710,22 +833,22 @@ class SharedRenderResourcePool(
      * [textureStreamer] (even while [isBackendSwapPinned] is active).
      */
     fun purgeTexturesWhere(predicate: (TextureData) -> Boolean): Int {
-        val removedIds = ArrayList<UUID>()
+        val removedKeys = ArrayList<SharedTextureKey>()
         synchronized(textureLock) {
             val it = textureLru.entries.iterator()
             while (it.hasNext()) {
                 val entry = it.next()
                 if (predicate(entry.value.data)) {
                     _texturePoolBytes = (_texturePoolBytes - entry.value.totalBytes).coerceAtLeast(0L)
-                    removedIds += entry.key
+                    removedKeys += entry.key
                     it.remove()
                 }
             }
         }
-        for (id in removedIds) {
-            textureStreamer.onTexturePurged(id)
+        for (key in removedKeys) {
+            textureStreamer.onTexturePurged(key)
         }
-        return removedIds.size
+        return removedKeys.size
     }
 
     /**
@@ -806,8 +929,15 @@ class SharedRenderResourcePool(
         distanceSq: Float,
         highPriority: Boolean = priorityTier <= PriorityTextureLoadQueue.TIER_OTHER_AVATAR_OR_HUD,
         usageHint: PredictiveTextureUsageHint? = null,
+        usage: TextureUsage? = null,
     ): Boolean = !isNonFetchableTextureId(id) &&
-        textureStreamer.enqueueReadyForGpuIfPooled(id, priorityTier, distanceSq, highPriority, usageHint)
+        textureStreamer.enqueueReadyForGpuIfPooled(id, priorityTier, distanceSq, highPriority, usageHint, usage)
+
+    fun streamState(id: UUID, usage: TextureUsage): TextureStreamState? = if (isNonFetchableTextureId(id)) {
+        null
+    } else {
+        textureStreamer.streamState(id, usage)
+    }
 
     fun streamState(id: UUID): TextureStreamState? = if (isNonFetchableTextureId(id)) null else textureStreamer.streamState(id)
 
@@ -954,6 +1084,7 @@ class SharedRenderResourcePool(
         splitTransmissionThicknessPackCache.trimMemory(aggressive)
         ormRepackPackCache.trimMemory(aggressive)
         clearcoatIridescencePackCache.trimMemory(aggressive)
+        diffuseTransmissionPackCache.trimMemory(aggressive)
         if (aggressive) {
             synchronized(textureLock) {
                 val _ = textureEpoch.incrementAndGet()
@@ -984,6 +1115,7 @@ class SharedRenderResourcePool(
         splitTransmissionThicknessPackCache.clear()
         ormRepackPackCache.clear()
         clearcoatIridescencePackCache.clear()
+        diffuseTransmissionPackCache.clear()
     }
 
     /** Clear all cached textures, geometry, packed buffers, streaming queues, and scratch pools (e.g., on disconnect). */
@@ -1011,6 +1143,7 @@ class SharedRenderResourcePool(
         splitTransmissionThicknessPackCache.close()
         ormRepackPackCache.close()
         clearcoatIridescencePackCache.close()
+        diffuseTransmissionPackCache.close()
         textureStreamer.shutdown()
         clear()
     }
@@ -1063,9 +1196,12 @@ class SharedRenderResourcePool(
         )
     }
 
-    private fun evictTexturesToBudgetLocked(targetBytes: Long, protectKey: UUID? = null): List<UUID> {
+    private fun evictTexturesToBudgetLocked(
+        targetBytes: Long,
+        protectKey: SharedTextureKey? = null,
+    ): List<SharedTextureKey> {
         if (_texturePoolBytes <= targetBytes) return emptyList()
-        val evicted = ArrayList<UUID>()
+        val evicted = ArrayList<SharedTextureKey>()
         val it = textureLru.entries.iterator()
         while (it.hasNext() && _texturePoolBytes > targetBytes) {
             val next = it.next()
@@ -1077,9 +1213,9 @@ class SharedRenderResourcePool(
         return evicted
     }
 
-    private fun notifyTexturesEvicted(evictedIds: List<UUID>) {
-        for (id in evictedIds) {
-            textureStreamer.onTextureEvictedFromPool(id)
+    private fun notifyTexturesEvicted(evictedKeys: List<SharedTextureKey>) {
+        for (key in evictedKeys) {
+            textureStreamer.onTextureEvictedFromPool(key)
         }
     }
 

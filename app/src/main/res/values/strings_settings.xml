@@ -75,6 +75,10 @@
     <string name="enum_action_category_interaction">Interaction</string>
     <string name="enum_action_category_interface">Interface</string>
     <string name="enum_action_category_movement">Movement</string>
+    <string name="enum_action_wheel_mode_hold">Hold to Open</string>
+    <string name="enum_action_wheel_mode_hold_summary">Hold the trigger button to open, aim with the right stick, and release to confirm.</string>
+    <string name="enum_action_wheel_mode_toggle">Tap to Toggle</string>
+    <string name="enum_action_wheel_mode_toggle_summary">Press once to open, aim with the right stick or D-pad, press A to confirm or B to cancel.</string>
     <string name="enum_anti_aliasing_mode_fxaa">FXAA</string>
     <string name="enum_anti_aliasing_mode_fxaa_short_label">FXAA</string>
     <string name="enum_anti_aliasing_mode_msaa_4x">MSAA 4x</string>
@@ -155,8 +159,10 @@
     <string name="enum_palette_family_daylight">Daylight</string>
     <string name="enum_palette_family_dynamic">Dynamic</string>
     <string name="enum_palette_family_metal_jewel">Metal &amp; Jewel</string>
+    <string name="enum_palette_family_modern_dark">Modern &amp; Dark</string>
     <string name="enum_palette_family_terminal_neon">Terminal &amp; Neon</string>
     <string name="enum_parcel_admin_tab_access">Access &amp; Return</string>
+    <string name="enum_parcel_admin_tab_environment">Environment</string>
     <string name="enum_parcel_admin_tab_estate">Land &amp; Estate</string>
     <string name="enum_parcel_admin_tab_experiences">Experiences</string>
     <string name="enum_parcel_admin_tab_general">General</string>
@@ -200,6 +206,7 @@
     <string name="enum_world_action_jump_fly_up">Jump / Fly Up</string>
     <string name="enum_world_action_move_backward">Move Backward</string>
     <string name="enum_world_action_move_forward">Move Forward</string>
+    <string name="enum_world_action_open_action_wheel">Action Wheel</string>
     <string name="enum_world_action_open_quick_menu">Open Quick Menu</string>
     <string name="enum_world_action_orbit_down">Orbit Camera Down</string>
     <string name="enum_world_action_orbit_left">Orbit Camera Left</string>
@@ -258,7 +265,7 @@
     <string name="region_debug_console_copy_error_line">[%1$s] ERROR: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— Entered %1$s —</string>
     <string name="region_debug_console_error_badge">ERROR</string>
-    <string name="region_debug_console_error_capability_unavailable">Simulator does not advertise SimConsoleAsync or SimConsole.</string>
+    <string name="region_debug_console_error_capability_unavailable">This region does not support the debug console.</string>
     <string name="region_debug_console_error_http">%1$s failed (HTTP %2$d).</string>
     <string name="region_debug_console_error_not_connected">Not connected to a simulator.</string>
     <string name="region_debug_console_error_permission_denied">Estate manager or region owner permissions are required.</string>
@@ -631,6 +638,11 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">Constrained device tier active — God Rays, Sky Aurora, and Bloom controls are disabled to protect framerate.</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">Thermal protection active — God Rays, Sky Aurora, and Bloom controls are paused until the device cools down.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Constrained device tier active — TAA, 4x MSAA, SSAO, and SSR are disabled; None and FXAA remain available on Filament.</string>
+    <string name="settings_graphics_phototools_weather_battery_saver_notice">Battery Saver active — weather precipitation, wind, lightning, and shelter controls are paused until Battery Saver is turned off.</string>
+    <string name="settings_graphics_phototools_weather_constrained_notice">Constrained device tier active — weather controls remain available with precipitation capped at %1$d drops to protect framerate.</string>
+    <string name="settings_graphics_phototools_weather_game_mode_battery_notice">Game Mode (Battery) active — weather precipitation, wind, lightning, and shelter controls are paused until Game Mode switches out of Battery.</string>
+    <string name="settings_graphics_phototools_weather_os_power_saver_notice">OS Power Saver active — weather precipitation, wind, lightning, and shelter controls are paused until OS Power Saver is turned off.</string>
+    <string name="settings_graphics_phototools_weather_thermal_notice">Thermal protection active — weather precipitation, wind, lightning, and shelter controls are paused until the device cools down.</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="one">" · %1$d preview mip preloaded, %2$d upgraded"</item>
         <item quantity="other">" · %1$d preview mips preloaded, %2$d upgraded"</item>
@@ -908,6 +920,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">Bottom bar &amp; rail</string>
     <string name="settings_nav_layout_status_bottom_bar_only">Bottom bar only</string>
     <string name="settings_nav_layout_status_compact_bar">Compact bar &amp; rail</string>
+    <string name="settings_nav_layout_status_compact_bar_only">Compact bar only</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">Top pivot, bottom bar &amp; rail</string>
     <string name="settings_nav_layout_status_dual_bars_only">Top pivot &amp; bottom bar</string>
     <string name="settings_nav_layout_status_more_hub">More hub</string>
@@ -917,6 +930,7 @@
     <string name="settings_nav_layout_status_protected">Required · always reachable</string>
     <string name="settings_nav_layout_status_rail_only">Wide rail &amp; overflow</string>
     <string name="settings_nav_layout_status_saved_compact_bar">Saved · compact &amp; rail</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">Saved · compact bar only</string>
     <string name="settings_nav_layout_status_saved_more_hub">Saved · More hub</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Saved · wide rail</string>
     <string name="settings_nav_layout_status_swap_source">Selected to swap · choose another destination</string>
@@ -1070,7 +1084,7 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Enter a valid resident UUID (e.g. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Search and select a resident first.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Hide advanced UUID entry</string>
-    <string name="settings_parcel_admin_hide_owner_cd">Clear 3D highlight for %1$s</string>
+    <string name="settings_parcel_admin_hide_owner_cd">Show objects owned by %1$s in 3D — clear highlight</string>
     <string name="settings_parcel_admin_highlight_group_label">Group</string>
     <string name="settings_parcel_admin_highlight_others_label">Others</string>
     <string name="settings_parcel_admin_highlight_owner_label">Owner</string>
@@ -1155,7 +1169,7 @@
     <string name="settings_parcel_admin_show_group">Show Group</string>
     <string name="settings_parcel_admin_show_others">Show Others</string>
     <string name="settings_parcel_admin_show_owner">Show</string>
-    <string name="settings_parcel_admin_show_owner_cd">Highlight objects owned by %1$s in 3D</string>
+    <string name="settings_parcel_admin_show_owner_cd">Show objects owned by %1$s in 3D</string>
     <string name="settings_parcel_admin_sound_local_summary">Keeps gesture and object sounds inside parcel borders</string>
     <string name="settings_parcel_admin_sound_local_title">Restrict sound to this parcel</string>
     <string name="settings_parcel_admin_subtitle">Region: %1$s · %2$d m² · Prims %3$s/%4$s</string>
@@ -1257,6 +1271,7 @@
         <item quantity="other">%1$d presets</item>
     </plurals>
     <string name="settings_settings_theme_style_tagline_daylight">High-legibility paper, aero, civic &amp; glacial light themes</string>
+    <string name="settings_settings_theme_style_tagline_modern_dark">Modern dark glass, metro &amp; expressive themes</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
     <string name="settings_sound_3d_ambient">3D object &amp; ambient sounds</string>
     <string name="settings_sound_parcel_media">Parcel media audio &amp; video</string>

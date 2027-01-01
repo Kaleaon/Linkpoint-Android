@@ -9,7 +9,6 @@ import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.RadialHudStyle
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
@@ -121,7 +120,7 @@ internal fun resolveRadialPieSliceColors(
             highContrast = effectiveHighContrast,
         )
     }
-    if (look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON) {
+    if (look.radialHudChrome.useOctagonGeometry) {
         return resolveCyberpunkRadialPieSliceColors(colorScheme, extra, look, effectiveHighContrast, stateTokens)
     }
     if (surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {

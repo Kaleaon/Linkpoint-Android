@@ -22,6 +22,7 @@ import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.ViewerHost.StreamingCacheResetAudioMode
 import app.linkpoint.viewer.audio.AndroidHeadsetRouteDetector
 import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.audio.InventorySoundPreviewContract
 import app.linkpoint.viewer.audio.InventorySoundPreviewController
 import app.linkpoint.viewer.audio.LocalUiSounds
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
@@ -131,6 +132,8 @@ interface ViewerHostAudioVoiceDomain {
     fun previewIncomingVoiceCallRingtone(): Boolean
     fun previewMissedVoiceCallTone(): Boolean
     val inventorySoundPreview: InventorySoundPreviewController
+    val inventorySoundPreviewContract: InventorySoundPreviewContract
+        get() = inventorySoundPreview
     fun hasRequestedMicrophonePermission(): Boolean
     fun markMicrophonePermissionRequested()
     val openSoundTargetKey: MutableStateFlow<String?>
@@ -210,7 +213,6 @@ interface ViewerHostAudioVoiceDomain {
     fun setSoundRadarVisible(visible: Boolean)
     fun syncVoiceLiveCaptionsVisibility(enabled: Boolean)
     fun performanceDeckNotificationState(): LiveSetNotificationState?
-    fun ensurePerformanceDeckHydrated()
     fun onPerformanceDeckPanelOpened()
     fun onPerformanceDeckPanelClosed()
 }
@@ -1300,10 +1302,6 @@ internal class ViewerHostAudioVoiceDomainImpl(
 
     override fun performanceDeckNotificationState(): LiveSetNotificationState? = with(host) {
         performanceDeckController.currentNotificationState()
-    }
-
-    override fun ensurePerformanceDeckHydrated() = with(host) {
-        performanceDeckController.ensureHydrated()
     }
 
     override fun onPerformanceDeckPanelOpened() = with(host) {

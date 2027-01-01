@@ -17,6 +17,7 @@ import app.linkpoint.core.model.AvatarClassifiedSummary
 import app.linkpoint.core.model.AvatarPickSummary
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
@@ -226,20 +227,23 @@ fun ProfileExtrasDialogState.PicksTabContent(
             scope.launch {
                 pickDetailLoading = true
                 statusText = null
-                val detail = runCatching { host.session.requestPickDetail(id, pk.pickId) }.getOrNull()
-                selectedPick = detail
-                if (detail == null) {
-                    setStatus(
-                        context.getString(
-                            FeatureSocialR.string.social_profile_status_load_item_failed,
-                            pk.name.ifBlank {
-                                context.getString(FeatureSocialR.string.social_profile_pick_fallback_name)
-                            },
-                        ),
-                        isError = true,
-                    )
+                try {
+                    val detail = runCatchingCancellable { host.session.requestPickDetail(id, pk.pickId) }.getOrNull()
+                    selectedPick = detail
+                    if (detail == null) {
+                        setStatus(
+                            context.getString(
+                                FeatureSocialR.string.social_profile_status_load_item_failed,
+                                pk.name.ifBlank {
+                                    context.getString(FeatureSocialR.string.social_profile_pick_fallback_name)
+                                },
+                            ),
+                            isError = true,
+                        )
+                    }
+                } finally {
+                    pickDetailLoading = false
                 }
-                pickDetailLoading = false
             }
         },
         onDelete = { pk -> pendingDeletePick = pk },
@@ -534,22 +538,25 @@ fun ProfileExtrasDialogState.ClassifiedsTabContent(
             scope.launch {
                 classifiedDetailLoading = true
                 statusText = null
-                val detail = runCatching {
-                    host.session.requestClassifiedDetail(ad.classifiedId)
-                }.getOrNull()
-                selectedClassified = detail
-                if (detail == null) {
-                    setStatus(
-                        context.getString(
-                            FeatureSocialR.string.social_profile_status_load_item_failed,
-                            ad.name.ifBlank {
-                                context.getString(FeatureSocialR.string.social_profile_listing_fallback_name)
-                            },
-                        ),
-                        isError = true,
-                    )
+                try {
+                    val detail = runCatchingCancellable {
+                        host.session.requestClassifiedDetail(ad.classifiedId)
+                    }.getOrNull()
+                    selectedClassified = detail
+                    if (detail == null) {
+                        setStatus(
+                            context.getString(
+                                FeatureSocialR.string.social_profile_status_load_item_failed,
+                                ad.name.ifBlank {
+                                    context.getString(FeatureSocialR.string.social_profile_listing_fallback_name)
+                                },
+                            ),
+                            isError = true,
+                        )
+                    }
+                } finally {
+                    classifiedDetailLoading = false
                 }
-                classifiedDetailLoading = false
             }
         },
         onDelete = { ad -> pendingDeleteClassified = ad },

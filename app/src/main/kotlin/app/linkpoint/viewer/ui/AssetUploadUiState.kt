@@ -14,6 +14,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import app.linkpoint.core.audio.AudioUploadTranscoder
+import app.linkpoint.core.audio.SoundChunkSplicer
+import app.linkpoint.core.audio.WavPcmParser
 import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.image.PromotionDispatchKind
 import app.linkpoint.core.image.SynthesizedPbrMaps
@@ -26,6 +28,7 @@ import app.linkpoint.core.scene.MeshLodSourceMode
 import app.linkpoint.core.scene.MeshLodTier
 import app.linkpoint.core.scene.MeshPhysicsSource
 import app.linkpoint.core.scene.MeshUploadOptions
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.PendingInboundUpload
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -34,6 +37,7 @@ import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.world.ArSpatialInspectorSubject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -41,6 +45,34 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
+
+@Stable
+internal data class CompanionSoundLslState(
+    val baseName: String,
+    val scriptName: String,
+    val chunkNames: List<String>,
+    val chunkDurationsSec: List<Float>,
+    val loopPlayback: Boolean,
+    val uploadedUuidByChunkName: Map<String, UUID> = emptyMap(),
+    val savingToInventory: Boolean = false,
+    val savedItemName: String? = null,
+    val saveError: String? = null,
+) {
+    val linkedUuidCount: Int
+        get() = chunkNames.count { it in uploadedUuidByChunkName }
+
+    fun resolvedScriptSource(): String {
+        val identifiers = chunkNames.map { name ->
+            uploadedUuidByChunkName[name]?.toString() ?: name
+        }
+        return SoundChunkSplicer.generateLslSequentialPlayerScript(
+            soundReferences = identifiers,
+            chunkDurationsSec = chunkDurationsSec,
+            baseName = baseName,
+            loop = loopPlayback,
+        )
+    }
+}
 
 @Stable
 internal class AssetUploadUiState(
@@ -55,6 +87,7 @@ internal class AssetUploadUiState(
     initialPermCopy: Boolean,
     initialPermTransfer: Boolean,
     useCurrentFolderState: MutableState<Boolean>,
+    private val transcodeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     var kind by mutableStateOf(UploadAssetKind.MESH)
     var fileName by mutableStateOf("")
@@ -94,12 +127,138 @@ internal class AssetUploadUiState(
     var showCameraCaptureDialog by mutableStateOf(false)
     var showPbrScannerDialog by mutableStateOf(false)
     var showMicRecordDialog by mutableStateOf(false)
+    var studioInitialPcm by mutableStateOf<ShortArray?>(null)
+    var studioInitialClipName by mutableStateOf<String?>(null)
+    var pendingSoundLslScript by mutableStateOf<CompanionSoundLslState?>(null)
     var promotingLocalTextureId by mutableStateOf<UUID?>(null)
     var promotingLocalTextureName by mutableStateOf<String?>(null)
     var pbrPackSession by mutableStateOf<PbrPackUploadSession?>(null)
 
     fun clearBulkQueue() {
         bulkController.clear()
+        pendingSoundLslScript = null
+    }
+
+    fun recordUploadedReceipt(receipt: UploadedAssetReceipt) {
+        receipts = listOf(receipt) + receipts.take(19)
+        val activeLsl = pendingSoundLslScript ?: return
+        if (receipt.kind == UploadAssetKind.SOUND && receipt.name in activeLsl.chunkNames) {
+            pendingSoundLslScript = activeLsl.copy(
+                uploadedUuidByChunkName = activeLsl.uploadedUuidByChunkName + (receipt.name to receipt.assetId),
+            )
+        }
+    }
+
+    fun stageMultiChunkSoundExport(export: SoundStudioMultiChunkExport) {
+        clearBulkQueue()
+        parseError = null
+        uploadError = null
+        statusNotice = null
+        sharedBannerKind = null
+        sharedSourceLabel = null
+        promotingLocalTextureId = null
+        promotingLocalTextureName = null
+        invalidateQuote()
+        kind = UploadAssetKind.SOUND
+        rawBytes = null
+        inspection = null
+        imagePreviewBitmap = null
+        meshStage = MeshConversionStage.NO_FILE
+        pendingSoundLslScript = if (export.includeLslScript && export.lslScriptSource.isNotBlank()) {
+            CompanionSoundLslState(
+                baseName = export.baseName,
+                scriptName = export.lslScriptName,
+                chunkNames = export.chunks.map { it.plan.suggestedName },
+                chunkDurationsSec = export.chunks.map { it.plan.durationSec },
+                loopPlayback = export.loopPlayback,
+            )
+        } else {
+            null
+        }
+        bulkController.enqueueSoundChunks(
+            chunks = export.chunks,
+            bvhOptions = bvhOptions,
+            onBeforeEnqueue = {
+                parseError = null
+                uploadError = null
+                invalidateQuote()
+            },
+        )
+        statusNotice = ctx.resources.getQuantityString(
+            R.plurals.upload_sound_studio_chunks_queued_notice,
+            export.chunks.size,
+            export.chunks.size,
+        )
+    }
+
+    fun saveCompanionLslScriptToInventory(
+        inventory: InventoryState,
+        targetFolderId: UUID?,
+    ) {
+        val current = pendingSoundLslScript ?: return
+        if (current.savingToInventory) return
+        val folderId = targetFolderId
+            ?: inventory.personalSystemFolder(10)?.id
+            ?: inventory.rootId
+        if (folderId == null) {
+            pendingSoundLslScript = current.copy(
+                saveError = ctx.getString(R.string.upload_sound_studio_lsl_save_no_folder),
+            )
+            return
+        }
+        pendingSoundLslScript = current.copy(savingToInventory = true, saveError = null)
+        scope.launch {
+            val result = runCatchingCancellable {
+                val created = host.session.createScriptAsync(
+                    folderId = folderId,
+                    name = current.scriptName.take(63),
+                    description = ctx.getString(
+                        R.string.upload_sound_studio_lsl_script_description,
+                        current.baseName,
+                    ).take(127),
+                )
+                val compileResult = host.session.saveAgentScript(
+                    itemId = created.id,
+                    source = current.resolvedScriptSource(),
+                    scriptName = current.scriptName.take(63),
+                )
+                created to compileResult
+            }
+            result.onSuccess { (created, compileResult) ->
+                val latest = pendingSoundLslScript
+                if (compileResult.compiled) {
+                    if (latest != null) {
+                        pendingSoundLslScript = latest.copy(
+                            savingToInventory = false,
+                            savedItemName = created.name,
+                            saveError = null,
+                        )
+                    }
+                    statusNotice = ctx.getString(R.string.upload_sound_studio_lsl_saved_notice, created.name)
+                } else {
+                    val errText = compileResult.errors.joinToString("; ")
+                        .ifBlank { ctx.getString(R.string.upload_sound_studio_lsl_save_failed) }
+                    if (latest != null) {
+                        pendingSoundLslScript = latest.copy(
+                            savingToInventory = false,
+                            saveError = errText,
+                        )
+                    }
+                }
+            }.onFailure { err ->
+                val latest = pendingSoundLslScript
+                if (latest != null) {
+                    pendingSoundLslScript = latest.copy(
+                        savingToInventory = false,
+                        saveError = err.toUserFacingError(
+                            context = ctx,
+                            fallbackResId = R.string.upload_sound_studio_lsl_save_failed,
+                            logTag = "MeshUploadDialog",
+                        ),
+                    )
+                }
+            }
+        }
     }
 
     fun invalidateQuote() {
@@ -344,7 +503,7 @@ internal class AssetUploadUiState(
                     )
                 } finally {
                     deleteFileAfterRead?.let { staged ->
-                        val _ = runCatching { staged.delete() }
+                        val _ = runCatchingCancellable { staged.delete() }
                     }
                 }
             }
@@ -445,25 +604,45 @@ internal class AssetUploadUiState(
 
                         UploadAssetKind.SOUND -> {
                             meshStage = MeshConversionStage.NO_FILE
-                            runSoundTranscodeWithBusyGuard(
-                                ctx = ctx,
-                                audioTranscoder = audioTranscoder,
-                                bytes = bytes,
-                                fileName = pickedName,
-                                onBusyChange = { transcodingBusy = it },
-                                onOutcome = { soundInspection, notice, error ->
-                                    inspection = soundInspection
-                                    rawBytes = null
-                                    statusNotice = notice
-                                    parseError = error
-                                },
-                            )
+                            val studioWav = if (!WavPcmParser.isOggContainer(bytes)) {
+                                withContext(transcodeDispatcher) {
+                                    runCatchingCancellable { WavPcmParser.parseAndNormalizeForStudio(bytes) }.getOrNull()
+                                }
+                            } else {
+                                null
+                            }
+                            if (studioWav != null && studioWav.durationSec > WavPcmParser.SL_MAX_SOUND_DURATION_SEC + 0.05f) {
+                                rawBytes = null
+                                inspection = null
+                                parseError = null
+                                studioInitialPcm = studioWav.pcm16Mono44100
+                                studioInitialClipName = pickedName.substringBeforeLast('.').ifBlank { pickedName }
+                                showMicRecordDialog = true
+                                statusNotice = ctx.getString(
+                                    R.string.upload_sound_studio_opened_long_wav,
+                                    studioWav.durationSec,
+                                )
+                            } else {
+                                runSoundTranscodeWithBusyGuard(
+                                    ctx = ctx,
+                                    audioTranscoder = audioTranscoder,
+                                    bytes = bytes,
+                                    fileName = pickedName,
+                                    onBusyChange = { transcodingBusy = it },
+                                    onOutcome = { soundInspection, notice, error ->
+                                        inspection = soundInspection
+                                        rawBytes = null
+                                        statusNotice = notice
+                                        parseError = error
+                                    },
+                                )
+                            }
                         }
 
                         UploadAssetKind.MATERIAL -> {
                             meshStage = MeshConversionStage.NO_FILE
                             val res = withContext(Dispatchers.Default) {
-                                runCatching { AssetUploadLogic.inspectMaterial(bytes) }
+                                runCatchingCancellable { AssetUploadLogic.inspectMaterial(bytes) }
                             }
                             res.onSuccess { inspection = it }
                                 .onFailure { err ->
@@ -547,17 +726,20 @@ internal class AssetUploadUiState(
         resetBeforePbrStaging()
         scope.launch {
             transcodingBusy = true
-            val maxDim = host.session.localTextures.maxDimension
-            val staged = withContext(Dispatchers.Default) {
-                runCatching {
-                    PbrPackUploadSession.fromSynthesizedMaps(
-                        packName = displayName,
-                        maps = maps,
-                        maxDimension = maxDim,
-                    )
+            val staged = try {
+                val maxDim = host.session.localTextures.maxDimension
+                withContext(transcodeDispatcher) {
+                    runCatchingCancellable {
+                        PbrPackUploadSession.fromSynthesizedMaps(
+                            packName = displayName,
+                            maps = maps,
+                            maxDimension = maxDim,
+                        )
+                    }
                 }
+            } finally {
+                transcodingBusy = false
             }
-            transcodingBusy = false
             applyStagedPbrPack(staged)
         }
     }
@@ -579,20 +761,23 @@ internal class AssetUploadUiState(
         invalidateQuote()
         scope.launch {
             transcodingBusy = true
-            val imageOpts = J2kEncodeOptions(maxDimension = host.session.localTextures.maxDimension)
-            val encodedResult = withContext(Dispatchers.Default) {
-                runCatching {
-                    decodeAndEncodeImageForUpload(
-                        pngBytes,
-                        displayName,
-                        options = imageOpts,
-                        decodeImageError = { name ->
-                            ctx.getString(R.string.commerce_upload_error_decode_image_file, name)
-                        },
-                    )
+            val encodedResult = try {
+                val imageOpts = J2kEncodeOptions(maxDimension = host.session.localTextures.maxDimension)
+                withContext(transcodeDispatcher) {
+                    runCatchingCancellable {
+                        decodeAndEncodeImageForUpload(
+                            pngBytes,
+                            displayName,
+                            options = imageOpts,
+                            decodeImageError = { name ->
+                                ctx.getString(R.string.commerce_upload_error_decode_image_file, name)
+                            },
+                        )
+                    }
                 }
+            } finally {
+                transcodingBusy = false
             }
-            transcodingBusy = false
             encodedResult.onSuccess { (info, preview) ->
                 kind = UploadAssetKind.IMAGE
                 fileName = displayName
@@ -716,10 +901,13 @@ internal class AssetUploadUiState(
             is PendingInboundUpload.LocalPbrMaterialPromotion -> {
                 resetBeforePbrStaging()
                 transcodingBusy = true
-                val encodedPack = withContext(Dispatchers.Default) {
-                    runCatching { PbrPackUploadCoordinator.stageLocalPbrMaterial(host, pending.localMaterialId) }
+                val encodedPack = try {
+                    withContext(transcodeDispatcher) {
+                        runCatchingCancellable { PbrPackUploadCoordinator.stageLocalPbrMaterial(host, pending.localMaterialId) }
+                    }
+                } finally {
+                    transcodingBusy = false
                 }
-                transcodingBusy = false
                 applyStagedPbrPack(encodedPack)
             }
 
@@ -1216,7 +1404,7 @@ internal class AssetUploadUiState(
             onFinishUploading = { uploading = false },
             onStatusNotice = { statusNotice = it },
             onClearUploadError = { uploadError = null },
-            onReceiptAdded = { receipt -> receipts = listOf(receipt) + receipts.take(19) },
+            onReceiptAdded = ::recordUploadedReceipt,
         )
     }
 }
