@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -931,10 +930,11 @@ internal fun GamepadActionWheelContent(
                 .testTag("gamepad_action_wheel_overlay"),
             contentAlignment = Alignment.Center,
         ) {
+            val effectiveFontScale = currentEffectiveFontScale()
             val geometry = computeRadialPieGeometry(
                 viewportWidthDp = maxWidth.value,
                 viewportHeightDp = maxHeight.value,
-                fontScale = currentEffectiveFontScale(),
+                fontScale = effectiveFontScale,
             )
             val availableDiameterDp = minOf(
                 maxWidth.value - RADIAL_PIE_EDGE_PAD_DP.value * 2f,
@@ -1204,15 +1204,17 @@ internal fun GamepadActionWheelContent(
                                     tint = inkColor,
                                     modifier = Modifier.size(16.dp),
                                 )
-                                Text(
-                                    text = slice.label,
-                                    style = compactSliceLabelStyle,
-                                    fontWeight = if (isHighlighted && slice.enabled) FontWeight.Bold else FontWeight.Medium,
-                                    color = inkColor,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center,
-                                )
+                                if (effectiveFontScale < LARGE_FONT_COLLAPSE_SCALE_THRESHOLD) {
+                                    Text(
+                                        text = slice.label,
+                                        style = compactSliceLabelStyle,
+                                        fontWeight = if (isHighlighted && slice.enabled) FontWeight.Bold else FontWeight.Medium,
+                                        color = inkColor,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
                             }
                         }
                     }
@@ -1238,6 +1240,7 @@ internal fun GamepadActionWheelContent(
                             .testTag("gamepad_action_wheel_hub"),
                     ) {
                         val hubColors = MaterialTheme.colorScheme
+                        val showHubLabels = effectiveFontScale < LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -1252,63 +1255,108 @@ internal fun GamepadActionWheelContent(
                                     tint = if (activeSlice.enabled) hubColors.primary else hubColors.error,
                                     modifier = Modifier.size(18.dp),
                                 )
+                            } else if (!showHubLabels) {
+                                Icon(
+                                    imageVector = if (wheelState.isInSubRing) {
+                                        LinkpointIcons.Nav.Back
+                                    } else {
+                                        LinkpointIcons.Action.Close
+                                    },
+                                    contentDescription = null,
+                                    tint = hubColors.onSurface,
+                                    modifier = Modifier.size(18.dp),
+                                )
                             }
-                            Text(
-                                text = hubTitle,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (activeSlice?.rlvaBlocked == true) hubColors.error else hubColors.onSurface,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center,
-                            )
-                            if (hubSubtitle != null) {
+                            if (showHubLabels) {
                                 Text(
-                                    text = hubSubtitle,
+                                    text = hubTitle,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (activeSlice?.rlvaBlocked == true) hubColors.error else hubColors.onSurfaceVariant,
-                                    maxLines = 1,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (activeSlice?.rlvaBlocked == true) hubColors.error else hubColors.onSurface,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                     textAlign = TextAlign.Center,
                                 )
+                                if (hubSubtitle != null) {
+                                    Text(
+                                        text = hubSubtitle,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (activeSlice?.rlvaBlocked == true) hubColors.error else hubColors.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
-                // Compact controller hint pill below the wheel.
-                ThemedSurface(
-                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-                    shape = look.buttonShape,
-                    containerColor = cs.hudOverlaySurface(look, glassEnabled = glassEnabled),
-                    contentColor = cs.onSurface,
-                    border = resolveRadialPieButtonBorder(
-                        look = look,
-                        fallbackColor = cs.hudOverlayBorderColor(look),
-                    ),
-                    modifier = Modifier
-                        .widthIn(max = 320.dp)
-                        .defaultMinSize(minHeight = 32.dp)
-                        .testTag("gamepad_action_wheel_hint"),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(
-                            horizontal = LocalLinkpointDensity.current.cardPadding,
-                            vertical = LocalLinkpointDensity.current.microSpacing,
-                        ),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
-                    ) {
-                        Text(
-                            text = hintText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+                GamepadActionWheelHintPill(
+                    hintText = hintText,
+                    hubTitle = hubTitle,
+                    hubSubtitle = hubSubtitle,
+                    rlvaBlocked = activeSlice?.rlvaBlocked == true,
+                    effectiveFontScale = effectiveFontScale,
+                    glassEnabled = glassEnabled,
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun GamepadActionWheelHintPill(
+    hintText: String,
+    hubTitle: String,
+    hubSubtitle: String?,
+    rlvaBlocked: Boolean,
+    effectiveFontScale: Float,
+    glassEnabled: Boolean,
+) {
+    val look = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
+    ThemedSurface(
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+        shape = look.buttonShape,
+        containerColor = cs.hudOverlaySurface(look, glassEnabled = glassEnabled),
+        contentColor = cs.onSurface,
+        border = resolveRadialPieButtonBorder(
+            look = look,
+            fallbackColor = cs.hudOverlayBorderColor(look),
+        ),
+        modifier = Modifier
+            .widthIn(max = 320.dp)
+            .defaultMinSize(minHeight = 32.dp)
+            .testTag("gamepad_action_wheel_hint"),
+    ) {
+        Column(
+            modifier = Modifier.padding(
+                horizontal = LocalLinkpointDensity.current.cardPadding,
+                vertical = LocalLinkpointDensity.current.microSpacing,
+            ),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (effectiveFontScale >= LARGE_FONT_COLLAPSE_SCALE_THRESHOLD) {
+                val activeLabel = if (hubSubtitle != null) "$hubTitle · $hubSubtitle" else hubTitle
+                Text(
+                    text = activeLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (rlvaBlocked) cs.error else cs.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            Text(
+                text = hintText,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                maxLines = if (effectiveFontScale >= LARGE_FONT_COLLAPSE_SCALE_THRESHOLD) 2 else 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }

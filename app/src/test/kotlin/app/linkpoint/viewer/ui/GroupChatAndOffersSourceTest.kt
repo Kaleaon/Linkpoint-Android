@@ -21,7 +21,7 @@ class GroupChatAndOffersSourceTest {
 
     @Test
     fun chatScreenIncludesGroupsTabLazySessionJoinAndSessionNoticeList() {
-        val rootSource = loadFiles("RootHeaderActions.kt")
+        val rootSource = loadFiles("RootHeaderActions.kt", "RootSubViewBarHost.kt")
         val chatSource = loadFiles("GroupsChat.kt", "RlvaImComposerGuard.kt")
         assertTrue(rootSource.contains("chat_tab_local"))
         assertTrue(rootSource.contains("chat_tab_messages"))

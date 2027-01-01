@@ -148,6 +148,11 @@
     <string name="wear_off_wrist_away_tap_to_disable">Appuyer pour désactiver</string>
     <string name="wear_off_wrist_away_tap_to_enable">Absent si montre retirée</string>
     <string name="wear_off_wrist_away_unavailable">Absence auto indisponible</string>
+    <string name="wear_off_wrist_notification_action_stop">Désactiver</string>
+    <string name="wear_off_wrist_notification_channel_description">Maintient l\'absence auto active lors du retrait tant que le téléphone est connecté</string>
+    <string name="wear_off_wrist_notification_channel_name">Absence auto</string>
+    <string name="wear_off_wrist_notification_text">Vous passe en Absent si la montre est retirée</string>
+    <string name="wear_off_wrist_notification_title">Absence auto active</string>
     <string name="wear_offer_accept_cd">Accepter %1$s de %2$s</string>
     <string name="wear_offer_confirm_group_fee_body">Rejoindre %1$s pour L$%2$d ?</string>
     <string name="wear_offer_confirm_group_fee_title">Rejoindre ce groupe payant ?</string>
