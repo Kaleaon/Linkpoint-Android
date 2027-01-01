@@ -1,12 +1,17 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.CanonicalLayoutPacks
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.DesktopAdaptation
+import app.linkpoint.viewer.theme.DesktopCornerStyle
 import app.linkpoint.viewer.theme.DialogFooterBackgroundRole
 import app.linkpoint.viewer.theme.DialogFooterDividerKind
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -20,6 +25,7 @@ import app.linkpoint.viewer.theme.resolveSegmentedTextHairlineWidth
 import app.linkpoint.viewer.ui.components.THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.modalChromeTokens
+import app.linkpoint.viewer.ui.components.resolveDesktopDropdownMenuItemShape
 import app.linkpoint.viewer.ui.components.resolveSwissControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveThemedDialogFooterChrome
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
@@ -363,5 +369,64 @@ class SwissGridShellContrastAndLayoutTest {
                 failures.joinToString("\n"),
             failures.isEmpty(),
         )
+    }
+
+    @Test
+    fun swissDesktopChromeTokensResolveZeroDpSharpShapesAcrossAll64Palettes() {
+        assertEquals("Expected all 64 canonical palettes", 64, Palettes.ALL.size)
+        assertEquals(RoundedCornerShape(0.dp), LayoutPacks.SWISS.cameraHudButtonShape())
+        assertEquals(
+            RoundedCornerShape(0.dp),
+            LayoutPacks.SWISS.cameraHudButtonShape(DesktopAdaptation.DEFAULT.cameraHud),
+        )
+
+        for (pack in listOf(LayoutPacks.SWISS, CanonicalLayoutPacks.SWISS)) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack, cs)
+                val look = LookResolver.resolve(
+                    layout = pack,
+                    colorScheme = cs,
+                    extra = extra,
+                    paletteEffects = palette.effects,
+                    paletteDesktopAdaptation = palette.desktopAdaptation,
+                )
+                val da = look.desktopAdaptation
+                assertEquals("${palette.key}: cornerStyle must be SHARP", DesktopCornerStyle.SHARP, da.windowChrome.cornerStyle)
+                assertEquals("${palette.key}: panelRadius must be 0.dp", 0.dp, da.windowChrome.panelRadius)
+                assertEquals("${palette.key}: controlRadius must be 0.dp", 0.dp, da.windowChrome.controlRadius)
+                assertEquals("${palette.key}: dropdownRadius must be 0.dp", 0.dp, da.menuBar.dropdownRadius)
+                assertEquals("${palette.key}: buttonRadius must be 0.dp", 0.dp, da.taskbar.buttonRadius)
+                assertEquals("${palette.key}: quickChatBorderRadius must be 0.dp", 0.dp, da.taskbar.quickChatBorderRadius)
+                assertEquals("${palette.key}: cameraHud.panelRadius must be 0.dp", 0.dp, da.cameraHud.panelRadius)
+                assertEquals("${palette.key}: cameraHud.buttonRadius must be 0.dp", 0.dp, da.cameraHud.buttonRadius)
+                assertEquals("${palette.key}: sweep.titleCapRadius must be 0.dp", 0.dp, da.sweep.titleCapRadius)
+
+                val menuBar = LookResolver.resolveDesktopMenuBarChrome(da)
+                assertEquals("${palette.key}: menuBar controlShape", RectangleShape, menuBar.controlShape)
+                assertEquals("${palette.key}: menuBar dropdownShape", RectangleShape, menuBar.dropdownShape)
+                assertEquals("${palette.key}: menuBar titleCapShape", RectangleShape, menuBar.titleCapShape)
+                assertEquals(
+                    "${palette.key}: dropdown item shape",
+                    RectangleShape,
+                    resolveDesktopDropdownMenuItemShape(look),
+                )
+
+                val taskbar = LookResolver.resolveDesktopTaskbarChrome(da)
+                assertEquals("${palette.key}: taskbar buttonShape", RectangleShape, taskbar.buttonShape)
+                assertEquals("${palette.key}: taskbar quickChatShape", RectangleShape, taskbar.quickChatShape)
+                assertEquals("${palette.key}: taskbar titleCapShape", RectangleShape, taskbar.titleCapShape)
+
+                val cameraHud = LookResolver.resolveDesktopCameraHudChrome(da)
+                assertEquals("${palette.key}: cameraHud panelShape", RectangleShape, cameraHud.panelShape)
+                assertEquals("${palette.key}: cameraHud buttonShape", RectangleShape, cameraHud.buttonShape)
+                assertEquals("${palette.key}: cameraHud titleCapShape", RectangleShape, cameraHud.titleCapShape)
+                assertEquals(
+                    "${palette.key}: resolveDesktopCameraHudButtonShape",
+                    RoundedCornerShape(0.dp),
+                    resolveDesktopCameraHudButtonShape(pack, da.cameraHud),
+                )
+            }
+        }
     }
 }

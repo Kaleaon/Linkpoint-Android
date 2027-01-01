@@ -1532,7 +1532,7 @@
         <item quantity="other">«%1$s» обновлено (%2$d связанных объектов; %3$s)</item>
     </plurals>
     <string name="core_syschat_updated_parcel_sale">Продажа участка «%1$s» (%2$s) обновлена</string>
-    <string name="core_syschat_updated_pbr_terrain">PBR-материалы рельефа региона обновлены через ModifyRegion</string>
+    <string name="core_syschat_updated_pbr_terrain">PBR-материалы рельефа региона обновлены</string>
     <string name="core_syschat_updated_region_combat">Настройки боя региона обновлены через DispatchRegionInfo</string>
     <string name="core_syschat_updated_resident_profile">Профиль жителя обновлён</string>
     <string name="core_syschat_updated_wearable_layer_order">Порядок слоёв для %1$s обновлён</string>

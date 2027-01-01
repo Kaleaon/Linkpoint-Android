@@ -172,9 +172,9 @@
     <string name="upload_camera_status_lens_front">تم التبديل إلى الكاميرا الأمامية.</string>
     <string name="upload_camera_status_retake">تمت العودة إلى محدد منظر الكاميرا.</string>
     <string name="upload_camera_status_tile_off">معاينة صورة واحدة.</string>
-    <string name="upload_camera_status_tile_on">تم تفعيل معاينة التكرار 2×2.</string>
-    <string name="upload_camera_tile_grid_channel_content_desc">معاينة مكررة 2×2 لقناة %1$s الملتقطة</string>
-    <string name="upload_camera_tile_grid_content_desc">معاينة مكررة 2×2 لصورة النسيج الملتقطة</string>
+    <string name="upload_camera_status_tile_on">تم تفعيل معاينة التكرار ⁦2×2⁩.</string>
+    <string name="upload_camera_tile_grid_channel_content_desc">معاينة مكررة ⁦2×2⁩ لقناة %1$s الملتقطة</string>
+    <string name="upload_camera_tile_grid_content_desc">معاينة مكررة ⁦2×2⁩ لصورة النسيج الملتقطة</string>
     <string name="upload_camera_tile_preview">معاينة بلاط &#x2066;2×2&#x2069;</string>
     <string name="upload_camera_use_photo">استخدام الصورة</string>
     <string name="upload_pbr_dialog_title">مسح مادة PBR</string>
@@ -275,7 +275,7 @@
     <string name="world_build_floorplan_insert_scene">إدراج في المشهد</string>
     <string name="world_build_floorplan_new_chain">سلسلة جديدة</string>
     <string name="world_build_floorplan_preflight_ready">نجح الفحص المسبق — جاهز للتصدير أو الإدراج أو الإنشاء.</string>
-    <string name="world_build_floorplan_preset_room">غرفة 8×6m</string>
+    <string name="world_build_floorplan_preset_room">غرفة ⁦8×6m⁩</string>
     <string name="world_build_floorplan_queue_outbox">إضافة للمزامنة</string>
     <string name="world_build_floorplan_redo">إعادة</string>
     <string name="world_build_floorplan_reset_view">ملاءمة</string>
@@ -1020,22 +1020,64 @@
     <string name="world_build_studio_viewport_loupe_title">قطارة ألوان المشهد</string>
     <string name="world_build_undo_kind_applied">تم التراجع عن تعديل %1$s</string>
     <string name="world_collada_export_button">تصدير .dae</string>
-    <string name="world_collada_export_cancelled_summary">تم إلغاء تصدير COLLADA (تم تنزيل %1$d من %2$d نسيج).</string>
+    <plurals name="world_collada_export_cancelled_summary">
+        <item quantity="zero">تم إلغاء تصدير COLLADA (تم تنزيل %1$d من %2$d أنسجة).</item>
+        <item quantity="one">تم إلغاء تصدير COLLADA (تم تنزيل %1$d من %2$d نسيج).</item>
+        <item quantity="two">تم إلغاء تصدير COLLADA (تم تنزيل %1$d من %2$d نسيجين).</item>
+        <item quantity="few">تم إلغاء تصدير COLLADA (تم تنزيل %1$d من %2$d أنسجة).</item>
+        <item quantity="many">تم إلغاء تصدير COLLADA (تم تنزيل %1$d من %2$d نسيجاً).</item>
+        <item quantity="other">تم إلغاء تصدير COLLADA (تم تنزيل %1$d من %2$d نسيج).</item>
+    </plurals>
     <string name="world_collada_export_center_at_root_title">توسيط عند الجذر</string>
-    <string name="world_collada_export_completed_dae_summary">تم حفظ %1$d بريم (%2$d مثلث) إلى COLLADA .dae.</string>
-    <string name="world_collada_export_completed_with_skips">تم استبعاد %1$d بريم مقيد و%2$d نسيج مقيد.</string>
-    <string name="world_collada_export_completed_zip_summary">تم حفظ %1$d بريم (%2$d مثلث) و%3$d نسيج إلى COLLADA .zip.</string>
+    <plurals name="world_collada_export_completed_dae_summary">
+        <item quantity="zero">تم حفظ %1$d بريم (%2$d مثلث) إلى COLLADA .dae.</item>
+        <item quantity="one">تم حفظ %1$d بريم (%2$d مثلث) إلى COLLADA .dae.</item>
+        <item quantity="two">تم حفظ %1$d بريمين (%2$d مثلث) إلى COLLADA .dae.</item>
+        <item quantity="few">تم حفظ %1$d بريمات (%2$d مثلث) إلى COLLADA .dae.</item>
+        <item quantity="many">تم حفظ %1$d بريماً (%2$d مثلث) إلى COLLADA .dae.</item>
+        <item quantity="other">تم حفظ %1$d بريم (%2$d مثلث) إلى COLLADA .dae.</item>
+    </plurals>
+    <plurals name="world_collada_export_completed_with_skips">
+        <item quantity="zero">تم استبعاد %1$d بريم مقيد و%2$d نسيج مقيد.</item>
+        <item quantity="one">تم استبعاد %1$d بريم مقيد و%2$d نسيج مقيد.</item>
+        <item quantity="two">تم استبعاد %1$d بريمين مقيدين و%2$d نسيج مقيد.</item>
+        <item quantity="few">تم استبعاد %1$d بريمات مقيدة و%2$d نسيج مقيد.</item>
+        <item quantity="many">تم استبعاد %1$d بريماً مقيداً و%2$d نسيج مقيد.</item>
+        <item quantity="other">تم استبعاد %1$d بريم مقيد و%2$d نسيج مقيد.</item>
+    </plurals>
+    <plurals name="world_collada_export_completed_zip_summary">
+        <item quantity="zero">تم حفظ %1$d بريم (%2$d مثلث) و%3$d نسيج إلى COLLADA .zip.</item>
+        <item quantity="one">تم حفظ %1$d بريم (%2$d مثلث) و%3$d نسيج إلى COLLADA .zip.</item>
+        <item quantity="two">تم حفظ %1$d بريمين (%2$d مثلث) و%3$d نسيج إلى COLLADA .zip.</item>
+        <item quantity="few">تم حفظ %1$d بريمات (%2$d مثلث) و%3$d نسيج إلى COLLADA .zip.</item>
+        <item quantity="many">تم حفظ %1$d بريماً (%2$d مثلث) و%3$d نسيج إلى COLLADA .zip.</item>
+        <item quantity="other">تم حفظ %1$d بريم (%2$d مثلث) و%3$d نسيج إلى COLLADA .zip.</item>
+    </plurals>
     <string name="world_collada_export_face_policy_label">سياسة حد 8 وجوه</string>
     <string name="world_collada_export_failed_summary">فشل تصدير COLLADA: %1$s</string>
     <string name="world_collada_export_include_textures_summary">حزم أنسجة PNG المسموح بها في ملف .zip</string>
     <string name="world_collada_export_include_textures_title">تضمين الأنسجة المسموح بها</string>
-    <string name="world_collada_export_interrupted_summary">انقطع الاتصال أثناء تصدير COLLADA (تم تنزيل %1$d من %2$d نسيج).</string>
+    <plurals name="world_collada_export_interrupted_summary">
+        <item quantity="zero">انقطع الاتصال أثناء تصدير COLLADA (تم تنزيل %1$d من %2$d أنسجة).</item>
+        <item quantity="one">انقطع الاتصال أثناء تصدير COLLADA (تم تنزيل %1$d من %2$d نسيج).</item>
+        <item quantity="two">انقطع الاتصال أثناء تصدير COLLADA (تم تنزيل %1$d من %2$d نسيجين).</item>
+        <item quantity="few">انقطع الاتصال أثناء تصدير COLLADA (تم تنزيل %1$d من %2$d أنسجة).</item>
+        <item quantity="many">انقطع الاتصال أثناء تصدير COLLADA (تم تنزيل %1$d من %2$d نسيجاً).</item>
+        <item quantity="other">انقطع الاتصال أثناء تصدير COLLADA (تم تنزيل %1$d من %2$d نسيج).</item>
+    </plurals>
     <string name="world_collada_export_options_title">خيارات Collada</string>
     <string name="world_collada_export_output_format_label">تنسيق الإخراج</string>
     <string name="world_collada_export_phase_downloading">جارٍ تنزيل النسيج %1$d/%2$d: %3$s</string>
     <string name="world_collada_export_phase_generating">جارٍ إنشاء هندسة COLLADA: %1$s</string>
     <string name="world_collada_export_phase_packaging">جارٍ حزم أرشيف COLLADA .zip…</string>
-    <string name="world_collada_export_summary_counts">%1$d/%2$d بريم · %3$d/%4$d نسيج مسموح بها</string>
+    <plurals name="world_collada_export_summary_counts">
+        <item quantity="zero">⁦%1$d/%2$d⁩ بريم · ⁦%3$d/%4$d⁩ نسيج مسموح بها</item>
+        <item quantity="one">⁦%1$d/%2$d⁩ بريم · ⁦%3$d/%4$d⁩ نسيج مسموح بها</item>
+        <item quantity="two">⁦%1$d/%2$d⁩ بريمين · ⁦%3$d/%4$d⁩ نسيج مسموح بها</item>
+        <item quantity="few">⁦%1$d/%2$d⁩ بريمات · ⁦%3$d/%4$d⁩ نسيج مسموح بها</item>
+        <item quantity="many">⁦%1$d/%2$d⁩ بريماً · ⁦%3$d/%4$d⁩ نسيج مسموح بها</item>
+        <item quantity="other">⁦%1$d/%2$d⁩ بريم · ⁦%3$d/%4$d⁩ نسيج مسموح بها</item>
+    </plurals>
     <string name="world_confirm_delete_locked_object_message">الكائن \"%1$s\" مقفل لمنع التعديلات غير المقصودة. هل أنت متأكد من حذفه من المنطقة؟</string>
     <string name="world_confirm_delete_locked_object_title">حذف كائن مقفل؟</string>
     <string name="world_local_mesh_active_badge">نشط</string>

@@ -330,7 +330,7 @@ fun EstateCovenantViewer(
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(stringResource(FeatureWorldToolsR.string.commerce_buy_land_covenant_retry))
                         }
                     },
@@ -568,7 +568,7 @@ fun BuyLandModal(
                                 .testTag("buy_land_buy_l_btn"),
                         ) {
                             Text(stringResource(ViewerResourceBridge.stringResByName("commerce_linden_payment_modal_buy_l", "Buy L\$")))
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                             Icon(
                                 imageVector = LinkpointIcons.Action.OpenExternal,
                                 contentDescription = null,
@@ -666,7 +666,7 @@ fun BuyLandModal(
                                     submissionError = null
                                 },
                             )
-                            .padding(horizontal = 4.dp)
+                            .padding(horizontal = LocalLinkpointDensity.current.microSpacing)
                             .testTag("buy_land_covenant_checkbox"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),

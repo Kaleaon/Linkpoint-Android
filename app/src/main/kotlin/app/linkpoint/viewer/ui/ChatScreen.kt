@@ -524,7 +524,7 @@ fun ChatScreen(host: ViewerHost) {
                         modifier = Modifier
                             .widthIn(max = readingMeasure)
                             .fillMaxWidth()
-                            .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                            .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
                     )
                 }
             }
@@ -841,7 +841,7 @@ internal fun BubbleChatPanel(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {

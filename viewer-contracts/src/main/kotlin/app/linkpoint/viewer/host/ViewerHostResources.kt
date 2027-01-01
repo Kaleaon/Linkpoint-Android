@@ -738,6 +738,7 @@ enum class ViewerHostStringKey(
     SOCIAL_CHAT_TRANSLATION_ERROR_TRANSLATION_FAILED("Translation failed"),
     SOCIAL_GROUP_TAB_NOTICES("Notices"),
     SOCIAL_GROUP_TAB_ROLES("Roles"),
+    SOCIAL_GROUP_TAB_TITLES("Titles"),
     SOCIAL_INVENTORY_BULK_NONE_CHANGED("No items were changed."),
     SOCIAL_PEOPLE_BADGE_BLOCKED("Blocked"),
     SOCIAL_PEOPLE_HUB_TAB_FRIENDS("Friends"),

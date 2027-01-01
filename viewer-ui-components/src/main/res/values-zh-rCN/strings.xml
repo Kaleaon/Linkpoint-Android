@@ -1385,7 +1385,7 @@
         <item quantity="other">已更新“%1$s”（%2$d 个链接项目；%3$s）</item>
     </plurals>
     <string name="core_syschat_updated_parcel_sale">已更新地块“%1$s”（%2$s）的出售信息</string>
-    <string name="core_syschat_updated_pbr_terrain">已通过 ModifyRegion 能力更新区域 PBR 地形材质</string>
+    <string name="core_syschat_updated_pbr_terrain">已更新区域 PBR 地形材质</string>
     <string name="core_syschat_updated_region_combat">已通过 DispatchRegionInfo 能力更新区域战斗设置</string>
     <string name="core_syschat_updated_resident_profile">已更新居民个人资料</string>
     <string name="core_syschat_updated_wearable_layer_order">已更新 %1$s 的图层顺序</string>

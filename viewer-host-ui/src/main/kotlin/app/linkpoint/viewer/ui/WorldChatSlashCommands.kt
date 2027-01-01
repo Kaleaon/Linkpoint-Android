@@ -26,6 +26,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.text.DecimalFormatSymbols
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.pow
@@ -114,8 +115,9 @@ object SafeMathExpressionEvaluator {
 
     fun evaluate(
         expression: String,
+        locale: Locale = LocaleFormatters.defaultLocale(),
     ): MathEvalResult {
-        val parser = Parser(expression)
+        val parser = Parser(expression, locale)
         val value = try {
             val result = parser.parseExpression(depth = 0)
             parser.skipWhitespace()
@@ -134,20 +136,21 @@ object SafeMathExpressionEvaluator {
             return MathEvalResult.Error("Result is not finite", MathEvalErrorKind.RESULT_NOT_FINITE)
         }
         val normalized = if (value == 0.0) 0.0 else value
-        return MathEvalResult.Success(normalized, formatNumber(normalized))
+        return MathEvalResult.Success(normalized, formatNumber(normalized, locale))
     }
 
-    internal fun formatNumber(value: Double): String {
+    internal fun formatNumber(
+        value: Double,
+        locale: Locale = LocaleFormatters.defaultLocale(),
+    ): String {
         val normalized = if (value == 0.0) 0.0 else value
         if (abs(normalized) <= 9_000_000_000_000_000.0 && normalized == normalized.roundToLong().toDouble()) {
             return normalized.roundToLong().toString()
         }
         if (abs(normalized) >= 1e15 || (normalized != 0.0 && abs(normalized) < 1e-9)) {
-            return String.format(Locale.ROOT, "%.8g", normalized)
+            return LocaleFormatters.format("%.8g", normalized, locale = locale)
         }
-        return String.format(Locale.ROOT, "%.10f", normalized)
-            .trimEnd('0')
-            .trimEnd('.')
+        return LocaleFormatters.formatTrimmedDecimal(normalized, maxDecimals = 10, locale = locale)
     }
 
     private class EvalException(
@@ -155,7 +158,11 @@ object SafeMathExpressionEvaluator {
         val kind: MathEvalErrorKind,
     ) : RuntimeException(reason)
 
-    private class Parser(private val input: String) {
+    private class Parser(
+        private val input: String,
+        private val locale: Locale,
+    ) {
+        private val localeDecimalSeparator: Char = DecimalFormatSymbols.getInstance(locale).decimalSeparator
         private var pos = 0
 
         fun isAtEnd(): Boolean = pos >= input.length
@@ -273,17 +280,17 @@ object SafeMathExpressionEvaluator {
         private fun parseNumber(): Double {
             val start = pos
             var hasDigit = false
-            var hasDot = false
+            var hasDecimalSeparator = false
             while (pos < input.length) {
                 val ch = input[pos]
                 when {
-                    ch in '0'..'9' -> {
+                    Character.digit(ch, 10) >= 0 -> {
                         hasDigit = true
                         pos++
                     }
 
-                    ch == '.' && !hasDot -> {
-                        hasDot = true
+                    (ch == '.' || ch == ',' || ch == '\u066B' || ch == localeDecimalSeparator) && !hasDecimalSeparator -> {
+                        hasDecimalSeparator = true
                         pos++
                     }
 
@@ -293,23 +300,35 @@ object SafeMathExpressionEvaluator {
             if (!hasDigit) {
                 throw EvalException("Expected a number", MathEvalErrorKind.EXPECTED_NUMBER)
             }
-            return input.substring(start, pos).toDoubleOrNull()
+            return LocaleFormatters.parseDecimalDouble(input.substring(start, pos), locale)
                 ?: throw EvalException("Invalid number", MathEvalErrorKind.INVALID_NUMBER)
         }
     }
+}
+
+private val COORD_WHITESPACE_OR_SLASH_REGEX = Regex("[\\s/]+")
+private val COORD_COMMA_REGEX = Regex(",")
+
+private fun splitCoordinateTokens(argText: String): List<String> {
+    val trimmed = argText.trim()
+    if (trimmed.isEmpty()) return emptyList()
+    val hasWhitespaceOrSlash = trimmed.any { it.isWhitespace() || it == '/' }
+    val delimiterRegex = if (hasWhitespaceOrSlash) COORD_WHITESPACE_OR_SLASH_REGEX else COORD_COMMA_REGEX
+    return trimmed.split(delimiterRegex).filter { it.isNotEmpty() }
 }
 
 private fun parseFirestormCommand(
     cmdToken: String,
     argText: String,
     hasSlash: Boolean,
+    locale: Locale = LocaleFormatters.defaultLocale(),
 ): SlashCommandAction? = when (cmdToken) {
     "gth" -> {
         if (argText.isEmpty()) {
             // Preserve Lumiya backward compatibility: bare `/gth` with no args teleports home.
             if (hasSlash) SlashCommandAction.TeleportHome else null
         } else {
-            val altitude = argText.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f }
+            val altitude = LocaleFormatters.parseDecimalFloat(argText, locale)?.takeIf { it >= 0f }
             altitude?.let { SlashCommandAction.TeleportToAltitude(it) }
         }
     }
@@ -318,8 +337,8 @@ private fun parseFirestormCommand(
         if (argText.isEmpty()) {
             null
         } else {
-            val tokens = argText.split(Regex("[\\s,/]+")).filter { it.isNotEmpty() }
-            val values = tokens.mapNotNull { it.toFloatOrNull()?.takeIf(Float::isFinite) }
+            val tokens = splitCoordinateTokens(argText)
+            val values = tokens.mapNotNull { LocaleFormatters.parseDecimalFloat(it, locale) }
             if (tokens.size in 2..3 && values.size == tokens.size) {
                 SlashCommandAction.TeleportLocalCoords(
                     x = values[0],
@@ -343,7 +362,7 @@ private fun parseFirestormCommand(
     "mapto" -> if (argText.isEmpty()) null else parseMapToCommandArg(argText)
 
     "dd" -> {
-        val meters = argText.toFloatOrNull()?.takeIf { it.isFinite() && it > 0f }
+        val meters = LocaleFormatters.parseDecimalFloat(argText, locale)?.takeIf { it > 0f }
         meters?.let { SlashCommandAction.SetDrawDistance(it) }
     }
 
@@ -360,7 +379,7 @@ private fun parseFirestormCommand(
         if (argText.isEmpty()) {
             null
         } else {
-            when (val evaluated = SafeMathExpressionEvaluator.evaluate(argText)) {
+            when (val evaluated = SafeMathExpressionEvaluator.evaluate(argText, locale)) {
                 is MathEvalResult.Success -> SlashCommandAction.EvaluateMath(
                     expression = argText,
                     result = evaluated.value,
@@ -376,8 +395,8 @@ private fun parseFirestormCommand(
         if (argText.isEmpty()) {
             SlashCommandAction.RezPlatform(widthMeters = null)
         } else {
-            val width = LocaleFormatters.parseDecimalFloat(argText)?.takeIf {
-                it.isFinite() && it in REZ_PLATFORM_MIN_WIDTH_METERS..REZ_PLATFORM_MAX_WIDTH_METERS
+            val width = LocaleFormatters.parseDecimalFloat(argText, locale)?.takeIf {
+                it in REZ_PLATFORM_MIN_WIDTH_METERS..REZ_PLATFORM_MAX_WIDTH_METERS
             }
             width?.let { SlashCommandAction.RezPlatform(widthMeters = it) }
         }
@@ -397,6 +416,7 @@ fun parseViewerSlashCommand(
     raw: String,
     range: LocalChatRange = LocalChatRange.SAY,
     commandLineEnabled: Boolean = true,
+    locale: Locale = LocaleFormatters.defaultLocale(),
 ): SlashCommandAction? {
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) return null
@@ -414,11 +434,11 @@ fun parseViewerSlashCommand(
                 channel = 0,
             )
         }
-        return parseFirestormCommand(cmdToken, argText, hasSlash = false)
+        return parseFirestormCommand(cmdToken, argText, hasSlash = false, locale = locale)
     }
 
     if (cmdToken in FIRESTORM_COMMAND_TOKENS) {
-        return parseFirestormCommand(cmdToken, argText, hasSlash = true)
+        return parseFirestormCommand(cmdToken, argText, hasSlash = true, locale = locale)
     }
 
     when (cmdToken) {
@@ -453,7 +473,7 @@ fun parseViewerSlashCommand(
 
         "tp", "teleport" -> {
             if (argText.isEmpty()) return null
-            return parseTeleportCommandArg(argText)
+            return parseTeleportCommandArg(argText, locale = locale)
         }
 
         "roll" -> {
@@ -668,7 +688,10 @@ private fun parseMapToCommandArg(argText: String): SlashCommandAction.TeleportDe
     return parsed as? SlashCommandAction.TeleportDestination
 }
 
-private fun parseTeleportCommandArg(argText: String): SlashCommandAction? {
+private fun parseTeleportCommandArg(
+    argText: String,
+    locale: Locale = LocaleFormatters.defaultLocale(),
+): SlashCommandAction? {
     // 1. Check full SLurl or hop:// URI first.
     if (argText.contains("://", ignoreCase = true)) {
         SlurlParser.parse(argText)?.let { dest ->
@@ -682,23 +705,23 @@ private fun parseTeleportCommandArg(argText: String): SlashCommandAction? {
     }
 
     // 2. Check numeric local coordinates: "/tp 128 128 30", "/tp 128,128,30", "/tp 128/128/30", or "/tp 128 128"
-    val numericTokens = argText
-        .split(Regex("[\\s,/]+"))
-        .filter { it.isNotEmpty() }
-    if (numericTokens.size in 2..3 && numericTokens.all { it.toFloatOrNull() != null }) {
-        val x = numericTokens[0].toFloat()
-        val y = numericTokens[1].toFloat()
-        val z = numericTokens.getOrNull(2)?.toFloat()
-        return SlashCommandAction.TeleportLocalCoords(x = x, y = y, z = z)
+    val numericTokens = splitCoordinateTokens(argText)
+    val parsedNumeric = numericTokens.mapNotNull { LocaleFormatters.parseDecimalFloat(it, locale) }
+    if (numericTokens.size in 2..3 && parsedNumeric.size == numericTokens.size) {
+        return SlashCommandAction.TeleportLocalCoords(
+            x = parsedNumeric[0],
+            y = parsedNumeric[1],
+            z = parsedNumeric.getOrNull(2),
+        )
     }
 
     // 3. Check "RegionName/x/y/z" or "RegionName/x/y"
     if ('/' in argText) {
         val slashParts = argText.split('/').map { it.trim() }.filter { it.isNotEmpty() }
         if (slashParts.size >= 3) {
-            val maybeX = slashParts.getOrNull(1)?.toFloatOrNull()
-            val maybeY = slashParts.getOrNull(2)?.toFloatOrNull()
-            val maybeZ = slashParts.getOrNull(3)?.toFloatOrNull() ?: 25f
+            val maybeX = slashParts.getOrNull(1)?.let { LocaleFormatters.parseDecimalFloat(it, locale) }
+            val maybeY = slashParts.getOrNull(2)?.let { LocaleFormatters.parseDecimalFloat(it, locale) }
+            val maybeZ = slashParts.getOrNull(3)?.let { LocaleFormatters.parseDecimalFloat(it, locale) } ?: 25f
             if (maybeX != null && maybeY != null) {
                 return SlashCommandAction.TeleportDestination(
                     regionName = slashParts[0],
@@ -713,9 +736,13 @@ private fun parseTeleportCommandArg(argText: String): SlashCommandAction? {
     // 4. Check "RegionName x y [z]" where trailing 2 or 3 tokens are numeric
     val spaceTokens = argText.split(Regex("\\s+")).filter { it.isNotEmpty() }
     if (spaceTokens.size >= 3) {
-        val last = spaceTokens.last().toFloatOrNull()
-        val prev = spaceTokens[spaceTokens.size - 2].toFloatOrNull()
-        val prev2 = if (spaceTokens.size >= 4) spaceTokens[spaceTokens.size - 3].toFloatOrNull() else null
+        val last = LocaleFormatters.parseDecimalFloat(spaceTokens.last(), locale)
+        val prev = LocaleFormatters.parseDecimalFloat(spaceTokens[spaceTokens.size - 2], locale)
+        val prev2 = if (spaceTokens.size >= 4) {
+            LocaleFormatters.parseDecimalFloat(spaceTokens[spaceTokens.size - 3], locale)
+        } else {
+            null
+        }
         if (last != null && prev != null && prev2 != null) {
             val regionName = spaceTokens.subList(0, spaceTokens.size - 3).joinToString(" ")
             if (regionName.isNotBlank()) {
