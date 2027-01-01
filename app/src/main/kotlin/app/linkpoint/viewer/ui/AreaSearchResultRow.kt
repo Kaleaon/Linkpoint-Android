@@ -223,52 +223,25 @@ internal fun AreaSearchBulkConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    if (pending.action == AreaSearchBulkAction.BUY) return
     val count = pending.targets.size
     val title = when (pending.action) {
-        AreaSearchBulkAction.BUY -> stringResource(
-            R.string.commerce_area_search_confirm_buy_title,
-            pending.targets.first().name,
-        )
-
         AreaSearchBulkAction.RETURN -> pluralStringResource(R.plurals.world_area_search_confirm_return_title, count, count)
-
         AreaSearchBulkAction.DELETE -> pluralStringResource(R.plurals.world_area_search_confirm_delete_title, count, count)
-
         AreaSearchBulkAction.TAKE -> pluralStringResource(R.plurals.world_area_search_confirm_take_title, count, count)
-
         AreaSearchBulkAction.BLACKLIST -> pluralStringResource(R.plurals.world_area_search_confirm_blacklist_title, count, count)
-
         AreaSearchBulkAction.MUTE -> pluralStringResource(R.plurals.world_area_search_confirm_mute_title, count, count)
+        AreaSearchBulkAction.BUY -> ""
     }
     val message = when (pending.action) {
         AreaSearchBulkAction.RETURN -> pluralStringResource(R.plurals.world_area_search_confirm_return_message, count, count)
-
         AreaSearchBulkAction.DELETE -> pluralStringResource(R.plurals.world_area_search_confirm_delete_message, count, count)
-
         AreaSearchBulkAction.TAKE -> pluralStringResource(R.plurals.world_area_search_confirm_take_message, count, count)
-
-        AreaSearchBulkAction.BUY -> {
-            val item = pending.targets.first()
-            stringResource(
-                R.string.commerce_area_search_confirm_buy_message,
-                item.name,
-                stringResource(formatSaleTypeLabel(item.saleType)),
-                LocaleFormatters.formatLinden(item.salePrice),
-            )
-        }
-
         AreaSearchBulkAction.BLACKLIST -> pluralStringResource(R.plurals.world_area_search_confirm_blacklist_message, count, count)
-
         AreaSearchBulkAction.MUTE -> pluralStringResource(R.plurals.world_area_search_confirm_mute_message, count, count)
+        AreaSearchBulkAction.BUY -> ""
     }
-    val confirmLabel = when (pending.action) {
-        AreaSearchBulkAction.BUY -> stringResource(
-            R.string.commerce_area_search_buy_price,
-            LocaleFormatters.formatLinden(pending.targets.first().salePrice),
-        )
-
-        else -> stringResource(pending.action.labelRes)
-    }
+    val confirmLabel = stringResource(pending.action.labelRes)
 
     if (pending.action.isDestructive) {
         ConfirmDestructiveDialog(

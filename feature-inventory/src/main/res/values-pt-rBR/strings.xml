@@ -142,6 +142,7 @@
     <string name="commerce_texture_uuid_clip_label">UUID da textura</string>
     <string name="commerce_upload_copied">Copiado</string>
     <string name="commerce_wishlist_all_category">Todos (%1$d)</string>
+    <string name="commerce_wishlist_budget_hard_block_hint">O bloqueio rígido do limite de gastos está ativo no pagamento.</string>
     <string name="commerce_wishlist_buy_tour_started">Rota de compras iniciada com %1$d paradas</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
     <string name="commerce_wishlist_close_cd">Fechar lista de compras</string>
@@ -164,11 +165,24 @@
     <string name="commerce_wishlist_mark_purchased_body">Você acabou de comprar \"%1$s\". Marcar como Comprado na sua lista de compras?</string>
     <string name="commerce_wishlist_mark_purchased_confirm">Marcar comprado</string>
     <string name="commerce_wishlist_mark_purchased_title">Marcar como comprado?</string>
+    <string name="commerce_wishlist_monthly_cap_left">%1$s restantes do limite mensal de %2$s</string>
+    <string name="commerce_wishlist_monthly_cap_over">%1$s acima do limite mensal de %2$s</string>
+    <string name="commerce_wishlist_monthly_spent">Gasto mensal: %1$s</string>
     <string name="commerce_wishlist_no_daily_cap">Nenhum limite diário definido</string>
     <string name="commerce_wishlist_planned_total">%1$s planejados</string>
     <string name="commerce_wishlist_price_less">%1$s a menos</string>
     <string name="commerce_wishlist_price_more">+%1$s</string>
     <string name="commerce_wishlist_remove_item_cd">Remover %1$s da lista</string>
+    <plurals name="commerce_wishlist_runway_days">
+        <item quantity="one">Autonomia est. do saldo: %1$d dia</item>
+        <item quantity="many">Autonomia est. do saldo: %1$d dias</item>
+        <item quantity="other">Autonomia est. do saldo: %1$d dias</item>
+    </plurals>
+    <plurals name="commerce_wishlist_runway_impact">
+        <item quantity="one">Reduz a autonomia do saldo em %1$d dia (%2$d restantes)</item>
+        <item quantity="many">Reduz a autonomia do saldo em %1$d dias (%2$d restantes)</item>
+        <item quantity="other">Reduz a autonomia do saldo em %1$d dias (%2$d restantes)</item>
+    </plurals>
     <string name="commerce_wishlist_teleport_cd">Teletransportar para %1$s</string>
     <string name="commerce_wishlist_title">Lista de compras</string>
     <string name="commerce_wishlist_today_spent">Hoje: %1$s</string>

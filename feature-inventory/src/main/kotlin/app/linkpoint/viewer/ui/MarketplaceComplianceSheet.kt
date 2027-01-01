@@ -40,7 +40,7 @@ import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun MarketplaceComplianceReportSheet(
+fun MarketplaceComplianceReportSheet(
     row: MarketplaceListingRow,
     report: MarketplaceValidationReport?,
     isChecking: Boolean,

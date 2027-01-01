@@ -7748,6 +7748,67 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 f"Expected stale unshaped_modal_exempt_files violation, got: {stale_hits}",
             )
 
+    def test_frosted_host_reset_requires_aero_gloss_host_reset(self) -> None:
+        from check_kotlin_source_invariants import (
+            find_frosted_host_reset_missing_aero_gloss_reset_violations,
+        )
+
+        missing_src = """
+            @Composable
+            fun Example() {
+                CompositionLocalProvider(
+                    LocalFrostedBackdropHost provides false,
+                    LocalFrostedCompositeEnvelope provides emptyList(),
+                ) {
+                    Text("Hello")
+                }
+            }
+        """
+        violations = find_frosted_host_reset_missing_aero_gloss_reset_violations(
+            missing_src,
+            "viewer-ui-components/src/main/kotlin/Example.kt",
+        )
+        self.assertEqual(len(violations), 1)
+        self.assertIn("LocalAeroGlossHost provides false", violations[0])
+
+        parity_src = """
+            @Composable
+            fun Example() {
+                CompositionLocalProvider(
+                    LocalFrostedBackdropHost provides false,
+                    LocalAeroGlossHost provides false,
+                ) {
+                    Text("Hello")
+                }
+            }
+        """
+        self.assertEqual(
+            find_frosted_host_reset_missing_aero_gloss_reset_violations(
+                parity_src,
+                "viewer-ui-components/src/main/kotlin/Example.kt",
+            ),
+            [],
+        )
+
+        non_reset_and_comment_src = """
+            // CompositionLocalProvider(LocalFrostedBackdropHost provides false)
+            @Composable
+            fun Example() {
+                CompositionLocalProvider(
+                    LocalFrostedBackdropHost provides true,
+                ) {
+                    Text("CompositionLocalProvider(LocalFrostedBackdropHost provides false)")
+                }
+            }
+        """
+        self.assertEqual(
+            find_frosted_host_reset_missing_aero_gloss_reset_violations(
+                non_reset_and_comment_src,
+                "viewer-ui-components/src/main/kotlin/Example.kt",
+            ),
+            [],
+        )
+
     def test_wear_non_voice_live_token_invariant(self) -> None:
         bad_src = "val c = palette.voiceLive\nval onC = palette.onVoiceLive\n"
         self.assertEqual(

@@ -3394,6 +3394,9 @@
     <string name="world_ao_sit_mode_off_summary">家具の座りポーズを上書きせず、着席時は AO を一時停止します</string>
     <string name="world_ao_sit_mode_smart">スマート</string>
     <string name="world_ao_sit_mode_smart_summary">スクリプトのない椅子では AO を再生し、スクリプト家具には譲ります</string>
+    <plurals name="world_build_rez_studio_plan_compat_foliage_unsupported_props">
+        <item quantity="other">%1$d 個の植生オブジェクトに樹木や草へシミュレーターが適用できないプリム専用プロパティまたはリンクセット親子関係が含まれており、省略されます。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
         <item quantity="other">%1$d 個のプリムにホバーテキストがありますが、プロトコル経由では同期できないため省略されます。</item>
     </plurals>

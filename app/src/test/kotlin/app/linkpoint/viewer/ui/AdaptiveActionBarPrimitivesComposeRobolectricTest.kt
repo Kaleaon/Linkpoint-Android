@@ -17,7 +17,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -61,6 +63,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.shouldUseFourColumnMetricStrip
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -886,5 +889,38 @@ class AdaptiveActionBarPrimitivesComposeRobolectricTest {
     @Test
     fun inventoryFilterSheetKeepsHeaderAndDateDirectionChipsWithinBoundsAt360dp() {
         assertInventoryFilterSheetFitsAtWidth(qualifiers = "w360dp-h800dp", widthDp = 360)
+    }
+
+    @Test
+    fun adaptiveHeaderActionBarSelectedActionPreservesToggleSemanticsAndTouchTarget() {
+        var toggled = false
+        composeRule.setContent {
+            AdaptiveHeaderActionBar(
+                title = { Text("Toggle Test", maxLines = 1) },
+                primaryAction = AdaptiveActionItem(
+                    label = "Filter",
+                    icon = Icons.Filled.Search,
+                    selected = true,
+                    stateDescription = "Active",
+                    onClick = { toggled = true },
+                    testTag = "test_selected_toggle",
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val node = composeRule.onNodeWithTag("test_selected_toggle")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .fetchSemanticsNode()
+        assertEquals(
+            ToggleableState.On,
+            node.config.getOrNull(SemanticsProperties.ToggleableState),
+        )
+        val _ = composeRule.onNodeWithTag("test_selected_toggle")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertTrue("Selected inline toggle action must remain clickable", toggled)
     }
 }

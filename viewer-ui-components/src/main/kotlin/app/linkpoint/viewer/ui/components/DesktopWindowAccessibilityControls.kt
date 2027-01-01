@@ -49,9 +49,9 @@ const val DESKTOP_FLOATER_ACCESSIBLE_STEP_DP: Int = 24
 
 /**
  * Resolves the border for the desktop floater geometry popover from [look].
- * Returns `null` for [SurfaceTreatment.FROSTED] packs when [glassEnabled] is `true` and high
- * contrast is off so [ThemedSurface] renders its specular frosted rim, uses
- * [ResolvedLook.panelBorder] (`null` for borderless [CardStyle.TONAL] packs such as
+ * Returns `null` for [SurfaceTreatment.FROSTED] and [SurfaceTreatment.GLOSS] packs when
+ * [glassEnabled] is `true` and high contrast is off so [ThemedSurface] renders its specular rim,
+ * uses [ResolvedLook.panelBorder] (`null` for borderless [CardStyle.TONAL] packs such as
  * `M3_EXPRESSIVE`), and preserves the explicit `1.dp`-minimum [ResolvedLook.controlBorder] stroke
  * for non-tonal packs or reduced-effects / high-contrast fallbacks.
  */
@@ -59,7 +59,9 @@ fun resolveFloaterGeometryPopoverBorder(
     look: ResolvedLook,
     glassEnabled: Boolean = false,
 ): BorderStroke? = when {
-    look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled && !look.highContrast -> null
+    (look.surfaceTreatment == SurfaceTreatment.FROSTED || look.surfaceTreatment == SurfaceTreatment.GLOSS) &&
+        glassEnabled &&
+        !look.highContrast -> null
 
     look.look.card == CardStyle.TONAL -> look.panelBorder
 

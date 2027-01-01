@@ -799,12 +799,18 @@ internal fun resolveProjectLinksetTopologies(
     if (prims.isEmpty()) return emptyMap()
     val primsByLocalId = LinkedHashMap<Long, LocalScenePrim>(prims.size)
     for (prim in prims) {
-        primsByLocalId[prim.localId] = prim
+        if (!PCode.isFoliage(prim.pcode)) {
+            primsByLocalId[prim.localId] = prim
+        }
     }
     val childrenByRoot = LinkedHashMap<Long, ArrayList<LocalScenePrim>>()
     val rootByPrimId = HashMap<Long, Long>(prims.size)
     for (prim in prims) {
-        val rootId = LinksetRules.resolveProjectLinksetRootId(prim, primsByLocalId)
+        val rootId = if (PCode.isFoliage(prim.pcode)) {
+            prim.localId
+        } else {
+            LinksetRules.resolveProjectLinksetRootId(prim, primsByLocalId)
+        }
         rootByPrimId[prim.localId] = rootId
         if (prim.localId != rootId) {
             val _ = childrenByRoot.getOrPut(rootId) { ArrayList() }.add(prim)
