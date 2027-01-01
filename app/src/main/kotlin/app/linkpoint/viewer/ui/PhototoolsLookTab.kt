@@ -151,7 +151,18 @@ internal fun PhototoolsLookTabContent(
                     stringResource(R.string.phototools_offscreen_disabled_thermal)
                 }
 
-                else -> {
+                PhototoolsCapabilityMode.THERMAL_PRE_THROTTLE -> {
+                    stringResource(R.string.phototools_offscreen_disabled_thermal_pre_throttle)
+                }
+
+                PhototoolsCapabilityMode.CONSTRAINED_TIER -> {
+                    stringResource(R.string.phototools_offscreen_disabled_constrained)
+                }
+
+                PhototoolsCapabilityMode.GLES2_DIRECT,
+                PhototoolsCapabilityMode.FILAMENT_FULL,
+                PhototoolsCapabilityMode.GLES3_FULL,
+                -> {
                     stringResource(R.string.phototools_offscreen_disabled_es2)
                 }
             }
@@ -395,9 +406,9 @@ internal fun PhototoolsLookTabContent(
                 ThemedChip(
                     label = preset.name,
                     selected = cinematicLook == preset.settings,
-                    enabled = !envLockedByRlva,
+                    enabled = lookControlsEnabled,
                     onClick = {
-                        if (!envLockedByRlva) {
+                        if (lookControlsEnabled) {
                             host.auroraWeather.applySavedLookPreset(preset)
                         }
                     },

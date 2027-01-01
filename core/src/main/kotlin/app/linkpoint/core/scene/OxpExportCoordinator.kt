@@ -278,6 +278,7 @@ class ViewerSessionOxpExportAdapter(
             }
         }
         if (missing.isNotEmpty() && session.state.value == ConnectionState.CONNECTED) {
+            val expectedGeneration = legacyMaterialFetcher?.currentGeneration()
             val capUrl = session.capabilities.value["RenderMaterials"]?.takeIf { it.isNotBlank() }
             if (capUrl != null) {
                 val batchSize = (legacyMaterialFetcher?.maxBatchSize ?: LegacyMaterialFetcher.DEFAULT_MAX_BATCH_SIZE).coerceAtLeast(1)
@@ -311,7 +312,7 @@ class ViewerSessionOxpExportAdapter(
                     }
                     if (legacyMaterialFetcher != null && decoded.isNotEmpty()) {
                         for ((id, material) in decoded) {
-                            legacyMaterialFetcher.put(id, material)
+                            legacyMaterialFetcher.put(id, material, expectedGeneration = expectedGeneration)
                         }
                     }
                     decoded

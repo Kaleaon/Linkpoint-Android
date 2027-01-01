@@ -95,7 +95,8 @@ object LookResolver {
     /** Resolves semantic world chat chrome tokens from [NavChrome]. */
     fun worldChatChromeFor(navChrome: NavChrome): WorldChatChromeTokens = resolveWorldChatChrome(navChrome)
 
-    fun radialHudStyleFor(navChrome: NavChrome): RadialHudStyle = resolveRadialHudStyle(navChrome)
+    /** Resolves semantic radial HUD chrome profile from [NavChrome]. */
+    fun radialHudChromeProfileFor(navChrome: NavChrome): RadialHudChromeProfile = resolveRadialHudChromeProfile(navChrome)
 
     /** Resolves semantic radar chrome profile from [NavChrome]. */
     fun radarChromeProfileFor(navChrome: NavChrome): RadarChromeProfile = resolveRadarChromeProfile(navChrome)
@@ -788,23 +789,34 @@ object LookResolver {
     /**
      * Returns true when [layout] suppresses overlay tonal elevation and drop shadows while
      * preserving hairline/wireframe borders: flat `CardStyle.BOX` / `CardStyle.FLAT` packs
-     * (`TERMINAL`, `BRUTALIST`, `METRO`) and sharp zero-elevation Swiss `CardStyle.RULE` packs
-     * (`SWISS`). Art Deco (`RULE_RAIL`) keeps inline `CardStyle.RULE` cards at `0.dp` while
+     * (`TERMINAL`, `BRUTALIST`, `METRO`), sharp zero-elevation Swiss `CardStyle.RULE` packs
+     * (`SWISS`), and rounded `CardStyle.BEVEL` packs (`SKEUOMORPH`) when [highContrast] is true.
+     * Sharp bevel packs (`WIN95_CLASSIC`, `WINAMP_CLASSIC`) are excluded via [isSharpBevel] so
+     * they keep `ShadowPolicy.BEVEL` and `bevel3DFrame` chrome in both standard and high-contrast
+     * modes. Art Deco (`RULE_RAIL`) keeps inline `CardStyle.RULE` cards at `0.dp` while
      * preserving [ShadowPolicy.ELEVATED] for floating windows and modal overlays.
      */
-    fun isFlatOverlayChrome(layout: LayoutPack): Boolean = isFlatWireframeOverlay(layout) ||
+    fun isFlatOverlayChrome(
+        layout: LayoutPack,
+        highContrast: Boolean = false,
+    ): Boolean = isFlatWireframeOverlay(layout) ||
         (
             isSwissGridLayout(layout) &&
                 layout.look.card == CardStyle.RULE &&
                 layout.cornerProfile == CornerProfile.SHARP &&
                 cardShadowElevationFor(layout) == 0.dp
-            )
+            ) ||
+        (highContrast && layout.look.card == CardStyle.BEVEL && !isSharpBevel(layout))
 
     /**
      * Effective [ShadowPolicy] for modal and floating overlays, suppressing elevation to
-     * [ShadowPolicy.NONE] for flat overlay packs while preserving canonical [LayoutPack.shadowPolicy].
+     * [ShadowPolicy.NONE] for flat overlay packs (and high-contrast rounded bevel packs such as
+     * `SKEUOMORPH`) while preserving canonical [LayoutPack.shadowPolicy].
      */
-    fun overlayShadowPolicyFor(layout: LayoutPack): ShadowPolicy = if (isFlatOverlayChrome(layout)) ShadowPolicy.NONE else layout.shadowPolicy
+    fun overlayShadowPolicyFor(
+        layout: LayoutPack,
+        highContrast: Boolean = false,
+    ): ShadowPolicy = if (isFlatOverlayChrome(layout, highContrast = highContrast)) ShadowPolicy.NONE else layout.shadowPolicy
 
     /**
      * Returns true when [layout] uses flat 1dp wireframe HUD borders and angular status indicator
@@ -1123,8 +1135,9 @@ object LookResolver {
         base: DesktopAdaptation,
         paletteDesktopAdaptation: DesktopAdaptation?,
         isLight: Boolean,
+        highContrast: Boolean = false,
     ): DesktopAdaptation {
-        if (overlayShadowPolicyFor(layout) != ShadowPolicy.ELEVATED) return base
+        if (overlayShadowPolicyFor(layout, highContrast = highContrast) != ShadowPolicy.ELEVATED) return base
         val mergedWindowShadow = resolveElevatedDesktopShadowSlot(
             packShadow = base.windowChrome.shadow,
             defaultShadow = DesktopAdaptation.DEFAULT.windowChrome.shadow,
@@ -1227,6 +1240,7 @@ object LookResolver {
                 base = layout.desktopAdaptation,
                 paletteDesktopAdaptation = paletteDesktopAdaptation,
                 isLight = extra.isLight,
+                highContrast = highContrast,
             )
 
             else -> paletteDesktopAdaptation ?: layout.desktopAdaptation
@@ -1785,7 +1799,7 @@ object LookResolver {
             sectionTitleChrome = sectionTitleChromeFor(layout),
             worldChatChrome = worldChatChromeFor(layout.navChrome),
             radarChrome = radarChromeProfileFor(layout.navChrome),
-            radialHudStyle = radialHudStyleFor(layout.navChrome),
+            radialHudChrome = radialHudChromeProfileFor(layout.navChrome),
             spacingUnit = layout.spacingUnit,
             listSpacing = densityTokens.listSpacing,
             cardStackSpacing = cardStackSpacingFor(layout),
@@ -1834,6 +1848,8 @@ object LookResolver {
             aquaPorcelainCardEnvelope = aquaPorcelainCardEnvelope,
             macAquaPinstripeForeground = macAquaPinstripeForeground,
             macAquaPinstripeSecondaryForeground = macAquaPinstripeSecondaryForeground,
+            neutralOutlineColor = colorScheme.outline,
+            neutralOutlineVariantColor = colorScheme.outlineVariant,
         )
     }
 

@@ -14,8 +14,8 @@ import kotlin.math.roundToLong
 
 /**
  * Auto-stop only explicitly viewer-started non-looping clips, acknowledged by the next
- * complete self AvatarAnimation packet without an external animation source.
- * Scripted/ambiguous animation sources and unrequested sequence changes fail closed.
+ * complete, sequenced self AvatarAnimation packet. Incomplete packets, missing sequence IDs,
+ * and unrequested sequence changes fail closed even when external animation sources are active.
  */
 internal class LocalOneShotAnimationCoordinator(
     private val scope: CoroutineScope,
@@ -68,10 +68,10 @@ internal class LocalOneShotAnimationCoordinator(
         }
     }
 
-    /** Only the next complete, source-free acknowledgement can consume a local authorization. */
+    /** Only the next complete, sequenced acknowledgement can consume a local authorization. */
     fun onLocalAnimationsUpdated(
         animationSequences: List<Pair<UUID, Int>>,
-        sourcesUnambiguous: Boolean,
+        packetValid: Boolean,
         packetCurrent: () -> Boolean = { true },
     ) {
         val incoming = HashMap<UUID, Int>(animationSequences.size)
@@ -85,7 +85,7 @@ internal class LocalOneShotAnimationCoordinator(
             if (!packetCurrent()) return
             reported.clear()
             reported.putAll(incoming)
-            if (!sourcesUnambiguous) {
+            if (!packetValid) {
                 pending.clear()
                 tracked.values.forEach { it.job?.cancel() }
                 tracked.clear()

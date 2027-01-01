@@ -217,4 +217,66 @@ class RezDayReminderSupportTest {
         }
         assertNull(ScheduledEventReminder.fromJson(badType))
     }
+
+    @Test
+    fun computeAccountAgeCalculatesYearsMonthsAndDaysFromIsoAndUsDates() {
+        val today = LocalDate.of(2026, 12, 12)
+
+        assertEquals(
+            AccountAge(years = 12, months = 7, days = 0),
+            RezDayReminderSupport.computeAccountAge("2014-05-12", today = today),
+        )
+        assertEquals(
+            AccountAge(years = 12, months = 7, days = 0),
+            RezDayReminderSupport.computeAccountAge("05/12/2014", today = today),
+        )
+        assertEquals(
+            AccountAge(years = 0, months = 0, days = 10),
+            RezDayReminderSupport.computeAccountAge("2026-12-02", today = today),
+        )
+        assertEquals(
+            AccountAge(years = 0, months = 0, days = 0),
+            RezDayReminderSupport.computeAccountAge("2026-12-12", today = today),
+        )
+    }
+
+    @Test
+    fun computeAccountAgeReturnsNullForBlankInvalidOrFutureDates() {
+        val today = LocalDate.of(2026, 12, 12)
+
+        assertNull(RezDayReminderSupport.computeAccountAge(null, today = today))
+        assertNull(RezDayReminderSupport.computeAccountAge("", today = today))
+        assertNull(RezDayReminderSupport.computeAccountAge("   ", today = today))
+        assertNull(RezDayReminderSupport.computeAccountAge("not-a-date", today = today))
+        assertNull(RezDayReminderSupport.computeAccountAge("2026-12-13", today = today))
+        assertNull(RezDayReminderSupport.computeAccountAge("2027-01-01", today = today))
+    }
+
+    @Test
+    fun formatAccountAgeFormatsYearsMonthsAndDaysCleanly() {
+        assertEquals(
+            "12 years, 7 months",
+            RezDayReminderSupport.formatAccountAge(AccountAge(years = 12, months = 7, days = 4)),
+        )
+        assertEquals(
+            "1 year, 1 month",
+            RezDayReminderSupport.formatAccountAge(AccountAge(years = 1, months = 1, days = 0)),
+        )
+        assertEquals(
+            "5 years",
+            RezDayReminderSupport.formatAccountAge(AccountAge(years = 5, months = 0, days = 19)),
+        )
+        assertEquals(
+            "3 months",
+            RezDayReminderSupport.formatAccountAge(AccountAge(years = 0, months = 3, days = 12)),
+        )
+        assertEquals(
+            "14 days",
+            RezDayReminderSupport.formatAccountAge(AccountAge(years = 0, months = 0, days = 14)),
+        )
+        assertEquals(
+            "1 day",
+            RezDayReminderSupport.formatAccountAge(AccountAge(years = 0, months = 0, days = 1)),
+        )
+    }
 }

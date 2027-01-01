@@ -5493,19 +5493,38 @@ def find_raw_clickable_themed_surface_or_card_violations(source: str, rel_path: 
     return violations
 
 
+def _has_interactive_themed_surface_call(masked: str) -> bool:
+    if "ThemedClickableSurface(" in masked or "ThemedToggleableSurface(" in masked:
+        return True
+    for match in _THEMED_SURFACE_OR_CARD_CALL_RE.finditer(masked):
+        if match.group(1) != "ThemedSurface":
+            continue
+        close_idx = _find_matching_paren_masked(masked, match.end() - 1)
+        if close_idx == -1:
+            continue
+        args = masked[match.end() : close_idx]
+        if (
+            _extract_named_arg_from_call(args, "onClick").strip()
+            or _extract_named_arg_from_call(args, "onCheckedChange").strip()
+        ):
+            return True
+    return False
+
+
 def find_shared_component_missing_themed_interactive_state_violations(
     source: str,
     rel_path: str,
     *,
     rel_ui: str,
 ) -> list[str]:
-    """Verify audited shared interactive component wrappers wire themedInteractiveState."""
+    """Verify audited shared interactive component wrappers wire themedInteractiveState or interactive ThemedSurface."""
     if rel_ui not in SHARED_COMPONENT_THEMED_INTERACTIVE_STATE_FILES:
         return []
     masked = mask_kotlin_strings_and_comments_fast(source)
-    if "themedInteractiveState(" not in masked:
+    if "themedInteractiveState(" not in masked and not _has_interactive_themed_surface_call(masked):
         return [
-            f"{rel_path}:1: audited shared interactive component {rel_ui} must wire themedInteractiveState(...)"
+            f"{rel_path}:1: audited shared interactive component {rel_ui} must wire themedInteractiveState(...) "
+            f"or interactive ThemedSurface(...)"
         ]
     return []
 

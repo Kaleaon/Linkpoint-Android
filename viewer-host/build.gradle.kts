@@ -17,11 +17,19 @@ val hasCoreTestFixtures =
     !isImportBuild && rootProjectDir.dir("core/src/testFixtures").asFile.isDirectory
 val hasWorldTestFixtures =
     !isImportBuild && rootProjectDir.dir("world/src/testFixtures").asFile.isDirectory
+val hasViewerDataTestFixtures =
+    !isImportBuild && rootProjectDir.dir("viewer-data/src/testFixtures").asFile.isDirectory
+val hasViewerHostTestFixtures =
+    !isImportBuild && layout.projectDirectory.dir("src/testFixtures").asFile.isDirectory
 val hasViewerHostTestSources =
     !isImportBuild && layout.projectDirectory.dir("src/test").asFile.isDirectory
 
 android {
     namespace = "app.linkpoint.viewer.host"
+
+    testFixtures {
+        enable = hasViewerHostTestFixtures
+    }
 }
 
 dependencies {
@@ -63,6 +71,11 @@ dependencies {
     implementation(libs.play.services.mlkit.text.recognition)
     implementation(libs.zxing.core)
     implementation(libs.play.services.wearable)
+    if (hasViewerHostTestFixtures) {
+        testFixturesImplementation(project(":core"))
+        testFixturesImplementation(project(":viewer-data"))
+        testFixturesImplementation(libs.kotlinx.coroutines.android)
+    }
     if (hasViewerHostTestSources) {
         testImplementation(libs.junit)
         testImplementation(libs.kotlinx.coroutines.test)
@@ -71,6 +84,9 @@ dependencies {
         }
         if (hasWorldTestFixtures) {
             testImplementation(testFixtures(project(":world")))
+        }
+        if (hasViewerDataTestFixtures) {
+            testImplementation(testFixtures(project(":viewer-data")))
         }
         testImplementation(libs.robolectric)
         testImplementation(libs.androidx.test.core.ktx)

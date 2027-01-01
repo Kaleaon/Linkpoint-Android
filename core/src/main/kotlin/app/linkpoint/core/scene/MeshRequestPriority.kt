@@ -87,10 +87,13 @@ data class MeshRequestPriority(
             meshRadiusMeters: Float,
             foregroundDistanceMeters: Float = FOREGROUND_DISTANCE_METERS,
             fovDegrees: Float = CameraRig.DEFAULT_FOV_DEGREES,
+            maxFovZoomMultiplier: Float = MeshLod.MAX_FOV_ZOOM_MULTIPLIER,
+            allowForegroundPriorityBoost: Boolean = true,
         ): MeshRequestPriority {
             val safeDist = if (distanceMeters.isFinite() && distanceMeters >= 0f) distanceMeters else Float.MAX_VALUE
-            val zoom = MeshLod.fovZoomMultiplier(fovDegrees)
-            val effectiveForegroundDistance = foregroundDistanceMeters * maxOf(zoom, 1f)
+            val zoom = MeshLod.fovZoomMultiplier(fovDegrees, maxZoomMultiplier = maxFovZoomMultiplier)
+            val foregroundZoomScale = if (allowForegroundPriorityBoost) maxOf(zoom, 1f) else 1f
+            val effectiveForegroundDistance = foregroundDistanceMeters * foregroundZoomScale
             val tier = when {
                 isSelfAvatar -> Tier.SELF_AVATAR
                 isOtherAvatarOrHud -> Tier.OTHER_AVATAR_OR_HUD
