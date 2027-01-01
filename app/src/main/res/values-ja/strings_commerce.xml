@@ -449,4 +449,17 @@
     <string name="upload_perm_modify">変更する</string>
     <string name="upload_perm_transfer">トランスファー</string>
     <string name="upload_section_details">3. インベントリの詳細と権限</string>
+    <plurals name="upload_sound_studio_chunks_queued_notice">
+        <item quantity="other">個別料金見積りのため %1$d 個のサウンドチャンクをキューに追加しました。</item>
+    </plurals>
+    <string name="upload_sound_studio_lsl_banner_summary">%2$d 個中 %1$d 個のチャンク UUID が連携済みです。先にアップロードするか、チャンク名のままスクリプトを保存できます。</string>
+    <string name="upload_sound_studio_lsl_banner_title">連携 LSL プレイヤー · %1$s</string>
+    <string name="upload_sound_studio_lsl_copied_notice">LSL スクリプト %1$s をクリップボードにコピーしました。</string>
+    <string name="upload_sound_studio_lsl_save_failed">LSL スクリプトをインベントリに保存できませんでした。</string>
+    <string name="upload_sound_studio_lsl_save_no_folder">保存先のインベントリフォルダがまだ利用できません。</string>
+    <string name="upload_sound_studio_lsl_save_to_inventory">スクリプトをインベントリに保存</string>
+    <string name="upload_sound_studio_lsl_saved_notice">%1$s をインベントリに保存しました。</string>
+    <string name="upload_sound_studio_lsl_saving">スクリプトを保存中…</string>
+    <string name="upload_sound_studio_lsl_script_description">%1$s 用の LSL 連続サウンド再生スクリプト</string>
+    <string name="upload_sound_studio_opened_long_wav">トリミングまたは自動分割のため %1$.1f秒 の WAV をサウンドスタジオで開きました。</string>
 </resources>
