@@ -142,7 +142,7 @@ fun BuildStudioPermissionsTab(
         everyoneMove = everyoneMove,
     )
     ThemedAccordionSection(
-        title = viewerStringResource("world_build_section_permissions_sharing", "Group & Everyone Access"),
+        title = stringResource(BuildStudioR.string.world_build_section_permissions_sharing),
         expanded = sharingExpanded,
         onToggle = { sectionState.toggle(BuildStudioSectionIds.PERMISSIONS_SHARING) },
         hasActiveOverride = !sharingExpanded && hasSharedPermissions,

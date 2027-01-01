@@ -231,7 +231,7 @@ fun BuildStudioTextureTab(
                         environment = state.envIntensity,
                     )
                     ThemedAccordionSection(
-                        title = viewerStringResource("world_build_section_texture_legacy_material", "Legacy Material Maps"),
+                        title = stringResource(BuildStudioR.string.world_build_section_texture_legacy_material),
                         expanded = legacyMatExpanded,
                         onToggle = { sectionState.toggle(BuildStudioSectionIds.TEXTURE_LEGACY_MATERIAL) },
                         activeCount = if (!legacyMatExpanded) legacyMatActiveCount else 0,
@@ -261,7 +261,7 @@ fun BuildStudioTextureTab(
                         environment = state.envIntensity,
                     )
                     ThemedAccordionSection(
-                        title = viewerStringResource("world_build_section_texture_legacy_material", "Legacy Material Maps"),
+                        title = stringResource(BuildStudioR.string.world_build_section_texture_legacy_material),
                         expanded = legacyMatExpanded,
                         onToggle = { sectionState.toggle(BuildStudioSectionIds.TEXTURE_LEGACY_MATERIAL) },
                         activeCount = if (!legacyMatExpanded) legacyMatActiveCount else 0,
@@ -828,7 +828,7 @@ private fun BuildStudioLegacyDiffuseChannelSection(
     val baseExpanded = sectionState.isExpanded(BuildStudioSectionIds.TEXTURE_BASE)
     val hasCustomTexture = BuildStudioSectionBadges.hasCustomLegacyTexture(diffuseParsedTexId)
     ThemedAccordionSection(
-        title = viewerStringResource("world_build_section_texture_base", "Base Texture"),
+        title = stringResource(BuildStudioR.string.world_build_section_texture_base),
         expanded = baseExpanded,
         onToggle = { sectionState.toggle(BuildStudioSectionIds.TEXTURE_BASE) },
         hasActiveOverride = !baseExpanded && hasCustomTexture,
@@ -903,7 +903,7 @@ private fun BuildStudioLegacyDiffuseChannelSection(
         texGen = state.texGen,
     )
     ThemedAccordionSection(
-        title = viewerStringResource("world_build_section_texture_uv_offsets", "UV Offsets & Mapping"),
+        title = stringResource(BuildStudioR.string.world_build_section_texture_uv_offsets),
         expanded = uvExpanded,
         onToggle = { sectionState.toggle(BuildStudioSectionIds.TEXTURE_UV_OFFSETS) },
         activeCount = if (!uvExpanded) uvActiveCount else 0,
@@ -1182,7 +1182,7 @@ private fun BuildStudioLegacyDiffuseChannelSection(
         fullbright = state.fullbright,
     )
     ThemedAccordionSection(
-        title = viewerStringResource("world_build_section_texture_glow_opacity", "Glow, Tint & Opacity"),
+        title = stringResource(BuildStudioR.string.world_build_section_texture_glow_opacity),
         expanded = glowExpanded,
         onToggle = { sectionState.toggle(BuildStudioSectionIds.TEXTURE_GLOW_OPACITY) },
         activeCount = if (!glowExpanded) glowActiveCount else 0,

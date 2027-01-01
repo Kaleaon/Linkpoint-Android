@@ -46,7 +46,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /** Atomic multi-object position change recorded for one-tap batch Undo / Redo. */
@@ -139,7 +138,7 @@ fun BuildStudioAlignTab(
     val density = LocalLinkpointLook.current.densityTokens
     val alignExpanded = sectionState.isExpanded(BuildStudioSectionIds.ALIGN_CONTROLS)
     ThemedAccordionSection(
-        title = viewerStringResource("world_build_section_align_controls", "Align & Distribute"),
+        title = stringResource(BuildStudioR.string.world_build_section_align_controls),
         expanded = alignExpanded,
         onToggle = { sectionState.toggle(BuildStudioSectionIds.ALIGN_CONTROLS) },
         containerModifier = modifier.fillMaxWidth().testTag("build_align_tab"),

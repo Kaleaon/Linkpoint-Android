@@ -1206,115 +1206,43 @@ fun BuildStudioFeaturesTab(
         }
 
         // ---- 6. Physics Shape Type & ExtraPhysics ----
-        val physicsExpanded = sectionState.isExpanded(BuildStudioSectionIds.FEATURES_PHYSICS)
-        val hasCustomPhysics = BuildStudioSectionBadges.hasNonDefaultPhysicsSettings(
-            physicsData = fetchedPhysics,
-            physicalMaterial = committedPhysicalMaterial,
+        BuildStudioFeaturesPhysicsSection(
+            sectionState = sectionState,
+            fetchedPhysics = fetchedPhysics,
+            committedPhysicalMaterial = committedPhysicalMaterial,
+            hasPhysicsCap = hasPhysicsCap,
+            physicsShapeType = physicsShapeType,
+            onSelectPhysicsShapeType = { shapeCode ->
+                physicsShapeType = shapeCode
+                commitPhysics(shapeCode)
+            },
+            densityText = densityText,
+            onDensityChange = {
+                densityText = it
+                physicsNumberError = false
+            },
+            frictionText = frictionText,
+            onFrictionChange = {
+                frictionText = it
+                physicsNumberError = false
+            },
+            restitutionText = restitutionText,
+            onRestitutionChange = {
+                restitutionText = it
+                physicsNumberError = false
+            },
+            gravityMultText = gravityMultText,
+            onGravityMultChange = {
+                gravityMultText = it
+                physicsNumberError = false
+            },
+            canEdit = canEdit,
+            physicsNumberError = physicsNumberError,
+            invalidNumberMsg = invalidNumberMsg,
+            host = host,
+            onCommitPhysicalMaterial = { commitPhysicalMaterial(it) },
+            onCommitPhysics = { commitPhysics() },
         )
-        ThemedAccordionSection(
-            title = stringResource(BuildStudioR.string.world_build_studio_features_section_physics),
-            expanded = physicsExpanded,
-            onToggle = { sectionState.toggle(BuildStudioSectionIds.FEATURES_PHYSICS) },
-            hasActiveOverride = !physicsExpanded && hasCustomPhysics,
-            activeBadgeTestTag = BuildStudioSectionTestTags.badge(BuildStudioSectionIds.FEATURES_PHYSICS),
-            containerModifier = Modifier
-                .fillMaxWidth()
-                .testTag("features_physics_card"),
-            modifier = Modifier.testTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.FEATURES_PHYSICS)),
-        ) {
-            val innerCs = MaterialTheme.colorScheme
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                BuildStudioPhysicalMaterialSection(
-                    selectedMaterial = committedPhysicalMaterial,
-                    canEdit = canEdit,
-                    onSelectMaterial = { commitPhysicalMaterial(it) },
-                )
-                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                val primLabel = stringResource(BuildStudioR.string.world_build_studio_features_physics_shape_prim)
-                val convexLabel = stringResource(BuildStudioR.string.world_build_studio_features_physics_shape_convex)
-                val noneLabel = stringResource(BuildStudioR.string.world_build_studio_features_physics_shape_none)
-                val currentShapeLabel = when (fetchedPhysics?.physicsShapeType) {
-                    ObjectPhysicsData.PHYSICS_SHAPE_PRIM -> primLabel
-                    ObjectPhysicsData.PHYSICS_SHAPE_CONVEX_HULL -> convexLabel
-                    ObjectPhysicsData.PHYSICS_SHAPE_NONE -> noneLabel
-                    else -> BuildStudioFeaturesLogic.UNKNOWN_VALUE
-                }
-                Text(
-                    text = stringResource(BuildStudioR.string.world_build_studio_features_physics_current, currentShapeLabel),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = innerCs.onSurfaceVariant,
-                    modifier = Modifier.testTag("features_physics_current_shape"),
-                )
-                if (!hasPhysicsCap) {
-                    Text(
-                        text = stringResource(BuildStudioR.string.world_build_studio_features_physics_unavailable),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = innerCs.onSurfaceVariant,
-                        modifier = Modifier.testTag("features_physics_unavailable_note"),
-                    )
-                }
-                Text(
-                    text = stringResource(BuildStudioR.string.world_build_studio_features_physics_shape),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = innerCs.onSurface,
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                ) {
-                    val shapes = listOf(
-                        Triple(ObjectPhysicsData.PHYSICS_SHAPE_PRIM, primLabel, "features_physics_shape_prim"),
-                        Triple(ObjectPhysicsData.PHYSICS_SHAPE_CONVEX_HULL, convexLabel, "features_physics_shape_convex"),
-                        Triple(ObjectPhysicsData.PHYSICS_SHAPE_NONE, noneLabel, "features_physics_shape_none"),
-                    )
-                    for ((shapeCode, label, tag) in shapes) {
-                        ThemedChip(
-                            selected = physicsShapeType == shapeCode,
-                            enabled = canEdit,
-                            onClick = {
-                                physicsShapeType = shapeCode
-                                commitPhysics(shapeCode)
-                            },
-                            label = { Text(label) },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag(tag),
-                        )
-                    }
-                }
-                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                BuildStudioPhysicsParamsSection(
-                    densityText = densityText,
-                    onDensityChange = {
-                        densityText = it
-                        physicsNumberError = false
-                    },
-                    frictionText = frictionText,
-                    onFrictionChange = {
-                        frictionText = it
-                        physicsNumberError = false
-                    },
-                    restitutionText = restitutionText,
-                    onRestitutionChange = {
-                        restitutionText = it
-                        physicsNumberError = false
-                    },
-                    gravityMultText = gravityMultText,
-                    onGravityMultChange = {
-                        gravityMultText = it
-                        physicsNumberError = false
-                    },
-                    canEdit = canEdit,
-                    physicsNumberError = physicsNumberError,
-                    invalidNumberMsg = invalidNumberMsg,
-                    host = host,
-                    onCommitPhysics = { commitPhysics() },
-                )
-            }
-        }
 
         // ---- 7. Pathfinding Linkset ----
         val pathfindingExpanded = sectionState.isExpanded(BuildStudioSectionIds.FEATURES_PATHFINDING)
@@ -1332,5 +1260,125 @@ fun BuildStudioFeaturesTab(
             onToggle = { sectionState.toggle(BuildStudioSectionIds.FEATURES_PATHFINDING) },
             hasActiveOverride = BuildStudioSectionBadges.hasNonDefaultPathfindingType(currentPathfindingType),
         )
+    }
+}
+
+@Composable
+private fun BuildStudioFeaturesPhysicsSection(
+    sectionState: BuildStudioSectionState,
+    fetchedPhysics: ObjectPhysicsData?,
+    committedPhysicalMaterial: Int,
+    hasPhysicsCap: Boolean,
+    physicsShapeType: Int,
+    onSelectPhysicsShapeType: (Int) -> Unit,
+    densityText: String,
+    onDensityChange: (String) -> Unit,
+    frictionText: String,
+    onFrictionChange: (String) -> Unit,
+    restitutionText: String,
+    onRestitutionChange: (String) -> Unit,
+    gravityMultText: String,
+    onGravityMultChange: (String) -> Unit,
+    canEdit: Boolean,
+    physicsNumberError: Boolean,
+    invalidNumberMsg: String,
+    host: ViewerHost?,
+    onCommitPhysicalMaterial: (Int) -> Unit,
+    onCommitPhysics: () -> Unit,
+) {
+    val density = LocalLinkpointLook.current.densityTokens
+    val physicsExpanded = sectionState.isExpanded(BuildStudioSectionIds.FEATURES_PHYSICS)
+    val hasCustomPhysics = BuildStudioSectionBadges.hasNonDefaultPhysicsSettings(
+        physicsData = fetchedPhysics,
+        physicalMaterial = committedPhysicalMaterial,
+    )
+    ThemedAccordionSection(
+        title = stringResource(BuildStudioR.string.world_build_studio_features_section_physics),
+        expanded = physicsExpanded,
+        onToggle = { sectionState.toggle(BuildStudioSectionIds.FEATURES_PHYSICS) },
+        hasActiveOverride = !physicsExpanded && hasCustomPhysics,
+        activeBadgeTestTag = BuildStudioSectionTestTags.badge(BuildStudioSectionIds.FEATURES_PHYSICS),
+        containerModifier = Modifier
+            .fillMaxWidth()
+            .testTag("features_physics_card"),
+        modifier = Modifier.testTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.FEATURES_PHYSICS)),
+    ) {
+        val innerCs = MaterialTheme.colorScheme
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            BuildStudioPhysicalMaterialSection(
+                selectedMaterial = committedPhysicalMaterial,
+                canEdit = canEdit,
+                onSelectMaterial = onCommitPhysicalMaterial,
+            )
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            val primLabel = stringResource(BuildStudioR.string.world_build_studio_features_physics_shape_prim)
+            val convexLabel = stringResource(BuildStudioR.string.world_build_studio_features_physics_shape_convex)
+            val noneLabel = stringResource(BuildStudioR.string.world_build_studio_features_physics_shape_none)
+            val currentShapeLabel = when (fetchedPhysics?.physicsShapeType) {
+                ObjectPhysicsData.PHYSICS_SHAPE_PRIM -> primLabel
+                ObjectPhysicsData.PHYSICS_SHAPE_CONVEX_HULL -> convexLabel
+                ObjectPhysicsData.PHYSICS_SHAPE_NONE -> noneLabel
+                else -> BuildStudioFeaturesLogic.UNKNOWN_VALUE
+            }
+            Text(
+                text = stringResource(BuildStudioR.string.world_build_studio_features_physics_current, currentShapeLabel),
+                style = MaterialTheme.typography.bodySmall,
+                color = innerCs.onSurfaceVariant,
+                modifier = Modifier.testTag("features_physics_current_shape"),
+            )
+            if (!hasPhysicsCap) {
+                Text(
+                    text = stringResource(BuildStudioR.string.world_build_studio_features_physics_unavailable),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = innerCs.onSurfaceVariant,
+                    modifier = Modifier.testTag("features_physics_unavailable_note"),
+                )
+            }
+            Text(
+                text = stringResource(BuildStudioR.string.world_build_studio_features_physics_shape),
+                style = MaterialTheme.typography.labelMedium,
+                color = innerCs.onSurface,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            ) {
+                val shapes = listOf(
+                    Triple(ObjectPhysicsData.PHYSICS_SHAPE_PRIM, primLabel, "features_physics_shape_prim"),
+                    Triple(ObjectPhysicsData.PHYSICS_SHAPE_CONVEX_HULL, convexLabel, "features_physics_shape_convex"),
+                    Triple(ObjectPhysicsData.PHYSICS_SHAPE_NONE, noneLabel, "features_physics_shape_none"),
+                )
+                for ((shapeCode, label, tag) in shapes) {
+                    ThemedChip(
+                        selected = physicsShapeType == shapeCode,
+                        enabled = canEdit,
+                        onClick = { onSelectPhysicsShapeType(shapeCode) },
+                        label = { Text(label) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag(tag),
+                    )
+                }
+            }
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            BuildStudioPhysicsParamsSection(
+                densityText = densityText,
+                onDensityChange = onDensityChange,
+                frictionText = frictionText,
+                onFrictionChange = onFrictionChange,
+                restitutionText = restitutionText,
+                onRestitutionChange = onRestitutionChange,
+                gravityMultText = gravityMultText,
+                onGravityMultChange = onGravityMultChange,
+                canEdit = canEdit,
+                physicsNumberError = physicsNumberError,
+                invalidNumberMsg = invalidNumberMsg,
+                host = host,
+                onCommitPhysics = onCommitPhysics,
+            )
+        }
     }
 }

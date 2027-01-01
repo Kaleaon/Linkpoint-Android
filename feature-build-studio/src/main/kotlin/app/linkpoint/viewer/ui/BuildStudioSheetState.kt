@@ -1092,6 +1092,17 @@ internal fun rememberBuildStudioSheetState(
         )
     }
 
+    RegisterBuildStudioDesktopUndoRedoEffect(host = host, state = state)
+    RegisterDockedToolDismissGuard(state::canDismissNow)
+
+    return state
+}
+
+@Composable
+private fun RegisterBuildStudioDesktopUndoRedoEffect(
+    host: ViewerHost,
+    state: BuildStudioSheetState,
+) {
     val pendingDesktopBuildCommand by host.pendingDesktopBuildCommand.collectAsStateWithLifecycle()
     LaunchedEffect(pendingDesktopBuildCommand) {
         val req = pendingDesktopBuildCommand ?: return@LaunchedEffect
@@ -1113,8 +1124,4 @@ internal fun rememberBuildStudioSheetState(
             else -> Unit
         }
     }
-
-    RegisterDockedToolDismissGuard(state::canDismissNow)
-
-    return state
 }

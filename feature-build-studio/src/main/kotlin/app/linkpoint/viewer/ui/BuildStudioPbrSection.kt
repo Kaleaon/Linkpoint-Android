@@ -699,7 +699,7 @@ fun BuildStudioPbrSection(
         assignedTextureCount = assignedPbrTextureCount,
     )
     ThemedAccordionSection(
-        title = viewerStringResource("world_build_section_texture_pbr_parameters", "PBR Material Parameters"),
+        title = stringResource(BuildStudioR.string.world_build_section_texture_pbr_parameters),
         expanded = pbrParamsExpanded,
         onToggle = { sectionState.toggle(BuildStudioSectionIds.TEXTURE_PBR_PARAMETERS) },
         activeCount = if (!pbrParamsExpanded) pbrParamsActiveCount else 0,
@@ -873,139 +873,179 @@ fun BuildStudioPbrSection(
                 },
             )
         }
-        PbrTextureSlotRow(
-            slotName = stringResource(BuildStudioR.string.world_build_studio_pbr_tex_base_color_short),
-            label = stringResource(BuildStudioR.string.world_build_studio_pbr_tex_base_color),
-            value = texBaseColorStr,
-            onValueChange = { texBaseColorStr = it.trim() },
-            enabled = controlsEnabled,
-            worldInput = materialEnv.worldInput,
+        BuildStudioPbrTextureSlotsSection(
+            texBaseColorStr = texBaseColorStr,
+            onTexBaseColorChange = { texBaseColorStr = it },
+            texMetallicRoughnessStr = texMetallicRoughnessStr,
+            onTexMetallicRoughnessChange = { texMetallicRoughnessStr = it },
+            texNormalStr = texNormalStr,
+            onTexNormalChange = { texNormalStr = it },
+            texEmissiveStr = texEmissiveStr,
+            onTexEmissiveChange = { texEmissiveStr = it },
+            controlsEnabled = controlsEnabled,
+            materialEnv = materialEnv,
             assetDisplayNames = assetDisplayNames,
-            onBrowse = { onPicked ->
-                val onSelected: (UUID, String) -> Unit = { assetId, itemName ->
-                    texBaseColorStr = assetId.toString()
-                    onPicked(itemName)
-                    commitPbrEdit(MaterialEdit.BaseColorTexture(assetId))
-                }
-                onOpenSlottedAssetPicker?.invoke(
-                    InventoryActionLogic.ASSET_TEXTURE,
-                    pickTextureTitle,
-                    OfflineAssetPickerSlot.PBR_BASE_COLOR,
-                    onSelected,
-                ) ?: onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle, onSelected)
-            },
-            onApply = {
-                BuildStudioTextureLogic
-                    .parseOptionalUuid(texBaseColorStr)
-                    .onSuccess { commitPbrEdit(MaterialEdit.BaseColorTexture(it)) }
-                    .onFailure { onStatus(pbrContext.getString(BuildStudioR.string.world_build_studio_status_invalid_base_color_uuid), true) }
-            },
-            onClear = {
-                texBaseColorStr = ""
-                commitPbrEdit(MaterialEdit.BaseColorTexture(null))
-            },
-            testTagPrefix = "build_pbr_tex_base",
-        )
-        PbrTextureSlotRow(
-            slotName = stringResource(BuildStudioR.string.world_build_studio_pbr_tex_metallic_roughness_short),
-            label = stringResource(BuildStudioR.string.world_build_studio_pbr_tex_metallic_roughness),
-            value = texMetallicRoughnessStr,
-            onValueChange = { texMetallicRoughnessStr = it.trim() },
-            enabled = controlsEnabled,
-            worldInput = materialEnv.worldInput,
-            assetDisplayNames = assetDisplayNames,
-            onBrowse = { onPicked ->
-                val onSelected: (UUID, String) -> Unit = { assetId, itemName ->
-                    texMetallicRoughnessStr = assetId.toString()
-                    onPicked(itemName)
-                    commitPbrEdit(MaterialEdit.MetallicRoughnessTexture(assetId))
-                }
-                onOpenSlottedAssetPicker?.invoke(
-                    InventoryActionLogic.ASSET_TEXTURE,
-                    pickTextureTitle,
-                    OfflineAssetPickerSlot.PBR_METALLIC_ROUGHNESS,
-                    onSelected,
-                ) ?: onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle, onSelected)
-            },
-            onApply = {
-                BuildStudioTextureLogic
-                    .parseOptionalUuid(texMetallicRoughnessStr)
-                    .onSuccess { commitPbrEdit(MaterialEdit.MetallicRoughnessTexture(it)) }
-                    .onFailure { onStatus(pbrContext.getString(BuildStudioR.string.world_build_studio_status_invalid_mr_uuid), true) }
-            },
-            onClear = {
-                texMetallicRoughnessStr = ""
-                commitPbrEdit(MaterialEdit.MetallicRoughnessTexture(null))
-            },
-            testTagPrefix = "build_pbr_tex_mr",
-        )
-        PbrTextureSlotRow(
-            slotName = viewerStringResource("world_build_studio_pbr_tex_normal_short", "Normal"),
-            label = stringResource(BuildStudioR.string.world_build_studio_pbr_tex_normal),
-            value = texNormalStr,
-            onValueChange = { texNormalStr = it.trim() },
-            enabled = controlsEnabled,
-            worldInput = materialEnv.worldInput,
-            assetDisplayNames = assetDisplayNames,
-            onBrowse = { onPicked ->
-                val onSelected: (UUID, String) -> Unit = { assetId, itemName ->
-                    texNormalStr = assetId.toString()
-                    onPicked(itemName)
-                    commitPbrEdit(MaterialEdit.NormalTexture(assetId))
-                }
-                onOpenSlottedAssetPicker?.invoke(
-                    InventoryActionLogic.ASSET_TEXTURE,
-                    pickTextureTitle,
-                    OfflineAssetPickerSlot.PBR_NORMAL,
-                    onSelected,
-                ) ?: onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle, onSelected)
-            },
-            onApply = {
-                BuildStudioTextureLogic
-                    .parseOptionalUuid(texNormalStr)
-                    .onSuccess { commitPbrEdit(MaterialEdit.NormalTexture(it)) }
-                    .onFailure { onStatus(pbrContext.getString(BuildStudioR.string.world_build_studio_status_invalid_normal_uuid), true) }
-            },
-            onClear = {
-                texNormalStr = ""
-                commitPbrEdit(MaterialEdit.NormalTexture(null))
-            },
-            testTagPrefix = "build_pbr_tex_normal",
-        )
-        PbrTextureSlotRow(
-            slotName = stringResource(BuildStudioR.string.world_build_studio_pbr_tex_emissive_short),
-            label = stringResource(BuildStudioR.string.world_build_studio_pbr_tex_emissive),
-            value = texEmissiveStr,
-            onValueChange = { texEmissiveStr = it.trim() },
-            enabled = controlsEnabled,
-            worldInput = materialEnv.worldInput,
-            assetDisplayNames = assetDisplayNames,
-            onBrowse = { onPicked ->
-                val onSelected: (UUID, String) -> Unit = { assetId, itemName ->
-                    texEmissiveStr = assetId.toString()
-                    onPicked(itemName)
-                    commitPbrEdit(MaterialEdit.EmissiveTexture(assetId))
-                }
-                onOpenSlottedAssetPicker?.invoke(
-                    InventoryActionLogic.ASSET_TEXTURE,
-                    pickTextureTitle,
-                    OfflineAssetPickerSlot.PBR_EMISSIVE,
-                    onSelected,
-                ) ?: onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle, onSelected)
-            },
-            onApply = {
-                BuildStudioTextureLogic
-                    .parseOptionalUuid(texEmissiveStr)
-                    .onSuccess { commitPbrEdit(MaterialEdit.EmissiveTexture(it)) }
-                    .onFailure { onStatus(pbrContext.getString(BuildStudioR.string.world_build_studio_status_invalid_emissive_uuid), true) }
-            },
-            onClear = {
-                texEmissiveStr = ""
-                commitPbrEdit(MaterialEdit.EmissiveTexture(null))
-            },
-            testTagPrefix = "build_pbr_tex_emissive",
+            pickTextureTitle = pickTextureTitle,
+            onOpenAssetPicker = onOpenAssetPicker,
+            onOpenSlottedAssetPicker = onOpenSlottedAssetPicker,
+            onCommitPbrEdit = { commitPbrEdit(it) },
+            onStatus = onStatus,
         )
     }
+}
+
+@Composable
+private fun BuildStudioPbrTextureSlotsSection(
+    texBaseColorStr: String,
+    onTexBaseColorChange: (String) -> Unit,
+    texMetallicRoughnessStr: String,
+    onTexMetallicRoughnessChange: (String) -> Unit,
+    texNormalStr: String,
+    onTexNormalChange: (String) -> Unit,
+    texEmissiveStr: String,
+    onTexEmissiveChange: (String) -> Unit,
+    controlsEnabled: Boolean,
+    materialEnv: BuildMaterialEnvironment,
+    assetDisplayNames: Map<UUID, String>,
+    pickTextureTitle: String,
+    onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit,
+    onOpenSlottedAssetPicker: ((Int, String, OfflineAssetPickerSlot, (UUID, String) -> Unit) -> Unit)?,
+    onCommitPbrEdit: (MaterialEdit) -> Unit,
+    onStatus: (String, Boolean) -> Unit,
+) {
+    val pbrContext = LocalContext.current
+    PbrTextureSlotRow(
+        slotName = stringResource(BuildStudioR.string.world_build_studio_pbr_tex_base_color_short),
+        label = stringResource(BuildStudioR.string.world_build_studio_pbr_tex_base_color),
+        value = texBaseColorStr,
+        onValueChange = { onTexBaseColorChange(it.trim()) },
+        enabled = controlsEnabled,
+        worldInput = materialEnv.worldInput,
+        assetDisplayNames = assetDisplayNames,
+        onBrowse = { onPicked ->
+            val onSelected: (UUID, String) -> Unit = { assetId, itemName ->
+                onTexBaseColorChange(assetId.toString())
+                onPicked(itemName)
+                onCommitPbrEdit(MaterialEdit.BaseColorTexture(assetId))
+            }
+            onOpenSlottedAssetPicker?.invoke(
+                InventoryActionLogic.ASSET_TEXTURE,
+                pickTextureTitle,
+                OfflineAssetPickerSlot.PBR_BASE_COLOR,
+                onSelected,
+            ) ?: onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle, onSelected)
+        },
+        onApply = {
+            BuildStudioTextureLogic
+                .parseOptionalUuid(texBaseColorStr)
+                .onSuccess { onCommitPbrEdit(MaterialEdit.BaseColorTexture(it)) }
+                .onFailure { onStatus(pbrContext.getString(BuildStudioR.string.world_build_studio_status_invalid_base_color_uuid), true) }
+        },
+        onClear = {
+            onTexBaseColorChange("")
+            onCommitPbrEdit(MaterialEdit.BaseColorTexture(null))
+        },
+        testTagPrefix = "build_pbr_tex_base",
+    )
+    PbrTextureSlotRow(
+        slotName = stringResource(BuildStudioR.string.world_build_studio_pbr_tex_metallic_roughness_short),
+        label = stringResource(BuildStudioR.string.world_build_studio_pbr_tex_metallic_roughness),
+        value = texMetallicRoughnessStr,
+        onValueChange = { onTexMetallicRoughnessChange(it.trim()) },
+        enabled = controlsEnabled,
+        worldInput = materialEnv.worldInput,
+        assetDisplayNames = assetDisplayNames,
+        onBrowse = { onPicked ->
+            val onSelected: (UUID, String) -> Unit = { assetId, itemName ->
+                onTexMetallicRoughnessChange(assetId.toString())
+                onPicked(itemName)
+                onCommitPbrEdit(MaterialEdit.MetallicRoughnessTexture(assetId))
+            }
+            onOpenSlottedAssetPicker?.invoke(
+                InventoryActionLogic.ASSET_TEXTURE,
+                pickTextureTitle,
+                OfflineAssetPickerSlot.PBR_METALLIC_ROUGHNESS,
+                onSelected,
+            ) ?: onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle, onSelected)
+        },
+        onApply = {
+            BuildStudioTextureLogic
+                .parseOptionalUuid(texMetallicRoughnessStr)
+                .onSuccess { onCommitPbrEdit(MaterialEdit.MetallicRoughnessTexture(it)) }
+                .onFailure { onStatus(pbrContext.getString(BuildStudioR.string.world_build_studio_status_invalid_mr_uuid), true) }
+        },
+        onClear = {
+            onTexMetallicRoughnessChange("")
+            onCommitPbrEdit(MaterialEdit.MetallicRoughnessTexture(null))
+        },
+        testTagPrefix = "build_pbr_tex_mr",
+    )
+    PbrTextureSlotRow(
+        slotName = viewerStringResource("world_build_studio_pbr_tex_normal_short", "Normal"),
+        label = stringResource(BuildStudioR.string.world_build_studio_pbr_tex_normal),
+        value = texNormalStr,
+        onValueChange = { onTexNormalChange(it.trim()) },
+        enabled = controlsEnabled,
+        worldInput = materialEnv.worldInput,
+        assetDisplayNames = assetDisplayNames,
+        onBrowse = { onPicked ->
+            val onSelected: (UUID, String) -> Unit = { assetId, itemName ->
+                onTexNormalChange(assetId.toString())
+                onPicked(itemName)
+                onCommitPbrEdit(MaterialEdit.NormalTexture(assetId))
+            }
+            onOpenSlottedAssetPicker?.invoke(
+                InventoryActionLogic.ASSET_TEXTURE,
+                pickTextureTitle,
+                OfflineAssetPickerSlot.PBR_NORMAL,
+                onSelected,
+            ) ?: onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle, onSelected)
+        },
+        onApply = {
+            BuildStudioTextureLogic
+                .parseOptionalUuid(texNormalStr)
+                .onSuccess { onCommitPbrEdit(MaterialEdit.NormalTexture(it)) }
+                .onFailure { onStatus(pbrContext.getString(BuildStudioR.string.world_build_studio_status_invalid_normal_uuid), true) }
+        },
+        onClear = {
+            onTexNormalChange("")
+            onCommitPbrEdit(MaterialEdit.NormalTexture(null))
+        },
+        testTagPrefix = "build_pbr_tex_normal",
+    )
+    PbrTextureSlotRow(
+        slotName = stringResource(BuildStudioR.string.world_build_studio_pbr_tex_emissive_short),
+        label = stringResource(BuildStudioR.string.world_build_studio_pbr_tex_emissive),
+        value = texEmissiveStr,
+        onValueChange = { onTexEmissiveChange(it.trim()) },
+        enabled = controlsEnabled,
+        worldInput = materialEnv.worldInput,
+        assetDisplayNames = assetDisplayNames,
+        onBrowse = { onPicked ->
+            val onSelected: (UUID, String) -> Unit = { assetId, itemName ->
+                onTexEmissiveChange(assetId.toString())
+                onPicked(itemName)
+                onCommitPbrEdit(MaterialEdit.EmissiveTexture(assetId))
+            }
+            onOpenSlottedAssetPicker?.invoke(
+                InventoryActionLogic.ASSET_TEXTURE,
+                pickTextureTitle,
+                OfflineAssetPickerSlot.PBR_EMISSIVE,
+                onSelected,
+            ) ?: onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle, onSelected)
+        },
+        onApply = {
+            BuildStudioTextureLogic
+                .parseOptionalUuid(texEmissiveStr)
+                .onSuccess { onCommitPbrEdit(MaterialEdit.EmissiveTexture(it)) }
+                .onFailure { onStatus(pbrContext.getString(BuildStudioR.string.world_build_studio_status_invalid_emissive_uuid), true) }
+        },
+        onClear = {
+            onTexEmissiveChange("")
+            onCommitPbrEdit(MaterialEdit.EmissiveTexture(null))
+        },
+        testTagPrefix = "build_pbr_tex_emissive",
+    )
 }
 
 @Composable

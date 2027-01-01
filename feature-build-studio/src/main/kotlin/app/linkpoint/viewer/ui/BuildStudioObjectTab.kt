@@ -176,7 +176,7 @@ fun BuildStudioObjectTab(
 
     val transformExpanded = sectionState.isExpanded(BuildStudioSectionIds.OBJECT_TRANSFORM)
     ThemedAccordionSection(
-        title = viewerStringResource("world_build_section_object_transform", "Position, Size & Rotation"),
+        title = stringResource(BuildStudioR.string.world_build_section_object_transform),
         expanded = transformExpanded,
         onToggle = { sectionState.toggle(BuildStudioSectionIds.OBJECT_TRANSFORM) },
         modifier = Modifier.testTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.OBJECT_TRANSFORM)),
@@ -622,7 +622,7 @@ fun BuildStudioObjectTab(
         saleType = extendedFields.saleType,
     )
     ThemedAccordionSection(
-        title = viewerStringResource("world_build_section_object_metadata", "Name, Description & Flags"),
+        title = stringResource(BuildStudioR.string.world_build_section_object_metadata),
         expanded = metadataExpanded,
         onToggle = { sectionState.toggle(BuildStudioSectionIds.OBJECT_METADATA) },
         hasActiveOverride = !metadataExpanded && hasNonDefaultFlags,
@@ -666,60 +666,82 @@ fun BuildStudioObjectTab(
             onStatus = onStatus,
         )
 
-        ThemedSectionTitle(viewerStringResource("inventory_properties_for_sale", "For Sale"))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-            listOf(
-                0 to viewerStringResource("inventory_properties_sale_none", "Not for sale"),
-                1 to viewerStringResource("inventory_properties_sale_original", "Original"),
-                2 to viewerStringResource("inventory_properties_sale_copy", "Copy"),
-                3 to viewerStringResource("inventory_properties_sale_contents", "Contents"),
-            ).forEach { (code, label) ->
-                ThemedChip(
-                    selected = extendedFields.saleType == code,
-                    onClick = { extendedFields.saleType = code },
-                    label = { Text(label) },
-                )
-            }
-        }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ThemedTextField(
-                value = extendedFields.salePrice,
-                onValueChange = { extendedFields.salePrice = it.filter(Char::isDigit).take(7) },
-                label = { Text(viewerStringResource("world_build_studio_price_l", "Price (L\$)")) },
-                enabled = extendedFields.saleType > 0,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier
-                    .weight(1f)
-                    .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier),
+        BuildStudioObjectSaleSection(
+            backend = backend,
+            selectedObject = selectedObject,
+            extendedFields = extendedFields,
+            canMutate = canMutate,
+            host = host,
+            onRecordEditTransition = onRecordEditTransition,
+            onStatus = onStatus,
+        )
+    }
+}
+
+@Composable
+private fun BuildStudioObjectSaleSection(
+    backend: BuildMutationBackend,
+    selectedObject: SimObject,
+    extendedFields: BuildStudioExtendedFields,
+    canMutate: Boolean,
+    host: ViewerHost?,
+    onRecordEditTransition: (BuildEditKind, (BuildObjectSnapshot) -> BuildObjectSnapshot, (BuildObjectSnapshot) -> BuildObjectSnapshot) -> Unit,
+    onStatus: (String, Boolean) -> Unit,
+) {
+    val resources = LocalContext.current.resources
+    ThemedSectionTitle(viewerStringResource("inventory_properties_for_sale", "For Sale"))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+        listOf(
+            0 to viewerStringResource("inventory_properties_sale_none", "Not for sale"),
+            1 to viewerStringResource("inventory_properties_sale_original", "Original"),
+            2 to viewerStringResource("inventory_properties_sale_copy", "Copy"),
+            3 to viewerStringResource("inventory_properties_sale_contents", "Contents"),
+        ).forEach { (code, label) ->
+            ThemedChip(
+                selected = extendedFields.saleType == code,
+                onClick = { extendedFields.saleType = code },
+                label = { Text(label) },
             )
-            ThemedButton(
-                enabled = canMutate,
-                onClick = {
-                    val nextPrice = extendedFields.salePrice.toIntOrNull() ?: 0
-                    val ok = backend.updateObjectSale(
-                        selectedObject.localId,
-                        extendedFields.saleType,
-                        nextPrice,
-                    ) { onStatus(it, true) }
-                    if (ok) {
-                        val nextSale = BuildSaleSnapshot(
-                            saleType = extendedFields.saleType,
-                            salePrice = nextPrice,
-                        )
-                        onRecordEditTransition(BuildEditKind.OBJECT_SALE, { it }) { base ->
-                            base.copy(sale = nextSale)
-                        }
-                        onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_updated_sale_settings), false)
-                    }
-                },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_save_sale"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) { Text(stringResource(BuildStudioR.string.world_build_studio_set_sale)) }
         }
+    }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ThemedTextField(
+            value = extendedFields.salePrice,
+            onValueChange = { extendedFields.salePrice = it.filter(Char::isDigit).take(7) },
+            label = { Text(viewerStringResource("world_build_studio_price_l", "Price (L\$)")) },
+            enabled = extendedFields.saleType > 0,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier
+                .weight(1f)
+                .then(if (host != null) Modifier.worldTextInputFocus(host.worldInput) else Modifier),
+        )
+        ThemedButton(
+            enabled = canMutate,
+            onClick = {
+                val nextPrice = extendedFields.salePrice.toIntOrNull() ?: 0
+                val ok = backend.updateObjectSale(
+                    selectedObject.localId,
+                    extendedFields.saleType,
+                    nextPrice,
+                ) { onStatus(it, true) }
+                if (ok) {
+                    val nextSale = BuildSaleSnapshot(
+                        saleType = extendedFields.saleType,
+                        salePrice = nextPrice,
+                    )
+                    onRecordEditTransition(BuildEditKind.OBJECT_SALE, { it }) { base ->
+                        base.copy(sale = nextSale)
+                    }
+                    onStatus(resources.getString(BuildStudioR.string.world_build_studio_status_updated_sale_settings), false)
+                }
+            },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("build_save_sale"),
+            variant = ThemedButtonVariant.OUTLINED,
+        ) { Text(stringResource(BuildStudioR.string.world_build_studio_set_sale)) }
     }
 }
 

@@ -505,7 +505,7 @@ fun BuildStudioShapeTab(
     val coreExpanded = sectionState.isExpanded(BuildStudioSectionIds.SHAPE_CORE)
     val hollowActiveCount = BuildStudioSectionBadges.nonDefaultHollowCount(shapeParams)
     ThemedAccordionSection(
-        title = viewerStringResource("world_build_section_shape_core", "Core Shape"),
+        title = stringResource(BuildStudioR.string.world_build_section_shape_core),
         expanded = coreExpanded,
         onToggle = { sectionState.toggle(BuildStudioSectionIds.SHAPE_CORE) },
         activeCount = if (!coreExpanded) hollowActiveCount else 0,
@@ -845,210 +845,13 @@ fun BuildStudioShapeTab(
     }
 
     if (!isSculptMode) {
-        if (BuildStudioShapeLogic.isCircularPathPrim(shapeParams)) {
-            val circularExpanded = sectionState.isExpanded(BuildStudioSectionIds.SHAPE_CIRCULAR_PATH)
-            val circularActiveCount = BuildStudioSectionBadges.nonDefaultCircularPathSliderCount(shapeParams)
-            ThemedAccordionSection(
-                title = viewerStringResource("world_build_section_shape_circular_path", "Circular Path"),
-                expanded = circularExpanded,
-                onToggle = { sectionState.toggle(BuildStudioSectionIds.SHAPE_CIRCULAR_PATH) },
-                activeCount = if (!circularExpanded) circularActiveCount else 0,
-                activeBadgeTestTag = BuildStudioSectionTestTags.badge(BuildStudioSectionIds.SHAPE_CIRCULAR_PATH),
-                modifier = Modifier.testTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.SHAPE_CIRCULAR_PATH)),
-            ) {
-                ShapeSlider(
-                    label = stringResource(BuildStudioR.string.world_build_studio_hole_size_x),
-                    value = shapeParams.pathScaleX,
-                    range = BuildStudioShapeLogic.HOLE_SIZE_X_RANGE,
-                    defaultValue = 1.0f,
-                    host = host,
-                    enabled = canEdit,
-                    modifier = Modifier.testTag("build_shape_slider_hole_size_x"),
-                ) {
-                    onShapeParamsChange(shapeParams.copy(pathScaleX = it))
-                }
-                ShapeSlider(
-                    label = stringResource(BuildStudioR.string.world_build_studio_hole_size_y),
-                    value = shapeParams.pathScaleY,
-                    range = BuildStudioShapeLogic.HOLE_SIZE_Y_RANGE,
-                    defaultValue = 0.25f,
-                    host = host,
-                    enabled = canEdit,
-                    modifier = Modifier.testTag("build_shape_slider_hole_size_y"),
-                ) {
-                    onShapeParamsChange(shapeParams.copy(pathScaleY = it))
-                }
-                ShapeSlider(
-                    label = stringResource(BuildStudioR.string.world_build_studio_revolutions),
-                    value = shapeParams.revolutions,
-                    range = BuildStudioShapeLogic.REVOLUTIONS_RANGE,
-                    defaultValue = 1.0f,
-                    host = host,
-                    enabled = canEdit,
-                    modifier = Modifier.testTag("build_shape_slider_revolutions"),
-                ) {
-                    onShapeParamsChange(shapeParams.copy(revolutions = it))
-                }
-                ShapeSlider(
-                    label = stringResource(BuildStudioR.string.world_build_studio_radius_offset),
-                    value = shapeParams.radiusOffset,
-                    range = BuildStudioShapeLogic.RADIUS_OFFSET_RANGE,
-                    defaultValue = 0.0f,
-                    host = host,
-                    enabled = canEdit,
-                    modifier = Modifier.testTag("build_shape_slider_radius_offset"),
-                ) {
-                    onShapeParamsChange(shapeParams.copy(radiusOffset = it))
-                }
-                ShapeSlider(
-                    label = stringResource(BuildStudioR.string.world_build_studio_skew),
-                    value = shapeParams.skew,
-                    range = BuildStudioShapeLogic.SKEW_RANGE,
-                    defaultValue = 0.0f,
-                    host = host,
-                    enabled = canEdit,
-                    modifier = Modifier.testTag("build_shape_slider_skew"),
-                ) {
-                    onShapeParamsChange(shapeParams.copy(skew = it))
-                }
-            }
-        }
-
-        val pathCutExpanded = sectionState.isExpanded(BuildStudioSectionIds.SHAPE_PATH_CUT)
-        val pathCutActiveCount = BuildStudioSectionBadges.nonDefaultCutSliderCount(shapeParams)
-        ThemedAccordionSection(
-            title = viewerStringResource("world_build_section_shape_path_cut", "Path Cut"),
-            expanded = pathCutExpanded,
-            onToggle = { sectionState.toggle(BuildStudioSectionIds.SHAPE_PATH_CUT) },
-            activeCount = if (!pathCutExpanded) pathCutActiveCount else 0,
-            activeBadgeTestTag = BuildStudioSectionTestTags.badge(BuildStudioSectionIds.SHAPE_PATH_CUT),
-            modifier = Modifier.testTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.SHAPE_PATH_CUT)),
-        ) {
-            ShapeSlider(
-                label = stringResource(BuildStudioR.string.world_build_studio_path_cut_begin),
-                value = shapeParams.pathBegin,
-                range = 0f..0.95f,
-                defaultValue = 0f,
-                host = host,
-                enabled = canEdit,
-            ) {
-                onShapeParamsChange(shapeParams.copy(pathBegin = minOf(it, shapeParams.pathEnd - 0.02f)))
-            }
-            ShapeSlider(
-                label = stringResource(BuildStudioR.string.world_build_studio_path_cut_end),
-                value = shapeParams.pathEnd,
-                range = 0.05f..1f,
-                defaultValue = 1f,
-                host = host,
-                enabled = canEdit,
-            ) {
-                onShapeParamsChange(shapeParams.copy(pathEnd = maxOf(it, shapeParams.pathBegin + 0.02f)))
-            }
-            ShapeSlider(
-                label = stringResource(BuildStudioR.string.world_build_studio_profile_cut_begin),
-                value = shapeParams.profileBegin,
-                range = 0f..0.95f,
-                defaultValue = 0f,
-                host = host,
-                enabled = canEdit,
-            ) {
-                onShapeParamsChange(shapeParams.copy(profileBegin = minOf(it, shapeParams.profileEnd - 0.02f)))
-            }
-            ShapeSlider(
-                label = stringResource(BuildStudioR.string.world_build_studio_profile_cut_end),
-                value = shapeParams.profileEnd,
-                range = 0.05f..1f,
-                defaultValue = 1f,
-                host = host,
-                enabled = canEdit,
-            ) {
-                onShapeParamsChange(shapeParams.copy(profileEnd = maxOf(it, shapeParams.profileBegin + 0.02f)))
-            }
-        }
-
-        val twistTaperExpanded = sectionState.isExpanded(BuildStudioSectionIds.SHAPE_TWIST_TAPER)
-        val twistTaperActiveCount = BuildStudioSectionBadges.nonDefaultTwistTaperSliderCount(shapeParams)
-        ThemedAccordionSection(
-            title = viewerStringResource("world_build_section_shape_twist_taper", "Twist & Taper"),
-            expanded = twistTaperExpanded,
-            onToggle = { sectionState.toggle(BuildStudioSectionIds.SHAPE_TWIST_TAPER) },
-            activeCount = if (!twistTaperExpanded) twistTaperActiveCount else 0,
-            activeBadgeTestTag = BuildStudioSectionTestTags.badge(BuildStudioSectionIds.SHAPE_TWIST_TAPER),
-            modifier = Modifier.testTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.SHAPE_TWIST_TAPER)),
-        ) {
-            ShapeSlider(
-                label = stringResource(BuildStudioR.string.world_build_studio_twist),
-                value = shapeParams.twist,
-                range = -1f..1f,
-                defaultValue = 0f,
-                host = host,
-                enabled = canEdit,
-            ) {
-                onShapeParamsChange(shapeParams.copy(twist = it))
-            }
-            ShapeSlider(
-                label = stringResource(BuildStudioR.string.world_build_studio_twist_begin),
-                value = shapeParams.twistBegin,
-                range = -1f..1f,
-                defaultValue = 0f,
-                host = host,
-                enabled = canEdit,
-            ) {
-                onShapeParamsChange(shapeParams.copy(twistBegin = it))
-            }
-            ShapeSlider(
-                label = stringResource(BuildStudioR.string.world_build_studio_taper_x),
-                value = shapeParams.taperX,
-                range = -1f..1f,
-                defaultValue = 0f,
-                host = host,
-                enabled = canEdit,
-            ) {
-                onShapeParamsChange(shapeParams.copy(taperX = it))
-            }
-            ShapeSlider(
-                label = stringResource(BuildStudioR.string.world_build_studio_taper_y),
-                value = shapeParams.taperY,
-                range = -1f..1f,
-                defaultValue = 0f,
-                host = host,
-                enabled = canEdit,
-            ) {
-                onShapeParamsChange(shapeParams.copy(taperY = it))
-            }
-        }
-
-        val shearExpanded = sectionState.isExpanded(BuildStudioSectionIds.SHAPE_SHEAR)
-        val shearActiveCount = BuildStudioSectionBadges.nonDefaultShearSliderCount(shapeParams)
-        ThemedAccordionSection(
-            title = viewerStringResource("world_build_section_shape_shear", "Shear"),
-            expanded = shearExpanded,
-            onToggle = { sectionState.toggle(BuildStudioSectionIds.SHAPE_SHEAR) },
-            activeCount = if (!shearExpanded) shearActiveCount else 0,
-            activeBadgeTestTag = BuildStudioSectionTestTags.badge(BuildStudioSectionIds.SHAPE_SHEAR),
-            modifier = Modifier.testTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.SHAPE_SHEAR)),
-        ) {
-            ShapeSlider(
-                label = stringResource(BuildStudioR.string.world_build_studio_top_shear_x),
-                value = shapeParams.shearX,
-                range = -0.5f..0.5f,
-                defaultValue = 0f,
-                host = host,
-                enabled = canEdit,
-            ) {
-                onShapeParamsChange(shapeParams.copy(shearX = it))
-            }
-            ShapeSlider(
-                label = stringResource(BuildStudioR.string.world_build_studio_top_shear_y),
-                value = shapeParams.shearY,
-                range = -0.5f..0.5f,
-                defaultValue = 0f,
-                host = host,
-                enabled = canEdit,
-            ) {
-                onShapeParamsChange(shapeParams.copy(shearY = it))
-            }
-        }
+        BuildStudioShapeSecondaryAccordions(
+            shapeParams = shapeParams,
+            canEdit = canEdit,
+            host = host,
+            sectionState = sectionState,
+            onShapeParamsChange = onShapeParamsChange,
+        )
 
         ThemedButton(
             enabled = canEdit,
@@ -1064,5 +867,219 @@ fun BuildStudioShapeTab(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("build_apply_shape"),
         ) { Text(stringResource(BuildStudioR.string.world_build_studio_apply_shape_parameters)) }
+    }
+}
+
+@Composable
+private fun BuildStudioShapeSecondaryAccordions(
+    shapeParams: PrimParams,
+    canEdit: Boolean,
+    host: ViewerHost?,
+    sectionState: BuildStudioSectionState,
+    onShapeParamsChange: (PrimParams) -> Unit,
+) {
+    if (BuildStudioShapeLogic.isCircularPathPrim(shapeParams)) {
+        val circularExpanded = sectionState.isExpanded(BuildStudioSectionIds.SHAPE_CIRCULAR_PATH)
+        val circularActiveCount = BuildStudioSectionBadges.nonDefaultCircularPathSliderCount(shapeParams)
+        ThemedAccordionSection(
+            title = stringResource(BuildStudioR.string.world_build_section_shape_circular_path),
+            expanded = circularExpanded,
+            onToggle = { sectionState.toggle(BuildStudioSectionIds.SHAPE_CIRCULAR_PATH) },
+            activeCount = if (!circularExpanded) circularActiveCount else 0,
+            activeBadgeTestTag = BuildStudioSectionTestTags.badge(BuildStudioSectionIds.SHAPE_CIRCULAR_PATH),
+            modifier = Modifier.testTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.SHAPE_CIRCULAR_PATH)),
+        ) {
+            ShapeSlider(
+                label = stringResource(BuildStudioR.string.world_build_studio_hole_size_x),
+                value = shapeParams.pathScaleX,
+                range = BuildStudioShapeLogic.HOLE_SIZE_X_RANGE,
+                defaultValue = 1.0f,
+                host = host,
+                enabled = canEdit,
+                modifier = Modifier.testTag("build_shape_slider_hole_size_x"),
+            ) {
+                onShapeParamsChange(shapeParams.copy(pathScaleX = it))
+            }
+            ShapeSlider(
+                label = stringResource(BuildStudioR.string.world_build_studio_hole_size_y),
+                value = shapeParams.pathScaleY,
+                range = BuildStudioShapeLogic.HOLE_SIZE_Y_RANGE,
+                defaultValue = 0.25f,
+                host = host,
+                enabled = canEdit,
+                modifier = Modifier.testTag("build_shape_slider_hole_size_y"),
+            ) {
+                onShapeParamsChange(shapeParams.copy(pathScaleY = it))
+            }
+            ShapeSlider(
+                label = stringResource(BuildStudioR.string.world_build_studio_revolutions),
+                value = shapeParams.revolutions,
+                range = BuildStudioShapeLogic.REVOLUTIONS_RANGE,
+                defaultValue = 1.0f,
+                host = host,
+                enabled = canEdit,
+                modifier = Modifier.testTag("build_shape_slider_revolutions"),
+            ) {
+                onShapeParamsChange(shapeParams.copy(revolutions = it))
+            }
+            ShapeSlider(
+                label = stringResource(BuildStudioR.string.world_build_studio_radius_offset),
+                value = shapeParams.radiusOffset,
+                range = BuildStudioShapeLogic.RADIUS_OFFSET_RANGE,
+                defaultValue = 0.0f,
+                host = host,
+                enabled = canEdit,
+                modifier = Modifier.testTag("build_shape_slider_radius_offset"),
+            ) {
+                onShapeParamsChange(shapeParams.copy(radiusOffset = it))
+            }
+            ShapeSlider(
+                label = stringResource(BuildStudioR.string.world_build_studio_skew),
+                value = shapeParams.skew,
+                range = BuildStudioShapeLogic.SKEW_RANGE,
+                defaultValue = 0.0f,
+                host = host,
+                enabled = canEdit,
+                modifier = Modifier.testTag("build_shape_slider_skew"),
+            ) {
+                onShapeParamsChange(shapeParams.copy(skew = it))
+            }
+        }
+    }
+
+    val pathCutExpanded = sectionState.isExpanded(BuildStudioSectionIds.SHAPE_PATH_CUT)
+    val pathCutActiveCount = BuildStudioSectionBadges.nonDefaultCutSliderCount(shapeParams)
+    ThemedAccordionSection(
+        title = stringResource(BuildStudioR.string.world_build_section_shape_path_cut),
+        expanded = pathCutExpanded,
+        onToggle = { sectionState.toggle(BuildStudioSectionIds.SHAPE_PATH_CUT) },
+        activeCount = if (!pathCutExpanded) pathCutActiveCount else 0,
+        activeBadgeTestTag = BuildStudioSectionTestTags.badge(BuildStudioSectionIds.SHAPE_PATH_CUT),
+        modifier = Modifier.testTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.SHAPE_PATH_CUT)),
+    ) {
+        ShapeSlider(
+            label = stringResource(BuildStudioR.string.world_build_studio_path_cut_begin),
+            value = shapeParams.pathBegin,
+            range = 0f..0.95f,
+            defaultValue = 0f,
+            host = host,
+            enabled = canEdit,
+        ) {
+            onShapeParamsChange(shapeParams.copy(pathBegin = minOf(it, shapeParams.pathEnd - 0.02f)))
+        }
+        ShapeSlider(
+            label = stringResource(BuildStudioR.string.world_build_studio_path_cut_end),
+            value = shapeParams.pathEnd,
+            range = 0.05f..1f,
+            defaultValue = 1f,
+            host = host,
+            enabled = canEdit,
+        ) {
+            onShapeParamsChange(shapeParams.copy(pathEnd = maxOf(it, shapeParams.pathBegin + 0.02f)))
+        }
+        ShapeSlider(
+            label = stringResource(BuildStudioR.string.world_build_studio_profile_cut_begin),
+            value = shapeParams.profileBegin,
+            range = 0f..0.95f,
+            defaultValue = 0f,
+            host = host,
+            enabled = canEdit,
+        ) {
+            onShapeParamsChange(shapeParams.copy(profileBegin = minOf(it, shapeParams.profileEnd - 0.02f)))
+        }
+        ShapeSlider(
+            label = stringResource(BuildStudioR.string.world_build_studio_profile_cut_end),
+            value = shapeParams.profileEnd,
+            range = 0.05f..1f,
+            defaultValue = 1f,
+            host = host,
+            enabled = canEdit,
+        ) {
+            onShapeParamsChange(shapeParams.copy(profileEnd = maxOf(it, shapeParams.profileBegin + 0.02f)))
+        }
+    }
+
+    val twistTaperExpanded = sectionState.isExpanded(BuildStudioSectionIds.SHAPE_TWIST_TAPER)
+    val twistTaperActiveCount = BuildStudioSectionBadges.nonDefaultTwistTaperSliderCount(shapeParams)
+    ThemedAccordionSection(
+        title = stringResource(BuildStudioR.string.world_build_section_shape_twist_taper),
+        expanded = twistTaperExpanded,
+        onToggle = { sectionState.toggle(BuildStudioSectionIds.SHAPE_TWIST_TAPER) },
+        activeCount = if (!twistTaperExpanded) twistTaperActiveCount else 0,
+        activeBadgeTestTag = BuildStudioSectionTestTags.badge(BuildStudioSectionIds.SHAPE_TWIST_TAPER),
+        modifier = Modifier.testTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.SHAPE_TWIST_TAPER)),
+    ) {
+        ShapeSlider(
+            label = stringResource(BuildStudioR.string.world_build_studio_twist),
+            value = shapeParams.twist,
+            range = -1f..1f,
+            defaultValue = 0f,
+            host = host,
+            enabled = canEdit,
+        ) {
+            onShapeParamsChange(shapeParams.copy(twist = it))
+        }
+        ShapeSlider(
+            label = stringResource(BuildStudioR.string.world_build_studio_twist_begin),
+            value = shapeParams.twistBegin,
+            range = -1f..1f,
+            defaultValue = 0f,
+            host = host,
+            enabled = canEdit,
+        ) {
+            onShapeParamsChange(shapeParams.copy(twistBegin = it))
+        }
+        ShapeSlider(
+            label = stringResource(BuildStudioR.string.world_build_studio_taper_x),
+            value = shapeParams.taperX,
+            range = -1f..1f,
+            defaultValue = 0f,
+            host = host,
+            enabled = canEdit,
+        ) {
+            onShapeParamsChange(shapeParams.copy(taperX = it))
+        }
+        ShapeSlider(
+            label = stringResource(BuildStudioR.string.world_build_studio_taper_y),
+            value = shapeParams.taperY,
+            range = -1f..1f,
+            defaultValue = 0f,
+            host = host,
+            enabled = canEdit,
+        ) {
+            onShapeParamsChange(shapeParams.copy(taperY = it))
+        }
+    }
+
+    val shearExpanded = sectionState.isExpanded(BuildStudioSectionIds.SHAPE_SHEAR)
+    val shearActiveCount = BuildStudioSectionBadges.nonDefaultShearSliderCount(shapeParams)
+    ThemedAccordionSection(
+        title = stringResource(BuildStudioR.string.world_build_section_shape_shear),
+        expanded = shearExpanded,
+        onToggle = { sectionState.toggle(BuildStudioSectionIds.SHAPE_SHEAR) },
+        activeCount = if (!shearExpanded) shearActiveCount else 0,
+        activeBadgeTestTag = BuildStudioSectionTestTags.badge(BuildStudioSectionIds.SHAPE_SHEAR),
+        modifier = Modifier.testTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.SHAPE_SHEAR)),
+    ) {
+        ShapeSlider(
+            label = stringResource(BuildStudioR.string.world_build_studio_top_shear_x),
+            value = shapeParams.shearX,
+            range = -0.5f..0.5f,
+            defaultValue = 0f,
+            host = host,
+            enabled = canEdit,
+        ) {
+            onShapeParamsChange(shapeParams.copy(shearX = it))
+        }
+        ShapeSlider(
+            label = stringResource(BuildStudioR.string.world_build_studio_top_shear_y),
+            value = shapeParams.shearY,
+            range = -0.5f..0.5f,
+            defaultValue = 0f,
+            host = host,
+            enabled = canEdit,
+        ) {
+            onShapeParamsChange(shapeParams.copy(shearY = it))
+        }
     }
 }
