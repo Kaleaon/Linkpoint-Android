@@ -32,7 +32,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -56,11 +55,9 @@ import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedAudioClickable
-import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.voice.VoiceAudioRouteKind
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -310,7 +307,6 @@ fun PocketModeCommuterDeckContent(
                             horizontalArrangement = Arrangement.spacedBy(listGap),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            val playPauseInteractionSource = remember { MutableInteractionSource() }
                             val playPauseCd = stringResource(
                                 if (isParcelAudioPlaying) {
                                     FeatureSocialR.string.pocket_mode_parcel_audio_pause_cd
@@ -326,30 +322,20 @@ fun PocketModeCommuterDeckContent(
                                 },
                             )
                             ThemedSurface(
+                                checked = isParcelAudioPlaying,
+                                onCheckedChange = { onToggleParcelAudioPlayPause() },
                                 role = ThemedSurfaceRole.TILE,
                                 shape = buttonShape,
                                 containerColor = contentCs.surfaceContainerHigh,
                                 contentColor = contentCs.primary,
                                 useDefaultBorder = false,
+                                semanticRole = Role.Button,
+                                onClickLabel = playPauseCd,
                                 modifier = Modifier
                                     .size(48.dp)
-                                    .clip(buttonShape)
-                                    .linkpointFocusRingIndicator(playPauseInteractionSource, shape = buttonShape)
-                                    .themedInteractiveState(
-                                        interactionSource = playPauseInteractionSource,
-                                        shape = buttonShape,
-                                    )
                                     .semantics(mergeDescendants = true) {
                                         stateDescription = playPauseStateDesc
                                     }
-                                    .audioToggleable(
-                                        value = isParcelAudioPlaying,
-                                        interactionSource = playPauseInteractionSource,
-                                        indication = LocalIndication.current,
-                                        role = Role.Button,
-                                        onClickLabel = playPauseCd,
-                                        onValueChange = { onToggleParcelAudioPlayPause() },
-                                    )
                                     .testTag("pocket_mode_audio_play_pause"),
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -365,7 +351,6 @@ fun PocketModeCommuterDeckContent(
                                 }
                             }
 
-                            val audioMuteInteractionSource = remember { MutableInteractionSource() }
                             val muteCd = stringResource(
                                 if (isParcelAudioMuted) {
                                     FeatureSocialR.string.pocket_mode_parcel_audio_unmute_cd
@@ -381,30 +366,20 @@ fun PocketModeCommuterDeckContent(
                                 },
                             )
                             ThemedSurface(
+                                checked = isParcelAudioMuted,
+                                onCheckedChange = { onToggleParcelAudioMute() },
                                 role = ThemedSurfaceRole.TILE,
                                 shape = buttonShape,
                                 containerColor = contentCs.surfaceContainerHigh,
                                 contentColor = if (isParcelAudioMuted) contentCs.primary else contentCs.onSurfaceVariant,
                                 useDefaultBorder = false,
+                                semanticRole = Role.Button,
+                                onClickLabel = muteCd,
                                 modifier = Modifier
                                     .size(48.dp)
-                                    .clip(buttonShape)
-                                    .linkpointFocusRingIndicator(audioMuteInteractionSource, shape = buttonShape)
-                                    .themedInteractiveState(
-                                        interactionSource = audioMuteInteractionSource,
-                                        shape = buttonShape,
-                                    )
                                     .semantics(mergeDescendants = true) {
                                         stateDescription = audioMuteStateDesc
                                     }
-                                    .audioToggleable(
-                                        value = isParcelAudioMuted,
-                                        interactionSource = audioMuteInteractionSource,
-                                        indication = LocalIndication.current,
-                                        role = Role.Button,
-                                        onClickLabel = muteCd,
-                                        onValueChange = { onToggleParcelAudioMute() },
-                                    )
                                     .testTag("pocket_mode_audio_mute"),
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -462,7 +437,6 @@ fun PocketModeCommuterDeckContent(
                             verticalSpacing = listGap,
                             itemVerticalAlignment = Alignment.CenterVertically,
                         ) {
-                            val voiceMuteInteractionSource = remember { MutableInteractionSource() }
                             val micLabel = stringResource(
                                 if (isMicMuted) FeatureSocialR.string.pocket_mode_mic_muted else FeatureSocialR.string.pocket_mode_mute_mic,
                             )
@@ -474,30 +448,20 @@ fun PocketModeCommuterDeckContent(
                                 },
                             )
                             ThemedSurface(
+                                checked = isMicMuted,
+                                onCheckedChange = { onToggleVoiceMicMute() },
                                 role = ThemedSurfaceRole.TILE,
                                 shape = buttonShape,
                                 containerColor = if (isMicMuted) frostedCs.errorContainer else frostedCs.surfaceContainerHigh,
                                 contentColor = if (isMicMuted) frostedCs.onErrorContainer else frostedCs.onSurface,
                                 useDefaultBorder = false,
+                                semanticRole = Role.Button,
+                                onClickLabel = micLabel,
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .clip(buttonShape)
-                                    .linkpointFocusRingIndicator(voiceMuteInteractionSource, shape = buttonShape)
-                                    .themedInteractiveState(
-                                        interactionSource = voiceMuteInteractionSource,
-                                        shape = buttonShape,
-                                    )
                                     .semantics(mergeDescendants = true) {
                                         stateDescription = voiceMicStateDesc
                                     }
-                                    .audioToggleable(
-                                        value = isMicMuted,
-                                        interactionSource = voiceMuteInteractionSource,
-                                        indication = LocalIndication.current,
-                                        role = Role.Button,
-                                        onClickLabel = micLabel,
-                                        onValueChange = { onToggleVoiceMicMute() },
-                                    )
                                     .testTag("pocket_mode_voice_mute_button"),
                             ) {
                                 Row(

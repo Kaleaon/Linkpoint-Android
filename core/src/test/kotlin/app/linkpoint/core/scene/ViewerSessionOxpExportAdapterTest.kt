@@ -532,4 +532,69 @@ class ViewerSessionOxpExportAdapterTest {
             val _ = cacheDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun `fetchLegacyMaterials skips stale cache writes when LegacyMaterialFetcher clears mid-request`() = runBlocking {
+        val capUrl = "http://sim.example.invalid/cap/RenderMaterials"
+        val idEmptyOnNewGrid = UUID.fromString("55000000-0000-0000-0000-000000000001")
+        val idSharedAcrossGrids = UUID.fromString("55000000-0000-0000-0000-000000000002")
+        val newGridMaterial = LegacyMaterial(LegacyAlphaMode.BLEND, 222)
+        val postStarted = CompletableDeferred<Unit>()
+        val releasePost = CompletableDeferred<Unit>()
+
+        val http = RecordingRenderMaterialsHttp { _, body, _, _ ->
+            val _ = postStarted.complete(Unit)
+            releasePost.await()
+            val reqIds = decodeRequestedIds(body)
+            val entries = reqIds.map { it to materialPropsFor(it) }
+            HttpResponse(200, buildZippedRenderMaterialsXml(entries))
+        }
+
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val session = createTestViewerSession(http, scope)
+            session._state.value = ConnectionState.CONNECTED
+            session._capabilities.value = mapOf("RenderMaterials" to capUrl)
+
+            val fetcher = LegacyMaterialFetcher(
+                http = http,
+                scope = scope,
+                capability = { capUrl },
+                maxEntries = 64,
+            )
+            val adapter = ViewerSessionOxpExportAdapter(session = session, legacyMaterialFetcher = fetcher)
+
+            val exportJob = async {
+                adapter.fetchLegacyMaterials(listOf(idEmptyOnNewGrid, idSharedAcrossGrids))
+            }
+            withTimeout(5_000L) { postStarted.await() }
+
+            // Simulate a grid switch / cache clear while the RenderMaterials POST is still in flight,
+            // and populate one shared ID on the new grid.
+            fetcher.clear()
+            fetcher.put(idSharedAcrossGrids, newGridMaterial)
+            val versionAfterNewGridPopulate = fetcher.completionVersion
+
+            val _ = releasePost.complete(Unit)
+            val resolved = withTimeout(5_000L) { exportJob.await() }
+
+            // The export caller still receives the decoded entries from its HTTP response,
+            // while the cleared/new-grid cache remains completely untouched.
+            assertEquals(expectedMaterialFor(idEmptyOnNewGrid), resolved[idEmptyOnNewGrid])
+            assertEquals(expectedMaterialFor(idSharedAcrossGrids), resolved[idSharedAcrossGrids])
+            assertNull("Stale POST must not poison cleared cache", fetcher.peek(idEmptyOnNewGrid))
+            assertEquals(
+                "Stale POST must not overwrite new-grid cache entry",
+                newGridMaterial,
+                fetcher.peek(idSharedAcrossGrids),
+            )
+            assertEquals(
+                "Stale POST must not bump completionVersion on the new grid",
+                versionAfterNewGridPopulate,
+                fetcher.completionVersion,
+            )
+        } finally {
+            scope.cancel()
+        }
+    }
 }

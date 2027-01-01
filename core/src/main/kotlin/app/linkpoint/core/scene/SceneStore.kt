@@ -393,6 +393,18 @@ class SceneStore(
         locallyStartedAnimations = locallyStartedAnimations,
     )
 
+    fun activeExternalAoSources(
+        avatarFullId: java.util.UUID?,
+        peekAnimation: (java.util.UUID) -> KeyframeAnim?,
+        locallyStartedAnimations: Set<java.util.UUID>,
+        activeWorldSourceIds: Set<java.util.UUID>,
+    ): ExternalAoDetectionResult = detectExternalAoSources(
+        avatarFullId = avatarFullId,
+        peekAnimation = peekAnimation,
+        locallyStartedAnimations = locallyStartedAnimations,
+        activeWorldSourceIds = activeWorldSourceIds,
+    )
+
     /**
      * An in-world (non-attachment, non-self) animation source currently driving an avatar via
      * [AvatarAppearanceState.animationSources]. [simObject] is null when the simulator reported
@@ -445,7 +457,7 @@ class SceneStore(
         val out = ArrayList<SimObject>(16)
         for (rid in roots) {
             val root = objects[rid] ?: continue
-            if (AttachmentPoint.isHud(root.attachmentPoint)) continue
+            if (root.attachmentPoint == 0 || AttachmentPoint.isHud(root.attachmentPoint)) continue
             collectLinksetSubtree(root, out)
         }
         return out
@@ -771,6 +783,7 @@ class SceneStore(
         pendingMedia.clear()
         avatarStates.clear()
         serverAvatarAnimations.clear()
+        avatarAnimationCorrelations.clear()
         localPreviewAnimations.clear()
         recentAvatarAnimations.clear()
         objectAnimations.clear()
@@ -992,6 +1005,7 @@ class SceneStore(
     )
 
     internal val serverAvatarAnimations = ConcurrentHashMap<java.util.UUID, ServerAvatarAnimState>()
+    internal val avatarAnimationCorrelations = ConcurrentHashMap<java.util.UUID, AvatarAnimationCorrelationState>()
     internal val localPreviewAnimations = ConcurrentHashMap<java.util.UUID, LocalPreviewAnimState>()
     internal val recentAvatarAnimations = ConcurrentHashMap<java.util.UUID, List<RecentAnimationEntry>>()
     internal val localPreviewSeqCounter = AtomicInteger(LOCAL_PREVIEW_SEQ_BASE)
@@ -1533,14 +1547,20 @@ class SceneStore(
         return false
     }
 
-    private fun reindexSingleAndDescendants(rootObj: SimObject) {
+    internal fun reindexSingleAndDescendants(
+        rootObj: SimObject,
+        movedIdsOut: MutableList<Long>? = null,
+    ) {
+        if (movedIdsOut != null) movedIdsOut += rootObj.localId
         updateSingleSpatialAndAnimesh(rootObj, refreshAnimeshRoot = true)
-        var frontier = childrenByParent[rootObj.localId]?.toList().orEmpty()
+        val childIds = childrenByParent[rootObj.localId] ?: return
+        var frontier = childIds.toList()
         var depth = 0
         while (frontier.isNotEmpty() && depth++ < 8) {
             val next = ArrayList<Long>()
             for (cid in frontier) {
                 val child = objects[cid] ?: continue
+                if (movedIdsOut != null) movedIdsOut += cid
                 updateSingleSpatialAndAnimesh(child, refreshAnimeshRoot = false)
                 childrenByParent[cid]?.let { next.addAll(it) }
             }

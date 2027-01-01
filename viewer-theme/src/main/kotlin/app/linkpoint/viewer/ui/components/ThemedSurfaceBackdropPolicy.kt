@@ -67,7 +67,7 @@ fun resolveThemedSurfaceBackdropPolicy(
     val eligibleForBackdrop = resolvedContainerColor != Color.Transparent &&
         resolvedContainerColor.alpha >= minBackdropAlpha
     val enforceDefaultBorder = useDefaultBorder ||
-        (chromeProfile == ChromeProfile.BRUTALIST && !allowBorderlessInBrutalist)
+        (chromeProfile.usesWireframeChromePolicy && !allowBorderlessInBrutalist)
     val resolvedBorder = callerBorder ?: if (enforceDefaultBorder) defaultBorder else null
     val nestedInFrostedHost = inFrostedHost &&
         glassEnabled &&
@@ -80,7 +80,7 @@ fun resolveThemedSurfaceBackdropPolicy(
         glassEnabled &&
         surfaceTreatment.usesShaderBackdrop()
     val brutalistOpaqueContainer = if (
-        chromeProfile == ChromeProfile.BRUTALIST &&
+        chromeProfile.usesWireframeChromePolicy &&
         resolvedContainerColor != Color.Transparent &&
         resolvedContainerColor != Color.Unspecified &&
         resolvedContainerColor.alpha > 0f &&
@@ -181,7 +181,7 @@ fun resolveThemedSurfaceBackdropPolicy(
                     minChromeContrast = minChromeContrast,
                 )
 
-                chromeProfile == ChromeProfile.BRUTALIST || highContrast -> defaultFrostedRimBorderColor
+                chromeProfile.usesWireframeChromePolicy || highContrast -> defaultFrostedRimBorderColor
 
                 else -> {
                     val insetFill = resolveFrostedInsetContainerColor(

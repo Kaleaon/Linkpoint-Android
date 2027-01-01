@@ -543,6 +543,7 @@
     <string name="social_chat_emoji_recent_empty">Aún no hay emojis recientes</string>
     <string name="social_chat_emoji_search_clear_cd">Borrar búsqueda de emojis</string>
     <string name="social_chat_emoji_search_placeholder">Buscar emojis…</string>
+    <string name="social_chat_focus_camera">Enfocar cámara</string>
     <string name="social_chat_gesture_chip_cd">Insertar activador de gesto %1$s (%2$s)</string>
     <string name="social_chat_gesture_play_cd">Reproducir gesto %1$s ahora</string>
     <string name="social_chat_group_roster_block_personally">Bloquear personalmente</string>
@@ -582,6 +583,7 @@
     <string name="social_chat_history_next_cd">Siguiente mensaje enviado</string>
     <string name="social_chat_history_recalling">Recuperando mensaje enviado</string>
     <string name="social_chat_logs_loading">Cargando registros de chat…</string>
+    <string name="social_chat_look_at_last_chatter">Mirar al último hablante</string>
     <string name="social_chat_mention_chip_cd">Mencionar a %1$s</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="one">Mencionar a %1$s, a %2$d metro</item>
@@ -590,6 +592,8 @@
     </plurals>
     <string name="social_chat_open_profile">Perfil abierto</string>
     <string name="social_chat_send_im">Enviar MI</string>
+    <string name="social_chat_slash_command_chip_cd">Insertar comando %1$s (%2$s)</string>
+    <string name="social_chat_slash_command_hint_cd">Sintaxis del comando %1$s (%2$s)</string>
     <string name="social_chat_unblock_resident">Desbloquear a residentes</string>
     <string name="social_contact_set_color_swatch_cd">Muestra de color %1$d</string>
     <string name="social_contact_sets_alerts_muted">Alertas silenciadas</string>
@@ -743,6 +747,21 @@
     <string name="social_presence_vip_skip_auto_reply_summary">No enviar respuestas automáticas de Ocupado a amigos VIP destacados</string>
     <string name="social_presence_vip_skip_auto_reply_title">Omitir respuesta automática de Ocupado para amigos VIP</string>
     <string name="social_profile_add_pick_here">Añadir destacado en ubicación actual</string>
+    <plurals name="social_profile_age_days">
+        <item quantity="one">%1$d día</item>
+        <item quantity="many">%1$d días</item>
+        <item quantity="other">%1$d días</item>
+    </plurals>
+    <plurals name="social_profile_age_months">
+        <item quantity="one">%1$d mes</item>
+        <item quantity="many">%1$d meses</item>
+        <item quantity="other">%1$d meses</item>
+    </plurals>
+    <plurals name="social_profile_age_years">
+        <item quantity="one">%1$d año</item>
+        <item quantity="many">%1$d años</item>
+        <item quantity="other">%1$d años</item>
+    </plurals>
     <string name="social_profile_classified_ad_default_title">Anuncio clasificado</string>
     <string name="social_profile_classified_auto_renew_suffix">" · Renovación automática"</string>
     <string name="social_profile_classified_details">Detalles del clasificado</string>
@@ -772,6 +791,7 @@
     <string name="social_profile_error_save_pick">No se pudo guardar el destacado.</string>
     <string name="social_profile_extras_auto_renew_weekly">Renovar automáticamente cada semana</string>
     <string name="social_profile_extras_born">Nacido: %1$s</string>
+    <string name="social_profile_extras_born_with_age">Nacido: %1$s (%2$s)</string>
     <string name="social_profile_extras_classified_default">Clasificado</string>
     <string name="social_profile_extras_copy_uuid">Copiado UUID</string>
     <string name="social_profile_extras_delete_classified_cd">Eliminar clasificado</string>
@@ -798,6 +818,9 @@
     <string name="social_profile_loading_pick_details">Cargando detalles del destacado…</string>
     <string name="social_profile_new_classified_listing">Nuevo anuncio clasificado</string>
     <string name="social_profile_new_pick">Nuevo destacado</string>
+    <string name="social_profile_payment_info_none">Sin información de pago registrada</string>
+    <string name="social_profile_payment_info_on_file">Información de pago registrada</string>
+    <string name="social_profile_payment_info_used">Información de pago utilizada</string>
     <string name="social_profile_pick_default_name">Mi elección</string>
     <string name="social_profile_pick_details">Detalles del destacado</string>
     <string name="social_profile_pick_fallback_name">Destacado</string>

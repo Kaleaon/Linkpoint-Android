@@ -534,6 +534,12 @@ class ScreenSubViewRegistry(
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_PARCEL_EXPERIENCES_SHORT),
                     code = "08",
                 ),
+                SubViewEntry(
+                    id = "environment",
+                    labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_ENVIRONMENT),
+                    shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_PARCEL_ENVIRONMENT_SHORT),
+                    code = "09",
+                ),
             ),
             SCREEN_TRANSACTIONS to listOf(
                 SubViewEntry(

@@ -9,14 +9,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -27,7 +27,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.viewerStringResource
 
 /**
@@ -47,30 +46,24 @@ fun GuestHandoffHeaderPill(
     val pillStateDescription = viewerStringResource("guest_handoff_topbar_state_locked", "Locked for guest exploration")
     val clickActionLabel = viewerStringResource("guest_handoff_topbar_unlock_action", "Unlock Guest Mode")
 
-    Box(
+    ThemedSurface(
+        onClick = onClick,
+        role = ThemedSurfaceRole.BADGE,
+        shape = pillShape,
+        containerColor = cs.errorContainer,
+        contentColor = cs.onErrorContainer,
+        border = look.borderStroke(color = cs.error),
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .minimumInteractiveComponentSize()
-            .clip(pillShape)
-            .themedAudioClickable(
-                role = Role.Button,
-                onClickLabel = clickActionLabel,
-                onClick = onClick,
-            )
             .semantics(mergeDescendants = true) {
+                role = Role.Button
                 contentDescription = pillContentDescription
                 stateDescription = pillStateDescription
+                onClick(label = clickActionLabel, action = null)
             }
             .testTag("topbar_guest_handoff_pill"),
-        contentAlignment = Alignment.Center,
     ) {
-        ThemedSurface(
-            role = ThemedSurfaceRole.BADGE,
-            shape = pillShape,
-            containerColor = cs.errorContainer,
-            contentColor = cs.onErrorContainer,
-            border = look.borderStroke(color = cs.error),
-        ) {
+        Box(contentAlignment = Alignment.Center) {
             Row(
                 modifier = Modifier.padding(
                     horizontal = if (compact) {

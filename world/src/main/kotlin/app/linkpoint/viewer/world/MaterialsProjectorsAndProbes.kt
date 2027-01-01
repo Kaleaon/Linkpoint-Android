@@ -843,6 +843,7 @@ internal fun Materials.updateAvatarSilhouetteInstanceImpl(
 
 internal fun Materials.destroyImpl() {
     destroyed = true
+    activeWarmupSettings = null
     cancelPendingWarmups()
     terrainInstances.clear()
     unlitTerrainInstances.clear()
