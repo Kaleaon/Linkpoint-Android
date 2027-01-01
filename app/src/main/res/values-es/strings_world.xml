@@ -2266,12 +2266,12 @@
     <string name="world_parcel_highlight_banner_clear">Borrar</string>
     <string name="world_parcel_highlight_banner_clear_cd">Borrar resaltado 3D de objetos de parcela</string>
     <plurals name="world_parcel_highlight_banner_default">
-        <item quantity="one">Resaltando %1$d objetos de la parcela</item>
+        <item quantity="one">Resaltando %1$d objeto de la parcela</item>
         <item quantity="many">Resaltando %1$d objetos de la parcela</item>
         <item quantity="other">Resaltando %1$d objetos de la parcela</item>
     </plurals>
     <plurals name="world_parcel_highlight_banner_label_objects">
-        <item quantity="one">Resaltando %1$s · %2$d objetos</item>
+        <item quantity="one">Resaltando %1$s · %2$d objeto</item>
         <item quantity="many">Resaltando %1$s · %2$d objetos</item>
         <item quantity="other">Resaltando %1$s · %2$d objetos</item>
     </plurals>
