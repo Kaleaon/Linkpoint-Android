@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -70,6 +69,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberGuardedThemedBottomSheetState
 import app.linkpoint.viewer.ui.components.themedAudioToggleable
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -148,8 +148,15 @@ fun InventoryHygieneSheet(
     onTrashTargetsWithUndo: (folderIds: List<UUID>, itemIds: List<UUID>) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onReplaceLinkBatchesOverride: (suspend (batches: List<LinkReplacementBatch>) -> LinkBulkOperationResult)? = null,
+    onDeleteLinksOverride: (suspend (links: List<InventoryItem>) -> LinkBulkOperationResult)? = null,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var isExecutingAction by remember { mutableStateOf(false) }
+    val canDismiss = !isMutationBusy && !isExecutingAction
+    val sheetState = rememberGuardedThemedBottomSheetState(
+        canDismiss = canDismiss,
+        skipPartiallyExpanded = true,
+    )
     val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
     val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
@@ -167,6 +174,7 @@ fun InventoryHygieneSheet(
         title = stringResource(UiComponentsR.string.inventory_hygiene_title),
         sheetState = sheetState,
         onClose = onDismiss,
+        canDismiss = canDismiss,
         closeTestTag = "inventory_hygiene_close_btn",
         closeContentDescription = stringResource(ViewerResourceBridge.stringResByName("action_close", "Close")),
         headerActions = {
@@ -197,14 +205,18 @@ fun InventoryHygieneSheet(
             },
             onTrashTargetsWithUndo = onTrashTargetsWithUndo,
             onReplaceLinkBatches = { batches ->
-                host.session.replaceInventoryLinkBatchesAsync(batches = batches)
+                onReplaceLinkBatchesOverride?.invoke(batches)
+                    ?: host.session.replaceInventoryLinkBatchesAsync(batches = batches)
             },
             onDeleteLinks = { links ->
-                host.session.deleteInventoryLinksAsync(links = links)
+                onDeleteLinksOverride?.invoke(links)
+                    ?: host.session.deleteInventoryLinksAsync(links = links)
             },
             onDismiss = onDismiss,
             deviceTier = deviceTier,
             onFindingsCountChange = { findingsCount = it },
+            isExecutingActionOverride = isExecutingAction,
+            onExecutingActionChange = { isExecutingAction = it },
             showFindingsBadgeInStatusStrip = false,
             applyHorizontalPadding = false,
         )
@@ -230,6 +242,8 @@ fun InventoryHygieneSheetContent(
     scanLimits: InventoryHygieneScanLimits = InventoryHygieneScanLimits.forDeviceTier(deviceTier),
     crawlScanDebounceMs: Long = DEFAULT_CRAWL_SCAN_DEBOUNCE_MS,
     onFindingsCountChange: (Int) -> Unit = {},
+    isExecutingActionOverride: Boolean? = null,
+    onExecutingActionChange: ((Boolean) -> Unit)? = null,
     showFindingsBadgeInStatusStrip: Boolean = true,
     applyHorizontalPadding: Boolean = true,
 ) {
@@ -246,7 +260,12 @@ fun InventoryHygieneSheetContent(
     var report by remember { mutableStateOf<InventoryHygieneReport?>(null) }
     var lastScannedKey by remember { mutableStateOf<HygieneScanKey?>(null) }
     var isScanning by remember { mutableStateOf(true) }
-    var isExecutingAction by remember { mutableStateOf(false) }
+    var localIsExecutingAction by remember { mutableStateOf(false) }
+    val isExecutingAction = isExecutingActionOverride ?: localIsExecutingAction
+    val setExecutingAction: (Boolean) -> Unit = { executing ->
+        localIsExecutingAction = executing
+        onExecutingActionChange?.invoke(executing)
+    }
     var actionStatusMessage by remember { mutableStateOf<String?>(null) }
     var actionStatusIsError by remember { mutableStateOf(false) }
 
@@ -888,15 +907,7 @@ fun InventoryHygieneSheetContent(
             title = stringResource(UiComponentsR.string.inventory_hygiene_confirm_title),
             onDismissRequest = { pendingAction = null },
             dismissButton = {
-                ThemedButton(
-                    onClick = { pendingAction = null },
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("inventory_hygiene_confirm_cancel"),
-                ) {
-                    Text(stringResource(ViewerResourceBridge.stringResByName("action_cancel", "Cancel")))
-                }
+                HygieneConfirmCancelButton(onClick = { pendingAction = null })
             },
             confirmButton = {
                 ThemedButton(
@@ -905,7 +916,7 @@ fun InventoryHygieneSheetContent(
                         when (action) {
                             is PendingHygieneAction.TrashDuplicates -> {
                                 if (action.retargetBatches.isNotEmpty() && retargetLinksOnTrash) {
-                                    isExecutingAction = true
+                                    setExecutingAction(true)
                                     scope.launch {
                                         try {
                                             val batches = action.retargetBatches.map { batch ->
@@ -927,7 +938,7 @@ fun InventoryHygieneSheetContent(
                                             actionStatusIsError = true
                                             actionStatusMessage = actionFailedText
                                         } finally {
-                                            isExecutingAction = false
+                                            setExecutingAction(false)
                                         }
                                     }
                                 } else {
@@ -940,7 +951,7 @@ fun InventoryHygieneSheetContent(
                             }
 
                             is PendingHygieneAction.DeleteBrokenLinks -> {
-                                isExecutingAction = true
+                                setExecutingAction(true)
                                 scope.launch {
                                     try {
                                         val res = onDeleteLinks(action.links)
@@ -962,7 +973,7 @@ fun InventoryHygieneSheetContent(
                                         actionStatusIsError = true
                                         actionStatusMessage = actionFailedText
                                     } finally {
-                                        isExecutingAction = false
+                                        setExecutingAction(false)
                                     }
                                 }
                             }
@@ -1105,4 +1116,19 @@ internal fun brokenLinkReasonLabel(reason: BrokenLinkReason): String = when (rea
     BrokenLinkReason.TARGET_MISSING -> stringResource(UiComponentsR.string.inventory_hygiene_broken_target_missing)
     BrokenLinkReason.NULL_OR_ZERO_TARGET -> stringResource(UiComponentsR.string.inventory_hygiene_broken_null_target)
     BrokenLinkReason.SELF_OR_CYCLE -> stringResource(UiComponentsR.string.inventory_hygiene_broken_cycle)
+}
+
+@Composable
+private fun HygieneConfirmCancelButton(
+    onClick: () -> Unit,
+) {
+    ThemedButton(
+        onClick = onClick,
+        variant = ThemedButtonVariant.OUTLINED,
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("inventory_hygiene_confirm_cancel"),
+    ) {
+        Text(stringResource(ViewerResourceBridge.stringResByName("action_cancel", "Cancel")))
+    }
 }

@@ -169,6 +169,11 @@ class SoundExplorerAndBlacklistUiTest {
             }
         }
 
+        // Sound Explorer accordion starts collapsed by default; expand to interact with controls.
+        composeRule.onNodeWithTag("sound_explorer_pause_log").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("sound_explorer_accordion").performClick()
+        composeRule.waitForIdle()
+
         // Toggle Pause Log and click Stop All Sounds.
         val _ = composeRule.onNodeWithTag("sound_explorer_pause_log").performClick()
         assertTrue(logPaused)
@@ -701,6 +706,11 @@ class SoundExplorerAndBlacklistUiTest {
             }
         }
 
+        // Expand Sound Explorer accordion, then clear cues so we only assert row/action cues.
+        val _ = composeRule.onNodeWithTag("sound_explorer_accordion").performClick()
+        composeRule.waitForIdle()
+        capturedCues.clear()
+
         // Tapping a Sound Explorer row emits SELECTION_TICK and expands per-entry actions.
         val _ = composeRule.onNodeWithTag("sound_explorer_row_3").performScrollTo().performClick()
         composeRule.waitForIdle()
@@ -778,6 +788,10 @@ class SoundExplorerAndBlacklistUiTest {
                 }
             }
         }
+
+        // Expand Sound Explorer accordion first.
+        val _ = composeRule.onNodeWithTag("sound_explorer_accordion").performClick()
+        composeRule.waitForIdle()
 
         val row = composeRule.onNodeWithTag("sound_explorer_row_42")
         val _ = row.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))

@@ -80,6 +80,8 @@ jobs:
             exit 1
           fi
 
+          # --fail-on-drift exits 1 only when a published release tag exists and Android does not match it.
+          # Missing initial releases (no_release_published) and unreleased main commits (behind_main_head) exit 0.
           DRIFT_ARGS=(
             --latest-tag "${LATEST_TAG}"
             --latest-head "${LATEST_HEAD}"

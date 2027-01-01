@@ -1,12 +1,17 @@
 package app.linkpoint.viewer.ui
 
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -36,6 +41,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
+import kotlin.math.min
 
 /**
  * Robolectric tests verifying that `EepDayCycleTimelineCard` adapts its time-axis tick density
@@ -203,6 +210,80 @@ class EepAdaptiveLayoutRobolectricTest {
         assertEquals((fractions[0] - 0.02f).coerceIn(0f, 1f), movedKeyframes[0].second, 0.001f)
         assertEquals(0, movedKeyframes[1].first)
         assertEquals((fractions[0] + 0.02f).coerceIn(0f, 1f), movedKeyframes[1].second, 0.001f)
+    }
+
+    @Test
+    fun timelineTrackRegistersCapSafeSystemGestureExclusionAndClearsOnDismiss() {
+        var hostView: View? = null
+        var showTimeline by mutableStateOf(true)
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    Surface {
+                        if (showTimeline) {
+                            Box(modifier = Modifier.width(360.dp)) {
+                                EepDayCycleTimelineCard(
+                                    draft = EepDraftState.fromEnvironment(RegionEnvironment.FALLBACK, nowSeconds = 0.0),
+                                    isPlaying = false,
+                                    working = false,
+                                    envLockedByRlva = false,
+                                    onTogglePlay = {},
+                                    onScrub = {},
+                                    onSelectKeyframe = {},
+                                    onMoveKeyframe = { _, _ -> },
+                                    onAddKeyframe = {},
+                                    onLoadAssetToKeyframe = {},
+                                    onDeleteKeyframe = {},
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val view = requireNotNull(hostView)
+        val density = composeRule.density.density
+        val trackNode = composeRule.onNodeWithTag("eep_day_timeline_track")
+        val _ = trackNode.assertIsDisplayed()
+        val trackBounds = trackNode.getUnclippedBoundsInRoot()
+
+        val activeRects = view.systemGestureExclusionRects
+        assertEquals(
+            "Expected one systemGestureExclusion rect for eep_day_timeline_track",
+            1,
+            activeRects.size,
+        )
+        val activeRect = activeRects.single()
+        val trackHeightPx = (trackBounds.bottom.value - trackBounds.top.value) * density
+        val expectedHeightPx = min(trackHeightPx, 200f * density)
+        val expectedCenterYPx = ((trackBounds.top.value + trackBounds.bottom.value) * 0.5f) * density
+        val actualCenterYPx = (activeRect.top + activeRect.bottom) * 0.5f
+        assertTrue(
+            "EEP timeline exclusion height (${activeRect.height() / density}dp) must stay within 200dp cap",
+            activeRect.height() / density <= 200.5f,
+        )
+        assertTrue(
+            "EEP timeline exclusion height (${activeRect.height()}) should match capped height ($expectedHeightPx)",
+            abs(activeRect.height() - expectedHeightPx) <= 2f,
+        )
+        assertTrue(
+            "EEP timeline exclusion rect must stay vertically centered (actual=$actualCenterYPx, expected=$expectedCenterYPx)",
+            abs(actualCenterYPx - expectedCenterYPx) <= 2f,
+        )
+
+        composeRule.runOnUiThread { showTimeline = false }
+        composeRule.waitForIdle()
+        assertTrue(
+            "Dismissed EEP timeline must clear systemGestureExclusion rects, found ${view.systemGestureExclusionRects}",
+            view.systemGestureExclusionRects.isEmpty(),
+        )
     }
 
     private fun renderTimeline(
