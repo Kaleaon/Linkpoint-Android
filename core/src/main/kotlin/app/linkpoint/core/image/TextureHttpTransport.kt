@@ -685,11 +685,14 @@ private fun existingPrefixMatches(candidate: ByteArray, prefix: ByteArray): Bool
     return true
 }
 
+private fun TextureFetcher.isExpectedDirGeneration(expectedDirGen: Long?): Boolean = expectedDirGen == null || diskCache?.dirGeneration() == expectedDirGen
+
 internal suspend fun TextureFetcher.fetchRawBytes(
     id: UUID,
     cacheKey: String,
     capturedCap: String?,
     reqGen: Long,
+    expectedDirGen: Long? = diskCache?.dirGeneration(),
     isPreload: Boolean = false,
     priority: TextureHttpPriority = if (isPreload) TextureHttpPriority.PRELOAD else TextureHttpPriority.NEAR_WORLD,
     targetMaxDimension: Int = maxDimension,
@@ -700,14 +703,16 @@ internal suspend fun TextureFetcher.fetchRawBytes(
         telemetry.recordRawRamHit()
         return TextureRawFetchResult(bytes = it, isComplete = true, totalBytes = it.size.toLong(), fromPartialCache = false)
     }
-    readDiskCachedRaw(cacheKey)?.let {
-        telemetry.recordRawDiskHit()
-        return TextureRawFetchResult(bytes = it, isComplete = true, totalBytes = it.size.toLong(), fromPartialCache = false)
+    if (isExpectedDirGeneration(expectedDirGen)) {
+        readDiskCachedRaw(cacheKey)?.let {
+            telemetry.recordRawDiskHit()
+            return TextureRawFetchResult(bytes = it, isComplete = true, totalBytes = it.size.toLong(), fromPartialCache = false)
+        }
     }
 
-    if (!forceFull) {
+    if (!forceFull && isExpectedDirGeneration(expectedDirGen)) {
         readPartialRaw(id)?.let { partial ->
-            if (partialSatisfiesTarget(partial, targetMaxDimension, isPreload)) {
+            if (isExpectedDirGeneration(expectedDirGen) && partialSatisfiesTarget(partial, targetMaxDimension, isPreload)) {
                 rangeTelemetry.recordPartialCacheHit()
                 telemetry.recordPartialCacheHit()
                 telemetry.recordRawDiskHit()
@@ -761,12 +766,18 @@ internal suspend fun TextureFetcher.fetchRawBytes(
                 telemetry.recordRawRamHit()
                 return@runCatching TextureRawFetchResult(bytes = it, isComplete = true, totalBytes = it.size.toLong(), fromPartialCache = false)
             }
-            readDiskCachedRaw(cacheKey)?.let {
-                telemetry.recordRawDiskHit()
-                return@runCatching TextureRawFetchResult(bytes = it, isComplete = true, totalBytes = it.size.toLong(), fromPartialCache = false)
+            if (isExpectedDirGeneration(expectedDirGen)) {
+                readDiskCachedRaw(cacheKey)?.let {
+                    telemetry.recordRawDiskHit()
+                    return@runCatching TextureRawFetchResult(bytes = it, isComplete = true, totalBytes = it.size.toLong(), fromPartialCache = false)
+                }
             }
-            val existingPartial = if (forceFull) null else readPartialRaw(id)
-            if (existingPartial != null && partialSatisfiesTarget(existingPartial, targetMaxDimension, isPreload)) {
+            val existingPartial = if (forceFull || !isExpectedDirGeneration(expectedDirGen)) {
+                null
+            } else {
+                readPartialRaw(id)
+            }
+            if (existingPartial != null && isExpectedDirGeneration(expectedDirGen) && partialSatisfiesTarget(existingPartial, targetMaxDimension, isPreload)) {
                 rangeTelemetry.recordPartialCacheHit()
                 telemetry.recordPartialCacheHit()
                 telemetry.recordRawDiskHit()
@@ -782,10 +793,10 @@ internal suspend fun TextureFetcher.fetchRawBytes(
             }
             val activeCap = capturedCap ?: capability()
                 ?: throw NoCapabilityException("No capability for Texture $id")
-            val expectedDirGen = diskCache?.dirGeneration()
             val url = capabilityAssetUrl(activeCap, "texture_id", id)
+            val safeExistingPartial = if (isExpectedDirGeneration(expectedDirGen)) existingPartial else null
             val plan = buildRangeFetchPlan(
-                existingPartial = existingPartial,
+                existingPartial = safeExistingPartial,
                 targetMaxDimension = targetMaxDimension,
                 isPreload = isPreload,
                 forceFull = forceFull,
@@ -803,13 +814,15 @@ internal suspend fun TextureFetcher.fetchRawBytes(
                 expectedDirGen = expectedDirGen,
             )
             if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
-            persistFetchedRaw(
-                id = id,
-                cacheKey = cacheKey,
-                fetched = fetched,
-                reqGen = reqGen,
-                expectedDirGen = expectedDirGen,
-            )
+            if (isExpectedDirGeneration(expectedDirGen)) {
+                persistFetchedRaw(
+                    id = id,
+                    cacheKey = cacheKey,
+                    fetched = fetched,
+                    reqGen = reqGen,
+                    expectedDirGen = expectedDirGen,
+                )
+            }
             fetched
         }.onFailure { err ->
             if (err is CancellationException) throw err
@@ -854,6 +867,7 @@ internal suspend fun TextureFetcher.fetchRawBytes(
                 cacheKey = cacheKey,
                 capturedCap = capturedCap,
                 reqGen = reqGen,
+                expectedDirGen = expectedDirGen,
                 isPreload = isPreload,
                 priority = priority,
                 targetMaxDimension = targetMaxDimension,
@@ -947,6 +961,7 @@ internal suspend fun TextureFetcher.decodeWithPartialFallback(
             cacheKey = cacheKey,
             capturedCap = capturedCap,
             reqGen = reqGen,
+            expectedDirGen = expectedDirGen,
             isPreload = isPreload,
             priority = priority,
             targetMaxDimension = targetMaxDimension,

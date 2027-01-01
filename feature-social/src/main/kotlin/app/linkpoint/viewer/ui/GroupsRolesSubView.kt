@@ -31,6 +31,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedScreenHeader
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -127,47 +128,44 @@ fun GroupsRolesSubView(
         if (shellHeaderController == null) {
             item(key = "roles_back_header") {
                 val look = LocalLinkpointLook.current
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(
-                            if (look.cardStackSpacing == 0.dp) {
-                                Modifier.padding(bottom = look.listSpacing)
-                            } else {
-                                Modifier
-                            },
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                ) {
-                    ThemedButton(
-                        onClick = onBackToGroups,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("groups_roles_back_button"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Nav.Back,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                        Text(rolesBackCd)
+                val selectedGroupTitle = roleGroup?.let { group ->
+                    group.name.ifBlank {
+                        stringResource(ViewerResourceBridge.stringResByName("notif_fallback_group", "Group"))
                     }
-                    if (roleGroup != null) {
-                        Text(
-                            text = roleGroup.name.ifBlank { stringResource(ViewerResourceBridge.stringResByName("notif_fallback_group", "Group")) },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                }.orEmpty()
+                ThemedScreenHeader(
+                    title = selectedGroupTitle,
+                    modifier = if (look.cardStackSpacing == 0.dp) {
+                        Modifier.padding(bottom = look.listSpacing)
+                    } else {
+                        Modifier
+                    },
+                    leadingContent = {
+                        ThemedButton(
+                            onClick = onBackToGroups,
+                            variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier
-                                .weight(1f)
-                                .testTag("groups_roles_selected_group_title"),
-                        )
-                    }
-                }
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("groups_roles_back_button"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Nav.Back,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                            Text(rolesBackCd)
+                        }
+                        if (roleGroup != null) {
+                            Spacer(Modifier.width(look.densityTokens.listSpacing))
+                        }
+                    },
+                    titleTestTag = if (roleGroup != null) "groups_roles_selected_group_title" else null,
+                    contentPadding = PaddingValues(),
+                    applyDefaultContentPadding = false,
+                    minHeight = 48.dp,
+                    compactOnNarrowOrLargeFont = false,
+                )
             }
         }
         if (rolesPickerGroups.size > 1) {

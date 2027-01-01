@@ -847,6 +847,7 @@ class TextureFetcher(
             val cap = capability()
             if (cap == null && !hasLocalRaw(id, cacheKey)) return null
             val reqGen = generation.get()
+            val expectedDirGen = diskCache?.dirGeneration()
             return runCatching {
                 if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
                 val priority = classifyTextureHttpPriority(
@@ -860,6 +861,7 @@ class TextureFetcher(
                     cacheKey = cacheKey,
                     capturedCap = cap,
                     reqGen = reqGen,
+                    expectedDirGen = expectedDirGen,
                     isPreload = false,
                     priority = priority,
                     targetMaxDimension = activeMax,
@@ -878,13 +880,14 @@ class TextureFetcher(
                         val fetched = if (rawBytes != null) {
                             rawResult!!
                         } else {
-                            readDiskCachedRaw(cacheKey)?.let {
+                            (if (expectedDirGen == null || diskCache?.dirGeneration() == expectedDirGen) readDiskCachedRaw(cacheKey) else null)?.let {
                                 TextureRawFetchResult(bytes = it, isComplete = true, totalBytes = it.size.toLong(), fromPartialCache = false)
                             } ?: fetchRawBytes(
                                 id = id,
                                 cacheKey = cacheKey,
                                 capturedCap = cap,
                                 reqGen = reqGen,
+                                expectedDirGen = expectedDirGen,
                                 isPreload = false,
                                 priority = priority,
                                 targetMaxDimension = activeMax,
@@ -909,6 +912,7 @@ class TextureFetcher(
                                     discardLevels = discard,
                                     targetMaxDimension = activeMax,
                                     isPreload = false,
+                                    expectedDirGen = expectedDirGen,
                                 )
                                 TextureOps.fromImage(
                                     img = img,

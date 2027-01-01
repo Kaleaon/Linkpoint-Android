@@ -20,12 +20,16 @@ class SwissSheetStripAndFooterRuleTest {
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
-    fun footerDividerStyleResolvesToSingleOnlyForSwissGrid() {
+    fun footerDividerStyleResolvesToSingleForSwissGridAndDoubleEditorialForPress() {
+        assertEquals(
+            ThemedDividerStyle.DOUBLE_EDITORIAL,
+            resolveToolChromeFooterDividerStyle(NavChrome.BOTTOM_EDITORIAL),
+        )
         assertEquals(
             ThemedDividerStyle.SINGLE,
             resolveToolChromeFooterDividerStyle(NavChrome.SWISS_GRID),
         )
-        for (navChrome in NavChrome.entries.filter { it != NavChrome.SWISS_GRID }) {
+        for (navChrome in NavChrome.entries.filter { it != NavChrome.SWISS_GRID && it != NavChrome.BOTTOM_EDITORIAL }) {
             assertEquals(
                 "Expected SUBTLE footer divider for $navChrome",
                 ThemedDividerStyle.SUBTLE,

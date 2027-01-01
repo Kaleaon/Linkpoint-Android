@@ -61,6 +61,7 @@ import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -210,12 +211,13 @@ fun WorldTouchCockpit(
     val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
     val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
     val isArtDeco = pack.navChrome == NavChrome.LEFT_RAIL
+    val effectiveHighContrast = LocalHighContrastEnabled.current || look.highContrast
     val stargateColors = if (isStargate) {
         stargateTacticalColors(
             colorScheme = cs,
             accentColor = cs.primary,
             surfaceBackground = cs.background,
-            highContrast = look.highContrast,
+            highContrast = effectiveHighContrast,
         )
     } else {
         null
@@ -290,6 +292,8 @@ fun WorldTouchCockpit(
                         chevronColor = stargateColors.chevronActive,
                         chamferSize = rootFrameStyle.chamferSize,
                         showChevronNotches = rootFrameStyle.showChevronNotches,
+                        sideChevronColor = stargateColors.chevronSide,
+                        highContrast = effectiveHighContrast,
                     )
 
                     pipBoyAccent != null -> Modifier.pipBoyTacticalPanelFrame(
