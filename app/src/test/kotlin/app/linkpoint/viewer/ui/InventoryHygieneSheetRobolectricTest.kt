@@ -52,6 +52,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Runnable
@@ -2121,5 +2122,135 @@ class InventoryHygieneSheetRobolectricTest {
         composeRule.onNodeWithTag("inventory_hygiene_truncation_notice")
             .assertIsDisplayed()
             .assertTextEquals("Showing top 1 of 3 — clean this batch to surface remaining findings.")
+    }
+
+    @Test
+    fun hygieneSheetBlocksDismissalWhileMutationBusyAndAllowsOnceIdle() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val folders = baseFolders()
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = emptyMap(),
+            loaded = folders.keys.toSet(),
+        )
+        val softKeyHost = SoftKeyHost()
+        var isMutationBusy by mutableStateOf(true)
+        var dismissed = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                CompositionLocalProvider(LocalSoftKeyRegistry provides softKeyHost) {
+                    InventoryHygieneSheet(
+                        host = app.host,
+                        inv = state,
+                        crawlProgress = InventoryCrawlProgress(isCrawling = false),
+                        isConnected = true,
+                        isMutationBusy = isMutationBusy,
+                        onJumpToFolder = {},
+                        onJumpToItem = {},
+                        onTrashTargetsWithUndo = { _, _ -> },
+                        onDismiss = { dismissed = true },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertNull(
+            "Expected no Close right soft key while isMutationBusy is true",
+            softKeyHost.activeEntry.value?.right,
+        )
+        composeRule.onNodeWithTag("inventory_hygiene_close_btn").performClick()
+        composeRule.waitForIdle()
+        assertFalse("Close button must not dismiss while isMutationBusy is true", dismissed)
+
+        isMutationBusy = false
+        composeRule.waitForIdle()
+
+        assertEquals("Close", softKeyHost.activeEntry.value?.right?.label)
+        composeRule.onNodeWithTag("inventory_hygiene_close_btn").performClick()
+        composeRule.waitForIdle()
+        assertTrue("Close button must dismiss once isMutationBusy clears", dismissed)
+    }
+
+    @Test
+    fun hygieneSheetBlocksDismissalWhileExecutingBulkLinkDeletion() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val folders = baseFolders()
+        val missingTargetId = UUID.randomUUID()
+        val brokenLink = item(
+            parentId = objectsId,
+            name = "Broken Hat Link",
+            assetType = InventoryLinkScanner.ASSET_LINK,
+            assetId = missingTargetId,
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = mapOf(objectsId to listOf(brokenLink)),
+            loaded = folders.keys.toSet(),
+        )
+        val softKeyHost = SoftKeyHost()
+        val deleteStarted = CompletableDeferred<Unit>()
+        val releaseDelete = CompletableDeferred<LinkBulkOperationResult>()
+        var dismissed = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                CompositionLocalProvider(LocalSoftKeyRegistry provides softKeyHost) {
+                    InventoryHygieneSheet(
+                        host = app.host,
+                        inv = state,
+                        crawlProgress = InventoryCrawlProgress(isCrawling = false),
+                        isConnected = true,
+                        isMutationBusy = false,
+                        onJumpToFolder = {},
+                        onJumpToItem = {},
+                        onTrashTargetsWithUndo = { _, _ -> },
+                        onDismiss = { dismissed = true },
+                        onDeleteLinksOverride = {
+                            val _ = deleteStarted.complete(Unit)
+                            releaseDelete.await()
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodes(hasTestTag("inventory_hygiene_tab_broken"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithTag("inventory_hygiene_tab_broken").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodes(hasTestTag("inventory_hygiene_delete_broken_btn"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        val _ = composeRule.onNodeWithContentDescription("Select, Broken Hat Link").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_hygiene_delete_broken_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_hygiene_confirm_ok").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { deleteStarted.isCompleted }
+        composeRule.waitForIdle()
+
+        assertNull(
+            "Expected no Close right soft key while bulk link deletion is executing",
+            softKeyHost.activeEntry.value?.right,
+        )
+        composeRule.onNodeWithTag("inventory_hygiene_close_btn").performClick()
+        composeRule.waitForIdle()
+        assertFalse("Close button must not dismiss while isExecutingAction is true", dismissed)
+
+        val _ = releaseDelete.complete(LinkBulkOperationResult(1, 1, 0, false, emptySet()))
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            softKeyHost.activeEntry.value?.right?.label == "Close"
+        }
+        composeRule.onNodeWithTag("inventory_hygiene_close_btn").performClick()
+        composeRule.waitForIdle()
+        assertTrue("Close button must dismiss after bulk link deletion completes", dismissed)
     }
 }

@@ -5,6 +5,7 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AvatarPhysicsSolver
 import app.linkpoint.core.scene.AvatarPoseWorkspace
 import app.linkpoint.core.scene.AvatarRenderOverride
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
@@ -620,5 +621,227 @@ class SharedAvatarPoseCoordinatorPhysicsTest {
         )
         assertTrue("Moving avatar must wake solver from rest equilibrium", solver.hasActiveMotion())
         assertTrue("Moving avatar must report changed outputs", solver.lastStepChangedOutputs)
+    }
+
+    @Test
+    fun effectivePhysicsDetailRespectsGovernorDegradationPriorityAcrossTiers() {
+        // Under BALANCED + PROTECT_AVATARS: full detail for both self and near remote avatars.
+        assertEquals(
+            1.0f,
+            SharedAvatarPoseCoordinator.resolveEffectiveAvatarPhysicsDetail(
+                baseDetail = 1.0f,
+                isSelf = true,
+                batterySaverEnabled = false,
+                governorTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                camDistSq = 4f,
+                hasCamera = true,
+                degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+            ),
+            1e-6f,
+        )
+        assertEquals(
+            1.0f,
+            SharedAvatarPoseCoordinator.resolveEffectiveAvatarPhysicsDetail(
+                baseDetail = 1.0f,
+                isSelf = false,
+                batterySaverEnabled = false,
+                governorTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                camDistSq = 4f,
+                hasCamera = true,
+                degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+            ),
+            1e-6f,
+        )
+
+        // Under BALANCED: PROTECT_WORLD scales more tightly than BALANCED for self and near remote.
+        val balancedSelf = SharedAvatarPoseCoordinator.resolveEffectiveAvatarPhysicsDetail(
+            baseDetail = 1.0f,
+            isSelf = true,
+            batterySaverEnabled = false,
+            governorTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            camDistSq = 4f,
+            hasCamera = true,
+            degradationPriority = GovernorDegradationPriority.BALANCED,
+        )
+        val protectWorldSelf = SharedAvatarPoseCoordinator.resolveEffectiveAvatarPhysicsDetail(
+            baseDetail = 1.0f,
+            isSelf = true,
+            batterySaverEnabled = false,
+            governorTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            camDistSq = 4f,
+            hasCamera = true,
+            degradationPriority = GovernorDegradationPriority.PROTECT_WORLD,
+        )
+        val balancedRemote = SharedAvatarPoseCoordinator.resolveEffectiveAvatarPhysicsDetail(
+            baseDetail = 1.0f,
+            isSelf = false,
+            batterySaverEnabled = false,
+            governorTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            camDistSq = 4f,
+            hasCamera = true,
+            degradationPriority = GovernorDegradationPriority.BALANCED,
+        )
+        val protectWorldRemote = SharedAvatarPoseCoordinator.resolveEffectiveAvatarPhysicsDetail(
+            baseDetail = 1.0f,
+            isSelf = false,
+            batterySaverEnabled = false,
+            governorTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            camDistSq = 4f,
+            hasCamera = true,
+            degradationPriority = GovernorDegradationPriority.PROTECT_WORLD,
+        )
+        assertEquals(0.85f, balancedSelf, 1e-6f)
+        assertTrue("PROTECT_WORLD self ($protectWorldSelf) must be < BALANCED self ($balancedSelf)", protectWorldSelf < balancedSelf)
+        assertEquals(0.75f, balancedRemote, 1e-6f)
+        assertTrue("PROTECT_WORLD remote ($protectWorldRemote) must be < BALANCED remote ($balancedRemote)", protectWorldRemote < balancedRemote)
+
+        // Under CONSERVE: PROTECT_AVATARS > BALANCED > PROTECT_WORLD for self; remote stays 0f.
+        val conserveProtectAvatars = SharedAvatarPoseCoordinator.resolveEffectiveAvatarPhysicsDetail(
+            baseDetail = 1.0f,
+            isSelf = true,
+            batterySaverEnabled = false,
+            governorTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            camDistSq = 4f,
+            hasCamera = true,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+        )
+        val conserveBalanced = SharedAvatarPoseCoordinator.resolveEffectiveAvatarPhysicsDetail(
+            baseDetail = 1.0f,
+            isSelf = true,
+            batterySaverEnabled = false,
+            governorTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            camDistSq = 4f,
+            hasCamera = true,
+            degradationPriority = GovernorDegradationPriority.BALANCED,
+        )
+        val conserveProtectWorld = SharedAvatarPoseCoordinator.resolveEffectiveAvatarPhysicsDetail(
+            baseDetail = 1.0f,
+            isSelf = true,
+            batterySaverEnabled = false,
+            governorTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            camDistSq = 4f,
+            hasCamera = true,
+            degradationPriority = GovernorDegradationPriority.PROTECT_WORLD,
+        )
+        assertTrue(conserveProtectAvatars > conserveBalanced)
+        assertTrue(conserveBalanced > conserveProtectWorld)
+        assertEquals(
+            0f,
+            SharedAvatarPoseCoordinator.resolveEffectiveAvatarPhysicsDetail(
+                baseDetail = 1.0f,
+                isSelf = false,
+                batterySaverEnabled = false,
+                governorTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                camDistSq = 4f,
+                hasCamera = true,
+                degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+            ),
+            1e-6f,
+        )
+
+        // DeviceTier.CONSTRAINED stays hard-capped at 0f even under PROTECT_AVATARS.
+        assertEquals(
+            0f,
+            SharedAvatarPoseCoordinator.resolveEffectiveAvatarPhysicsDetail(
+                baseDetail = 1.0f,
+                isSelf = true,
+                batterySaverEnabled = false,
+                governorTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                camDistSq = 4f,
+                hasCamera = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+                degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+            ),
+            1e-6f,
+        )
+    }
+
+    @Test
+    fun updatePosesThreadsDegradationPriorityIntoAvatarPhysicsSimulation() {
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val av = SimObject(localId = 40L, fullId = selfId, pcode = PCode.AVATAR, position = Vec3(128f, 128f, 25f))
+        scene.putForTest(av)
+        val _ = scene.applyAvatarAppearance(
+            avatarId = selfId,
+            textureEntryBytes = ByteArray(0),
+            visualParams = activeFemalePhysicsParams(),
+            appearanceVersion = 1,
+            cofVersion = 1,
+        )
+
+        val fullCoordinator = SharedAvatarPoseCoordinator().apply { avatarPhysicsDetail = 1.0f }
+        val protectAvatarsCoordinator = SharedAvatarPoseCoordinator().apply { avatarPhysicsDetail = 1.0f }
+        val protectWorldCoordinator = SharedAvatarPoseCoordinator().apply { avatarPhysicsDetail = 1.0f }
+        val staticRef = SharedAvatarPoseCoordinator().apply { avatarPhysicsDetail = 0.0f }
+
+        val cam = Vec3(128f, 124f, 25.5f)
+        var nowNs = 1_000_000_000L
+
+        fun stepAll(obj: SimObject) {
+            fullCoordinator.updatePoses(
+                scene = scene,
+                dt = 1f / 60f,
+                nowNanos = nowNs,
+                ownAvatarId = selfId,
+                cameraPos = cam,
+                governorTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                degradationPriority = GovernorDegradationPriority.BALANCED,
+            )
+            protectAvatarsCoordinator.updatePoses(
+                scene = scene,
+                dt = 1f / 60f,
+                nowNanos = nowNs,
+                ownAvatarId = selfId,
+                cameraPos = cam,
+                governorTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+            )
+            protectWorldCoordinator.updatePoses(
+                scene = scene,
+                dt = 1f / 60f,
+                nowNanos = nowNs,
+                ownAvatarId = selfId,
+                cameraPos = cam,
+                governorTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                degradationPriority = GovernorDegradationPriority.PROTECT_WORLD,
+            )
+            staticRef.updatePoses(
+                scene = scene,
+                dt = 1f / 60f,
+                nowNanos = nowNs,
+                ownAvatarId = selfId,
+                cameraPos = cam,
+            )
+            val _ = obj
+        }
+
+        stepAll(av)
+        for (frame in 1..6) {
+            nowNs += 20_000_000L
+            val moved = av.copy(
+                position = Vec3(128f, 128f, 25f + frame * 0.12f),
+                velocity = Vec3(0f, 0f, 4.0f),
+            )
+            scene.putForTest(moved)
+            stepAll(moved)
+        }
+
+        val refZ = staticRef.poseFor(40L)!!.jointPosition("LEFT_PEC").z
+        val fullOffset = kotlin.math.abs(fullCoordinator.poseFor(40L)!!.jointPosition("LEFT_PEC").z - refZ)
+        val protectAvatarsOffset = kotlin.math.abs(protectAvatarsCoordinator.poseFor(40L)!!.jointPosition("LEFT_PEC").z - refZ)
+        val protectWorldOffset = kotlin.math.abs(protectWorldCoordinator.poseFor(40L)!!.jointPosition("LEFT_PEC").z - refZ)
+
+        assertTrue("Expected non-zero physics displacement (got $fullOffset)", fullOffset > 1e-4f)
+        assertEquals(
+            "BALANCED + PROTECT_AVATARS must preserve full physics displacement",
+            fullOffset,
+            protectAvatarsOffset,
+            1e-5f,
+        )
+        assertTrue(
+            "BALANCED + PROTECT_WORLD ($protectWorldOffset) must scale down displacement below PROTECT_AVATARS ($protectAvatarsOffset)",
+            protectWorldOffset < protectAvatarsOffset,
+        )
     }
 }

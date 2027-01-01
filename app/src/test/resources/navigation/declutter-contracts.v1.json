@@ -2,10 +2,10 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/declutter-contracts-schema.v1.json",
   "schemaVersion": 1,
   "id": "linkpoint-declutter-contracts-v1",
-  "description": "Canonical cross-platform UI declutter defaults governing parcel audio bar gating, voice bar gating, opt-in split pane visibility, More hub category collapse defaults, Settings panel collapse and filter auto-expand rules, chat chrome overflow with idle assist strip collapse, progressive-disclosure 3D World HUD clusters, Build Studio tab accordion progressive disclosure, appearance editor accordions with compact header overflow, accordion/disclosure defaults for People Radar, People Friends, and Area Search filters, EEP Environment Editor accordion disclosure with compact footer, and Parcel/Estate admin accordion disclosure.",
-  "sourceCommit": "81adcbe0b43eb4c36fd16fe4c514bd5380e2738d",
-  "contentHash": "sha256:717d1605baeb57a99b15fb2c58f5e7d8409a930c76d8a85e06532a3d36bfda41",
-  "sourceContentHash": "sha256:717d1605baeb57a99b15fb2c58f5e7d8409a930c76d8a85e06532a3d36bfda41",
+  "description": "Canonical cross-platform UI declutter defaults governing parcel audio bar gating, voice bar gating, opt-in split pane visibility, More hub category collapse defaults, Settings panel collapse and filter auto-expand rules, chat chrome overflow with idle assist strip collapse, progressive-disclosure 3D World HUD clusters, Build Studio tab accordion progressive disclosure, appearance editor accordions with compact header overflow, accordion/disclosure defaults for People Radar, People Friends, and Area Search filters, EEP Environment Editor accordion disclosure with compact footer, Parcel/Estate admin accordion disclosure, Sound accordions, World AO accordions, Routines and Rules accordions, Phototools sub-panel accordions, Quick-Prefs developer gating, and Vehicle HUD row wrapping.",
+  "sourceCommit": "4a4430d3aebebea7f17fdf27ef47d46a77f883b9",
+  "contentHash": "sha256:079628500d8f4909a6915c7a5faf50f2921789783d353b836673ffebc04747e3",
+  "sourceContentHash": "sha256:079628500d8f4909a6915c7a5faf50f2921789783d353b836673ffebc04747e3",
   "parcelAudioBar": {
     "defaultVisibleWhenIdle": false,
     "showWhen": [
@@ -66,7 +66,81 @@
     "singleRowCategoryPills": true,
     "autoExpandOnCategoryFilter": true,
     "autoExpandOnSearchQuery": true,
-    "manualToggleOverridesFilterAutoExpand": true
+    "manualToggleOverridesFilterAutoExpand": true,
+    "subSections": {
+      "graphics": {
+        "defaultExpandedSections": [
+          "graphics_general_render_engine",
+          "graphics_mesh_lod_complexity",
+          "graphics_lighting_sky_shadows",
+          "graphics_hardware_memory_textures"
+        ],
+        "defaultCollapsedSections": [
+          "graphics_saved_presets",
+          "graphics_general_draw_distance",
+          "graphics_mesh_avatar_quality",
+          "graphics_mesh_streaming_skinning",
+          "graphics_lighting_post_processing",
+          "graphics_lighting_aa_ssao_ssr",
+          "graphics_lighting_aurora_shaders",
+          "graphics_hardware_openxr_stereo"
+        ],
+        "showActiveOverrideBadges": true,
+        "autoExpandOnSearchQuery": true,
+        "manualToggleOverridesSearchAutoExpand": true
+      },
+      "hudOverlay": {
+        "defaultExpandedSections": [],
+        "defaultCollapsedSections": [
+          "hud_scale_and_padding",
+          "hud_cluster_scales",
+          "hud_cluster_visibility"
+        ],
+        "showActiveOverrideBadges": true,
+        "autoExpandOnSearchQuery": true,
+        "manualToggleOverridesSearchAutoExpand": true
+      },
+      "controls": {
+        "defaultExpandedSections": [
+          "controls_hardware_input"
+        ],
+        "defaultCollapsedSections": [
+          "controls_double_tap_land",
+          "controls_action_wheel",
+          "controls_sensitivity_axes"
+        ],
+        "showActiveOverrideBadges": true,
+        "autoExpandOnSearchQuery": true,
+        "manualToggleOverridesSearchAutoExpand": true
+      },
+      "developer": {
+        "defaultExpandedSections": [
+          "dev_overview"
+        ],
+        "defaultCollapsedSections": [
+          "dev_3d_hud",
+          "dev_keypad_mode",
+          "dev_beacons_highlights",
+          "dev_render_metadata",
+          "dev_perf_monitor",
+          "dev_file_log_export"
+        ],
+        "showActiveOverrideBadges": true,
+        "autoExpandOnSearchQuery": true,
+        "manualToggleOverridesSearchAutoExpand": true
+      },
+      "chatAndPrivacy": {
+        "defaultExpandedSections": [],
+        "defaultCollapsedSections": [
+          "chat_privacy_color_vision",
+          "chat_privacy_anti_spam",
+          "chat_privacy_lookat"
+        ],
+        "showActiveOverrideBadges": true,
+        "autoExpandOnSearchQuery": true,
+        "manualToggleOverridesSearchAutoExpand": true
+      }
+    }
   },
   "chatChrome": {
     "visibleTopBarControls": [
@@ -533,5 +607,85 @@
       "disableAnimations": true,
       "maxInteractiveControls": 0
     }
+  },
+  "soundControls": {
+    "defaultExpandedSections": [
+      "master_mixer",
+      "ui_sounds_primary",
+      "parcel_music_primary",
+      "local_3d_primary"
+    ],
+    "defaultCollapsedSections": [
+      "ui_sounds_categories",
+      "ui_sounds_previews",
+      "parcel_music_custom_stream",
+      "parcel_music_bookmarks",
+      "parcel_music_recent_tracks",
+      "local_3d_spatial_radar",
+      "local_3d_live_mixer",
+      "local_3d_sound_explorer"
+    ],
+    "showActiveOverrideBadges": true,
+    "uiSoundEventCardsUseAccordionSemantics": true
+  },
+  "worldAo": {
+    "alwaysVisibleSections": [
+      "ao_transport",
+      "ao_master_toggle",
+      "dance_beat_clock"
+    ],
+    "defaultCollapsedSections": [
+      "ao_set_management",
+      "ao_slot_details",
+      "dance_synced_group",
+      "dance_queue_details"
+    ],
+    "showActiveOverrideBadges": true
+  },
+  "routinesAndRules": {
+    "defaultExpandedSections": [
+      "rule_core",
+      "routine_core"
+    ],
+    "defaultCollapsedSections": [
+      "rule_guard_conditions",
+      "rule_debounce_cooldown",
+      "routine_icon_picker",
+      "routine_advanced_step_options"
+    ],
+    "showActiveOverrideBadges": true
+  },
+  "phototoolsSubPanels": {
+    "defaultExpandedSections": [
+      "video_primary",
+      "studio_rig_primary",
+      "dof_primary"
+    ],
+    "defaultCollapsedSections": [
+      "video_timelapse_hyperlapse_advanced",
+      "studio_rig_color_gel",
+      "studio_rig_slot_tuning",
+      "dof_rack_focus"
+    ],
+    "showActiveOverrideBadges": true
+  },
+  "quickPrefsGating": {
+    "developerOnlyPrefKeys": [
+      "show_render_stats",
+      "show_lag_meter",
+      "performance_monitor_enabled",
+      "developer_mode_enabled"
+    ],
+    "hideDeveloperOnlyWhenDeveloperModeOff": true,
+    "preserveDeveloperToolsWhenEnabled": true
+  },
+  "vehicleHud": {
+    "wrappingActionRows": [
+      "vehicle_cockpit_throttle_row",
+      "vehicle_cockpit_trim_row"
+    ],
+    "minTouchTargetDp": 48,
+    "compactMinWidthDp": 216,
+    "compactMaxWidthDp": 304
   }
 }
