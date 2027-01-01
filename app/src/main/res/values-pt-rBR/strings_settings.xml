@@ -668,6 +668,11 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">Nível de dispositivo limitado ativo — os controles de raios solares, aurora e bloom ficam desativados para proteger o desempenho.</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">Proteção térmica ativa — os controles de raios solares, aurora e bloom ficam pausados até o dispositivo esfriar.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Nível de dispositivo limitado ativo — TAA, 4x MSAA, SSAO e SSR ficam desativados; Nenhum e FXAA continuam disponíveis no Filament.</string>
+    <string name="settings_graphics_phototools_weather_battery_saver_notice">Economia de bateria ativa — O clima dinâmico fica pausado até desativá-la. Sua predefinição salva será retomada automaticamente.</string>
+    <string name="settings_graphics_phototools_weather_constrained_notice">Nível de dispositivo limitado ativo — A precipitação é limitada a %1$d gotas para proteger o FPS enquanto os controles permanecem interativos.</string>
+    <string name="settings_graphics_phototools_weather_game_mode_battery_notice">Modo Jogo Bateria ativo — O clima dinâmico fica pausado enquanto a otimização de bateria estiver ativa. Sua predefinição salva será retomada automaticamente.</string>
+    <string name="settings_graphics_phototools_weather_os_power_saver_notice">Economia de energia do sistema ativa — O clima dinâmico fica pausado até desativá-la. Sua predefinição salva será retomada automaticamente.</string>
+    <string name="settings_graphics_phototools_weather_thermal_notice">Proteção térmica ativa — O clima dinâmico fica pausado até o dispositivo esfriar. Sua predefinição salva será retomada automaticamente.</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="one">" · %1$d mip de prévia pré-carregado, %2$d atualizados"</item>
         <item quantity="many">" · %1$d mips de prévia pré-carregados, %2$d atualizados"</item>

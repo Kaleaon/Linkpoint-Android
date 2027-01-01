@@ -770,6 +770,11 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">فئة الجهاز المحدودة نشطة — تم تعطيل عناصر تحكم أشعة الشمس وشفق السماء والتوهج لحماية معدل الإطارات.</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">الحماية الحرارية نشطة — عناصر تحكم أشعة الشمس وشفق السماء والتوهج متوقفة مؤقتاً حتى يبرد الجهاز.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">فئة الجهاز المحدودة نشطة — تم تعطيل TAA و4x MSAA وSSAO وSSR؛ ويظل خيار بلا وFXAA متاحين على Filament.</string>
+    <string name="settings_graphics_phototools_weather_battery_saver_notice">موفر البطارية نشط — تم إيقاف طقس الشفق الديناميكي مؤقتاً حتى إيقاف موفر البطارية. سيُستأنف الإعداد المحفوظ تلقائياً.</string>
+    <string name="settings_graphics_phototools_weather_constrained_notice">فئة الجهاز المحدود نشطة — تم تحديد قطرات الطقس بحد أقصى %1$d لحماية معدل الإطارات مع بقاء عناصر التحكم تفاعلية.</string>
+    <string name="settings_graphics_phototools_weather_game_mode_battery_notice">وضع البطارية للألعاب نشط — تم إيقاف طقس الشفق الديناميكي مؤقتاً أثناء تفعيل توفير البطارية. سيُستأنف الإعداد المحفوظ تلقائياً.</string>
+    <string name="settings_graphics_phototools_weather_os_power_saver_notice">موفر طاقة النظام نشط — تم إيقاف طقس الشفق الديناميكي مؤقتاً حتى إيقاف توفير طاقة النظام. سيُستأنف الإعداد المحفوظ تلقائياً.</string>
+    <string name="settings_graphics_phototools_weather_thermal_notice">الحماية الحرارية نشطة — تم إيقاف طقس الشفق الديناميكي مؤقتاً حتى يبرد الجهاز. سيُستأنف الإعداد المحفوظ تلقائياً.</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="zero">" · تم تحميل %1$d معاينة مسبقاً وترقية %2$d"</item>
         <item quantity="one">" · تم تحميل %1$d معاينة مسبقاً وترقية %2$d"</item>

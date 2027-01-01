@@ -121,6 +121,15 @@ enum class OptionalPostFxSummaryKey {
     AVAILABLE,
 }
 
+enum class AuroraWeatherSummaryKey {
+    BATTERY_SAVER,
+    OS_POWER_SAVER,
+    GAME_MODE_BATTERY,
+    THERMAL_THROTTLING,
+    CONSTRAINED_TIER,
+    AVAILABLE,
+}
+
 enum class PredictivePreloadSummaryKey {
     BATTERY_SAVER,
     THERMAL_THROTTLING,
@@ -267,6 +276,9 @@ data class GraphicsControlCapabilities(
         gameModeBattery -> GraphicsCapabilityBadgeKey.GAME_MODE_BATTERY
         else -> null
     },
+    val auroraWeatherEnabled: Boolean = !batterySaverEnabled && !thermalProtectionActive,
+    val auroraWeatherBadgeKey: GraphicsCapabilityBadgeKey? = null,
+    val auroraWeatherSummaryKey: AuroraWeatherSummaryKey = AuroraWeatherSummaryKey.AVAILABLE,
 ) {
     /**
      * Returns the active governor or constrained-tier badge key for a graphics slider when its
@@ -812,6 +824,23 @@ fun resolveGraphicsControlCapabilities(
         effectiveGovernorTier == BudgetTier.BALANCED -> GraphicsCapabilityBadgeKey.GOVERNOR_BALANCED
         else -> null
     }
+    val auroraWeatherEnabled = !effectiveBatterySaver && !thermalProtectionActive
+    val auroraWeatherBadgeKey = when {
+        osPowerSaveMode -> GraphicsCapabilityBadgeKey.OS_POWER_SAVER
+        gameModeBattery -> GraphicsCapabilityBadgeKey.GAME_MODE_BATTERY
+        effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+        thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
+        isConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        else -> null
+    }
+    val auroraWeatherSummaryKey = when {
+        osPowerSaveMode -> AuroraWeatherSummaryKey.OS_POWER_SAVER
+        gameModeBattery -> AuroraWeatherSummaryKey.GAME_MODE_BATTERY
+        effectiveBatterySaver -> AuroraWeatherSummaryKey.BATTERY_SAVER
+        thermalProtectionActive -> AuroraWeatherSummaryKey.THERMAL_THROTTLING
+        isConstrainedTier -> AuroraWeatherSummaryKey.CONSTRAINED_TIER
+        else -> AuroraWeatherSummaryKey.AVAILABLE
+    }
 
     return GraphicsControlCapabilities(
         backend = backend,
@@ -877,5 +906,8 @@ fun resolveGraphicsControlCapabilities(
         gameModeBattery = gameModeBattery,
         batterySaverEnforcedBySystem = batterySaverEnforcedBySystem,
         batterySaverBadgeKey = batterySaverBadgeKey,
+        auroraWeatherEnabled = auroraWeatherEnabled,
+        auroraWeatherBadgeKey = auroraWeatherBadgeKey,
+        auroraWeatherSummaryKey = auroraWeatherSummaryKey,
     )
 }

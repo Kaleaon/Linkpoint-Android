@@ -637,6 +637,11 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">Constrained device tier active — God Rays, Sky Aurora, and Bloom controls are disabled to protect framerate.</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">Thermal protection active — God Rays, Sky Aurora, and Bloom controls are paused until the device cools down.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Constrained device tier active — TAA, 4x MSAA, SSAO, and SSR are disabled; None and FXAA remain available on Filament.</string>
+    <string name="settings_graphics_phototools_weather_battery_saver_notice">Battery Saver active — Aurora Dynamic Weather is paused until Battery Saver is turned off. Your saved preset will resume automatically.</string>
+    <string name="settings_graphics_phototools_weather_constrained_notice">Constrained device tier active — Weather precipitation is capped at %1$d drops to protect framerate while controls remain interactive.</string>
+    <string name="settings_graphics_phototools_weather_game_mode_battery_notice">Game Mode Battery active — Aurora Dynamic Weather is paused while battery optimization is enforced. Your saved preset will resume automatically.</string>
+    <string name="settings_graphics_phototools_weather_os_power_saver_notice">OS Power Saver active — Aurora Dynamic Weather is paused until system power saving is turned off. Your saved preset will resume automatically.</string>
+    <string name="settings_graphics_phototools_weather_thermal_notice">Thermal protection active — Aurora Dynamic Weather is paused until the device cools down. Your saved preset will resume automatically.</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="one">" · %1$d preview mip preloaded, %2$d upgraded"</item>
         <item quantity="other">" · %1$d preview mips preloaded, %2$d upgraded"</item>

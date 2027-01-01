@@ -600,6 +600,11 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">当前处于受限设备档位 — 为保障帧率，光束、极光与泛光调节已禁用。</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">温控保护已生效 — 设备降温前，光束、极光与泛光调节已暂停。</string>
     <string name="settings_graphics_phototools_quality_constrained_note">当前处于受限设备档位 — TAA、4x MSAA、SSAO 与 SSR 已禁用；Filament 下仍可选择无和 FXAA。</string>
+    <string name="settings_graphics_phototools_weather_battery_saver_notice">省电模式已开启 — 关闭省电模式前，动态天气已暂停。您保存的预设将在恢复后自动启用。</string>
+    <string name="settings_graphics_phototools_weather_constrained_notice">受限设备档位已启用 — 为保护帧率，降水粒子上限为 %1$d 滴，控制项仍可交互。</string>
+    <string name="settings_graphics_phototools_weather_game_mode_battery_notice">游戏模式省电已开启 — 启用电池优化期间动态天气已暂停。您保存的预设将在恢复后自动启用。</string>
+    <string name="settings_graphics_phototools_weather_os_power_saver_notice">系统省电模式已开启 — 关闭系统省电前，动态天气已暂停。您保存的预设将在恢复后自动启用。</string>
+    <string name="settings_graphics_phototools_weather_thermal_notice">过热保护已开启 — 设备降温前动态天气已暂停。您保存的预设将在恢复后自动启用。</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="other">" · 已预加载 %1$d 个预览分级，已升级 %2$d 个"</item>
     </plurals>

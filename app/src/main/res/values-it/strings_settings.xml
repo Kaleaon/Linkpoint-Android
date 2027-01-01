@@ -668,6 +668,11 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">Livello dispositivo limitato attivo — i controlli di raggi solari, aurora e bloom sono disattivati per proteggere il framerate.</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">Protezione termica attiva — i controlli di raggi solari, aurora e bloom sono in pausa finché il dispositivo non si raffredda.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Livello dispositivo limitato attivo — TAA, 4x MSAA, SSAO e SSR sono disattivati; Nessuno e FXAA restano disponibili su Filament.</string>
+    <string name="settings_graphics_phototools_weather_battery_saver_notice">Risparmio energetico attivo — Il meteo dinamico è in pausa fino alla disattivazione. Il preset salvato riprenderà automaticamente.</string>
+    <string name="settings_graphics_phototools_weather_constrained_notice">Fascia dispositivo limitata attiva — Le precipitazioni sono limitate a %1$d gocce per proteggere il framerate mantenendo attivi i controlli.</string>
+    <string name="settings_graphics_phototools_weather_game_mode_battery_notice">Modalità Gioco Batteria attiva — Il meteo dinamico è in pausa mentre è attiva l’ottimizzazione batteria. Il preset salvato riprenderà automaticamente.</string>
+    <string name="settings_graphics_phototools_weather_os_power_saver_notice">Risparmio energetico di sistema attivo — Il meteo dinamico è in pausa fino alla disattivazione. Il preset salvato riprenderà automaticamente.</string>
+    <string name="settings_graphics_phototools_weather_thermal_notice">Protezione termica attiva — Il meteo dinamico è in pausa finché il dispositivo non si raffredda. Il preset salvato riprenderà automaticamente.</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="one">" · %1$d mip di anteprima precaricato, %2$d aggiornati"</item>
         <item quantity="many">" · %1$d mip di anteprima precaricati, %2$d aggiornati"</item>

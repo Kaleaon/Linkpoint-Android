@@ -302,4 +302,86 @@ class GraphicsControlCapabilitiesGovernorTest {
         assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, constrainedCap.adaptiveExposureBadgeKey)
         assertEquals(AdaptiveExposureSummaryKey.CONSTRAINED_TIER, constrainedCap.adaptiveExposureSummaryKey(rawEnabled = true))
     }
+
+    @Test
+    fun `auroraWeather capability gates on hard throttle and reports constrained cap while remaining interactive`() {
+        val gles3Status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+        val gles2Status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 2,
+            detectedGlesMinor = 0,
+        )
+
+        // Normal STANDARD and HIGH_END across Filament, GLES 3, and GLES 2 keep weather enabled with no badge.
+        for (status in listOf(filamentStatus, gles3Status, gles2Status)) {
+            for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+                val cap = resolveGraphicsControlCapabilities(
+                    status = status,
+                    deviceTier = tier,
+                )
+                assertTrue(cap.auroraWeatherEnabled)
+                assertNull(cap.auroraWeatherBadgeKey)
+                assertEquals(AuroraWeatherSummaryKey.AVAILABLE, cap.auroraWeatherSummaryKey)
+            }
+        }
+
+        // Constrained tier without hard throttle keeps weather interactive and reports CONSTRAINED_TIER badge & summary.
+        for (status in listOf(filamentStatus, gles3Status, gles2Status)) {
+            val constrained = resolveGraphicsControlCapabilities(
+                status = status,
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
+            assertTrue(constrained.auroraWeatherEnabled)
+            assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, constrained.auroraWeatherBadgeKey)
+            assertEquals(AuroraWeatherSummaryKey.CONSTRAINED_TIER, constrained.auroraWeatherSummaryKey)
+        }
+
+        // In-app Battery Saver disables weather on both Filament and GLES.
+        for (status in listOf(filamentStatus, gles3Status)) {
+            val batterySaver = resolveGraphicsControlCapabilities(
+                status = status,
+                deviceTier = DeviceTier.CONSTRAINED,
+                batterySaverEnabled = true,
+            )
+            assertFalse(batterySaver.auroraWeatherEnabled)
+            assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, batterySaver.auroraWeatherBadgeKey)
+            assertEquals(AuroraWeatherSummaryKey.BATTERY_SAVER, batterySaver.auroraWeatherSummaryKey)
+        }
+
+        // OS Power Save disables weather with OS_POWER_SAVER badge & summary.
+        val osPowerSave = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+            osPowerSaveMode = true,
+        )
+        assertFalse(osPowerSave.auroraWeatherEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.OS_POWER_SAVER, osPowerSave.auroraWeatherBadgeKey)
+        assertEquals(AuroraWeatherSummaryKey.OS_POWER_SAVER, osPowerSave.auroraWeatherSummaryKey)
+
+        // Game Mode Battery disables weather with GAME_MODE_BATTERY badge & summary.
+        val gameModeBattery = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+            gameModeBattery = true,
+        )
+        assertFalse(gameModeBattery.auroraWeatherEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.GAME_MODE_BATTERY, gameModeBattery.auroraWeatherBadgeKey)
+        assertEquals(AuroraWeatherSummaryKey.GAME_MODE_BATTERY, gameModeBattery.auroraWeatherSummaryKey)
+
+        // Thermal throttling disables weather with THERMAL_THROTTLING badge & summary even on CONSTRAINED tier.
+        val thermal = resolveGraphicsControlCapabilities(
+            status = gles3Status,
+            deviceTier = DeviceTier.CONSTRAINED,
+            thermalProtectionActive = true,
+        )
+        assertFalse(thermal.auroraWeatherEnabled)
+        assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, thermal.auroraWeatherBadgeKey)
+        assertEquals(AuroraWeatherSummaryKey.THERMAL_THROTTLING, thermal.auroraWeatherSummaryKey)
+    }
 }

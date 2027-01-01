@@ -74,7 +74,6 @@ import app.linkpoint.viewer.world.SnapshotResolution
 import app.linkpoint.viewer.world.VideoAudioMode
 import app.linkpoint.viewer.world.VideoRecordingSnapshot
 import app.linkpoint.viewer.world.VideoResolution
-import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.xr.GyroViewfinderState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
@@ -326,12 +325,11 @@ fun PhototoolsDrawer(
         VideoResolution.clampForTier(selectedVideoResolution, deviceTier)
     }
     val batterySaverEnabled by host.batterySaverEnabled.collectAsStateWithLifecycle()
-    val displayTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
-    val effectiveBatterySaver = SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
-        batterySaverEnabled = batterySaverEnabled,
-        telemetry = displayTelemetry,
-    )
-    val thermalProtectionActive = displayTelemetry.powerState.isThermalProtectionActive
+    val runtimePolicy = rememberGraphicsRuntimePolicyState(host)
+    val controlCap = runtimePolicy.capabilities
+    val displayTelemetry = runtimePolicy.displayTelemetry
+    val effectiveBatterySaver = controlCap.batterySaverEnabled
+    val thermalProtectionActive = controlCap.thermalProtectionActive
     val thermalPreThrottle = displayTelemetry.powerState.isThermalPreThrottle
     val allowedSnapshotFormats = remember(deviceTier, effectiveBatterySaver, thermalProtectionActive) {
         SnapshotCapture.allowedFormats(
@@ -348,17 +346,6 @@ fun PhototoolsDrawer(
             thermalProtectionActive = thermalProtectionActive,
         )
     }
-    val backendLabels = rememberRenderBackendLabels()
-    val controlCap =
-        remember(renderBackendStatus, deviceTier, effectiveBatterySaver, thermalProtectionActive, backendLabels) {
-            resolveGraphicsControlCapabilities(
-                status = renderBackendStatus,
-                deviceTier = deviceTier,
-                batterySaverEnabled = effectiveBatterySaver,
-                labels = backendLabels,
-                thermalProtectionActive = thermalProtectionActive,
-            )
-        }
     val backendCapability =
         remember(
             renderBackendStatus,
@@ -820,6 +807,7 @@ fun PhototoolsDrawer(
                         onRecenterCameraPassthrough = onRecenterCameraPassthrough,
                         onToggleLiveLightMatch = onToggleLiveLightMatch,
                         onResetArCoreAnchor = onResetArCoreAnchor,
+                        governorBudget = runtimePolicy.governorBudget,
                         expandedAccordions = expandedAccordions,
                         onToggleAccordion = onToggleAccordion,
                         snackbarHostState = snackbarHostState,

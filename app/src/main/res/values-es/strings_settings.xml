@@ -668,6 +668,11 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">Nivel de dispositivo limitado activo — los controles de rayos solares, aurora y bloom están desactivados para proteger los FPS.</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">Protección térmica activa — los controles de rayos solares, aurora y bloom están en pausa hasta que el dispositivo se enfríe.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Nivel de dispositivo limitado activo — TAA, 4x MSAA, SSAO y SSR están desactivados; Ninguno y FXAA siguen disponibles en Filament.</string>
+    <string name="settings_graphics_phototools_weather_battery_saver_notice">Ahorro de batería activo — El clima dinámico está en pausa hasta desactivarlo. Tu ajuste guardado se reanudará automáticamente.</string>
+    <string name="settings_graphics_phototools_weather_constrained_notice">Nivel de dispositivo limitado activo — Las precipitaciones se limitan a %1$d gotas para proteger los FPS mientras los controles siguen activos.</string>
+    <string name="settings_graphics_phototools_weather_game_mode_battery_notice">Modo de juego Batería activo — El clima dinámico está en pausa mientras se aplica el ahorro de batería. Tu ajuste guardado se reanudará automáticamente.</string>
+    <string name="settings_graphics_phototools_weather_os_power_saver_notice">Ahorro de energía del sistema activo — El clima dinámico está en pausa hasta desactivarlo. Tu ajuste guardado se reanudará automáticamente.</string>
+    <string name="settings_graphics_phototools_weather_thermal_notice">Protección térmica activa — El clima dinámico está en pausa hasta que el dispositivo se enfríe. Tu ajuste guardado se reanudará automáticamente.</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="one">" · %1$d mip de vista previa precargado, %2$d mejorados"</item>
         <item quantity="many">" · %1$d mips de vista previa precargados, %2$d mejorados"</item>

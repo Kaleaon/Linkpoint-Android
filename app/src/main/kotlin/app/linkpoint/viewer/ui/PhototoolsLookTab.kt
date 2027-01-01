@@ -15,6 +15,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,6 +60,9 @@ import app.linkpoint.viewer.world.CameraPassthroughPolicy
 import app.linkpoint.viewer.world.CameraPassthroughState
 import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.SsaoQuality
+import app.linkpoint.viewer.world.WorldRenderOptimization
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.BudgetTier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.abs
@@ -87,6 +91,7 @@ internal fun PhototoolsLookTabContent(
     onRecenterCameraPassthrough: () -> Unit,
     onToggleLiveLightMatch: () -> Unit,
     onResetArCoreAnchor: () -> Unit,
+    governorBudget: AdaptiveFrameGovernor.BudgetSnapshot? = null,
     expandedAccordions: Set<String> = emptySet(),
     onToggleAccordion: (String) -> Unit = {},
     snackbarHostState: SnackbarHostState? = LocalSnackbarHostState.current,
@@ -669,6 +674,37 @@ internal fun PhototoolsLookTabContent(
             )
         }
     }
+    PhototoolsQualityOverridesAccordion(
+        host = host,
+        controlCap = controlCap,
+        governorBudget = governorBudget,
+        drawDistanceMeters = drawDistanceMeters,
+        lodFactor = lodFactor,
+        antiAliasingMode = antiAliasingMode,
+        ssaoQuality = ssaoQuality,
+        ssrEnabled = ssrEnabled,
+        dynamicSkyIbl = dynamicSkyIbl,
+        expandedAccordions = expandedAccordions,
+        onToggleAccordion = onToggleAccordion,
+    )
+}
+
+@Composable
+private fun PhototoolsQualityOverridesAccordion(
+    host: ViewerHost,
+    controlCap: GraphicsControlCapabilities,
+    governorBudget: AdaptiveFrameGovernor.BudgetSnapshot?,
+    drawDistanceMeters: Float,
+    lodFactor: Float,
+    antiAliasingMode: AntiAliasingMode,
+    ssaoQuality: SsaoQuality,
+    ssrEnabled: Boolean,
+    dynamicSkyIbl: Boolean,
+    expandedAccordions: Set<String>,
+    onToggleAccordion: (String) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val compactSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing
     val clampedDrawDistance = drawDistanceMeters.coerceIn(
         RenderSettingBounds.MIN_DRAW_DISTANCE_METERS,
         RenderSettingBounds.MAX_DRAW_DISTANCE_METERS,
@@ -679,6 +715,42 @@ internal fun PhototoolsLookTabContent(
     )
     val drawDistanceOverridden = abs(clampedDrawDistance - RenderSettingBounds.DEFAULT_DRAW_DISTANCE_METERS) > 0.5f
     val lodFactorOverridden = abs(clampedLodFactor - RenderSettingBounds.DEFAULT_LOD_FACTOR) > 0.01f
+    val effectiveGovernorBudget = governorBudget ?: remember(controlCap.governorBudgetTier, controlCap.tierPolicy.tier) {
+        AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = controlCap.governorBudgetTier ?: BudgetTier.FULL,
+            deviceTier = controlCap.tierPolicy.tier,
+        )
+    }
+    val effectiveDrawDistance = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
+        userDrawDistanceMeters = clampedDrawDistance,
+        drawDistanceScale = effectiveGovernorBudget.drawDistanceScale,
+    )
+    val drawDistanceScaledDown = effectiveDrawDistance < clampedDrawDistance - 0.5f
+    val drawDistanceBadgeLabel = controlCap.sliderGovernorBadgeKey(drawDistanceScaledDown)?.localizedLabel()
+    val drawDistanceEffectiveLabel = if (drawDistanceBadgeLabel != null) {
+        stringResource(
+            R.string.settings_graphics_slider_effective_value,
+            "${LocaleFormatters.formatInteger(clampedDrawDistance.roundToInt())} m",
+            "${LocaleFormatters.formatInteger(effectiveDrawDistance.roundToInt())} m",
+        )
+    } else {
+        null
+    }
+    val effectiveLodFactor = WorldRenderOptimization.resolveEffectiveLodFactor(
+        userLodFactor = clampedLodFactor,
+        lodScaleMultiplier = effectiveGovernorBudget.lodScaleMultiplier,
+    )
+    val lodScaledDown = effectiveLodFactor < clampedLodFactor - 0.01f
+    val lodBadgeLabel = controlCap.sliderGovernorBadgeKey(lodScaledDown)?.localizedLabel()
+    val lodEffectiveLabel = if (lodBadgeLabel != null) {
+        stringResource(
+            R.string.settings_graphics_slider_effective_value,
+            LocaleFormatters.formatMultiplier(clampedLodFactor),
+            LocaleFormatters.formatMultiplier(effectiveLodFactor),
+        )
+    } else {
+        null
+    }
     ThemedAccordionSection(
         title = stringResource(R.string.world_phototools_quality_overrides),
         expanded = "look_quality" in expandedAccordions,
@@ -691,8 +763,13 @@ internal fun PhototoolsLookTabContent(
             ssrEnabled,
         activeBadgeTestTag = "phototools_accordion_active_look_quality",
         headerAccessory =
-        controlCap.ssaoBadgeKey?.let { badgeKey ->
-            { BackendCapabilityBadge(badgeKey.localizedLabel()) }
+        (controlCap.ssaoBadgeKey ?: controlCap.governorBadgeKey)?.let { badgeKey ->
+            {
+                BackendCapabilityBadge(
+                    label = badgeKey.localizedLabel(),
+                    modifier = Modifier.testTag("phototools_quality_capability_badge"),
+                )
+            }
         },
         modifier = Modifier.testTag("phototools_accordion_look_quality"),
     ) {
@@ -714,14 +791,27 @@ internal fun PhototoolsLookTabContent(
             valueRange = RenderSettingBounds.MIN_DRAW_DISTANCE_METERS..RenderSettingBounds.MAX_DRAW_DISTANCE_METERS,
             steps = PHOTOTOOLS_DRAW_DISTANCE_STEPS,
             unit = SliderValueUnit.METERS,
-            valueFormatter = { v -> "${LocaleFormatters.formatInteger(v.roundToInt())} m" },
+            valueFormatter = { v ->
+                drawDistanceEffectiveLabel ?: "${LocaleFormatters.formatInteger(v.roundToInt())} m"
+            },
             titleAccessory = {
-                ThemedChip(
-                    selected = false,
-                    onClick = { host.setDrawDistanceMeters(RenderSettingBounds.DEFAULT_DRAW_DISTANCE_METERS) },
-                    label = { Text(resetLabel) },
-                    modifier = Modifier.testTag("phototools_draw_distance_reset"),
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(compactSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    drawDistanceBadgeLabel?.let { badgeLabel ->
+                        BackendCapabilityBadge(
+                            label = badgeLabel,
+                            modifier = Modifier.testTag("phototools_draw_distance_governor_badge"),
+                        )
+                    }
+                    ThemedChip(
+                        selected = false,
+                        onClick = { host.setDrawDistanceMeters(RenderSettingBounds.DEFAULT_DRAW_DISTANCE_METERS) },
+                        label = { Text(resetLabel) },
+                        modifier = Modifier.testTag("phototools_draw_distance_reset"),
+                    )
+                }
             },
             sliderModifier = Modifier.testTag("phototools_draw_distance_slider"),
         )
@@ -736,14 +826,25 @@ internal fun PhototoolsLookTabContent(
             valueRange = RenderSettingBounds.MIN_LOD_FACTOR..RenderSettingBounds.MAX_LOD_FACTOR,
             steps = PHOTOTOOLS_LOD_FACTOR_STEPS,
             unit = SliderValueUnit.MULTIPLIER,
-            valueFormatter = { v -> LocaleFormatters.formatMultiplier(v) },
+            valueFormatter = { v -> lodEffectiveLabel ?: LocaleFormatters.formatMultiplier(v) },
             titleAccessory = {
-                ThemedChip(
-                    selected = false,
-                    onClick = { host.setLodFactor(RenderSettingBounds.DEFAULT_LOD_FACTOR) },
-                    label = { Text(resetLabel) },
-                    modifier = Modifier.testTag("phototools_lod_factor_reset"),
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(compactSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    lodBadgeLabel?.let { badgeLabel ->
+                        BackendCapabilityBadge(
+                            label = badgeLabel,
+                            modifier = Modifier.testTag("phototools_lod_factor_governor_badge"),
+                        )
+                    }
+                    ThemedChip(
+                        selected = false,
+                        onClick = { host.setLodFactor(RenderSettingBounds.DEFAULT_LOD_FACTOR) },
+                        label = { Text(resetLabel) },
+                        modifier = Modifier.testTag("phototools_lod_factor_reset"),
+                    )
+                }
             },
             sliderModifier = Modifier.testTag("phototools_lod_factor_slider"),
         )

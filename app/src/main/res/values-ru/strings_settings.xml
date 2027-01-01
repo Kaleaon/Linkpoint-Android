@@ -702,6 +702,11 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">Активен ограниченный уровень устройства — управление лучами, полярным сиянием и свечением отключено для защиты частоты кадров.</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">Активна тепловая защита — управление лучами, полярным сиянием и свечением приостановлено до остывания устройства.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Активен ограниченный уровень устройства — TAA, 4x MSAA, SSAO и SSR отключены; Без сглаживания и FXAA доступны в Filament.</string>
+    <string name="settings_graphics_phototools_weather_battery_saver_notice">Включена экономия заряда — динамическая погода приостановлена до её отключения. Сохранённый пресет восстановится автоматически.</string>
+    <string name="settings_graphics_phototools_weather_constrained_notice">Активен ограниченный профиль устройства — осадки ограничены %1$d каплями для защиты частоты кадров, но элементы управления остаются доступными.</string>
+    <string name="settings_graphics_phototools_weather_game_mode_battery_notice">Включён игровой режим батареи — динамическая погода приостановлена на время экономии заряда. Сохранённый пресет восстановится автоматически.</string>
+    <string name="settings_graphics_phototools_weather_os_power_saver_notice">Включён системный режим энергосбережения — динамическая погода приостановлена до его отключения. Сохранённый пресет восстановится автоматически.</string>
+    <string name="settings_graphics_phototools_weather_thermal_notice">Активна термозащита — динамическая погода приостановлена до охлаждения устройства. Сохранённый пресет восстановится автоматически.</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="one">" · предзагружено %1$d мип, улучшено %2$d"</item>
         <item quantity="few">" · предзагружено %1$d мипа, улучшено %2$d"</item>
