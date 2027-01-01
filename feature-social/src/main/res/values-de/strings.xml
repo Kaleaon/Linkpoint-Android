@@ -906,6 +906,16 @@
     <string name="uri_group_inspector_title">Gruppeninformationen</string>
     <string name="venue_profile_auto_revert_summary">Stellt Ihre vorherigen Einstellungen beim Verlassen wieder her</string>
     <string name="venue_profile_auto_revert_title">Beim Verlassen der Parzelle automatisch zurücksetzen</string>
+    <string name="venue_profile_avatar_budgets_attachments_cap">%1$d Anh.</string>
+    <string name="venue_profile_avatar_budgets_attachments_unlimited">Unbegrenzte Anh.</string>
+    <string name="venue_profile_avatar_budgets_cpu_skinning">CPU-Skin</string>
+    <string name="venue_profile_avatar_budgets_default">Auto · Wie Welt</string>
+    <string name="venue_profile_avatar_budgets_draw">Sicht %1$d m</string>
+    <string name="venue_profile_avatar_budgets_lod">Detail %1$sx</string>
+    <string name="venue_profile_avatar_budgets_non_impostor_cap">Max. %1$d</string>
+    <string name="venue_profile_avatar_budgets_non_impostor_unlimited">Unbegrenzte Avatare</string>
+    <string name="venue_profile_avatar_budgets_pbr">Material PBR %1$s</string>
+    <string name="venue_profile_avatar_budgets_physics">Physik %1$d%%</string>
     <string name="venue_profile_close_cd">Ortsprofil schließen</string>
     <string name="venue_profile_complexity_k_arc">%1$d Tsd. ARC</string>
     <string name="venue_profile_complexity_unlimited">Unbegrenzt</string>
@@ -926,7 +936,10 @@
     <string name="venue_profile_quick_prefs_unsaved">Nicht gespeichert</string>
     <string name="venue_profile_reset_button">Auf Standard zurücksetzen</string>
     <string name="venue_profile_resume_button">Fortsetzen</string>
+    <string name="venue_profile_row_avatar_budgets">Avatar-Budgets</string>
     <string name="venue_profile_row_complexity">Avatar-Komplexität</string>
+    <string name="venue_profile_row_friends_only">Nur Freunde</string>
+    <string name="venue_profile_row_governor_priority">Governor-Priorität</string>
     <string name="venue_profile_row_graphics">Grafik</string>
     <string name="venue_profile_row_media">Parzellen-Medien</string>
     <string name="venue_profile_row_minimap">Minikarte</string>

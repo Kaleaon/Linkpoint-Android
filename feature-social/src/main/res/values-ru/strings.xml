@@ -980,6 +980,16 @@
     <string name="uri_group_inspector_title">Инфо группы</string>
     <string name="venue_profile_auto_revert_summary">Восстанавливает прежние настройки при выходе</string>
     <string name="venue_profile_auto_revert_title">Автовозврат при выходе с участка</string>
+    <string name="venue_profile_avatar_budgets_attachments_cap">%1$d прикр.</string>
+    <string name="venue_profile_avatar_budgets_attachments_unlimited">Без лимита прикр.</string>
+    <string name="venue_profile_avatar_budgets_cpu_skinning">CPU-скин</string>
+    <string name="venue_profile_avatar_budgets_default">Авто · Как мир</string>
+    <string name="venue_profile_avatar_budgets_draw">Дальн. %1$d м</string>
+    <string name="venue_profile_avatar_budgets_lod">Детал. %1$sx</string>
+    <string name="venue_profile_avatar_budgets_non_impostor_cap">Макс. %1$d</string>
+    <string name="venue_profile_avatar_budgets_non_impostor_unlimited">Без лимита аватаров</string>
+    <string name="venue_profile_avatar_budgets_pbr">Материал PBR %1$s</string>
+    <string name="venue_profile_avatar_budgets_physics">Физика %1$d%%</string>
     <string name="venue_profile_close_cd">Закрыть профиль площадки</string>
     <string name="venue_profile_complexity_k_arc">%1$d тыс. ARC</string>
     <string name="venue_profile_complexity_unlimited">Без ограничений</string>
@@ -1000,7 +1010,10 @@
     <string name="venue_profile_quick_prefs_unsaved">Не сохранён</string>
     <string name="venue_profile_reset_button">Сбросить по умолчанию</string>
     <string name="venue_profile_resume_button">Возобновить</string>
+    <string name="venue_profile_row_avatar_budgets">Лимиты аватаров</string>
     <string name="venue_profile_row_complexity">Сложность аватаров</string>
+    <string name="venue_profile_row_friends_only">Только друзья</string>
+    <string name="venue_profile_row_governor_priority">Приоритет регулятора</string>
     <string name="venue_profile_row_graphics">Графика</string>
     <string name="venue_profile_row_media">Медиа участка</string>
     <string name="venue_profile_row_minimap">Миникарта</string>
