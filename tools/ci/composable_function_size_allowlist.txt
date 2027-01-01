@@ -23,7 +23,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ContactSheetStudioSheet.kt::ContactS
 app/src/main/kotlin/app/linkpoint/viewer/ui/ContactsScreen.kt::ContactsScreen 613
 app/src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt::LiquidGlassShell 633
 app/src/main/kotlin/app/linkpoint/viewer/ui/DesktopMenuBar.kt::DesktopMenuButtonsRow 522
-app/src/main/kotlin/app/linkpoint/viewer/ui/DesktopTaskbar.kt::DesktopTaskbar 536
 app/src/main/kotlin/app/linkpoint/viewer/ui/FloaterWindowFrame.kt::FloaterWindowFrame 892
 app/src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailView.kt::GroupDetailView 916
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryContextualActionSheetHost.kt::InventoryContextualActionSheetHost 947
@@ -110,13 +109,13 @@ feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt::Ap
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AppearanceWireframePreview.kt::LayoutWireframePreview 754
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AvatarRenderSettingsScreen.kt::AvatarRenderSettingsScreen 520
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/BackupRestoreResetSection.kt::BackupRestoreResetSection 797
-feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/ControlsSettingsScreen.kt::ControlsSettingsScreen 894
-feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/DeveloperSettingsScreen.kt::DeveloperSettingsScreen 715
+feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/ControlsSettingsScreen.kt::ControlsSettingsScreen 814
+feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/DeveloperSettingsScreen.kt::DeveloperSettingsScreen 635
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/GridConsoleScreen.kt::GridConsoleScreen 538
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/LoginHeaderAndBanners.kt::LoginBrandHeader 579
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt::LoginScreen 737
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/NotificationAlertsPanel.kt::NotificationAlertsAndTonesPanel 666
-feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt::SettingsScreen 647
+feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt::SettingsScreen 644
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/ChatLogHistorySheet.kt::ChatLogHistorySheet 690
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/ChatVoiceBar.kt::ChatVoiceBar 533
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/GroupNoticeCard.kt::GroupNoticeCard 544
