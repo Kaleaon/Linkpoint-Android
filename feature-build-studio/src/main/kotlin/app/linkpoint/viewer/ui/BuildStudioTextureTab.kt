@@ -919,6 +919,7 @@ private fun BuildStudioLegacyDiffuseChannelSection(
             showLivePreviewToggle = true,
             livePreviewEnabled = state.livePreviewEnabled,
             onLivePreviewToggle = { state.livePreviewEnabled = it },
+            embeddedInAccordion = true,
             onGestureActiveChange = { active ->
                 state.isDiffuseUvGestureActive = active
             },
@@ -1203,6 +1204,7 @@ private fun BuildStudioLegacyDiffuseChannelSection(
             testTagPrefix = "build_legacy_tint_color",
             colorTarget = ColorSamplingTarget.DISPLAY_SRGB,
             colorSampler = colorSampler,
+            embeddedInAccordion = true,
             onApplySampledColor = { rgb ->
                 state.tintR = rgb[0]
                 state.tintG = rgb[1]

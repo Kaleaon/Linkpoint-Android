@@ -56,6 +56,7 @@ internal fun GraphicsMeshAvatarsTabSection(
     val auroraSettings by host.auroraSettings.collectAsStateWithLifecycle()
 
     val controlCap = runtimePolicy.capabilities
+    val backendCap = controlCap.backend
     val effectiveBatterySaver = controlCap.batterySaverEnabled
     val thermalProtectionActive = controlCap.thermalProtectionActive
     val activeGovernorBudget = runtimePolicy.governorBudget
@@ -344,7 +345,7 @@ internal fun GraphicsMeshAvatarsTabSection(
         }
     }
 
-    val streamingSkinningOverrideCount = (if (!gpuSkinning) 1 else 0) +
+    val streamingSkinningOverrideCount = (if (backendCap.gpuSkinningEnabled && !gpuSkinning) 1 else 0) +
         (if (!auroraSettings.progressiveAvatarStreaming) 1 else 0)
     ThemedAccordionSection(
         title = viewerStringResource("settings_graphics_hw_bone_skinning", "Hardware Bone Skinning (GPU)"),
@@ -356,13 +357,17 @@ internal fun GraphicsMeshAvatarsTabSection(
     ) {
         ThemedSwitchRow(
             title = viewerStringResource("settings_graphics_hw_bone_skinning", "Hardware Bone Skinning (GPU)"),
-            summary = if (gpuSkinning) {
-                viewerStringResource("settings_graphics_hw_bone_skinning_summary_active", "Rigged avatars & Animesh skin on GPU via Filament's core prim materials")
-            } else {
-                viewerStringResource("settings_graphics_hw_bone_skinning_summary_off", "Off — CPU vertex skinning fallback for all rigged meshes")
+            summary = when {
+                !backendCap.gpuSkinningEnabled -> backendCap.gpuSkinningUnsupportedSummary
+                gpuSkinning -> backendCap.gpuSkinningActiveSummary
+                else -> viewerStringResource("settings_graphics_hw_bone_skinning_summary_off", "Off — CPU vertex skinning fallback for all rigged meshes")
             },
-            checked = gpuSkinning,
+            checked = if (backendCap.gpuSkinningEnabled) gpuSkinning else false,
+            enabled = backendCap.gpuSkinningEnabled,
             onCheckedChange = { host.setGpuSkinningEnabled(it) },
+            titleAccessory = backendCap.gpuSkinningBadge?.let { badgeLabel ->
+                { BackendCapabilityBadge(badgeLabel) }
+            },
             modifier = Modifier.testTag("settings_gpu_skinning_toggle"),
         )
         ThemedSwitchRow(

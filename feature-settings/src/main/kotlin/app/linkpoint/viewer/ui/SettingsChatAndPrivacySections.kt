@@ -50,6 +50,7 @@ import app.linkpoint.viewer.theme.resolveThemedCanvasStrokeWidth
 import app.linkpoint.viewer.ui.components.PresenceMarkerKind
 import app.linkpoint.viewer.ui.components.PresenceStatusMarker
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -179,18 +180,17 @@ fun DisplayAccessibilityColorVisionSection(
             }
         }
 
-        ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
+        ThemedAccordionBodyContainer(
             containerColor = cs.surfaceContainer,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("settings_color_vision_preview"),
-        ) {
+        ) { contentPadding ->
             val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(density.cardPadding),
+                    .padding(contentPadding),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Text(

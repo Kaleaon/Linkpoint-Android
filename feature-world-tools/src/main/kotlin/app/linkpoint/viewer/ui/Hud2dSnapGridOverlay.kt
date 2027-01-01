@@ -231,6 +231,83 @@ fun hud2dClusterLabelRes(clusterId: Hud2dClusterId): Int = when (clusterId) {
 
 const val HUD_2D_SNAP_GRID_HALO_ALPHA: Float = 0.94f
 
+/**
+ * Resolved viewport-space keep-out band rectangles (in dp) for active Left and Right side
+ * toolbar reserves rendered behind the 6x6 snap grid in [Hud2dSnapGridOverlay].
+ */
+data class Hud2dKeepOutBands(
+    val leftBandDp: HudRect? = null,
+    val rightBandDp: HudRect? = null,
+)
+
+/**
+ * Pure, JVM-testable resolver for Left and Right side toolbar keep-out bands in
+ * [Hud2dSnapGridOverlay]. Each band sits strictly outside [safeAreaDp] along the active rail edge
+ * and collapses to `null` when no rail clearance or keep-out bounds are active.
+ */
+fun resolveHud2dKeepOutBands(
+    viewportWidthDp: Float,
+    viewportHeightDp: Float,
+    safeAreaDp: HudRect,
+    sideToolbarStartClearanceDp: Float = 0f,
+    sideToolbarEndClearanceDp: Float = 0f,
+    leftToolbarKeepOutBoundsDp: HudRect? = null,
+    rightToolbarKeepOutBoundsDp: HudRect? = null,
+    isRtl: Boolean = false,
+): Hud2dKeepOutBands {
+    val safeW = viewportWidthDp.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: 1f
+    val safeH = viewportHeightDp.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: 1f
+    val bandTop = safeAreaDp.top.coerceIn(0f, safeH)
+    val bandBottom = safeAreaDp.bottom.coerceIn(bandTop, safeH)
+    if (bandBottom <= bandTop) {
+        return Hud2dKeepOutBands()
+    }
+
+    val sanitizedStart = sideToolbarStartClearanceDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+    val sanitizedEnd = sideToolbarEndClearanceDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+    val physicalLeftClearance = if (isRtl) sanitizedEnd else sanitizedStart
+    val physicalRightClearance = if (isRtl) sanitizedStart else sanitizedEnd
+    val physicalLeftBounds = if (isRtl) rightToolbarKeepOutBoundsDp else leftToolbarKeepOutBoundsDp
+    val physicalRightBounds = if (isRtl) leftToolbarKeepOutBoundsDp else rightToolbarKeepOutBoundsDp
+
+    val leftBand = if (physicalLeftClearance > 0f || physicalLeftBounds != null) {
+        val rawRight = if (physicalLeftClearance > 0f) {
+            physicalLeftClearance
+        } else {
+            physicalLeftBounds?.right ?: 0f
+        }
+        val bandRight = rawRight.coerceIn(0f, safeAreaDp.left.coerceIn(0f, safeW))
+        if (bandRight > 0f) {
+            HudRect(left = 0f, top = bandTop, right = bandRight, bottom = bandBottom)
+        } else {
+            null
+        }
+    } else {
+        null
+    }
+
+    val rightBand = if (physicalRightClearance > 0f || physicalRightBounds != null) {
+        val rawWidth = if (physicalRightClearance > 0f) {
+            physicalRightClearance
+        } else {
+            physicalRightBounds?.let { (safeW - it.left).coerceAtLeast(0f) } ?: 0f
+        }
+        val bandLeft = (safeW - rawWidth).coerceIn(safeAreaDp.right.coerceIn(0f, safeW), safeW)
+        if (bandLeft < safeW) {
+            HudRect(left = bandLeft, top = bandTop, right = safeW, bottom = bandBottom)
+        } else {
+            null
+        }
+    } else {
+        null
+    }
+
+    return Hud2dKeepOutBands(
+        leftBandDp = leftBand,
+        rightBandDp = rightBand,
+    )
+}
+
 /** Resolved dual-layer foreground and halo colors for [Hud2dSnapGridOverlay]. */
 data class Hud2dSnapGridContrastColors(
     val outerGuide: Color,
@@ -245,6 +322,9 @@ data class Hud2dSnapGridContrastColors(
     val deflectedSnap: Color = activeSnap,
     val deflectedSnapHalo: Color = activeSnapHalo,
     val deflectedCellFill: Color = activeCellFill,
+    val keepOutBandFill: Color = outerGuideHalo.copy(alpha = 0.22f),
+    val keepOutBandBorder: Color = outerGuide,
+    val keepOutBandBorderHalo: Color = outerGuideHalo,
 )
 
 /**
@@ -283,6 +363,15 @@ fun resolveHud2dSnapGridContrastColors(
         halo = deflectedHalo,
         minRatio = chromeFloor,
     )
+    val keepOutHalo = resolveHalo(colorScheme.outline)
+    val keepOutBorder = ColorContrast.ensureMinContrastOnTranslucentHalo(
+        fg = colorScheme.outline,
+        halo = keepOutHalo,
+        minRatio = chromeFloor,
+    )
+    val keepOutFill = colorScheme.surfaceContainerHighest.copy(
+        alpha = if (highContrast) 0.36f else 0.22f,
+    )
 
     return Hud2dSnapGridContrastColors(
         outerGuide = primaryForeground,
@@ -297,6 +386,9 @@ fun resolveHud2dSnapGridContrastColors(
         deflectedSnap = deflectedForeground,
         deflectedSnapHalo = deflectedHalo,
         deflectedCellFill = colorScheme.secondary.copy(alpha = 0.22f),
+        keepOutBandFill = keepOutFill,
+        keepOutBandBorder = keepOutBorder,
+        keepOutBandBorderHalo = keepOutHalo,
     )
 }
 
@@ -327,6 +419,10 @@ fun Hud2dSnapGridOverlay(
     gridRows: Int = HudOverlayLayoutSettings.DEFAULT_GRID_ROWS,
     trailingDrawerClearanceDp: Dp = 0.dp,
     imeBottomInsetDp: Dp = 0.dp,
+    sideToolbarStartClearanceDp: Dp = 0.dp,
+    sideToolbarEndClearanceDp: Dp = 0.dp,
+    leftToolbarKeepOutBoundsDp: HudRect? = null,
+    rightToolbarKeepOutBoundsDp: HudRect? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val extra = LocalLinkpoint.current
@@ -346,12 +442,16 @@ fun Hud2dSnapGridOverlay(
             .testTag("world_hud_2d_snap_grid_guide"),
     ) {
         val density = this
+        val viewportWidthDp = size.width / density.density
+        val viewportHeightDp = size.height / density.density
         val safeAreaDp = WorldHudSlotLayout.compute2dSafeArea(
-            viewportWidthDp = size.width / density.density,
-            viewportHeightDp = size.height / density.density,
+            viewportWidthDp = viewportWidthDp,
+            viewportHeightDp = viewportHeightDp,
             layoutSettings = layoutSettings,
             trailingDrawerClearanceDp = trailingDrawerClearanceDp.value,
             imeBottomInsetDp = imeBottomInsetDp.value,
+            sideToolbarStartClearanceDp = sideToolbarStartClearanceDp.value,
+            sideToolbarEndClearanceDp = sideToolbarEndClearanceDp.value,
             isRtl = isRtl,
         )
         val left = (safeAreaDp.left * density.density).coerceIn(0f, size.width)
@@ -363,6 +463,44 @@ fun Hud2dSnapGridOverlay(
         val cornerRad = gridStyle.outerCornerDp.toPx()
         val strokePx = 1.25.dp.toPx()
         val haloPadPx = 2.dp.toPx()
+
+        // Shaded keep-out bands for active Left and Right side toolbar reserves
+        val keepOutBands = resolveHud2dKeepOutBands(
+            viewportWidthDp = viewportWidthDp,
+            viewportHeightDp = viewportHeightDp,
+            safeAreaDp = safeAreaDp,
+            sideToolbarStartClearanceDp = sideToolbarStartClearanceDp.value,
+            sideToolbarEndClearanceDp = sideToolbarEndClearanceDp.value,
+            leftToolbarKeepOutBoundsDp = leftToolbarKeepOutBoundsDp,
+            rightToolbarKeepOutBoundsDp = rightToolbarKeepOutBoundsDp,
+            isRtl = isRtl,
+        )
+        val keepOutStrokePx = resolveHighContrastHairlineWidth(look.highContrast, baseWidth = 1.dp).toPx()
+        val keepOutDash = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+        drawSideToolbarKeepOutBand(
+            bandDp = keepOutBands.leftBandDp,
+            railBoundsDp = if (isRtl) rightToolbarKeepOutBoundsDp else leftToolbarKeepOutBoundsDp,
+            isLeft = true,
+            densityScale = density.density,
+            colors = colors,
+            gridStyle = gridStyle,
+            framePath = framePath,
+            strokePx = keepOutStrokePx,
+            haloPadPx = haloPadPx,
+            dashEffect = keepOutDash,
+        )
+        drawSideToolbarKeepOutBand(
+            bandDp = keepOutBands.rightBandDp,
+            railBoundsDp = if (isRtl) leftToolbarKeepOutBoundsDp else rightToolbarKeepOutBoundsDp,
+            isLeft = false,
+            densityScale = density.density,
+            colors = colors,
+            gridStyle = gridStyle,
+            framePath = framePath,
+            strokePx = keepOutStrokePx,
+            haloPadPx = haloPadPx,
+            dashEffect = keepOutDash,
+        )
         val outerDash = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f)
         val outerDashedHaloStroke = Stroke(
             width = strokePx + haloPadPx,
@@ -625,6 +763,82 @@ fun Hud2dSnapGridOverlay(
     }
 }
 
+private fun DrawScope.drawSideToolbarKeepOutBand(
+    bandDp: HudRect?,
+    railBoundsDp: HudRect?,
+    isLeft: Boolean,
+    densityScale: Float,
+    colors: Hud2dSnapGridContrastColors,
+    gridStyle: Hud2dSnapGridStyle,
+    framePath: Path,
+    strokePx: Float,
+    haloPadPx: Float,
+    dashEffect: PathEffect,
+) {
+    if (bandDp == null) return
+    val bandLeft = (bandDp.left * densityScale).coerceIn(0f, size.width)
+    val bandTop = (bandDp.top * densityScale).coerceIn(0f, size.height)
+    val bandRight = (bandDp.right * densityScale).coerceIn(bandLeft, size.width)
+    val bandBottom = (bandDp.bottom * densityScale).coerceIn(bandTop, size.height)
+    val bandW = bandRight - bandLeft
+    val bandH = bandBottom - bandTop
+    if (bandW <= 0f || bandH <= 0f) return
+
+    drawRect(
+        color = colors.keepOutBandFill,
+        topLeft = Offset(bandLeft, bandTop),
+        size = Size(bandW, bandH),
+    )
+
+    val edgeX = if (isLeft) bandRight else bandLeft
+    drawLine(
+        color = colors.keepOutBandBorderHalo,
+        start = Offset(edgeX, bandTop),
+        end = Offset(edgeX, bandBottom),
+        strokeWidth = strokePx + haloPadPx,
+        pathEffect = dashEffect,
+    )
+    drawLine(
+        color = colors.keepOutBandBorder,
+        start = Offset(edgeX, bandTop),
+        end = Offset(edgeX, bandBottom),
+        strokeWidth = strokePx,
+        pathEffect = dashEffect,
+    )
+
+    if (railBoundsDp != null && railBoundsDp.width > 0f && railBoundsDp.height > 0f) {
+        val railLeft = (railBoundsDp.left * densityScale).coerceIn(bandLeft, bandRight)
+        val railTop = (railBoundsDp.top * densityScale).coerceIn(bandTop, bandBottom)
+        val railRight = (railBoundsDp.right * densityScale).coerceIn(railLeft, bandRight)
+        val railBottom = (railBoundsDp.bottom * densityScale).coerceIn(railTop, bandBottom)
+        val railW = railRight - railLeft
+        val railH = railBottom - railTop
+        if (railW > 0f && railH > 0f) {
+            val railCornerPx = gridStyle.activeCellCornerDp.toPx()
+            drawHudOverlayFrame(
+                cornerStyle = gridStyle.cornerStyle,
+                path = framePath,
+                color = colors.keepOutBandBorderHalo,
+                topLeft = Offset(railLeft, railTop),
+                size = Size(railW, railH),
+                cornerSizePx = railCornerPx,
+                stroke = Stroke(width = strokePx + haloPadPx, pathEffect = dashEffect),
+                chamferMode = gridStyle.chamferMode,
+            )
+            drawHudOverlayFrame(
+                cornerStyle = gridStyle.cornerStyle,
+                path = framePath,
+                color = colors.keepOutBandBorder,
+                topLeft = Offset(railLeft, railTop),
+                size = Size(railW, railH),
+                cornerSizePx = railCornerPx,
+                stroke = Stroke(width = strokePx, pathEffect = dashEffect),
+                chamferMode = gridStyle.chamferMode,
+            )
+        }
+    }
+}
+
 private fun DrawScope.drawSnapGridInteriorLines(
     color: Color,
     strokeWidth: Float,
@@ -709,6 +923,7 @@ fun Hud2dLayoutEditBanner(
     modifier: Modifier = Modifier,
     orientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.DEFAULT,
     dimmedForDragOverlap: Boolean = false,
+    scrollable: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -727,7 +942,7 @@ fun Hud2dLayoutEditBanner(
     ) {
         Column(
             modifier = Modifier
-                .verticalScroll(rememberScrollState())
+                .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                 .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
