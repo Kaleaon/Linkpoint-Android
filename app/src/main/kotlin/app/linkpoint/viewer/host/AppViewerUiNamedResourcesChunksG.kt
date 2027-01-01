@@ -220,6 +220,9 @@ internal fun resolveStringResChunk40(name: String): Int = when (name) {
 
 @StringRes
 internal fun resolveStringResChunk41(name: String): Int = when (name) {
+    "offline_build_outbox_conflict_overwrite" -> FeatureBuildStudioR.string.offline_build_outbox_conflict_overwrite
+    "offline_build_outbox_conflict_pause" -> FeatureBuildStudioR.string.offline_build_outbox_conflict_pause
+    "offline_build_outbox_conflict_skip" -> FeatureBuildStudioR.string.offline_build_outbox_conflict_skip
     "settings_graphics_local_attached_lights_synced" -> R.string.settings_graphics_local_attached_lights_synced
     "settings_graphics_local_attached_lights_title" -> R.string.settings_graphics_local_attached_lights_title
     "settings_graphics_max_local_lights_auto" -> R.string.settings_graphics_max_local_lights_auto
