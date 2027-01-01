@@ -2,8 +2,8 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v7.json",
   "source": "https://github.com/Kaleaon/linkpoint-design",
   "schemaVersion": 7,
-  "sourceCommit": "bc20458f12e6dc16cd959977c507f8ddc2514ddb",
-  "contentHash": "sha256:c40b5dba73e7ca5cc6bae9d38fc4ab985bb55662bcf8876906fb2758cadba39a",
+  "sourceCommit": "e26f34b95f11e206c914afa942348f5bbb3e0cd5",
+  "contentHash": "sha256:ab9305f409ab34ffa9367299d6c9445a1d6dd03231a8dfec0eb917d483a2c1a0",
   "desktopAdaptation": {
     "windowChrome": {
       "titleBarHeightDp": 26,
@@ -207,41 +207,13 @@
         "reflowMs": 200,
         "toggleSlideMs": 180,
         "overlayMs": 200,
-        "pressRangeMs": [
-          80,
-          150
-        ],
+        "pressRangeMs": [80, 150],
         "curves": {
-          "settle": [
-            0.1,
-            0.9,
-            0.2,
-            1
-          ],
-          "press": [
-            0.4,
-            0,
-            0.2,
-            1
-          ],
-          "reflow": [
-            0.4,
-            0,
-            0.2,
-            1
-          ],
-          "toggleSlide": [
-            0.4,
-            0,
-            0.2,
-            1
-          ],
-          "overlay": [
-            0.4,
-            0,
-            0.2,
-            1
-          ]
+          "settle": [0.1, 0.9, 0.2, 1],
+          "press": [0.4, 0, 0.2, 1],
+          "reflow": [0.4, 0, 0.2, 1],
+          "toggleSlide": [0.4, 0, 0.2, 1],
+          "overlay": [0.4, 0, 0.2, 1]
         },
         "spring": {
           "enabled": false,
@@ -257,41 +229,13 @@
         "reflowMs": 240,
         "toggleSlideMs": 220,
         "overlayMs": 240,
-        "pressRangeMs": [
-          80,
-          150
-        ],
+        "pressRangeMs": [80, 150],
         "curves": {
-          "settle": [
-            0.1,
-            0.9,
-            0.2,
-            1
-          ],
-          "press": [
-            0.4,
-            0,
-            0.2,
-            1
-          ],
-          "reflow": [
-            0.4,
-            0,
-            0.2,
-            1
-          ],
-          "toggleSlide": [
-            0.4,
-            0,
-            0.2,
-            1
-          ],
-          "overlay": [
-            0.4,
-            0,
-            0.2,
-            1
-          ]
+          "settle": [0.1, 0.9, 0.2, 1],
+          "press": [0.4, 0, 0.2, 1],
+          "reflow": [0.4, 0, 0.2, 1],
+          "toggleSlide": [0.4, 0, 0.2, 1],
+          "overlay": [0.4, 0, 0.2, 1]
         },
         "spring": {
           "enabled": true,
@@ -307,41 +251,13 @@
         "reflowMs": 0,
         "toggleSlideMs": 0,
         "overlayMs": 0,
-        "pressRangeMs": [
-          0,
-          0
-        ],
+        "pressRangeMs": [0, 0],
         "curves": {
-          "settle": [
-            0,
-            0,
-            1,
-            1
-          ],
-          "press": [
-            0,
-            0,
-            1,
-            1
-          ],
-          "reflow": [
-            0,
-            0,
-            1,
-            1
-          ],
-          "toggleSlide": [
-            0,
-            0,
-            1,
-            1
-          ],
-          "overlay": [
-            0,
-            0,
-            1,
-            1
-          ]
+          "settle": [0, 0, 1, 1],
+          "press": [0, 0, 1, 1],
+          "reflow": [0, 0, 1, 1],
+          "toggleSlide": [0, 0, 1, 1],
+          "overlay": [0, 0, 1, 1]
         },
         "spring": {
           "enabled": false,
@@ -368,12 +284,7 @@
       "overlay": {
         "mode": "CROSSFADE",
         "durationMs": 150,
-        "curve": [
-          0.4,
-          0,
-          0.2,
-          1
-        ]
+        "curve": [0.4, 0, 0.2, 1]
       }
     }
   },
@@ -466,6 +377,9 @@
       "canonicalName": "Terminal",
       "subtitle": "1dp wireframes, 4dp corners, monospace telemetry, command bar",
       "navChrome": "BOTTOM_TERMINAL",
+      "sliderTrackStyle": "SEGMENTED_BLOCKS",
+      "loginHeaderStyle": "TERMINAL_BANNER",
+      "previewCardChrome": "CRT_TERMINAL",
       "cornerSmallDp": 4,
       "cornerMediumDp": 4,
       "cornerLargeDp": 8,
@@ -504,6 +418,9 @@
       "canonicalName": "Pip-Boy",
       "subtitle": "CRT wrist console, notched tabs, scanlines & telemetry bar",
       "navChrome": "PIP_BOY",
+      "sliderTrackStyle": "SEGMENTED_BLOCKS",
+      "loginHeaderStyle": "PIP_BOY_CONSOLE",
+      "previewCardChrome": "CRT_TERMINAL",
       "cornerSmallDp": 2,
       "cornerMediumDp": 2,
       "cornerLargeDp": 2,
@@ -542,6 +459,9 @@
       "canonicalName": "Retro OS",
       "subtitle": "Chiseled 3D beveled frames, classic titlebars & Start taskbar",
       "navChrome": "WIN95_CLASSIC",
+      "sliderTrackStyle": "TACTILE_GROOVE",
+      "loginHeaderStyle": "WIN95_TITLEBAR",
+      "previewCardChrome": "BEVEL_3D",
       "cornerSmallDp": 0,
       "cornerMediumDp": 0,
       "cornerLargeDp": 0,
@@ -580,6 +500,9 @@
       "canonicalName": "Swiss Grid",
       "subtitle": "Strict left rail, zero corner radius, grotesque type & hairline rules",
       "navChrome": "SWISS_GRID",
+      "sliderTrackStyle": "HAIRLINE",
+      "loginHeaderStyle": "SWISS_GRID_RULE",
+      "previewCardChrome": "SWISS_HAIRLINE",
       "cornerSmallDp": 0,
       "cornerMediumDp": 0,
       "cornerLargeDp": 0,
@@ -618,6 +541,9 @@
       "canonicalName": "Brutalist",
       "subtitle": "Raw 1dp sharp grid, hard borders, mono display & exposed structure",
       "navChrome": "BRUTALIST",
+      "sliderTrackStyle": "SHARP",
+      "loginHeaderStyle": "BRUTALIST_BLOCK",
+      "previewCardChrome": "BRUTALIST_FRAME",
       "cornerSmallDp": 0,
       "cornerMediumDp": 0,
       "cornerLargeDp": 0,
@@ -656,6 +582,9 @@
       "canonicalName": "Skeuomorph",
       "subtitle": "Soft tactile rounded chrome, filled segmented controls & physical depth",
       "navChrome": "SKEUOMORPH",
+      "sliderTrackStyle": "TACTILE_GROOVE",
+      "loginHeaderStyle": "SKEUOMORPH_BEZEL",
+      "previewCardChrome": "SKEUOMORPH_TACTILE",
       "cornerSmallDp": 10,
       "cornerMediumDp": 12,
       "cornerLargeDp": 18,
@@ -694,6 +623,9 @@
       "canonicalName": "LCARS",
       "subtitle": "LCARS split-frame elbow rail on pure-black void",
       "navChrome": "LCARS_SPLIT_FRAME",
+      "sliderTrackStyle": "SEGMENTED_PILLS",
+      "loginHeaderStyle": "LCARS_ELBOW",
+      "previewCardChrome": "LCARS_CAP",
       "cornerSmallDp": 999,
       "cornerMediumDp": 22,
       "cornerLargeDp": 28,
@@ -732,6 +664,9 @@
       "canonicalName": "Metro",
       "subtitle": "Flat 0dp tiles, oversized typography, top pivot strip",
       "navChrome": "TOP_PIVOT",
+      "sliderTrackStyle": "SHARP",
+      "loginHeaderStyle": "METRO_PIVOT",
+      "previewCardChrome": "METRO_FLAT",
       "cornerSmallDp": 0,
       "cornerMediumDp": 0,
       "cornerLargeDp": 0,
@@ -770,6 +705,9 @@
       "canonicalName": "Frutiger Aero",
       "subtitle": "Glossy wet-glass sheen, aurora glow & Vista/7 luminous dock",
       "navChrome": "FRUTIGER_AERO",
+      "sliderTrackStyle": "ROUNDED",
+      "loginHeaderStyle": "FRUTIGER_AERO_GLOSS",
+      "previewCardChrome": "FRUTIGER_AERO_GLOSS",
       "cornerSmallDp": 12,
       "cornerMediumDp": 16,
       "cornerLargeDp": 18,
@@ -808,6 +746,9 @@
       "canonicalName": "Art Deco",
       "subtitle": "Architectural side rail, fine hairline rules, sharp 0dp corners",
       "navChrome": "LEFT_RAIL",
+      "sliderTrackStyle": "HAIRLINE",
+      "loginHeaderStyle": "ART_DECO_RULE",
+      "previewCardChrome": "ART_DECO_STEPPED",
       "cornerSmallDp": 0,
       "cornerMediumDp": 0,
       "cornerLargeDp": 0,
@@ -846,6 +787,9 @@
       "canonicalName": "Press",
       "subtitle": "Editorial serif body, ink hairlines, ruled index bar",
       "navChrome": "BOTTOM_EDITORIAL",
+      "sliderTrackStyle": "HAIRLINE",
+      "loginHeaderStyle": "EDITORIAL_RULES",
+      "previewCardChrome": "SWISS_HAIRLINE",
       "cornerSmallDp": 2,
       "cornerMediumDp": 3,
       "cornerLargeDp": 6,
@@ -885,6 +829,9 @@
       "canonicalName": "Modern Glass",
       "subtitle": "Frosted refractive AGSL glass capsules, specular rims & HUD lenses",
       "navChrome": "LIQUID_GLASS",
+      "sliderTrackStyle": "ROUNDED",
+      "loginHeaderStyle": "LIQUID_GLASS_PILL",
+      "previewCardChrome": "LIQUID_GLASS",
       "cornerSmallDp": 14,
       "cornerMediumDp": 18,
       "cornerLargeDp": 22,
@@ -923,6 +870,9 @@
       "canonicalName": "Material3",
       "subtitle": "Bold pill indicators, expressive type & tactile M3 depth",
       "navChrome": "M3_EXPRESSIVE",
+      "sliderTrackStyle": "ROUNDED",
+      "loginHeaderStyle": "M3_EXPRESSIVE_PILL",
+      "previewCardChrome": "STANDARD",
       "cornerSmallDp": 12,
       "cornerMediumDp": 16,
       "cornerLargeDp": 24,
@@ -961,6 +911,9 @@
       "canonicalName": "Cyberpunk",
       "subtitle": "Wireframe borders, chamfered cuts & HUD telemetry rail",
       "navChrome": "CYBERPUNK",
+      "sliderTrackStyle": "CHAMFERED",
+      "loginHeaderStyle": "CYBERPUNK_HUD",
+      "previewCardChrome": "CYBERPUNK_CHAMFER",
       "cornerSmallDp": 0,
       "cornerMediumDp": 0,
       "cornerLargeDp": 0,
@@ -999,6 +952,9 @@
       "canonicalName": "Polished / Glass",
       "subtitle": "Rounded glass dock, soft surfaces, and airy comfortable spacing",
       "navChrome": "BOTTOM_DOCK",
+      "sliderTrackStyle": "ROUNDED",
+      "loginHeaderStyle": "DOCK_PILL",
+      "previewCardChrome": "STANDARD",
       "cornerSmallDp": 10,
       "cornerMediumDp": 16,
       "cornerLargeDp": 22,
@@ -1037,6 +993,9 @@
       "canonicalName": "Orbital HUD",
       "subtitle": "Floating translucent canopy, capsule chips, and wide 3D viewport",
       "navChrome": "ORBITAL_HUD",
+      "sliderTrackStyle": "SEGMENTED_PILLS",
+      "loginHeaderStyle": "ORBITAL_BEACON",
+      "previewCardChrome": "LIQUID_GLASS",
       "cornerSmallDp": 14,
       "cornerMediumDp": 20,
       "cornerLargeDp": 26,
@@ -1075,6 +1034,9 @@
       "canonicalName": "Compact Dock",
       "subtitle": "Ultra-slim spatial dock and rail with tight chrome for maximum world area",
       "navChrome": "COMPACT_DOCK",
+      "sliderTrackStyle": "SHARP",
+      "loginHeaderStyle": "COMPACT_STRIP",
+      "previewCardChrome": "STANDARD",
       "cornerSmallDp": 6,
       "cornerMediumDp": 10,
       "cornerLargeDp": 14,
@@ -1113,6 +1075,9 @@
       "canonicalName": "Stargate Command",
       "subtitle": "7-chevron telemetry strip, angular chamfered frames, and tactical sweep dock",
       "navChrome": "STARGATE_COMMAND",
+      "sliderTrackStyle": "CHAMFERED",
+      "loginHeaderStyle": "STARGATE_CHEVRONS",
+      "previewCardChrome": "STARGATE_COMMAND",
       "cornerSmallDp": 4,
       "cornerMediumDp": 6,
       "cornerLargeDp": 10,
@@ -1216,7 +1181,7 @@
         "notchHeightDp": 2.5,
         "notchGapDp": 4,
         "notchTipInsetDp": 2,
-        "notchCenterAlpha": 1.0,
+        "notchCenterAlpha": 1,
         "notchSideAlpha": 0.72,
         "headerCompactInlineMinWidthDp": 480,
         "headerCompactInlineWideWidthDp": 600,
@@ -1245,6 +1210,9 @@
       "canonicalName": "Winamp Classic",
       "subtitle": "3D beveled audio chassis with compact monospaced readout and transport dock",
       "navChrome": "WINAMP_CLASSIC",
+      "sliderTrackStyle": "TACTILE_GROOVE",
+      "loginHeaderStyle": "WINAMP_DECK",
+      "previewCardChrome": "BEVEL_3D",
       "cornerSmallDp": 0,
       "cornerMediumDp": 1,
       "cornerLargeDp": 2,
@@ -1283,6 +1251,9 @@
       "canonicalName": "PSP XMB",
       "subtitle": "Cross-Media icon bar floating over serene wave ribbons with pivot headers",
       "navChrome": "PSP_XMB",
+      "sliderTrackStyle": "HAIRLINE",
+      "loginHeaderStyle": "PSP_XMB_DOT",
+      "previewCardChrome": "PSP_XMB_FROSTED",
       "cornerSmallDp": 8,
       "cornerMediumDp": 12,
       "cornerLargeDp": 16,
@@ -1321,6 +1292,9 @@
       "canonicalName": "Mac OS Aqua",
       "subtitle": "Brushed pinstripe chrome, liquid-gel controls, and floating glass dock",
       "navChrome": "MAC_AQUA",
+      "sliderTrackStyle": "TACTILE_GROOVE",
+      "loginHeaderStyle": "MAC_AQUA_TITLEBAR",
+      "previewCardChrome": "MAC_AQUA_PINSTRIPE",
       "cornerSmallDp": 8,
       "cornerMediumDp": 12,
       "cornerLargeDp": 16,
@@ -1928,9 +1902,9 @@
         },
         "shadows": {
           "enabled": true,
-          "elevation": 3,
-          "blur": 6,
-          "color": "#00000055"
+          "elevation": 2,
+          "blur": 0,
+          "color": "#00000073"
         }
       },
       "desktopAdaptation": {
@@ -6177,7 +6151,7 @@
     {
       "canonicalId": "lcars_tng",
       "androidKey": "lcars_tng",
-      "name": "LCARS \u2014 TNG",
+      "name": "LCARS — TNG",
       "light": false,
       "note": "lcars-tng, canonical TNG Okuda palette on pure black",
       "family": "CONSOLE_AMBER",
@@ -8342,7 +8316,7 @@
     {
       "canonicalId": "lcars_picard",
       "androidKey": "lcars_picard",
-      "name": "LCARS \u2014 Picard",
+      "name": "LCARS — Picard",
       "light": false,
       "note": "lcars-picard, warm Starfleet coral-gold and periwinkle on pure black",
       "family": "CONSOLE_AMBER",

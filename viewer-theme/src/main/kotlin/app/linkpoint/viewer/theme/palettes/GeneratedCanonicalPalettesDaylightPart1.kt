@@ -51,9 +51,9 @@ internal fun paletteRetroOs(): PaletteDef =
             effects = PaletteEffects(
                 shadows = ShadowEffect(
                     enabled = true,
-                    elevation = 3.0f,
-                    blur = 6.0f,
-                    color = 0x55000000,
+                    elevation = 2.0f,
+                    blur = 0.0f,
+                    color = 0x73000000,
                 ),
                 metallic = MetallicEffect(
                     enabled = false,
