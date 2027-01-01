@@ -869,6 +869,7 @@ private fun BuildStudioSheetChrome(
             compactBodyHeaderReserve = 180.dp,
             embeddedInSheet = embeddedInSheet,
             applyReadingMeasure = false,
+            stargateChevronIndex = state.activeTab.ordinal,
             modifier = modifier.testTag("build_studio_sheet"),
             content = panelBody,
         )
