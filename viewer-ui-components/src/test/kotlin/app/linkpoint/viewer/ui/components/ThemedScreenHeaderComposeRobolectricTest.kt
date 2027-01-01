@@ -301,6 +301,93 @@ class ThemedScreenHeaderComposeRobolectricTest {
     }
 
     @Test
+    fun winampHeadRendersRaisedBevelAndSunkenLedSubtitleWell() {
+        var resolvedUseRaisedBevel = false
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("winamp_classic"), layout = LayoutPacks.WINAMP) {
+                val style = app.linkpoint.viewer.theme.LookResolver.resolveScreenHeaderStyle(
+                    layout = LayoutPacks.WINAMP,
+                    colorScheme = MaterialTheme.colorScheme,
+                    typography = MaterialTheme.typography,
+                    extra = app.linkpoint.viewer.theme.LocalLinkpoint.current,
+                    highContrast = app.linkpoint.viewer.theme.LocalLinkpointLook.current.highContrast,
+                )
+                resolvedUseRaisedBevel = style.useRaisedBevel
+                ThemedScreenHeader(
+                    title = "Auto-Replace",
+                    subtitle = "Chat substitutions",
+                    modifier = Modifier.testTag("winamp_header_root"),
+                    titleTestTag = "winamp_title",
+                    subtitleTestTag = "winamp_subtitle",
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("Winamp screen header must enable raised bevel chrome", resolvedUseRaisedBevel)
+        val titleNode = composeRule.onNodeWithTag("winamp_title", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertTrue(
+            "Winamp title must preserve TalkBack heading semantics",
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading).matches(titleNode),
+        )
+        val _ = composeRule.onNodeWithTag("themed_screen_header_led_subtitle_well", useUnmergedTree = true)
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("winamp_subtitle", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextEquals("Chat substitutions")
+        composeRule.onNodeWithTag("themed_screen_header_titlebar_subtitle_strip", useUnmergedTree = true)
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun winampHeadCompactCollapseHidesSunkenLedSubtitleWell() {
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.4f),
+            ) {
+                LinkpointTheme(palette = Palettes.byKey("winamp_classic"), layout = LayoutPacks.WINAMP) {
+                    ThemedScreenHeader(
+                        title = "Auto-Replace",
+                        subtitle = "Hidden in compact mode",
+                        titleTestTag = "winamp_compact_title",
+                        subtitleTestTag = "winamp_compact_subtitle",
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("winamp_compact_title", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("themed_screen_header_led_subtitle_well", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("winamp_compact_subtitle", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun winampHeadOmitsSunkenLedSubtitleWellWhenHeadDecoratorsDisabled() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("winamp_classic"), layout = LayoutPacks.WINAMP) {
+                ThemedScreenHeader(
+                    title = "World",
+                    subtitle = "ONLINE",
+                    titleTestTag = "winamp_shell_title",
+                    subtitleTestTag = "winamp_shell_subtitle",
+                    showContainerBackground = false,
+                    showDivider = false,
+                    showHeadDecorators = false,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("winamp_shell_title", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("winamp_shell_subtitle", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("themed_screen_header_led_subtitle_well", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
     fun compactCollapseHidesSubtitleAtLargeFontScale() {
         composeRule.setContent {
             val baseDensity = LocalDensity.current

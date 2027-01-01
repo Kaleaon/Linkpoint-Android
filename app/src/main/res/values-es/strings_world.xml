@@ -12,12 +12,16 @@
     <string name="automation_banner_fallback_parcel">parcela</string>
     <string name="automation_banner_fallback_region">región</string>
     <string name="automation_banner_trigger_app_background">%1$s se ejecutó al pasar la app a segundo plano</string>
+    <string name="automation_banner_trigger_battery_at_least">%1$s se ejecutó cuando la batería alcanzó el %2$d%%</string>
+    <string name="automation_banner_trigger_battery_below">%1$s se ejecutó cuando la batería bajó al %2$d%%</string>
     <string name="automation_banner_trigger_battery_saver">%1$s se ejecutó al activarse el ahorro de batería</string>
     <string name="automation_banner_trigger_bt_connected">%1$s se ejecutó al conectarse el audio Bluetooth</string>
     <string name="automation_banner_trigger_bt_connected_device">%1$s se ejecutó al conectarse el audio Bluetooth (%2$s)</string>
     <string name="automation_banner_trigger_bt_disconnected">%1$s se ejecutó al desconectarse el audio Bluetooth</string>
     <string name="automation_banner_trigger_car_connected">%1$s se ejecutó al conectarse Android Auto</string>
     <string name="automation_banner_trigger_car_disconnected">%1$s se ejecutó al desconectarse Android Auto</string>
+    <string name="automation_banner_trigger_charger_connected">%1$s se ejecutó al conectar el cargador</string>
+    <string name="automation_banner_trigger_charger_disconnected">%1$s se ejecutó al desconectar el cargador</string>
     <plurals name="automation_banner_trigger_crowd_count_high">
         <item quantity="one">%1$s se ejecutó cuando la multitud cercana alcanzó %2$d avatar</item>
         <item quantity="many">%1$s se ejecutó cuando la multitud cercana alcanzó %2$d avatares</item>

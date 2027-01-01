@@ -6,6 +6,7 @@ import app.linkpoint.viewer.world.shared.BoundedGpuLruCache
 import app.linkpoint.viewer.world.shared.DiffuseTransmissionPackKey
 import app.linkpoint.viewer.world.shared.PackedDiffuseTransmissionResult
 import app.linkpoint.viewer.world.shared.RenderMemoryBudget
+import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.hasDisallowedTextureId
 import app.linkpoint.viewer.world.shared.referencesSourceTexture
 import com.google.android.filament.Engine
@@ -91,6 +92,8 @@ internal open class FilamentDiffuseTransmissionCacheBase<T>(
 internal class FilamentDiffuseTransmissionCache(
     engine: Engine,
     supportsSrgb8A8: Boolean,
+    supportsSrgbAstc4x4: Boolean = false,
+    supportsSrgbEtc2Rgba8: Boolean = false,
     textureDestroyer: FilamentTextureDestroyer? = null,
     maxEntries: Int = DEFAULT_MAX_ENTRIES,
     maxBytes: Long = DEFAULT_MAX_BYTES,
@@ -98,7 +101,16 @@ internal class FilamentDiffuseTransmissionCache(
 ) : FilamentDiffuseTransmissionCacheBase<Texture>(
     maxEntries = maxEntries,
     maxBytes = maxBytes,
-    uploadTexture = { packed -> uploadPackedDiffuseTransmission(engine, supportsSrgb8A8, stagingPool, packed) },
+    uploadTexture = { packed ->
+        uploadPackedDiffuseTransmission(
+            engine = engine,
+            supportsSrgb8A8 = supportsSrgb8A8,
+            supportsSrgbAstc4x4 = supportsSrgbAstc4x4,
+            supportsSrgbEtc2Rgba8 = supportsSrgbEtc2Rgba8,
+            stagingPool = stagingPool,
+            packed = packed,
+        )
+    },
     destroyTextureFn = { tex, immediate -> destroyFilamentTexture(engine, textureDestroyer, tex, immediate) },
 ) {
     companion object {
@@ -108,22 +120,29 @@ internal class FilamentDiffuseTransmissionCache(
         private fun uploadPackedDiffuseTransmission(
             engine: Engine,
             supportsSrgb8A8: Boolean,
+            supportsSrgbAstc4x4: Boolean,
+            supportsSrgbEtc2Rgba8: Boolean,
             stagingPool: NativeBufferPool?,
             packed: PackedDiffuseTransmissionResult,
         ): Entry<Texture>? {
-            val internalFormat = if (supportsSrgb8A8) Texture.InternalFormat.SRGB8_A8 else Texture.InternalFormat.RGBA8
             val uploaded = uploadPackedFilamentTexture(
                 engine = engine,
                 data = packed.data,
-                expectedPixelFormat = TexturePixelFormat.RGBA8,
-                internalFormat = internalFormat,
-                uploadFormat = Texture.Format.RGBA,
-                bytesPerPixel = 4,
+                expectedUncompressedFormat = TexturePixelFormat.RGBA8,
+                colorSpace = TextureColorSpace.SRGB,
+                isSrgbSupported = { format ->
+                    when (format) {
+                        TexturePixelFormat.ASTC_4X4 -> supportsSrgbAstc4x4
+                        TexturePixelFormat.ETC2_EAC_RGBA8 -> supportsSrgbEtc2Rgba8
+                        TexturePixelFormat.RGBA8 -> supportsSrgb8A8
+                        else -> false
+                    }
+                },
                 stagingPool = stagingPool,
             ) ?: return null
             return Entry(
                 texture = uploaded.texture,
-                requiresShaderSrgbDecode = !supportsSrgb8A8,
+                requiresShaderSrgbDecode = uploaded.requiresShaderSrgbDecode,
                 outputTransform = packed.outputTransform,
                 gpuBytes = uploaded.gpuBytes,
                 width = packed.data.width,

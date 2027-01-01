@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,6 +33,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -146,83 +148,85 @@ internal fun ImMerchantContextBar(
                                 DateUtils.FORMAT_ABBREV_RELATIVE,
                             ).toString()
                             val amountLabel = LocaleFormatters.formatLinden(purchase.notice.amount)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("im_merchant_purchase_row_${purchase.notice.id}"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
-                            ) {
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+                            val isMatched = purchase.redeliveryFolderId != null
+                            val actionCd = if (isMatched) {
+                                stringResource(
+                                    R.string.im_merchant_redeliver_cd,
+                                    purchase.matchedListing?.folderName?.ifBlank { itemText } ?: itemText,
+                                )
+                            } else {
+                                stringResource(
+                                    R.string.im_merchant_send_item_cd,
+                                    itemText,
+                                )
+                            }
+                            val actionLabel = if (isMatched) {
+                                stringResource(R.string.im_merchant_redeliver_action)
+                            } else {
+                                stringResource(R.string.im_merchant_send_item_action)
+                            }
+                            val actionTag = if (isMatched) {
+                                "im_merchant_redeliver_${purchase.notice.id}"
+                            } else {
+                                "im_merchant_send_item_${purchase.notice.id}"
+                            }
+                            AdaptiveContentActionRow(
+                                modifier = Modifier.testTag("im_merchant_purchase_row_${purchase.notice.id}"),
+                                horizontalSpacing = look.densityTokens.compactSpacing,
+                                verticalSpacing = look.densityTokens.compactSpacing,
+                                content = {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
                                     ) {
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+                                            verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
+                                            itemVerticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = amountLabel,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = contentCs.primary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = relativeTime,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = contentCs.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
                                         Text(
-                                            text = amountLabel,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = contentCs.primary,
-                                            maxLines = 1,
+                                            text = itemText,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = contentCs.onSurface,
+                                            maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
                                         )
+                                    }
+                                },
+                                actions = {
+                                    ThemedButton(
+                                        onClick = { onRedeliver(purchase) },
+                                        enabled = isConnected,
+                                        variant = if (isMatched) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .semantics { contentDescription = actionCd }
+                                            .testTag(actionTag),
+                                    ) {
                                         Text(
-                                            text = relativeTime,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = contentCs.onSurfaceVariant,
+                                            text = actionLabel,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                     }
-                                    Text(
-                                        text = itemText,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = contentCs.onSurface,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                val isMatched = purchase.redeliveryFolderId != null
-                                val actionCd = if (isMatched) {
-                                    stringResource(
-                                        R.string.im_merchant_redeliver_cd,
-                                        purchase.matchedListing?.folderName?.ifBlank { itemText } ?: itemText,
-                                    )
-                                } else {
-                                    stringResource(
-                                        R.string.im_merchant_send_item_cd,
-                                        itemText,
-                                    )
-                                }
-                                val actionLabel = if (isMatched) {
-                                    stringResource(R.string.im_merchant_redeliver_action)
-                                } else {
-                                    stringResource(R.string.im_merchant_send_item_action)
-                                }
-                                val actionTag = if (isMatched) {
-                                    "im_merchant_redeliver_${purchase.notice.id}"
-                                } else {
-                                    "im_merchant_send_item_${purchase.notice.id}"
-                                }
-                                ThemedButton(
-                                    onClick = { onRedeliver(purchase) },
-                                    enabled = isConnected,
-                                    variant = if (isMatched) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .semantics { contentDescription = actionCd }
-                                        .testTag(actionTag),
-                                ) {
-                                    Text(
-                                        text = actionLabel,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
+                                },
+                            )
                         }
 
                         if (purchases.size > MerchantImContextLogic.DEFAULT_VISIBLE_PURCHASES) {

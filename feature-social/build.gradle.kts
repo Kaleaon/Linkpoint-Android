@@ -16,6 +16,10 @@ val hasWorldTestFixtures =
     !isImportBuild && rootProjectDir.dir("world/src/testFixtures").asFile.isDirectory
 val hasViewerUiStateTestFixtures =
     !isImportBuild && rootProjectDir.dir("viewer-ui-state/src/testFixtures").asFile.isDirectory
+val hasViewerDataTestFixtures =
+    !isImportBuild && rootProjectDir.dir("viewer-data/src/testFixtures").asFile.isDirectory
+val hasViewerHostTestFixtures =
+    !isImportBuild && rootProjectDir.dir("viewer-host/src/testFixtures").asFile.isDirectory
 val hasFeatureSocialTestSources =
     !isImportBuild && layout.projectDirectory.dir("src/test").asFile.isDirectory
 
@@ -49,6 +53,12 @@ dependencies {
         }
         if (hasViewerUiStateTestFixtures) {
             testImplementation(testFixtures(project(":viewer-ui-state")))
+        }
+        if (hasViewerDataTestFixtures) {
+            testImplementation(testFixtures(project(":viewer-data")))
+        }
+        if (hasViewerHostTestFixtures) {
+            testImplementation(testFixtures(project(":viewer-host")))
         }
         testImplementation(platform(libs.compose.bom))
         testImplementation(libs.junit)

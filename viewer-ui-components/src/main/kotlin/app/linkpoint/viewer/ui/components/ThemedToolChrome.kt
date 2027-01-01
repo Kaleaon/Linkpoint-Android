@@ -865,6 +865,10 @@ fun ThemedToolPanel(
                 backdropColor = if (porcelainOwnsFill) effectiveContainerColor else null,
             ) {
                 val contentCs = MaterialTheme.colorScheme
+                val rawBodyContentColor = style.bodyContentColor.takeIf { it != Color.Unspecified } ?: contentCs.onSurface
+                val glossContainerColor = effectiveContainerColor.takeIf {
+                    it != Color.Unspecified && it != Color.Transparent
+                } ?: contentCs.surfaceContainerHigh
                 CompositionLocalProvider(
                     LocalTonalContainerTier provides resolveTonalSurfaceTier(resolvedLook.panelSurface, contentCs, LocalTonalContainerTier.current),
                     LocalAeroGlossHost provides (decorationKind == ChromeSurfaceDecorationKind.GLOSS),
@@ -872,16 +876,23 @@ fun ThemedToolPanel(
                     FrostedBackdropScope(
                         active = decorationKind == ChromeSurfaceDecorationKind.FROSTED,
                         containerTint = contentCs.surfaceContainerHigh,
-                        rawContentColor = style.bodyContentColor.takeIf { it != Color.Unspecified } ?: contentCs.onSurface,
+                        rawContentColor = rawBodyContentColor,
                         glassAlpha = 0.82f,
                         refractionStrength = 0.95f,
                     ) {
-                        PanelSpineContainer(
-                            spine = style.spine,
-                            accentColor = accentColor,
-                            fillHeight = fillHeight,
-                            content = panelColumn,
-                        )
+                        GlossedBackdropScope(
+                            active = decorationKind == ChromeSurfaceDecorationKind.GLOSS,
+                            containerColor = glossContainerColor,
+                            rawContentColor = rawBodyContentColor,
+                            containerAlpha = glossContainerColor.alpha,
+                        ) {
+                            PanelSpineContainer(
+                                spine = style.spine,
+                                accentColor = accentColor,
+                                fillHeight = fillHeight,
+                                content = panelColumn,
+                            )
+                        }
                     }
                 }
             }

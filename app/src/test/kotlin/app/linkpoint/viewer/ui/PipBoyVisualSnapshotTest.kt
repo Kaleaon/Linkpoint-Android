@@ -1898,11 +1898,6 @@ class PipBoyVisualSnapshotTest {
         advanceDeterministicFrames(frameCount = 6)
         val _ = composeRule.onNodeWithText("Gear Locker").performClick()
         advanceDeterministicFrames(frameCount = 4)
-        val _ = composeRule.onNodeWithText("Vault Jumpsuit").performClick()
-        advanceDeterministicFrames(frameCount = 4)
-        val _ = composeRule.onNodeWithTag("inventory_content_list")
-            .performTouchInput { swipeUp() }
-        advanceDeterministicFrames(frameCount = 4)
         val _ = composeRule.onNodeWithText("Vault Jumpsuit").performTouchInput { longClick() }
         advanceDeterministicFrames(frameCount = 4)
         val _ = composeRule.onNodeWithTag("inventory_bulk_action_bar").assertIsDisplayed()

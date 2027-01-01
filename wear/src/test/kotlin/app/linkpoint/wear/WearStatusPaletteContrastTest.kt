@@ -73,6 +73,9 @@ class WearStatusPaletteContrastTest {
                 "Busy" to palette.busyArgb,
                 "Offline" to palette.offlineArgb,
                 "Error" to palette.errorArgb,
+                "Positive" to palette.positiveArgb,
+                "Confirm" to palette.confirmArgb,
+                "Active" to palette.activeArgb,
                 "VoiceLive" to palette.voiceLiveArgb,
                 "Primary text" to palette.textPrimaryArgb,
                 "Secondary text" to palette.textSecondaryArgb,
@@ -104,6 +107,9 @@ class WearStatusPaletteContrastTest {
             }
 
             val interactivePairs = listOf(
+                "Positive button" to (palette.onPositiveArgb to palette.positiveArgb),
+                "Confirm button" to (palette.onConfirmArgb to palette.confirmArgb),
+                "Active button" to (palette.onActiveArgb to palette.activeArgb),
                 "VoiceLive button" to (palette.onVoiceLiveArgb to palette.voiceLiveArgb),
                 "VoiceMuted button" to (palette.onVoiceMutedArgb to palette.voiceMutedArgb),
                 "Away button" to (palette.onAwayArgb to palette.awayArgb),

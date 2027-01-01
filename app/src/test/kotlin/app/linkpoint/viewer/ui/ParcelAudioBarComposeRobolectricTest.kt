@@ -19,7 +19,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -29,14 +33,19 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.down
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.up
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -61,6 +70,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
 import app.linkpoint.viewer.ui.components.ParcelAudioBar
 import app.linkpoint.viewer.ui.components.ParcelAudioBarContent
 import org.junit.Assert.assertEquals
@@ -71,10 +81,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ParcelAudioBarComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -1156,6 +1168,136 @@ class ParcelAudioBarComposeRobolectricTest {
             host.cancelSleepTimer()
             host.parcelAudio.setCustomMusicUrl("")
         }
+    }
+
+    @Test
+    fun win95ParcelAudioControlsRenderRaisedToSunkenBevelsAndSingleFocusRing() {
+        var settings by mutableStateOf(AudioSettings(musicOn = true, musicVolume = 0.65f))
+        var beatHapticsEnabled by mutableStateOf(false)
+        var primaryClicks = 0
+        var inputModeManager: InputModeManager? = null
+        val state = ParcelAudioState(
+            activeMusicUrl = "https://radio.example.com/live",
+            music = StreamStatus.PLAYING,
+            musicMeta = StreamMeta(nowPlaying = "Win95 FM"),
+        )
+
+        composeRule.setContent {
+            inputModeManager = LocalInputModeManager.current
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.WIN95,
+            ) {
+                ParcelAudioBarContent(
+                    audioState = state,
+                    audioSettings = settings,
+                    compact = false,
+                    onPrimaryAction = { primaryClicks++ },
+                    onToggleMusicMute = { settings = settings.copy(musicOn = !settings.musicOn) },
+                    onVolumeChange = { settings = settings.copy(musicVolume = it) },
+                    beatHapticsEnabled = beatHapticsEnabled,
+                    onToggleBeatHaptics = { beatHapticsEnabled = !beatHapticsEnabled },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            val _ = inputModeManager?.requestInputMode(InputMode.Keyboard)
+        }
+        composeRule.waitForIdle()
+
+        // 1. Focus ring checks before touch mode: single LinkpointFocusRingElement, zero LinkpointFocusIndication.
+        val actionTags = listOf("parcel_audio_bar_primary_button", "parcel_audio_bar_expand_toggle")
+        val toggleTags = listOf("parcel_audio_bar_beat_haptics_button", "parcel_audio_bar_mute_button")
+        for (tag in actionTags + toggleTags) {
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.requestFocus().assertIsFocused()
+            val focusedMods = collectSubtreeModifiers(node.fetchSemanticsNode().layoutInfo)
+            assertEquals(
+                "$tag must attach exactly one LinkpointFocusRingElement",
+                1,
+                focusedMods.count { it.javaClass.simpleName == "LinkpointFocusRingElement" },
+            )
+            assertEquals(
+                "$tag must not pair LocalIndication LinkpointFocusIndication",
+                0,
+                focusedMods.count { it.toString().contains("LinkpointFocusIndication") },
+            )
+        }
+
+        // 2. Action buttons: raised at rest, sunken while pressed, raised on release.
+        for (tag in actionTags) {
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+
+            val idleBevels = collectSubtreeModifiers(node.fetchSemanticsNode().layoutInfo)
+                .filterIsInstance<Bevel3DFrameElement>()
+            assertEquals("Win95 $tag must attach one Bevel3DFrameElement", 1, idleBevels.size)
+            assertEquals(2.dp, idleBevels.single().strokeWidth)
+            assertTrue(idleBevels.single().doubleBevel)
+            assertFalse("Idle Win95 $tag bevel must be raised", idleBevels.single().sunken)
+
+            val _ = node.performTouchInput { down(center) }
+            composeRule.waitForIdle()
+            val pressedBevels = collectSubtreeModifiers(node.fetchSemanticsNode().layoutInfo)
+                .filterIsInstance<Bevel3DFrameElement>()
+            assertTrue("Pressed Win95 $tag bevel must be sunken", pressedBevels.single().sunken)
+
+            val _ = node.performTouchInput { up() }
+            composeRule.waitForIdle()
+            val releasedBevels = collectSubtreeModifiers(node.fetchSemanticsNode().layoutInfo)
+                .filterIsInstance<Bevel3DFrameElement>()
+            assertFalse("Released Win95 $tag bevel must return to raised", releasedBevels.single().sunken)
+        }
+        assertEquals(1, primaryClicks)
+
+        // 3. Toggle buttons: raised when unchecked, sunken while pressed and while checked.
+        for (tag in toggleTags) {
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+
+            val idleBevels = collectSubtreeModifiers(node.fetchSemanticsNode().layoutInfo)
+                .filterIsInstance<Bevel3DFrameElement>()
+            assertEquals("Win95 $tag must attach one Bevel3DFrameElement", 1, idleBevels.size)
+            assertEquals(2.dp, idleBevels.single().strokeWidth)
+            assertTrue(idleBevels.single().doubleBevel)
+            assertFalse("Unchecked Win95 $tag bevel must be raised", idleBevels.single().sunken)
+
+            val _ = node.performTouchInput { down(center) }
+            composeRule.waitForIdle()
+            val pressedBevels = collectSubtreeModifiers(node.fetchSemanticsNode().layoutInfo)
+                .filterIsInstance<Bevel3DFrameElement>()
+            assertTrue("Pressed Win95 $tag bevel must be sunken", pressedBevels.single().sunken)
+
+            val _ = node.performTouchInput { up() }
+            composeRule.waitForIdle()
+            val checkedBevels = collectSubtreeModifiers(node.fetchSemanticsNode().layoutInfo)
+                .filterIsInstance<Bevel3DFrameElement>()
+            assertTrue("Checked Win95 $tag bevel must stay sunken after toggle", checkedBevels.single().sunken)
+        }
+    }
+
+    private fun collectSubtreeModifiers(root: LayoutInfo): List<Modifier.Element> {
+        val out = mutableListOf<Modifier.Element>()
+        val queue = ArrayDeque<LayoutInfo>()
+        queue.add(root)
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            current.getModifierInfo().forEach { info ->
+                info.modifier.foldIn(Unit) { _, element ->
+                    out += element
+                }
+            }
+            val childrenMethod = runCatching { current.javaClass.getMethod("getChildren\$ui_release") }.getOrNull()
+                ?: runCatching { current.javaClass.getMethod("getChildren") }.getOrNull()
+            val children = runCatching { childrenMethod?.invoke(current) as? List<*> }.getOrNull().orEmpty()
+            for (child in children) {
+                if (child is LayoutInfo) {
+                    queue.add(child)
+                }
+            }
+        }
+        return out
     }
 
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {

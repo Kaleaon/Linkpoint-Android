@@ -58,13 +58,13 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
@@ -207,30 +207,26 @@ fun ChatTranslationSettingsPanel(
         )
 
         if (downloadedModels.isNotEmpty()) {
-            ThemedCard(modifier = Modifier.fillMaxWidth()) {
-                val contentCs = MaterialTheme.colorScheme
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ThemedHorizontalDivider()
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                ThemedSectionTitle(
+                    title = stringResource(FeatureSettingsR.string.settings_chat_translation_downloaded_packs_header),
+                    fillMaxWidth = true,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
-                    Text(
-                        text = stringResource(FeatureSettingsR.string.settings_chat_translation_downloaded_packs_header),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = contentCs.onSurface,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                    ) {
-                        for (code in downloadedModels.sorted()) {
-                            ThemedChip(
-                                onClick = { showPackManager = true },
-                                label = { Text(SupportedTranslationLanguages.displayNameFor(code, activeLocale)) },
-                                selected = true,
-                                modifier = Modifier.testTag("settings_downloaded_pack_chip_$code"),
-                            )
-                        }
+                    for (code in downloadedModels.sorted()) {
+                        ThemedChip(
+                            onClick = { showPackManager = true },
+                            label = { Text(SupportedTranslationLanguages.displayNameFor(code, activeLocale)) },
+                            selected = true,
+                            modifier = Modifier.testTag("settings_downloaded_pack_chip_$code"),
+                        )
                     }
                 }
             }

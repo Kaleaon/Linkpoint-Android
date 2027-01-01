@@ -44,6 +44,7 @@ import app.linkpoint.core.scene.StudioPlanPreflightBlocker
 import app.linkpoint.core.scene.StudioPlanPreflightResult
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -55,6 +56,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -152,15 +154,27 @@ fun FloorplanEditorDialog(
                         PrimforgeProjectCodec.write(projectToWrite, out)
                     } ?: error("Unable to open output stream")
                 }
-                val msg = "Exported ${summary.primCount} prims to .pfs"
+                val msg = ViewerResourceBridge.getQuantityStringByName(
+                    context = context,
+                    name = "world_build_floorplan_export_success",
+                    fallbackOne = "Exported %1\$d prim to .pfs",
+                    fallbackOther = "Exported %1\$d prims to .pfs",
+                    quantity = summary.primCount,
+                    summary.primCount,
+                )
                 exportStatus = msg to false
                 onStatus(msg, false)
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
+                val fallbackMessage = ViewerResourceBridge.getStringByName(
+                    context = context,
+                    name = "world_build_floorplan_export_failed",
+                    fallbackText = "Failed to export .pfs",
+                )
                 val msg = e.toUserFacingError(
                     context = context,
-                    fallbackMessage = "Failed to export .pfs",
+                    fallbackMessage = fallbackMessage,
                     logTag = "FloorplanEditorDialog",
                 )
                 exportStatus = msg to true
@@ -676,6 +690,7 @@ internal fun StudioPlanPreflightResult.hasStructuralBlockers(): Boolean = blocke
         it is StudioPlanPreflightBlocker.LinksetDistanceExceeded
 }
 
+@Composable
 private fun buildPreflightMessages(
     mode: FloorplanEditorMode,
     compilation: FloorplanCompilationResult,
@@ -684,7 +699,10 @@ private fun buildPreflightMessages(
     val messages = ArrayList<Pair<String, StatusBadgeTone>>()
     if (compilation.totalPrimCount == 0) {
         val _ = messages.add(
-            "Tap the grid to draw walls or choose Room 8×6m to begin." to StatusBadgeTone.NEUTRAL,
+            viewerStringResource(
+                "world_build_floorplan_preflight_empty",
+                "Tap the grid to draw walls or choose Room 8×6m to begin.",
+            ) to StatusBadgeTone.NEUTRAL,
         )
         return messages
     }
@@ -692,20 +710,39 @@ private fun buildPreflightMessages(
         when (blocker) {
             is StudioPlanPreflightBlocker.LinksetLimitExceeded -> {
                 val _ = messages.add(
-                    "Exceeds ${blocker.maxPrims}-prim single linkset limit (${blocker.primCount} prims). Enable Auto-Split Linksets." to StatusBadgeTone.ERROR,
+                    viewerPluralStringResource(
+                        "world_build_floorplan_preflight_linkset_limit_exceeded",
+                        "Exceeds %1\$d-prim single linkset limit (%2\$d prim). Enable Auto-Split Linksets.",
+                        "Exceeds %1\$d-prim single linkset limit (%2\$d prims). Enable Auto-Split Linksets.",
+                        blocker.primCount,
+                        blocker.maxPrims,
+                        blocker.primCount,
+                    ) to StatusBadgeTone.ERROR,
                 )
             }
 
             is StudioPlanPreflightBlocker.LinksetDistanceExceeded -> {
                 val _ = messages.add(
-                    "Exceeds ${blocker.maxAllowedMeters.toInt()}m linkset span limit (${LocaleFormatters.formatTrimmedDecimal(blocker.maxDistanceMeters.toDouble(), 1)}m). Enable Auto-Split Linksets." to StatusBadgeTone.ERROR,
+                    viewerStringResource(
+                        "world_build_floorplan_preflight_linkset_span_exceeded",
+                        "Exceeds %1\$dm linkset span limit (%2\$sm). Enable Auto-Split Linksets.",
+                        blocker.maxAllowedMeters.toInt(),
+                        LocaleFormatters.formatTrimmedDecimal(blocker.maxDistanceMeters.toDouble(), 1),
+                    ) to StatusBadgeTone.ERROR,
                 )
             }
 
             is StudioPlanPreflightBlocker.InsufficientPrimCapacity -> {
                 if (mode == FloorplanEditorMode.LIVE) {
                     val _ = messages.add(
-                        "Parcel capacity exceeded: needs ${blocker.required} prims, only ${blocker.available} available." to StatusBadgeTone.ERROR,
+                        viewerPluralStringResource(
+                            "world_build_floorplan_preflight_parcel_capacity_exceeded",
+                            "Parcel capacity exceeded: needs %1\$d prim, only %2\$d available.",
+                            "Parcel capacity exceeded: needs %1\$d prims, only %2\$d available.",
+                            blocker.required,
+                            blocker.required,
+                            blocker.available,
+                        ) to StatusBadgeTone.ERROR,
                     )
                 }
             }
@@ -713,7 +750,10 @@ private fun buildPreflightMessages(
             StudioPlanPreflightBlocker.ParcelCreateDenied -> {
                 if (mode == FloorplanEditorMode.LIVE) {
                     val _ = messages.add(
-                        "Parcel permissions do not allow creating objects here." to StatusBadgeTone.ERROR,
+                        viewerStringResource(
+                            "world_build_floorplan_preflight_parcel_create_denied",
+                            "Parcel permissions do not allow creating objects here.",
+                        ) to StatusBadgeTone.ERROR,
                     )
                 }
             }
@@ -721,7 +761,10 @@ private fun buildPreflightMessages(
             StudioPlanPreflightBlocker.RlvaRezRestricted -> {
                 if (mode == FloorplanEditorMode.LIVE) {
                     val _ = messages.add(
-                        "RLVa restricts rezzing objects." to StatusBadgeTone.WARNING,
+                        viewerStringResource(
+                            "world_build_floorplan_preflight_rlva_rez_restricted",
+                            "RLVa restricts rezzing objects.",
+                        ) to StatusBadgeTone.WARNING,
                     )
                 }
             }
@@ -729,7 +772,10 @@ private fun buildPreflightMessages(
             StudioPlanPreflightBlocker.NotConnected -> {
                 if (mode == FloorplanEditorMode.LIVE) {
                     val _ = messages.add(
-                        "Not connected to a simulator. Export .pfs to rez later." to StatusBadgeTone.WARNING,
+                        viewerStringResource(
+                            "world_build_floorplan_preflight_not_connected",
+                            "Not connected to a simulator. Export .pfs to rez later.",
+                        ) to StatusBadgeTone.WARNING,
                     )
                 }
             }
@@ -737,7 +783,10 @@ private fun buildPreflightMessages(
             StudioPlanPreflightBlocker.ParcelUnavailable -> {
                 if (mode == FloorplanEditorMode.LIVE) {
                     val _ = messages.add(
-                        "Parcel information unavailable for preflight." to StatusBadgeTone.WARNING,
+                        viewerStringResource(
+                            "world_build_floorplan_preflight_parcel_unavailable",
+                            "Parcel information unavailable for preflight.",
+                        ) to StatusBadgeTone.WARNING,
                     )
                 }
             }
@@ -745,7 +794,10 @@ private fun buildPreflightMessages(
             StudioPlanPreflightBlocker.AnchorUnavailable -> {
                 if (mode == FloorplanEditorMode.LIVE) {
                     val _ = messages.add(
-                        "Rez anchor position unavailable." to StatusBadgeTone.WARNING,
+                        viewerStringResource(
+                            "world_build_floorplan_preflight_anchor_unavailable",
+                            "Rez anchor position unavailable.",
+                        ) to StatusBadgeTone.WARNING,
                     )
                 }
             }
@@ -760,9 +812,16 @@ private fun buildPreflightMessages(
     }
     if (preflight.offlineBudgetEvaluation?.isOverBudget == true) {
         val budget = preflight.offlineBudgetEvaluation?.targetBudget
-        val _ = messages.add(
-            "Advisory Land Impact (~${compilation.advisoryLandImpact.landImpact}) exceeds target parcel budget ($budget)." to StatusBadgeTone.WARNING,
-        )
+        if (budget != null) {
+            val _ = messages.add(
+                viewerStringResource(
+                    "world_build_floorplan_preflight_over_budget",
+                    "Advisory Land Impact (~%1\$d) exceeds target parcel budget (%2\$d).",
+                    compilation.advisoryLandImpact.landImpact,
+                    budget,
+                ) to StatusBadgeTone.WARNING,
+            )
+        }
     }
     return messages
 }

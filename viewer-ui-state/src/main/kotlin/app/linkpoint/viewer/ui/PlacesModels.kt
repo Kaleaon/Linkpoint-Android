@@ -5,6 +5,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.LandmarkFolderNode
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.tools.SlurlDestination
+import java.util.UUID
 
 data class QuickTeleportTarget(
     val region: String,
@@ -46,6 +47,8 @@ sealed interface LandmarkTreeDisplayRow {
 data class ResolvedLandmarkDestination(
     val destination: SlurlDestination,
     val slurl: String,
+    val regionId: UUID? = null,
+    val regionHandle: Long? = null,
 )
 
 /** Returns the first candidate URL that is a valid public `https://` URL without userinfo, or empty string. */

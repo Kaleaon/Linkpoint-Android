@@ -155,6 +155,52 @@ internal fun ViewerSession.setFlyingImpl(enabled: Boolean) {
     }
 }
 
+internal fun ViewerSession.setAlwaysFlyAfterTeleportImpl(enabled: Boolean) {
+    alwaysFlyAfterTeleport = enabled
+    if (!enabled) {
+        pendingFlyAfterTeleportArrival = false
+    }
+}
+
+/**
+ * Silently engage avatar flight on teleport arrival when [alwaysFlyAfterTeleport] is enabled,
+ * respecting connection state, seated state, and RLVa `@fly=n` restrictions without emitting
+ * user-facing error notices. Callers are responsible for transmitting the updated control flags
+ * via [sendAgentUpdate] (which both `TeleportLocal` and `AgentMovementComplete` already do).
+ */
+internal fun ViewerSession.engageFlightOnTeleportArrivalIfAllowed() {
+    var engaged = false
+    synchronized(sitStateLock) {
+        if (!alwaysFlyAfterTeleport) return
+        if (_state.value != ConnectionState.CONNECTED) return
+        if (_isSeated.value) return
+        if (!rlva.canFly()) return
+        synchronized(autoPilotLock) {
+            pendingFlyState = true
+            pendingFlyUntilMs = monotonicClock() + FLY_TRANSITION_GRACE_MS
+            controlFlags = controlFlags or AgentControl.FLY
+            _locomotion.update { cur ->
+                cur.copy(
+                    isFlying = true,
+                    isFalling = false,
+                    isPreJumping = false,
+                    isJumping = false,
+                    isLanding = false,
+                    isSoftLanding = false,
+                    isCrouching = false,
+                    isCrouchWalking = false,
+                )
+            }
+            // Publish isFlying last (see applyReconciledFlightStateLocked).
+            _isFlying.value = true
+            engaged = true
+        }
+    }
+    if (engaged) {
+        syncLslBridgeLocomotionState()
+    }
+}
+
 /**
  * Zeroes directional/turning inputs, clears transient sprint and primary fire, and preserves
  * flight (`AgentControl.FLY`), mouselook (`AgentControl.MOUSELOOK`), [alwaysRun], and posture.

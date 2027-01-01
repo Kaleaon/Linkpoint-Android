@@ -35,6 +35,7 @@ internal class AppearanceEditorUiState(
     showTintPickerDialogState: MutableState<Boolean>,
     alphaBodyMapOpenState: MutableState<Boolean>,
     selectedLayerIdsState: MutableState<Map<WearableType, UUID>>,
+    manualSectionOverridesState: MutableState<Map<String, Boolean>>,
 ) {
     var selectedSlot: WearableType by selectedSlotState
     var selectedShapeCategory: String by selectedShapeCategoryState
@@ -54,6 +55,7 @@ internal class AppearanceEditorUiState(
     var showTintPickerDialog: Boolean by showTintPickerDialogState
     var alphaBodyMapOpen: Boolean by alphaBodyMapOpenState
     var selectedLayerIds: Map<WearableType, UUID> by selectedLayerIdsState
+    var manualSectionOverrides: Map<String, Boolean> by manualSectionOverridesState
 }
 
 @Composable
@@ -83,6 +85,7 @@ internal fun rememberAppearanceEditorUiState(shapeCategories: List<String>): App
     val showTintPickerDialogState = remember { mutableStateOf(false) }
     val alphaBodyMapOpenState = remember { mutableStateOf(false) }
     val selectedLayerIdsState = remember { mutableStateOf<Map<WearableType, UUID>>(emptyMap()) }
+    val manualSectionOverridesState = remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
     return remember(
         selectedSlotState,
         selectedShapeCategoryState,
@@ -109,6 +112,7 @@ internal fun rememberAppearanceEditorUiState(shapeCategories: List<String>): App
             showTintPickerDialogState = showTintPickerDialogState,
             alphaBodyMapOpenState = alphaBodyMapOpenState,
             selectedLayerIdsState = selectedLayerIdsState,
+            manualSectionOverridesState = manualSectionOverridesState,
         )
     }
 }

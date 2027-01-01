@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.RobolectricViewportScanner
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -133,6 +134,108 @@ class RobolectricConfigGuardrailTest {
 
         val validFontScale = ValidFontScaleFixture::class.java.getDeclaredAnnotation(Config::class.java)!!
         assertTrue(validateConfig("ValidFontScaleFixture", validFontScale).isEmpty())
+    }
+
+    @Test
+    fun allAppRobolectricTestsFitWithinEffectiveWindowQualifiers() {
+        val errors = RobolectricViewportScanner.verifyAppRobolectricViewports(
+            canonicalQualifiers = CANONICAL_QUALIFIERS,
+        )
+        assertTrue(
+            "Robolectric viewport-vs-qualifier guardrail violations found (${errors.size}):\n" +
+                errors.joinToString("\n"),
+            errors.isEmpty(),
+        )
+    }
+
+    @Test
+    fun viewportScannerRejectsOversizedModifierSizeAgainstDefaultAndClassQualifiers() {
+        val defaultBounds = RobolectricViewportScanner.parseQualifierBounds(DEFAULT_PHONE_QUALIFIERS)!!
+        val unannotatedSample =
+            """
+            package app.linkpoint.viewer.ui
+            class SampleDesktopRobolectricTest {
+                @Test
+                fun clampedDesktopBar() {
+                    Box(modifier = Modifier.size(width = 1280.dp, height = 800.dp)) {}
+                }
+            }
+            """.trimIndent()
+
+        val defaultViolations = RobolectricViewportScanner.scanSource(
+            filePath = "SampleDesktopRobolectricTest.kt",
+            source = unannotatedSample,
+            defaultBounds = defaultBounds,
+            canonicalQualifiers = CANONICAL_QUALIFIERS,
+        )
+        assertEquals(1, defaultViolations.size)
+        assertEquals("clampedDesktopBar", defaultViolations.single().methodName)
+        assertEquals("w1280dp-h800dp-land", defaultViolations.single().recommendedQualifier)
+        assertTrue(defaultViolations.single().toString().contains("w1280dp-h800dp-land"))
+
+        val classClampedSample =
+            """
+            package app.linkpoint.viewer.ui
+            @Config(qualifiers = "w1024dp-h768dp-land")
+            class SampleWideDesktopRobolectricTest {
+                @Test
+                fun clamped1440DesktopShell() {
+                    Box(Modifier.size(1440.dp, 900.dp)) {}
+                }
+            }
+            """.trimIndent()
+
+        val classViolations = RobolectricViewportScanner.scanSource(
+            filePath = "SampleWideDesktopRobolectricTest.kt",
+            source = classClampedSample,
+            defaultBounds = defaultBounds,
+            canonicalQualifiers = CANONICAL_QUALIFIERS,
+        )
+        assertEquals(1, classViolations.size)
+        assertEquals("clamped1440DesktopShell", classViolations.single().methodName)
+        assertEquals("w1440dp-h900dp-land", classViolations.single().recommendedQualifier)
+    }
+
+    @Test
+    fun viewportScannerAllowsQualifiedOverlayAndRuntimeSetQualifiersTests() {
+        val defaultBounds = RobolectricViewportScanner.parseQualifierBounds(DEFAULT_PHONE_QUALIFIERS)!!
+        val validSample =
+            """
+            package app.linkpoint.viewer.ui
+            @Config(qualifiers = "w1024dp-h768dp-land")
+            class SampleValidDesktopRobolectricTest {
+                @Test
+                fun fitsClassQualifier() {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {}
+                }
+
+                @Test
+                @Config(qualifiers = "+de")
+                fun overlayPreservesClassQualifier() {
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {}
+                }
+
+                @Test
+                @Config(qualifiers = "w1440dp-h900dp-land")
+                fun methodLevelQualifierUnclamps1440() {
+                    Box(Modifier.size(width = 1440.dp, height = 900.dp)) {}
+                }
+
+                @Test
+                fun runtimeSetQualifiersUnclamps1440() {
+                    RuntimeEnvironment.setQualifiers("w1440dp-h900dp-land")
+                    Box(Modifier.size(width = 1440.dp, height = 900.dp)) {}
+                }
+            }
+            """.trimIndent()
+
+        val violations = RobolectricViewportScanner.scanSource(
+            filePath = "SampleValidDesktopRobolectricTest.kt",
+            source = validSample,
+            defaultBounds = defaultBounds,
+            canonicalQualifiers = CANONICAL_QUALIFIERS,
+        )
+        assertTrue("Expected no violations, got: $violations", violations.isEmpty())
     }
 
     private fun resolveCompiledTestClassesRoot(): File {

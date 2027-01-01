@@ -39,10 +39,14 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalAeroGlossHost
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedDensityTokens
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
@@ -84,6 +88,8 @@ fun resolveThemedInlineStatusBannerColors(
     lp: LinkpointColors,
     highContrast: Boolean = false,
     cardStyle: CardStyle? = null,
+    usesWireframeChromePolicy: Boolean = false,
+    neutralBorderColor: Color = cs.outlineVariant,
 ): ThemedInlineStatusBannerColors {
     val isTonal = cardStyle == CardStyle.TONAL
     val tonalBase = if (isTonal) {
@@ -93,7 +99,11 @@ fun resolveThemedInlineStatusBannerColors(
     }
     return when (tone) {
         StatusBadgeTone.ERROR -> ThemedInlineStatusBannerColors(
-            containerColor = cs.subtleContainerTint(ContainerTone.ERROR, highContrast = highContrast),
+            containerColor = cs.subtleContainerTint(
+                tone = ContainerTone.ERROR,
+                highContrast = highContrast,
+                brutalist = usesWireframeChromePolicy,
+            ),
             borderColor = cs.error,
             contentColor = cs.error,
         )
@@ -129,18 +139,37 @@ fun resolveThemedInlineStatusBannerColors(
         )
 
         StatusBadgeTone.PRIMARY -> ThemedInlineStatusBannerColors(
-            containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, highContrast = highContrast),
+            containerColor = cs.subtleContainerTint(
+                tone = ContainerTone.PRIMARY,
+                highContrast = highContrast,
+                brutalist = usesWireframeChromePolicy,
+            ),
             borderColor = cs.primary,
             contentColor = cs.primary,
         )
 
         StatusBadgeTone.NEUTRAL -> ThemedInlineStatusBannerColors(
             containerColor = if (isTonal) tonalBase else cs.surfaceContainerLow,
-            borderColor = cs.outlineVariant,
+            borderColor = neutralBorderColor,
             contentColor = cs.onSurfaceVariant,
         )
     }
 }
+
+fun resolveThemedInlineStatusBannerColors(
+    tone: StatusBadgeTone,
+    look: ResolvedLook,
+    cs: ColorScheme,
+    lp: LinkpointColors,
+): ThemedInlineStatusBannerColors = resolveThemedInlineStatusBannerColors(
+    tone = tone,
+    cs = cs,
+    lp = lp,
+    highContrast = look.highContrast,
+    cardStyle = look.look.card,
+    usesWireframeChromePolicy = look.usesWireframeChromePolicy,
+    neutralBorderColor = look.wireframeInactiveBorderColor(cs),
+)
 
 @Immutable
 data class ThemedInlineStatusBannerSurfaceStyle(
@@ -174,10 +203,9 @@ fun resolveThemedInlineStatusBannerSurfaceStyle(
 ): ThemedInlineStatusBannerSurfaceStyle {
     val colors = resolveThemedInlineStatusBannerColors(
         tone = tone,
+        look = look,
         cs = colorScheme,
         lp = linkpointColors,
-        highContrast = look.highContrast,
-        cardStyle = look.look.card,
     )
     val usesCardRule = look.look.card == CardStyle.RULE || look.look.card == CardStyle.QUIET
     val borderColor = if (look.look.card == CardStyle.TONAL && !look.highContrast) null else colors.borderColor
@@ -197,6 +225,7 @@ fun resolveThemedInlineStatusBannerForegroundColors(
     inFrostedHost: Boolean = false,
     containerColor: Color = Color.Unspecified,
     hostBackdropColor: Color? = null,
+    inAeroGlossHost: Boolean = false,
 ): ThemedInlineStatusBannerForegroundColors {
     val rawContentColor = when (tone) {
         StatusBadgeTone.ERROR -> colorScheme.error
@@ -205,14 +234,19 @@ fun resolveThemedInlineStatusBannerForegroundColors(
         StatusBadgeTone.PRIMARY -> colorScheme.primary
         StatusBadgeTone.NEUTRAL -> colorScheme.onSurfaceVariant
     }
-    val hasFrostedEnvelope = inFrostedHost && look.frostedCardEnvelope.isNotEmpty()
+    val hasFrostedEnvelope = !look.highContrast && inFrostedHost && look.frostedCardEnvelope.isNotEmpty()
     val isRuleOrQuietCard = look.look.card == CardStyle.RULE || look.look.card == CardStyle.QUIET
-    val shouldCalibrateAgainstHost = !hasFrostedEnvelope && (isRuleOrQuietCard || hostBackdropColor != null)
-    val isTonalOpaqueTone = look.look.card == CardStyle.TONAL &&
-        !hasFrostedEnvelope &&
-        containerColor != Color.Unspecified &&
-        (tone == StatusBadgeTone.WARNING || tone == StatusBadgeTone.POSITIVE || tone == StatusBadgeTone.NEUTRAL)
-    val effectiveBannerBackground = if (shouldCalibrateAgainstHost) {
+    val contrastBackgrounds = if (hasFrostedEnvelope) {
+        if (containerColor != Color.Unspecified && containerColor.alpha > 0f && containerColor.alpha < 1f) {
+            (
+                look.frostedCardEnvelope + look.frostedCardEnvelope.map { bg ->
+                    ColorContrast.compositeOver(containerColor, bg)
+                }
+                ).distinct()
+        } else {
+            look.frostedCardEnvelope
+        }
+    } else {
         val normalizedContainer = containerColor.takeIf { it != Color.Unspecified }?.let { raw ->
             resolveThemedSurfaceContainerColor(
                 look = look,
@@ -221,92 +255,92 @@ fun resolveThemedInlineStatusBannerForegroundColors(
                 containerColor = raw,
             )
         }
-        resolveEffectiveHostBackdropColor(
-            containerColor = normalizedContainer,
-            parentBackdropColor = hostBackdropColor,
-            fallbackSurface = colorScheme.surface,
-        )
-    } else {
-        null
-    }
-    val effectiveEnvelope = if (
-        hasFrostedEnvelope &&
-        containerColor != Color.Unspecified &&
-        containerColor.alpha < 1f
-    ) {
-        look.frostedCardEnvelope + look.frostedCardEnvelope.map { bg ->
-            ColorContrast.compositeOver(containerColor, bg)
-        }
-    } else {
-        look.frostedCardEnvelope
-    }
-    val contentColor = when {
-        hasFrostedEnvelope &&
-            (tone == StatusBadgeTone.ERROR || tone == StatusBadgeTone.PRIMARY) &&
-            containerColor != Color.Unspecified &&
-            containerColor.alpha < 1f -> {
-            ColorContrast.ensureMinContrastAgainstAll(
-                fg = rawContentColor,
-                backgrounds = effectiveEnvelope,
-                minRatio = look.textFloor,
+        val baseBackgrounds = if (
+            hostBackdropColor == null &&
+            normalizedContainer != null &&
+            normalizedContainer != Color.Unspecified &&
+            normalizedContainer.alpha > 0f &&
+            normalizedContainer.alpha < 1f
+        ) {
+            listOf(
+                colorScheme.surface,
+                colorScheme.surfaceContainerHigh,
+                colorScheme.surfaceContainerHighest,
+            ).map { bg ->
+                ColorContrast.compositeOver(normalizedContainer, bg)
+            }.distinct()
+        } else {
+            listOf(
+                resolveEffectiveHostBackdropColor(
+                    containerColor = normalizedContainer,
+                    parentBackdropColor = hostBackdropColor,
+                    fallbackSurface = colorScheme.surface,
+                ),
             )
         }
+        when {
+            !look.highContrast && (inAeroGlossHost || look.surfaceTreatment == SurfaceTreatment.GLOSS) -> {
+                val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, linkpointColors)
+                (
+                    baseBackgrounds + baseBackgrounds.map { bg ->
+                        ColorContrast.aeroGlossCompositedSurface(
+                            base = bg,
+                            highlight = glossHighlight,
+                        )
+                    }
+                    ).distinct()
+            }
 
-        effectiveBannerBackground != null -> {
-            ColorContrast.ensureMinContrast(
-                fg = rawContentColor,
-                bg = effectiveBannerBackground,
-                minRatio = look.textFloor,
-            )
+            !look.highContrast && look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> {
+                baseBackgrounds.flatMap { bg ->
+                    val opaqueBg = bg.copy(alpha = 1f)
+                    val isLightBackdrop = ColorContrast.isLightSurface(opaqueBg)
+                    val porcelainHighlight = ColorContrast.aquaPorcelainHighlightFor(
+                        colorScheme = colorScheme,
+                        isLightBackdrop = isLightBackdrop,
+                        specularHighlight = look.specularHighlight,
+                    )
+                    ColorContrast.aquaPorcelainCompositeEnvelope(
+                        base = opaqueBg,
+                        highlight = porcelainHighlight,
+                        shadow = colorScheme.scrim,
+                        isLightBackdrop = isLightBackdrop,
+                    )
+                }.distinct()
+            }
+
+            else -> baseBackgrounds
         }
-
-        isTonalOpaqueTone -> {
-            ColorContrast.ensureMinContrast(
-                fg = rawContentColor,
-                bg = containerColor.copy(alpha = 1f),
-                minRatio = look.textFloor,
-            )
-        }
-
-        else -> rawContentColor
     }
+    val contentColor = ColorContrast.ensureMinContrastAgainstAll(
+        fg = rawContentColor,
+        backgrounds = contrastBackgrounds,
+        minRatio = look.textFloor,
+    )
     val rawIconTint = when (tone) {
         StatusBadgeTone.WARNING -> linkpointColors.warn
         StatusBadgeTone.POSITIVE -> linkpointColors.ok
         else -> contentColor
     }
-    val iconTint = when {
-        hasFrostedEnvelope &&
-            (tone == StatusBadgeTone.WARNING || tone == StatusBadgeTone.POSITIVE) -> {
-            ColorContrast.ensureMinContrastAgainstAll(
-                fg = rawIconTint,
-                backgrounds = effectiveEnvelope,
-                minRatio = look.chromeFloor,
-            )
-        }
-
-        effectiveBannerBackground != null -> {
-            ColorContrast.ensureMinContrast(
-                fg = rawIconTint,
-                bg = effectiveBannerBackground,
-                minRatio = look.chromeFloor,
-            )
-        }
-
-        isTonalOpaqueTone -> {
-            ColorContrast.ensureMinContrast(
-                fg = rawIconTint,
-                bg = containerColor.copy(alpha = 1f),
-                minRatio = look.chromeFloor,
-            )
-        }
-
-        else -> rawIconTint
-    }
+    val iconTint = ColorContrast.ensureMinContrastAgainstAll(
+        fg = rawIconTint,
+        backgrounds = contrastBackgrounds,
+        minRatio = look.chromeFloor,
+    )
     return ThemedInlineStatusBannerForegroundColors(
         contentColor = contentColor,
         iconTint = iconTint,
     )
+}
+
+fun resolveThemedInlineStatusBannerVerticalPadding(
+    densityTokens: ResolvedDensityTokens,
+    hasTrailingAction: Boolean,
+    hasBottomAction: Boolean,
+): Dp = if (hasTrailingAction && !hasBottomAction) {
+    densityTokens.compactSpacing
+} else {
+    densityTokens.rowVerticalPadding
 }
 
 fun resolveThemedInlineStatusBannerHorizontalPadding(
@@ -334,6 +368,7 @@ fun resolveThemedInlineStatusBannerStyle(
     linkpointColors: LinkpointColors,
     inFrostedHost: Boolean = false,
     hostBackdropColor: Color? = null,
+    inAeroGlossHost: Boolean = false,
 ): ThemedInlineStatusBannerStyle {
     val surface = resolveThemedInlineStatusBannerSurfaceStyle(
         tone = tone,
@@ -349,6 +384,7 @@ fun resolveThemedInlineStatusBannerStyle(
         inFrostedHost = inFrostedHost,
         containerColor = surface.containerColor,
         hostBackdropColor = hostBackdropColor,
+        inAeroGlossHost = inAeroGlossHost,
     )
     return ThemedInlineStatusBannerStyle(
         role = surface.role,
@@ -391,10 +427,12 @@ fun ThemedInlineStatusBanner(
     markTitleAsHeading: Boolean = false,
     messageMaxLines: Int = Int.MAX_VALUE,
     titleModifier: Modifier = Modifier,
+    messageModifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val densityTokens = LocalLinkpointDensity.current
     val hostBackdropColor = LocalThemedSurfaceBackdropColor.current
     val surfaceStyle = resolveThemedInlineStatusBannerSurfaceStyle(
         tone = tone,
@@ -402,7 +440,11 @@ fun ThemedInlineStatusBanner(
         colorScheme = cs,
         linkpointColors = lp,
     )
-    val verticalPad = if (trailingAction != null && bottomAction == null) 6.dp else 10.dp
+    val verticalPad = resolveThemedInlineStatusBannerVerticalPadding(
+        densityTokens = densityTokens,
+        hasTrailingAction = trailingAction != null,
+        hasBottomAction = bottomAction != null,
+    )
     val liveRegionModifier = when (liveRegionMode) {
         LiveRegionMode.Assertive -> Modifier.linkpointAssertiveAlert(
             announcement = liveRegionAnnouncement,
@@ -437,6 +479,7 @@ fun ThemedInlineStatusBanner(
             inFrostedHost = LocalFrostedBackdropHost.current,
             containerColor = surfaceStyle.containerColor,
             hostBackdropColor = hostBackdropColor,
+            inAeroGlossHost = LocalAeroGlossHost.current,
         )
         val horizontalPad = resolveThemedInlineStatusBannerHorizontalPadding(
             look = innerLook,
@@ -490,6 +533,7 @@ fun ThemedInlineStatusBanner(
                                 color = foreground.contentColor,
                                 maxLines = messageMaxLines,
                                 overflow = messageOverflow,
+                                modifier = messageModifier,
                             )
                         }
                     } else {
@@ -499,7 +543,7 @@ fun ThemedInlineStatusBanner(
                             color = foreground.contentColor,
                             maxLines = messageMaxLines,
                             overflow = messageOverflow,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).then(messageModifier),
                         )
                     }
                     trailingAction?.invoke()

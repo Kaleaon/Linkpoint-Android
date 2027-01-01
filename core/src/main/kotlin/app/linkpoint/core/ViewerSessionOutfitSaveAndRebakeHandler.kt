@@ -71,12 +71,14 @@ private suspend fun ViewerSession.saveCurrentOutfitResultLocked(outfitName: Stri
         }
     }
 
+    val invForPlan = _inventory.value
     val plan = OutfitLinkPlanner.plan(
-        inventory = _inventory.value,
+        inventory = invForPlan,
         cofId = cofId,
         wornWearables = wornWearables.value,
         confirmedMissingItemIds = confirmedMissingInventoryItemIds,
         activeGestures = _activeGestures.value,
+        liveWornAttachments = collectLiveWornAttachmentsForOutfitPlan(invForPlan),
         resolveWearableSlot = { item, state -> resolveWearableSlot(item, state) },
     )
     val linkRequests = plan.linkRequests
@@ -333,6 +335,7 @@ private suspend fun ViewerSession.updateCurrentOutfitInPlaceLocked(targetFolderI
         wornWearables = wornWearables.value,
         confirmedMissingItemIds = confirmedMissingInventoryItemIds,
         activeGestures = _activeGestures.value,
+        liveWornAttachments = collectLiveWornAttachmentsForOutfitPlan(inv),
         resolveWearableSlot = { item, state -> resolveWearableSlot(item, state) },
     )
     val desiredLinksByTarget = plan.desiredLinksByTarget
@@ -558,6 +561,18 @@ private suspend fun ViewerSession.updateCurrentOutfitInPlaceLocked(targetFolderI
         systemReason = updateReason,
     )
 }
+
+private fun ViewerSession.collectLiveWornAttachmentsForOutfitPlan(
+    inventory: InventoryState,
+): List<LiveWornAttachment>? = LivePermanentAttachmentCollector.collect(
+    inventory = inventory,
+    attachedItemIds = attachmentStateReconciler.snapshotAttachedItemIds(),
+    scene = scene,
+    selfId = agentIdBacking,
+    resolveWearableSlot = ::resolveWearableSlot,
+    isRecentlyDetachedSceneObject = attachmentStateReconciler::isRecentlyDetachedSceneObject,
+    isRecentlyDetachedId = attachmentStateReconciler::isRecentlyDetached,
+).toPlannerInputOrNull()
 
 private fun ViewerSession.checkOutfitUpdateFolderProtection(
     inv: InventoryState,

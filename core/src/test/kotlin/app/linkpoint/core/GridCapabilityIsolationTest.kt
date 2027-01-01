@@ -6,20 +6,30 @@ import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.GridCapabilityProfile
 import app.linkpoint.core.net.GridCapabilitySeparator
 import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LegacyAlphaMode
+import app.linkpoint.core.scene.LegacyMaterial
+import app.linkpoint.core.scene.LegacyMaterialCodec
 import app.linkpoint.core.scene.LegacyMaterialFetcher
+import app.linkpoint.core.scene.LegacyMaterialPutEntry
 import app.linkpoint.core.scene.MaterialFetcher
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.ViewerSessionOxpExportAdapter
 import app.linkpoint.core.voice.IceServerConfig
 import app.linkpoint.core.voice.VoiceAvailability
 import app.linkpoint.core.voice.VoiceController
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -507,6 +517,169 @@ class GridCapabilityIsolationTest {
             assertEquals(GridCacheKey.fromGrid(Grid.LOCAL), session.gridCapabilityProfile.value.gridCacheKey)
             assertEquals(GridPlatform.LOCAL, session.gridCapabilityProfile.value.platform)
             assertEquals(Grid.LOCAL.key, session.voice.gridKey)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun legacyMaterialExternalWritersDoNotPolluteOrEvictNewGridAfterClear() = runBlocking {
+        val scope = liveIoTestScope()
+        try {
+            val exportMatId = UUID.fromString("77000000-0000-0000-0000-000000000001")
+            val commitPrevMatId = UUID.fromString("77000000-0000-0000-0000-000000000002")
+            val commitNewMatId = UUID.fromString("77000000-0000-0000-0000-000000000003")
+
+            val agniExportMat = LegacyMaterial(LegacyAlphaMode.MASK, 64)
+            val agniCommitMat = LegacyMaterial(LegacyAlphaMode.MASK, 96)
+            val osgridMat = LegacyMaterial(LegacyAlphaMode.BLEND, 224)
+
+            val agniExportBody = Llsd.toXml(
+                mapOf(
+                    "Zipped" to LegacyMaterialCodec.zlibCompress(
+                        app.linkpoint.core.llsd.LlsdBinary.encode(
+                            listOf(
+                                mapOf(
+                                    "ID" to LegacyMaterialCodec.uuidToBytes(exportMatId),
+                                    "Material" to mapOf(
+                                        "DiffuseAlphaMode" to agniExportMat.diffuseAlphaMode.wireValue,
+                                        "AlphaMaskCutoff" to agniExportMat.alphaMaskCutoff,
+                                    ),
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            ).toByteArray(Charsets.UTF_8)
+            val agniCommitBody = Llsd.toXml(
+                mapOf(
+                    "Zipped" to LegacyMaterialCodec.zlibCompress(
+                        app.linkpoint.core.llsd.LlsdBinary.encode(
+                            listOf(
+                                mapOf(
+                                    "ID" to LegacyMaterialCodec.uuidToBytes(commitNewMatId),
+                                    "Material" to mapOf(
+                                        "DiffuseAlphaMode" to agniCommitMat.diffuseAlphaMode.wireValue,
+                                        "AlphaMaskCutoff" to agniCommitMat.alphaMaskCutoff,
+                                    ),
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            ).toByteArray(Charsets.UTF_8)
+
+            val postStarted = CompletableDeferred<Unit>()
+            val releasePost = CompletableDeferred<Unit>()
+            val putStarted = CompletableDeferred<Unit>()
+            val releasePut = CompletableDeferred<Unit>()
+
+            val http = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    val _ = postStarted.complete(Unit)
+                    releasePost.await()
+                    return HttpResponse(200, agniExportBody)
+                }
+
+                override suspend fun put(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    val _ = putStarted.complete(Unit)
+                    releasePut.await()
+                    return HttpResponse(200, agniCommitBody)
+                }
+            }
+
+            val session = createTestViewerSession(http, scope)
+            session.setActiveGrid(Grid.AGNI)
+            session._state.value = ConnectionState.CONNECTED
+            session._capabilities.value = mapOf("RenderMaterials" to "https://agni.example/cap/render-materials")
+            session.scene.putForTest(
+                SimObject(
+                    localId = 7001L,
+                    fullId = UUID.fromString("77000000-0000-0000-0000-000000007001"),
+                    pcode = PCode.PRIM,
+                    textures = TextureEntry(
+                        FaceAppearance(
+                            textureId = FaceAppearance.BLANK_ID,
+                            color = floatArrayOf(1f, 1f, 1f, 1f),
+                            repeatU = 1f,
+                            repeatV = 1f,
+                            glow = 0f,
+                            materialId = commitPrevMatId,
+                        ),
+                        emptyMap(),
+                    ),
+                ),
+            )
+
+            val legacyMaterials = LegacyMaterialFetcher(
+                http = http,
+                scope = scope,
+                capability = { session.capabilities.value["RenderMaterials"] },
+                batchDelayMs = 0L,
+            )
+            val exportAdapter = ViewerSessionOxpExportAdapter(session = session, legacyMaterialFetcher = legacyMaterials)
+
+            // Launch both async external writers against Agni.
+            val exportJob = async { exportAdapter.fetchLegacyMaterials(listOf(exportMatId)) }
+            val commitJob = async {
+                session.commitLegacyFaceMaterialsBatch(
+                    entries = listOf(LegacyMaterialPutEntry(localId = 7001L, face = 0, material = agniCommitMat)),
+                    legacyMaterialFetcher = legacyMaterials,
+                )
+            }
+            withTimeout(5_000L) {
+                postStarted.await()
+                putStarted.await()
+            }
+
+            // Switch to OSgrid, clear the shared cache, and populate an OSgrid material at commitPrevMatId.
+            legacyMaterials.clear()
+            session.setActiveGrid(Grid.OSGRID)
+            legacyMaterials.put(commitPrevMatId, osgridMat)
+            val osgridVersion = legacyMaterials.completionVersion
+
+            // Release both delayed Agni HTTP responses.
+            val _ = releasePost.complete(Unit)
+            val _ = releasePut.complete(Unit)
+
+            val exported = withTimeout(5_000L) { exportJob.await() }
+            assertEquals(agniExportMat, exported[exportMatId])
+            assertTrue(withTimeout(5_000L) { commitJob.await() })
+
+            // Verify zero Agni writes or invalidations touched OSgrid's cache.
+            assertNull("Agni OXP export must not leak into OSgrid cache", legacyMaterials.peek(exportMatId))
+            assertNull("Agni PUT commit must not leak into OSgrid cache", legacyMaterials.peek(commitNewMatId))
+            assertEquals(
+                "Agni PUT invalidation must not evict OSgrid cache entry",
+                osgridMat,
+                legacyMaterials.peek(commitPrevMatId),
+            )
+            assertEquals(
+                "Stale Agni writers must not bump OSgrid completionVersion",
+                osgridVersion,
+                legacyMaterials.completionVersion,
+            )
         } finally {
             scope.cancel()
         }

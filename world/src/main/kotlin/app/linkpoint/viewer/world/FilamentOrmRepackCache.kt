@@ -6,6 +6,7 @@ import app.linkpoint.viewer.world.shared.BoundedGpuLruCache
 import app.linkpoint.viewer.world.shared.OrmRepackKey
 import app.linkpoint.viewer.world.shared.OrmRepackResult
 import app.linkpoint.viewer.world.shared.RenderMemoryBudget
+import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.hasDisallowedTextureId
 import app.linkpoint.viewer.world.shared.referencesSourceTexture
 import com.google.android.filament.Engine
@@ -121,10 +122,8 @@ internal class FilamentOrmRepackCache(
             val uploaded = uploadPackedFilamentTexture(
                 engine = engine,
                 data = packed.data,
-                expectedPixelFormat = TexturePixelFormat.RGBA8,
-                internalFormat = Texture.InternalFormat.RGBA8,
-                uploadFormat = Texture.Format.RGBA,
-                bytesPerPixel = 4,
+                expectedUncompressedFormat = TexturePixelFormat.RGBA8,
+                colorSpace = TextureColorSpace.LINEAR,
                 stagingPool = stagingPool,
             ) ?: return null
             return Entry(

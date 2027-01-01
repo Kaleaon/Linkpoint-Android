@@ -9,15 +9,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
@@ -49,7 +49,6 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.TonalSurfaceTier
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedNavigationBarItem
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 
@@ -285,22 +284,26 @@ internal fun M3ExpressiveShell(
                 }
             },
             bottomBar = {
-                val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
-                    viewportWidthDp = state.viewportWidthDp ?: rememberWindowWidthDp(),
-                )
-                val m3AvailableWidthDp = bookLeadingPaneWidthDp
-                    ?: state.viewportWidthDp?.takeIf { it > 0.dp }
-                    ?: LocalCompactNavBarAvailableWidth.current
-                    ?: rememberCompactNavBarAvailableWidthDp()
-                val m3NeedsOverflowScroll = rememberCompactNavBarNeedsOverflowScroll(
-                    items = state.navLayout.compactItems,
-                    labelStyle = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    casing = ShellTabLabelCasing.DEFAULT,
-                    barHorizontalPadding = 0.dp,
-                    interTabSpacing = 0.dp,
-                    tabHorizontalPadding = 4.dp,
-                    availableWidthDp = m3AvailableWidthDp,
-                )
+                val densityTokens = LocalLinkpointDensity.current
+                val tabContainerShape = look.cardShape
+                val navBarHorizontalPadding = 4.dp
+                val navBarInterTabSpacing = 2.dp
+                val nonScrollTabHorizontalPadding = 2.dp
+                val explicitViewportWidthDp = state.viewportWidthDp?.takeIf { it > 0.dp }
+                val bookLeadingPaneWidthDp = explicitViewportWidthDp?.let {
+                    rememberBookLeadingPaneWidthDp(viewportWidthDp = it)
+                }
+                val horizontalInsetWidthDp = if (explicitViewportWidthDp != null) {
+                    rememberSafeAreaChromeHorizontalInsetWidthDp(
+                        bookLeadingPaneOnly = bookLeadingPaneWidthDp != null,
+                    )
+                } else {
+                    0.dp
+                }
+                val availableWidthDpOverride = explicitViewportWidthDp?.let { explicitWidth ->
+                    ((bookLeadingPaneWidthDp ?: explicitWidth) - horizontalInsetWidthDp).coerceAtLeast(0.dp)
+                }
+                val selectedBarIconColor = selectedCompressedRailTextColor
                 Column {
                     if (portraitNavTopDividerThickness != null) {
                         ThemedHorizontalDivider(
@@ -308,119 +311,98 @@ internal fun M3ExpressiveShell(
                             modifier = Modifier.testTag(M3_EXPRESSIVE_PORTRAIT_NAV_TOP_DIVIDER_TAG),
                         )
                     }
-                    if (rememberShouldScrollCompactNavBar() || bookLeadingPaneWidthDp != null || m3NeedsOverflowScroll) {
-                        val tabContainerShape = look.cardShape
-                        ShellBottomBarContainer(
-                            minHeight = dockBarHeight,
-                            color = cs.surfaceContainerHigh,
-                            tonalElevation = chromeTonalElevation,
-                            shadowElevation = chromeElevation,
-                            modifier = Modifier.testTag("shell_m3_expressive_dock"),
-                        ) {
-                            val densityTokens = LocalLinkpointDensity.current
-                            AdaptiveCompactNavBar(
-                                items = state.navLayout.compactItems,
-                                selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
-                                forceScroll = true,
-                                contentPadding = PaddingValues(
-                                    horizontal = densityTokens.compactSpacing,
-                                    vertical = densityTokens.compactSpacing,
-                                ),
-                                scrollHorizontalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
-                                minScrollItemWidth = 56.dp,
-                            ) { dest, itemModifier, _ ->
-                                val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
-                                Column(
-                                    modifier = itemModifier
-                                        .defaultMinSize(minWidth = 56.dp, minHeight = 52.dp)
-                                        .clip(tabContainerShape)
-                                        .shellTabSelectable(
-                                            selected = active,
-                                            shape = tabContainerShape,
-                                            onClick = { state.onSelectDestination(dest) },
+                    ShellBottomBarContainer(
+                        minHeight = dockBarHeight,
+                        color = cs.surfaceContainerHigh,
+                        tonalElevation = chromeTonalElevation,
+                        shadowElevation = chromeElevation,
+                        verticalArrangement = Arrangement.Center,
+                        availableWidthDpOverride = availableWidthDpOverride,
+                        containerModifier = Modifier.testTag("shell_m3_expressive_dock"),
+                    ) {
+                        AdaptiveCompactNavBar(
+                            items = state.navLayout.compactItems,
+                            selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
+                            contentPadding = PaddingValues(
+                                horizontal = navBarHorizontalPadding,
+                                vertical = densityTokens.microSpacing,
+                            ),
+                            horizontalArrangement = Arrangement.spacedBy(navBarInterTabSpacing),
+                            scrollHorizontalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                            minScrollItemWidth = 56.dp,
+                            overflowFadeColor = cs.surfaceContainerHigh,
+                            overflowLabelStyle = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            overflowLabelCasing = ShellTabLabelCasing.DEFAULT,
+                            overflowTabHorizontalPadding = nonScrollTabHorizontalPadding,
+                        ) { dest, itemModifier, isScrollable ->
+                            val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
+                            Column(
+                                modifier = itemModifier
+                                    .defaultMinSize(
+                                        minWidth = if (isScrollable) 56.dp else 48.dp,
+                                        minHeight = 52.dp,
+                                    )
+                                    .clip(tabContainerShape)
+                                    .shellTabSelectable(
+                                        selected = active,
+                                        shape = tabContainerShape,
+                                        onClick = { state.onSelectDestination(dest) },
+                                    )
+                                    .semantics { selected = active }
+                                    .padding(
+                                        horizontal = if (isScrollable) {
+                                            densityTokens.microSpacing
+                                        } else {
+                                            nonScrollTabHorizontalPadding
+                                        },
+                                        vertical = if (isScrollable) densityTokens.compactSpacing else densityTokens.microSpacing,
+                                    )
+                                    .testTag("nav_tab_${dest.testTagKey}"),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .then(
+                                            if (isScrollable) {
+                                                Modifier
+                                                    .widthIn(min = 48.dp, max = 64.dp)
+                                                    .heightIn(min = 32.dp)
+                                            } else {
+                                                Modifier
+                                                    .widthIn(max = 64.dp)
+                                                    .fillMaxWidth()
+                                                    .heightIn(min = 32.dp)
+                                            },
                                         )
-                                        .semantics { selected = active }
+                                        .clip(navShape)
+                                        .background(if (active) cs.primaryContainer else Color.Transparent)
                                         .padding(
-                                            horizontal = densityTokens.microSpacing,
-                                            vertical = densityTokens.compactSpacing,
-                                        )
-                                        .testTag("nav_tab_${dest.testTagKey}"),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                                            horizontal = if (isScrollable) {
+                                                densityTokens.textButtonHorizontalPadding
+                                            } else {
+                                                0.dp
+                                            },
+                                            vertical = densityTokens.microSpacing,
+                                        ),
+                                    contentAlignment = Alignment.Center,
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(navShape)
-                                            .background(if (active) cs.primaryContainer else Color.Transparent)
-                                            .padding(
-                                                horizontal = densityTokens.textButtonHorizontalPadding,
-                                                vertical = densityTokens.microSpacing,
-                                            ),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        ShellBadgedTabIcon(
-                                            destination = dest,
-                                            badgeCount = state.badgeCount(dest),
-                                            tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                            iconSize = 24.dp,
-                                            active = active,
-                                        )
-                                    }
-                                    Text(
-                                        text = localizedTabLabel(dest),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (active) selectedBarTextColor else cs.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        softWrap = false,
+                                    ShellBadgedTabIcon(
+                                        destination = dest,
+                                        badgeCount = state.badgeCount(dest),
+                                        tint = if (active) selectedBarIconColor else cs.onSurfaceVariant,
+                                        iconSize = 24.dp,
+                                        active = active,
                                     )
                                 }
-                            }
-                        }
-                    } else {
-                        NavigationBar(
-                            containerColor = cs.surfaceContainerHigh,
-                            tonalElevation = chromeTonalElevation,
-                            windowInsets = safeAreaChromeInsets().only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
-                            modifier = Modifier
-                                .heightIn(min = dockBarHeight)
-                                .testTag("shell_m3_expressive_dock"),
-                        ) {
-                            state.navLayout.compactItems.forEach { dest ->
-                                val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
-                                ThemedNavigationBarItem(
-                                    selected = active,
-                                    onClick = { state.onSelectDestination(dest) },
-                                    icon = {
-                                        ShellBadgedTabIcon(
-                                            destination = dest,
-                                            badgeCount = state.badgeCount(dest),
-                                            tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                            iconSize = 24.dp,
-                                            active = active,
-                                        )
-                                    },
-                                    label = {
-                                        Text(
-                                            text = localizedTabLabel(dest),
-                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = cs.onPrimaryContainer,
-                                        selectedTextColor = selectedBarTextColor,
-                                        indicatorColor = cs.primaryContainer,
-                                        unselectedIconColor = cs.onSurfaceVariant,
-                                        unselectedTextColor = cs.onSurfaceVariant,
-                                    ),
-                                    playInteractionSound = false,
-                                    modifier = Modifier
-                                        .compactTabFullLabelSemantics(destination = dest, isScrollable = false)
-                                        .semantics { selected = active }
-                                        .testTag("nav_tab_${dest.testTagKey}"),
+                                Text(
+                                    text = localizedTabLabel(dest),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (active) selectedBarTextColor else cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                    softWrap = false,
                                 )
                             }
                         }

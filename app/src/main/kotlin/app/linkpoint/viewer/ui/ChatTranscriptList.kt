@@ -90,6 +90,9 @@ internal fun TranscriptList(
     onToggleBlock: ((id: UUID, name: String, isObject: Boolean, currentlyMuted: Boolean) -> Unit)? = null,
     onOpenProfile: ((id: UUID, name: String) -> Unit)? = null,
     onSendIm: ((id: UUID, name: String) -> Unit)? = null,
+    onFocusCamera: ((id: UUID, name: String) -> Unit)? = null,
+    nearbyResidentIds: Set<UUID> = emptySet(),
+    rlvaAllowsCameraLookup: Boolean = true,
     onTeleportLandmark: ((SlurlDestination) -> Unit)? = null,
     onViewLandmarkOnMap: ((SlurlDestination) -> Unit)? = null,
     onSaveLandmark: ((SlurlDestination) -> Unit)? = null,
@@ -127,6 +130,8 @@ internal fun TranscriptList(
     chatTextColors: Map<ChatColorSource, Long> = emptyMap(),
     friendIds: Set<UUID> = emptySet(),
     onQuickReplyMirrored: ((MirroredReplyTarget) -> Unit)? = null,
+    isMessageBookmarked: ((TranscriptMessage) -> Boolean)? = null,
+    onToggleBookmark: ((ChatMessageActionTarget) -> Unit)? = null,
     clock: Clock = Clock.systemDefaultZone(),
 ) {
     ChatDraftRecompositionHooks.onTranscriptListComposed?.invoke()
@@ -181,6 +186,7 @@ internal fun TranscriptList(
                     onToggleBlock?.invoke(id, name, isObject, currentlyMuted)
                 },
                 onSendIm = onSendIm,
+                onFocusCamera = onFocusCamera,
                 onTranslateMessage = onTranslateMessage?.let { translate ->
                     { action -> translate(action.messageId, action.bodyText) }
                 },
@@ -189,6 +195,7 @@ internal fun TranscriptList(
                     { uri -> handler(uri, target.senderName) }
                 },
                 onCopyLink = { uri -> copyTextToClipboard(context, linkClipboardLabel, uri) },
+                onToggleBookmark = onToggleBookmark,
             )
         }
     }
@@ -233,6 +240,14 @@ internal fun TranscriptList(
             hasSendImHandler = onSendIm != null,
             msg = msg,
             selfId = selfId,
+        )
+        val canFocusCamera = canFocusCameraForMessage(
+            readOnly = readOnly,
+            hasFocusCameraHandler = onFocusCamera != null,
+            msg = msg,
+            selfId = selfId,
+            nearbyResidentIds = nearbyResidentIds,
+            rlvaAllowsLookup = rlvaAllowsCameraLookup,
         )
         val isMuted = senderId != null && senderId in mutedIds
         val landmarks = remember(msg.bodyText, readOnly) {
@@ -279,9 +294,12 @@ internal fun TranscriptList(
                     canBlock = canBlock,
                     isMuted = isMuted,
                     canSendIm = canSendIm,
+                    canFocusCamera = canFocusCamera,
                     canTranslate = canTranslate,
                     isTranslated = translatedEntry != null,
                     showingOriginal = translatedEntry?.showingOriginal == true,
+                    timestampMs = msg.timestampMs,
+                    isBookmarked = isMessageBookmarked?.invoke(msg) == true,
                 )
             }
         }
