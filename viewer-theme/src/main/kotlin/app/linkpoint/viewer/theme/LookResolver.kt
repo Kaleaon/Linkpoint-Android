@@ -685,11 +685,13 @@ object LookResolver {
         isSharpBevel: Boolean = false,
         isChamfer: Boolean = false,
         chamferMode: ChamferMode? = null,
+        layout: LayoutPack? = null,
     ): ResolvedDesktopTaskbarChrome = resolveDesktopTaskbarChromeInternal(
         desktopAdaptation = desktopAdaptation,
         isSharpBevel = isSharpBevel,
         isChamfer = isChamfer,
         chamferMode = chamferMode,
+        layout = layout,
     )
 
     /**

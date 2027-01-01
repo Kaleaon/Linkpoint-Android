@@ -50,6 +50,7 @@ import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -175,8 +176,9 @@ private val VOICE_METER_BAR_MAXS = listOf(0.85f, 1.0f, 0.95f, 0.9f, 0.75f)
 
 /**
  * 5-bar speaking activity meter for [ChatVoiceBar].
- * Animates bar heights when [isSpeaking] is true and [reducedMotion] is false; switches to
- * static bars when [reducedMotion] is true or the channel is quiet.
+ * Animates bar heights when [isSpeaking] is true, [reducedMotion] is false, and
+ * [LocalDecorativeMotionAllowed] is true; switches to static bars when motion is disallowed
+ * or the channel is quiet.
  */
 @Composable
 fun VoiceActivityMeter(
@@ -185,9 +187,15 @@ fun VoiceActivityMeter(
     reducedMotion: Boolean = false,
 ) {
     val motion = rememberEffectiveLinkpointMotion(reducedMotionOverride = reducedMotion)
+    val decorativeMotionAllowed = LocalDecorativeMotionAllowed.current
+    val shouldAnimate = AccessibleControlsDefaults.shouldRunDecorativeAnimation(
+        requested = isSpeaking,
+        reducedMotion = motion.isMotionCollapsed,
+        decorativeMotionAllowed = decorativeMotionAllowed,
+    )
     val cs = MaterialTheme.colorScheme
     val maxBarHeight = 14.dp
-    val fractions: List<Float> = if (isSpeaking && !motion.isMotionCollapsed) {
+    val fractions: List<Float> = if (shouldAnimate) {
         val transition = rememberInfiniteTransition(label = "chat_voice_activity_meter")
         List(5) { index ->
             val animated by transition.animateFloat(

@@ -5,6 +5,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -117,9 +118,18 @@ internal fun resolveDesktopTaskbarChromeInternal(
     isSharpBevel: Boolean = false,
     isChamfer: Boolean = false,
     chamferMode: ChamferMode? = null,
+    layout: LayoutPack? = null,
 ): ResolvedDesktopTaskbarChrome {
     val taskbar = desktopAdaptation.taskbar
     val sweep = desktopAdaptation.sweep
+    val isMetroTaskbar = if (layout != null) {
+        layout.look.head == HeadStyle.PIVOT &&
+            layout.look.card == CardStyle.FLAT &&
+            desktopAdaptation.menuBar.textTransform == DesktopTextTransform.LOWERCASE
+    } else {
+        desktopAdaptation.windowChrome.headerStyle == DesktopHeaderStyle.FLAT &&
+            desktopAdaptation.menuBar.textTransform == DesktopTextTransform.LOWERCASE
+    }
     return ResolvedDesktopTaskbarChrome(
         height = taskbar.height.coerceAtLeast(48.dp),
         buttonRadius = taskbar.buttonRadius,
@@ -147,6 +157,10 @@ internal fun resolveDesktopTaskbarChromeInternal(
         ),
         accentBand = sweep.accentBand,
         showElbowBar = sweep.showElbowBar,
+        labelTextTransform = if (isMetroTaskbar) DesktopTextTransform.LOWERCASE else DesktopTextTransform.NONE,
+        useMonospaceDockLabels = !isMetroTaskbar,
+        activeLabelFontWeight = if (isMetroTaskbar) FontWeight.Bold else FontWeight.SemiBold,
+        inactiveLabelFontWeight = if (isMetroTaskbar) FontWeight.Light else FontWeight.Normal,
     )
 }
 
