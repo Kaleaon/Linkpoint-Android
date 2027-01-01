@@ -98,6 +98,7 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
     cancelPendingLookbookWritesForAccount(removedScope)
     val _ = snapshotJournalStore.clearAccount(removedScope)
     val _ = spatialPinStore.clearAccount(removedScope)
+    val _ = incidentEvidenceLockerStore.clearAccount(removedScope)
     val _ = scriptDialogShortcutsStore.clearAccount(removedScope)
     val _ = gestureSoundboardStore.clearAccount(removedScope)
     val _ = trackJournalStore.clearAccount(removedScope)

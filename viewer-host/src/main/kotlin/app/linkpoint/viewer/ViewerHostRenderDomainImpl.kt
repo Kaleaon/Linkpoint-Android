@@ -598,10 +598,11 @@ internal class ViewerHostRenderDomainImpl(
     }
 
     /**
-     * Capture the current 3D viewport (or reuse the latest cached viewport snapshot) and encode it
-     * to JPEG2000 (`.j2c`) via [SnapshotCapture] and [app.linkpoint.core.image.J2kEncoder].
+     * Capture the current 3D viewport (or reuse the latest cached viewport snapshot) and return
+     * both the JPEG2000 (`.j2c`) codestream for `SendUserReportWithScreenshot` and a compact JPEG
+     * preview thumbnail for the Incident Evidence Locker.
      */
-    override suspend fun captureAbuseReportScreenshotJ2k(maxDimension: Int): ByteArray? {
+    override suspend fun captureAbuseReportScreenshotBundle(maxDimension: Int): ViewerHostRenderDomain.CapturedAbuseScreenshot? {
         with(host) {
             val bundle = captureFullSceneForBugReport(
                 includeScene = false,
@@ -609,9 +610,20 @@ internal class ViewerHostRenderDomainImpl(
                 resolveMissingNames = false,
             )
             val snap = bundle.snapshot ?: return null
-            return SnapshotCapture.encodeJpegBytesToJ2c(snap.jpegBytes, maxDimension = maxDimension)?.bytes
+            val j2kBytes = SnapshotCapture.encodeJpegBytesToJ2c(snap.jpegBytes, maxDimension = maxDimension)?.bytes
+                ?: return null
+            return ViewerHostRenderDomain.CapturedAbuseScreenshot(
+                j2kBytes = j2kBytes,
+                thumbnailJpegBytes = snap.jpegBytes.takeIf { it.isNotEmpty() },
+            )
         }
     }
+
+    /**
+     * Capture the current 3D viewport (or reuse the latest cached viewport snapshot) and encode it
+     * to JPEG2000 (`.j2c`) via [SnapshotCapture] and [app.linkpoint.core.image.J2kEncoder].
+     */
+    override suspend fun captureAbuseReportScreenshotJ2k(maxDimension: Int): ByteArray? = captureAbuseReportScreenshotBundle(maxDimension = maxDimension)?.j2kBytes
 
     /**
      * Clear persisted recent teleport locations for the active grid and return the captured

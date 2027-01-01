@@ -35,6 +35,7 @@ import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
+import app.linkpoint.viewer.clipChatMessageToEvidenceLocker
 import app.linkpoint.viewer.data.GroupChatSilenceState
 import app.linkpoint.viewer.data.GroupNotificationDeliveryMode
 import app.linkpoint.viewer.data.GroupSilenceRule
@@ -1090,6 +1091,17 @@ internal fun GroupsChat(
                                 keywordAlertStyle = keywordAlertStyle,
                                 onOpenProfile = { senderId, senderName -> host.openProfile(senderId, senderName) },
                                 onSendIm = onSendIm,
+                                onClipToEvidenceLocker = { target ->
+                                    val _ = host.clipChatMessageToEvidenceLocker(
+                                        messageId = target.messageId,
+                                        senderId = target.senderId,
+                                        senderName = target.senderName,
+                                        bodyText = target.bodyText,
+                                        timestampMs = target.timestampMs,
+                                        isObject = target.isObject,
+                                        channelLabel = target.channelLabel ?: "Group",
+                                    )
+                                },
                                 onToggleBlock = { senderId, senderName, _, currentlyMuted ->
                                     val _ = runConnectedSessionAction(
                                         session = host.session,

@@ -87,6 +87,7 @@ fun ChatMessageActionSheet(
     onToggleOriginal: ((Long) -> Unit)? = null,
     onOpenLink: ((String) -> Unit)? = null,
     onCopyLink: ((String) -> Unit)? = null,
+    onClipToEvidenceLocker: ((ChatMessageActionTarget) -> Unit)? = null,
 ) {
     val residentFallback = stringResource(ViewerResourceBridge.stringResByName("notif_fallback_resident", "Resident"))
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -290,6 +291,33 @@ fun ChatMessageActionSheet(
                     Icon(LinkpointIcons.System.Locale, contentDescription = null, tint = contentCs.primary)
                     Text(
                         text = actionLabel,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = contentCs.onSurface,
+                    )
+                }
+            }
+        }
+        if (onClipToEvidenceLocker != null) {
+            ThemedButton(
+                onClick = {
+                    onClipToEvidenceLocker(target)
+                    onDismiss()
+                },
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("chat_message_action_clip_evidence"),
+                contentPadding = LocalLinkpointDensity.current.textButtonContentPadding,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    Icon(LinkpointIcons.Status.ReportAbuse, contentDescription = null, tint = contentCs.error)
+                    Text(
+                        text = stringResource(FeatureSocialR.string.social_chat_clip_evidence),
                         style = MaterialTheme.typography.bodyLarge,
                         color = contentCs.onSurface,
                     )

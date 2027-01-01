@@ -34,6 +34,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.RlvaPrivacyRedactor
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
+import app.linkpoint.viewer.clipChatMessageToEvidenceLocker
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -970,6 +971,17 @@ internal fun Messages(
                     lures = peerLures,
                     queuedMessages = peerQueued,
                     onCancelQueued = { val _ = host.cancelQueuedChatMessage(it) },
+                    onClipToEvidenceLocker = { target ->
+                        val _ = host.clipChatMessageToEvidenceLocker(
+                            messageId = target.messageId,
+                            senderId = target.senderId,
+                            senderName = target.senderName,
+                            bodyText = target.bodyText,
+                            timestampMs = target.timestampMs,
+                            isObject = target.isObject,
+                            channelLabel = target.channelLabel ?: "IM",
+                        )
+                    },
                     keywordMatcher = keywordMatcher,
                     keywordScope = KeywordAlertScope.PRIVATE_IM,
                     keywordHighlightColor = keywordAlertStyle.spanForeground,

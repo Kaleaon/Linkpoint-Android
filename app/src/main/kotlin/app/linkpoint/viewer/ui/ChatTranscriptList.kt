@@ -127,6 +127,7 @@ internal fun TranscriptList(
     chatTextColors: Map<ChatColorSource, Long> = emptyMap(),
     friendIds: Set<UUID> = emptySet(),
     onQuickReplyMirrored: ((MirroredReplyTarget) -> Unit)? = null,
+    onClipToEvidenceLocker: ((ChatMessageActionTarget) -> Unit)? = null,
     clock: Clock = Clock.systemDefaultZone(),
 ) {
     ChatDraftRecompositionHooks.onTranscriptListComposed?.invoke()
@@ -189,6 +190,7 @@ internal fun TranscriptList(
                     { uri -> handler(uri, target.senderName) }
                 },
                 onCopyLink = { uri -> copyTextToClipboard(context, linkClipboardLabel, uri) },
+                onClipToEvidenceLocker = onClipToEvidenceLocker,
             )
         }
     }
@@ -282,6 +284,12 @@ internal fun TranscriptList(
                     canTranslate = canTranslate,
                     isTranslated = translatedEntry != null,
                     showingOriginal = translatedEntry?.showingOriginal == true,
+                    timestampMs = msg.timestampMs,
+                    channelLabel = when (msg.channel) {
+                        TranscriptChatChannel.LOCAL -> "Local"
+                        TranscriptChatChannel.IM -> "IM"
+                        TranscriptChatChannel.GROUP -> "Group"
+                    },
                 )
             }
         }

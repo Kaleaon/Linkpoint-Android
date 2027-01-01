@@ -593,6 +593,7 @@
     <string name="social_chat_auto_replace_banner_summary">تم التوسيع «%1$s» ← «%2$s»</string>
     <string name="social_chat_auto_replace_undo">تراجع</string>
     <string name="social_chat_block_resident">حظر المقيم</string>
+    <string name="social_chat_clip_evidence">قص إلى خزنة الأدلة</string>
     <string name="social_chat_copy_message">رسالة إلكترونية</string>
     <string name="social_chat_emoji_category_animals">الحيوانات</string>
     <string name="social_chat_emoji_category_gestures">الإيماءات</string>

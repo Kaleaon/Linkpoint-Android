@@ -219,6 +219,8 @@ data class ChatMessageActionTarget(
     val canTranslate: Boolean = true,
     val isTranslated: Boolean = false,
     val showingOriginal: Boolean = false,
+    val timestampMs: Long = 0L,
+    val channelLabel: String? = null,
 )
 
 fun isLandmarkDestinationSaved(

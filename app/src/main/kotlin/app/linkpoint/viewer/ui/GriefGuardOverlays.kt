@@ -361,6 +361,9 @@ internal fun GriefGuardQuarantineTraySheet(
     onReportAbuse: (GriefGuardIncident) -> Unit,
     modifier: Modifier = Modifier,
     onUnblockAll: () -> Unit = {},
+    onClipToEvidenceLocker: (GriefGuardIncident) -> Unit = {},
+    onOpenEvidenceLocker: () -> Unit = {},
+    evidenceDossierCount: Int = 0,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -409,6 +412,30 @@ internal fun GriefGuardQuarantineTraySheet(
             )
         }
 
+        ThemedButton(
+            onClick = onOpenEvidenceLocker,
+            variant = ThemedButtonVariant.TONAL,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("grief_guard_open_evidence_locker_button"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Status.ReportAbuse,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = if (evidenceDossierCount > 0) {
+                    stringResource(R.string.evidence_locker_open_action_count, evidenceDossierCount)
+                } else {
+                    stringResource(R.string.evidence_locker_open_action)
+                },
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(start = LocalLinkpointDensity.current.compactSpacing),
+            )
+        }
+
         ThemedSectionHeaderRow(
             title = stringResource(
                 R.string.world_grief_guard_incidents_header,
@@ -453,6 +480,7 @@ internal fun GriefGuardQuarantineTraySheet(
                         incident = incident,
                         onRestore = { onRestoreIncident(incident.targetId) },
                         onPromotePermanent = { onPromotePermanent(incident) },
+                        onClipToEvidenceLocker = { onClipToEvidenceLocker(incident) },
                         onReportAbuse = { onReportAbuse(incident) },
                     )
                 }
@@ -466,6 +494,7 @@ private fun GriefGuardIncidentCard(
     incident: GriefGuardIncident,
     onRestore: () -> Unit,
     onPromotePermanent: () -> Unit,
+    onClipToEvidenceLocker: () -> Unit,
     onReportAbuse: () -> Unit,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
@@ -553,6 +582,23 @@ private fun GriefGuardIncidentCard(
                     )
                     Text(
                         text = stringResource(R.string.world_grief_guard_action_blacklist),
+                        modifier = Modifier.padding(start = LocalLinkpointDensity.current.compactSpacing),
+                    )
+                }
+                ThemedButton(
+                    onClick = onClipToEvidenceLocker,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("grief_guard_clip_evidence_${incident.id}"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Save,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.evidence_locker_clip_action),
                         modifier = Modifier.padding(start = LocalLinkpointDensity.current.compactSpacing),
                     )
                 }
