@@ -4,6 +4,7 @@ import app.linkpoint.core.model.WearableType
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.util.Collections
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -141,6 +142,24 @@ data class AvatarShapeMorph(
         val IDENTITY = AvatarShapeMorph()
         private val ONE = Vec3(1f, 1f, 1f)
     }
+}
+
+/** Calibrated physical height and proportion readout derived from `VisualParams`. */
+data class AvatarHeightMetrics(
+    val heightMeters: Float,
+    val feet: Int,
+    val inches: Int,
+    val headHeightMeters: Float,
+    val headToBodyRatio: Float,
+) {
+    /** Format height in metric meters (e.g. `1.78 m`). */
+    fun formatMetric(): String = String.format(Locale.ROOT, "%.2f m", heightMeters)
+
+    /** Format height in imperial feet and inches (e.g. `5' 10"`). */
+    fun formatImperial(): String = "$feet' $inches\""
+
+    /** Format head-to-body ratio (e.g. `7.5 heads`). */
+    fun formatHeadRatio(): String = String.format(Locale.ROOT, "%.1f heads", headToBodyRatio)
 }
 
 /** User-editable visual parameter slider definition for the Appearance editor UI. */
@@ -378,6 +397,15 @@ object VisualParams {
     const val IDX_PACKAGE = 209 // id=879
     const val IDX_HOVER = 248 // id=11001
     const val PARAM_ID_HOVER = 11001
+
+    /** Canonical `avatar_lad.xml` parameter IDs that directly contribute to calibrated avatar height. */
+    val HEIGHT_AFFECTING_PARAM_IDS: Set<Int> = setOf(
+        33, // Height (IDX_HEIGHT)
+        692, // Leg Length (IDX_LEG_LENGTH)
+        38, // Torso Length (IDX_TORSO_LENGTH)
+        756, // Neck Length (IDX_NECK_LENGTH)
+        682, // Head Size (IDX_HEAD_SIZE)
+    )
 
     // Classic vertex-morph-only facial parameters (no skeletal or collision-volume deltas in avatar_lad.xml).
     const val PARAM_ID_CHIN_CLEFT = 5
@@ -1256,6 +1284,54 @@ object VisualParams {
             .coerceIn(0.90f, 2.60f)
         return Vec3(sizeX, sizeY, sizeZ)
     }
+
+    /**
+     * Compute calibrated physical height (metric meters, imperial feet/inches) and estimated
+     * head-to-body proportion ratio from [visualParams].
+     *
+     * Builds on [computeAvatarSize] (incorporating `Height`, `Leg Length`, `Torso Length`,
+     * `Neck Length`, and `Head Size`) with [estimateAvatarSize] fallback semantics when
+     * [visualParams] is empty.
+     */
+    fun computeHeightMetrics(visualParams: ByteArray): AvatarHeightMetrics {
+        val heightMeters = if (visualParams.isEmpty()) {
+            estimateAvatarSize(visualParams).z
+        } else {
+            computeAvatarSize(visualParams).z
+        }
+        val totalInches = (heightMeters / METERS_PER_INCH).roundToInt().coerceAtLeast(0)
+        val feet = totalInches / 12
+        val inches = totalInches % 12
+        val headSizeNorm = if (IDX_HEAD_SIZE in visualParams.indices) {
+            (visualParams[IDX_HEAD_SIZE].toInt() and 0xFF) / 255f
+        } else {
+            0.5f
+        }
+        val headSigned = (headSizeNorm - 0.5f) * 2f
+        val headHeightMeters = (NEUTRAL_HEAD_HEIGHT_METERS * (1f + headSigned * 0.20f))
+            .coerceIn(0.16f, 0.32f)
+        val headToBodyRatio = (heightMeters / headHeightMeters).coerceIn(4.0f, 12.0f)
+        return AvatarHeightMetrics(
+            heightMeters = heightMeters,
+            feet = feet,
+            inches = inches,
+            headHeightMeters = headHeightMeters,
+            headToBodyRatio = headToBodyRatio,
+        )
+    }
+
+    /** Format a signed centimeter delta between [baseMeters] and [targetMeters] (e.g. `+4 cm`, `-2 cm`, `0 cm`). */
+    fun formatHeightDeltaCm(baseMeters: Float, targetMeters: Float): String {
+        val deltaCm = ((targetMeters - baseMeters) * 100f).roundToInt()
+        return when {
+            deltaCm > 0 -> "+$deltaCm cm"
+            deltaCm < 0 -> "$deltaCm cm"
+            else -> "0 cm"
+        }
+    }
+
+    private const val METERS_PER_INCH = 0.0254f
+    private const val NEUTRAL_HEAD_HEIGHT_METERS = 0.233f
 
     private fun wireWeight(visualParams: ByteArray, wp: WireParamJson): Float {
         if (wp.wireIndex !in visualParams.indices) return wp.default

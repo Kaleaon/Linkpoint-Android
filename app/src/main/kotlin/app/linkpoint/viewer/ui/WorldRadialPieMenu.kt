@@ -514,6 +514,7 @@ internal fun WorldRadialPieMenuContent(
     safeDrawingInsets: WindowInsets = WindowInsets.safeDrawing,
     shellOverlayInsets: PaddingValues = LocalShellOverlayInsets.current,
     shellTopLeadingClearance: ShellTopLeadingClearance = LocalShellTopLeadingClearance.current,
+    shellTopCenterClearance: ShellTopCenterClearance = LocalShellTopCenterClearance.current,
     secondaryPillLabel: String? = null,
     secondaryPillTestTag: String? = null,
     onSecondaryPillClick: (() -> Unit)? = null,
@@ -545,6 +546,23 @@ internal fun WorldRadialPieMenuContent(
     }
     val topLeadingClearanceWidthPx = if (shellTopLeadingClearance.isActive) {
         with(density) { shellTopLeadingClearance.occupiedWidthDp.toPx() }.coerceAtLeast(0f)
+    } else {
+        0f
+    }
+    val topCenterClearanceTopPx = if (shellTopCenterClearance.isActive) {
+        topSafeAreaPx + with(density) {
+            shellTopCenterClearance.resolveUnconsumedTopClearanceDp(topSafeAreaPx.toDp()).toPx()
+        }
+    } else {
+        0f
+    }
+    val topCenterClearanceWidthPx = if (shellTopCenterClearance.isActive) {
+        with(density) { shellTopCenterClearance.occupiedWidthDp.toPx() }.coerceAtLeast(0f)
+    } else {
+        0f
+    }
+    val topCenterClearanceStartOffsetPx = if (shellTopCenterClearance.isActive) {
+        with(density) { shellTopCenterClearance.contentStartOffsetDp.toPx() }.coerceAtLeast(0f)
     } else {
         0f
     }
@@ -721,6 +739,9 @@ internal fun WorldRadialPieMenuContent(
             containerOriginYPx = containerOriginYPx,
             topLeadingClearanceWidthPx = topLeadingClearanceWidthPx,
             topLeadingClearanceHeightPx = topLeadingClearanceTopPx,
+            topCenterClearanceWidthPx = topCenterClearanceWidthPx,
+            topCenterClearanceStartOffsetPx = topCenterClearanceStartOffsetPx,
+            topCenterClearanceHeightPx = topCenterClearanceTopPx,
         )
 
         val ringDiameterPx = with(density) { geometry.ringDiameterDp.toPx() }
@@ -1287,13 +1308,23 @@ internal fun WorldRadialPieMenuContent(
                     safeLeftPx = effectiveSafeLeftPx,
                     safeRightPx = effectiveSafeRightPx,
                 )
-                val pillEffectiveSafeTopPx = resolveRegionalTopLeadingExclusionClampPx(
+                val pillLeadingSafeTopPx = resolveRegionalTopLeadingExclusionClampPx(
                     baseSafeTopPx = effectiveSafeTopPx,
                     overlayLeftPx = morePillLeftPx,
                     overlayRightPx = morePillLeftPx + pillW,
                     containerWidthPx = viewportWidthPx,
                     leadingOccupiedWidthPx = topLeadingClearanceWidthPx,
                     leadingClearanceTopPx = topLeadingClearanceTopPx,
+                    layoutDirection = layoutDirection,
+                )
+                val pillEffectiveSafeTopPx = resolveRegionalTopCenterExclusionClampPx(
+                    baseSafeTopPx = pillLeadingSafeTopPx,
+                    overlayLeftPx = morePillLeftPx,
+                    overlayRightPx = morePillLeftPx + pillW,
+                    containerWidthPx = viewportWidthPx,
+                    centerOccupiedWidthPx = topCenterClearanceWidthPx,
+                    centerClearanceTopPx = topCenterClearanceTopPx,
+                    contentStartOffsetPx = topCenterClearanceStartOffsetPx,
                     layoutDirection = layoutDirection,
                 )
                 val effectiveMinMoreTopPx = pillEffectiveSafeTopPx + edgePadPx

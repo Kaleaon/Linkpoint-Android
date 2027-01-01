@@ -61,6 +61,7 @@ fun GroupsActiveTitleBanner(
     onCreateGroup: () -> Unit,
     onClearActiveGroup: () -> Unit,
     canSetGroup: Boolean = true,
+    onSwitchTitle: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
@@ -156,6 +157,16 @@ fun GroupsActiveTitleBanner(
                 horizontalArrangement = Arrangement.spacedBy(spacing),
                 verticalArrangement = Arrangement.spacedBy(spacing),
             ) {
+                if (onSwitchTitle != null) {
+                    ThemedChip(
+                        label = stringResource(FeatureSocialR.string.group_action_switch_title),
+                        icon = LinkpointIcons.Avatar.Badge,
+                        onClick = onSwitchTitle,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("group_switch_title_button"),
+                    )
+                }
                 ThemedChip(
                     label = stringResource(ViewerResourceBridge.stringResByName("group_action_create_group", "Create Group")),
                     icon = LinkpointIcons.Action.AddCircleOutline,
@@ -222,6 +233,47 @@ fun HydrateMissingGroupProfilesEffect(
             }
             if (latestProfiles.containsKey(groupId) || !requestedGroupIds.add(groupId)) continue
             val result = runCatching { latestOnRequestProfile(groupId) }
+            if (result.isFailure) {
+                val err = result.exceptionOrNull()
+                if (err is CancellationException) throw err
+                val _ = requestedGroupIds.remove(groupId)
+            } else {
+                sentAny = true
+            }
+        }
+    }
+}
+
+/**
+ * Hydrates missing [GroupTitle] lists for [groups] when connected, deduplicating requests per
+ * [sessionKey] and pacing consecutive UDP `GroupTitlesRequest` packets by [requestDelayMs].
+ */
+@Composable
+fun HydrateMissingGroupTitlesEffect(
+    groups: List<GroupInfo>,
+    titlesMap: Map<UUID, List<GroupTitle>>,
+    isConnected: Boolean,
+    enabled: Boolean = true,
+    sessionKey: Any = Unit,
+    requestDelayMs: Long = ViewerSession.UDP_BULK_THROTTLE_MS,
+    onRequestTitles: (UUID) -> Unit,
+) {
+    val requestedGroupIds = remember(sessionKey) { mutableSetOf<UUID>() }
+    val latestTitles by rememberUpdatedState(titlesMap)
+    val latestOnRequestTitles by rememberUpdatedState(onRequestTitles)
+    val groupIds = remember(groups) { groups.map { it.id } }
+
+    LaunchedEffect(groupIds, isConnected, enabled, sessionKey) {
+        if (!enabled || !isConnected) return@LaunchedEffect
+        var sentAny = false
+        for (groupId in groupIds) {
+            if (groupId == Messages.NULL_UUID) continue
+            if (!latestTitles[groupId].isNullOrEmpty() || groupId in requestedGroupIds) continue
+            if (sentAny && requestDelayMs > 0L) {
+                delay(requestDelayMs)
+            }
+            if (!latestTitles[groupId].isNullOrEmpty() || !requestedGroupIds.add(groupId)) continue
+            val result = runCatching { latestOnRequestTitles(groupId) }
             if (result.isFailure) {
                 val err = result.exceptionOrNull()
                 if (err is CancellationException) throw err
@@ -464,7 +516,7 @@ fun GroupListCard(
                     variant = ThemedButtonVariant.TONAL,
                 ) {
                     Icon(LinkpointIcons.Comms.ChatThread, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(ViewerResourceBridge.stringResByName("social_info_chat", "Chat")))
                 }
                 ThemedChip(

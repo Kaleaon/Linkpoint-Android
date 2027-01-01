@@ -837,7 +837,7 @@ class WearUiAudioComposeTest {
             listOf(
                 WearCommandResult.Sent,
                 WearCommandResult.NoConnectedPhone,
-                WearCommandResult.Failed("timeout"),
+                WearCommandResult.Failed(),
             ),
         )
         val snapshot = WearPresenceSnapshot(
@@ -977,7 +977,7 @@ class WearUiAudioComposeTest {
         recordingView.clear()
         composeRule.runOnIdle { localMuted = true }
         composeRule.waitForIdle()
-        nextResult = WearCommandResult.Failed("timeout")
+        nextResult = WearCommandResult.Failed()
         composeRule.onNodeWithTag(WearCompanionTestTags.REGION_CARD).performClick()
         composeRule.waitForIdle()
         assertEquals(emptyList<Int>(), recordingView.soundEffects)
@@ -1056,7 +1056,7 @@ class WearUiAudioComposeTest {
             snapshot = snapshot.copy(hapticFeedbackEnabled = false)
         }
         composeRule.waitForIdle()
-        nextResult = WearCommandResult.Failed("timeout")
+        nextResult = WearCommandResult.Failed()
         composeRule.onNodeWithTag(WearCompanionTestTags.REGION_CARD).performClick()
         composeRule.waitForIdle()
         assertEquals(emptyList<Int>(), recordingView.soundEffects)

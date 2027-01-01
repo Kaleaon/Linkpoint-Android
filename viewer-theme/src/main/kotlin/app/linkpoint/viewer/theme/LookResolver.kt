@@ -1159,6 +1159,51 @@ object LookResolver {
         )
     }
 
+    private fun normalizeZeroCornerDesktopAdaptation(
+        layout: LayoutPack,
+        adaptation: DesktopAdaptation,
+    ): DesktopAdaptation {
+        if (!layout.collapsesToZeroCornerRadius || layout.look.card == CardStyle.CHAMFER) {
+            return adaptation
+        }
+        val wc = adaptation.windowChrome
+        val menuBar = adaptation.menuBar
+        val taskbar = adaptation.taskbar
+        val cameraHud = adaptation.cameraHud
+        val sweep = adaptation.sweep
+        val alreadyNormalized = wc.cornerStyle == DesktopCornerStyle.SHARP &&
+            wc.panelRadius == 0.dp &&
+            wc.controlRadius == 0.dp &&
+            menuBar.dropdownRadius == 0.dp &&
+            taskbar.buttonRadius == 0.dp &&
+            taskbar.quickChatBorderRadius == 0.dp &&
+            cameraHud.panelRadius == 0.dp &&
+            cameraHud.buttonRadius == 0.dp &&
+            sweep.titleCapRadius == 0.dp
+        if (alreadyNormalized) return adaptation
+        return adaptation.copy(
+            windowChrome = wc.copy(
+                cornerStyle = DesktopCornerStyle.SHARP,
+                panelRadius = 0.dp,
+                controlRadius = 0.dp,
+            ),
+            menuBar = menuBar.copy(
+                dropdownRadius = 0.dp,
+            ),
+            taskbar = taskbar.copy(
+                buttonRadius = 0.dp,
+                quickChatBorderRadius = 0.dp,
+            ),
+            cameraHud = cameraHud.copy(
+                panelRadius = 0.dp,
+                buttonRadius = 0.dp,
+            ),
+            sweep = sweep.copy(
+                titleCapRadius = 0.dp,
+            ),
+        )
+    }
+
     fun resolve(
         layout: LayoutPack,
         colorScheme: ColorScheme,
@@ -1186,7 +1231,7 @@ object LookResolver {
 
             else -> paletteDesktopAdaptation ?: layout.desktopAdaptation
         }
-        val resolvedDesktopAdaptation = if (layout.navChrome == NavChrome.LCARS_SPLIT_FRAME) {
+        val sanitizedDesktopAdaptation = if (layout.navChrome == NavChrome.LCARS_SPLIT_FRAME) {
             rawDesktopAdaptation
         } else {
             val isStargatePack = layout.navChrome == NavChrome.STARGATE_COMMAND
@@ -1217,6 +1262,10 @@ object LookResolver {
                 )
             }
         }
+        val resolvedDesktopAdaptation = normalizeZeroCornerDesktopAdaptation(
+            layout = layout,
+            adaptation = sanitizedDesktopAdaptation,
+        )
         val rawOverlay = paletteEffects?.overlays
         val clampedOverlayOpacity = rawOverlay?.opacity?.coerceIn(0f, 1f) ?: 0f
         val paletteOverlayEnabled = rawOverlay != null && rawOverlay.enabled && clampedOverlayOpacity > 0f
@@ -1338,6 +1387,8 @@ object LookResolver {
         val shadowPolicy = surfaceTokens.shadowPolicy
         val elevatedChrome = surfaceTokens.elevatedChrome
         val cardShadowElevation = surfaceTokens.cardShadowElevation
+        val chromeShadowElevation = surfaceTokens.chromeShadowElevation
+        val overlayShadowElevation = surfaceTokens.overlayShadowElevation
         val flatOverlayChrome = surfaceTokens.flatOverlayChrome
         val cardTonalElevation = surfaceTokens.cardTonalElevation
         val (headerFg, headerBg) = headerColorsFor(
@@ -1657,6 +1708,8 @@ object LookResolver {
             cardBottomRuleWidth = cardBottomRuleWidth,
             cardTonalElevation = cardTonalElevation,
             cardShadowElevation = cardShadowElevation,
+            chromeShadowElevation = chromeShadowElevation,
+            overlayShadowElevation = overlayShadowElevation,
             shadowPolicy = shadowPolicy,
             elevatedChrome = elevatedChrome,
             flatOverlayChrome = flatOverlayChrome,

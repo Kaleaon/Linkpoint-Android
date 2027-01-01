@@ -461,8 +461,14 @@ fun resolveLinkpointSnackbarStyle(
     ).surfaceBorder
     val elevation = when (look.overlayShadowPolicy) {
         ShadowPolicy.NONE -> 0.dp
+
         ShadowPolicy.BEVEL -> look.cardElevation
-        ShadowPolicy.ELEVATED -> look.cardElevation.coerceAtLeast(6.dp)
+
+        ShadowPolicy.ELEVATED -> if (look.overlayShadowElevation > 0.dp) {
+            look.overlayShadowElevation.coerceAtLeast(6.dp)
+        } else {
+            0.dp
+        }
     }
     val tonalElevation = if (look.cardTonalElevation == 0.dp) 0.dp else elevation
     return LinkpointSnackbarStyle(

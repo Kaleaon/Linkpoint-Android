@@ -553,17 +553,16 @@ fun ThemedToolPanel(
                 }
                 Column(modifier = Modifier.fillMaxWidth()) {
                     if (style.divider == PanelDividerStyle.ART_DECO_RULE) {
-                        val panelBg = if (style.containerColor.alpha > 0f) {
-                            style.containerColor
-                        } else {
-                            cs.surfaceContainerLow
-                        }
+                        val dividerInputs = resolveArtDecoPanelDividerInputs(
+                            style = style,
+                            colorScheme = cs,
+                        )
                         ArtDecoRuleHeaderDivider(
                             modifier = Modifier.testTag("tool_panel_footer_divider"),
                             metallic = lp.metallic,
-                            fallbackAccent = cs.primary,
+                            fallbackAccent = dividerInputs.fallbackAccent,
                             showSteppedTicks = true,
-                            surfaceBackground = panelBg,
+                            surfaceBackground = dividerInputs.surfaceBackground,
                         )
                     } else {
                         ThemedHorizontalDivider(

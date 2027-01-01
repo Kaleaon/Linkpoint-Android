@@ -28,6 +28,7 @@ import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.RlvaPrivacyRedactor
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.data.ChatLogStore
@@ -48,6 +49,7 @@ import app.linkpoint.viewer.ui.components.transcriptSearchKeyShortcuts
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import java.util.UUID
 
 @Composable
 internal fun LocalChat(
@@ -68,8 +70,12 @@ internal fun LocalChat(
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
     val localTypingPeers by host.session.localTypingPeers.collectAsStateWithLifecycle()
-    val hideNearbyNames = remember(rlvaEnabled, rlvaRestrictions) {
-        rlvaEnabled && !host.session.rlva.canShowNames()
+    val privacyPolicy = remember(rlvaEnabled, rlvaRestrictions) {
+        RlvaPrivacyRedactor.resolve(rlvaEnabled = rlvaEnabled, rlva = host.session.rlva)
+    }
+    val hideNearbyNames = privacyPolicy.hideNames
+    val canShowLocalName: (UUID?) -> Boolean = remember(privacyPolicy, privacyShield.isActive) {
+        { avatarId -> !privacyShield.isActive && privacyPolicy.canShowNameFor(avatarId) }
     }
     val hiddenSenderFallback = stringResource(R.string.social_people_radar_legend_resident)
     val chatAnnounceLabels = chatAnnouncementLabels()
@@ -169,6 +175,7 @@ internal fun LocalChat(
         mutedIds,
         hideNearbyNames,
         hideMirroredNames,
+        canShowLocalName,
         hiddenSenderFallback,
         chatAnnounceLabels,
         imChannelLabel,
@@ -185,7 +192,7 @@ internal fun LocalChat(
             groupChat = mirroredGroupChat,
             groupNames = groupNames,
             mutedIds = mutedIds,
-            hideLocalNames = hideNearbyNames,
+            hideLocalNames = hideNearbyNames || privacyShield.isActive,
             hideMirroredNames = hideMirroredNames,
             selfId = host.session.selfId,
             residentFallback = hiddenSenderFallback,
@@ -193,6 +200,8 @@ internal fun LocalChat(
             imChannelLabel = imChannelLabel,
             groupFallbackLabel = groupFallbackLabel,
             conferenceFallbackLabel = conferenceFallbackLabel,
+            canShowLocalName = canShowLocalName,
+            canShowMirroredName = canShowLocalName,
         )
     }
     val searchMatches = rememberTranscriptSearchMatchesForMessages(
@@ -296,7 +305,13 @@ internal fun LocalChat(
             mapServerUrl = mapServerUrl,
             mapTileLoader = host.mapTileLoader,
             onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
-            resolveAgentName = { if (hideNearbyNames) null else host.session.knownName(it) },
+            resolveAgentName = { agentId ->
+                if (agentId == host.session.selfId || canShowLocalName(agentId)) {
+                    host.session.knownName(agentId)
+                } else {
+                    null
+                }
+            },
             resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
             resolveContactSet = { id, isBlocked -> ContactSets.resolve(contactSetState, id, isBlocked) },
             onOpenFullLog = onOpenFullLog,
@@ -326,7 +341,7 @@ internal fun LocalChat(
                 LocalTypingIndicatorRow(
                     text = localTypingText,
                     modifier = Modifier
-                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.microSpacing)
                         .testTag("local_typing_indicator"),
                 )
             }
@@ -486,7 +501,7 @@ private fun LocalChatComposerSection(
                 },
                 modifier = Modifier.padding(
                     horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                    vertical = 4.dp,
+                    vertical = LocalLinkpointDensity.current.microSpacing,
                 ),
             )
         },
@@ -610,7 +625,7 @@ private fun LocalChatComposerSection(
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
                         )
                     }
                 }

@@ -141,6 +141,27 @@ internal fun InventoryState.isItemInSuitcaseHelper(item: InventoryItem): Boolean
     return resolved !== item && isInSuitcase(resolved.parentId)
 }
 
+/** True when [folderId] is the `Marketplace Listings` root (`FT_MARKETPLACE_LISTINGS = 53`) or one of its descendants. */
+internal fun InventoryState.isInMarketplaceListingsHelper(folderId: UUID): Boolean {
+    var cur: UUID? = folderId
+    var steps = 0
+    while (cur != null && steps < 64) {
+        steps++
+        val folder = folders[cur] ?: break
+        if (folder.typeDefault == 53) return true
+        cur = folder.parentId
+    }
+    val mktId = marketplaceListingsFolderId()
+    return mktId != null && isInSubtree(folderId, mktId)
+}
+
+/** True when [item] (or its resolved `AT_LINK` target) resides inside `Marketplace Listings`. */
+internal fun InventoryState.isItemInMarketplaceListingsHelper(item: InventoryItem): Boolean {
+    if (isInMarketplaceListings(item.parentId)) return true
+    val resolved = resolveItem(item)
+    return resolved !== item && isInMarketplaceListings(resolved.parentId)
+}
+
 /**
  * Returns the set of actively worn inventory item IDs by unioning:
  * 1. [wornWearables] entry item IDs and their resolved `AT_LINK` targets when loaded,

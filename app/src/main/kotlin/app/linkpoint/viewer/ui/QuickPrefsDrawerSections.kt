@@ -121,7 +121,7 @@ internal fun QuickPrefsHudLayoutSection(
             contentDescription = null,
             modifier = Modifier.size(18.dp),
         )
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
         Text(stringResource(R.string.hud_layout_edit_2d_button))
     }
 }
@@ -135,6 +135,7 @@ internal fun QuickPrefsTouchInputSection(
     val joystickHorizontalMode by host.joystickHorizontalMode.collectAsStateWithLifecycle()
     val alwaysRun by host.session.alwaysRun.collectAsStateWithLifecycle()
     val doubleTapLandAction by host.doubleTapLandAction.collectAsStateWithLifecycle()
+    val worldMapDoubleTapTeleport by host.worldMapDoubleTapTeleport.collectAsStateWithLifecycle()
 
     ThemedSectionTitle(stringResource(R.string.world_quick_prefs_thumbstick_section))
     val thumbstickEntries = ThumbstickPlacement.entries.map { placement ->
@@ -208,6 +209,14 @@ internal fun QuickPrefsTouchInputSection(
         compact = true,
         hideOnLcars = false,
         testTagProvider = { entry -> "quick_prefs_double_tap_land_${entry.id}" },
+    )
+
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_map_double_tap_teleport_title),
+        summary = stringResource(R.string.world_map_double_tap_teleport_summary),
+        checked = worldMapDoubleTapTeleport,
+        onCheckedChange = host::setWorldMapDoubleTapTeleport,
+        modifier = Modifier.testTag("quick_prefs_world_map_double_tap_teleport"),
     )
 }
 

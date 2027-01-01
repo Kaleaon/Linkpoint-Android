@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.MiniMapMarkColor
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -63,6 +64,7 @@ fun AvatarMarkColorPickerStrip(
     testTagPrefix: String,
     modifier: Modifier = Modifier,
 ) {
+    val density = LocalLinkpointDensity.current
     val cs = MaterialTheme.colorScheme
     val stripSurface = cs.surfaceContainerLowest
     ThemedSurface(
@@ -71,7 +73,7 @@ fun AvatarMarkColorPickerStrip(
             .testTag("${testTagPrefix}_picker_strip"),
         role = ThemedSurfaceRole.TILE,
         containerColor = MaterialTheme.colorScheme.themedSurfaceTint(stripSurface, alpha = 0.90f, opaqueFallback = stripSurface),
-        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+        contentPadding = PaddingValues(horizontal = density.microSpacing, vertical = 2.dp),
     ) {
         val contentCs = MaterialTheme.colorScheme
         ThemedFlowActionRow(

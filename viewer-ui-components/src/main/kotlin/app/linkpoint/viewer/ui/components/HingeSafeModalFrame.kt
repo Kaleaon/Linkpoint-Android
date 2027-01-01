@@ -265,14 +265,10 @@ fun HingeSafeModalFrame(
             contentAlignment = paneContentAlignment,
         ) {
             CompositionLocalProvider(LocalHingeSafeModalPaneMetrics provides effectiveMetrics) {
-                if (effectiveMetrics.isConstrained) {
-                    Box(
-                        modifier = modifier,
-                        contentAlignment = paneContentAlignment,
-                    ) {
-                        content(effectiveMetrics)
-                    }
-                } else {
+                Box(
+                    modifier = if (effectiveMetrics.isConstrained) modifier else Modifier,
+                    contentAlignment = paneContentAlignment,
+                ) {
                     content(effectiveMetrics)
                 }
             }

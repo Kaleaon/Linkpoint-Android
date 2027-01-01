@@ -1021,11 +1021,11 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     @Test
     fun ruleAndRailShell_uses104dpRailLeadingTopBarRuleAndSingleOwnerBottomBarRule() {
         var isWide by mutableStateOf(true)
+        var viewportWidth by mutableStateOf(840.dp)
         var selected by mutableStateOf(NavDestination.CHAT)
         val ruleRailLayout = LayoutPacks.ALL.first { it.key == "rule_rail" }
 
         composeRule.setContent {
-            val viewportWidth = if (isWide) 840.dp else 390.dp
             LinkpointTheme(palette = Palettes.ALL.first(), layout = ruleRailLayout) {
                 Box(Modifier.size(width = viewportWidth, height = 800.dp)) {
                     LinkpointNavChromeShell(
@@ -1034,6 +1034,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                             isWide = isWide,
                             selected = selected,
                             onSelect = { selected = it },
+                            viewportWidthDp = viewportWidth,
                         ),
                     ) {
                         Text("Rule and Rail body")
@@ -1044,12 +1045,46 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
         composeRule.waitForIdle()
 
-        // Wide rail matches calibrated 104.dp width.
+        // 840dp wide rail matches calibrated 104.dp base width below the 1024.dp threshold.
         val railBounds = composeRule.onNodeWithTag("shell_rule_rail_rail").getUnclippedBoundsInRoot()
         assertTrue(
-            "Art Deco rule_rail width ${railBounds.width} should match 104.dp contract",
+            "Art Deco rule_rail width ${railBounds.width} at 840dp should match 104.dp contract",
             railBounds.width >= 103.dp && railBounds.width <= 105.dp,
         )
+
+        // Wide tablets (>= 1024.dp) on non-world destinations expand to 132.dp.
+        for (wideWidth in listOf(1024.dp, 1280.dp)) {
+            composeRule.runOnUiThread {
+                viewportWidth = wideWidth
+                selected = NavDestination.CHAT
+            }
+            composeRule.waitForIdle()
+
+            val expandedRailBounds = composeRule.onNodeWithTag("shell_rule_rail_rail").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Art Deco rule_rail width ${expandedRailBounds.width} at $wideWidth non-world should expand to 132.dp",
+                expandedRailBounds.width >= 131.dp && expandedRailBounds.width <= 133.dp,
+            )
+        }
+
+        // 3D World mode retains the slim 104.dp rail even on 1280.dp viewports.
+        composeRule.runOnUiThread {
+            viewportWidth = 1280.dp
+            selected = NavDestination.WORLD
+        }
+        composeRule.waitForIdle()
+        val worldRailBounds = composeRule.onNodeWithTag("shell_rule_rail_rail").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Art Deco rule_rail width ${worldRailBounds.width} at 1280dp in WORLD mode should stay 104.dp",
+            worldRailBounds.width >= 103.dp && worldRailBounds.width <= 105.dp,
+        )
+
+        // Restore 840dp non-world state for divider and wordmark checks.
+        composeRule.runOnUiThread {
+            viewportWidth = 840.dp
+            selected = NavDestination.CHAT
+        }
+        composeRule.waitForIdle()
 
         // TopBar DOUBLE_EDITORIAL rule is placed at the leading edge above ShellHeaderRow,
         // and the canonical 1.dp bottom hairline renders strictly below ShellHeaderRow.
@@ -1096,6 +1131,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         // with clear vertical separation above the active tab's top stripe.
         composeRule.runOnUiThread {
             isWide = false
+            viewportWidth = 390.dp
         }
         composeRule.waitForIdle()
 
@@ -1185,7 +1221,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 hasAnyAncestor(hasTestTag("shell_header_title_slot")),
         )
         assertEquals("Art Deco shell title must be uppercase", "LOCAL CHAT", wideTitleLayout.layoutInput.text.text)
-        assertEquals("Art Deco shell title must be start-aligned", TextAlign.Start, wideTitleLayout.layoutInput.style.textAlign)
+        assertEquals("Art Deco shell title must be centered on root screens", TextAlign.Center, wideTitleLayout.layoutInput.style.textAlign)
         assertEquals("Art Deco shell title color must be primary gold", decoCs.primary, wideTitleLayout.layoutInput.style.color)
         assertEquals("Art Deco shell title weight must be SemiBold", FontWeight.SemiBold, wideTitleLayout.layoutInput.style.fontWeight)
         assertEquals("Art Deco shell title tracking must be 0.35.em", 0.35.em, wideTitleLayout.layoutInput.style.letterSpacing)
@@ -1256,7 +1292,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 hasAnyAncestor(hasTestTag("shell_header_title_slot")),
         )
         assertEquals("Art Deco compact shell title must be uppercase", "LOCAL CHAT", compactTitleLayout.layoutInput.text.text)
-        assertEquals("Art Deco compact shell title must be start-aligned", TextAlign.Start, compactTitleLayout.layoutInput.style.textAlign)
+        assertEquals("Art Deco compact shell title must be centered on root screens", TextAlign.Center, compactTitleLayout.layoutInput.style.textAlign)
         assertEquals(decoCs.primary, compactTitleLayout.layoutInput.style.color)
         assertEquals("Art Deco compact shell title tracking must be 0.25.em", 0.25.em, compactTitleLayout.layoutInput.style.letterSpacing)
         val compactHeaderRowBounds = composeRule.onNodeWithTag("shell_rule_rail_header_row").getUnclippedBoundsInRoot()
@@ -1307,8 +1343,8 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             compactHeightTitleLayout.layoutInput.text.text,
         )
         assertEquals(
-            "Art Deco compact-height shell title must be start-aligned",
-            TextAlign.Start,
+            "Art Deco compact-height shell title must be centered on root screens",
+            TextAlign.Center,
             compactHeightTitleLayout.layoutInput.style.textAlign,
         )
     }

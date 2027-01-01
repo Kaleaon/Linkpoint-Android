@@ -45,13 +45,11 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      families (Default, Outlined, Rounded, Sharp, TwoTone) under
      app/src/main/kotlin/app/linkpoint/viewer/ui/ (enforcing RTL mirroring and
      single-family consistency via LinkpointIcons).
- 13. Legacy raw Icons.* references under
-     app/src/main/kotlin/app/linkpoint/viewer/ui/ outside the sharded
-     allowlist in tools/ci/raw_material_icons_allowlist/ (allowlisted files
-     are exempt regardless of reference count; no count ceiling, slack, or
-     stale-shard failure), registry-mapped raw icons anywhere, or any raw
-     Icons.* reference under
-     viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui/ (zero allowed).
+ 13. Raw Icons.* references under any configured UI Kotlin source root
+     (including app/src/main/kotlin/app/linkpoint/viewer/ui/ and
+     viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui/): unconditionally
+     forbidden (zero allowed; registry-mapped icons report their canonical
+     LinkpointIcons.* replacement from icon-registry.v1.json).
  14. compose_stability.conf hygiene and non-Compose library coverage (:world,
      :viewer-contracts, :viewer-data, :media-audio, and :viewer-host): forbids
      package-level wildcards, forbids excluded mutable, Bitmap-backed, or
@@ -111,17 +109,20 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      editable single-line search/filter/find inputs must use
      ThemedSearchTextField or explicitly configure ImeAction.Search and
      KeyboardActions.
- 27. Production @Composable declarations outside ui_kotlin_source_roots and
-     wear/: every production Kotlin file declaring @Composable outside the
-     audited UI source roots (excluding Wear OS) must be listed in
+ 27. Production @Composable declarations outside ui_kotlin_source_roots:
+     every production Kotlin file declaring @Composable outside the
+     audited UI source roots (including Wear OS) must be listed in
      non_ui_root_composable_allowlist in
      tools/ci/ui_token_exemption_manifest.json, with stale-entry rejection.
- 28. Robolectric Compose layout-invariant test suites across TEST_KOTLIN_REL_PATHS:
-     every @RunWith(RobolectricTestRunner::class) class referencing
-     LayoutInvariantChecker, assertLayoutInvariants, or
-     Compact320dpLayoutInvariants must declare
-     @GraphicsMode(GraphicsMode.Mode.NATIVE) and must not override
-     @GraphicsMode to LEGACY.
+ 28. Robolectric Compose layout, bounds, TextLayoutResult, and fontScale test
+     suites across TEST_KOTLIN_REL_PATHS: every @RunWith(RobolectricTestRunner::class)
+     class referencing LayoutInvariantChecker/assertLayoutInvariants/Compact320dpLayoutInvariants,
+     or every Compose Robolectric suite asserting layout bounds/geometry, inspecting
+     TextLayoutResult/visual overflow, or configuring fontScale, must declare
+     class-level @GraphicsMode(GraphicsMode.Mode.NATIVE) and must not override
+     @GraphicsMode to LEGACY unless listed in the file-path-only legacy allowlist
+     at tools/ci/robolectric_native_graphics_allowlist.txt (zero numeric count
+     ceilings; stale allowlist entries emit informational notices only).
  29. Untyped system chat string literals under core/src/main/kotlin/:
      rejects system("..."), onSystemMessage("..."), and logSystem("...") calls
      so all :core system chat emissions use typed SystemChatReason values.
@@ -130,7 +131,7 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
 from __future__ import annotations
 
 import argparse
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 import json
 import re
 import sys
@@ -290,7 +291,9 @@ STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS = (
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
 VIEWER_THEME_UI_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui")
 _UI_MODULE_SUBPATH = Path("src/main/kotlin/app/linkpoint/viewer/ui")
-RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH = Path("tools/ci/raw_material_icons_allowlist")
+ROBOLECTRIC_NATIVE_GRAPHICS_ALLOWLIST_REL_PATH = Path(
+    "tools/ci/robolectric_native_graphics_allowlist.txt"
+)
 ICON_REGISTRY_REL_PATH = Path("app/src/main/design-tokens/icon-registry.v1.json")
 COMPOSE_STABILITY_CONF_REL_PATH = Path("compose_stability.conf")
 
@@ -1489,111 +1492,6 @@ def find_material_icon_family_and_direction_violations(source: str, rel_ui_path:
     return violations
 
 
-def raw_material_icons_allowlist_shard_name(repo_rel_path: str) -> str:
-    """Return the deterministic lowercase ASCII shard filename for an allowlisted UI Kotlin file."""
-    ui_prefix = f"{UI_KOTLIN_REL_PATH.as_posix()}/"
-    trimmed = repo_rel_path.removeprefix(ui_prefix)
-    if trimmed.endswith(".kt"):
-        trimmed = trimmed[:-3]
-    normalized = trimmed.replace("/", "__").lower()
-    sanitized = re.sub(r"[^a-z0-9_-]+", "_", normalized).strip("_")
-    return f"{sanitized}.txt"
-
-
-def load_raw_material_icons_allowlist(allowlist_path: Path) -> tuple[dict[str, int], list[str]]:
-    """Parse tools/ci/raw_material_icons_allowlist/ shards into ({repo_rel_path: max_sites}, errors)."""
-    allowlist: dict[str, int] = {}
-    errors: list[str] = []
-    if not allowlist_path.exists():
-        return allowlist, errors
-
-    rel_dir_display = RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH.as_posix()
-    if not allowlist_path.is_dir():
-        errors.append(
-            f"{rel_dir_display}: expected a directory of per-file allowlist shards"
-        )
-        return allowlist, errors
-
-    shard_entries = sorted(allowlist_path.iterdir(), key=lambda p: p.name)
-    for shard_path in shard_entries:
-        shard_display = f"{rel_dir_display}/{shard_path.name}"
-        if not shard_path.is_file():
-            errors.append(
-                f"{shard_display}: unexpected subdirectory inside {rel_dir_display}/ "
-                f"(store flat '<shard>.txt' files directly in {rel_dir_display}/)"
-            )
-            continue
-        if shard_path.suffix != ".txt":
-            errors.append(
-                f"{shard_display}: unexpected non-.txt allowlist shard file"
-            )
-            continue
-
-        file_entries: list[tuple[int, str, int]] = []
-        has_parse_error = False
-        for line_no, raw_line in enumerate(
-            shard_path.read_text(encoding="utf-8").splitlines(), start=1
-        ):
-            stripped = raw_line.strip()
-            if not stripped or stripped.startswith("#"):
-                continue
-            parts = stripped.split()
-            if len(parts) != 2:
-                errors.append(
-                    f"{shard_display}:{line_no}: malformed allowlist entry '{stripped}' "
-                    f"(expected '<repo-relative-path> <positive-int>')"
-                )
-                has_parse_error = True
-                continue
-            file_path, budget_str = parts
-            try:
-                budget = int(budget_str)
-            except ValueError:
-                errors.append(
-                    f"{shard_display}:{line_no}: invalid budget '{budget_str}' for '{file_path}' "
-                    f"(expected a positive integer)"
-                )
-                has_parse_error = True
-                continue
-            if budget <= 0:
-                errors.append(
-                    f"{shard_display}:{line_no}: allowlist budget for '{file_path}' must be > 0 "
-                    f"(got {budget}); delete {shard_display} instead"
-                )
-                has_parse_error = True
-                continue
-            file_entries.append((line_no, file_path, budget))
-
-        if not file_entries:
-            if not has_parse_error:
-                errors.append(
-                    f"{shard_display}: empty allowlist shard file; delete {shard_display}"
-                )
-            continue
-
-        if len(file_entries) > 1:
-            errors.append(
-                f"{shard_display}: allowlist shard must contain exactly 1 entry "
-                f"(found {len(file_entries)}); split entries into separate shard files"
-            )
-
-        for line_no, file_path, budget in file_entries:
-            expected_shard = raw_material_icons_allowlist_shard_name(file_path)
-            if shard_path.name != expected_shard:
-                errors.append(
-                    f"{shard_display}:{line_no}: shard filename '{shard_path.name}' does not match "
-                    f"expected '{expected_shard}' for '{file_path}'"
-                )
-            if file_path in allowlist:
-                errors.append(
-                    f"{shard_display}:{line_no}: duplicate allowlist entry '{file_path}'"
-                )
-                continue
-            allowlist[file_path] = budget
-
-    return allowlist, errors
-
-
 def _to_pascal_case(slug: str) -> str:
     return "".join(part[:1].upper() + part[1:] for part in slug.split("_") if part)
 
@@ -1637,59 +1535,32 @@ def load_icon_registry_material_names(
 def find_raw_material_icons_violations(
     source: str,
     repo_rel_path: str,
-    allowlist: Mapping[str, int] | None = None,
     registry_material_names: Mapping[str, tuple[str, ...]] | None = None,
-) -> tuple[list[str], int]:
-    """Find forbidden, registry-mapped, or over-budget raw Icons.* references in a UI Kotlin file.
-
-    Returns (violations, observed_ref_count).
-    """
+) -> list[str]:
+    """Find forbidden raw Icons.* references in a UI Kotlin file."""
     masked = mask_kotlin_strings_and_comments(source)
     matches = list(_RAW_MATERIAL_ICON_REF_RE.finditer(masked))
-    count = len(matches)
-    if count == 0:
-        return [], 0
+    if not matches:
+        return []
 
     violations: list[str] = []
-    mapped_match_starts: set[int] = set()
-    if registry_material_names:
-        for match in matches:
-            icon_name = match.group(3)
-            targets = registry_material_names.get(icon_name)
-            if targets is not None:
-                mapped_match_starts.add(match.start())
-                line = source.count("\n", 0, match.start()) + 1
-                suggestion = " or ".join(targets) if targets else "LinkpointIcons"
-                violations.append(
-                    f"{repo_rel_path}:{line}: raw Material icon '{match.group(0)}' is already in "
-                    f"icon-registry.v1.json; use {suggestion} instead"
-                )
-
-    budget = allowlist.get(repo_rel_path) if allowlist is not None else None
-    if budget is None:
-        for match in matches:
-            if match.start() in mapped_match_starts:
-                continue
-            line = source.count("\n", 0, match.start()) + 1
+    for match in matches:
+        line = source.count("\n", 0, match.start()) + 1
+        icon_name = match.group(3)
+        targets = registry_material_names.get(icon_name) if registry_material_names else None
+        if targets is not None:
+            suggestion = " or ".join(targets) if targets else "LinkpointIcons"
+            violations.append(
+                f"{repo_rel_path}:{line}: raw Material icon '{match.group(0)}' is already in "
+                f"icon-registry.v1.json; use {suggestion} instead"
+            )
+        else:
             violations.append(
                 f"{repo_rel_path}:{line}: new UI code must use LinkpointIcons instead of raw "
                 f"'{match.group(0)}'"
             )
-        return violations, count
 
-    # Allowlisted file: exempt regardless of count (no ceiling).
-    _ = budget
-
-    return violations, count
-
-
-def find_stale_raw_material_icons_allowlist_entries(
-    observed_counts: Mapping[str, int],
-    allowlist: Mapping[str, int],
-) -> list[str]:
-    '''Stale/slack raw-icons entries are informational only (no count ceiling).'''
-    _ = (observed_counts, allowlist)
-    return []
+    return violations
 
 
 _PARAMETERLESS_HUD_OVERLAY_SURFACE_RE = re.compile(r"\bhudOverlaySurface\s*\(\s*\)")
@@ -2126,7 +1997,7 @@ def find_non_ui_root_composable_violations(
     *,
     check_stale_allowlist: bool = True,
 ) -> list[str]:
-    """Invariant 27: reject @Composable files outside ui_kotlin_source_roots and wear/ unless allowlisted."""
+    """Invariant 27: reject @Composable files outside ui_kotlin_source_roots unless allowlisted."""
     normalized_roots = tuple(
         (root.as_posix() if isinstance(root, Path) else str(root)).strip("/")
         for root in ui_kotlin_source_roots
@@ -2137,8 +2008,6 @@ def find_non_ui_root_composable_violations(
 
     for rel_repo, source in sorted(main_sources.items()):
         normalized_rel = rel_repo.strip("/")
-        if normalized_rel.startswith("wear/"):
-            continue
         if any(normalized_rel.startswith(f"{root}/") for root in normalized_roots):
             continue
         if "@Composable" not in source:
@@ -2550,9 +2419,10 @@ def should_enable_strict_manifest_checks(repo_root: Path) -> bool:
 def check_repo(
     repo_root: Path,
     *,
-    raw_material_icons_allowlist: Mapping[str, int] | None = None,
     registry_material_names: Mapping[str, tuple[str, ...]] | None = None,
     ui_token_manifest: UiTokenExemptionManifest | None = None,
+    robolectric_native_graphics_allowlist: Collection[str] | None = None,
+    stale_notices: list[str] | None = None,
 ) -> tuple[list[str], int, int]:
     """Run all static Kotlin source invariants.
 
@@ -2573,20 +2443,6 @@ def check_repo(
         for rel_path in MAIN_KOTLIN_REL_PATHS
         if (repo_root / rel_path).is_dir()
     ]
-
-    effective_raw_icons_allowlist: Mapping[str, int]
-    if raw_material_icons_allowlist is not None:
-        effective_raw_icons_allowlist = raw_material_icons_allowlist
-    else:
-        raw_icons_allowlist_path = repo_root / RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
-        if raw_icons_allowlist_path.exists():
-            parsed_raw_icons, raw_icons_errors = load_raw_material_icons_allowlist(
-                raw_icons_allowlist_path
-            )
-            violations.extend(raw_icons_errors)
-            effective_raw_icons_allowlist = parsed_raw_icons
-        else:
-            effective_raw_icons_allowlist = {}
 
     effective_registry_material_names: Mapping[str, tuple[str, ...]]
     if registry_material_names is not None:
@@ -2646,7 +2502,6 @@ def check_repo(
             key=lambda p: p.relative_to(ui_root).as_posix(),
         )
     ]
-    observed_raw_icon_counts: dict[str, int] = {}
     ui_sources: dict[str, str] = {}
     ui_display_paths: dict[str, str] = {}
     for ui_rel_path, ui_root, kt_file in ui_files:
@@ -2668,15 +2523,13 @@ def check_repo(
             violations.extend(
                 find_raw_run_catching_in_ui_coroutines_violations(source, rel_repo)
             )
-        raw_icon_violations, raw_icon_count = find_raw_material_icons_violations(
-            source,
-            rel_repo,
-            effective_raw_icons_allowlist,
-            registry_material_names=effective_registry_material_names,
+        violations.extend(
+            find_raw_material_icons_violations(
+                source,
+                rel_repo,
+                registry_material_names=effective_registry_material_names,
+            )
         )
-        violations.extend(raw_icon_violations)
-        if raw_icon_count > 0:
-            observed_raw_icon_counts[rel_repo] = raw_icon_count
         for line, snippet in find_inverted_fill_max_before_width_in(source):
             violations.append(
                 f"{rel_repo}:{line}: "
@@ -2690,11 +2543,6 @@ def check_repo(
                 f"(use Modifier.cappedFractionalWidth(fraction, maxWidth) instead): {snippet}"
             )
 
-    violations.extend(
-        find_stale_raw_material_icons_allowlist_entries(
-            observed_raw_icon_counts, effective_raw_icons_allowlist
-        )
-    )
     violations.extend(find_world_modal_tool_sheet_scroll_contract_violations(ui_sources))
 
     violations.extend(
@@ -2727,6 +2575,22 @@ def check_repo(
         violations.extend(find_unguarded_compose_focus_requester_violations(source, rel_repo))
         violations.extend(find_collect_as_state_violations(source, rel_repo))
 
+    effective_native_graphics_allowlist: frozenset[str]
+    if robolectric_native_graphics_allowlist is not None:
+        effective_native_graphics_allowlist = frozenset(robolectric_native_graphics_allowlist)
+    else:
+        native_graphics_allowlist_path = (
+            repo_root / ROBOLECTRIC_NATIVE_GRAPHICS_ALLOWLIST_REL_PATH
+        )
+        if native_graphics_allowlist_path.is_file():
+            parsed_native_allowlist, native_allowlist_errors = (
+                load_robolectric_native_graphics_allowlist(native_graphics_allowlist_path)
+            )
+            violations.extend(native_allowlist_errors)
+            effective_native_graphics_allowlist = parsed_native_allowlist
+        else:
+            effective_native_graphics_allowlist = frozenset()
+
     test_dirs = [
         repo_root / rel_path
         for rel_path in APP_TEST_KOTLIN_REL_PATHS
@@ -2736,13 +2600,27 @@ def check_repo(
         (p for d in test_dirs for p in d.rglob("*.kt") if p.is_file()),
         key=lambda p: p.relative_to(repo_root).as_posix(),
     )
+    test_sources: dict[str, str] = {}
     for kt_file in test_files:
         rel_repo = kt_file.relative_to(repo_root).as_posix()
         source = kt_file.read_text(encoding="utf-8")
+        test_sources[rel_repo] = source
         violations.extend(find_obsolete_compose_opt_in_violations(source, rel_repo))
         violations.extend(find_collect_as_state_violations(source, rel_repo))
         violations.extend(
-            find_robolectric_layout_invariant_native_graphics_violations(source, rel_repo)
+            find_robolectric_layout_invariant_native_graphics_violations(
+                source,
+                rel_repo,
+                legacy_allowlist=effective_native_graphics_allowlist,
+            )
+        )
+    if stale_notices is not None and effective_native_graphics_allowlist:
+        stale_notices.extend(
+            find_stale_robolectric_native_graphics_allowlist_notices(
+                repo_root,
+                test_sources,
+                effective_native_graphics_allowlist,
+            )
         )
 
     violations.extend(
@@ -2787,7 +2665,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     repo_root = args.repo_root.resolve()
 
-    violations, ui_count, main_count = check_repo(repo_root)
+    stale_notices: list[str] = []
+    violations, ui_count, main_count = check_repo(repo_root, stale_notices=stale_notices)
+    if stale_notices:
+        for notice in stale_notices:
+            print(f"[check_kotlin_source_invariants] info: {notice}")
     if violations:
         for err in violations:
             sys.stderr.write(f"check_kotlin_source_invariants error: {err}\n")
@@ -2875,6 +2757,25 @@ def find_unconfigured_search_text_field_violations(
 _LAYOUT_INVARIANT_SYMBOL_RE = re.compile(
     r"\b(?:LayoutInvariantChecker|assertLayoutInvariants|Compact320dpLayoutInvariants)\b"
 )
+_COMPOSE_TEST_SIGNAL_RE = re.compile(
+    r"\b(?:createComposeRule|createAndroidComposeRule|ComposeContentTestRule|ComposeTestRule|setContent)\b"
+)
+_COMPOSE_LAYOUT_BOUNDS_OR_FONT_SCALE_SIGNAL_RE = re.compile(
+    r"\b(?:"
+    r"getUnclippedBoundsInRoot|getBoundsInRoot|getBoundsInWindow|getAlignmentLinePosition|"
+    r"assertWidthIsEqualTo|assertWidthIsAtLeast|assertHeightIsEqualTo|assertHeightIsAtLeast|"
+    r"assertTouchHeightIsEqualTo|assertTouchWidthIsEqualTo|"
+    r"assertTopPositionInRootIsEqualTo|assertLeftPositionInRootIsEqualTo|"
+    r"assertRightPositionInRootIsEqualTo|assertBottomPositionInRootIsEqualTo|"
+    r"assertPositionInRootIsEqualTo|"
+    r"assertIsAbove|assertIsBelow|assertIsOnLeftOf|assertIsOnRightOf|"
+    r"boundsInRoot|boundsInWindow|boundsInParent|positionInRoot|positionInWindow|"
+    r"onGloballyPositioned|onSizeChanged|onPlaced|LayoutCoordinates|DpRect|"
+    r"TextLayoutResult|GetTextLayoutResult|hasVisualOverflow|didOverflowWidth|"
+    r"didOverflowHeight|isLineEllipsized|"
+    r"fontScale|setFontScale"
+    r")\b"
+)
 _ROBOLECTRIC_RUN_WITH_RE = re.compile(
     r"@(?:[\w.]+\.)?RunWith\s*\(\s*(?:[\w.]+\.)?(?:Parameterized)?RobolectricTestRunner::class\s*\)"
 )
@@ -2885,6 +2786,44 @@ _LEGACY_GRAPHICS_MODE_RE = re.compile(
     r"@(?:[\w.]+\.)?GraphicsMode\s*\([^)]*\bLEGACY\b[^)]*\)"
 )
 _CLASS_KEYWORD_RE = re.compile(r"\bclass\b")
+
+
+def load_robolectric_native_graphics_allowlist(
+    allowlist_path: Path,
+) -> tuple[frozenset[str], list[str]]:
+    """Load the file-path-only legacy allowlist for Robolectric native graphics mode."""
+    entries: set[str] = set()
+    errors: list[str] = []
+    rel_display = ROBOLECTRIC_NATIVE_GRAPHICS_ALLOWLIST_REL_PATH.as_posix()
+    for line_no, raw_line in enumerate(
+        allowlist_path.read_text(encoding="utf-8").splitlines(),
+        start=1,
+    ):
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if any(ch.isspace() for ch in stripped):
+            errors.append(
+                f"{rel_display}:{line_no}: allowlist entries must be repo-relative file paths "
+                f"only (no numeric count ceilings or whitespace): {stripped!r}"
+            )
+            continue
+        normalized = Path(stripped).as_posix()
+        if normalized in entries:
+            errors.append(f"{rel_display}:{line_no}: duplicate allowlist entry: {normalized}")
+            continue
+        entries.add(normalized)
+    return frozenset(entries), errors
+
+
+def _requires_robolectric_native_graphics(masked: str) -> bool:
+    """Return True if a masked Kotlin test source requires class-level NATIVE graphics mode."""
+    if _LAYOUT_INVARIANT_SYMBOL_RE.search(masked):
+        return True
+    return bool(
+        _COMPOSE_TEST_SIGNAL_RE.search(masked)
+        and _COMPOSE_LAYOUT_BOUNDS_OR_FONT_SCALE_SIGNAL_RE.search(masked)
+    )
 
 
 def _annotation_block_start_before(masked: str, pos: int) -> int:
@@ -2940,21 +2879,25 @@ def _annotation_block_start_before(masked: str, pos: int) -> int:
 def find_robolectric_layout_invariant_native_graphics_violations(
     source: str,
     rel_repo: str,
+    *,
+    legacy_allowlist: Collection[str] | None = None,
 ) -> list[str]:
-    """Require @GraphicsMode(GraphicsMode.Mode.NATIVE) on Robolectric layout-invariant suites."""
+    """Require class-level @GraphicsMode(GraphicsMode.Mode.NATIVE) on Robolectric layout/fontScale suites."""
     masked = mask_kotlin_strings_and_comments_fast(source)
-    if not _LAYOUT_INVARIANT_SYMBOL_RE.search(masked):
+    if not _requires_robolectric_native_graphics(masked):
         return []
     run_with_matches = list(_ROBOLECTRIC_RUN_WITH_RE.finditer(masked))
     if not run_with_matches:
+        return []
+    if legacy_allowlist and rel_repo in legacy_allowlist:
         return []
 
     violations: list[str] = []
     for legacy_match in _LEGACY_GRAPHICS_MODE_RE.finditer(masked):
         line_no = source.count("\n", 0, legacy_match.start()) + 1
         violations.append(
-            f"{rel_repo}:{line_no}: Robolectric layout-invariant test must not use "
-            "@GraphicsMode(GraphicsMode.Mode.LEGACY) (use @GraphicsMode(GraphicsMode.Mode.NATIVE) "
+            f"{rel_repo}:{line_no}: Robolectric layout/bounds/fontScale test must not use "
+            "@GraphicsMode(GraphicsMode.Mode.LEGACY) (use class-level @GraphicsMode(GraphicsMode.Mode.NATIVE) "
             "so real native font metrics are measured)"
         )
 
@@ -2969,12 +2912,43 @@ def find_robolectric_layout_invariant_native_graphics_violations(
             continue
         line_no = source.count("\n", 0, rw_match.start()) + 1
         violations.append(
-            f"{rel_repo}:{line_no}: Robolectric layout-invariant test class must declare "
-            "@GraphicsMode(GraphicsMode.Mode.NATIVE) (add 'import org.robolectric.annotation.GraphicsMode' "
+            f"{rel_repo}:{line_no}: Robolectric layout/bounds/fontScale test class must declare "
+            "class-level @GraphicsMode(GraphicsMode.Mode.NATIVE) (add 'import org.robolectric.annotation.GraphicsMode' "
             "and '@GraphicsMode(GraphicsMode.Mode.NATIVE)' so real native font metrics are measured)"
         )
 
     return violations
+
+
+def find_stale_robolectric_native_graphics_allowlist_notices(
+    repo_root: Path,
+    test_sources: Mapping[str, str],
+    allowlist: Collection[str],
+) -> list[str]:
+    """Return informational notices for allowlisted files that were migrated or deleted."""
+    notices: list[str] = []
+    allowlist_rel = ROBOLECTRIC_NATIVE_GRAPHICS_ALLOWLIST_REL_PATH.as_posix()
+    for rel_path in sorted(set(allowlist)):
+        source = test_sources.get(rel_path)
+        if source is None:
+            file_path = repo_root / rel_path
+            if not file_path.is_file():
+                notices.append(
+                    f"{rel_path}: stale native-graphics allowlist entry (file no longer exists); "
+                    f"prune from {allowlist_rel}"
+                )
+                continue
+            source = file_path.read_text(encoding="utf-8")
+        if not find_robolectric_layout_invariant_native_graphics_violations(
+            source,
+            rel_path,
+            legacy_allowlist=(),
+        ):
+            notices.append(
+                f"{rel_path}: stale native-graphics allowlist entry (already compliant with "
+                f"class-level @GraphicsMode(GraphicsMode.Mode.NATIVE)); prune from {allowlist_rel}"
+            )
+    return notices
 
 
 _UNTYPED_CORE_SYSTEM_CHAT_LITERAL_RE = re.compile(

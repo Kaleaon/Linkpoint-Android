@@ -221,12 +221,13 @@ fun PlacesPanelHeaderActions(
     onCreateLandmarkHere: () -> Unit,
     onShareCurrentQr: (String) -> Unit,
     onToggleCollapsed: () -> Unit,
+    hideLocation: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val regionName = currentRegion?.name?.takeIf { it.isNotBlank() }
-    if (regionName != null) {
+    if (regionName != null && PlacesUiLogic.canShareCurrentLocationQr(regionName, hideLocation)) {
         ThemedIconButton(
-            enabled = canSaveHere,
+            enabled = canSaveHere && !hideLocation,
             onClick = onCreateLandmarkHere,
             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("places_create_landmark_here"),
         ) {

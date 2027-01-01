@@ -331,6 +331,62 @@ class CheckAndroidStringEscapingTest(unittest.TestCase):
         self.assertEqual(violations[0].pattern, "\\\u2019")
         self.assertEqual(violations[3].pattern, "\\\\\\\u2019")
 
+    def test_auto_discovers_decentralized_gradle_modules_from_settings(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "settings.gradle.kts").write_text(
+                'include(":app")\n'
+                'include(":feature-custom-tools")\n',
+                encoding="utf-8",
+            )
+            app_strings = root / "app/src/main/res/values/strings.xml"
+            app_strings.parent.mkdir(parents=True)
+            app_strings.write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                "<resources>\n"
+                '    <string name="app_ok">Hello</string>\n'
+                "</resources>\n",
+                encoding="utf-8",
+            )
+            feature_strings = root / "feature-custom-tools/src/main/res/values/strings.xml"
+            feature_strings.parent.mkdir(parents=True)
+            feature_strings.write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                "<resources>\n"
+                '    <string name="bad_quote">Delete "%1$s"?</string>\n'
+                "</resources>\n",
+                encoding="utf-8",
+            )
+
+            stdout_buf = io.StringIO()
+            stderr_buf = io.StringIO()
+            with (
+                contextlib.redirect_stdout(stdout_buf),
+                contextlib.redirect_stderr(stderr_buf),
+            ):
+                rc = guard.main(["--repo-root", str(root)])
+            self.assertEqual(rc, 1)
+            err = stderr_buf.getvalue()
+            self.assertIn("feature-custom-tools/src/main/res/values/strings.xml:3", err)
+            self.assertIn("unescaped_double_quote", err)
+
+            feature_strings.write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                "<resources>\n"
+                '    <string name="bad_quote">Delete \\"%1$s\\"?</string>\n'
+                "</resources>\n",
+                encoding="utf-8",
+            )
+            stdout_buf = io.StringIO()
+            stderr_buf = io.StringIO()
+            with (
+                contextlib.redirect_stdout(stdout_buf),
+                contextlib.redirect_stderr(stderr_buf),
+            ):
+                rc = guard.main(["--repo-root", str(root)])
+            self.assertEqual(rc, 0, msg=stderr_buf.getvalue())
+            self.assertIn("[check_android_string_escaping] OK: 2 Android resource XML", stdout_buf.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
