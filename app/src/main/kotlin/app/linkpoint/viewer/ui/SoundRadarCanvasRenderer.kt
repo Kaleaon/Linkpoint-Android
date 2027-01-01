@@ -34,6 +34,7 @@ import app.linkpoint.viewer.theme.FrutigerAeroAccessibilityPolicy
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SoundRadarReticleStyle
+import app.linkpoint.viewer.theme.resolveTacticalStrokeTokens
 import app.linkpoint.viewer.ui.components.FrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroCanvasGloss
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
@@ -377,6 +378,7 @@ internal fun DrawScope.drawSoundRadarRing(
     aeroPolicy: FrutigerAeroAccessibilityPolicy? = null,
     selectedBlipId: String? = null,
     focusedBlipId: String? = null,
+    highContrast: Boolean = false,
 ) {
     val center = Offset(size.width * 0.5f, size.height * 0.5f)
     val paddingPx = 14.dp.toPx()
@@ -446,7 +448,8 @@ internal fun DrawScope.drawSoundRadarRing(
 
         SoundRadarReticleStyle.CYBERPUNK_OCTAGON -> {
             // Octagonal chamfered wireframe perimeter aligned to radius (zero Path allocations)
-            val octStrokePx = 1.6.dp.toPx()
+            val tacticalStrokes = resolveTacticalStrokeTokens(highContrast)
+            val octStrokePx = tacticalStrokes.radarPerimeter.toPx()
             for (i in 0 until 8) {
                 val a0 = (22.5 + i * 45.0) * PI / 180.0
                 val a1 = (22.5 + ((i + 1) % 8) * 45.0) * PI / 180.0
@@ -478,8 +481,8 @@ internal fun DrawScope.drawSoundRadarRing(
             val cardinalOuterOffset = 4.dp.toPx()
             val diagonalInnerOffset = 3.5.dp.toPx()
             val diagonalOuterOffset = 2.dp.toPx()
-            val cardinalStrokePx = 2.2.dp.toPx()
-            val diagonalStrokePx = 1.4.dp.toPx()
+            val cardinalStrokePx = tacticalStrokes.radarCardinalTick.toPx()
+            val diagonalStrokePx = tacticalStrokes.radarDiagonalTick.toPx()
             for (i in 0 until 8) {
                 val angleRad = (-90.0 + i * 45.0) * PI / 180.0
                 val isCardinal = i % 2 == 0

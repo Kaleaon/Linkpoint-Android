@@ -5290,61 +5290,73 @@ class InspectPromotionCandidateTests(unittest.TestCase):
             self.assertEqual(payload["mismatchedFields"], ["commit.instrumentationSha256"])
             self.assertIn("instrumentationSha256", payload["reason"])
 
-    def test_opensim_workload_prefilter_validates_canonical_tiers_and_fingerprints(self) -> None:
+    def test_inspect_candidate_rejects_opensim_workload_contract_drift_and_pending_calibration(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp = Path(tmpdir)
             valid_doc = _build_valid_opensim_workload_candidate(
                 workflow="OpenSim Workload Baseline Refresh",
-                run_id="53107452464",
+                run_id="998877",
             )
-            valid_zip = tmp / "workload-valid.zip"
             valid_bytes, _ = _make_zip_bytes(
                 {"opensim_workload_baseline_candidate.json": json.dumps(valid_doc).encode("utf-8")}
             )
+            valid_zip = tmp / "valid-workload.zip"
             valid_zip.write_bytes(valid_bytes)
 
-            valid_result = inspect_promotion_candidate.inspect_candidate_archive(
+            # Valid candidate with complete tierFingerprints and canonical suites passes.
+            summary = inspect_promotion_candidate.inspect_candidate_archive(
                 valid_zip,
                 suite="opensim-workload",
-                run_id="53107452464",
+                run_id="998877",
                 sha=VALID_COMMIT_SHA,
                 workflow="OpenSim Workload Baseline Refresh",
                 repo_root=REPO_ROOT,
-                check_instrumentation_digest=True,
+                check_workload_contract=True,
             )
-            self.assertTrue(valid_result.ok)
+            self.assertEqual(summary.suite, "opensim-workload")
 
-            # Missing region-crossing tier in both benchmarks and workloadContract.tierFingerprints
-            missing_tier_doc = copy.deepcopy(valid_doc)
-            missing_tier_doc["benchmarks"] = {
-                key: value
-                for key, value in missing_tier_doc["benchmarks"].items()
-                if value.get("suite") != "region-crossing"
-            }
-            missing_tier_doc["workloadContract"]["tierFingerprints"].pop("region-crossing", None)
-            missing_zip = tmp / "workload-missing-tier.zip"
-            missing_bytes, _ = _make_zip_bytes(
-                {"opensim_workload_baseline_candidate.json": json.dumps(missing_tier_doc).encode("utf-8")}
+            # Missing tier in workloadContract.tierFingerprints is rejected via API and CLI --json-result.
+            incomplete_doc = copy.deepcopy(valid_doc)
+            first_tier = next(iter(incomplete_doc["workloadContract"]["tierFingerprints"]))
+            del incomplete_doc["workloadContract"]["tierFingerprints"][first_tier]
+            incomplete_bytes, _ = _make_zip_bytes(
+                {"opensim_workload_baseline_candidate.json": json.dumps(incomplete_doc).encode("utf-8")}
             )
-            missing_zip.write_bytes(missing_bytes)
+            incomplete_zip = tmp / "incomplete-workload.zip"
+            incomplete_zip.write_bytes(incomplete_bytes)
+
+            with self.assertRaises(inspect_promotion_candidate.CandidateInspectionError) as ctx:
+                inspect_promotion_candidate.inspect_candidate_archive(
+                    incomplete_zip,
+                    suite="opensim-workload",
+                    run_id="998877",
+                    sha=VALID_COMMIT_SHA,
+                    workflow="OpenSim Workload Baseline Refresh",
+                    repo_root=REPO_ROOT,
+                    check_workload_contract=True,
+                )
+            self.assertIn(
+                f"workloadContract.tierFingerprints.{first_tier}",
+                ctx.exception.missing_fields,
+            )
 
             proc = subprocess.run(
                 [
                     sys.executable,
                     str(REPO_ROOT / "tools/ci/inspect_promotion_candidate.py"),
-                    "--archive",
-                    str(missing_zip),
                     "--suite",
                     "opensim-workload",
+                    "--archive",
+                    str(incomplete_zip),
                     "--run-id",
-                    "53107452464",
+                    "998877",
                     "--sha",
                     VALID_COMMIT_SHA,
                     "--workflow",
                     "OpenSim Workload Baseline Refresh",
                     "--repo-root",
                     str(REPO_ROOT),
-                    "--check-instrumentation-digest",
+                    "--check-workload-contract",
                     "--json-result",
                 ],
                 capture_output=True,
@@ -5354,48 +5366,103 @@ class InspectPromotionCandidateTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 1)
             payload = json.loads(proc.stdout)
             self.assertFalse(payload["ok"])
-            self.assertFalse(payload["legacyPreProvenance"])
-            self.assertIn("benchmarks.suite:region-crossing", payload["missingFields"])
-            self.assertIn("workloadContract.tierFingerprints.region-crossing", payload["missingFields"])
-            self.assertIn("region-crossing", payload["reason"])
+            self.assertIn(
+                f"workloadContract.tierFingerprints.{first_tier}",
+                payload["missingFields"],
+            )
 
-            # Mismatched tier fingerprint
+            # Mismatched tier fingerprint is rejected with structured mismatchedFields.
             stale_fp_doc = copy.deepcopy(valid_doc)
             stale_fp_doc["workloadContract"]["tierFingerprints"]["region-crossing"] = "f" * 64
-            stale_fp_zip = tmp / "workload-stale-fp.zip"
             stale_fp_bytes, _ = _make_zip_bytes(
                 {"opensim_workload_baseline_candidate.json": json.dumps(stale_fp_doc).encode("utf-8")}
             )
+            stale_fp_zip = tmp / "workload-stale-fp.zip"
             stale_fp_zip.write_bytes(stale_fp_bytes)
-
-            with self.assertRaises(inspect_promotion_candidate.CandidateInspectionError) as ctx:
+            with self.assertRaises(inspect_promotion_candidate.CandidateInspectionError) as ctx_stale:
                 inspect_promotion_candidate.inspect_candidate_archive(
                     stale_fp_zip,
                     suite="opensim-workload",
-                    run_id="53107452464",
+                    run_id="998877",
                     sha=VALID_COMMIT_SHA,
                     workflow="OpenSim Workload Baseline Refresh",
                     repo_root=REPO_ROOT,
-                    check_instrumentation_digest=True,
+                    check_workload_contract=True,
                 )
-            self.assertFalse(ctx.exception.legacy_pre_provenance)
+            self.assertFalse(ctx_stale.exception.legacy_pre_provenance)
             self.assertIn(
                 "workloadContract.tierFingerprints.region-crossing",
-                ctx.exception.mismatched_fields,
+                ctx_stale.exception.mismatched_fields,
             )
 
-    def test_resolve_scopes_sparse_checkout_and_prefilter_parity(self) -> None:
+            # Active pendingCalibration marker is rejected even if tierFingerprints match.
+            pending_doc = copy.deepcopy(valid_doc)
+            pending_doc["workloadContract"]["pendingCalibration"] = "Still pending"
+            pending_bytes, _ = _make_zip_bytes(
+                {"opensim_workload_baseline_candidate.json": json.dumps(pending_doc).encode("utf-8")}
+            )
+            pending_zip = tmp / "pending-workload.zip"
+            pending_zip.write_bytes(pending_bytes)
+            with self.assertRaises(inspect_promotion_candidate.CandidateInspectionError) as ctx_pending:
+                inspect_promotion_candidate.inspect_candidate_archive(
+                    pending_zip,
+                    suite="opensim-workload",
+                    run_id="998877",
+                    sha=VALID_COMMIT_SHA,
+                    workflow="OpenSim Workload Baseline Refresh",
+                    repo_root=REPO_ROOT,
+                    check_workload_contract=True,
+                )
+            self.assertIn(
+                "workloadContract.pendingCalibration",
+                ctx_pending.exception.mismatched_fields,
+            )
+
+            # Missing canonical suite coverage in benchmarks is rejected.
+            missing_suite_doc = copy.deepcopy(valid_doc)
+            first_bench_key = next(iter(missing_suite_doc["benchmarks"]))
+            first_suite = first_bench_key.split("::", 1)[0]
+            missing_suite_doc["benchmarks"] = {
+                k: v
+                for k, v in missing_suite_doc["benchmarks"].items()
+                if not k.startswith(f"{first_suite}::")
+            }
+            missing_suite_doc["commit"]["benchmarksSha256"] = (
+                report_benchmarks.compute_benchmarks_digest(missing_suite_doc["benchmarks"])
+            )
+            missing_suite_bytes, _ = _make_zip_bytes(
+                {"opensim_workload_baseline_candidate.json": json.dumps(missing_suite_doc).encode("utf-8")}
+            )
+            missing_suite_zip = tmp / "missing-suite-workload.zip"
+            missing_suite_zip.write_bytes(missing_suite_bytes)
+            with self.assertRaises(inspect_promotion_candidate.CandidateInspectionError) as ctx_suite:
+                inspect_promotion_candidate.inspect_candidate_archive(
+                    missing_suite_zip,
+                    suite="opensim-workload",
+                    run_id="998877",
+                    sha=VALID_COMMIT_SHA,
+                    workflow="OpenSim Workload Baseline Refresh",
+                    repo_root=REPO_ROOT,
+                    check_workload_contract=True,
+                )
+            self.assertIn(f"benchmarks.{first_suite}", ctx_suite.exception.missing_fields)
+
+    def test_resolve_scopes_preflight_enforces_instrumentation_digest_and_workload_contract(self) -> None:
         workflow_text = (REPO_ROOT / ".github/workflows/promote-device-baselines.yml").read_text(
             encoding="utf-8"
         )
-        resolve_section = workflow_text.split("  collect-candidates:", 1)[0]
+        resolve_section = workflow_text.split("  collect-candidates:\n", 1)[0]
+        collect_section = workflow_text.split("  collect-candidates:\n", 1)[1]
+
+        # resolve-scopes checks out live instrumentation sources required by --check-instrumentation-digest.
         self.assertIn("core/src/liveTest", resolve_section)
-        self.assertIn(
-            "core/src/testFixtures/kotlin/app/linkpoint/core/LiveLatencyMetrics.kt",
-            resolve_section,
-        )
-        self.assertIn("sparse-checkout-cone-mode: false", resolve_section)
+        self.assertIn("core/src/testFixtures/kotlin/app/linkpoint/core", resolve_section)
+        # resolve-scopes enforces both --check-instrumentation-digest and --check-workload-contract.
         self.assertIn("--check-instrumentation-digest", resolve_section)
+        self.assertIn("--check-workload-contract", resolve_section)
+        # collect-candidates also enforces both checks.
+        self.assertIn("--check-instrumentation-digest", collect_section)
+        self.assertIn("--check-workload-contract", collect_section)
 
 
 if __name__ == "__main__":
