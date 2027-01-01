@@ -9,7 +9,6 @@ import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.net.Messages
-import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ui.resolveOutfitThumbnailBitmap
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -43,7 +42,7 @@ class OutfitLookbookStoreTest {
 
     @Before
     fun setUp() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
         prefs = Prefs(app)
         store = OutfitLookbookStore(tempFolder.newFolder("outfit_lookbook"), prefs)
     }

@@ -190,8 +190,8 @@ class WearableColorTintStateTest {
             ),
         ).onWearableLoaded(WearableType.SHIRT, sparseWhiteShirt, shirtId, listOf(shirtId))
         assertEquals(255, loaded.baselineParams!![shirtSpec.redWireIndex].toInt() and 0xFF)
-        assertEquals(255, loaded.baselineParams!![shirtSpec.greenWireIndex].toInt() and 0xFF)
-        assertEquals(255, loaded.baselineParams!![shirtSpec.blueWireIndex].toInt() and 0xFF)
+        assertEquals(255, loaded.baselineParams[shirtSpec.greenWireIndex].toInt() and 0xFF)
+        assertEquals(255, loaded.baselineParams[shirtSpec.blueWireIndex].toInt() and 0xFF)
         assertEquals(255, loaded.params[shirtSpec.redWireIndex].toInt() and 0xFF)
         assertEquals(255, loaded.params[shirtSpec.greenWireIndex].toInt() and 0xFF)
         assertEquals(255, loaded.params[shirtSpec.blueWireIndex].toInt() and 0xFF)
@@ -208,8 +208,8 @@ class WearableColorTintStateTest {
 
         val saved = reset.onWearableSaved(WearableType.SHIRT, sparseWhiteShirt, shirtId, shirtId)
         assertEquals(255, saved.baselineParams!![shirtSpec.redWireIndex].toInt() and 0xFF)
-        assertEquals(255, saved.baselineParams!![shirtSpec.greenWireIndex].toInt() and 0xFF)
-        assertEquals(255, saved.baselineParams!![shirtSpec.blueWireIndex].toInt() and 0xFF)
+        assertEquals(255, saved.baselineParams[shirtSpec.greenWireIndex].toInt() and 0xFF)
+        assertEquals(255, saved.baselineParams[shirtSpec.blueWireIndex].toInt() and 0xFF)
         assertEquals(255, saved.params[shirtSpec.redWireIndex].toInt() and 0xFF)
         assertEquals(255, saved.params[shirtSpec.greenWireIndex].toInt() and 0xFF)
         assertEquals(255, saved.params[shirtSpec.blueWireIndex].toInt() and 0xFF)
@@ -249,8 +249,8 @@ class WearableColorTintStateTest {
 
         val stackedSaved = stackedReset.onWearableSaved(WearableType.SHIRT, outerSparse, outerId, outerId)
         assertEquals(51, stackedSaved.baselineParams!![shirtSpec.redWireIndex].toInt() and 0xFF)
-        assertEquals(102, stackedSaved.baselineParams!![shirtSpec.greenWireIndex].toInt() and 0xFF)
-        assertEquals(153, stackedSaved.baselineParams!![shirtSpec.blueWireIndex].toInt() and 0xFF)
+        assertEquals(102, stackedSaved.baselineParams[shirtSpec.greenWireIndex].toInt() and 0xFF)
+        assertEquals(153, stackedSaved.baselineParams[shirtSpec.blueWireIndex].toInt() and 0xFF)
         assertEquals(51, stackedSaved.params[shirtSpec.redWireIndex].toInt() and 0xFF)
         assertEquals(102, stackedSaved.params[shirtSpec.greenWireIndex].toInt() and 0xFF)
         assertEquals(153, stackedSaved.params[shirtSpec.blueWireIndex].toInt() and 0xFF)
