@@ -69,6 +69,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.ResolvedDesktopTaskbarChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.isSwissGridLayout
@@ -544,82 +546,32 @@ internal fun DesktopTaskbar(
 
                         // 3. CAM HUD toggle
                         DesktopTaskbarCamHudToggle(
-                            active = desktop.camHudActive,
-                            onToggle = desktop.onToggleCamHud,
-                            shape = controlShape,
-                            labelTextTransform = taskbarLabelTextTransform,
-                            labelLetterSpacing = taskbarLabelLetterSpacing,
-                            labelFontWeight = if (taskbarChrome.useMonospaceDockLabels) {
-                                FontWeight.SemiBold
-                            } else if (desktop.camHudActive) {
-                                taskbarChrome.activeLabelFontWeight
-                            } else {
-                                taskbarChrome.inactiveLabelFontWeight
-                            },
+                            camHudActive = desktop.camHudActive,
+                            onToggleCamHud = desktop.onToggleCamHud,
+                            controlShape = controlShape,
+                            taskbarLabelTextTransform = taskbarLabelTextTransform,
+                            taskbarLabelLetterSpacing = taskbarLabelLetterSpacing,
+                            taskbarChrome = taskbarChrome,
                         )
 
                         // 4. 8 default dock buttons from the 12-item CBTN palette
-                        DesktopTaskbarOverflowStrip(
-                            modifier = Modifier.widthIn(max = widthCaps.dockMaxWidth),
-                            fillStripWidth = false,
-                            horizontalArrangement = dockHorizontalArrangement,
+                        DesktopTaskbarDockButtonsStrip(
+                            dockButtons = desktop.dockButtons,
+                            onDockButtonClick = desktop.onDockButtonClick,
+                            isDesktopFloatersMode = isDesktopFloatersMode,
+                            controlShape = controlShape,
+                            widthCaps = widthCaps,
+                            dockHorizontalArrangement = dockHorizontalArrangement,
                             isRtl = isRtl,
                             useFlatWireframeOverflowChrome = useFlatWireframeOverflowChrome,
                             skipEdgeFadeMask = skipEdgeFadeMask,
-                            dividerColor = overflowDividerColor,
-                            ruleWidth = overflowRuleWidth,
-                            chevronTint = overflowChevronTint,
+                            overflowDividerColor = overflowDividerColor,
+                            overflowRuleWidth = overflowRuleWidth,
+                            overflowChevronTint = overflowChevronTint,
                             barContainerColor = barContainerColor,
-                            stripTestTag = "desktop_taskbar_dock_buttons",
-                            startChevronTestTag = "desktop_taskbar_dock_overflow_start",
-                            endChevronTestTag = "desktop_taskbar_dock_overflow_end",
-                        ) {
-                            desktop.dockButtons.forEach { btn ->
-                                val dockSound = resolveDesktopDockButtonSound(
-                                    buttonId = btn.id,
-                                    isDesktopFloatersMode = isDesktopFloatersMode,
-                                )
-                                DesktopTaskbarToggleButton(
-                                    accessibleLabel = stringResource(btn.id.contentDescriptionRes),
-                                    active = btn.active,
-                                    enabled = btn.enabled,
-                                    onClick = { desktop.onDockButtonClick(btn.id) },
-                                    shape = controlShape,
-                                    activeIndicatorTestTag = "desktop_dock_active_${btn.id.id}",
-                                    sound = dockSound,
-                                    modifier = Modifier
-                                        .linkpointBringIntoViewOnFocus()
-                                        .testTag("desktop_dock_btn_${btn.id.id}"),
-                                ) { contentColor ->
-                                    Text(
-                                        text = LookResolver.applyDesktopTextTransform(
-                                            stringResource(btn.id.labelRes),
-                                            taskbarChrome.labelTextTransform,
-                                        ),
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontFamily = if (taskbarChrome.useMonospaceDockLabels) {
-                                                look.monoFontFamily
-                                            } else {
-                                                look.bodyFontFamily
-                                            },
-                                            fontSize = metadataFontSize(10.sp),
-                                            lineHeight = metadataLineHeight(10.sp, 14.sp),
-                                        ),
-                                        fontWeight = if (taskbarChrome.useMonospaceDockLabels) {
-                                            if (btn.active) FontWeight.Bold else FontWeight.Medium
-                                        } else if (btn.active) {
-                                            taskbarChrome.activeLabelFontWeight
-                                        } else {
-                                            taskbarChrome.inactiveLabelFontWeight
-                                        },
-                                        color = contentColor,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
+                            taskbarChrome = taskbarChrome,
+                            look = look,
+                        )
 
                         // 5. Recessed Windows 95 system tray clock well
                         if (isWin95Classic) {
@@ -638,19 +590,19 @@ internal fun DesktopTaskbar(
 
 @Composable
 private fun DesktopTaskbarCamHudToggle(
-    active: Boolean,
-    onToggle: () -> Unit,
-    shape: Shape,
-    labelTextTransform: DesktopTextTransform,
-    labelLetterSpacing: TextUnit,
-    labelFontWeight: FontWeight,
+    camHudActive: Boolean,
+    onToggleCamHud: () -> Unit,
+    controlShape: Shape,
+    taskbarLabelTextTransform: DesktopTextTransform,
+    taskbarLabelLetterSpacing: TextUnit,
+    taskbarChrome: ResolvedDesktopTaskbarChrome,
 ) {
     DesktopTaskbarToggleButton(
         accessibleLabel = stringResource(R.string.shell_desktop_cam_hud_cd),
-        active = active,
+        active = camHudActive,
         enabled = true,
-        onClick = onToggle,
-        shape = shape,
+        onClick = onToggleCamHud,
+        shape = controlShape,
         contentPadding = PaddingValues(
             horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
             vertical = LocalLinkpointDensity.current.microSpacing,
@@ -670,16 +622,103 @@ private fun DesktopTaskbarCamHudToggle(
         Text(
             text = LookResolver.applyDesktopTextTransform(
                 stringResource(R.string.shell_desktop_cam_hud),
-                labelTextTransform,
+                taskbarLabelTextTransform,
             ),
             style = MaterialTheme.typography.labelSmall,
-            letterSpacing = labelLetterSpacing,
-            fontWeight = labelFontWeight,
+            letterSpacing = taskbarLabelLetterSpacing,
+            fontWeight = if (taskbarChrome.useMonospaceDockLabels) {
+                FontWeight.SemiBold
+            } else if (camHudActive) {
+                taskbarChrome.activeLabelFontWeight
+            } else {
+                taskbarChrome.inactiveLabelFontWeight
+            },
             color = contentColor,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+@Composable
+private fun DesktopTaskbarDockButtonsStrip(
+    dockButtons: List<DesktopDockButtonState>,
+    onDockButtonClick: (DesktopDockButtonId) -> Unit,
+    isDesktopFloatersMode: Boolean,
+    controlShape: Shape,
+    widthCaps: DesktopTaskbarWidthCaps,
+    dockHorizontalArrangement: Arrangement.Horizontal,
+    isRtl: Boolean,
+    useFlatWireframeOverflowChrome: Boolean,
+    skipEdgeFadeMask: Boolean,
+    overflowDividerColor: Color,
+    overflowRuleWidth: Dp,
+    overflowChevronTint: Color,
+    barContainerColor: Color,
+    taskbarChrome: ResolvedDesktopTaskbarChrome,
+    look: ResolvedLook,
+) {
+    DesktopTaskbarOverflowStrip(
+        modifier = Modifier.widthIn(max = widthCaps.dockMaxWidth),
+        fillStripWidth = false,
+        horizontalArrangement = dockHorizontalArrangement,
+        isRtl = isRtl,
+        useFlatWireframeOverflowChrome = useFlatWireframeOverflowChrome,
+        skipEdgeFadeMask = skipEdgeFadeMask,
+        dividerColor = overflowDividerColor,
+        ruleWidth = overflowRuleWidth,
+        chevronTint = overflowChevronTint,
+        barContainerColor = barContainerColor,
+        stripTestTag = "desktop_taskbar_dock_buttons",
+        startChevronTestTag = "desktop_taskbar_dock_overflow_start",
+        endChevronTestTag = "desktop_taskbar_dock_overflow_end",
+    ) {
+        dockButtons.forEach { btn ->
+            val dockSound = resolveDesktopDockButtonSound(
+                buttonId = btn.id,
+                isDesktopFloatersMode = isDesktopFloatersMode,
+            )
+            DesktopTaskbarToggleButton(
+                accessibleLabel = stringResource(btn.id.contentDescriptionRes),
+                active = btn.active,
+                enabled = btn.enabled,
+                onClick = { onDockButtonClick(btn.id) },
+                shape = controlShape,
+                activeIndicatorTestTag = "desktop_dock_active_${btn.id.id}",
+                sound = dockSound,
+                modifier = Modifier
+                    .linkpointBringIntoViewOnFocus()
+                    .testTag("desktop_dock_btn_${btn.id.id}"),
+            ) { contentColor ->
+                Text(
+                    text = LookResolver.applyDesktopTextTransform(
+                        stringResource(btn.id.labelRes),
+                        taskbarChrome.labelTextTransform,
+                    ),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = if (taskbarChrome.useMonospaceDockLabels) {
+                            look.monoFontFamily
+                        } else {
+                            look.bodyFontFamily
+                        },
+                        fontSize = metadataFontSize(10.sp),
+                        lineHeight = metadataLineHeight(10.sp, 14.sp),
+                    ),
+                    fontWeight = if (taskbarChrome.useMonospaceDockLabels) {
+                        if (btn.active) FontWeight.Bold else FontWeight.Medium
+                    } else if (btn.active) {
+                        taskbarChrome.activeLabelFontWeight
+                    } else {
+                        taskbarChrome.inactiveLabelFontWeight
+                    },
+                    color = contentColor,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 

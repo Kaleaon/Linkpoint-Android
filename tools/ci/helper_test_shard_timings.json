@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "source": "tools/ci/run_helper_tests.py",
-  "moduleCount": 74,
+  "moduleCount": 75,
   "testCaseCount": 2012,
-  "totalModuleSeconds": 1457.9218,
+  "totalModuleSeconds": 1457.9718,
   "totalTestCaseSeconds": 3855.5424,
   "moduleTimingsSeconds": {
     "tools/ci/test_apply_main_ruleset.py": 19.465,
@@ -31,6 +31,7 @@
     "tools/ci/test_check_revyl_config.py": 0.1524,
     "tools/ci/test_check_source_scraping_tests.py": 0.2008,
     "tools/ci/test_check_stranded_app_tests.py": 0.0465,
+    "tools/ci/test_check_test_determinism_guardrails.py": 0.05,
     "tools/ci/test_check_test_fork_and_robolectric_guardrails.py": 7.7201,
     "tools/ci/test_check_test_shard_timings_manifest.py": 0.223,
     "tools/ci/test_check_test_timeout_and_scope_guardrails.py": 54.7313,
