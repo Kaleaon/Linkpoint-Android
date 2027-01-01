@@ -216,7 +216,8 @@ class VisionSphereDepthShaderContractTest {
         assertFalse(idle.shouldRunSceneDepthPass)
         assertTrue(idle.shouldReleaseSceneDepthTarget)
 
-        // Active vision sphere on CONSTRAINED + Battery Saver + CONSERVE still activates SceneDepthPass.
+        // Active vision sphere on CONSTRAINED + Battery Saver + CONSERVE + thermal + GPU overload +
+        // BALANCED (allowDedicatedSceneDepthPass = false) still activates SceneDepthPass.
         val activeSphere = resolveParticleSceneDepthPlan(
             hasActiveParticles = false,
             deviceTier = DeviceTier.CONSTRAINED,
@@ -228,6 +229,10 @@ class VisionSphereDepthShaderContractTest {
             sceneDepthPassReady = false,
             hasActiveGodRays = false,
             hasActiveVisionSphere = true,
+            gpuOverloaded = true,
+            thermalThrottling = true,
+            allowOptionalPostFx = false,
+            allowDedicatedSceneDepthPass = false,
         )
         assertEquals(ParticleSceneDepthSource.SCENE_DEPTH_PASS, activeSphere.source)
         assertTrue(activeSphere.shouldRunSceneDepthPass)
