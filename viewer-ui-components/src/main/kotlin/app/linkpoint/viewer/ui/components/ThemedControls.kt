@@ -236,7 +236,7 @@ fun ThemedButton(
     val isRetroBevel = look.retroControlBevel.enabled
     val applyRetroBevel = isRetroBevel && variant != ThemedButtonVariant.TEXT
     val isBevelButton = look.surfaceTreatment == SurfaceTreatment.BEVEL && variant != ThemedButtonVariant.TEXT
-    val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = LocalHighContrastEnabled.current)
+    val stateTokens = rememberThemedControlStateTokens(look = look, colorScheme = cs)
     val containerContrastColor = LocalThemedContainerContrastColor.current
     val containerBackgroundColor = LocalThemedContainerBackgroundColor.current
     val adaptedPrimaryColors = if (
@@ -813,10 +813,9 @@ fun themedContainerOutlinedButtonColors(
     contentColor: Color,
     look: ResolvedLook = LocalLinkpointLook.current,
     colorScheme: ColorScheme = MaterialTheme.colorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
+    stateTokens: ThemedControlStateTokens = rememberThemedControlStateTokens(
         look = look,
         colorScheme = colorScheme,
-        highContrast = LocalHighContrastEnabled.current,
     ),
     containerBackgroundColor: Color? = LocalThemedContainerBackgroundColor.current,
 ): ButtonColors {
@@ -869,10 +868,9 @@ fun themedContainerOutlinedButtonBorder(
     enabled: Boolean = true,
     look: ResolvedLook = LocalLinkpointLook.current,
     colorScheme: ColorScheme = MaterialTheme.colorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
+    stateTokens: ThemedControlStateTokens = rememberThemedControlStateTokens(
         look = look,
         colorScheme = colorScheme,
-        highContrast = LocalHighContrastEnabled.current,
     ),
     containerBackgroundColor: Color? = LocalThemedContainerBackgroundColor.current,
 ): BorderStroke? = resolveThemedContainerOutlinedButtonBorder(
@@ -918,7 +916,7 @@ fun ThemedIconButton(
     val layout = LocalLinkpointLayout.current
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
-    val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = LocalHighContrastEnabled.current)
+    val stateTokens = rememberThemedControlStateTokens(look = look, colorScheme = cs)
     val defaultColors = resolveThemedIconButtonColors(look, cs, stateTokens)
     val baseColors = if (colors != null) {
         calibrateThemedIconButtonColors(
@@ -1128,7 +1126,7 @@ fun ThemedFilledTonalIconButton(
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val isRetroBevel = look.usesRetroBevelChrome()
-    val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = LocalHighContrastEnabled.current)
+    val stateTokens = rememberThemedControlStateTokens(look = look, colorScheme = cs)
     val resolvedColors = if (colors != null) {
         calibrateThemedIconButtonColors(
             colors = colors,

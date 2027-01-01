@@ -32,16 +32,16 @@ import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.SurfaceTreatment
 
 /**
- * Remembers [ThemedControlStateTokens] derived from the active [LocalLinkpointLook],
- * [MaterialTheme.colorScheme], [LocalLinkpoint], [LocalHighContrastEnabled],
- * [LocalGlassEffectsEnabled], and [LocalFrostedBackdropHost].
+ * Remembers [ThemedControlStateTokens] derived from [look], [colorScheme], [highContrast],
+ * [LocalLinkpoint], [LocalGlassEffectsEnabled], and [LocalFrostedBackdropHost].
  */
 @Composable
-fun rememberThemedControlStateTokens(): ThemedControlStateTokens {
-    val look = LocalLinkpointLook.current
-    val colorScheme = MaterialTheme.colorScheme
+fun rememberThemedControlStateTokens(
+    look: ResolvedLook = LocalLinkpointLook.current,
+    colorScheme: ColorScheme = MaterialTheme.colorScheme,
+    highContrast: Boolean = LocalHighContrastEnabled.current,
+): ThemedControlStateTokens {
     val lp = LocalLinkpoint.current
-    val highContrast = LocalHighContrastEnabled.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val inFrostedHost = LocalFrostedBackdropHost.current
     val frostedBackdrop = glassEnabled &&
@@ -168,10 +168,9 @@ fun resolveThemedButtonColors(
     variant: ThemedButtonVariant,
     look: ResolvedLook,
     colorScheme: ColorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
+    stateTokens: ThemedControlStateTokens = rememberThemedControlStateTokens(
         look = look,
         colorScheme = colorScheme,
-        highContrast = LocalHighContrastEnabled.current,
     ),
 ): ButtonColors {
     val isGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS
@@ -235,10 +234,9 @@ fun resolveThemedButtonColors(
 fun resolveThemedIconButtonColors(
     look: ResolvedLook,
     colorScheme: ColorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
+    stateTokens: ThemedControlStateTokens = rememberThemedControlStateTokens(
         look = look,
         colorScheme = colorScheme,
-        highContrast = LocalHighContrastEnabled.current,
     ),
 ): IconButtonColors = IconButtonDefaults.iconButtonColors(
     disabledContainerColor = stateTokens.iconButtonDisabledContainerColor,
@@ -250,10 +248,9 @@ fun resolveThemedDropdownMenuItemColors(
     look: ResolvedLook,
     colorScheme: ColorScheme,
     selected: Boolean?,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
+    stateTokens: ThemedControlStateTokens = rememberThemedControlStateTokens(
         look = look,
         colorScheme = colorScheme,
-        highContrast = LocalHighContrastEnabled.current,
     ),
 ): MenuItemColors {
     val isSelected = selected == true

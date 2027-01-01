@@ -53,6 +53,7 @@ open class FakeWorldRenderEngine(
     override var drawDistanceMeters: Float = 128f
     override var maxDrawnObjects: Int = 500
     override var lodFactor: Float = 1f
+    override var ignoreFovZoomForLods: Boolean = false
     override var avatarPhysicsDetail: Float = RenderSettingBounds.DEFAULT_AVATAR_PHYSICS_DETAIL
     override var maxNonImpostorAvatars: Int = RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO
     override var avatarLodFactor: Float = RenderSettingBounds.DEFAULT_AVATAR_LOD_FACTOR

@@ -195,15 +195,17 @@ internal fun ViewerHost.wireAudioAndVoiceCollectors() {
                 autoReconnectActive = isAutoReconnectActive(),
                 companionState = companionSessionManager.effectiveConnectionState(),
             )
-            val _ = syncVoiceAndMediaForegroundService(
+            val syncJob = syncVoiceAndMediaForegroundService(
                 snapshot = effectiveSnap,
                 foregroundEligible = appInForeground.value,
                 allowBackgroundMicrophonePromotion = telecomPromotionPending &&
                     !voiceEndedAfterTelecomAccept &&
                     !appInForeground.value,
                 startIfNotRunning = !sessionActive && mediaActive,
+                clearIncomingCallRinging = telecomPromotionPending && !voiceEndedAfterTelecomAccept,
             )
             if (snap.voiceState == VoiceSessionState.CONNECTED) {
+                syncJob?.join()
                 clearBackgroundTelecomPromotion()
             }
         }
@@ -340,7 +342,7 @@ internal fun ViewerHost.wireAudioAndVoiceCollectors() {
             )
             when (mode) {
                 IncomingCallAlertMode.FOREGROUND_RINGTONE -> {
-                    withContext(Dispatchers.IO) {
+                    withContext(notificationIoDispatcher) {
                         VoiceCallNotifications.dismissIncomingCall(app)
                         if (incoming != null) {
                             inventorySoundPreview.stop()
@@ -445,7 +447,7 @@ internal fun ViewerHost.wireAudioAndVoiceCollectors() {
                     withContext(Dispatchers.Main) {
                         incomingCallRingtone.stop()
                     }
-                    withContext(Dispatchers.IO) {
+                    withContext(notificationIoDispatcher) {
                         VoiceCallNotifications.dismissIncomingCall(app)
                     }
                 }

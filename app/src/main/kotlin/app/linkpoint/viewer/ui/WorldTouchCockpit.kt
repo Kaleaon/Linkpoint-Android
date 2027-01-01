@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.RegionBorderGuardState
 import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
@@ -129,6 +130,9 @@ data class TouchCockpitDriveState(
     val inputEnabled: Boolean = true,
     val touchFirePressed: Boolean = false,
     val isMouselookForced: Boolean = false,
+    val vehicleCockpitState: VehicleCockpitControlState = VehicleCockpitControlState(),
+    val vehicleTelemetry: VehicleTelemetrySnapshot = VehicleTelemetrySnapshot(),
+    val regionBorderGuard: RegionBorderGuardState = RegionBorderGuardState.SAFE,
 )
 
 /** Callbacks for touch locomotion and posture actions inside [WorldTouchCockpit]. */
@@ -148,6 +152,13 @@ data class TouchCockpitDriveCallbacks(
     val onTouchFirePressedChange: (Boolean) -> Unit = {},
     val onReleaseScriptControls: () -> Unit = {},
     val onToggleMouselook: () -> Unit = {},
+    val onToggleVehicleThrottleLatch: (Int) -> Unit = {},
+    val onStopVehicleThrottle: () -> Unit = {},
+    val onToggleVehicleThrottleMode: () -> Unit = {},
+    val onNudgeVehicleSteeringTrim: (Int) -> Unit = {},
+    val onCenterVehicleSteeringTrim: () -> Unit = {},
+    val onToggleVehicleAutoSlow: () -> Unit = {},
+    val onSetVehiclePreferStandardPad: (Boolean) -> Unit = {},
 )
 
 /** Shared press interaction sources so sustained holds on cockpit buttons drive continuous movement. */

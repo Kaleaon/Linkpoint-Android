@@ -277,7 +277,7 @@ private fun MetroMoreLiveTile(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (tile.subtitle.isNotBlank()) {
+                if (shouldRenderMoreTileSubtitle(tile.title, tile.subtitle)) {
                     Text(
                         text = tile.subtitle,
                         style = MaterialTheme.typography.labelSmall,

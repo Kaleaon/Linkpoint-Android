@@ -6,6 +6,7 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import app.linkpoint.viewer.host.ViewerResourceBridge
 
 sealed interface LocalizedMessageSpec
 
@@ -23,15 +24,15 @@ data class LocalizedPluralSpec(
 fun LocalizedMessageSpec.resolve(context: Context): String = when (this) {
     is LocalizedStringSpec ->
         if (args.isEmpty()) {
-            context.getString(resId)
+            ViewerResourceBridge.resolveStringById(context, resId)
         } else {
             val resolved = args.map { arg -> if (arg is LocalizedMessageSpec) arg.resolve(context) else arg }
-            context.getString(resId, *resolved.toTypedArray())
+            ViewerResourceBridge.resolveStringById(context, resId, *resolved.toTypedArray())
         }
 
     is LocalizedPluralSpec -> {
         val resolved = args.map { arg -> if (arg is LocalizedMessageSpec) arg.resolve(context) else arg }
-        context.resources.getQuantityString(resId, quantity, *resolved.toTypedArray())
+        ViewerResourceBridge.resolvePluralById(context, resId, quantity, *resolved.toTypedArray())
     }
 }
 

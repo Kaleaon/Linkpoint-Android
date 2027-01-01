@@ -255,13 +255,14 @@ class ParcelAudioBarLogicTest {
                 audioState = ParcelAudioState(),
             ),
         )
-        // Configured parcel or custom stream URL mounts the bar in IDLE and PAUSED states for one-tap playback.
+        // Configured parcel or custom stream URL alone in IDLE/PAUSED does not mount the bar;
+        // the bar appears only for active playback/buffering, metered pause, or stream error.
         assertTrue(
             ParcelAudioBarLogic.hasConfiguredStream(
                 ParcelAudioState(musicUrl = "https://stream.test/parcel"),
             ),
         )
-        assertTrue(
+        assertFalse(
             ParcelAudioBarLogic.shouldShowParcelAudioBar(
                 imeVisible = false,
                 availableHeightDp = 900.dp,
@@ -271,7 +272,7 @@ class ParcelAudioBarLogicTest {
                 ),
             ),
         )
-        assertTrue(
+        assertFalse(
             ParcelAudioBarLogic.shouldShowParcelAudioBar(
                 imeVisible = false,
                 availableHeightDp = 900.dp,
@@ -282,7 +283,7 @@ class ParcelAudioBarLogicTest {
                 ),
             ),
         )
-        assertTrue(
+        assertFalse(
             ParcelAudioBarLogic.shouldShowParcelAudioBar(
                 imeVisible = false,
                 availableHeightDp = 900.dp,
@@ -299,7 +300,7 @@ class ParcelAudioBarLogicTest {
                 availableHeightDp = 640.dp,
                 audioState = ParcelAudioState(
                     musicUrl = "https://stream.test/parcel",
-                    music = StreamStatus.IDLE,
+                    music = StreamStatus.PLAYING,
                 ),
             ),
         )

@@ -151,6 +151,53 @@ data class DesktopCameraHudTokens(
 }
 
 /**
+ * Canonical Stargate Command chevron geometry, top-center tactical notch metrics, header
+ * compaction breakpoints, and desktop menu telemetry breakpoints generated from
+ * `canonical-tokens.json`.
+ */
+@Immutable
+data class StargateTelemetryTokens(
+    val chevronCount: Int,
+    val chevronNarrowWidthThreshold: Dp,
+    val chevronFullPreferredGap: Dp,
+    val chevronNarrowMinGap: Dp,
+    val chevronNarrowMaxGap: Dp,
+    val chevronTipMaxWidthRatio: Float,
+    val chevronTipMaxHeightRatio: Float,
+    val chevronMaxTip: Dp,
+    val chevronMinStripHeight: Dp,
+    val chevronAccentPreferredGap: Dp,
+    val chevronAccentMaxTip: Dp,
+    val chevronAccentTipMaxWidthRatio: Float,
+    val notchCount: Int,
+    val notchMinSurfaceWidth: Dp,
+    val notchMinSurfaceHeight: Dp,
+    val notchWidth: Dp,
+    val notchHeight: Dp,
+    val notchGap: Dp,
+    val notchTipInset: Dp,
+    val notchCenterAlpha: Float,
+    val notchSideAlpha: Float,
+    val headerCompactInlineMinWidth: Dp,
+    val headerCompactInlineWideWidth: Dp,
+    val headerCompactInlineStripWideWidth: Dp,
+    val headerCompactInlineStripCompactWidth: Dp,
+    val headerCompactInlineStripHeight: Dp,
+    val headerCompactInlineReadoutMaxWidth: Dp,
+    val headerCompactHairlineStripMaxWidth: Dp,
+    val headerCompactHairlineStripHeight: Dp,
+    val headerFullStripMaxWidth: Dp,
+    val headerFullStripHeight: Dp,
+    val desktopMenuStripWideWidth: Dp,
+    val desktopMenuReadoutBreakpoint: Dp,
+    val desktopMenuMediumBreakpoint: Dp,
+    val desktopMenuStripMinBreakpoint: Dp,
+    val desktopMenuStripMediumWidth: Dp,
+    val desktopMenuStripCompactWidth: Dp,
+    val desktopMenuReadoutMaxWidth: Dp,
+)
+
+/**
  * Immutable structural geometry & typography contract for a layout pack.
  * Every layout pack pairs orthogonally with every Ktheme palette.
  */
@@ -183,6 +230,7 @@ data class LayoutPack(
         cornerProfile = cornerProfile,
         shadowPolicy = shadowPolicy,
     ),
+    val stargateTelemetry: StargateTelemetryTokens? = null,
 ) {
     /** True when this layout pack defines a sharp corner profile (e.g. Metro, Windows 95, Winamp). */
     val isSharpCorners: Boolean

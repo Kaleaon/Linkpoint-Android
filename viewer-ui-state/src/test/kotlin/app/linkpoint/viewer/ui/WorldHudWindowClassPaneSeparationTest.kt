@@ -254,9 +254,9 @@ class WorldHudWindowClassPaneSeparationTest {
         val portrait768 = classifyLinkpointWindowClass(widthDp = 768f, heightDp = 1024f)
         assertFalse(portrait768.useTabletHud)
         assertFalse(portrait768.isCompactPhone)
-        assertFalse(
+        assertTrue(
             defaultTopEssentialsChips(isTabletViewport = portrait768.useTabletHud)
-                .contains(DefaultTopEssentialsChip.AUDIO_MUTE),
+                .contains(DefaultTopEssentialsChip.SOUND),
         )
 
         // 800x1280dp portrait tablet: window-level useTabletHud is true.
@@ -264,7 +264,7 @@ class WorldHudWindowClassPaneSeparationTest {
         assertTrue(portrait800.useTabletHud)
         assertTrue(
             defaultTopEssentialsChips(isTabletViewport = portrait800.useTabletHud)
-                .contains(DefaultTopEssentialsChip.AUDIO_MUTE),
+                .contains(DefaultTopEssentialsChip.SOUND),
         )
     }
 }

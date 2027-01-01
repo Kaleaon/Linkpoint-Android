@@ -211,6 +211,9 @@ class GestureSoundboardStore(
     maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
 ) {
     private val lock = Any()
+    private val snapshotCache = LinkedHashMap<String, GestureSoundboardState>(16, 0.75f, true)
+    internal var diskReadCountForTest: Int = 0
+        private set
     private val _revision = MutableStateFlow(0L)
 
     /** Monotonically incremented whenever soundboard preferences change on disk. */
@@ -228,15 +231,23 @@ class GestureSoundboardStore(
     private val effectiveMaxTileStyles = maxTileStyles.coerceAtLeast(1)
 
     fun load(accountScope: String): GestureSoundboardState = synchronized(lock) {
+        val scopeKey = sanitizeScope(accountScope)
+        snapshotCache[scopeKey]?.let { return@synchronized it }
         val file = storeFile(accountScope)
         val resolvedFile = if (file.isFile) {
             file
         } else {
             legacyStoreFile(accountScope).takeIf { it != file && it.isFile }
-                ?: return@synchronized GestureSoundboardState()
         }
-        val raw = runCatching { resolvedFile.readText(Charsets.UTF_8) }.getOrNull()
-        boundState(GestureSoundboardCodec.decode(raw))
+        val state = if (resolvedFile == null) {
+            GestureSoundboardState()
+        } else {
+            diskReadCountForTest += 1
+            val raw = runCatching { resolvedFile.readText(Charsets.UTF_8) }.getOrNull()
+            boundState(GestureSoundboardCodec.decode(raw))
+        }
+        putCachedLocked(scopeKey, state)
+        state
     }
 
     fun toggleFavorite(accountScope: String, gestureId: UUID): GestureSoundboardState = mutate(accountScope) { current ->
@@ -370,6 +381,7 @@ class GestureSoundboardStore(
     }
 
     fun clearAccount(accountScope: String): Boolean = synchronized(lock) {
+        val _ = snapshotCache.remove(sanitizeScope(accountScope))
         val dir = accountDir(accountScope)
         val legacyDir = legacyAccountDir(accountScope)
         val primaryExisted = dir.exists()
@@ -388,7 +400,13 @@ class GestureSoundboardStore(
             gridKey = gridCacheKey,
             rejectBlank = true,
             sanitizeScope = ::sanitizeScope,
+            onBeforeDelete = { dir -> val _ = snapshotCache.remove(dir.name) },
         )
+        if (gridCacheKey.isNotBlank()) {
+            val _ = snapshotCache.keys.removeAll { key ->
+                AccountGridStorageHelper.matchesGridDirName(key, gridCacheKey, ::sanitizeScope)
+            }
+        }
         if (removed > 0) {
             _revision.value += 1L
         }
@@ -421,6 +439,7 @@ class GestureSoundboardStore(
                 bytesToFree = bytesToFree,
                 protectedDir = activeAccountScope?.takeIf { it.isNotBlank() }?.let(::accountDir),
                 allowProtectedFallback = true,
+                onBeforeDeleteAccountDir = { victim -> val _ = snapshotCache.remove(victim.dir.name) },
             )
         }
         if (result.filesRemoved > 0) {
@@ -497,6 +516,7 @@ class GestureSoundboardStore(
             }
         }
         if (target.isFile) {
+            putCachedLocked(sanitizeScope(accountScope), state)
             val legacyDir = legacyAccountDir(accountScope)
             if (legacyDir != dir && legacyDir.exists()) {
                 val _ = legacyDir.deleteRecursively()
@@ -506,9 +526,20 @@ class GestureSoundboardStore(
                 maxTotalBytes = effectiveMaxTotalBytes,
                 protectedDir = dir,
                 allowProtectedEviction = false,
+                onBeforeDeleteAccountDir = { victim -> val _ = snapshotCache.remove(victim.dir.name) },
             )
+        } else {
+            val _ = snapshotCache.remove(sanitizeScope(accountScope))
         }
         _revision.value += 1L
+    }
+
+    private fun putCachedLocked(scopeKey: String, state: GestureSoundboardState) {
+        snapshotCache[scopeKey] = state
+        while (snapshotCache.size > DEFAULT_MAX_CACHED_ACCOUNTS) {
+            val eldest = snapshotCache.entries.iterator().next().key
+            val _ = snapshotCache.remove(eldest)
+        }
     }
 
     private fun accountDir(accountScope: String): File = File(rootDir, sanitizeScope(accountScope))
@@ -529,6 +560,7 @@ class GestureSoundboardStore(
         const val DEFAULT_MAX_TILE_STYLES: Int = 128
         const val MAX_PACK_NAME_CHARS: Int = 32
         const val MAX_PACK_ID_CHARS: Int = 64
+        const val DEFAULT_MAX_CACHED_ACCOUNTS: Int = 16
 
         fun sanitizeScope(accountScope: String): String = ChatLogStore.sanitizeKey(accountScope.ifBlank { "default" })
 

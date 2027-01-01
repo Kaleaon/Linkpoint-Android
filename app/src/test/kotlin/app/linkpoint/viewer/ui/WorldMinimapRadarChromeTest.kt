@@ -356,6 +356,7 @@ class WorldMinimapRadarChromeTest {
                 derivedStateOf { agentPosState.value ?: Vec3(128f, 128f, 25f) }
             }
             val cameraYawState = cameraYawFlow.collectAsStateWithLifecycle()
+            val nearbyAvatarsState = remember { mutableStateOf(emptyList<app.linkpoint.core.model.NearbyAvatar>()) }
             LinkpointTheme(palette = Palettes.byKey("midnight"), layout = LayoutPacks.STARGATE) {
                 CompositionLocalProvider(LocalMinimapPerfProbe provides probe) {
                     WorldMinimapOverlay(
@@ -363,7 +364,7 @@ class WorldMinimapRadarChromeTest {
                         selfPosState = selfPosState,
                         selfId = null,
                         cameraYawRadState = cameraYawState,
-                        nearbyAvatars = emptyList(),
+                        nearbyAvatarsState = nearbyAvatarsState,
                         rlvaCanShowMinimap = true,
                         rlvaCanShowLocation = true,
                         onTapWalk = { _, _ -> },
@@ -440,6 +441,7 @@ class WorldMinimapRadarChromeTest {
                 derivedStateOf { agentPosState.value ?: Vec3(128f, 128f, 25f) }
             }
             val cameraYawState = cameraYawFlow.collectAsStateWithLifecycle()
+            val nearbyAvatarsState = remember { mutableStateOf(emptyList<app.linkpoint.core.model.NearbyAvatar>()) }
             LinkpointTheme(palette = Palettes.byKey("midnight"), layout = LayoutPacks.CYBERPUNK) {
                 CompositionLocalProvider(LocalMinimapPerfProbe provides probe) {
                     WorldMinimapOverlay(
@@ -447,7 +449,7 @@ class WorldMinimapRadarChromeTest {
                         selfPosState = selfPosState,
                         selfId = null,
                         cameraYawRadState = cameraYawState,
-                        nearbyAvatars = emptyList(),
+                        nearbyAvatarsState = nearbyAvatarsState,
                         rlvaCanShowMinimap = true,
                         rlvaCanShowLocation = true,
                         onTapWalk = { _, _ -> },
@@ -531,13 +533,14 @@ class WorldMinimapRadarChromeTest {
             hostView = LocalView.current
             val selfPosState = remember { mutableStateOf(Vec3(128f, 128f, 25f)) }
             val cameraYawState = remember { mutableFloatStateOf(0f) }
+            val nearbyAvatarsState = remember { mutableStateOf(emptyList<app.linkpoint.core.model.NearbyAvatar>()) }
             LinkpointTheme(palette = Palettes.byKey("midnight"), layout = activePack) {
                 WorldMinimapOverlay(
                     state = MiniMapState(visible = true, showChatRings = true),
                     selfPosState = selfPosState,
                     selfId = null,
                     cameraYawRadState = cameraYawState,
-                    nearbyAvatars = emptyList(),
+                    nearbyAvatarsState = nearbyAvatarsState,
                     rlvaCanShowMinimap = true,
                     rlvaCanShowLocation = true,
                     compact = compactMode,

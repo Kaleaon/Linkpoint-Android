@@ -11,7 +11,15 @@ import app.linkpoint.viewer.host.ViewerHostStringKey
 import java.util.UUID
 
 /** Primary single-tap behavior on an [InventoryItem]. */
-internal fun InventoryActionLogic.primaryTapDecisionImpl(item: InventoryItem): InventoryPrimaryTapDecision = primaryTapDecisionForType(item.assetType)
+internal fun InventoryActionLogic.primaryTapDecisionImpl(item: InventoryItem): InventoryPrimaryTapDecision {
+    if (item.assetType == ASSET_CALLING_CARD) {
+        val creatorId = item.creatorId
+        if (creatorId.mostSignificantBits == 0L && creatorId.leastSignificantBits == 0L) {
+            return InventoryPrimaryTapDecision.OPEN_ACTION_SHEET
+        }
+    }
+    return primaryTapDecisionForType(item.assetType)
+}
 
 /** Primary single-tap behavior on an [InventoryItem], following loaded `AT_LINK` and `AT_LINK_FOLDER` targets. */
 internal fun InventoryActionLogic.primaryTapDecisionImpl(state: InventoryState, item: InventoryItem): InventoryPrimaryTapDecision {
@@ -21,7 +29,11 @@ internal fun InventoryActionLogic.primaryTapDecisionImpl(state: InventoryState, 
     if (state.resolveLinkedFolderId(item) != null) {
         return InventoryPrimaryTapDecision.OPEN_LINKED_FOLDER
     }
-    return primaryTapDecisionForType(state.resolveItem(item).assetType)
+    val resolved = state.resolveItem(item)
+    if (resolved.assetType == ASSET_CALLING_CARD && callingCardRecipientId(state, item) == null) {
+        return InventoryPrimaryTapDecision.OPEN_ACTION_SHEET
+    }
+    return primaryTapDecisionForType(resolved.assetType)
 }
 
 internal fun InventoryActionLogic.primaryTapDecisionForType(assetType: Int): InventoryPrimaryTapDecision = when (assetType) {
@@ -32,6 +44,7 @@ internal fun InventoryActionLogic.primaryTapDecisionForType(assetType: Int): Inv
     ASSET_MATERIAL -> InventoryPrimaryTapDecision.OPEN_MATERIAL_EDITOR
     ASSET_SOUND -> InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW
     ASSET_ANIMATION -> InventoryPrimaryTapDecision.OPEN_ANIMATION_PREVIEW
+    ASSET_CALLING_CARD -> InventoryPrimaryTapDecision.OPEN_CALLING_CARD_PROFILE
     else -> InventoryPrimaryTapDecision.OPEN_ACTION_SHEET
 }
 

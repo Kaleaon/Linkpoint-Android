@@ -25,17 +25,21 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.SkeletonDetail
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -671,30 +675,23 @@ fun GroupsNoticesDigestSubView(
                                 )
                             }
                         } else if (noticeError != null) {
-                            Row(
+                            ThemedInlineStatusBanner(
+                                message = noticeError,
+                                tone = StatusBadgeTone.ERROR,
+                                trailingAction = {
+                                    ThemedEntityActionButton(
+                                        actionLabel = stringResource(ViewerResourceBridge.stringResByName("action_retry", "Retry")),
+                                        entityName = item.subject,
+                                        fallbackEntity = item.groupName,
+                                        onClick = { requestNoticeBodySafe(item.groupId, item.noticeId) },
+                                        style = EntityActionButtonStyle.OUTLINED,
+                                        modifier = Modifier.testTag("groups_digest_retry_${item.noticeId}"),
+                                    )
+                                },
                                 modifier = Modifier
-                                    .fillMaxWidth()
                                     .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp)
                                     .testTag("groups_digest_inline_error_${item.noticeId}"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                            ) {
-                                Text(
-                                    text = noticeError,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.error,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                ThemedButton(
-                                    onClick = { requestNoticeBodySafe(item.groupId, item.noticeId) },
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("groups_digest_retry_${item.noticeId}"),
-                                ) {
-                                    Text(stringResource(ViewerResourceBridge.stringResByName("action_retry", "Retry")))
-                                }
-                            }
+                            )
                         }
                     }
                 }

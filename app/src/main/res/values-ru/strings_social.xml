@@ -377,14 +377,14 @@
     <string name="material_editor_alpha_mask">Маска</string>
     <string name="material_editor_alpha_opaque">Непрозрачный</string>
     <string name="material_editor_discard_confirm">Отбросить</string>
-    <string name="material_editor_error_capability_unavailable">Этот регион не поддерживает UpdateMaterialAgentInventory.</string>
+    <string name="material_editor_error_capability_unavailable">Этот регион не поддерживает сохранение PBR-материалов.</string>
     <string name="material_editor_error_create_timeout">Истекло время ожидания создания материала симулятором. Попробуйте снова.</string>
     <string name="material_editor_error_create_timeout_named">Истекло время ожидания создания материала «%1$s» симулятором. Попробуйте снова.</string>
     <string name="material_editor_error_in_trash">Восстановите этот материал из Корзины перед редактированием.</string>
     <string name="material_editor_error_invalid_asset_id">Регион вернул недопустимый идентификатор ассета материала.</string>
     <string name="material_editor_error_library_folder_read_only">Невозможно создавать материалы внутри Библиотеки.</string>
     <string name="material_editor_error_library_read_only">Материалы из Библиотеки доступны только для чтения. Используйте «Сохранить как», чтобы скопировать материал в инвентарь.</string>
-    <string name="material_editor_error_malformed_response">Некорректный ответ UpdateMaterialAgentInventory.</string>
+    <string name="material_editor_error_malformed_response">Регион вернул неожиданный ответ при сохранении материала.</string>
     <string name="material_editor_error_no_modify">У вас нет прав на изменение этого материала.</string>
     <string name="material_editor_error_no_modify_named">У вас нет прав на изменение «%1$s».</string>
     <string name="material_editor_error_not_a_material">Этот объект не является PBR-материалом.</string>
@@ -481,8 +481,10 @@
     <string name="radar_action_estate_ban">Заблокировать в имении</string>
     <string name="radar_action_freeze">Заморозить</string>
     <string name="radar_action_mute_owner">Заглушить владельца</string>
+    <string name="radar_age_alert_indicator">Возраст ≤ %1$d дн.</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
+    <string name="radar_avatar_age_days">Возраст %1$s дн.</string>
     <plurals name="radar_avatar_census">
         <item quantity="one">%1$d аватар · %2$d в радиусе чата</item>
         <item quantity="few">%1$d аватара · %2$d в радиусе чата</item>
@@ -496,6 +498,10 @@
         <item quantity="other">%1$d из %2$d аватаров · %3$d в радиусе чата</item>
     </plurals>
     <string name="radar_avatars_filtered_empty">Нет аватаров, соответствующих текущему поиску или фильтру.</string>
+    <string name="radar_badge_on_parcel">На участке</string>
+    <string name="radar_badge_sitting">Сидит</string>
+    <string name="radar_badge_typing">Печатает</string>
+    <string name="radar_badge_young_avatar">Новый (%1$s дн.)</string>
     <string name="radar_band_chat">чат</string>
     <string name="radar_band_far">вне зоны</string>
     <string name="radar_band_shout">крик</string>
@@ -510,7 +516,9 @@
     <string name="radar_filter_heavy">Тяжёлые</string>
     <string name="radar_filter_lights">Источники света</string>
     <string name="radar_filter_same_altitude">Та же высота</string>
+    <string name="radar_filter_same_parcel">Тот же участок</string>
     <string name="radar_filter_scripted">Со скриптом</string>
+    <string name="radar_filters_and_utilities">Фильтры и утилиты</string>
     <string name="radar_jellydoll_toggle_enable">JellyDoll</string>
     <string name="radar_moderation_avatar_header">МОДЕРАТОР — ДОЛГОЕ НАЖАТИЕ</string>
     <string name="radar_moderation_no_land_permission">Требуются права модерации участка или имения</string>
@@ -538,6 +546,8 @@
     <string name="radar_object_unnamed">Безымянный объект</string>
     <string name="radar_objects_empty">Поблизости не обнаружено объектов сцены.</string>
     <string name="radar_objects_filtered_empty">Нет объектов, соответствующих текущему поиску или фильтру.</string>
+    <string name="radar_overflow_object_actions">Действия с объектом</string>
+    <string name="radar_overflow_secondary_actions">Дополнительные действия</string>
     <string name="radar_ring_chat_label">ЧАТ 20м</string>
     <string name="radar_ring_shout_label">КРИК 100м</string>
     <string name="radar_ring_whisper_label">ШЁПОТ 10м</string>
@@ -545,12 +555,14 @@
     <string name="radar_search_avatars_placeholder">Поиск аватаров…</string>
     <string name="radar_search_clear_cd">Очистить поиск</string>
     <string name="radar_search_objects_placeholder">Поиск объектов…</string>
+    <string name="radar_sort_age">Возраст аккаунта</string>
     <string name="radar_sort_altitude">Высота</string>
     <string name="radar_sort_chip_label">Сортировка: %1$s</string>
     <string name="radar_sort_complexity">Сложность (ARC)</string>
     <string name="radar_sort_distance">Дистанция</string>
     <string name="radar_sort_friends_first">Сначала друзья</string>
     <string name="radar_sort_name">Имя</string>
+    <string name="radar_sort_time_in_region">Время в регионе</string>
     <string name="radar_toggle_moderation_action">Переключить действия модерации</string>
     <string name="region_restart_dismiss">СКРЫТЬ</string>
     <string name="region_restart_landmark_fallback_name">Закладка</string>
@@ -646,6 +658,11 @@
     <string name="social_contacts_add_name_label">Имя жителя</string>
     <string name="social_contacts_add_note_label">Заметка (необязательно)</string>
     <string name="social_contacts_add_pick_section">Друзья и недавние жители</string>
+    <string name="social_contacts_add_rlva_hidden">Имена жителей и поиск по каталогу скрыты, пока активны ограничения приватности RLVa.</string>
+    <string name="social_contacts_add_search_clear_cd">Очистить поиск жителей</string>
+    <string name="social_contacts_add_search_empty">Подходящие жители не найдены. При необходимости введите UUID вручную ниже.</string>
+    <string name="social_contacts_add_search_label">Поиск жителей</string>
+    <string name="social_contacts_add_search_placeholder">Введите имя жителя…</string>
     <string name="social_contacts_add_uuid_label">UUID жителя</string>
     <string name="social_contacts_blocked_empty">Нет заблокированных жителей, объектов или групп.</string>
     <string name="social_contacts_blocked_filter_empty">Нет заблокированных записей по запросу «%1$s».</string>
@@ -863,6 +880,7 @@
     <string name="social_people_perm_short_edit">ПРАВКА</string>
     <string name="social_people_perm_short_map">КАРТА</string>
     <string name="social_people_perm_short_online">В СЕТИ</string>
+    <string name="social_people_permissions_and_actions">Права и действия</string>
     <string name="social_people_profile">Профиль</string>
     <string name="social_people_radar_legend_blocked">Заблокирован</string>
     <string name="social_people_radar_legend_friend">Друг</string>
@@ -926,6 +944,7 @@
     <string name="social_profile_delete_pick_title">Удалить избранное?</string>
     <string name="social_profile_err_fl_photo_uuid">Введите корректный UUID фото реальной жизни или оставьте пустым.</string>
     <string name="social_profile_err_sl_portrait_uuid">Введите корректный UUID портрета SL или оставьте пустым.</string>
+    <string name="social_profile_error_offer_calling_card">Не удалось предложить визитку</string>
     <string name="social_profile_error_save_notes">Не удалось сохранить заметки.</string>
     <string name="social_profile_error_save_profile">Не удалось сохранить профиль.</string>
     <string name="social_profile_error_send_friend_request">Не удалось отправить запрос в друзья.</string>
@@ -978,6 +997,7 @@
     <string name="social_profile_no_description">(Нет описания)</string>
     <string name="social_profile_notes_private_hint">Личные заметки в сети (видны только вам)</string>
     <string name="social_profile_notes_unsaved">Несохранённые изменения · видны только вам</string>
+    <string name="social_profile_offer_calling_card">Предложить визитку</string>
     <string name="social_profile_pick_detail_failed">Не удалось загрузить сведения о %1$s.</string>
     <string name="social_profile_pick_loading_details">Загрузка сведений об избранном…</string>
     <string name="social_profile_pick_tap_to_inspect">Нажмите, чтобы просмотреть место</string>
@@ -1002,6 +1022,7 @@
         <item quantity="other">%1$d общей группы</item>
     </plurals>
     <string name="social_profile_status_blocked_resident">%1$s заблокирован(а).</string>
+    <string name="social_profile_status_calling_card_offered">Визитка предложена пользователю %1$s</string>
     <string name="social_profile_status_deleted_classified">Объявление удалено.</string>
     <string name="social_profile_status_deleted_pick">Избранное место удалено.</string>
     <string name="social_profile_status_saved">Профиль сохранён в гриде.</string>

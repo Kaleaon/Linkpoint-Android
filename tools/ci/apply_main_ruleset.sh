@@ -11,11 +11,14 @@
 #
 # Rollout phases and scopes:
 #   --phase phase1       Enforce deletion, non_fast_forward, and pull_request on main
-#                        (omitting required_status_checks and merge_queue while CI stabilizes),
-#                        plus shared-branches, sync-branches, delete_branch_on_merge=true,
+#                        (omitting merge_queue while it is deferred), plus
+#                        shared-branches, sync-branches, delete_branch_on_merge=true,
 #                        and the target environment main-only deployment branch policy.
 #   --phase phase2       Full declarative rulesets from .github/rulesets/ (default),
 #                        plus delete_branch_on_merge=true and target environment policy.
+# CI status checks are informational only: main-protection.json declares no
+# required_status_checks rule in either phase, and --verify/--verify-effective
+# reject a live required_status_checks rule as unexpected drift.
 #   --sync-branches-only Limit dry-run, apply, --verify, and --verify-effective to
 #                        .github/rulesets/sync-branches-protection.json only (skipping
 #                        main-protection.json, shared-branches-protection.json,
@@ -238,7 +241,7 @@ args = sys.argv[2:]
 
 if cmd == "phase1":
     data = json.loads(Path(args[0]).read_text(encoding="utf-8"))
-    phase2_only = {"required_status_checks", "merge_queue"}
+    phase2_only = {"merge_queue"}
     data["rules"] = [
         r for r in (data.get("rules") or [])
         if not (isinstance(r, dict) and r.get("type") in phase2_only)
@@ -332,14 +335,15 @@ elif cmd == "verify_live_ruleset":
                     errors.append(
                         f"pull_request.{key}={ruby_inspect(params.get(key))} (expected {ruby_inspect(exp_params[key])})"
                     )
-            for req_true in (
+            for req_false in (
                 "dismiss_stale_reviews_on_push",
-                "require_code_owner_review",
                 "required_review_thread_resolution",
+                "require_code_owner_review",
+                "require_last_push_approval",
             ):
-                if params.get(req_true) is not True:
+                if params.get(req_false) is not False:
                     errors.append(
-                        f"pull_request.{req_true} must be true, got {ruby_inspect(params.get(req_true))}"
+                        f"pull_request.{req_false} must be false, got {ruby_inspect(params.get(req_false))}"
                     )
 
     exp_rsc = next((r for r in exp_rules if r.get("type") == "required_status_checks"), None)
@@ -570,7 +574,7 @@ elif cmd == "verify_effective_branch_rules":
         if req_type not in live_types:
             errors.append(f"missing effective rule type {req_type}")
 
-    for forbidden_type in ("deletion", "pull_request", "non_fast_forward"):
+    for forbidden_type in ("deletion", "pull_request", "non_fast_forward", "required_status_checks", "merge_queue"):
         if forbidden_type not in exp_types and forbidden_type in live_types:
             errors.append(f"unexpected effective rule type {forbidden_type} (must be excluded)")
 

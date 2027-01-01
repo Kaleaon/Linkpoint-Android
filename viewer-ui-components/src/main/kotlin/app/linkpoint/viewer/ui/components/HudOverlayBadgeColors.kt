@@ -57,6 +57,7 @@ fun resolveHudOverlayBadgeColors(
 ): HudOverlayBadgeColors {
     val clampedTintAlpha = containerTintAlpha.coerceIn(0f, 1f)
     val isGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS && glassEnabled
+    val isAquaPorcelain = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
     val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
     val tintOpaque = containerTint?.copy(alpha = 1f)
     val baseOpaque = when {
@@ -117,12 +118,26 @@ fun resolveHudOverlayBadgeColors(
                 }
             }
         }
-        return if (isGloss) {
-            baseBackdrops + baseBackdrops.map { bg ->
+        return when {
+            isGloss -> baseBackdrops + baseBackdrops.map { bg ->
                 ColorContrast.aeroGlossCompositedSurface(base = bg, highlight = glossHighlight)
             }
-        } else {
-            baseBackdrops
+
+            isAquaPorcelain -> baseBackdrops.flatMap { bg ->
+                val isLightBackdrop = ColorContrast.isLightSurface(bg)
+                ColorContrast.aquaPorcelainCompositeEnvelope(
+                    base = bg,
+                    highlight = ColorContrast.aquaPorcelainHighlightFor(
+                        colorScheme = colorScheme,
+                        isLightBackdrop = isLightBackdrop,
+                        specularHighlight = glossHighlight,
+                    ),
+                    shadow = colorScheme.scrim,
+                    isLightBackdrop = isLightBackdrop,
+                )
+            }.distinct()
+
+            else -> baseBackdrops
         }
     }
 
