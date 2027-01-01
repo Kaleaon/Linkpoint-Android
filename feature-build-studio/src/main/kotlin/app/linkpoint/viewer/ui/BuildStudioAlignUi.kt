@@ -320,6 +320,7 @@ fun BuildStudioAlignTab(
             role = ThemedSurfaceRole.CARD,
             containerColor = cs.surfaceContainerLow,
             useDefaultBorder = false,
+            allowBorderlessInBrutalist = false,
             modifier = Modifier.fillMaxWidth(),
         ) {
             ThemedSwitchRow(

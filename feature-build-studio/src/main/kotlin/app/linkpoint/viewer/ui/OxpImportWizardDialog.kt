@@ -698,6 +698,7 @@ private fun OxpImportArchiveSummarySection(
                     role = ThemedSurfaceRole.TILE,
                     containerColor = contentCs.surfaceContainerLowest,
                     useDefaultBorder = false,
+                    allowBorderlessInBrutalist = false,
                     applySurfaceTreatment = false,
                     modifier = Modifier
                         .fillMaxWidth()

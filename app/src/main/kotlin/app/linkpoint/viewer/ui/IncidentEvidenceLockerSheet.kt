@@ -300,6 +300,7 @@ internal fun IncidentEvidenceLockerContent(
         containerColor = cs.surface,
         contentColor = cs.onSurface,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
         modifier = modifier.testTag("incident_evidence_locker_sheet"),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -418,6 +419,7 @@ private fun IncidentEvidenceLockerTopBar(
         containerColor = cs.surfaceContainerLow,
         contentColor = cs.onSurface,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -1031,6 +1033,7 @@ private fun IncidentEvidenceBottomBar(
         containerColor = cs.surface,
         contentColor = cs.onSurface,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = true,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {

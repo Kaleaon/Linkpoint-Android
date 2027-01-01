@@ -246,6 +246,7 @@ fun WearableSlotStackCard(
                             role = ThemedSurfaceRole.BADGE,
                             containerColor = contentCs.surfaceContainerHighest,
                             useDefaultBorder = false,
+                            allowBorderlessInBrutalist = false,
                         ) {
                             Text(
                                 text = when {

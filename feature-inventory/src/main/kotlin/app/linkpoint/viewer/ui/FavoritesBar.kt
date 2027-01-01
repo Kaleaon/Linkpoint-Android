@@ -69,6 +69,7 @@ fun FavoritesBar(
             .testTag("favorites_bar"),
         containerColor = cs.surfaceContainerLow,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = true,
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(modifier = Modifier.fillMaxWidth()) {

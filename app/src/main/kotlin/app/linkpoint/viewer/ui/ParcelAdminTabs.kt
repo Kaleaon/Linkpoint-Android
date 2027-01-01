@@ -454,6 +454,7 @@ internal fun ParcelAdminScreenState.MediaTabContent(
                     containerColor = if (isMusicActive) contentCs.primaryContainer else contentCs.surfaceContainerHigh,
                     contentColor = if (isMusicActive) contentCs.onPrimaryContainer else contentCs.onSurfaceVariant,
                     useDefaultBorder = false,
+                    allowBorderlessInBrutalist = false,
                     modifier = Modifier
                         .semantics(mergeDescendants = true) {}
                         .testTag("parcel_audio_status_badge"),

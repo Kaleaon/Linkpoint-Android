@@ -903,6 +903,7 @@ internal fun ParcelMaturityBadge(
         containerColor = containerColor,
         contentColor = contentColor,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
         modifier = modifier
             .semantics(mergeDescendants = true) {}
             .testTag("parcel_maturity_badge"),
