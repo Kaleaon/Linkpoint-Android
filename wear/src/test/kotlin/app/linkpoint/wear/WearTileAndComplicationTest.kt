@@ -1,6 +1,9 @@
 package app.linkpoint.wear
 
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import androidx.core.text.BidiFormatter
 import androidx.test.core.app.ApplicationProvider
 import androidx.wear.protolayout.DeviceParametersBuilders
@@ -29,7 +32,10 @@ import app.linkpoint.core.wear.WearRadarSnapshot
 import app.linkpoint.core.wear.WearRoutineRunState
 import app.linkpoint.core.wear.WearRoutinesSnapshot
 import app.linkpoint.core.wear.WearSavedOutfitItem
+import app.linkpoint.wear.complication.buildComplicationTapIntent
 import app.linkpoint.wear.complication.buildLinkpointComplicationData
+import app.linkpoint.wear.complication.resolveComplicationIconRes
+import app.linkpoint.wear.complication.resolveComplicationRoute
 import app.linkpoint.wear.data.WearCommandResult
 import app.linkpoint.wear.data.WearCommandSender
 import app.linkpoint.wear.data.WearPresenceDataMapCodec
@@ -39,15 +45,26 @@ import app.linkpoint.wear.tile.ACTION_OPEN_COMPANION
 import app.linkpoint.wear.tile.ACTION_REQUEST_SYNC
 import app.linkpoint.wear.tile.ACTION_TOGGLE_AWAY
 import app.linkpoint.wear.tile.ACTION_TOGGLE_VOICE_MUTE
+import app.linkpoint.wear.tile.LinkpointTileService
+import app.linkpoint.wear.tile.TILE_ICON_AWAY_ID
+import app.linkpoint.wear.tile.TILE_ICON_CAMERA_ID
+import app.linkpoint.wear.tile.TILE_ICON_SYNC_ID
+import app.linkpoint.wear.tile.TILE_ICON_VOICE_ID
+import app.linkpoint.wear.tile.TILE_RESOURCES_VERSION
 import app.linkpoint.wear.tile.buildLinkpointTileLayout
+import app.linkpoint.wear.tile.buildLinkpointTileResources
 import app.linkpoint.wear.tile.handleLinkpointTileRequest
 import app.linkpoint.wear.tile.mapWearTileModel
 import app.linkpoint.wear.tile.resolveTileCommand
+import app.linkpoint.wear.ui.WearDestination
+import app.linkpoint.wear.ui.WearMainActivity
 import app.linkpoint.wear.ui.isolateWearDynamicName
 import com.google.android.gms.wearable.DataMap
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -55,7 +72,9 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import java.io.File
 import java.time.Instant
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -699,6 +718,242 @@ class WearTileAndComplicationTest {
 
         val decoded = WearPresenceDataMapCodec.fromDataMap(toTestDataMap(second))
         assertEquals("dracula", decoded.paletteKey)
+    }
+
+    @Test
+    fun `complication attaches state-specific monochrome icons across SHORT_TEXT, LONG_TEXT, and RANGED_VALUE`() {
+        val offlineSnapshot = WearPresenceSnapshot.OFFLINE
+        val friendsSnapshot = WearPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 5,
+            unreadImCount = 0,
+        )
+        val unreadImSnapshot = friendsSnapshot.copy(unreadImCount = 2)
+
+        val cases = listOf(
+            offlineSnapshot to R.drawable.ic_wear_complication_offline,
+            friendsSnapshot to R.drawable.ic_wear_complication_presence,
+            unreadImSnapshot to R.drawable.ic_wear_complication_im,
+        )
+        val supportedTypes = listOf(
+            ComplicationType.SHORT_TEXT,
+            ComplicationType.LONG_TEXT,
+            ComplicationType.RANGED_VALUE,
+        )
+
+        for ((snapshot, expectedDrawable) in cases) {
+            assertEquals(expectedDrawable, resolveComplicationIconRes(snapshot))
+            for (type in supportedTypes) {
+                val data = buildLinkpointComplicationData(context, type, snapshot)
+                val monoImage = when (data) {
+                    is ShortTextComplicationData -> data.monochromaticImage
+                    is LongTextComplicationData -> data.monochromaticImage
+                    is RangedValueComplicationData -> data.monochromaticImage
+                    else -> null
+                }
+                assertNotNull("Expected MonochromaticImage for $type and $snapshot", monoImage)
+                assertEquals(expectedDrawable, monoImage!!.image.resId)
+            }
+        }
+    }
+
+    @Test
+    fun `complication tap intent routes unread IMs to IM and friends or offline to OVERVIEW`() {
+        val offlineSnapshot = WearPresenceSnapshot.OFFLINE
+        val friendsSnapshot = WearPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 5,
+            unreadImCount = 0,
+        )
+        val unreadImSnapshot = friendsSnapshot.copy(unreadImCount = 3)
+
+        assertEquals(WearDestination.IM.name, resolveComplicationRoute(unreadImSnapshot))
+        assertEquals(WearDestination.OVERVIEW.name, resolveComplicationRoute(friendsSnapshot))
+        assertEquals(WearDestination.OVERVIEW.name, resolveComplicationRoute(offlineSnapshot))
+
+        val imIntent = buildComplicationTapIntent(context, unreadImSnapshot)
+        assertEquals(WearDestination.IM.name, imIntent.getStringExtra(WearMainActivity.EXTRA_WEAR_ROUTE))
+        assertTrue(imIntent.flags and Intent.FLAG_ACTIVITY_SINGLE_TOP != 0)
+        assertEquals(0, imIntent.flags and Intent.FLAG_ACTIVITY_NEW_TASK)
+
+        val friendsIntent = buildComplicationTapIntent(context, friendsSnapshot)
+        assertEquals(WearDestination.OVERVIEW.name, friendsIntent.getStringExtra(WearMainActivity.EXTRA_WEAR_ROUTE))
+
+        val offlineIntent = buildComplicationTapIntent(context, offlineSnapshot)
+        assertEquals(WearDestination.OVERVIEW.name, offlineIntent.getStringExtra(WearMainActivity.EXTRA_WEAR_ROUTE))
+    }
+
+    @Test
+    fun `WearMainActivity resolves linkpoint_wear_route with fallback to EXTRA_DESTINATION on cold start and onNewIntent`() {
+        val fallbackIntent = Intent(context, WearMainActivity::class.java).apply {
+            putExtra(WearMainActivity.EXTRA_DESTINATION, WearDestination.RADAR.name)
+        }
+        assertEquals(WearDestination.RADAR, WearMainActivity.resolveWearDestination(fallbackIntent))
+
+        val precedenceIntent = Intent(context, WearMainActivity::class.java).apply {
+            putExtra(WearMainActivity.EXTRA_WEAR_ROUTE, WearDestination.IM.name)
+            putExtra(WearMainActivity.EXTRA_DESTINATION, WearDestination.RADAR.name)
+        }
+        assertEquals(WearDestination.IM, WearMainActivity.resolveWearDestination(precedenceIntent))
+
+        val invalidIntent = Intent(context, WearMainActivity::class.java).apply {
+            putExtra(WearMainActivity.EXTRA_WEAR_ROUTE, "INVALID_ROUTE")
+        }
+        assertEquals(WearDestination.OVERVIEW, WearMainActivity.resolveWearDestination(invalidIntent))
+
+        // Cold start directly into IM via linkpoint_wear_route
+        val coldImIntent = Intent(context, WearMainActivity::class.java).apply {
+            putExtra(WearMainActivity.EXTRA_WEAR_ROUTE, WearDestination.IM.name)
+        }
+        val coldController = Robolectric.buildActivity(WearMainActivity::class.java, coldImIntent).create()
+        assertEquals(WearDestination.IM, coldController.get().currentRouteDestination)
+        val _ = coldController.destroy()
+
+        // Cold start on OVERVIEW, then warm relaunch via onNewIntent into IM and back to OVERVIEW
+        val warmController = Robolectric.buildActivity(WearMainActivity::class.java).create()
+        assertEquals(WearDestination.OVERVIEW, warmController.get().currentRouteDestination)
+
+        val _ = warmController.newIntent(coldImIntent)
+        assertEquals(WearDestination.IM, warmController.get().currentRouteDestination)
+
+        val overviewIntent = Intent(context, WearMainActivity::class.java).apply {
+            putExtra(WearMainActivity.EXTRA_WEAR_ROUTE, WearDestination.OVERVIEW.name)
+        }
+        val _ = warmController.newIntent(overviewIntent)
+        assertEquals(WearDestination.OVERVIEW, warmController.get().currentRouteDestination)
+        val _ = warmController.destroy()
+    }
+
+    @Test
+    fun `tile registers 20dp action icon resources, renders icons in layouts, and binds dedicated preview drawable`() {
+        val resources = buildLinkpointTileResources()
+        assertEquals(TILE_RESOURCES_VERSION, resources.version)
+        assertNotEquals("1", TILE_RESOURCES_VERSION)
+        val mapping = resources.idToImageMapping
+        assertEquals(
+            R.drawable.ic_wear_tile_action_voice,
+            mapping[TILE_ICON_VOICE_ID]?.androidResourceByResId?.resourceId,
+        )
+        assertEquals(
+            R.drawable.ic_wear_tile_action_away,
+            mapping[TILE_ICON_AWAY_ID]?.androidResourceByResId?.resourceId,
+        )
+        assertEquals(
+            R.drawable.ic_wear_tile_action_camera,
+            mapping[TILE_ICON_CAMERA_ID]?.androidResourceByResId?.resourceId,
+        )
+        assertEquals(
+            R.drawable.ic_wear_tile_action_sync,
+            mapping[TILE_ICON_SYNC_ID]?.androidResourceByResId?.resourceId,
+        )
+
+        val roundParams = DeviceParametersBuilders.DeviceParameters.Builder()
+            .setScreenWidthDp(227)
+            .setScreenHeightDp(227)
+            .setScreenDensity(2.0f)
+            .setScreenShape(DeviceParametersBuilders.SCREEN_SHAPE_ROUND)
+            .build()
+
+        val connectedActive = WearPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 5,
+            unreadImCount = 2,
+            voiceActive = true,
+            voiceMuted = false,
+            presenceStatus = PresenceStatus.ONLINE,
+        )
+        val activeIcons = collectImageResourceIds(
+            buildLinkpointTileLayout(context, mapWearTileModel(connectedActive), roundParams),
+        )
+        assertTrue("Expected voice icon in active tile, got $activeIcons", TILE_ICON_VOICE_ID in activeIcons)
+        assertTrue("Expected away icon in active tile, got $activeIcons", TILE_ICON_AWAY_ID in activeIcons)
+        assertTrue("Expected camera icon in active tile, got $activeIcons", TILE_ICON_CAMERA_ID in activeIcons)
+
+        val connectedInactiveVoice = connectedActive.copy(voiceActive = false)
+        val inactiveIcons = collectImageResourceIds(
+            buildLinkpointTileLayout(context, mapWearTileModel(connectedInactiveVoice), roundParams),
+        )
+        assertTrue("Expected voice icon in inactive-voice tile, got $inactiveIcons", TILE_ICON_VOICE_ID in inactiveIcons)
+        assertTrue("Expected away icon in inactive-voice tile, got $inactiveIcons", TILE_ICON_AWAY_ID in inactiveIcons)
+        assertTrue("Expected camera icon in inactive-voice tile, got $inactiveIcons", TILE_ICON_CAMERA_ID in inactiveIcons)
+
+        val offlineIcons = collectImageResourceIds(
+            buildLinkpointTileLayout(context, mapWearTileModel(WearPresenceSnapshot.OFFLINE), roundParams),
+        )
+        assertTrue("Expected sync icon in offline tile, got $offlineIcons", TILE_ICON_SYNC_ID in offlineIcons)
+
+        val serviceInfo = context.packageManager.getServiceInfo(
+            ComponentName(context, LinkpointTileService::class.java),
+            PackageManager.GET_META_DATA,
+        )
+        val previewResId = serviceInfo.metaData?.getInt("androidx.wear.tiles.PREVIEW", 0) ?: 0
+        assertEquals(R.drawable.ic_wear_tile_preview, previewResId)
+        assertNotEquals(R.drawable.ic_wear_linkpoint, previewResId)
+    }
+
+    @Test
+    fun `icon-registry defines wearable defaults and all six Wear OS drawables exist in wear res`() {
+        val repoRoot = resolveRepoRoot()
+        val registryFile = File(repoRoot, "app/src/main/design-tokens/icon-registry.v1.json")
+        assertTrue("Missing icon-registry.v1.json at ${registryFile.absolutePath}", registryFile.isFile)
+
+        val registry = JSONObject(registryFile.readText(Charsets.UTF_8))
+        val wearableDefaults = registry.getJSONObject("defaults").getJSONObject("wearable")
+        assertEquals(16, wearableDefaults.getInt("complicationSizeDp"))
+        assertEquals(20, wearableDefaults.getInt("tileIconSizeDp"))
+        assertEquals(1.75, wearableDefaults.getDouble("monochromeStrokeWidth"), 0.001)
+        assertEquals(48, wearableDefaults.getInt("minTouchTargetDp"))
+
+        val drawablesArray = registry.getJSONArray("androidSystemDrawables")
+        assertEquals(16, drawablesArray.length())
+
+        val expectedWearDrawables = setOf(
+            "ic_wear_complication_presence",
+            "ic_wear_complication_im",
+            "ic_wear_complication_offline",
+            "ic_wear_tile_preview",
+            "ic_wear_tile_action_voice",
+            "ic_wear_tile_action_camera",
+        )
+        val registryDrawables = mutableMapOf<String, String>()
+        for (i in 0 until drawablesArray.length()) {
+            val entry = drawablesArray.getJSONObject(i)
+            registryDrawables[entry.getString("resourceName")] = entry.getString("fileName")
+        }
+
+        val wearDrawableDir = File(repoRoot, "wear/src/main/res/drawable")
+        for (resourceName in expectedWearDrawables) {
+            val fileName = registryDrawables[resourceName]
+            assertNotNull("Missing $resourceName in icon-registry.v1.json androidSystemDrawables", fileName)
+            val drawableFile = File(wearDrawableDir, fileName!!)
+            assertTrue("Missing Wear drawable XML ${drawableFile.absolutePath}", drawableFile.isFile)
+            val resId = context.resources.getIdentifier(resourceName, "drawable", context.packageName)
+            assertTrue("Expected compiled Android drawable resource for $resourceName", resId != 0)
+        }
+    }
+
+    private fun collectImageResourceIds(root: LayoutElementBuilders.LayoutElement): Set<String> {
+        val resourceIds = linkedSetOf<String>()
+        walkLayout(root) { element ->
+            if (element is LayoutElementBuilders.Image) {
+                element.resourceId?.value?.takeIf { it.isNotEmpty() }?.let { resourceIds += it }
+            }
+        }
+        return resourceIds
+    }
+
+    private fun resolveRepoRoot(): File {
+        var dir: File? = File(System.getProperty("user.dir") ?: ".").canonicalFile
+        while (dir != null) {
+            if (File(dir, "app/src/main/design-tokens/icon-registry.v1.json").isFile) {
+                return dir
+            }
+            dir = dir.parentFile
+        }
+        error("Could not locate repository root from user.dir=${System.getProperty("user.dir")}")
     }
 
     private fun toTestDataMap(snapshot: WearImUnreadSnapshot): DataMap = snapshot.normalized().let { toCompanionDataMap(it.toJsonString(), it.updatedAtMs) }
