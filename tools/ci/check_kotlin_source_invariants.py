@@ -1854,15 +1854,20 @@ def find_world_modal_tool_sheet_scroll_contract_violations(
                     embedded_in_sheet_true=embedded_in_sheet_true,
                 )
                 if not has_scroll:
-                    # Follow single-hop `<SheetName>Content(...)` delegation in the same file.
-                    content_name = f"{sheet_name}Content"
-                    if re.search(rf"\b{re.escape(content_name)}\s*\(", found_body):
-                        content_body = _extract_function_body(masked_ui[found_rel], content_name)
-                        if content_body is not None:
-                            has_scroll = _body_declares_explicit_vertical_scroll(
+                    # Follow single-hop `<SheetName>Content(...)` or `<SheetBase>Content(...)`
+                    # delegation in the same file.
+                    content_candidates = [f"{sheet_name}Content"]
+                    if sheet_name.endswith("Sheet"):
+                        content_candidates.append(f"{sheet_name[:-5]}Content")
+                    for content_name in content_candidates:
+                        if re.search(rf"\b{re.escape(content_name)}\s*\(", found_body):
+                            content_body = _extract_function_body(masked_ui[found_rel], content_name)
+                            if content_body is not None and _body_declares_explicit_vertical_scroll(
                                 content_body,
                                 embedded_in_sheet_true=embedded_in_sheet_true,
-                            )
+                            ):
+                                has_scroll = True
+                                break
 
                 if not has_scroll:
                     violations.append(
