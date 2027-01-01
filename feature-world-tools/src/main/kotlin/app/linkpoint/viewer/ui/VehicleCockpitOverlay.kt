@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -116,6 +117,7 @@ fun VehicleCockpitOverlay(
             .widthIn(min = 216.dp, max = 304.dp)
             .testTag("world_vehicle_cockpit_overlay"),
     ) {
+        val surfaceCs = MaterialTheme.colorScheme
         Column(
             verticalArrangement = Arrangement.spacedBy(layout.spacingUnit),
         ) {
@@ -128,7 +130,7 @@ fun VehicleCockpitOverlay(
                 TelemetryMetricPill(
                     label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_speed_label),
                     value = speedText,
-                    accent = if (borderGuard.isWarningActive) cs.error else cs.primary,
+                    accent = if (borderGuard.isWarningActive) surfaceCs.error else surfaceCs.primary,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("vehicle_cockpit_telemetry_speed"),
@@ -136,7 +138,7 @@ fun VehicleCockpitOverlay(
                 TelemetryMetricPill(
                     label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_heading_label),
                     value = headingText,
-                    accent = cs.secondary,
+                    accent = surfaceCs.secondary,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("vehicle_cockpit_telemetry_heading"),
@@ -144,7 +146,7 @@ fun VehicleCockpitOverlay(
                 TelemetryMetricPill(
                     label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_altitude_label),
                     value = altitudeText,
-                    accent = cs.tertiary,
+                    accent = surfaceCs.tertiary,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("vehicle_cockpit_telemetry_altitude"),
@@ -163,7 +165,7 @@ fun VehicleCockpitOverlay(
                         label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_throttle_forward),
                         icon = LinkpointIcons.Nav.ChevronUp,
                         active = controlState.latchedThrottle > 0,
-                        accent = cs.primary,
+                        accent = surfaceCs.primary,
                         enabled = inputEnabled,
                         recessed = recessed,
                         allowHairlineTab = false,
@@ -179,7 +181,7 @@ fun VehicleCockpitOverlay(
                     ThemedHudChip(
                         label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_throttle_stop),
                         active = controlState.latchedThrottle == 0,
-                        accent = cs.secondary,
+                        accent = surfaceCs.secondary,
                         enabled = inputEnabled,
                         recessed = recessed,
                         allowHairlineTab = false,
@@ -195,7 +197,7 @@ fun VehicleCockpitOverlay(
                         label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_throttle_reverse),
                         icon = LinkpointIcons.Nav.ChevronDown,
                         active = controlState.latchedThrottle < 0,
-                        accent = cs.tertiary,
+                        accent = surfaceCs.tertiary,
                         enabled = inputEnabled,
                         recessed = recessed,
                         allowHairlineTab = false,
@@ -213,7 +215,7 @@ fun VehicleCockpitOverlay(
                         label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_gear_up),
                         icon = LinkpointIcons.Nav.ChevronUp,
                         active = false,
-                        accent = cs.primary,
+                        accent = surfaceCs.primary,
                         enabled = inputEnabled,
                         recessed = recessed,
                         allowHairlineTab = false,
@@ -229,7 +231,7 @@ fun VehicleCockpitOverlay(
                     ThemedHudChip(
                         label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_throttle_stop),
                         active = false,
-                        accent = cs.secondary,
+                        accent = surfaceCs.secondary,
                         enabled = inputEnabled,
                         recessed = recessed,
                         allowHairlineTab = false,
@@ -245,7 +247,7 @@ fun VehicleCockpitOverlay(
                         label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_gear_down),
                         icon = LinkpointIcons.Nav.ChevronDown,
                         active = false,
-                        accent = cs.tertiary,
+                        accent = surfaceCs.tertiary,
                         enabled = inputEnabled,
                         recessed = recessed,
                         allowHairlineTab = false,
@@ -271,7 +273,7 @@ fun VehicleCockpitOverlay(
                     label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_trim_left),
                     icon = LinkpointIcons.Nav.ChevronLeft,
                     active = controlState.steeringTrim > 0,
-                    accent = cs.primary,
+                    accent = surfaceCs.primary,
                     enabled = inputEnabled,
                     recessed = recessed,
                     allowHairlineTab = false,
@@ -287,7 +289,7 @@ fun VehicleCockpitOverlay(
                 ThemedHudChip(
                     label = trimText,
                     active = controlState.steeringTrim != 0,
-                    accent = cs.secondary,
+                    accent = surfaceCs.secondary,
                     enabled = inputEnabled,
                     recessed = recessed,
                     allowHairlineTab = false,
@@ -303,7 +305,7 @@ fun VehicleCockpitOverlay(
                     label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_trim_right),
                     icon = LinkpointIcons.Nav.ChevronRight,
                     active = controlState.steeringTrim < 0,
-                    accent = cs.primary,
+                    accent = surfaceCs.primary,
                     enabled = inputEnabled,
                     recessed = recessed,
                     allowHairlineTab = false,
@@ -332,7 +334,7 @@ fun VehicleCockpitOverlay(
                         },
                     ),
                     active = true,
-                    accent = cs.primary,
+                    accent = surfaceCs.primary,
                     enabled = inputEnabled,
                     recessed = recessed,
                     allowHairlineTab = false,
@@ -353,7 +355,7 @@ fun VehicleCockpitOverlay(
                         },
                     ),
                     active = controlState.autoSlowEnabled,
-                    accent = if (controlState.autoSlowTriggered) cs.error else cs.tertiary,
+                    accent = if (controlState.autoSlowTriggered) surfaceCs.error else surfaceCs.tertiary,
                     enabled = inputEnabled,
                     recessed = recessed,
                     allowHairlineTab = false,
@@ -384,7 +386,7 @@ fun VehicleCockpitOverlay(
                     label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_release_keys),
                     icon = LinkpointIcons.Action.Close,
                     active = false,
-                    accent = cs.error,
+                    accent = surfaceCs.error,
                     enabled = inputEnabled,
                     recessed = recessed,
                     allowHairlineTab = false,
@@ -423,11 +425,12 @@ private fun TelemetryMetricPill(
         ),
         modifier = modifier,
     ) {
+        val surfaceCs = MaterialTheme.colorScheme
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
+                color = surfaceCs.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -435,7 +438,7 @@ private fun TelemetryMetricPill(
                 text = value,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
+                color = surfaceCs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -523,6 +526,13 @@ fun RegionBorderGuardBanner(
             .semantics { contentDescription = bannerCd }
             .testTag("world_region_border_guard_banner"),
     ) {
+        val surfaceCs = MaterialTheme.colorScheme
+        val resolvedContentColor = LocalContentColor.current
+        val chipAccent = when {
+            isCritical -> surfaceCs.error
+            borderGuard.riskLevel == RegionBorderRiskLevel.WARNING -> surfaceCs.tertiary
+            else -> surfaceCs.secondary
+        }
         Row(
             horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing.coerceAtLeast(4.dp)),
             verticalAlignment = Alignment.CenterVertically,
@@ -530,7 +540,7 @@ fun RegionBorderGuardBanner(
             Icon(
                 imageVector = if (isCritical) LinkpointIcons.Status.Dangerous else LinkpointIcons.Status.BadgeAlert,
                 contentDescription = null,
-                tint = contentColor,
+                tint = resolvedContentColor,
                 modifier = Modifier.size(20.dp),
             )
             Column(
@@ -540,14 +550,14 @@ fun RegionBorderGuardBanner(
                     text = headline,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = contentColor,
+                    color = resolvedContentColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = statusDetail,
                     style = MaterialTheme.typography.labelSmall,
-                    color = contentColor,
+                    color = resolvedContentColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -561,7 +571,7 @@ fun RegionBorderGuardBanner(
                     },
                 ),
                 active = autoSlowEnabled,
-                accent = borderColor,
+                accent = chipAccent,
                 allowHairlineTab = false,
                 onClick = {
                     performHaptic(HapticEffect.CHIP_TAP)
