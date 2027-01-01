@@ -118,13 +118,13 @@ class OverlayChromeTokensTest {
         assertEquals(DialogFooterBackgroundRole.TRANSPARENT, brutalistFooter.backgroundRole)
         assertEquals(2.dp, brutalistFooter.horizontalInsetOffset)
 
-        // Press (BOTTOM_EDITORIAL) keeps 12.dp header start, editorial divider, surfaceDim tint, and 2.dp inset offset.
+        // Press (BOTTOM_EDITORIAL) keeps 12.dp header start, editorial divider, transparent footer, and 2.dp inset offset.
         val pressHeader = LookResolver.overlayHeaderPaddingFor(LayoutPacks.PRESS)
         assertEquals(OverlayHeaderPaddingTokens(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 6.dp), pressHeader)
         val pressFooter = LookResolver.dialogFooterChromeFor(LayoutPacks.PRESS)
         assertTrue(pressFooter.showDivider)
         assertEquals(DialogFooterDividerKind.EDITORIAL, pressFooter.dividerKind)
-        assertEquals(DialogFooterBackgroundRole.SURFACE_DIM_TINT, pressFooter.backgroundRole)
+        assertEquals(DialogFooterBackgroundRole.TRANSPARENT, pressFooter.backgroundRole)
         assertEquals(2.dp, pressFooter.horizontalInsetOffset)
 
         // Liquid Glass keeps 16.dp header start, no divider, surfaceDim tint, and 2.dp inset offset.
