@@ -192,7 +192,10 @@ internal suspend fun ViewerSession.teardown(
         clearTypingPeers()
         resetOutgoingTypingState()
         expireSessionBoundNotifications()
-        clearRegionRestartState(resolutionSummary = "Session disconnected")
+        clearRegionRestartState(
+            resolutionSummary = "Session disconnected",
+            resolutionReason = NotificationResolutionReason.SessionDisconnected,
+        )
         _mapServerUrl.value = null
         webProfileCredentials = null
         webProfileCookie = null
