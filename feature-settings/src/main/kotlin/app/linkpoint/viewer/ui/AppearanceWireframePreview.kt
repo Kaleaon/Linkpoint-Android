@@ -1531,12 +1531,12 @@ fun LayoutWireframePreview(
                 drawRoundRect(color = accent, topLeft = Offset(6f, h - 7f), size = Size(w - 12f, 5f), cornerRadius = CornerRadius(8f, 8f))
             }
 
-            NavChrome.M3_EXPRESSIVE -> drawM3ExpressiveWireframe(
-                colorScheme = cs,
-                selected = selected,
-                frameBg = frameBg,
-                highContrast = highContrast,
-            )
+            NavChrome.M3_EXPRESSIVE -> {
+                val (layout, colors) = m3ExpressiveWireframeSpec(w, h, density, layoutDirection == LayoutDirection.Rtl, cs, selected, frameBg, highContrast)
+                if (layout.viewportSize.width > 0f && layout.viewportSize.height > 0f) drawRoundRect(color = colors.viewport, topLeft = layout.viewportTopLeft, size = layout.viewportSize, cornerRadius = layout.viewportCornerRadius)
+                if (layout.bottomBarSize.width > 0f && layout.bottomBarSize.height > 0f) drawRect(color = colors.bottomBar, topLeft = layout.bottomBarTopLeft, size = layout.bottomBarSize)
+                if (layout.activePillSize.width > 0f && layout.activePillSize.height > 0f) drawRoundRect(color = colors.activePill, topLeft = layout.activePillTopLeft, size = layout.activePillSize, cornerRadius = layout.activePillCornerRadius)
+            }
 
             NavChrome.WINAMP_CLASSIC -> {
                 // Beveled dark player deck + glowing green LCD EQ spectrum + bottom transport keys

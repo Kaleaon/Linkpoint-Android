@@ -5,8 +5,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.unit.LayoutDirection
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.NavChrome
 
@@ -122,46 +120,31 @@ fun computeM3ExpressiveWireframeGeometry(
     )
 }
 
-internal fun DrawScope.drawM3ExpressiveWireframe(
+internal data class M3ExpressiveWireframeRenderSpec(
+    val geometry: M3ExpressiveWireframeGeometry,
+    val colors: M3ExpressiveWireframeColors,
+)
+
+internal fun m3ExpressiveWireframeSpec(
+    widthPx: Float,
+    heightPx: Float,
+    density: Float,
+    isRtl: Boolean,
     colorScheme: ColorScheme,
     selected: Boolean,
     frameBg: Color,
     highContrast: Boolean,
-) {
-    // Sculpted rounded viewport + bold oversized pill indicator inside bottom NavigationBar
-    val layout = computeM3ExpressiveWireframeGeometry(
-        widthPx = size.width,
-        heightPx = size.height,
+): M3ExpressiveWireframeRenderSpec = M3ExpressiveWireframeRenderSpec(
+    geometry = computeM3ExpressiveWireframeGeometry(
+        widthPx = widthPx,
+        heightPx = heightPx,
         density = density,
-        isRtl = layoutDirection == LayoutDirection.Rtl,
-    )
-    val colors = m3ExpressiveWireframeColors(
+        isRtl = isRtl,
+    ),
+    colors = m3ExpressiveWireframeColors(
         colorScheme = colorScheme,
         selected = selected,
         frameBg = frameBg,
         highContrast = highContrast,
-    )
-    if (layout.viewportSize.width > 0f && layout.viewportSize.height > 0f) {
-        drawRoundRect(
-            color = colors.viewport,
-            topLeft = layout.viewportTopLeft,
-            size = layout.viewportSize,
-            cornerRadius = layout.viewportCornerRadius,
-        )
-    }
-    if (layout.bottomBarSize.width > 0f && layout.bottomBarSize.height > 0f) {
-        drawRect(
-            color = colors.bottomBar,
-            topLeft = layout.bottomBarTopLeft,
-            size = layout.bottomBarSize,
-        )
-    }
-    if (layout.activePillSize.width > 0f && layout.activePillSize.height > 0f) {
-        drawRoundRect(
-            color = colors.activePill,
-            topLeft = layout.activePillTopLeft,
-            size = layout.activePillSize,
-            cornerRadius = layout.activePillCornerRadius,
-        )
-    }
-}
+    ),
+)
