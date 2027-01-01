@@ -541,6 +541,7 @@ internal fun Main(
     worldViewportOverride: (@Composable (Boolean, Boolean, () -> Unit, () -> Unit) -> Unit)? = null,
     onViewportFocusReturnNonceChanged: ((Int) -> Unit)? = null,
 ) {
+    LocalRecompositionObserver.current?.invoke("Main")
     val session = host.session
     val layout = LocalLinkpointLayout.current
     val windowClass = currentLinkpointWindowClass()
@@ -620,7 +621,6 @@ internal fun Main(
     SyncPersistedZenMode(host = host, zenMode = zenMode, onZenModeSync = { zenMode = it })
     val region by session.region.collectAsStateWithLifecycle()
     val parcel by session.parcel.collectAsStateWithLifecycle()
-    val agentPosition by session.agentPosition.collectAsStateWithLifecycle()
     val balance by session.balance.collectAsStateWithLifecycle()
     val inventoryShareTarget by host.inventoryShareTarget.collectAsStateWithLifecycle()
     val abuseReportTarget by host.abuseReportTarget.collectAsStateWithLifecycle()
@@ -752,11 +752,11 @@ internal fun Main(
     val formattedTitle = if (layout.uppercaseHeaders) regionTitle.uppercase() else regionTitle
     val residentSubtitle = session.selfName.orEmpty()
     val parcelStatusSnapshot =
-        remember(region, parcel, agentPosition, hideLocation, state) {
+        remember(region, parcel, hideLocation, state) {
             ParcelStatusSnapshot.from(
                 region = region,
                 parcel = parcel,
-                agentPosition = agentPosition,
+                agentPosition = null,
                 hideLocation = hideLocation,
                 isConnected = state == ConnectionState.CONNECTED,
             )

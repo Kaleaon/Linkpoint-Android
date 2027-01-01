@@ -72,6 +72,7 @@ internal fun GraphicsSavedPresetsSection(
     activeSavedPreset: SavedGraphicsPreset?,
     presetApplyScope: GraphicsPresetApplyScope,
     savedPresetAvatarDiffers: Boolean,
+    savedPresetWorldDiffers: Boolean = false,
     panelAccent: Color,
     disclosure: SettingsSubSectionDisclosureState = rememberSettingsSubSectionDisclosureState(),
 ) {
@@ -167,6 +168,17 @@ internal fun GraphicsSavedPresetsSection(
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("settings_graphics_saved_preset_avatar_differs_notice"),
+            )
+        }
+        if (savedPresetWorldDiffers && activeSavedPreset != null) {
+            Text(
+                text = stringResource(
+                    FeatureSettingsR.string.settings_graphics_world_differs_from_saved_preset,
+                    activeSavedPreset.name,
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("settings_graphics_saved_preset_world_differs_notice"),
             )
         }
     }
