@@ -588,7 +588,7 @@
     <string name="material_editor_normal_map">Mapa normal</string>
     <string name="material_editor_pbr_textures">Texturas PBR</string>
     <string name="material_editor_pick_texture_title">Seleccionar %1$s</string>
-    <string name="material_editor_readonly_cap_unavailable">Esta región no admite UpdateMaterialAgentInventory. La edición y el guardado de materiales están desactivados.</string>
+    <string name="material_editor_readonly_cap_unavailable">Esta región no admite guardar materiales PBR. La edición y el guardado de materiales están desactivados.</string>
     <string name="material_editor_readonly_in_trash">Este material está en la papelera. Restáuralo para editarlo o usa Guardar como para crear una nueva copia.</string>
     <string name="material_editor_readonly_library">Los materiales de la biblioteca son de solo lectura. Usa Guardar como para guardar una copia editable en tu inventario.</string>
     <string name="material_editor_readonly_no_modify">No tienes permiso de modificación para este material. Usa Guardar como para guardar una copia editable.</string>
@@ -853,7 +853,7 @@
     <string name="region_debug_console_send">Enviar</string>
     <string name="region_debug_console_subtitle_format">%1$s · %2$s</string>
     <string name="region_debug_console_title">Consola de depuración de región</string>
-    <string name="region_debug_console_unavailable_capability">Esta región no anuncia SimConsoleAsync ni SimConsole.</string>
+    <string name="region_debug_console_unavailable_capability">Esta región no admite la consola de depuración.</string>
     <string name="region_debug_console_unavailable_disconnected">Conéctate a un simulador para usar la consola de depuración de región.</string>
     <string name="region_debug_console_unavailable_permissions">Se requieren permisos de administrador de finca o propietario de región para ejecutar comandos de consola del simulador.</string>
     <string name="region_debug_console_unknown_region">—</string>
@@ -1028,7 +1028,7 @@
     <string name="settings_estate_pathfinding_terrain_edit">Editar</string>
     <string name="settings_estate_pathfinding_terrain_update_failed">No se pudo actualizar la transitabilidad del terreno.</string>
     <string name="settings_estate_pathfinding_terrain_updated">Transitabilidad del terreno actualizada (reconstrucción de malla de navegación pendiente)</string>
-    <string name="settings_estate_pathfinding_unavailable_body">Esta región no anuncia las capacidades de trazado de rutas de Second Life (RetrieveNavMeshSrc).</string>
+    <string name="settings_estate_pathfinding_unavailable_body">Esta región no admite Second Life Pathfinding.</string>
     <string name="settings_estate_pathfinding_walkability_a">Tipo A (%)</string>
     <string name="settings_estate_pathfinding_walkability_b">Tipo B (%)</string>
     <string name="settings_estate_pathfinding_walkability_c">Tipo C (%)</string>
@@ -2119,7 +2119,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_parcel_budget_action_return">Devolver</string>
     <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">LandResources no está disponible en esta región — se muestran recuentos de prims y estimaciones de VRAM residente en GPU.</string>
-    <string name="world_parcel_budget_cap_object_cost_unavailable">GetObjectCost no está disponible en esta región — se muestran recuentos de prims y estimaciones de VRAM residente en GPU.</string>
+    <string name="world_parcel_budget_cap_object_cost_unavailable">El Land Impact exacto no está disponible en esta región: se muestran conteos de prims y estimaciones de VRAM de GPU.</string>
     <string name="world_parcel_budget_cost_scan_error">No se pudieron cargar los costos de impacto en terreno de los objetos. Se muestran recuentos en caché y estimaciones de VRAM.</string>
     <string name="world_parcel_budget_empty">Aún no se han encontrado objetos rezzeados en esta parcela.</string>
     <string name="world_parcel_budget_land_resources_error">No se pudieron cargar las métricas de scripts de la parcela. Los totales de scripts pueden estar incompletos.</string>

@@ -112,7 +112,11 @@ class PostUnpackTriageLogicTest {
             calls += "moveBulk:${folderIds.size}:${itemIds.size}:$destinationFolderId"
             folderIds.forEach { moveFolder(it, destinationFolderId) }
             itemIds.forEach { moveItem(it, destinationFolderId) }
-            return BulkInventoryResult(succeeded = folderIds.size + itemIds.size, failed = 0)
+            return BulkInventoryResult(
+                succeeded = folderIds.size + itemIds.size,
+                failed = 0,
+                succeededIds = (folderIds + itemIds).toSet(),
+            )
         }
 
         override suspend fun trashFolder(folderId: UUID) {
@@ -136,7 +140,11 @@ class PostUnpackTriageLogicTest {
             val trash = inv.trashFolderId() ?: return BulkInventoryResult(succeeded = 0, failed = folderIds.size + itemIds.size)
             folderIds.forEach { trashFolder(it) }
             itemIds.forEach { moveItem(it, trash) }
-            return BulkInventoryResult(succeeded = folderIds.size + itemIds.size, failed = 0)
+            return BulkInventoryResult(
+                succeeded = folderIds.size + itemIds.size,
+                failed = 0,
+                succeededIds = (folderIds + itemIds).toSet(),
+            )
         }
 
         override suspend fun restoreFolderFromTrash(folderId: UUID): UUID {
@@ -161,7 +169,11 @@ class PostUnpackTriageLogicTest {
             val target = inv.rootId ?: UUID(0, 0)
             folderIds.forEach { moveFolder(it, target) }
             itemIds.forEach { moveItem(it, target) }
-            return BulkInventoryResult(succeeded = folderIds.size + itemIds.size, failed = 0)
+            return BulkInventoryResult(
+                succeeded = folderIds.size + itemIds.size,
+                failed = 0,
+                succeededIds = (folderIds + itemIds).toSet(),
+            )
         }
     }
 
@@ -581,6 +593,7 @@ class PostUnpackTriageLogicTest {
                     succeeded = 1,
                     failed = 1,
                     failedIds = setOf(failed.id),
+                    succeededIds = setOf(moved.id),
                     errors = listOf("private-path-identifier"),
                 )
             }
@@ -751,5 +764,350 @@ class PostUnpackTriageLogicTest {
         assertEquals(returnedNoCopyBox.id, returnedPlan!!.sourceBox?.id)
         assertTrue("Returned no-copy box must be flagged as no-copy", returnedPlan.sourceBoxIsNoCopy)
         assertFalse("Returned no-copy box must remain unchecked by default", returnedPlan.defaultTrashSourceBox)
+    }
+
+    @Test
+    fun executeTryOnFolderMoveBatchReturnsScopeChangedAndRecordsNothingAfterClear() = runTest {
+        // Single-folder move with clear() mid-execution
+        run {
+            val inv = sampleInventory()
+            val executor = StatefulUndoExecutor(inv)
+            val coordinator = InventoryUndoCoordinator()
+            val switching = object : InventoryUndoExecutor by executor {
+                override suspend fun moveFolder(folderId: UUID, destinationFolderId: UUID) {
+                    executor.moveFolder(folderId, destinationFolderId)
+                    coordinator.clear()
+                }
+            }
+
+            val result = PostUnpackTriageLogic.executeTryOnFolderMoveBatch(
+                inv = inv,
+                folderIds = listOf(unpackedFolderId),
+                destinationFolderId = clothingId,
+                executor = switching,
+                undoCoordinator = coordinator,
+            )
+
+            assertTrue(result.scopeChanged)
+            assertFalse(result.hasChanges)
+            assertNull(result.recordedUndoCommand)
+            assertTrue(coordinator.state.value.undoStack.isEmpty())
+        }
+
+        // Bulk move with clear() and new-session command mid-execution
+        run {
+            val inv = sampleInventory()
+            val executor = StatefulUndoExecutor(inv)
+            val coordinator = InventoryUndoCoordinator()
+            val newSessionCommand = InventoryUndoCommand.Rename(UUID.randomUUID(), false, "Before", "After")
+            val switching = object : InventoryUndoExecutor by executor {
+                override suspend fun moveBulk(
+                    folderIds: List<UUID>,
+                    itemIds: List<UUID>,
+                    destinationFolderId: UUID,
+                ): BulkInventoryResult {
+                    val bulkResult = executor.moveBulk(folderIds, itemIds, destinationFolderId)
+                    coordinator.clear()
+                    coordinator.record(newSessionCommand)
+                    return bulkResult
+                }
+            }
+
+            val result = PostUnpackTriageLogic.executeTryOnFolderMoveBatch(
+                inv = inv,
+                folderIds = listOf(unpackedFolderId, secondDemoFolderId),
+                destinationFolderId = clothingId,
+                executor = switching,
+                undoCoordinator = coordinator,
+            )
+
+            assertTrue(result.scopeChanged)
+            assertFalse(result.hasChanges)
+            assertNull(result.recordedUndoCommand)
+            assertEquals(listOf(newSessionCommand), coordinator.state.value.undoStack)
+        }
+
+        // Single-folder move that fails after scope change returns scopeChanged = true
+        run {
+            val inv = sampleInventory()
+            val executor = StatefulUndoExecutor(inv)
+            val coordinator = InventoryUndoCoordinator()
+            val failingAfterClear = object : InventoryUndoExecutor by executor {
+                override suspend fun moveFolder(folderId: UUID, destinationFolderId: UUID) {
+                    coordinator.clear()
+                    throw IOException("Disconnected during move")
+                }
+            }
+
+            val result = PostUnpackTriageLogic.executeTryOnFolderMoveBatch(
+                inv = inv,
+                folderIds = listOf(unpackedFolderId),
+                destinationFolderId = clothingId,
+                executor = failingAfterClear,
+                undoCoordinator = coordinator,
+            )
+
+            assertTrue(result.scopeChanged)
+            assertEquals(0, result.failedCount)
+            assertNull(result.recordedUndoCommand)
+            assertTrue(coordinator.state.value.undoStack.isEmpty())
+        }
+    }
+
+    @Test
+    fun executeTryOnFolderTrashBatchReturnsScopeChangedAndRecordsNothingAfterClear() = runTest {
+        // Single-folder trash with clear() mid-execution
+        run {
+            val inv = sampleInventory()
+            val executor = StatefulUndoExecutor(inv)
+            val coordinator = InventoryUndoCoordinator()
+            val switching = object : InventoryUndoExecutor by executor {
+                override suspend fun trashFolder(folderId: UUID) {
+                    executor.trashFolder(folderId)
+                    coordinator.clear()
+                }
+            }
+
+            val result = PostUnpackTriageLogic.executeTryOnFolderTrashBatch(
+                inv = inv,
+                folderIds = listOf(unpackedFolderId),
+                executor = switching,
+                undoCoordinator = coordinator,
+            )
+
+            assertTrue(result.scopeChanged)
+            assertFalse(result.hasChanges)
+            assertNull(result.recordedUndoCommand)
+            assertTrue(coordinator.state.value.undoStack.isEmpty())
+        }
+
+        // Bulk trash with clear() and new-session command mid-execution
+        run {
+            val inv = sampleInventory()
+            val executor = StatefulUndoExecutor(inv)
+            val coordinator = InventoryUndoCoordinator()
+            val newSessionCommand = InventoryUndoCommand.Rename(UUID.randomUUID(), false, "Before", "After")
+            val switching = object : InventoryUndoExecutor by executor {
+                override suspend fun trashBulk(
+                    folderIds: List<UUID>,
+                    itemIds: List<UUID>,
+                ): BulkInventoryResult {
+                    val bulkResult = executor.trashBulk(folderIds, itemIds)
+                    coordinator.clear()
+                    coordinator.record(newSessionCommand)
+                    return bulkResult
+                }
+            }
+
+            val result = PostUnpackTriageLogic.executeTryOnFolderTrashBatch(
+                inv = inv,
+                folderIds = listOf(unpackedFolderId, secondDemoFolderId),
+                executor = switching,
+                undoCoordinator = coordinator,
+            )
+
+            assertTrue(result.scopeChanged)
+            assertFalse(result.hasChanges)
+            assertNull(result.recordedUndoCommand)
+            assertEquals(listOf(newSessionCommand), coordinator.state.value.undoStack)
+        }
+
+        // Single-folder trash that fails after scope change returns scopeChanged = true
+        run {
+            val inv = sampleInventory()
+            val executor = StatefulUndoExecutor(inv)
+            val coordinator = InventoryUndoCoordinator()
+            val failingAfterClear = object : InventoryUndoExecutor by executor {
+                override suspend fun trashFolder(folderId: UUID) {
+                    coordinator.clear()
+                    throw IOException("Disconnected during trash")
+                }
+            }
+
+            val result = PostUnpackTriageLogic.executeTryOnFolderTrashBatch(
+                inv = inv,
+                folderIds = listOf(unpackedFolderId),
+                executor = failingAfterClear,
+                undoCoordinator = coordinator,
+            )
+
+            assertTrue(result.scopeChanged)
+            assertEquals(0, result.failedCount)
+            assertNull(result.recordedUndoCommand)
+            assertTrue(coordinator.state.value.undoStack.isEmpty())
+        }
+    }
+
+    @Test
+    fun executePostUnpackTriageBatchBulkTrashFiltersUndoBySucceededIds() = runTest {
+        val skipped = item("Skipped LM", 3)
+        val failed = item("Locked Note", 7)
+        val trashed = item("Old Script", 10)
+        val inv = sampleInventory(unpackedItems = listOf(skipped, failed, trashed))
+
+        val partialExecutor = object : StatefulUndoExecutor(inv) {
+            override suspend fun trashBulk(folderIds: List<UUID>, itemIds: List<UUID>): BulkInventoryResult {
+                trashItem(trashed.id)
+                return BulkInventoryResult(
+                    succeeded = 1,
+                    failed = 1,
+                    failedIds = setOf(failed.id),
+                    succeededIds = setOf(trashed.id),
+                )
+            }
+        }
+        val partialCoordinator = InventoryUndoCoordinator()
+        val partialResult = PostUnpackTriageLogic.executePostUnpackTriageBatch(
+            inv = inv,
+            folderId = unpackedFolderId,
+            destinationFolderId = null,
+            trashItemIds = listOf(skipped.id, failed.id, trashed.id),
+            executor = partialExecutor,
+            undoCoordinator = partialCoordinator,
+        )
+        assertEquals(1, partialResult.trashedCount)
+        assertEquals(1, partialResult.failedCount)
+        val partialTrashUndo = partialResult.recordedUndoCommand as InventoryUndoCommand.Trash
+        assertEquals(listOf(trashed.id), partialTrashUndo.entries.map { it.id })
+
+        val zeroSuccessExecutor = object : StatefulUndoExecutor(inv) {
+            override suspend fun trashBulk(folderIds: List<UUID>, itemIds: List<UUID>): BulkInventoryResult = BulkInventoryResult(
+                succeeded = 0,
+                failed = 0,
+                failedIds = emptySet(),
+                succeededIds = emptySet(),
+            )
+        }
+        val zeroSuccessCoordinator = InventoryUndoCoordinator()
+        val zeroSuccessResult = PostUnpackTriageLogic.executePostUnpackTriageBatch(
+            inv = inv,
+            folderId = unpackedFolderId,
+            destinationFolderId = null,
+            trashItemIds = listOf(skipped.id, trashed.id),
+            executor = zeroSuccessExecutor,
+            undoCoordinator = zeroSuccessCoordinator,
+        )
+        assertEquals(0, zeroSuccessResult.trashedCount)
+        assertEquals(0, zeroSuccessResult.failedCount)
+        assertNull(zeroSuccessResult.recordedUndoCommand)
+        assertNull(zeroSuccessCoordinator.state.value.peekUndo)
+    }
+
+    @Test
+    fun executeTryOnFolderMoveBatchFiltersUndoBySucceededIdsAcrossPrunedDescendantsAndZeroSuccess() = runTest {
+        val nestedChildId = UUID.fromString("00000000-0000-4000-8000-000000000102")
+        val base = sampleInventory()
+        val inv = base.copy(
+            folders = base.folders + (nestedChildId to InventoryFolder(nestedChildId, unpackedFolderId, "Nested Demo", -1, 1)),
+            loaded = base.loaded + nestedChildId,
+        )
+
+        val prunedPartialExecutor = object : StatefulUndoExecutor(inv) {
+            override suspend fun moveBulk(
+                folderIds: List<UUID>,
+                itemIds: List<UUID>,
+                destinationFolderId: UUID,
+            ): BulkInventoryResult {
+                moveFolder(secondDemoFolderId, destinationFolderId)
+                // nestedChildId was pruned under failing parent unpackedFolderId, so it is absent from both failedIds and succeededIds.
+                return BulkInventoryResult(
+                    succeeded = 1,
+                    failed = 1,
+                    failedIds = setOf(unpackedFolderId),
+                    succeededIds = setOf(secondDemoFolderId),
+                )
+            }
+        }
+        val partialCoordinator = InventoryUndoCoordinator()
+        val partialResult = PostUnpackTriageLogic.executeTryOnFolderMoveBatch(
+            inv = inv,
+            folderIds = listOf(nestedChildId, unpackedFolderId, secondDemoFolderId),
+            destinationFolderId = clothingId,
+            executor = prunedPartialExecutor,
+            undoCoordinator = partialCoordinator,
+        )
+        assertEquals(1, partialResult.movedFolderCount)
+        assertEquals(1, partialResult.failedCount)
+        val moveUndo = partialResult.recordedUndoCommand as InventoryUndoCommand.Move
+        assertEquals(listOf(secondDemoFolderId), moveUndo.entries.map { it.id })
+
+        val zeroSuccessExecutor = object : StatefulUndoExecutor(inv) {
+            override suspend fun moveBulk(
+                folderIds: List<UUID>,
+                itemIds: List<UUID>,
+                destinationFolderId: UUID,
+            ): BulkInventoryResult = BulkInventoryResult(
+                succeeded = 0,
+                failed = 0,
+                failedIds = emptySet(),
+                succeededIds = emptySet(),
+            )
+        }
+        val zeroSuccessCoordinator = InventoryUndoCoordinator()
+        val zeroSuccessResult = PostUnpackTriageLogic.executeTryOnFolderMoveBatch(
+            inv = inv,
+            folderIds = listOf(unpackedFolderId, secondDemoFolderId),
+            destinationFolderId = clothingId,
+            executor = zeroSuccessExecutor,
+            undoCoordinator = zeroSuccessCoordinator,
+        )
+        assertEquals(0, zeroSuccessResult.movedFolderCount)
+        assertEquals(0, zeroSuccessResult.failedCount)
+        assertNull(zeroSuccessResult.recordedUndoCommand)
+        assertNull(zeroSuccessCoordinator.state.value.peekUndo)
+    }
+
+    @Test
+    fun executeTryOnFolderTrashBatchFiltersUndoBySucceededIdsAcrossPrunedDescendantsAndZeroSuccess() = runTest {
+        val nestedChildId = UUID.fromString("00000000-0000-4000-8000-000000000103")
+        val base = sampleInventory()
+        val inv = base.copy(
+            folders = base.folders + (nestedChildId to InventoryFolder(nestedChildId, unpackedFolderId, "Nested Demo", -1, 1)),
+            loaded = base.loaded + nestedChildId,
+        )
+
+        val prunedPartialExecutor = object : StatefulUndoExecutor(inv) {
+            override suspend fun trashBulk(folderIds: List<UUID>, itemIds: List<UUID>): BulkInventoryResult {
+                trashFolder(secondDemoFolderId)
+                // nestedChildId was pruned under failing parent unpackedFolderId, so it is absent from both failedIds and succeededIds.
+                return BulkInventoryResult(
+                    succeeded = 1,
+                    failed = 1,
+                    failedIds = setOf(unpackedFolderId),
+                    succeededIds = setOf(secondDemoFolderId),
+                )
+            }
+        }
+        val partialCoordinator = InventoryUndoCoordinator()
+        val partialResult = PostUnpackTriageLogic.executeTryOnFolderTrashBatch(
+            inv = inv,
+            folderIds = listOf(nestedChildId, unpackedFolderId, secondDemoFolderId),
+            executor = prunedPartialExecutor,
+            undoCoordinator = partialCoordinator,
+        )
+        assertEquals(1, partialResult.trashedCount)
+        assertEquals(1, partialResult.failedCount)
+        val trashUndo = partialResult.recordedUndoCommand as InventoryUndoCommand.Trash
+        assertEquals(listOf(secondDemoFolderId), trashUndo.entries.map { it.id })
+
+        val zeroSuccessExecutor = object : StatefulUndoExecutor(inv) {
+            override suspend fun trashBulk(folderIds: List<UUID>, itemIds: List<UUID>): BulkInventoryResult = BulkInventoryResult(
+                succeeded = 0,
+                failed = 0,
+                failedIds = emptySet(),
+                succeededIds = emptySet(),
+            )
+        }
+        val zeroSuccessCoordinator = InventoryUndoCoordinator()
+        val zeroSuccessResult = PostUnpackTriageLogic.executeTryOnFolderTrashBatch(
+            inv = inv,
+            folderIds = listOf(unpackedFolderId, secondDemoFolderId),
+            executor = zeroSuccessExecutor,
+            undoCoordinator = zeroSuccessCoordinator,
+        )
+        assertEquals(0, zeroSuccessResult.trashedCount)
+        assertEquals(0, zeroSuccessResult.failedCount)
+        assertNull(zeroSuccessResult.recordedUndoCommand)
+        assertNull(zeroSuccessCoordinator.state.value.peekUndo)
     }
 }

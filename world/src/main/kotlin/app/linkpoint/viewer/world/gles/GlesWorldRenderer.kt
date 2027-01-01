@@ -39,6 +39,7 @@ import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.FoliageMeshGenerator
+import app.linkpoint.core.scene.FovLodSyncDebouncer
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.GriefGuardCoordinator
@@ -268,6 +269,7 @@ class GlesWorldRenderer(
 
     internal var lastRegionHandle = 0L
     internal val firstFrameGate = app.linkpoint.viewer.world.FirstFrameSignalGate()
+    internal val regionFirstFrameGate = app.linkpoint.viewer.world.RegionFirstFrameSignalGate()
     internal val mainHandler = Handler(Looper.getMainLooper())
     internal val pendingTrim = PendingTrimSignal()
     internal val pendingDeviceTier = PendingDeviceTierSignal()
@@ -543,6 +545,17 @@ class GlesWorldRenderer(
                 forceSync = true
             }
         }
+
+    /** Mirror of Second Life's `IgnoreFOVZoomForLODs` (false = scale mesh LOD by camera FOV zoom). */
+    @Volatile override var ignoreFovZoomForLods: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                forceSync = true
+            }
+        }
+
+    internal val fovLodSyncDebouncer = FovLodSyncDebouncer()
 
     override var avatarPhysicsDetail: Float
         get() = avatarTracker.avatarPhysicsDetail
@@ -1389,9 +1402,15 @@ class GlesWorldRenderer(
         trimDispatcher.onStopped()
     }
 
+    internal fun shouldAllowEs2WindowMsaa(): Boolean = GlesAntiAliasingPolicy.shouldAllowEs2WindowMsaa(
+        requestedMode = antiAliasingMode,
+        deviceTier = deviceTier,
+        batterySaverEnabled = effectiveBatterySaver,
+    )
+
     override fun surfaceCreated(holder: SurfaceHolder) {
         if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
-        when (glContext.attachWindowSurfaceStatus(holder.surface)) {
+        when (glContext.attachWindowSurfaceStatus(holder.surface, allowEs2WindowMsaa = shouldAllowEs2WindowMsaa())) {
             GlesEglStatus.OK -> {
                 ensureGlInitialized()
                 surfaceFrameRateApplier.reset()

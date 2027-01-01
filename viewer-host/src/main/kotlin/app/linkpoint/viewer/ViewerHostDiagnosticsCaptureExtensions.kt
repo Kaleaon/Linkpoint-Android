@@ -6,14 +6,22 @@ import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
 import app.linkpoint.core.diagnostics.AvatarComplexitySummary
 import app.linkpoint.core.diagnostics.DrawnFaceDiagnostics
+import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
+import app.linkpoint.core.diagnostics.NetworkDiagnosticsTelemetry
+import app.linkpoint.core.diagnostics.NetworkTelemetry
 import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.diagnostics.RenderPipelineTelemetry
 import app.linkpoint.core.diagnostics.SceneDiagnosticsAnalyzer
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.diagnostics.SceneObjectCategory
 import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
+import app.linkpoint.core.diagnostics.TextureDecodeTelemetry
 import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
+import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
+import app.linkpoint.core.diagnostics.UiFramePerformanceTelemetry
 import app.linkpoint.core.env.DynamicCubemap
+import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.Vec3
@@ -21,6 +29,7 @@ import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.viewer.ViewerHost.CapturedWorldSceneBundle
 import app.linkpoint.viewer.ViewerHost.MemoryTrimEvent
+import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.ui.BulkUploadSpooler
 import app.linkpoint.viewer.ui.OfflineColladaExportHelper
@@ -29,6 +38,7 @@ import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.RenderMemoryTrimmable
 import app.linkpoint.viewer.world.ViewportVideoRecorder
 import app.linkpoint.viewer.world.WorldRenderEngine
+import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.resolveOverlayEngineTrimTier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -246,6 +256,7 @@ internal suspend fun ViewerHost.captureFullSceneForBugReportImpl(
     )
 
     val region = session.region.value
+    val telemetry = captureHostTelemetryBundle()
     val snapshotObj = SceneDiagnosticsSnapshot(
         timestampMs = System.currentTimeMillis(),
         regionName = region?.name ?: "Unknown Region",
@@ -270,11 +281,19 @@ internal suspend fun ViewerHost.captureFullSceneForBugReportImpl(
         waterActive = true,
         materialStatuses = runCatching { MobileMaterialCompiler.records.value }.getOrDefault(emptyList()),
         objects = diagObjects,
-        assetTelemetry = assetPipelineTelemetrySnapshot(),
-        networkTelemetry = networkTelemetrySnapshot(),
-        streamerStats = textureStreamerTelemetrySnapshot(),
-        simTelemetry = session.simTelemetry.value.takeIf { it.hasLiveSample },
-        avatarComplexity = avatarComplexitySummarySnapshot(),
+        pipelineTelemetry = telemetry.pipelineTelemetry,
+        frameTelemetry = telemetry.frameTelemetry,
+        uiFrameTelemetry = telemetry.uiFrameTelemetry,
+        assetTelemetry = telemetry.assetTelemetry,
+        networkTelemetry = telemetry.networkTelemetry,
+        networkDiagnosticsTelemetry = telemetry.networkDiagnosticsTelemetry,
+        textureDecodeTelemetry = telemetry.textureDecodeTelemetry,
+        streamerStats = telemetry.streamerStats,
+        simTelemetry = telemetry.simTelemetry,
+        thermalGovernor = telemetry.thermalGovernor,
+        avatarComplexity = telemetry.avatarComplexity,
+        gpuTextureEvictions = telemetry.gpuTextureEvictions,
+        gpuTextureEvictedBytes = telemetry.gpuTextureEvictedBytes,
     )
     val redactedSnapshot = RlvaPrivacyRedactor.redactDiagnosticsSnapshot(
         snapshot = snapshotObj,
@@ -287,6 +306,104 @@ internal suspend fun ViewerHost.captureFullSceneForBugReportImpl(
         sceneObjectCount = redactedSnapshot.regionObjectCount,
         sceneDrawnCount = redactedSnapshot.drawnCount,
         snapshot = fallbackSnap,
+    )
+}
+
+internal data class HostTelemetryBundle(
+    val pipelineTelemetry: RenderPipelineTelemetry,
+    val frameTelemetry: FramePerformanceTelemetry,
+    val uiFrameTelemetry: UiFramePerformanceTelemetry?,
+    val assetTelemetry: AssetPipelineTelemetry,
+    val networkTelemetry: NetworkTelemetry?,
+    val networkDiagnosticsTelemetry: NetworkDiagnosticsTelemetry,
+    val textureDecodeTelemetry: TextureDecodeTelemetry,
+    val streamerStats: TextureStreamerTelemetry,
+    val simTelemetry: SimTelemetry?,
+    val thermalGovernor: ThermalGovernorTelemetry,
+    val avatarComplexity: AvatarComplexitySummary?,
+    val gpuTextureEvictions: Long,
+    val gpuTextureEvictedBytes: Long,
+)
+
+internal fun ViewerHost.captureHostTelemetryBundle(
+    stats: WorldStats = latestWorldStats.value,
+): HostTelemetryBundle {
+    val trackedGpuMb = if (stats.trackedGpuMemoryMb > 0) stats.trackedGpuMemoryMb else stats.vramUsedMb
+    val frameTelemetry = FramePerformanceTelemetry(
+        fps = stats.fps,
+        targetFps = stats.targetFps,
+        meanFrameMs = stats.frameTimeMs,
+        cpuFrameMs = stats.cpuFrameMs,
+        gpuFrameMs = stats.gpuFrameMs,
+        p50FrameMs = stats.p50FrameMs,
+        p95FrameMs = stats.p95FrameMs,
+        p99FrameMs = stats.p99FrameMs,
+        jankFrames = stats.jankFrames,
+        sampleCount = stats.frameSampleCount,
+        jankPercent = stats.jankPercent,
+        uiToSwapMs = 0f,
+        source = FramePerformanceTelemetry.SOURCE_RENDER_LOOP,
+        syncPhaseMs = stats.syncPhaseMs,
+        avatarSkinPhaseMs = stats.avatarSkinPhaseMs,
+        uiPhaseMs = stats.uiPhaseMs,
+        swapPhaseMs = stats.swapPhaseMs,
+        drawCalls = stats.drawCalls,
+        triangleCount = stats.triangleCount,
+        mainPassDrawCalls = stats.mainPassDrawCalls,
+        mainPassTriangleCount = stats.mainPassTriangleCount,
+        offscreenDrawCalls = stats.offscreenDrawCalls,
+        offscreenTriangleCount = stats.offscreenTriangleCount,
+        drawTelemetryScope = stats.drawTelemetryScope,
+        textureMemoryMb = stats.textureMemoryMb,
+        geometryMemoryMb = stats.geometryMemoryMb,
+        shadowBufferMemoryMb = stats.shadowBufferMemoryMb,
+        trackedGpuMemoryMb = trackedGpuMb,
+        nativePssMb = stats.nativePssMb,
+        graphicsPssMb = stats.graphicsPssMb,
+        totalPssMb = stats.totalPssMb,
+        gpuDurationMeanMs = stats.gpuDurationMeanMs,
+        gpuDurationP50Ms = stats.gpuDurationP50Ms,
+        gpuDurationP95Ms = stats.gpuDurationP95Ms,
+        gpuDurationSampleCount = stats.gpuDurationSampleCount,
+        gpuDurationSource = stats.gpuDurationSource,
+    )
+    val thermalGovernor = stats.thermalGovernor ?: ThermalGovernorTelemetry(
+        budgetTier = stats.budgetTier ?: if (stats.batterySaverActive) "CONSERVE" else "FULL",
+        emaFrameTimeMs = if (stats.emaFrameTimeMs > 0f) stats.emaFrameTimeMs else stats.frameTimeMs,
+        targetFrameTimeMs = if (stats.targetFps > 0) 1000f / stats.targetFps else 16.67f,
+        thermalPressure = stats.thermalPressure ?: "NONE",
+        thermalHeadroom = stats.thermalHeadroom,
+        thermalHeadroomTier = stats.thermalHeadroomTier ?: "NORMAL",
+        effectiveBatterySaver = stats.batterySaverActive,
+        androidGameMode = stats.androidGameMode ?: "UNSUPPORTED",
+        preferPowerEfficiency = stats.preferPowerEfficiency || stats.batterySaverActive,
+        gpuOverloaded = stats.gpuOverloaded ?: false,
+    )
+    val pipelineTelemetry = RenderPipelineTelemetry(
+        backendLabel = stats.engineLabel,
+        maxRenderScalePercent = stats.maxRenderScalePercent,
+        skipFrameIdleCount = stats.skipFrameIdleCount,
+        skipFrameSpuriousCount = stats.skipFrameSpuriousCount,
+        skipFrameDisplayStuffedCount = stats.skipFrameDisplayStuffedCount,
+        skipFrameReclaimMemoryCount = stats.skipFrameReclaimMemoryCount,
+        pboStagingBytes = stats.pboStagingBytes.coerceAtLeast(0L),
+        pboUploadCount = stats.pboUploadCount.coerceAtLeast(0L),
+        pboCpuFallbackCount = stats.pboCpuFallbackCount.coerceAtLeast(0L),
+    )
+    return HostTelemetryBundle(
+        pipelineTelemetry = pipelineTelemetry,
+        frameTelemetry = frameTelemetry,
+        uiFrameTelemetry = stats.uiFrameTelemetry,
+        assetTelemetry = assetPipelineTelemetrySnapshot(),
+        networkTelemetry = networkTelemetrySnapshot(),
+        networkDiagnosticsTelemetry = networkDiagnosticsTelemetrySnapshot(),
+        textureDecodeTelemetry = textureDecodeTelemetrySnapshot(),
+        streamerStats = textureStreamerTelemetrySnapshot(),
+        simTelemetry = session.simTelemetry.value.takeIf { it.hasLiveSample },
+        thermalGovernor = thermalGovernor,
+        avatarComplexity = avatarComplexitySummarySnapshot(),
+        gpuTextureEvictions = stats.gpuTextureEvictions,
+        gpuTextureEvictedBytes = stats.gpuTextureEvictedBytes,
     )
 }
 
@@ -451,6 +568,7 @@ internal fun ViewerHost.trimMemoryImpl(tier: MemoryTrimTier) {
             cacheDir = app.cacheDir,
             keepFilePath = activeColladaStagedExportPath,
         )
+        val _ = SafPendingActionStore.cleanupStaleFiles(cacheDir = app.cacheDir)
         val _ = AutoBugReporter.sweepExpiredSharedExports(File(app.cacheDir, "shared"))
         val _ = offlineOutboxStore.sweepOrphanedStagedBuilds()
     }

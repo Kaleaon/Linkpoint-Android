@@ -25,6 +25,7 @@ import app.linkpoint.core.scene.CameraLookPreferences
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.core.scene.StudioBackdropMode
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.PictureInPicturePolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SpatialPinRenderScope
@@ -217,6 +218,8 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     LaunchedEffect(renderer, maxDrawnObjects) { renderer.maxDrawnObjects = maxDrawnObjects }
     val lodFactor by host.lodFactor.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, lodFactor) { renderer.lodFactor = lodFactor }
+    val ignoreFovZoomForLods by host.ignoreFovZoomForLods.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, ignoreFovZoomForLods) { renderer.ignoreFovZoomForLods = ignoreFovZoomForLods }
     val avatarPhysicsDetail by host.avatarPhysicsDetail.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, avatarPhysicsDetail) { renderer.avatarPhysicsDetail = avatarPhysicsDetail }
     val dynamicResolution by host.dynamicResolutionEnabled.collectAsStateWithLifecycle()
@@ -551,7 +554,7 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
                         batterySaver = batterySaver,
                     )
                     hudLoupeSnapshotJob = scope.launch {
-                        val bmp = runCatching {
+                        val bmp = runCatchingCancellable {
                             captureViewportSnapshotBitmap(
                                 sv = sv,
                                 renderer = renderer,

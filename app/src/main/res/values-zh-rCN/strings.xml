@@ -431,6 +431,8 @@
     </plurals>
     <string name="im_merchant_redeliver_action">重新发货</string>
     <string name="im_merchant_redeliver_cd">重新发货 %1$s</string>
+    <string name="im_merchant_send_item_action">发送商品</string>
+    <string name="im_merchant_send_item_cd">为 %1$s 发送商品</string>
     <string name="im_merchant_template_body_hint">回复内容</string>
     <string name="im_merchant_template_delete_cd">删除模板 %1$s</string>
     <string name="im_merchant_template_edit_cd">编辑模板 %1$s</string>
@@ -573,6 +575,7 @@
     <string name="inventory_bulk_verb_sharing">共享</string>
     <string name="inventory_bulk_verb_wearing">穿着</string>
     <string name="inventory_bulk_wear_add">穿着/ 添加</string>
+    <string name="inventory_calling_card_conference_unavailable">没有有效的名片联系人可用于发起会议聊天。</string>
     <string name="inventory_clear_filters">清除筛选</string>
     <string name="inventory_clipboard_clear">清空</string>
     <string name="inventory_clipboard_copied">已复制“%1$s”——打开文件夹并选择粘贴。</string>
@@ -1485,6 +1488,7 @@
     <string name="system_dialog_anonymous_resident">一位居民</string>
     <string name="system_dialog_block_object">屏蔽物体</string>
     <string name="system_dialog_block_owner">屏蔽所有者</string>
+    <string name="system_dialog_category_calling_card_offer">名片邀请</string>
     <string name="system_dialog_category_conference_invitation">会议邀请</string>
     <string name="system_dialog_category_estate_message">庄园消息</string>
     <string name="system_dialog_category_experience_permission">体验权限</string>
@@ -1505,6 +1509,7 @@
     <string name="system_dialog_group_enrollment_fee_paid">入会费：%1$s（加入时扣除）</string>
     <string name="system_dialog_object_fallback">物体</string>
     <string name="system_dialog_offer_accept">接受</string>
+    <string name="system_dialog_offer_action_calling_card">向你发送了名片</string>
     <string name="system_dialog_offer_action_friend">发送了好友请求</string>
     <string name="system_dialog_offer_action_lure">发送了传送邀请</string>
     <string name="system_dialog_offer_action_tp_request">发送了传送请求</string>

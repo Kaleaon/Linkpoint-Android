@@ -633,12 +633,23 @@ internal class LslMacroPreprocessor(
                 continue
             }
 
-            // Collect a code segment until the next comment or string literal
+            // Collect a code segment until the next line comment or unterminated block comment.
+            // Keep string literals and same-line block comments inside the segment so function-like
+            // macro calls such as SAY("hello") or ADD(1, /* comment */ 2) stay intact for expansion.
             val segStart = i
             while (i < line.length) {
                 val c = line[i]
-                if (c == '"') break
-                if (c == '/' && i + 1 < line.length && (line[i + 1] == '/' || line[i + 1] == '*')) break
+                if (c == '"') {
+                    i = findStringEnd(line, i)
+                    continue
+                }
+                if (c == '/' && i + 1 < line.length && line[i + 1] == '/') break
+                if (c == '/' && i + 1 < line.length && line[i + 1] == '*') {
+                    val endComment = line.indexOf("*/", i + 2)
+                    if (endComment < 0) break
+                    i = endComment + 2
+                    continue
+                }
                 i++
             }
             val segment = line.substring(segStart, i)
@@ -660,6 +671,21 @@ internal class LslMacroPreprocessor(
         var i = 0
         while (i < text.length) {
             val ch = text[i]
+            if (ch == '/' && i + 1 < text.length && text[i + 1] == '/') {
+                val len = text.length - i
+                accountChars(len, out.length, chargeChars, lineNumber, fileName)
+                out.append(text, i, text.length)
+                i = text.length
+                continue
+            }
+            if (ch == '/' && i + 1 < text.length && text[i + 1] == '*') {
+                val endComment = text.indexOf("*/", i + 2).let { if (it < 0) text.length else it + 2 }
+                val len = endComment - i
+                accountChars(len, out.length, chargeChars, lineNumber, fileName)
+                out.append(text, i, endComment)
+                i = endComment
+                continue
+            }
             if (ch == '"') {
                 val endStr = findStringEnd(text, i)
                 val len = endStr - i
@@ -706,9 +732,19 @@ internal class LslMacroPreprocessor(
                         i = j
                         continue
                     } else {
-                        // Function-like macro invocation: skip optional whitespace before '('
+                        // Function-like macro invocation: skip optional whitespace and inline block comments before '('
                         var k = j
-                        while (k < text.length && text[k].isWhitespace()) k++
+                        while (k < text.length) {
+                            if (text[k].isWhitespace()) {
+                                k++
+                            } else if (text[k] == '/' && k + 1 < text.length && text[k + 1] == '*') {
+                                val endComment = text.indexOf("*/", k + 2)
+                                if (endComment < 0) break
+                                k = endComment + 2
+                            } else {
+                                break
+                            }
+                        }
                         if (k < text.length && text[k] == '(') {
                             val parsedArgs = parseMacroCallArgs(text, k)
                             if (parsedArgs != null) {
@@ -862,6 +898,13 @@ internal class LslMacroPreprocessor(
                 val endStr = findStringEnd(text, i)
                 current.append(text, i, endStr)
                 i = endStr
+                continue
+            }
+            if (ch == '/' && i + 1 < text.length && text[i + 1] == '*') {
+                val endComment = text.indexOf("*/", i + 2)
+                if (endComment < 0) return null
+                current.append(text, i, endComment + 2)
+                i = endComment + 2
                 continue
             }
             when (ch) {
@@ -1052,7 +1095,7 @@ internal class LslMacroPreprocessor(
         private var pos = 0
 
         fun parseExpression(): Long {
-            val value = parseTernary()
+            val value = parseTernary(evaluate = true)
             skipWhitespace()
             if (pos < input.length) {
                 val token = input.substring(pos).take(16)
@@ -1065,11 +1108,11 @@ internal class LslMacroPreprocessor(
             return value
         }
 
-        private fun parseTernary(): Long {
-            val cond = parseLogicalOr()
+        private fun parseTernary(evaluate: Boolean): Long {
+            val cond = parseLogicalOr(evaluate)
             skipWhitespace()
             if (matchChar('?')) {
-                val whenTrue = parseTernary()
+                val whenTrue = parseTernary(evaluate && cond != 0L)
                 skipWhitespace()
                 if (!matchChar(':')) {
                     throw IfExpressionParseException(
@@ -1077,105 +1120,130 @@ internal class LslMacroPreprocessor(
                         message = "Expected ':' in ternary expression",
                     )
                 }
-                val whenFalse = parseTernary()
-                return if (cond != 0L) whenTrue else whenFalse
+                val whenFalse = parseTernary(evaluate && cond == 0L)
+                return if (!evaluate) {
+                    0L
+                } else if (cond != 0L) {
+                    whenTrue
+                } else {
+                    whenFalse
+                }
             }
             return cond
         }
 
-        private fun parseLogicalOr(): Long {
-            var left = parseLogicalAnd()
+        private fun parseLogicalOr(evaluate: Boolean): Long {
+            var left = parseLogicalAnd(evaluate)
             while (true) {
                 skipWhitespace()
                 if (matchStr("||")) {
-                    val right = parseLogicalAnd()
-                    left = if (left != 0L || right != 0L) 1L else 0L
+                    val right = parseLogicalAnd(evaluate && left == 0L)
+                    left = if (evaluate && (left != 0L || right != 0L)) 1L else 0L
                 } else {
                     return left
                 }
             }
         }
 
-        private fun parseLogicalAnd(): Long {
-            var left = parseBitwiseOr()
+        private fun parseLogicalAnd(evaluate: Boolean): Long {
+            var left = parseBitwiseOr(evaluate)
             while (true) {
                 skipWhitespace()
                 if (matchStr("&&")) {
-                    val right = parseBitwiseOr()
-                    left = if (left != 0L && right != 0L) 1L else 0L
+                    val right = parseBitwiseOr(evaluate && left != 0L)
+                    left = if (evaluate && left != 0L && right != 0L) 1L else 0L
                 } else {
                     return left
                 }
             }
         }
 
-        private fun parseBitwiseOr(): Long {
-            var left = parseBitwiseXor()
+        private fun parseBitwiseOr(evaluate: Boolean): Long {
+            var left = parseBitwiseXor(evaluate)
             while (true) {
                 skipWhitespace()
                 if (peekChar() == '|' && peekStr("||").not()) {
                     pos++
-                    left = left or parseBitwiseXor()
+                    val right = parseBitwiseXor(evaluate)
+                    left = if (evaluate) left or right else 0L
                 } else {
                     return left
                 }
             }
         }
 
-        private fun parseBitwiseXor(): Long {
-            var left = parseBitwiseAnd()
+        private fun parseBitwiseXor(evaluate: Boolean): Long {
+            var left = parseBitwiseAnd(evaluate)
             while (true) {
                 skipWhitespace()
                 if (matchChar('^')) {
-                    left = left xor parseBitwiseAnd()
+                    val right = parseBitwiseAnd(evaluate)
+                    left = if (evaluate) left xor right else 0L
                 } else {
                     return left
                 }
             }
         }
 
-        private fun parseBitwiseAnd(): Long {
-            var left = parseEquality()
+        private fun parseBitwiseAnd(evaluate: Boolean): Long {
+            var left = parseEquality(evaluate)
             while (true) {
                 skipWhitespace()
                 if (peekChar() == '&' && peekStr("&&").not()) {
                     pos++
-                    left = left and parseEquality()
+                    val right = parseEquality(evaluate)
+                    left = if (evaluate) left and right else 0L
                 } else {
                     return left
                 }
             }
         }
 
-        private fun parseEquality(): Long {
-            var left = parseRelational()
+        private fun parseEquality(evaluate: Boolean): Long {
+            var left = parseRelational(evaluate)
             while (true) {
                 skipWhitespace()
                 left = when {
-                    matchStr("==") -> if (left == parseRelational()) 1L else 0L
-                    matchStr("!=") -> if (left != parseRelational()) 1L else 0L
+                    matchStr("==") -> {
+                        val right = parseRelational(evaluate)
+                        if (evaluate && left == right) 1L else 0L
+                    }
+
+                    matchStr("!=") -> {
+                        val right = parseRelational(evaluate)
+                        if (evaluate && left != right) 1L else 0L
+                    }
+
                     else -> return left
                 }
             }
         }
 
-        private fun parseRelational(): Long {
-            var left = parseShift()
+        private fun parseRelational(evaluate: Boolean): Long {
+            var left = parseShift(evaluate)
             while (true) {
                 skipWhitespace()
                 left = when {
-                    matchStr("<=") -> if (left <= parseShift()) 1L else 0L
+                    matchStr("<=") -> {
+                        val right = parseShift(evaluate)
+                        if (evaluate && left <= right) 1L else 0L
+                    }
 
-                    matchStr(">=") -> if (left >= parseShift()) 1L else 0L
+                    matchStr(">=") -> {
+                        val right = parseShift(evaluate)
+                        if (evaluate && left >= right) 1L else 0L
+                    }
 
                     peekChar() == '<' && !peekStr("<<") -> {
                         pos++
-                        if (left < parseShift()) 1L else 0L
+                        val right = parseShift(evaluate)
+                        if (evaluate && left < right) 1L else 0L
                     }
 
                     peekChar() == '>' && !peekStr(">>") -> {
                         pos++
-                        if (left > parseShift()) 1L else 0L
+                        val right = parseShift(evaluate)
+                        if (evaluate && left > right) 1L else 0L
                     }
 
                     else -> return left
@@ -1183,57 +1251,82 @@ internal class LslMacroPreprocessor(
             }
         }
 
-        private fun parseShift(): Long {
-            var left = parseAdditive()
+        private fun parseShift(evaluate: Boolean): Long {
+            var left = parseAdditive(evaluate)
             while (true) {
                 skipWhitespace()
                 left = when {
-                    matchStr("<<") -> left shl parseAdditive().toInt()
-                    matchStr(">>") -> left shr parseAdditive().toInt()
+                    matchStr("<<") -> {
+                        val right = parseAdditive(evaluate)
+                        if (evaluate) left shl right.toInt() else 0L
+                    }
+
+                    matchStr(">>") -> {
+                        val right = parseAdditive(evaluate)
+                        if (evaluate) left shr right.toInt() else 0L
+                    }
+
                     else -> return left
                 }
             }
         }
 
-        private fun parseAdditive(): Long {
-            var left = parseMultiplicative()
+        private fun parseAdditive(evaluate: Boolean): Long {
+            var left = parseMultiplicative(evaluate)
             while (true) {
                 skipWhitespace()
                 left = when {
-                    matchChar('+') -> left + parseMultiplicative()
-                    matchChar('-') -> left - parseMultiplicative()
+                    matchChar('+') -> {
+                        val right = parseMultiplicative(evaluate)
+                        if (evaluate) left + right else 0L
+                    }
+
+                    matchChar('-') -> {
+                        val right = parseMultiplicative(evaluate)
+                        if (evaluate) left - right else 0L
+                    }
+
                     else -> return left
                 }
             }
         }
 
-        private fun parseMultiplicative(): Long {
-            var left = parseUnary()
+        private fun parseMultiplicative(evaluate: Boolean): Long {
+            var left = parseUnary(evaluate)
             while (true) {
                 skipWhitespace()
                 left = when {
-                    matchChar('*') -> left * parseUnary()
+                    matchChar('*') -> {
+                        val right = parseUnary(evaluate)
+                        if (evaluate) left * right else 0L
+                    }
 
                     matchChar('/') -> {
-                        val rhs = parseUnary()
-                        if (rhs == 0L) {
+                        val rhs = parseUnary(evaluate)
+                        if (!evaluate) {
+                            0L
+                        } else if (rhs == 0L) {
                             throw IfExpressionParseException(
                                 code = LslPreprocessorDiagnosticCode.IF_EXPR_DIVISION_BY_ZERO,
                                 message = "Division by zero",
                             )
+                        } else {
+                            left / rhs
                         }
-                        left / rhs
                     }
 
                     matchChar('%') -> {
-                        val rhs = parseUnary()
-                        if (rhs == 0L) {
+                        val rhs = parseUnary(evaluate)
+                        if (!evaluate) {
+                            0L
+                        } else if (rhs == 0L) {
                             throw IfExpressionParseException(
                                 code = LslPreprocessorDiagnosticCode.IF_EXPR_MODULO_BY_ZERO,
                                 message = "Modulo by zero",
                             )
+                        } else {
+                            left % rhs
                         }
-                        left % rhs
                     }
 
                     else -> return left
@@ -1241,21 +1334,34 @@ internal class LslMacroPreprocessor(
             }
         }
 
-        private fun parseUnary(): Long {
+        private fun parseUnary(evaluate: Boolean): Long {
             skipWhitespace()
             return when {
-                matchChar('!') -> if (parseUnary() == 0L) 1L else 0L
-                matchChar('~') -> parseUnary().inv()
-                matchChar('+') -> parseUnary()
-                matchChar('-') -> -parseUnary()
-                else -> parsePrimary()
+                matchChar('!') -> {
+                    val value = parseUnary(evaluate)
+                    if (evaluate && value == 0L) 1L else 0L
+                }
+
+                matchChar('~') -> {
+                    val value = parseUnary(evaluate)
+                    if (evaluate) value.inv() else 0L
+                }
+
+                matchChar('+') -> parseUnary(evaluate)
+
+                matchChar('-') -> {
+                    val value = parseUnary(evaluate)
+                    if (evaluate) -value else 0L
+                }
+
+                else -> parsePrimary(evaluate)
             }
         }
 
-        private fun parsePrimary(): Long {
+        private fun parsePrimary(evaluate: Boolean): Long {
             skipWhitespace()
             if (matchChar('(')) {
-                val value = parseTernary()
+                val value = parseTernary(evaluate)
                 skipWhitespace()
                 if (!matchChar(')')) {
                     throw IfExpressionParseException(

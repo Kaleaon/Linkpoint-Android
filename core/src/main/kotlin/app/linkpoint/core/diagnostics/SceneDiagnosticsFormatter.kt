@@ -1,5 +1,6 @@
 package app.linkpoint.core.diagnostics
 
+import app.linkpoint.core.model.SimTelemetry
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.time.Instant
@@ -22,10 +23,287 @@ object SceneDiagnosticsFormatter {
 
     internal fun f2(v: Float): String = String.format(Locale.US, "%.2f", v)
     private fun f3(v: Float): String = String.format(Locale.US, "%.3f", v)
+    private fun f2MsOrDash(v: Float?): String = cleanNullableFloat(v)?.let { "${f2(it)} ms" } ?: "—"
+    private fun f2PctOrDash(ratio: Float?): String = cleanNullableFloat(ratio)?.coerceIn(0f, 1f)?.let { "${f2(it * 100f)}%" } ?: "—"
+    private fun f2KbpsOrDash(v: Float?): String = cleanNullableFloat(v)?.coerceAtLeast(0f)?.let { "${f2(it)} kbps" } ?: "—"
     internal fun cleanFloat(v: Float): Float = if (v.isFinite()) v else 0f
     internal fun cleanNullableFloat(v: Float?): Float? = v?.takeIf { it.isFinite() }
     private fun cleanStr(s: String): String = BugReportSanitizer.sanitize(s)
     private fun cleanNullableStr(s: String?): String? = s?.let(BugReportSanitizer::sanitize)
+
+    fun appendPipelineTelemetryMarkdown(
+        out: StringBuilder,
+        pipelineTelemetry: RenderPipelineTelemetry,
+    ) {
+        out.appendLine("## Render Pipeline & Post-Processing Telemetry")
+        val postProc = pipelineTelemetry.postProcessingEnabled?.toString() ?: "—"
+        val toneMap = pipelineTelemetry.toneMapping ?: "—"
+        val bloomOn = pipelineTelemetry.bloomEnabled?.toString() ?: "—"
+        val bloomStr = cleanNullableFloat(pipelineTelemetry.bloomStrength)?.let(::f3) ?: "—"
+        val bloomLvls = pipelineTelemetry.bloomLevels?.toString() ?: "—"
+        val bloomClamp = cleanNullableFloat(pipelineTelemetry.bloomHighlightClamp)?.let(::f2) ?: "—"
+        val fogOn = pipelineTelemetry.viewFogEnabled?.toString() ?: "—"
+        val fogIbl = pipelineTelemetry.viewFogIblColor?.toString() ?: "—"
+        val dynRes = pipelineTelemetry.dynamicResolutionEnabled?.toString() ?: "—"
+        val maxScale = pipelineTelemetry.maxRenderScalePercent?.let { "$it%" } ?: "—"
+        val aurora = pipelineTelemetry.auroraSkyActive?.toString() ?: "—"
+        val godRays = pipelineTelemetry.godRaysActive?.toString() ?: "—"
+        val godRaysStr = cleanNullableFloat(pipelineTelemetry.godRaysStrength)?.let(::f3) ?: "—"
+        val refraction = pipelineTelemetry.refractionPassActive?.toString() ?: "—"
+        val warmed = pipelineTelemetry.shaderVariantsWarmed?.toString() ?: "—"
+        val scheduled = pipelineTelemetry.shaderVariantsScheduled?.toString() ?: "—"
+        out.appendLine("- **Backend:** `${pipelineTelemetry.backendLabel}` · **Post-Processing:** `$postProc` · **Tone Mapping:** `$toneMap`")
+        out.appendLine("- **Bloom:** enabled=`$bloomOn`, strength=`$bloomStr`, levels=`$bloomLvls`, highlightClamp=`$bloomClamp`")
+        out.appendLine("- **Filament View Fog:** enabled=`$fogOn`, iblColor=`$fogIbl`")
+        out.appendLine("- **Dynamic Resolution:** enabled=`$dynRes`, maxScale=`$maxScale`")
+        out.appendLine("- **Atmosphere & Offscreen Passes:** auroraSky=`$aurora`, godRays=`$godRays` (strength=`$godRaysStr`), refractionPass=`$refraction`")
+        out.appendLine("- **Shader Variant Warmup:** warmed=`$warmed/$scheduled`")
+        out.appendLine(
+            "- **Skip Frame Hints:** idle=`${pipelineTelemetry.skipFrameIdleCount}`, spurious=`${pipelineTelemetry.skipFrameSpuriousCount}`, " +
+                "displayStuffed=`${pipelineTelemetry.skipFrameDisplayStuffedCount}`, reclaimMemory=`${pipelineTelemetry.skipFrameReclaimMemoryCount}`",
+        )
+        out.appendLine(
+            "- **GLES PBO Staging:** stagingBytes=`${pipelineTelemetry.pboStagingBytes.coerceAtLeast(0L)}`, " +
+                "uploads=`${pipelineTelemetry.pboUploadCount.coerceAtLeast(0L)}`, cpuFallbacks=`${pipelineTelemetry.pboCpuFallbackCount.coerceAtLeast(0L)}`",
+        )
+    }
+
+    fun appendFrameAndUiTelemetryMarkdown(
+        out: StringBuilder,
+        frameTelemetry: FramePerformanceTelemetry?,
+        uiFrameTelemetry: UiFramePerformanceTelemetry?,
+    ) {
+        if (frameTelemetry == null && uiFrameTelemetry == null) return
+        out.appendLine("## Frame Pacing, Phase Splits & Memory Telemetry")
+        frameTelemetry?.let { ft ->
+            out.appendLine(
+                "- **Frame Pacing:** fps=`${ft.fps}/${ft.targetFps}`, mean=`${f2(cleanFloat(ft.meanFrameMs))} ms`, " +
+                    "cpu=`${f2(cleanFloat(ft.cpuFrameMs))} ms`, gpu=`${f2(cleanFloat(ft.gpuFrameMs))} ms`, " +
+                    "p50=`${f2(cleanFloat(ft.p50FrameMs))} ms`, p95=`${f2(cleanFloat(ft.p95FrameMs))} ms`, p99=`${f2(cleanFloat(ft.p99FrameMs))} ms`, " +
+                    "jank=`${ft.jankFrames}/${ft.sampleCount}` (`${f2(cleanFloat(ft.jankPercent))}%`), " +
+                    "uiToSwap=`${f2(cleanFloat(ft.uiToSwapMs))} ms`, source=`${ft.source}`",
+            )
+            out.appendLine(
+                "- **Phase Splits:** sync=`${f2(cleanFloat(ft.syncPhaseMs))} ms`, avatarSkin=`${f2(cleanFloat(ft.avatarSkinPhaseMs))} ms`, " +
+                    "ui=`${f2(cleanFloat(ft.uiPhaseMs))} ms`, swap=`${f2(cleanFloat(ft.swapPhaseMs))} ms`",
+            )
+            val drawScope = ft.drawTelemetryScope?.takeIf { it.isNotBlank() } ?: "—"
+            val mainKTris = f2(cleanFloat(ft.mainPassTriangleCount.coerceAtLeast(0) / 1000f))
+            val offscreenKTris = f2(cleanFloat(ft.offscreenTriangleCount.coerceAtLeast(0) / 1000f))
+            out.appendLine(
+                "- **Draw Load:** drawCalls=`${ft.drawCalls}`, triangles=`${ft.triangleCount}` (`${f2(cleanFloat(ft.kTris))} KTris`) · " +
+                    "main=`${ft.mainPassDrawCalls}` calls / `${ft.mainPassTriangleCount}` tris (`$mainKTris KTris`), " +
+                    "offscreen=`${ft.offscreenDrawCalls}` calls / `${ft.offscreenTriangleCount}` tris (`$offscreenKTris KTris`), " +
+                    "scope=`$drawScope`",
+            )
+            val nativePss = if (ft.nativePssMb >= 0) "${ft.nativePssMb} MB" else "—"
+            val gfxPss = if (ft.graphicsPssMb >= 0) "${ft.graphicsPssMb} MB" else "—"
+            val totalPss = if (ft.totalPssMb >= 0) "${ft.totalPssMb} MB" else "—"
+            out.appendLine(
+                "- **Unified Memory:** trackedGpu=`${ft.trackedGpuMemoryMb} MB` " +
+                    "(tex=`${ft.textureMemoryMb} MB`, geom=`${ft.geometryMemoryMb} MB`, shadow=`${ft.shadowBufferMemoryMb} MB`) · " +
+                    "PSS: native=`$nativePss`, graphics=`$gfxPss`, total=`$totalPss`",
+            )
+            val gpuMean = f2MsOrDash(ft.gpuDurationMeanMs)
+            val gpuP50 = f2MsOrDash(ft.gpuDurationP50Ms)
+            val gpuP95 = f2MsOrDash(ft.gpuDurationP95Ms)
+            val gpuSrc = ft.gpuDurationSource ?: "—"
+            out.appendLine(
+                "- **GPU Duration:** mean=`$gpuMean`, p50=`$gpuP50`, p95=`$gpuP95`, " +
+                    "samples=`${ft.gpuDurationSampleCount}`, source=`$gpuSrc`",
+            )
+        }
+        uiFrameTelemetry?.let { ui ->
+            val uiGpuMean = f2MsOrDash(ui.gpuDurationMeanMs)
+            val uiGpuP50 = f2MsOrDash(ui.gpuDurationP50Ms)
+            val uiGpuP95 = f2MsOrDash(ui.gpuDurationP95Ms)
+            val uiGpuSrc = ui.gpuDurationSource ?: "—"
+            out.appendLine(
+                "- **Compose UI Frame Pacing:** cpu=`${f2(cleanFloat(ui.cpuFrameMs))} ms`, " +
+                    "gpu=`${f2(cleanFloat(ui.gpuFrameMs))} ms`, " +
+                    "p50=`${f2(cleanFloat(ui.p50FrameMs))} ms`, p95=`${f2(cleanFloat(ui.p95FrameMs))} ms`, p99=`${f2(cleanFloat(ui.p99FrameMs))} ms`, " +
+                    "jank=`${ui.jankFrames}/${ui.sampleCount}` (`${f2(cleanFloat(ui.jankPercent))}%`), " +
+                    "uiToSwap=`${f2(cleanFloat(ui.uiToSwapMs))} ms`, " +
+                    "gpuDuration=`mean $uiGpuMean / p50 $uiGpuP50 / p95 $uiGpuP95` (samples=`${ui.gpuDurationSampleCount}`, source=`$uiGpuSrc`), " +
+                    "source=`${ui.source}`",
+            )
+        }
+    }
+
+    fun appendNetworkDiagnosticsTelemetryMarkdown(
+        out: StringBuilder,
+        networkDiagnosticsTelemetry: NetworkDiagnosticsTelemetry,
+    ) {
+        out.appendLine("## Simulator & Network Telemetry")
+        val simFps = cleanNullableFloat(networkDiagnosticsTelemetry.simFps)?.let(::f2) ?: "—"
+        val dilation = cleanNullableFloat(networkDiagnosticsTelemetry.timeDilation)?.let(::f2) ?: "—"
+        val physFps = cleanNullableFloat(networkDiagnosticsTelemetry.physicsFps)?.let(::f2) ?: "—"
+        val rtt = networkDiagnosticsTelemetry.pingRttMs?.let { "$it ms" } ?: "—"
+        val loss = f2PctOrDash(networkDiagnosticsTelemetry.packetLossRatio)
+        val eqMs = networkDiagnosticsTelemetry.eventQueueLatencyMs?.let { "$it ms" } ?: "—"
+        out.appendLine(
+            "- **Simulator:** simFps=`$simFps`, timeDilation=`$dilation`, physicsFps=`$physFps`, " +
+                "agents=`${networkDiagnosticsTelemetry.activeAgents ?: "—"}`, scripts=`${networkDiagnosticsTelemetry.activeScripts ?: "—"}`",
+        )
+        out.appendLine(
+            "- **UDP & EventQueue:** pingRtt=`$rtt`, packetLoss=`$loss`, " +
+                "sent=`${networkDiagnosticsTelemetry.packetsSentCount ?: "—"}`, resent=`${networkDiagnosticsTelemetry.packetsResentCount ?: "—"}`, " +
+                "lost=`${networkDiagnosticsTelemetry.packetsLostCount ?: "—"}`, eventQueueLatency=`$eqMs`",
+        )
+    }
+
+    fun appendTextureDecodeTelemetryMarkdown(
+        out: StringBuilder,
+        textureDecodeTelemetry: TextureDecodeTelemetry,
+    ) {
+        out.appendLine("## JPEG 2000 Decode & Texture Cache Telemetry")
+        val j2kMean = f2MsOrDash(textureDecodeTelemetry.j2kMeanDecodeMs)
+        val j2kP95 = f2MsOrDash(textureDecodeTelemetry.j2kP95DecodeMs)
+        val j2kMpx = cleanNullableFloat(textureDecodeTelemetry.j2kDecodeMegapixelsPerSec)?.let { "${f2(it)} MP/s" } ?: "—"
+        val j2kMb = cleanNullableFloat(textureDecodeTelemetry.j2kDecodeMegabytesPerSec)?.let { "${f2(it)} MB/s" } ?: "—"
+        val hitRate = f2PctOrDash(textureDecodeTelemetry.textureCacheHitRate)
+        out.appendLine(
+            "- **J2K Decode:** count=`${textureDecodeTelemetry.j2kDecodeCount}` (native=`${textureDecodeTelemetry.j2kNativeDecodeCount}`), " +
+                "mean=`$j2kMean`, p95=`$j2kP95`, throughput=`$j2kMpx / $j2kMb` · **Texture Cache:** hits=`${textureDecodeTelemetry.textureCacheHits}`, " +
+                "misses=`${textureDecodeTelemetry.textureCacheMisses}`, hitRate=`$hitRate`",
+        )
+    }
+
+    fun appendAssetAndStreamerTelemetryMarkdown(
+        out: StringBuilder,
+        assetTelemetry: AssetPipelineTelemetry?,
+        streamerStats: TextureStreamerTelemetry?,
+        gpuTextureEvictions: Long = 0L,
+        gpuTextureEvictedBytes: Long = 0L,
+    ) {
+        if (assetTelemetry == null &&
+            streamerStats == null &&
+            gpuTextureEvictions <= 0L &&
+            gpuTextureEvictedBytes <= 0L
+        ) {
+            return
+        }
+        out.appendLine("## Asset Pipeline & Texture Streamer Telemetry")
+        assetTelemetry?.let { at ->
+            val ramPct = f2PctOrDash(at.ramHitRate)
+            val diskPct = f2PctOrDash(at.diskHitRate)
+            val windowErrRatePct = f2PctOrDash(at.windowHttpErrorRate)
+            out.appendLine(
+                "- **Cache & HTTP:** ramHits=`${at.totalRamHits}` ($ramPct), diskHits=`${at.totalDiskHits}` ($diskPct), " +
+                    "misses=`${at.totalMisses}`, coalescedJoins=`${at.totalCoalescedJoins}` " +
+                    "(tex=${at.textures.coalescedJoins}, mesh=${at.meshes.coalescedJoins}, mat=${at.materials.coalescedJoins}, sculpt=${at.sculpts.coalescedJoins}), " +
+                    "httpErrors=`${at.totalHttpErrors}` (429=${at.totalHttpErrors429}, 5xx=${at.totalHttpErrors5xx}, 4xx=${at.totalHttpErrors4xx}, timeouts=${at.totalHttpTimeouts}, retries=${at.totalHttpRetries}, windowErrRate=`$windowErrRatePct`), activeHttp=`${at.totalActiveHttp}`",
+            )
+            fun fmtDecode(f: AssetFetcherTelemetry): String = "`avg ${f2MsOrDash(f.decodeAvgMs)} / max ${f2MsOrDash(f.decodeMaxMs)}` (n=${f.decodeCount}) " +
+                "[p50 ${f2MsOrDash(f.decodeP50Ms)} / p95 ${f2MsOrDash(f.decodeP95Ms)}]"
+            fun fmtHttpFetch(f: AssetFetcherTelemetry): String = "`avg ${f2MsOrDash(f.httpFetchAvgMs)} / max ${f2MsOrDash(f.httpFetchMaxMs)} / last ${f2MsOrDash(f.httpFetchLastMs)}` (n=${f.httpFetchCount}) " +
+                "[p50 ${f2MsOrDash(f.httpFetchP50Ms)} / p95 ${f2MsOrDash(f.httpFetchP95Ms)}]"
+            out.appendLine(
+                "- **Decode Latency:** tex=${fmtDecode(at.textures)}, " +
+                    "mesh=${fmtDecode(at.meshes)}, " +
+                    "mat=${fmtDecode(at.materials)}, " +
+                    "sculpt=${fmtDecode(at.sculpts)}",
+            )
+            out.appendLine(
+                "- **HTTP Fetch Latency:** tex=${fmtHttpFetch(at.textures)}, " +
+                    "mesh=${fmtHttpFetch(at.meshes)}, " +
+                    "mat=${fmtHttpFetch(at.materials)}, " +
+                    "sculpt=${fmtHttpFetch(at.sculpts)}",
+            )
+            out.appendLine(
+                "- **HTTP Asset Bandwidth:** total=`${f2KbpsOrDash(at.totalHttpInKbps)}` (`${at.totalHttpBytesIn}` bytes) · " +
+                    "tex=`${f2KbpsOrDash(at.textures.httpInKbps)}` (`${at.textures.httpBytesIn}` B), " +
+                    "mesh=`${f2KbpsOrDash(at.meshes.httpInKbps)}` (`${at.meshes.httpBytesIn}` B), " +
+                    "mat=`${f2KbpsOrDash(at.materials.httpInKbps)}` (`${at.materials.httpBytesIn}` B), " +
+                    "sculpt=`${f2KbpsOrDash(at.sculpts.httpInKbps)}` (`${at.sculpts.httpBytesIn}` B)",
+            )
+            if (at.textures.rawRamHits > 0L || at.textures.rawDiskHits > 0L) {
+                out.appendLine(
+                    "- **Raw J2K Byte Cache Hits:** ram=`${at.textures.rawRamHits}`, disk=`${at.textures.rawDiskHits}`",
+                )
+            }
+        }
+        if (gpuTextureEvictions > 0L || gpuTextureEvictedBytes > 0L) {
+            val evictedMb = f2(gpuTextureEvictedBytes / (1024f * 1024f))
+            out.appendLine(
+                "- **GPU Texture Evictions:** count=`$gpuTextureEvictions`, evictedBytes=`$gpuTextureEvictedBytes` ($evictedMb MB)",
+            )
+        }
+        streamerStats?.let { st ->
+            out.appendLine(
+                "- **Texture Streamer:** queued=`${st.queuedCount}`, active=`${st.activeCount}`, " +
+                    "readyForGpu=`${st.readyForGpuCount}` (${st.readyForGpuBytes / (1024L * 1024L)} MB), " +
+                    "completed=`${st.asyncStreamsCompleted}`, prefetches=`${st.asyncPrefetchesCompleted}`, failed=`${st.failedStreams}`",
+            )
+        }
+    }
+
+    fun appendNetworkAndSimTelemetryMarkdown(
+        out: StringBuilder,
+        networkTelemetry: NetworkTelemetry?,
+        simTelemetry: SimTelemetry?,
+    ) {
+        if (networkTelemetry == null && simTelemetry == null) return
+        out.appendLine("## Network & Simulator Telemetry")
+        networkTelemetry?.let { nt ->
+            val ping = nt.pingRttMs?.let { "$it ms" } ?: "—"
+            val eqLast = nt.eventQueueLastPollMs?.let { "$it ms" } ?: "—"
+            val eqAvg = f2MsOrDash(nt.eventQueueAvgPollMs)
+            val eqMax = nt.eventQueueMaxPollMs?.let { "$it ms" } ?: "—"
+            out.appendLine(
+                "- **UDP Circuit:** in=`${f2KbpsOrDash(nt.udpInKbps)}`, out=`${f2KbpsOrDash(nt.udpOutKbps)}`, " +
+                    "lossWindow=`${f2PctOrDash(nt.windowPacketLossRatio)}`, resendRateWindow=`${f2PctOrDash(nt.windowResendRate)}`, lossLifetime=`${f2PctOrDash(nt.packetLossRatio)}`, " +
+                    "resent=`${nt.packetsResent}`, lost=`${nt.packetsLost}`, ping=`$ping`",
+            )
+            out.appendLine(
+                "- **EventQueue:** polls=`${nt.eventQueuePollCount}`, last=`$eqLast`, avg=`$eqAvg`, max=`$eqMax`, " +
+                    "idleTimeouts=`${nt.eventQueueIdleTimeouts}`, errorPolls=`${nt.eventQueueErrorPollCount}`",
+            )
+        }
+        simTelemetry?.let(out::appendSimTelemetryMarkdown)
+    }
+
+    fun appendThermalGovernorTelemetryMarkdown(
+        out: StringBuilder,
+        thermalGovernor: ThermalGovernorTelemetry,
+    ) {
+        out.appendLine("## Thermal, Power & Frame Governor Telemetry")
+        val headroomLabel = thermalGovernor.thermalHeadroom?.takeIf { it.isFinite() && it >= 0f }?.let(::f3) ?: "—"
+        out.appendLine(
+            "- **Governor:** budgetTier=`${thermalGovernor.budgetTier}`, emaFrameMs=`${f2MsOrDash(thermalGovernor.emaFrameTimeMs)}`, " +
+                "targetFrameMs=`${f2MsOrDash(thermalGovernor.targetFrameTimeMs)}`, gpuOverloaded=`${thermalGovernor.gpuOverloaded}`",
+        )
+        out.appendLine(
+            "- **Thermal & Power:** pressure=`${thermalGovernor.thermalPressure}`, headroom=`$headroomLabel` " +
+                "(tier=`${thermalGovernor.thermalHeadroomTier}`), batterySaver=`${thermalGovernor.effectiveBatterySaver}`, " +
+                "gameMode=`${thermalGovernor.androidGameMode}`, preferPowerEfficiency=`${thermalGovernor.preferPowerEfficiency}`",
+        )
+    }
+
+    fun appendAvatarComplexityTelemetryMarkdown(
+        out: StringBuilder,
+        avatarComplexity: AvatarComplexitySummary,
+    ) {
+        out.appendLine("## Avatar Complexity (ARC) Telemetry")
+        val selfArcLabel = avatarComplexity.selfArc?.toString() ?: "—"
+        val limitLabel = if (avatarComplexity.maxComplexityLimit > 0) avatarComplexity.maxComplexityLimit.toString() else "unlimited"
+        out.appendLine(
+            "- **Summary:** nearbyAvatars=`${avatarComplexity.nearbyAvatarCount}`, totalNearbyArc=`${avatarComplexity.totalNearbyArc}`, " +
+                "selfArc=`$selfArcLabel`, overLimit=`${avatarComplexity.overLimitCount}`, jellyDolls=`${avatarComplexity.jellyDollCount}`, " +
+                "maxComplexityLimit=`$limitLabel`",
+        )
+        if (avatarComplexity.topHeaviestAvatars.isNotEmpty()) {
+            val topSummary = avatarComplexity.topHeaviestAvatars.joinToString(", ") { entry ->
+                val flags = buildList {
+                    if (entry.isSelf) add("self")
+                    if (entry.isJellyDoll) add("jelly")
+                    if (entry.isOverLimit) add("over")
+                }.joinToString("/").let { if (it.isNotEmpty()) " [$it]" else "" }
+                "${entry.avatarId}=${entry.score} (att=${entry.attachmentCount}, tris=${entry.triangleEstimate})$flags"
+            }
+            out.appendLine("- **Top Heaviest Avatars:** $topSummary")
+        }
+    }
 
     /**
      * Serializes [snapshot] into deterministic, versioned JSON suitable for automated
@@ -427,234 +705,45 @@ object SceneDiagnosticsFormatter {
             )
             snapshot.pipelineTelemetry?.let { pt ->
                 appendLine()
-                appendLine("## Render Pipeline & Post-Processing Telemetry")
-                val postProc = pt.postProcessingEnabled?.toString() ?: "—"
-                val toneMap = pt.toneMapping ?: "—"
-                val bloomOn = pt.bloomEnabled?.toString() ?: "—"
-                val bloomStr = pt.bloomStrength?.let { f3(it) } ?: "—"
-                val bloomLvls = pt.bloomLevels?.toString() ?: "—"
-                val bloomClamp = pt.bloomHighlightClamp?.let { f2(it) } ?: "—"
-                val fogOn = pt.viewFogEnabled?.toString() ?: "—"
-                val fogIbl = pt.viewFogIblColor?.toString() ?: "—"
-                val dynRes = pt.dynamicResolutionEnabled?.toString() ?: "—"
-                val maxScale = pt.maxRenderScalePercent?.let { "$it%" } ?: "—"
-                val aurora = pt.auroraSkyActive?.toString() ?: "—"
-                val godRays = pt.godRaysActive?.toString() ?: "—"
-                val godRaysStr = pt.godRaysStrength?.let { f3(it) } ?: "—"
-                val refraction = pt.refractionPassActive?.toString() ?: "—"
-                val warmed = pt.shaderVariantsWarmed?.toString() ?: "—"
-                val scheduled = pt.shaderVariantsScheduled?.toString() ?: "—"
-                appendLine("- **Backend:** `${pt.backendLabel}` · **Post-Processing:** `$postProc` · **Tone Mapping:** `$toneMap`")
-                appendLine("- **Bloom:** enabled=`$bloomOn`, strength=`$bloomStr`, levels=`$bloomLvls`, highlightClamp=`$bloomClamp`")
-                appendLine("- **Filament View Fog:** enabled=`$fogOn`, iblColor=`$fogIbl`")
-                appendLine("- **Dynamic Resolution:** enabled=`$dynRes`, maxScale=`$maxScale`")
-                appendLine("- **Atmosphere & Offscreen Passes:** auroraSky=`$aurora`, godRays=`$godRays` (strength=`$godRaysStr`), refractionPass=`$refraction`")
-                appendLine("- **Shader Variant Warmup:** warmed=`$warmed/$scheduled`")
-                appendLine(
-                    "- **Skip Frame Hints:** idle=`${pt.skipFrameIdleCount}`, spurious=`${pt.skipFrameSpuriousCount}`, " +
-                        "displayStuffed=`${pt.skipFrameDisplayStuffedCount}`, reclaimMemory=`${pt.skipFrameReclaimMemoryCount}`",
-                )
-                appendLine(
-                    "- **GLES PBO Staging:** stagingBytes=`${pt.pboStagingBytes.coerceAtLeast(0L)}`, " +
-                        "uploads=`${pt.pboUploadCount.coerceAtLeast(0L)}`, cpuFallbacks=`${pt.pboCpuFallbackCount.coerceAtLeast(0L)}`",
-                )
+                appendPipelineTelemetryMarkdown(this, pt)
             }
             if (snapshot.frameTelemetry != null || snapshot.uiFrameTelemetry != null) {
                 appendLine()
-                appendLine("## Frame Pacing, Phase Splits & Memory Telemetry")
-                snapshot.frameTelemetry?.let { ft ->
-                    appendLine(
-                        "- **Frame Pacing:** fps=`${ft.fps}/${ft.targetFps}`, mean=`${f2(cleanFloat(ft.meanFrameMs))} ms`, " +
-                            "cpu=`${f2(cleanFloat(ft.cpuFrameMs))} ms`, gpu=`${f2(cleanFloat(ft.gpuFrameMs))} ms`, " +
-                            "p50=`${f2(cleanFloat(ft.p50FrameMs))} ms`, p95=`${f2(cleanFloat(ft.p95FrameMs))} ms`, p99=`${f2(cleanFloat(ft.p99FrameMs))} ms`, " +
-                            "jank=`${ft.jankFrames}/${ft.sampleCount}` (`${f2(cleanFloat(ft.jankPercent))}%`), " +
-                            "uiToSwap=`${f2(cleanFloat(ft.uiToSwapMs))} ms`, source=`${ft.source}`",
-                    )
-                    appendLine(
-                        "- **Phase Splits:** sync=`${f2(ft.syncPhaseMs)} ms`, avatarSkin=`${f2(ft.avatarSkinPhaseMs)} ms`, " +
-                            "ui=`${f2(ft.uiPhaseMs)} ms`, swap=`${f2(ft.swapPhaseMs)} ms`",
-                    )
-                    val drawScope = ft.drawTelemetryScope?.takeIf { it.isNotBlank() } ?: "—"
-                    val mainKTris = f2(cleanFloat(ft.mainPassTriangleCount.coerceAtLeast(0) / 1000f))
-                    val offscreenKTris = f2(cleanFloat(ft.offscreenTriangleCount.coerceAtLeast(0) / 1000f))
-                    appendLine(
-                        "- **Draw Load:** drawCalls=`${ft.drawCalls}`, triangles=`${ft.triangleCount}` (`${f2(ft.kTris)} KTris`) · " +
-                            "main=`${ft.mainPassDrawCalls}` calls / `${ft.mainPassTriangleCount}` tris (`$mainKTris KTris`), " +
-                            "offscreen=`${ft.offscreenDrawCalls}` calls / `${ft.offscreenTriangleCount}` tris (`$offscreenKTris KTris`), " +
-                            "scope=`$drawScope`",
-                    )
-                    val nativePss = if (ft.nativePssMb >= 0) "${ft.nativePssMb} MB" else "—"
-                    val gfxPss = if (ft.graphicsPssMb >= 0) "${ft.graphicsPssMb} MB" else "—"
-                    val totalPss = if (ft.totalPssMb >= 0) "${ft.totalPssMb} MB" else "—"
-                    appendLine(
-                        "- **Unified Memory:** trackedGpu=`${ft.trackedGpuMemoryMb} MB` " +
-                            "(tex=`${ft.textureMemoryMb} MB`, geom=`${ft.geometryMemoryMb} MB`, shadow=`${ft.shadowBufferMemoryMb} MB`) · " +
-                            "PSS: native=`$nativePss`, graphics=`$gfxPss`, total=`$totalPss`",
-                    )
-                    val gpuMean = ft.gpuDurationMeanMs?.let { "${f2(it)} ms" } ?: "—"
-                    val gpuP50 = ft.gpuDurationP50Ms?.let { "${f2(it)} ms" } ?: "—"
-                    val gpuP95 = ft.gpuDurationP95Ms?.let { "${f2(it)} ms" } ?: "—"
-                    val gpuSrc = ft.gpuDurationSource ?: "—"
-                    appendLine(
-                        "- **GPU Duration:** mean=`$gpuMean`, p50=`$gpuP50`, p95=`$gpuP95`, " +
-                            "samples=`${ft.gpuDurationSampleCount}`, source=`$gpuSrc`",
-                    )
-                }
-                snapshot.uiFrameTelemetry?.let { ui ->
-                    val uiGpuMean = ui.gpuDurationMeanMs?.let { "${f2(it)} ms" } ?: "—"
-                    val uiGpuP50 = ui.gpuDurationP50Ms?.let { "${f2(it)} ms" } ?: "—"
-                    val uiGpuP95 = ui.gpuDurationP95Ms?.let { "${f2(it)} ms" } ?: "—"
-                    val uiGpuSrc = ui.gpuDurationSource ?: "—"
-                    appendLine(
-                        "- **Compose UI Frame Pacing:** cpu=`${f2(cleanFloat(ui.cpuFrameMs))} ms`, " +
-                            "gpu=`${f2(cleanFloat(ui.gpuFrameMs))} ms`, " +
-                            "p50=`${f2(cleanFloat(ui.p50FrameMs))} ms`, p95=`${f2(cleanFloat(ui.p95FrameMs))} ms`, p99=`${f2(cleanFloat(ui.p99FrameMs))} ms`, " +
-                            "jank=`${ui.jankFrames}/${ui.sampleCount}` (`${f2(cleanFloat(ui.jankPercent))}%`), " +
-                            "uiToSwap=`${f2(cleanFloat(ui.uiToSwapMs))} ms`, " +
-                            "gpuDuration=`mean $uiGpuMean / p50 $uiGpuP50 / p95 $uiGpuP95` (samples=`${ui.gpuDurationSampleCount}`, source=`$uiGpuSrc`), " +
-                            "source=`${ui.source}`",
-                    )
-                }
+                appendFrameAndUiTelemetryMarkdown(this, snapshot.frameTelemetry, snapshot.uiFrameTelemetry)
             }
             snapshot.networkDiagnosticsTelemetry?.let { nt ->
                 appendLine()
-                appendLine("## Simulator & Network Telemetry")
-                val simFps = nt.simFps?.let { f2(it) } ?: "—"
-                val dilation = nt.timeDilation?.let { f2(it) } ?: "—"
-                val physFps = nt.physicsFps?.let { f2(it) } ?: "—"
-                val rtt = nt.pingRttMs?.let { "$it ms" } ?: "—"
-                val loss = nt.packetLossRatio?.let { "${f2(it * 100f)}%" } ?: "—"
-                val eqMs = nt.eventQueueLatencyMs?.let { "$it ms" } ?: "—"
-                appendLine(
-                    "- **Simulator:** simFps=`$simFps`, timeDilation=`$dilation`, physicsFps=`$physFps`, " +
-                        "agents=`${nt.activeAgents ?: "—"}`, scripts=`${nt.activeScripts ?: "—"}`",
-                )
-                appendLine(
-                    "- **UDP & EventQueue:** pingRtt=`$rtt`, packetLoss=`$loss`, " +
-                        "sent=`${nt.packetsSentCount ?: "—"}`, resent=`${nt.packetsResentCount ?: "—"}`, " +
-                        "lost=`${nt.packetsLostCount ?: "—"}`, eventQueueLatency=`$eqMs`",
-                )
+                appendNetworkDiagnosticsTelemetryMarkdown(this, nt)
             }
             snapshot.textureDecodeTelemetry?.let { td ->
                 appendLine()
-                appendLine("## JPEG 2000 Decode & Texture Cache Telemetry")
-                val j2kMean = td.j2kMeanDecodeMs?.let { "${f2(it)} ms" } ?: "—"
-                val j2kP95 = td.j2kP95DecodeMs?.let { "${f2(it)} ms" } ?: "—"
-                val j2kMpx = td.j2kDecodeMegapixelsPerSec?.let { "${f2(it)} MP/s" } ?: "—"
-                val j2kMb = td.j2kDecodeMegabytesPerSec?.let { "${f2(it)} MB/s" } ?: "—"
-                val hitRate = td.textureCacheHitRate?.let { "${f2(it * 100f)}%" } ?: "—"
-                appendLine(
-                    "- **J2K Decode:** count=`${td.j2kDecodeCount}` (native=`${td.j2kNativeDecodeCount}`), " +
-                        "mean=`$j2kMean`, p95=`$j2kP95`, throughput=`$j2kMpx / $j2kMb` · **Texture Cache:** hits=`${td.textureCacheHits}`, " +
-                        "misses=`${td.textureCacheMisses}`, hitRate=`$hitRate`",
-                )
+                appendTextureDecodeTelemetryMarkdown(this, td)
             }
-            if (snapshot.assetTelemetry != null || snapshot.streamerStats != null) {
+            if (snapshot.assetTelemetry != null ||
+                snapshot.streamerStats != null ||
+                snapshot.gpuTextureEvictions > 0L ||
+                snapshot.gpuTextureEvictedBytes > 0L
+            ) {
                 appendLine()
-                appendLine("## Asset Pipeline & Texture Streamer Telemetry")
-                snapshot.assetTelemetry?.let { at ->
-                    val ramPct = at.ramHitRate?.let { "${f2(it * 100f)}%" } ?: "—"
-                    val diskPct = at.diskHitRate?.let { "${f2(it * 100f)}%" } ?: "—"
-                    appendLine(
-                        "- **Cache & HTTP:** ramHits=`${at.totalRamHits}` ($ramPct), diskHits=`${at.totalDiskHits}` ($diskPct), " +
-                            "misses=`${at.totalMisses}`, coalescedJoins=`${at.totalCoalescedJoins}` " +
-                            "(tex=${at.textures.coalescedJoins}, mesh=${at.meshes.coalescedJoins}, mat=${at.materials.coalescedJoins}, sculpt=${at.sculpts.coalescedJoins}), " +
-                            "httpErrors=`${at.totalHttpErrors}` (429=${at.totalHttpErrors429}, 5xx=${at.totalHttpErrors5xx}, 4xx=${at.totalHttpErrors4xx}, timeouts=${at.totalHttpTimeouts}, retries=${at.totalHttpRetries}, windowErrRate=`${f2(at.windowHttpErrorRate * 100f)}%`), activeHttp=`${at.totalActiveHttp}`",
-                    )
-                    appendLine(
-                        "- **Decode Latency:** tex=`avg ${f2(at.textures.decodeAvgMs)} ms / max ${f2(at.textures.decodeMaxMs)} ms` (n=${at.textures.decodeCount}) [p50 ${f2(at.textures.decodeP50Ms)} ms / p95 ${f2(at.textures.decodeP95Ms)} ms], " +
-                            "mesh=`avg ${f2(at.meshes.decodeAvgMs)} ms / max ${f2(at.meshes.decodeMaxMs)} ms` (n=${at.meshes.decodeCount}) [p50 ${f2(at.meshes.decodeP50Ms)} ms / p95 ${f2(at.meshes.decodeP95Ms)} ms], " +
-                            "mat=`avg ${f2(at.materials.decodeAvgMs)} ms / max ${f2(at.materials.decodeMaxMs)} ms` (n=${at.materials.decodeCount}) [p50 ${f2(at.materials.decodeP50Ms)} ms / p95 ${f2(at.materials.decodeP95Ms)} ms], " +
-                            "sculpt=`avg ${f2(at.sculpts.decodeAvgMs)} ms / max ${f2(at.sculpts.decodeMaxMs)} ms` (n=${at.sculpts.decodeCount}) [p50 ${f2(at.sculpts.decodeP50Ms)} ms / p95 ${f2(at.sculpts.decodeP95Ms)} ms]",
-                    )
-                    appendLine(
-                        "- **HTTP Fetch Latency:** tex=`avg ${f2(at.textures.httpFetchAvgMs)} ms / max ${f2(at.textures.httpFetchMaxMs)} ms / last ${f2(at.textures.httpFetchLastMs)} ms` (n=${at.textures.httpFetchCount}) [p50 ${f2(at.textures.httpFetchP50Ms)} ms / p95 ${f2(at.textures.httpFetchP95Ms)} ms], " +
-                            "mesh=`avg ${f2(at.meshes.httpFetchAvgMs)} ms / max ${f2(at.meshes.httpFetchMaxMs)} ms / last ${f2(at.meshes.httpFetchLastMs)} ms` (n=${at.meshes.httpFetchCount}) [p50 ${f2(at.meshes.httpFetchP50Ms)} ms / p95 ${f2(at.meshes.httpFetchP95Ms)} ms], " +
-                            "mat=`avg ${f2(at.materials.httpFetchAvgMs)} ms / max ${f2(at.materials.httpFetchMaxMs)} ms / last ${f2(at.materials.httpFetchLastMs)} ms` (n=${at.materials.httpFetchCount}) [p50 ${f2(at.materials.httpFetchP50Ms)} ms / p95 ${f2(at.materials.httpFetchP95Ms)} ms], " +
-                            "sculpt=`avg ${f2(at.sculpts.httpFetchAvgMs)} ms / max ${f2(at.sculpts.httpFetchMaxMs)} ms / last ${f2(at.sculpts.httpFetchLastMs)} ms` (n=${at.sculpts.httpFetchCount}) [p50 ${f2(at.sculpts.httpFetchP50Ms)} ms / p95 ${f2(at.sculpts.httpFetchP95Ms)} ms]",
-                    )
-                    appendLine(
-                        "- **HTTP Asset Bandwidth:** total=`${f2(at.totalHttpInKbps)} kbps` (`${at.totalHttpBytesIn}` bytes) · " +
-                            "tex=`${f2(at.textures.httpInKbps)} kbps` (`${at.textures.httpBytesIn}` B), " +
-                            "mesh=`${f2(at.meshes.httpInKbps)} kbps` (`${at.meshes.httpBytesIn}` B), " +
-                            "mat=`${f2(at.materials.httpInKbps)} kbps` (`${at.materials.httpBytesIn}` B), " +
-                            "sculpt=`${f2(at.sculpts.httpInKbps)} kbps` (`${at.sculpts.httpBytesIn}` B)",
-                    )
-                    if (at.textures.rawRamHits > 0L || at.textures.rawDiskHits > 0L) {
-                        appendLine(
-                            "- **Raw J2K Byte Cache Hits:** ram=`${at.textures.rawRamHits}`, disk=`${at.textures.rawDiskHits}`",
-                        )
-                    }
-                }
-                if (snapshot.gpuTextureEvictions > 0L || snapshot.gpuTextureEvictedBytes > 0L) {
-                    val evictedMb = f2(snapshot.gpuTextureEvictedBytes / (1024f * 1024f))
-                    appendLine(
-                        "- **GPU Texture Evictions:** count=`${snapshot.gpuTextureEvictions}`, evictedBytes=`${snapshot.gpuTextureEvictedBytes}` ($evictedMb MB)",
-                    )
-                }
-                snapshot.streamerStats?.let { st ->
-                    appendLine(
-                        "- **Texture Streamer:** queued=`${st.queuedCount}`, active=`${st.activeCount}`, " +
-                            "readyForGpu=`${st.readyForGpuCount}` (${st.readyForGpuBytes / (1024L * 1024L)} MB), " +
-                            "completed=`${st.asyncStreamsCompleted}`, prefetches=`${st.asyncPrefetchesCompleted}`, failed=`${st.failedStreams}`",
-                    )
-                }
+                appendAssetAndStreamerTelemetryMarkdown(
+                    out = this,
+                    assetTelemetry = snapshot.assetTelemetry,
+                    streamerStats = snapshot.streamerStats,
+                    gpuTextureEvictions = snapshot.gpuTextureEvictions,
+                    gpuTextureEvictedBytes = snapshot.gpuTextureEvictedBytes,
+                )
             }
             if (snapshot.networkTelemetry != null || snapshot.simTelemetry != null) {
                 appendLine()
-                appendLine("## Network & Simulator Telemetry")
-                snapshot.networkTelemetry?.let { nt ->
-                    val ping = nt.pingRttMs?.let { "$it ms" } ?: "—"
-                    val eqLast = nt.eventQueueLastPollMs?.let { "$it ms" } ?: "—"
-                    val eqAvg = nt.eventQueueAvgPollMs?.let { "${f2(it)} ms" } ?: "—"
-                    val eqMax = nt.eventQueueMaxPollMs?.let { "$it ms" } ?: "—"
-                    appendLine(
-                        "- **UDP Circuit:** in=`${f2(nt.udpInKbps)} kbps`, out=`${f2(nt.udpOutKbps)} kbps`, " +
-                            "lossWindow=`${f2(nt.windowPacketLossRatio * 100f)}%`, resendRateWindow=`${f2(nt.windowResendRate * 100f)}%`, lossLifetime=`${f2(nt.packetLossRatio * 100f)}%`, " +
-                            "resent=`${nt.packetsResent}`, lost=`${nt.packetsLost}`, ping=`$ping`",
-                    )
-                    appendLine(
-                        "- **EventQueue:** polls=`${nt.eventQueuePollCount}`, last=`$eqLast`, avg=`$eqAvg`, max=`$eqMax`, " +
-                            "idleTimeouts=`${nt.eventQueueIdleTimeouts}`, errorPolls=`${nt.eventQueueErrorPollCount}`",
-                    )
-                }
-                snapshot.simTelemetry?.let(::appendSimTelemetryMarkdown)
+                appendNetworkAndSimTelemetryMarkdown(this, snapshot.networkTelemetry, snapshot.simTelemetry)
             }
             snapshot.thermalGovernor?.let { tg ->
                 appendLine()
-                appendLine("## Thermal, Power & Frame Governor Telemetry")
-                val headroomLabel = tg.thermalHeadroom?.takeIf { it.isFinite() && it >= 0f }?.let { f3(it) } ?: "—"
-                appendLine(
-                    "- **Governor:** budgetTier=`${tg.budgetTier}`, emaFrameMs=`${f2(tg.emaFrameTimeMs)} ms`, " +
-                        "targetFrameMs=`${f2(tg.targetFrameTimeMs)} ms`, gpuOverloaded=`${tg.gpuOverloaded}`",
-                )
-                appendLine(
-                    "- **Thermal & Power:** pressure=`${tg.thermalPressure}`, headroom=`$headroomLabel` " +
-                        "(tier=`${tg.thermalHeadroomTier}`), batterySaver=`${tg.effectiveBatterySaver}`, " +
-                        "gameMode=`${tg.androidGameMode}`, preferPowerEfficiency=`${tg.preferPowerEfficiency}`",
-                )
+                appendThermalGovernorTelemetryMarkdown(this, tg)
             }
             snapshot.avatarComplexity?.let { arc ->
                 appendLine()
-                appendLine("## Avatar Complexity (ARC) Telemetry")
-                val selfArcLabel = arc.selfArc?.toString() ?: "—"
-                val limitLabel = if (arc.maxComplexityLimit > 0) arc.maxComplexityLimit.toString() else "unlimited"
-                appendLine(
-                    "- **Summary:** nearbyAvatars=`${arc.nearbyAvatarCount}`, totalNearbyArc=`${arc.totalNearbyArc}`, " +
-                        "selfArc=`$selfArcLabel`, overLimit=`${arc.overLimitCount}`, jellyDolls=`${arc.jellyDollCount}`, " +
-                        "maxComplexityLimit=`$limitLabel`",
-                )
-                if (arc.topHeaviestAvatars.isNotEmpty()) {
-                    val topSummary = arc.topHeaviestAvatars.joinToString(", ") { entry ->
-                        val flags = buildList {
-                            if (entry.isSelf) add("self")
-                            if (entry.isJellyDoll) add("jelly")
-                            if (entry.isOverLimit) add("over")
-                        }.joinToString("/").let { if (it.isNotEmpty()) " [$it]" else "" }
-                        "${entry.avatarId}=${entry.score} (att=${entry.attachmentCount}, tris=${entry.triangleEstimate})$flags"
-                    }
-                    appendLine("- **Top Heaviest Avatars:** $topSummary")
-                }
+                appendAvatarComplexityTelemetryMarkdown(this, arc)
             }
             appendLine()
 

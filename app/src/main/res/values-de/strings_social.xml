@@ -337,14 +337,14 @@
     <string name="material_editor_alpha_mask">Maske</string>
     <string name="material_editor_alpha_opaque">Deckend</string>
     <string name="material_editor_discard_confirm">Verwerfen</string>
-    <string name="material_editor_error_capability_unavailable">Diese Region unterstützt UpdateMaterialAgentInventory nicht.</string>
+    <string name="material_editor_error_capability_unavailable">Diese Region unterstützt das Speichern von PBR-Materialien nicht.</string>
     <string name="material_editor_error_create_timeout">Zeitüberschreitung beim Warten auf den Simulator zum Erstellen des Materials. Bitte versuche es erneut.</string>
     <string name="material_editor_error_create_timeout_named">Zeitüberschreitung beim Warten auf den Simulator zum Erstellen des Materials „%1$s“. Bitte versuche es erneut.</string>
     <string name="material_editor_error_in_trash">Stelle dieses Material vor dem Bearbeiten aus dem Papierkorb wieder her.</string>
     <string name="material_editor_error_invalid_asset_id">Die Region hat eine ungültige Material-Asset-ID zurückgegeben.</string>
     <string name="material_editor_error_library_folder_read_only">Materialien können nicht in der Bibliothek erstellt werden.</string>
     <string name="material_editor_error_library_read_only">Bibliotheksmaterialien sind schreibgeschützt. Verwende „Speichern unter“, um dieses Material in dein Inventar zu kopieren.</string>
-    <string name="material_editor_error_malformed_response">Ungültige Antwort von UpdateMaterialAgentInventory.</string>
+    <string name="material_editor_error_malformed_response">Die Region hat beim Speichern des Materials eine unerwartete Antwort zurückgegeben.</string>
     <string name="material_editor_error_no_modify">Du hast keine Änderungsberechtigung für dieses Material.</string>
     <string name="material_editor_error_no_modify_named">Du hast keine Änderungsberechtigung für „%1$s“.</string>
     <string name="material_editor_error_not_a_material">Dieses Element ist kein PBR-Material.</string>
@@ -596,6 +596,11 @@
     <string name="social_contacts_add_name_label">Bewohnername</string>
     <string name="social_contacts_add_note_label">Notiz (optional)</string>
     <string name="social_contacts_add_pick_section">Freunde &amp; kürzliche Bewohner</string>
+    <string name="social_contacts_add_rlva_hidden">Bewohnernamen und Verzeichnissuche sind ausgeblendet, solange RLVa-Datenschutzbeschränkungen aktiv sind.</string>
+    <string name="social_contacts_add_search_clear_cd">Bewohnersuche löschen</string>
+    <string name="social_contacts_add_search_empty">Keine passenden Bewohner gefunden. Gib bei Bedarf unten eine UUID manuell ein.</string>
+    <string name="social_contacts_add_search_label">Bewohner suchen</string>
+    <string name="social_contacts_add_search_placeholder">Bewohnernamen eingeben…</string>
     <string name="social_contacts_add_uuid_label">Bewohner-UUID</string>
     <string name="social_contacts_blocked_empty">Keine blockierten Bewohner, Objekte oder Gruppen.</string>
     <string name="social_contacts_blocked_filter_empty">Keine blockierten Einträge für „%1$s“.</string>
@@ -855,6 +860,7 @@
     <string name="social_profile_delete_pick_title">Auswahl löschen?</string>
     <string name="social_profile_err_fl_photo_uuid">Gib eine gültige Real-Life-Foto-UUID ein oder lass das Feld leer.</string>
     <string name="social_profile_err_sl_portrait_uuid">Gib eine gültige SL-Porträt-UUID ein oder lass das Feld leer.</string>
+    <string name="social_profile_error_offer_calling_card">Visitenkarte konnte nicht angeboten werden</string>
     <string name="social_profile_error_save_notes">Notizen konnten nicht gespeichert werden.</string>
     <string name="social_profile_error_save_profile">Profil konnte nicht gespeichert werden.</string>
     <string name="social_profile_error_send_friend_request">Freundschaftsanfrage konnte nicht gesendet werden.</string>
@@ -905,6 +911,7 @@
     <string name="social_profile_no_description">(Keine Beschreibung)</string>
     <string name="social_profile_notes_private_hint">Private Notizen im Grid gespeichert (nur für dich sichtbar)</string>
     <string name="social_profile_notes_unsaved">Ungespeicherte Änderungen · nur für dich sichtbar</string>
+    <string name="social_profile_offer_calling_card">Visitenkarte anbieten</string>
     <string name="social_profile_pick_detail_failed">Details für %1$s konnten nicht geladen werden.</string>
     <string name="social_profile_pick_loading_details">Auswahldetails werden geladen…</string>
     <string name="social_profile_pick_tap_to_inspect">Tippen, um Ort anzusehen</string>
@@ -927,6 +934,7 @@
         <item quantity="other">%1$d gemeinsame Gruppen</item>
     </plurals>
     <string name="social_profile_status_blocked_resident">%1$s gesperrt.</string>
+    <string name="social_profile_status_calling_card_offered">Visitenkarte an %1$s angeboten</string>
     <string name="social_profile_status_deleted_classified">Kleinanzeige gelöscht.</string>
     <string name="social_profile_status_deleted_pick">Auswahl gelöscht.</string>
     <string name="social_profile_status_saved">Profil im Grid gespeichert.</string>

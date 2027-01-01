@@ -76,6 +76,10 @@
     <string name="enum_action_category_interaction">Interaktion</string>
     <string name="enum_action_category_interface">Oberfläche</string>
     <string name="enum_action_category_movement">Bewegung</string>
+    <string name="enum_action_wheel_mode_hold">Gedrückt halten</string>
+    <string name="enum_action_wheel_mode_hold_summary">Auslösetaste gedrückt halten, mit dem rechten Stick wählen und zum Bestätigen loslassen.</string>
+    <string name="enum_action_wheel_mode_toggle">Tippen zum Umschalten</string>
+    <string name="enum_action_wheel_mode_toggle_summary">Einmal drücken zum Öffnen, mit rechtem Stick oder Steuerkreuz wählen, A bestätigt, B bricht ab.</string>
     <string name="enum_anti_aliasing_mode_fxaa">FXAA</string>
     <string name="enum_anti_aliasing_mode_fxaa_short_label">FXAA</string>
     <string name="enum_anti_aliasing_mode_msaa_4x">MSAA 4x</string>
@@ -201,6 +205,7 @@
     <string name="enum_world_action_jump_fly_up">Springen / Aufwärts fliegen</string>
     <string name="enum_world_action_move_backward">Rückwärts bewegen</string>
     <string name="enum_world_action_move_forward">Vorwärts bewegen</string>
+    <string name="enum_world_action_open_action_wheel">Aktionsrad</string>
     <string name="enum_world_action_open_quick_menu">Schnellmenü öffnen</string>
     <string name="enum_world_action_orbit_down">Kamera nach unten kreisen</string>
     <string name="enum_world_action_orbit_left">Kamera nach links kreisen</string>
@@ -257,7 +262,7 @@
     <string name="region_debug_console_copy_error_line">[%1$s] FEHLER: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— Betreten: %1$s —</string>
     <string name="region_debug_console_error_badge">FEHLER</string>
-    <string name="region_debug_console_error_capability_unavailable">Der Simulator stellt weder SimConsoleAsync noch SimConsole bereit.</string>
+    <string name="region_debug_console_error_capability_unavailable">Diese Region unterstützt die Debug-Konsole nicht.</string>
     <string name="region_debug_console_error_http">%1$s fehlgeschlagen (HTTP %2$d).</string>
     <string name="region_debug_console_error_not_connected">Nicht mit einem Simulator verbunden.</string>
     <string name="region_debug_console_error_permission_denied">Estate-Manager- oder Regionsbesitzer-Berechtigungen sind erforderlich.</string>
@@ -903,6 +908,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">Untere Leiste &amp; Seitenleiste</string>
     <string name="settings_nav_layout_status_bottom_bar_only">Nur untere Leiste</string>
     <string name="settings_nav_layout_status_compact_bar">Kompaktleiste &amp; Seitenleiste</string>
+    <string name="settings_nav_layout_status_compact_bar_only">Nur Kompaktleiste</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">Obere Pivot-, untere &amp; Seitenleiste</string>
     <string name="settings_nav_layout_status_dual_bars_only">Obere Pivot- &amp; untere Leiste</string>
     <string name="settings_nav_layout_status_more_hub">Mehr-Hub</string>
@@ -912,6 +918,7 @@
     <string name="settings_nav_layout_status_protected">Erforderlich · immer erreichbar</string>
     <string name="settings_nav_layout_status_rail_only">Breite Seitenleiste &amp; Überlauf</string>
     <string name="settings_nav_layout_status_saved_compact_bar">Gespeichert · Kompakt &amp; Leiste</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">Gespeichert · nur Kompaktleiste</string>
     <string name="settings_nav_layout_status_saved_more_hub">Gespeichert · Mehr-Hub</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Gespeichert · Breite Seitenleiste</string>
     <string name="settings_nav_layout_status_swap_source">Zum Tauschen ausgewählt · anderes Ziel wählen</string>

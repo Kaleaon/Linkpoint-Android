@@ -57,6 +57,7 @@ internal fun ViewerHost.acceptIncomingVoiceCallImpl(
             foregroundEligible = allowForegroundPromotion,
             allowBackgroundMicrophonePromotion = fromTelecomAnswer && !allowForegroundPromotion,
             startIfNotRunning = allowForegroundPromotion,
+            clearIncomingCallRinging = true,
         )
     } else {
         null

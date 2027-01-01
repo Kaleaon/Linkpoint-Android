@@ -469,6 +469,8 @@
     </plurals>
     <string name="im_merchant_redeliver_action">Riconsegna</string>
     <string name="im_merchant_redeliver_cd">Riconsegna %1$s</string>
+    <string name="im_merchant_send_item_action">Invia articolo</string>
+    <string name="im_merchant_send_item_cd">Invia articolo per %1$s</string>
     <string name="im_merchant_template_body_hint">Messaggio di risposta</string>
     <string name="im_merchant_template_delete_cd">Elimina modello %1$s</string>
     <string name="im_merchant_template_edit_cd">Modifica modello %1$s</string>
@@ -637,6 +639,7 @@
     <string name="inventory_bulk_verb_sharing">Condivisione</string>
     <string name="inventory_bulk_verb_wearing">Indossamento</string>
     <string name="inventory_bulk_wear_add">Indossa / Aggiungi</string>
+    <string name="inventory_calling_card_conference_unavailable">Nessun contatto valido nei biglietti da visita per avviare una chat di conferenza.</string>
     <string name="inventory_clear_filters">Cancella filtri</string>
     <string name="inventory_clipboard_clear">Svuota</string>
     <string name="inventory_clipboard_copied">\"%1$s\" copiato: apri una cartella e scegli Incolla.</string>
@@ -1595,6 +1598,7 @@
     <string name="system_dialog_anonymous_resident">Un residente</string>
     <string name="system_dialog_block_object">Blocca oggetto</string>
     <string name="system_dialog_block_owner">Blocca proprietario</string>
+    <string name="system_dialog_category_calling_card_offer">OFFERTA BIGLIETTO DA VISITA</string>
     <string name="system_dialog_category_conference_invitation">INVITO A CONFERENZA</string>
     <string name="system_dialog_category_estate_message">MESSAGGIO DI TENUTA</string>
     <string name="system_dialog_category_experience_permission">PERMESSO ESPERIENZA</string>
@@ -1615,6 +1619,7 @@
     <string name="system_dialog_group_enrollment_fee_paid">Quota di iscrizione: %1$s (addebitata all\'adesione)</string>
     <string name="system_dialog_object_fallback">Oggetto</string>
     <string name="system_dialog_offer_accept">Accetta</string>
+    <string name="system_dialog_offer_action_calling_card">ti ha offerto un biglietto da visita</string>
     <string name="system_dialog_offer_action_friend">ha inviato una richiesta di amicizia</string>
     <string name="system_dialog_offer_action_lure">ha offerto un teletrasporto</string>
     <string name="system_dialog_offer_action_tp_request">ha richiesto un teletrasporto</string>

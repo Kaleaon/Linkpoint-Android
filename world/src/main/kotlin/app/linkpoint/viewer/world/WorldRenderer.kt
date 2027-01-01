@@ -25,6 +25,7 @@ import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AvatarQualityResolution
 import app.linkpoint.viewer.world.shared.ClearcoatIridescencePackCache
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
+import app.linkpoint.viewer.world.shared.DiffuseTransmissionPackCache
 import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.FreezeFrameClock
@@ -455,6 +456,12 @@ class WorldRenderer(
     internal val clearcoatIridescenceGpuCacheLazy = lazy(LazyThreadSafetyMode.NONE) { createClearcoatIridescenceGpuCache() }
     internal val clearcoatIridescenceGpuCache: FilamentClearcoatIridescenceCache
         by clearcoatIridescenceGpuCacheLazy
+
+    internal val diffuseTransmissionPackCache: DiffuseTransmissionPackCache
+        get() = sharedPool.diffuseTransmissionPackCache
+    internal val diffuseTransmissionGpuCacheLazy = lazy(LazyThreadSafetyMode.NONE) { createDiffuseTransmissionGpuCache() }
+    internal val diffuseTransmissionGpuCache: FilamentDiffuseTransmissionCache
+        by diffuseTransmissionGpuCacheLazy
 
     private var _gpuMemoryBreakdown: app.linkpoint.viewer.world.shared.GpuMemoryBreakdown? = app.linkpoint.viewer.world.shared.GpuMemoryBreakdown()
     internal val gpuMemoryBreakdown: app.linkpoint.viewer.world.shared.GpuMemoryBreakdown
@@ -1016,6 +1023,7 @@ class WorldRenderer(
      * (via [SwapChain.setFrameCompletedCallback] dispatched on [mainHandler]).
      */
     internal val firstFrameGate = FirstFrameSignalGate()
+    internal val regionFirstFrameGate = RegionFirstFrameSignalGate()
     var onFirstFrameRendered: (() -> Unit)?
         get() = firstFrameGate.onFirstFrameRendered
         set(value) {
@@ -1027,6 +1035,9 @@ class WorldRenderer(
         if (firstFrameGate.onBackendFrameCompleted()) {
             app.linkpoint.viewer.world.shared.WorldFrameTrace.first3DFrame {}
         }
+        if (regionFirstFrameGate.onBackendFrameCompleted()) {
+            app.linkpoint.viewer.world.shared.WorldFrameTrace.regionFirst3DFrame {}
+        }
     }
     internal val swapChainFrameScheduledRunnable: Runnable = Runnable {
         if (destroyed) return@Runnable
@@ -1035,7 +1046,7 @@ class WorldRenderer(
     internal val swapChainFrameCompletedRunnable: Runnable = Runnable {
         if (destroyed) return@Runnable
         val _ = gpuCompletionTracker.onFrameCompleted(System.nanoTime())
-        if (!firstFrameGate.hasCompleted) {
+        if (!firstFrameGate.hasCompleted || regionFirstFrameGate.isArmed) {
             val _ = mainHandler.post(firstFrameCompletedRunnable)
         }
     }
@@ -1843,6 +1854,17 @@ class WorldRenderer(
                 forceSync = true
             }
         }
+
+    /** Mirror of Second Life's `IgnoreFOVZoomForLODs` (false = scale mesh LOD by camera FOV zoom). */
+    @Volatile override var ignoreFovZoomForLods: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                forceSync = true
+            }
+        }
+
+    internal val fovLodSyncDebouncer = FovLodSyncDebouncer()
 
     /** `RenderAvatarPhysicsLODFactor` (0f..1f, wired from Settings → Graphics → Mesh & Avatars). */
     override var avatarPhysicsDetail: Float

@@ -1837,6 +1837,84 @@ class DesktopFloatersRealPanelsComposeRobolectricTest {
         }
     }
 
+    @Test
+    fun pipBoyInventoryFloaterDocksInlineThumbTabsAtTopAboveCommandBar() {
+        val viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP)
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000201")
+        val folderId = UUID.fromString("00000000-0000-4000-8000-000000000202")
+        val inventoryState = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                folderId to InventoryFolder(folderId, rootId, "Gear Locker", -1, 1),
+            ),
+            items = linkedMapOf(),
+            loaded = setOf(rootId, folderId),
+        )
+        val inventoryField = host.session.javaClass.getDeclaredField("_inventory").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val inventoryFlow = inventoryField.get(host.session) as MutableStateFlow<InventoryState>
+        inventoryFlow.value = inventoryState
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    DesktopFloatersHost(
+                        host = host,
+                        mountWorldViewport = true,
+                        toggleZen = {},
+                        worldViewport = { _, _, _, _ ->
+                            Box(Modifier.fillMaxSize().testTag("pipboy_inventory_floater_world_viewport"))
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val panelState = requireNotNull(host.layoutState.value.panels["inventory"])
+        val resolved = resolveDesktopFloaterRect(
+            panelId = "inventory",
+            panelState = panelState.copy(floatRectDp = null),
+            viewport = viewport,
+            packKey = LayoutPacks.PIP_BOY.key,
+        )
+        composeRule.runOnIdle {
+            host.floatLayoutPanel("inventory", resolved)
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_floater_inventory").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_body_inventory", useUnmergedTree = true).assertIsDisplayed()
+
+        val thumbTabsMatcher = hasTestTag("inventory_pipboy_thumb_tabs") and
+            hasAnyAncestor(hasTestTag("floater_body_inventory"))
+        val thumbTabNodes = composeRule.onAllNodes(thumbTabsMatcher, useUnmergedTree = true)
+            .fetchSemanticsNodes()
+        assertEquals(
+            "Expected exactly one PipBoyInventoryThumbTabs strip inside floating inventory window",
+            1,
+            thumbTabNodes.size,
+        )
+
+        val tabsBounds = composeRule.onNode(thumbTabsMatcher, useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val commandBarBounds = composeRule.onNode(
+            hasTestTag("inventory_pipboy_command_bar") and hasAnyAncestor(hasTestTag("floater_body_inventory")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Pip-Boy floater thumb tabs (${tabsBounds.bottom}) to dock at top above command bar (${commandBarBounds.top})",
+            tabsBounds.bottom <= commandBarBounds.top + 1.dp,
+        )
+    }
+
     private companion object {
         const val DESKTOP_WIDTH_DP = 1440
         const val DESKTOP_HEIGHT_DP = 900

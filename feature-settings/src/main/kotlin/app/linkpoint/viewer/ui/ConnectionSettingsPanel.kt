@@ -23,7 +23,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,7 +33,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -43,10 +41,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.net.CellularDataSaverMode
-import app.linkpoint.viewer.net.CellularDataSaverPolicy
-import app.linkpoint.viewer.net.CellularDataSaverPreset
-import app.linkpoint.viewer.net.MeteredTrafficSubsystem
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -61,8 +55,6 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
-import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -98,23 +90,7 @@ fun ConnectionSettingsPanel(
     val cacheTotalLimitMb by host.cacheTotalLimitMb.collectAsStateWithLifecycle()
     val autoReconnect by host.autoReconnect.collectAsStateWithLifecycle()
     val keepWifiOn by host.keepWifiOn.collectAsStateWithLifecycle()
-    val androidHandoffEnabled by host.androidHandoffEnabled.collectAsStateWithLifecycle()
-    val localHandoffReleaseEnabled by host.localHandoffReleaseEnabled.collectAsStateWithLifecycle()
-    val dataSaverMode by host.cellularDataSaverMode.collectAsStateWithLifecycle()
-    val dataSaverPreset by host.cellularDataSaverPreset.collectAsStateWithLifecycle()
-    val effectiveDataSaverPreset by host.effectiveCellularDataSaverPreset.collectAsStateWithLifecycle()
-    val dataBudgetMb by host.cellularDataBudgetMb.collectAsStateWithLifecycle()
-    val hourlyDataBudgetMb by host.cellularHourlyDataBudgetMb.collectAsStateWithLifecycle()
-    val dataSaverActive by host.cellularDataSaverActive.collectAsStateWithLifecycle()
-    val meteredSessionBytes by host.meteredSessionBytes.collectAsStateWithLifecycle()
-    val meteredTrafficSnapshot by host.meteredTrafficSnapshot.collectAsStateWithLifecycle()
-    val budgetWarningActive by host.cellularBudgetWarningActive.collectAsStateWithLifecycle()
-    val hourlyBudgetWarningActive by host.cellularHourlyBudgetWarningActive.collectAsStateWithLifecycle()
-    val thermalCoordinationEnabled by host.cellularThermalCoordinationEnabled.collectAsStateWithLifecycle()
-    val thermalPresetState by host.thermalPresetState.collectAsStateWithLifecycle()
     val exactAlarmSchedulerState by host.backgroundKeepaliveExactAlarmState.collectAsStateWithLifecycle()
-    val proxyConfig by host.proxyConfig.collectAsStateWithLifecycle()
-    var showProxySettingsSheet by rememberSaveable { mutableStateOf(false) }
     var batteryComplianceState by remember(ctx) {
         mutableStateOf(readBatteryComplianceState(ctx))
     }
@@ -129,10 +105,8 @@ fun ConnectionSettingsPanel(
     }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, ctx, host, sdkInt) {
-        host.refreshMeteredTrafficSample()
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                host.refreshMeteredTrafficSample()
                 batteryComplianceState = readBatteryComplianceState(ctx)
                 batterySettingsUnavailable = false
                 exactAlarmAllowed = readExactAlarmAllowed(ctx, sdkInt)
@@ -272,76 +246,7 @@ fun ConnectionSettingsPanel(
                 Text(stringResource(FeatureSettingsR.string.settings_connection_open_cache_manager))
             }
         }
-        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-        val proxySummary = proxyRoutingStatusSummary(proxyConfig)
-        val proxyInteractionSource = remember { MutableInteractionSource() }
         val rowShape = LocalLinkpointLook.current.tileShape
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
-                .clip(rowShape)
-                .themedInteractiveState(
-                    interactionSource = proxyInteractionSource,
-                    shape = rowShape,
-                )
-                .audioClickable(
-                    interactionSource = proxyInteractionSource,
-                    indication = LocalIndication.current,
-                    role = Role.Button,
-                ) {
-                    showProxySettingsSheet = true
-                }
-                .padding(vertical = LocalLinkpointDensity.current.compactSpacing)
-                .testTag("settings_proxy_row"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(FeatureSettingsR.string.settings_proxy_row_title),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurface,
-                )
-                Text(
-                    text = proxySummary,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                )
-            }
-            val (proxyBadgeBg, proxyBadgeFg) = if (proxyConfig.isAnyProxyEnabled) {
-                cs.primaryContainer to cs.onPrimaryContainer
-            } else {
-                cs.surfaceVariant to cs.onSurfaceVariant
-            }
-            ThemedSurface(
-                containerColor = proxyBadgeBg,
-                shape = LocalLinkpointLook.current.tileShape,
-                modifier = Modifier.testTag("settings_proxy_status_badge"),
-            ) {
-                Text(
-                    text = stringResource(
-                        if (proxyConfig.isAnyProxyEnabled) {
-                            FeatureSettingsR.string.settings_proxy_status_badge_active
-                        } else {
-                            ViewerResourceBridge.stringResByName("settings_proxy_status_badge_direct", "Direct")
-                        },
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = proxyBadgeFg,
-                    modifier = Modifier.padding(
-                        horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                        vertical = LocalLinkpointDensity.current.microSpacing,
-                    ),
-                )
-            }
-        }
-        if (showProxySettingsSheet) {
-            ProxySettingsSheet(
-                host = host,
-                onDismiss = { showProxySettingsSheet = false },
-            )
-        }
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
         ThemedSwitchRow(
             title = stringResource(FeatureSettingsR.string.settings_connection_auto_reconnect_title),
@@ -516,367 +421,6 @@ fun ConnectionSettingsPanel(
                     tone = StatusBadgeTone.WARNING,
                     liveRegionMode = LiveRegionMode.Polite,
                     modifier = Modifier.testTag("settings_exact_alarm_unavailable_notice"),
-                )
-            }
-        }
-        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("settings_android_handoff_section"),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            Text(
-                text = stringResource(FeatureSettingsR.string.settings_connection_handoff_section_title),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
-            )
-            ThemedSwitchRow(
-                title = stringResource(FeatureSettingsR.string.settings_connection_handoff_enabled_title),
-                summary = if (androidHandoffEnabled) {
-                    stringResource(FeatureSettingsR.string.settings_connection_handoff_enabled_summary_on)
-                } else {
-                    stringResource(FeatureSettingsR.string.settings_connection_handoff_enabled_summary_off)
-                },
-                checked = androidHandoffEnabled,
-                onCheckedChange = { host.setAndroidHandoffEnabled(it) },
-                modifier = Modifier.testTag("settings_android_handoff_toggle"),
-            )
-            ThemedSwitchRow(
-                title = stringResource(FeatureSettingsR.string.settings_connection_handoff_local_release_title),
-                summary = if (localHandoffReleaseEnabled) {
-                    stringResource(FeatureSettingsR.string.settings_connection_handoff_local_release_summary_on)
-                } else {
-                    stringResource(FeatureSettingsR.string.settings_connection_handoff_local_release_summary_off)
-                },
-                checked = localHandoffReleaseEnabled,
-                onCheckedChange = { host.setLocalHandoffReleaseEnabled(it) },
-                enabled = androidHandoffEnabled,
-                modifier = Modifier.testTag("settings_local_handoff_release_toggle"),
-            )
-        }
-        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("settings_cellular_data_saver_section"),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                Text(
-                    text = stringResource(FeatureSettingsR.string.settings_cellular_data_saver_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                ThemedSurface(
-                    containerColor = if (dataSaverActive) cs.primaryContainer else cs.surfaceVariant,
-                    shape = LocalLinkpointLook.current.tileShape,
-                    modifier = Modifier.testTag("settings_cellular_data_saver_status_badge"),
-                ) {
-                    val contentCs = MaterialTheme.colorScheme
-                    Text(
-                        text = if (dataSaverActive) {
-                            stringResource(FeatureSettingsR.string.settings_cellular_data_saver_badge_active)
-                        } else {
-                            stringResource(FeatureSettingsR.string.settings_cellular_data_saver_badge_standby)
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (dataSaverActive) contentCs.onPrimaryContainer else contentCs.onSurfaceVariant,
-                        modifier = Modifier.padding(
-                            horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                            vertical = LocalLinkpointDensity.current.microSpacing,
-                        ),
-                    )
-                }
-            }
-            Text(
-                text = stringResource(FeatureSettingsR.string.settings_cellular_data_saver_summary),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-            )
-            ThemedSegmentedSelector(
-                options = CellularDataSaverMode.entries.map { mode ->
-                    val modeLabel = when (mode) {
-                        CellularDataSaverMode.OFF -> viewerStringResource("settings_cellular_data_saver_mode_off", "Off")
-                        CellularDataSaverMode.AUTO_ON_METERED -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_mode_auto)
-                        CellularDataSaverMode.ALWAYS_ON -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_mode_always)
-                    }
-                    ThemedSegmentedOption(
-                        value = mode,
-                        label = modeLabel,
-                        testTag = "settings_cellular_mode_${mode.key}",
-                    )
-                },
-                selectedValue = dataSaverMode,
-                onSelect = { host.setCellularDataSaverMode(it) },
-                role = Role.RadioButton,
-                compact = true,
-            )
-            Text(
-                text = stringResource(FeatureSettingsR.string.settings_cellular_data_saver_preset_title),
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurface,
-            )
-            ThemedSegmentedSelector(
-                options = CellularDataSaverPreset.entries.map { preset ->
-                    val presetLabel = when (preset) {
-                        CellularDataSaverPreset.BALANCED -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_preset_balanced)
-                        CellularDataSaverPreset.STRICT -> viewerStringResource("settings_cellular_data_saver_preset_strict", "Strict (256 px)")
-                        CellularDataSaverPreset.ULTRA -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_preset_ultra)
-                    }
-                    ThemedSegmentedOption(
-                        value = preset,
-                        label = presetLabel,
-                        testTag = "settings_cellular_preset_${preset.key}",
-                    )
-                },
-                selectedValue = dataSaverPreset,
-                onSelect = { host.setCellularDataSaverPreset(it) },
-                role = Role.RadioButton,
-                compact = true,
-            )
-            val voiceCapLabel = dataSaverPreset.maxVoiceBitrateBps?.let { bps ->
-                stringResource(FeatureSettingsR.string.settings_cellular_data_saver_voice_cap_kbps, bps / 1_000)
-            } ?: stringResource(FeatureSettingsR.string.settings_cellular_data_saver_voice_unlimited)
-            Text(
-                text = stringResource(
-                    FeatureSettingsR.string.settings_cellular_data_saver_preset_details,
-                    dataSaverPreset.maxTextureDimension,
-                    dataSaverPreset.meshMaxConcurrent,
-                    voiceCapLabel,
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.testTag("settings_cellular_preset_details"),
-            )
-            val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
-            val sessionMbText = remember(meteredSessionBytes, activeLocaleTags) {
-                LocaleFormatters.formatDecimal(
-                    CellularDataSaverPolicy.bytesToMegabytes(meteredSessionBytes),
-                    decimals = 1,
-                )
-            }
-            val forecastRateMbPerHour = meteredTrafficSnapshot.forecast.mbPerHour
-            val forecastRateText = remember(forecastRateMbPerHour, activeLocaleTags) {
-                forecastRateMbPerHour?.let { mbPerHr ->
-                    LocaleFormatters.formatDecimal(mbPerHr, decimals = 1)
-                }
-            }
-            val forecastDisplayValue = if (forecastRateText != null) {
-                val baseRate = stringResource(
-                    FeatureSettingsR.string.settings_cellular_data_saver_forecast_rate_mb_hr,
-                    forecastRateText,
-                )
-                val etaMinutes = meteredTrafficSnapshot.forecast.estimatedMinutesToSessionBudget
-                    ?: meteredTrafficSnapshot.forecast.estimatedMinutesToHourlyBudget
-                if (etaMinutes != null) {
-                    val etaText = stringResource(
-                        FeatureSettingsR.string.settings_cellular_data_saver_forecast_eta_minutes,
-                        etaMinutes,
-                    )
-                    "$baseRate · $etaText"
-                } else {
-                    baseRate
-                }
-            } else {
-                "—"
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                Text(
-                    text = stringResource(FeatureSettingsR.string.settings_cellular_data_saver_usage_label, sessionMbText),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurface,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("settings_cellular_session_usage"),
-                )
-                ThemedButton(
-                    onClick = { host.resetMeteredSessionTraffic() },
-                    variant = ThemedButtonVariant.TONAL,
-                    modifier = Modifier.testTag("settings_cellular_usage_reset"),
-                ) {
-                    Text(stringResource(FeatureSettingsR.string.settings_cellular_data_saver_usage_reset))
-                }
-            }
-            Text(
-                text = stringResource(
-                    FeatureSettingsR.string.settings_cellular_data_saver_forecast_label,
-                    forecastDisplayValue,
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.testTag("settings_cellular_hourly_forecast"),
-            )
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("settings_cellular_breakdown_section"),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
-            ) {
-                Text(
-                    text = stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_title),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurface,
-                )
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
-                ) {
-                    val breakdown = meteredTrafficSnapshot.breakdown
-                    for (subsystem in MeteredTrafficSubsystem.entries) {
-                        val subsystemLabel = when (subsystem) {
-                            MeteredTrafficSubsystem.TEXTURES -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_textures)
-                            MeteredTrafficSubsystem.MESHES -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_meshes)
-                            MeteredTrafficSubsystem.MATERIALS -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_materials)
-                            MeteredTrafficSubsystem.SCULPTS -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_sculpts)
-                            MeteredTrafficSubsystem.UDP -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_udp)
-                            MeteredTrafficSubsystem.PARCEL_AUDIO -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_parcel_audio)
-                            MeteredTrafficSubsystem.VOICE -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_voice)
-                            MeteredTrafficSubsystem.OTHER -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_other)
-                        }
-                        val subsystemBytes = breakdown.bytesFor(subsystem)
-                        val subsystemMbText = remember(subsystemBytes, activeLocaleTags) {
-                            LocaleFormatters.formatDecimal(
-                                CellularDataSaverPolicy.bytesToMegabytes(subsystemBytes),
-                                decimals = 1,
-                            )
-                        }
-                        ThemedSurface(
-                            containerColor = cs.surfaceVariant,
-                            shape = LocalLinkpointLook.current.tileShape,
-                            modifier = Modifier.testTag("settings_cellular_breakdown_${subsystem.key}"),
-                        ) {
-                            val contentCs = MaterialTheme.colorScheme
-                            Text(
-                                text = stringResource(
-                                    FeatureSettingsR.string.settings_cellular_data_saver_breakdown_item,
-                                    subsystemLabel,
-                                    subsystemMbText,
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = contentCs.onSurfaceVariant,
-                                modifier = Modifier.padding(
-                                    horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                                    vertical = LocalLinkpointDensity.current.microSpacing,
-                                ),
-                            )
-                        }
-                    }
-                }
-            }
-            Text(
-                text = stringResource(FeatureSettingsR.string.settings_cellular_data_saver_budget_title),
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurface,
-            )
-            FlowRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                for (optionMb in CellularDataSaverPolicy.BUDGET_OPTIONS_MB) {
-                    val budgetLabel = if (optionMb == 0) {
-                        stringResource(FeatureSettingsR.string.settings_cellular_data_saver_budget_off)
-                    } else {
-                        viewerStringResource("settings_cellular_data_saver_budget_mb", "%1\$d MB", optionMb)
-                    }
-                    ThemedChip(
-                        label = budgetLabel,
-                        selected = dataBudgetMb == optionMb,
-                        accent = panelAccent,
-                        role = Role.RadioButton,
-                        onClick = { host.setCellularDataBudgetMb(optionMb) },
-                        modifier = Modifier.testTag("settings_cellular_budget_$optionMb"),
-                    )
-                }
-            }
-            if (budgetWarningActive && dataBudgetMb > 0) {
-                ThemedInlineStatusBanner(
-                    message = stringResource(FeatureSettingsR.string.settings_cellular_data_saver_budget_warning, sessionMbText, dataBudgetMb),
-                    tone = StatusBadgeTone.ERROR,
-                    liveRegionMode = LiveRegionMode.Assertive,
-                    modifier = Modifier.testTag("settings_cellular_budget_warning"),
-                )
-            }
-            Text(
-                text = stringResource(FeatureSettingsR.string.settings_cellular_data_saver_hourly_budget_title),
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurface,
-            )
-            FlowRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                for (optionMb in CellularDataSaverPolicy.HOURLY_BUDGET_OPTIONS_MB) {
-                    val hourlyLabel = if (optionMb == 0) {
-                        stringResource(FeatureSettingsR.string.settings_cellular_data_saver_budget_off)
-                    } else {
-                        stringResource(FeatureSettingsR.string.settings_cellular_data_saver_hourly_budget_mb, optionMb)
-                    }
-                    ThemedChip(
-                        label = hourlyLabel,
-                        selected = hourlyDataBudgetMb == optionMb,
-                        accent = panelAccent,
-                        role = Role.RadioButton,
-                        onClick = { host.setCellularHourlyDataBudgetMb(optionMb) },
-                        modifier = Modifier.testTag("settings_cellular_hourly_budget_$optionMb"),
-                    )
-                }
-            }
-            if (hourlyBudgetWarningActive && hourlyDataBudgetMb > 0) {
-                ThemedInlineStatusBanner(
-                    message = stringResource(
-                        FeatureSettingsR.string.settings_cellular_data_saver_hourly_budget_warning,
-                        forecastRateText ?: "—",
-                        hourlyDataBudgetMb,
-                    ),
-                    tone = StatusBadgeTone.WARNING,
-                    liveRegionMode = LiveRegionMode.Polite,
-                    modifier = Modifier.testTag("settings_cellular_hourly_budget_warning"),
-                )
-            }
-            ThemedSwitchRow(
-                title = stringResource(FeatureSettingsR.string.settings_cellular_data_saver_thermal_title),
-                summary = if (thermalCoordinationEnabled) {
-                    stringResource(FeatureSettingsR.string.settings_cellular_data_saver_thermal_summary_on)
-                } else {
-                    stringResource(FeatureSettingsR.string.settings_cellular_data_saver_thermal_summary_off)
-                },
-                checked = thermalCoordinationEnabled,
-                onCheckedChange = { host.setCellularThermalCoordinationEnabled(it) },
-                modifier = Modifier.testTag("settings_cellular_thermal_coordination_toggle"),
-            )
-            if (thermalPresetState.thermalStepDownActive) {
-                val effectivePresetLabel = when (effectiveDataSaverPreset) {
-                    CellularDataSaverPreset.BALANCED -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_preset_balanced)
-                    CellularDataSaverPreset.STRICT -> viewerStringResource("settings_cellular_data_saver_preset_strict", "Strict (256 px)")
-                    CellularDataSaverPreset.ULTRA -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_preset_ultra)
-                }
-                ThemedInlineStatusBanner(
-                    message = stringResource(
-                        FeatureSettingsR.string.settings_cellular_data_saver_thermal_active_banner,
-                        effectivePresetLabel,
-                    ),
-                    tone = StatusBadgeTone.WARNING,
-                    liveRegionMode = LiveRegionMode.Polite,
-                    modifier = Modifier.testTag("settings_cellular_thermal_stepdown_status"),
                 )
             }
         }

@@ -95,7 +95,7 @@
         <item quantity="one">Unban %1$d resident</item>
         <item quantity="other">Unban %1$d residents</item>
     </plurals>
-    <string name="group_bans_cap_unavailable_body">This region does not advertise the GroupBanList capability, so group ban controls are disabled here.</string>
+    <string name="group_bans_cap_unavailable_body">This region does not support group ban lists, so group ban controls are disabled here.</string>
     <string name="group_bans_cap_unavailable_title">Group Ban List Unavailable</string>
     <string name="group_bans_empty">No residents are currently banned from this group.</string>
     <string name="group_bans_loading">Loading ban list…</string>

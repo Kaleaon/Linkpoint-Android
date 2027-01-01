@@ -202,6 +202,10 @@
     <string name="more_mcp_agent_subtitle">Ponte de IA local, permissões e interruptor de morte.</string>
     <string name="more_my_land_label">Meus terrenos</string>
     <string name="more_my_land_subtitle">Parcelas próprias, cota de nível e contribuições a grupos</string>
+    <string name="more_nav_chat_subtitle">Chat local, MIs e conversas em grupo</string>
+    <string name="more_nav_friends_subtitle">Amigos online e residentes próximos</string>
+    <string name="more_nav_map_subtitle">Mapa mundial, regiões e teletransporte</string>
+    <string name="more_nav_radar_subtitle">Residentes próximos, distância e alertas</string>
     <string name="more_offline_grid_label">Rede Offline</string>
     <string name="more_offline_grid_subtitle">Hospede uma única região local.</string>
     <string name="more_outfits_label">Roupas, usar &amp; forma</string>
@@ -232,7 +236,7 @@
     <string name="notif_channel_mcp_approvals_name">Aprovações de MCP</string>
     <string name="notif_channel_scheduled_group_notices_desc">Lembretes offline de avisos de grupo agendados prontos para envio após reconectar</string>
     <string name="notif_channel_scheduled_group_notices_name">Avisos de grupo agendados</string>
-    <string name="offline_build_advisory_li_note">Estimativa orientativa — o GetObjectCost do simulador é oficial quando conectado.</string>
+    <string name="offline_build_advisory_li_note">Estimativa orientativa — o Land Impact real da região é o valor oficial quando conectado.</string>
     <string name="offline_build_advisory_li_summary">Land Impact est. (orientativo): ~%1$d LI</string>
     <string name="offline_build_budget_button_active">Orçamento: %1$d LI</string>
     <string name="offline_build_budget_preset_label">%1$s m² (%2$d LI)</string>
@@ -646,8 +650,8 @@
     <string name="report_abuse_location_label">Região e Coordenadas</string>
     <string name="report_abuse_object_label">Objeto</string>
     <string name="report_abuse_offender_label">Abusador/Proprietário</string>
-    <string name="report_abuse_screenshot_fallback_hint">Esta região não anuncia SendUserReportWithScreenshot; os relatórios serão enviados via UDP UserReport sem uma captura de tela.</string>
-    <string name="report_abuse_screenshot_hint">Captura a visão atual em 3D e a envia através do SendUserReport WithScreenshot.</string>
+    <string name="report_abuse_screenshot_fallback_hint">Esta região não oferece suporte a capturas em denúncias; sua denúncia ainda será enviada sem captura.</string>
+    <string name="report_abuse_screenshot_hint">Captura a visualização 3D atual e a anexa à sua denúncia.</string>
     <string name="report_abuse_screenshot_label">Anexar imagem do viewport</string>
     <string name="report_abuse_submit">Apresentar relatório</string>
     <string name="report_abuse_submitting">Submetendo-se…</string>
@@ -1056,10 +1060,14 @@
     <string name="shell_more_block_manager_title">Gerenciador de bloqueios e silenciamento</string>
     <string name="shell_more_block_no_objects">Nenhum objeto próximo correspondente encontrado. Tente inserir um UUID abaixo.</string>
     <string name="shell_more_block_no_residents">Nenhum residente correspondente encontrado. Tente digitar um nome ou inserir um UUID abaixo.</string>
+    <string name="shell_more_block_no_sounds">Nenhum som recente correspondente. Escolha no inventário ou insira um UUID abaixo.</string>
     <string name="shell_more_block_search_objects">Buscar objetos próximos</string>
     <string name="shell_more_block_search_residents">Buscar residentes</string>
+    <string name="shell_more_block_search_sounds">Pesquisar sons recentes</string>
     <string name="shell_more_block_sound_name_optional">Rótulo do som (opcional)</string>
+    <string name="shell_more_block_sound_selected">Som selecionado: %1$s</string>
     <string name="shell_more_block_sound_type">Som</string>
+    <string name="shell_more_block_sound_unnamed">Som do mundo</string>
     <string name="shell_more_block_sound_uuid_label">UUID do som</string>
     <string name="shell_more_block_summary_counts">Total: %1$d · Residentes: %2$d · Objetos: %3$d · Sons: %4$d</string>
     <string name="shell_more_block_uuid_clip_label">UUID bloqueado</string>
@@ -1200,7 +1208,28 @@
         <item quantity="other">%1$d teleportes recentes limpos</item>
     </plurals>
     <string name="shell_teleport_history_dropd_search_region_or_coords">Procurem na região ou coords…</string>
+    <string name="shell_topbar_location_cluster_cd">Detalhes de localização para %1$s. Toque duas vezes para ver o status do terreno e ações rápidas.</string>
+    <string name="shell_topbar_maturity_badge_cd">Classificação: %1$s</string>
     <string name="shell_topbar_notifications_count">Notificações (%1$d)</string>
+    <string name="shell_topbar_parcel_action_about_land">Sobre o terreno</string>
+    <string name="shell_topbar_parcel_action_add_landmark">Adicionar marco</string>
+    <string name="shell_topbar_parcel_action_copy_slurl">Copiar SLurl</string>
+    <string name="shell_topbar_parcel_location_hidden_note">Detalhes de localização e ações de compartilhamento ficam ocultos enquanto a privacidade de localização está ativa.</string>
+    <string name="shell_topbar_parcel_no_restrictions">Nenhuma restrição ativa no terreno</string>
+    <string name="shell_topbar_parcel_open_details_action">abrir status do terreno</string>
+    <string name="shell_topbar_parcel_restriction_damage">Dano ativo</string>
+    <string name="shell_topbar_parcel_restriction_for_sale">À venda</string>
+    <string name="shell_topbar_parcel_restriction_no_build">Sem construção</string>
+    <string name="shell_topbar_parcel_restriction_no_fly">Sem voo</string>
+    <string name="shell_topbar_parcel_restriction_no_push">Sem empurrões</string>
+    <string name="shell_topbar_parcel_restriction_no_scripts">Sem scripts</string>
+    <string name="shell_topbar_parcel_restriction_no_voice">Sem voz</string>
+    <string name="shell_topbar_parcel_restrictions_heading">Restrições do terreno</string>
+    <plurals name="shell_topbar_parcel_restrictions_more_cd">
+        <item quantity="one">Mais %1$d restrição do terreno</item>
+        <item quantity="many">Mais %1$d restrições do terreno</item>
+        <item quantity="other">Mais %1$d restrições do terreno</item>
+    </plurals>
     <string name="shell_undo_action">Desfazer</string>
     <string name="shell_update_available_body">Você está na v%1$s. A nova versão é baixada dos lançamentos do projeto no GitHub e instalada sobre esta — suas configurações são mantidas.</string>
     <string name="shell_update_available_title">Atualizar disponível</string>

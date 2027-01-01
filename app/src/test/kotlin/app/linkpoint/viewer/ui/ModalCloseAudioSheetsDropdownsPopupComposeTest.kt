@@ -554,9 +554,9 @@ class ModalCloseAudioSheetsDropdownsPopupComposeTest {
         val _ = composeRule.onNodeWithTag("split_cockpit_tools_menu").assertIsDisplayed()
         captured.clear()
 
-        val _ = composeRule.onNodeWithTag("split_pane_tab_voice").performClick()
+        val _ = composeRule.onNodeWithTag("split_pane_tab_sound").performClick()
         composeRule.waitForIdle()
-        assertEquals(SplitCockpitPane.VOICE, selectedPane)
+        assertEquals(SplitCockpitPane.SOUND, selectedPane)
         composeRule.onNodeWithTag("split_cockpit_tools_menu").assertDoesNotExist()
         assertEquals(listOf(UiInteractionSound.TAB_SWITCH), captured)
         assertEquals(0, captured.count { it == UiInteractionSound.DRAWER_CLOSE })
@@ -567,10 +567,10 @@ class ModalCloseAudioSheetsDropdownsPopupComposeTest {
         val _ = composeRule.onNodeWithTag("split_cockpit_tools_menu").assertIsDisplayed()
         captured.clear()
 
-        val voiceRowForEsc = composeRule.onNodeWithTag("split_pane_tab_voice")
-        val _ = voiceRowForEsc.requestFocus()
+        val soundRowForEsc = composeRule.onNodeWithTag("split_pane_tab_sound")
+        val _ = soundRowForEsc.requestFocus()
         composeRule.waitForIdle()
-        val _ = voiceRowForEsc.performKeyInput { pressKey(Key.Escape) }
+        val _ = soundRowForEsc.performKeyInput { pressKey(Key.Escape) }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("split_cockpit_tools_menu").assertDoesNotExist()
         assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), captured)

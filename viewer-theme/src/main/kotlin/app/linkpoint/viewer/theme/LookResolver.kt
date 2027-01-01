@@ -354,6 +354,8 @@ object LookResolver {
             dialogSweepBodyVerticalPadding = (10.dp + density.cardPadding * 0.5f).coerceAtMost(18.dp),
             cardAccentBarWidth = 10.dp * scale,
             sweepDeskTitleBarEndPadding = 5.dp * scale,
+            sweepDeskBottomCornerDelta = 8.dp * scale,
+            floaterElbowBadgeMaxCapRadius = 24.dp * scale,
             toolHeaderHorizontalPadding = 12.dp * scale,
             toolHeaderVerticalPadding = 6.dp * scale,
             hudSurfaceBorderWidth = (1.5.dp * scale).coerceAtLeast(1.dp),
@@ -378,6 +380,30 @@ object LookResolver {
                 bottomStart = medium,
                 topEnd = lowerEnd,
                 bottomEnd = lowerEnd,
+            ),
+            panelShape = RoundedCornerShape(
+                topStart = 24.dp * scale,
+                topEnd = 10.dp * scale,
+                bottomStart = 24.dp * scale,
+                bottomEnd = 10.dp * scale,
+            ),
+            sheetTopShape = RoundedCornerShape(
+                topStart = 24.dp * scale,
+                topEnd = 10.dp * scale,
+                bottomStart = 0.dp,
+                bottomEnd = 0.dp,
+            ),
+            sheetLeadingEdgeShape = RoundedCornerShape(
+                topStart = 24.dp * scale,
+                topEnd = 0.dp,
+                bottomEnd = 0.dp,
+                bottomStart = 10.dp * scale,
+            ),
+            inputShape = RoundedCornerShape(
+                topStart = 6.dp * scale,
+                bottomStart = 6.dp * scale,
+                topEnd = 999.dp,
+                bottomEnd = 999.dp,
             ),
         )
     }
@@ -506,10 +532,16 @@ object LookResolver {
     fun cardShapeFor(layout: LayoutPack): Shape = resolveCardShape(layout)
 
     /** Resolves semantic panel shape for [layout]. */
-    fun panelShapeFor(layout: LayoutPack): Shape = resolvePanelShape(layout)
+    fun panelShapeFor(
+        layout: LayoutPack,
+        lcars: LcarsChromeTokens = lcarsTokensFor(layout),
+    ): Shape = resolvePanelShape(layout, lcars)
 
     /** Resolves semantic top-edge bottom-sheet shape for [layout]. */
-    fun sheetTopShapeFor(layout: LayoutPack): Shape = resolveSheetTopShape(layout)
+    fun sheetTopShapeFor(
+        layout: LayoutPack,
+        lcars: LcarsChromeTokens = lcarsTokensFor(layout),
+    ): Shape = resolveSheetTopShape(layout, lcars)
 
     /**
      * Trailing-edge rail geometry (`topEnd`/`bottomEnd` at [LayoutPack.cornerLarge], leading
@@ -552,10 +584,16 @@ object LookResolver {
     }
 
     /** Resolves semantic leading-edge side-sheet shape for [layout]. */
-    fun sheetLeadingEdgeShapeFor(layout: LayoutPack): Shape = resolveSheetLeadingEdgeShape(layout)
+    fun sheetLeadingEdgeShapeFor(
+        layout: LayoutPack,
+        lcars: LcarsChromeTokens = lcarsTokensFor(layout),
+    ): Shape = resolveSheetLeadingEdgeShape(layout, lcars)
 
     /** Resolves semantic input field shape for [layout]. */
-    fun inputShapeFor(layout: LayoutPack): Shape = resolveInputShape(layout)
+    fun inputShapeFor(
+        layout: LayoutPack,
+        lcars: LcarsChromeTokens = lcarsTokensFor(layout),
+    ): Shape = resolveInputShape(layout, lcars)
 
     /** Resolves semantic progress track shape for [layout]. */
     fun trackShapeFor(layout: LayoutPack): Shape = resolveTrackShape(layout)
@@ -996,6 +1034,7 @@ object LookResolver {
         paletteOverlayOpacity: Float = 0f,
         paletteOverlayBlendMode: String? = null,
         highContrast: Boolean = false,
+        lcars: LcarsChromeTokens = lcarsTokensFor(layout),
     ): ResolvedFloaterChrome = resolveFloaterChromeInternal(
         layout = layout,
         colorScheme = colorScheme,
@@ -1008,6 +1047,7 @@ object LookResolver {
         paletteOverlayOpacity = paletteOverlayOpacity,
         paletteOverlayBlendMode = paletteOverlayBlendMode,
         highContrast = highContrast,
+        lcars = lcars,
     )
 
     private val DAYLIGHT_FALLBACK_WINDOW_SHADOW: DesktopShadowSpec = DesktopShadowSpec(
@@ -1149,6 +1189,7 @@ object LookResolver {
         } else {
             null
         }
+        val lcarsTokens = lcarsTokensFor(layout)
         val floaterChromeStates = ResolvedFloaterChromeStates(
             activeExpanded = resolveFloaterChrome(
                 layout = layout,
@@ -1162,6 +1203,7 @@ object LookResolver {
                 paletteOverlayOpacity = paletteOverlayOpacity,
                 paletteOverlayBlendMode = paletteOverlayBlendMode,
                 highContrast = highContrast,
+                lcars = lcarsTokens,
             ),
             activeShaded = resolveFloaterChrome(
                 layout = layout,
@@ -1175,6 +1217,7 @@ object LookResolver {
                 paletteOverlayOpacity = paletteOverlayOpacity,
                 paletteOverlayBlendMode = paletteOverlayBlendMode,
                 highContrast = highContrast,
+                lcars = lcarsTokens,
             ),
             inactiveExpanded = resolveFloaterChrome(
                 layout = layout,
@@ -1188,6 +1231,7 @@ object LookResolver {
                 paletteOverlayOpacity = paletteOverlayOpacity,
                 paletteOverlayBlendMode = paletteOverlayBlendMode,
                 highContrast = highContrast,
+                lcars = lcarsTokens,
             ),
             inactiveShaded = resolveFloaterChrome(
                 layout = layout,
@@ -1201,15 +1245,15 @@ object LookResolver {
                 paletteOverlayOpacity = paletteOverlayOpacity,
                 paletteOverlayBlendMode = paletteOverlayBlendMode,
                 highContrast = highContrast,
+                lcars = lcarsTokens,
             ),
         )
         val look = layout.look
-        val lcarsTokens = lcarsTokensFor(layout)
         val cardShape = cardShapeFor(layout)
-        val panelShape = panelShapeFor(layout)
+        val panelShape = panelShapeFor(layout, lcarsTokens)
         val buttonShape = buttonShapeFor(layout)
         val badgeShape = badgeShapeFor(layout)
-        val inputShape = inputShapeFor(layout)
+        val inputShape = inputShapeFor(layout, lcarsTokens)
         val surfaceTokens = resolveSurfaceAndBorderTokens(
             layout = layout,
             look = look,
@@ -1239,6 +1283,7 @@ object LookResolver {
         val glossHighlight = surfaceTokens.glossHighlight
         val glossCardSurface = surfaceTokens.glossCardSurface
         val frostedCardEnvelope = surfaceTokens.frostedCardEnvelope
+        val aquaPorcelainCardEnvelope = surfaceTokens.aquaPorcelainCardEnvelope
         val cardContentColor = surfaceTokens.cardContentColor
         val rawBorderColor = surfaceTokens.rawBorderColor
         val cardBorder = surfaceTokens.cardBorder
@@ -1693,6 +1738,7 @@ object LookResolver {
             floaterChromeStates = floaterChromeStates,
             glossCardSurface = glossCardSurface,
             frostedCardEnvelope = frostedCardEnvelope,
+            aquaPorcelainCardEnvelope = aquaPorcelainCardEnvelope,
             macAquaPinstripeForeground = macAquaPinstripeForeground,
             macAquaPinstripeSecondaryForeground = macAquaPinstripeSecondaryForeground,
         )
