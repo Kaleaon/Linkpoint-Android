@@ -4031,7 +4031,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
         )
 
     def test_graphql_queries_and_fetch_populate_author_login_and_comment_created_at(self) -> None:
-        self.assertIn("author {\n          login\n        }", audit.OPEN_PRS_GRAPHQL_QUERY)
+        self.assertIn("author {\n          __typename\n          login\n        }", audit.OPEN_PRS_GRAPHQL_QUERY)
         self.assertIn("createdAt", audit.OPEN_PRS_GRAPHQL_QUERY)
         self.assertIn("createdAt", audit.PR_COMMENTS_PAGE_QUERY)
 
@@ -6323,10 +6323,44 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         self.assertTrue(results[0]["closed"])
         self.assertIn(("close_pull_request", "PR_3990"), client.calls)
 
-        # Truncated file list or missing duplicate-pr label must NOT close.
+        # Unlabeled zero-diff PR without human comments also closes automatically.
+        unlabeled_empty = make_pr(
+            number=3992,
+            node_id="PR_3992",
+            labels=(),
+            changed_files=(),
+            files_complete=True,
+        )
+        c_unlabeled = RecordingClient()
+        res_unlabeled = audit.audit_pull_requests(
+            client=c_unlabeled,
+            pull_requests=[unlabeled_empty],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+        )
+        self.assertTrue(res_unlabeled[0]["should_close"])
+        self.assertTrue(res_unlabeled[0]["closed"])
+        self.assertIn(("close_pull_request", "PR_3992"), c_unlabeled.calls)
+
+        # Truncated file list, human comment, or preserve_duplicate_state must NOT close.
         for label, overrides in (
             ("truncated_files", {"labels": (audit.LABEL_DUPLICATE_PR,), "changed_files": (), "files_complete": False}),
-            ("not_labeled_duplicate", {"labels": (), "changed_files": (), "files_complete": True}),
+            (
+                "human_comment_present",
+                {
+                    "labels": (),
+                    "changed_files": (),
+                    "files_complete": True,
+                    "comments": (
+                        audit.ExistingComment(
+                            database_id=77,
+                            author_login="Kaleaon",
+                            author_typename="User",
+                            body="Keeping this open for follow-up.",
+                        ),
+                    ),
+                },
+            ),
             ("preserve_duplicate_state_no_siblings", {"labels": (audit.LABEL_DUPLICATE_PR,), "changed_files": (), "files_complete": True}),
         ):
             with self.subTest(case=label):
@@ -10403,6 +10437,490 @@ class LocalCommitReuseAndQueueTelemetryTests(unittest.TestCase):
         )
         self.assertIn("`dynamic/dependency-graph/auto-submission`: 350", summary_md)
         self.assertIn("`dynamic/github-code-scanning/codeql`: 125", summary_md)
+
+    def test_graphql_bot_typename_and_known_bot_logins_do_not_trigger_human_review_guard(self) -> None:
+        # GraphQL queries must request author { __typename login } across comments, reviews, and reviewThreads.
+        for query in (
+            audit.OPEN_PRS_GRAPHQL_QUERY,
+            audit.PR_THREADS_PAGE_QUERY,
+            audit.PR_COMMENTS_PAGE_QUERY,
+            audit.PR_LATEST_REVIEWS_PAGE_QUERY,
+        ):
+            self.assertIn("__typename", query)
+            self.assertIn("login", query)
+
+        # Simulate GraphQL fetch where coderabbitai, revyl, and google-labs-stitch omit [bot] suffix
+        # but carry __typename == "Bot".
+        class BotGraphQLClient(audit.GitHubClient):
+            def __init__(self) -> None:
+                super().__init__(repo="Kaleaon/Linkpoint-Android", token="test-token")
+
+            def graphql(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
+                if query == audit.OPEN_PRS_GRAPHQL_QUERY:
+                    return {
+                        "repository": {
+                            "pullRequests": {
+                                "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                "nodes": [
+                                    {
+                                        "id": "PR_8685",
+                                        "number": 8685,
+                                        "title": "Fix AddCustomGridDialog IME, stability, and localization guardrail failures",
+                                        "url": "https://github.com/Kaleaon/Linkpoint-Android/pull/8685",
+                                        "author": {"__typename": "Bot", "login": "google-labs-stitch"},
+                                        "isDraft": False,
+                                        "isCrossRepository": False,
+                                        "mergeable": "MERGEABLE",
+                                        "mergeStateStatus": "CLEAN",
+                                        "reviewDecision": "",
+                                        "baseRefName": "main",
+                                        "baseRefOid": "1" * 40,
+                                        "headRefName": "stitch/fix-add-custom-grid-dialog-guardrails-jm0-a1d102d1-e556-44d1-801d-3aad2d02a579",
+                                        "headRefOid": "a" * 40,
+                                        "autoMergeRequest": None,
+                                        "mergeQueueEntry": None,
+                                        "labels": {"nodes": []},
+                                        "files": {
+                                            "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                            "nodes": [{"path": "feature-settings/src/main/kotlin/AddCustomGridDialog.kt"}],
+                                        },
+                                        "reviewThreads": {
+                                            "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                            "nodes": [
+                                                {
+                                                    "isResolved": True,
+                                                    "isOutdated": False,
+                                                    "comments": {
+                                                        "pageInfo": {"hasNextPage": False},
+                                                        "nodes": [
+                                                            {"author": {"__typename": "Bot", "login": "coderabbitai"}},
+                                                        ],
+                                                    },
+                                                }
+                                            ],
+                                        },
+                                        "latestReviews": {
+                                            "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                            "nodes": [
+                                                {
+                                                    "state": "COMMENTED",
+                                                    "author": {"__typename": "Bot", "login": "coderabbitai"},
+                                                },
+                                                {
+                                                    "state": "COMMENTED",
+                                                    "author": {"__typename": "Bot", "login": "revyl"},
+                                                },
+                                            ],
+                                        },
+                                        "comments": {
+                                            "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                            "nodes": [
+                                                {
+                                                    "id": "IC_1",
+                                                    "databaseId": 1001,
+                                                    "body": "CodeRabbit summary",
+                                                    "createdAt": "2027-01-01T15:55:00Z",
+                                                    "author": {"__typename": "Bot", "login": "coderabbitai"},
+                                                },
+                                                {
+                                                    "id": "IC_2",
+                                                    "databaseId": 1002,
+                                                    "body": "Revyl summary",
+                                                    "createdAt": "2027-01-01T15:56:00Z",
+                                                    "author": {"__typename": "Bot", "login": "revyl"},
+                                                },
+                                                {
+                                                    "id": "IC_3",
+                                                    "databaseId": 1003,
+                                                    "body": "Stitch summary",
+                                                    "createdAt": "2027-01-01T15:57:00Z",
+                                                    "author": {"__typename": "Bot", "login": "google-labs-stitch"},
+                                                },
+                                            ],
+                                        },
+                                        "commits": {"nodes": []},
+                                    }
+                                ],
+                            }
+                        }
+                    }
+                raise AssertionError(f"Unexpected query: {query}")
+
+            def fetch_compare_behind_by(self, base_branch: str, head_oid: str) -> int | None:
+                return 0
+
+        snaps = BotGraphQLClient().fetch_open_pull_requests("main")
+        self.assertEqual(len(snaps), 1)
+        snap = snaps[0]
+        self.assertEqual(snap.author_typename, "Bot")
+        self.assertEqual(snap.comments[0].author_typename, "Bot")
+        self.assertEqual(snap.latest_reviews[0].author_typename, "Bot")
+        self.assertEqual(snap.review_thread_authors, (("coderabbitai", "Bot"),))
+        self.assertFalse(audit.has_human_review_or_comment(snap))
+
+        # A human User comment on a review thread, review, or PR comment must return True.
+        human_comment_pr = make_pr(
+            comments=(
+                audit.ExistingComment(
+                    database_id=10,
+                    author_login="Kaleaon",
+                    author_typename="User",
+                    body="Please keep this open",
+                ),
+            ),
+        )
+        self.assertTrue(audit.has_human_review_or_comment(human_comment_pr))
+
+        human_thread_pr = make_pr(
+            review_thread_authors=(("coderabbitai", "Bot"), ("Kaleaon", "User")),
+        )
+        self.assertTrue(audit.has_human_review_or_comment(human_thread_pr))
+
+        # Truncated review thread comments fail closed.
+        truncated_thread_pr = make_pr(review_thread_comments_complete=False)
+        self.assertTrue(audit.has_human_review_or_comment(truncated_thread_pr))
+
+    def test_compare_unified_diffs_identifies_identical_subset_and_unique_changes(self) -> None:
+        diff_a = (
+            "diff --git a/app/Foo.kt b/app/Foo.kt\n"
+            "index 1111111..2222222 100644\n"
+            "--- a/app/Foo.kt\n"
+            "+++ b/app/Foo.kt\n"
+            "@@ -10,3 +10,4 @@ class Foo {\n"
+            "     val a = 1\n"
+            "+    val b = 2\n"
+            " }\n"
+            "diff --git a/app/Bar.kt b/app/Bar.kt\n"
+            "index 3333333..4444444 100644\n"
+            "--- a/app/Bar.kt\n"
+            "+++ b/app/Bar.kt\n"
+            "@@ -1,2 +1,3 @@ class Bar {\n"
+            "     val x = 1\n"
+            "+    val y = 2\n"
+            " }\n"
+        )
+        # Same hunks, different git index SHA and shifted line numbers -> still identical.
+        diff_a_shifted = diff_a.replace("1111111..2222222", "aaaaaaa..bbbbbbb").replace(
+            "@@ -10,3 +10,4 @@", "@@ -12,3 +12,4 @@"
+        )
+        cmp_identical = audit.compare_unified_diffs(diff_a_shifted, diff_a)
+        assert cmp_identical is not None
+        self.assertTrue(cmp_identical.is_identical)
+        self.assertTrue(cmp_identical.is_subset)
+        self.assertEqual(cmp_identical.unique_files, ())
+
+        # Strict subset (only Foo.kt hunk, whereas canonical has Foo.kt + Bar.kt).
+        diff_subset = (
+            "diff --git a/app/Foo.kt b/app/Foo.kt\n"
+            "index 1111111..2222222 100644\n"
+            "--- a/app/Foo.kt\n"
+            "+++ b/app/Foo.kt\n"
+            "@@ -10,3 +10,4 @@ class Foo {\n"
+            "     val a = 1\n"
+            "+    val b = 2\n"
+            " }\n"
+        )
+        cmp_subset = audit.compare_unified_diffs(diff_subset, diff_a)
+        assert cmp_subset is not None
+        self.assertFalse(cmp_subset.is_identical)
+        self.assertTrue(cmp_subset.is_subset)
+        self.assertEqual(cmp_subset.unique_files, ())
+
+        # Unique hunk in overlapping file -> NOT a subset, reports the file.
+        diff_unique_hunk = (
+            "diff --git a/app/Foo.kt b/app/Foo.kt\n"
+            "index 1111111..9999999 100644\n"
+            "--- a/app/Foo.kt\n"
+            "+++ b/app/Foo.kt\n"
+            "@@ -10,3 +10,4 @@ class Foo {\n"
+            "     val a = 1\n"
+            "+    val differentFix = 99\n"
+            " }\n"
+        )
+        cmp_unique_hunk = audit.compare_unified_diffs(diff_unique_hunk, diff_a)
+        assert cmp_unique_hunk is not None
+        self.assertFalse(cmp_unique_hunk.is_identical)
+        self.assertFalse(cmp_unique_hunk.is_subset)
+        self.assertEqual(cmp_unique_hunk.unique_files, ("app/Foo.kt",))
+
+        # Binary file fails closed.
+        diff_binary = (
+            "diff --git a/app/icon.png b/app/icon.png\n"
+            "Binary files a/app/icon.png and b/app/icon.png differ\n"
+        )
+        cmp_binary = audit.compare_unified_diffs(diff_binary, diff_binary)
+        assert cmp_binary is not None
+        self.assertFalse(cmp_binary.is_subset)
+        self.assertEqual(cmp_binary.unique_files, ("app/icon.png",))
+
+    def test_dry_run_cohort_closes_zero_diff_and_identical_duplicates_while_sparing_unique_work(
+        self,
+    ) -> None:
+        # Mirrors the real Linkpoint-Android open PR cohort:
+        # - #8689, #8695, #8702: unlabeled zero-diff PRs with only bot comments -> safe auto-close
+        # - #8625 (canonical) with #8637 and #8685 (high-Jaccard >= 0.90, different titles/slugs, byte-identical diff) -> #8637 & #8685 auto-close
+        # - #8680 (canonical) with #8688 (high-Jaccard, has unique test file) -> #8688 spared & flagged for manual salvage
+        # - #8640 (canonical) with #8641 (has unique test file) -> #8641 spared & flagged for manual salvage
+        # - #8690 (canonical) with #8696 (has unique test file) -> #8696 spared & flagged for manual salvage
+        bot_comments = (
+            audit.ExistingComment(database_id=1, author_login="coderabbitai", author_typename="Bot", body="summary"),
+            audit.ExistingComment(database_id=2, author_login="revyl", author_typename="Bot", body="checks"),
+            audit.ExistingComment(database_id=3, author_login="google-labs-stitch", author_typename="Bot", body="info"),
+        )
+        bot_reviews = (
+            audit.PullRequestReview(author_login="coderabbitai", author_typename="Bot", state="COMMENTED"),
+            audit.PullRequestReview(author_login="revyl", author_typename="Bot", state="COMMENTED"),
+        )
+
+        pr_8689 = make_pr(
+            number=8689,
+            node_id="PR_8689",
+            title="ci: align drifted helper unit tests and default UI token manifest",
+            head_ref_name="stitch/align-ci-helper-tests-and-manifest-jm1-c509d8e3-68d8-42e9-80d7-2b65b9ca6d97",
+            labels=("merge-conflict",),
+            changed_files=(),
+            files_complete=True,
+            comments=bot_comments,
+            latest_reviews=bot_reviews,
+        )
+        pr_8695 = make_pr(
+            number=8695,
+            node_id="PR_8695",
+            title="ci: align drifted CI helper unit tests and default UI token manifest",
+            head_ref_name="stitch/align-ci-helper-tests-and-default-manifest-jm1-2f7d8240-eb34-4c03-a7ba-f1be7bc712be",
+            labels=("merge-conflict",),
+            changed_files=(),
+            files_complete=True,
+            comments=bot_comments,
+            latest_reviews=bot_reviews,
+        )
+        pr_8702 = make_pr(
+            number=8702,
+            node_id="PR_8702",
+            title="Expose effective VRAM budget state across ViewerHost and UI",
+            head_ref_name="stitch/expose-effective-vram-budget-state-jm1-b88a58ea-9271-4d03-97b5-f03427e591b8",
+            labels=(),
+            changed_files=(),
+            files_complete=True,
+            comments=bot_comments,
+            latest_reviews=bot_reviews,
+        )
+
+        grid_files = (
+            "config/compose-stability/core.conf",
+            "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AddCustomGridDialog.kt",
+            "feature-settings/src/main/res/values-ar/strings.xml",
+        )
+        grid_diff = (
+            "diff --git a/config/compose-stability/core.conf b/config/compose-stability/core.conf\n"
+            "--- a/config/compose-stability/core.conf\n"
+            "+++ b/config/compose-stability/core.conf\n"
+            "@@ -1,2 +1,3 @@\n"
+            " app.linkpoint.core.login.GridInfo\n"
+            "+app.linkpoint.core.login.ProbedGridInfo\n"
+            "diff --git a/feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AddCustomGridDialog.kt b/feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AddCustomGridDialog.kt\n"
+            "--- a/feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AddCustomGridDialog.kt\n"
+            "+++ b/feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AddCustomGridDialog.kt\n"
+            "@@ -10,2 +10,3 @@\n"
+            " val uriFocusController = remember { MovableFocusController(null) }\n"
+            "+uriFocusController.onTransitionKey(inlineFetchRow)\n"
+            "diff --git a/feature-settings/src/main/res/values-ar/strings.xml b/feature-settings/src/main/res/values-ar/strings.xml\n"
+            "--- a/feature-settings/src/main/res/values-ar/strings.xml\n"
+            "+++ b/feature-settings/src/main/res/values-ar/strings.xml\n"
+            "@@ -1,2 +1,2 @@\n"
+            "-/get_grid_info\n"
+            "+&#x2066;/get_grid_info&#x2069;\n"
+        )
+        pr_8625 = make_pr(
+            number=8625,
+            node_id="PR_8625",
+            title="Fix AddCustomGridDialog guardrails",
+            head_ref_name="stitch/add-custom-grid-guardrails-jm0-11111111-2222-3333-4444-555555555555",
+            changed_files=grid_files,
+            mergeable="MERGEABLE",
+            merge_state_status="CLEAN",
+        )
+        pr_8637 = make_pr(
+            number=8637,
+            node_id="PR_8637",
+            title="Fix AddCustomGridDialog IME, stability, and localization guardrails",
+            head_ref_name="stitch/fix-custom-grid-dialog-guardrails-jm1-2b6a40e4-9e36-45af-8ae8-552b65678b6d",
+            changed_files=grid_files,
+            mergeable="MERGEABLE",
+            comments=bot_comments,
+            latest_reviews=bot_reviews,
+        )
+        pr_8685 = make_pr(
+            number=8685,
+            node_id="PR_8685",
+            title="Fix AddCustomGridDialog IME, stability, and localization guardrail failures",
+            head_ref_name="stitch/fix-add-custom-grid-dialog-guardrails-jm0-a1d102d1-e556-44d1-801d-3aad2d02a579",
+            changed_files=grid_files,
+            mergeable="MERGEABLE",
+            comments=bot_comments,
+            latest_reviews=bot_reviews,
+        )
+
+        # #8688, #8641, #8696 each share files with a canonical PR but carry unique test files.
+        win95_common = (
+            "viewer-theme/src/main/kotlin/StatusBannerAndTitlebarContrastTokens.kt",
+            "app/src/main/kotlin/FloaterWindowFrame.kt",
+            "feature-world-tools/src/main/kotlin/ViewportHoverTooltipOverlay.kt",
+            "viewer-ui-components/src/main/kotlin/ThemedToolChrome.kt",
+            "viewer-ui-components/src/main/kotlin/ThemedDialog.kt",
+        )
+        pr_8680 = make_pr(
+            number=8680,
+            node_id="PR_8680",
+            title="Paint contrast-verified Win95 titlebar gradients",
+            head_ref_name="stitch/win95-titlebar-gradients-jm0-11111111-2222-3333-4444-555555555555",
+            changed_files=win95_common,
+            mergeable="MERGEABLE",
+            merge_state_status="CLEAN",
+        )
+        pr_8688 = make_pr(
+            number=8688,
+            node_id="PR_8688",
+            title="Paint contrast-verified Win95 titlebar gradients and calibrate tooltip sharp-bevel contrast",
+            head_ref_name="stitch/win95-titlebar-gradients-tooltip-bevel-contrast-jm0-145523ff-d60f-4c38-a72f-b29148eb1e86",
+            changed_files=win95_common + ("feature-world-tools/src/test/kotlin/ViewportHoverTooltipBevelContrastTest.kt",),
+            mergeable="MERGEABLE",
+            comments=bot_comments,
+            latest_reviews=bot_reviews,
+        )
+
+        aa_common = (
+            "viewer-ui-state/src/main/kotlin/GraphicsControlCapabilities.kt",
+            "viewer-ui-state/src/main/kotlin/RenderBackendCapabilities.kt",
+            "app/src/main/kotlin/PhototoolsLookTab.kt",
+            "viewer-ui-components/src/main/res/values/strings.xml",
+        )
+        pr_8640 = make_pr(
+            number=8640,
+            node_id="PR_8640",
+            title="Align anti-aliasing capability gating with OpenGL ES policy",
+            head_ref_name="stitch/align-gles-anti-aliasing-gating-jm0-11111111-2222-3333-4444-555555555555",
+            changed_files=aa_common,
+            mergeable="MERGEABLE",
+            merge_state_status="CLEAN",
+        )
+        pr_8641 = make_pr(
+            number=8641,
+            node_id="PR_8641",
+            title="Align anti-aliasing capability gating with OpenGL ES policy",
+            head_ref_name="stitch/align-gles-anti-aliasing-gating-jm1-d736724f-56c6-4310-8a34-7f03c855a2d2",
+            changed_files=aa_common + ("app/src/test/kotlin/GraphicsSettingsTierComposeRobolectricTest.kt",),
+            mergeable="MERGEABLE",
+            comments=bot_comments,
+            latest_reviews=bot_reviews,
+        )
+
+        skin_common = (
+            "viewer-contracts/src/main/kotlin/RenderBackendContracts.kt",
+            "viewer-ui-state/src/main/kotlin/RenderBackendCapabilities.kt",
+            "feature-settings/src/main/kotlin/GraphicsSettingsTabs.kt",
+            "viewer-host-ui/src/main/kotlin/GraphicsControlCapabilityUi.kt",
+        )
+        pr_8690 = make_pr(
+            number=8690,
+            node_id="PR_8690",
+            title="feat(settings): gate GPU skinning toggle and add backend-aware copy",
+            head_ref_name="stitch/gate-gpu-skinning-toggle-jm0-11111111-2222-3333-4444-555555555555",
+            changed_files=skin_common,
+            mergeable="MERGEABLE",
+            merge_state_status="CLEAN",
+        )
+        pr_8696 = make_pr(
+            number=8696,
+            node_id="PR_8696",
+            title="feat(settings): gate GPU skinning toggle and add backend-aware copy",
+            head_ref_name="stitch/gate-gpu-skinning-toggle-backend-copy-jm0-68285c44-c1cf-46e1-a7f0-c0f251d6c353",
+            changed_files=skin_common + ("viewer-ui-state/src/test/kotlin/GpuSkinningBackendCapabilitiesTest.kt",),
+            mergeable="MERGEABLE",
+            comments=bot_comments,
+            latest_reviews=bot_reviews,
+        )
+
+        class DiffRecordingClient(RecordingClient):
+            def __init__(self, diffs: dict[int, str]) -> None:
+                super().__init__()
+                self._diffs = diffs
+
+            def fetch_pull_request_diff(self, pr_number: int) -> str | None:
+                return self._diffs.get(pr_number)
+
+        client = DiffRecordingClient(
+            diffs={
+                8625: grid_diff,
+                8637: grid_diff,
+                8685: grid_diff,
+            }
+        )
+        results = audit.audit_pull_requests(
+            client=client,
+            pull_requests=[
+                pr_8625,
+                pr_8637,
+                pr_8640,
+                pr_8641,
+                pr_8680,
+                pr_8685,
+                pr_8688,
+                pr_8689,
+                pr_8690,
+                pr_8695,
+                pr_8696,
+                pr_8702,
+            ],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            dry_run=True,
+            close_automated_duplicates=True,
+        )
+        by_num = {r["number"]: r for r in results}
+
+        # Dry-run never mutates GitHub state.
+        self.assertEqual(client.calls, [])
+
+        # Safe auto-closures: #8689, #8695, #8702 (zero-diff), #8637, #8685 (byte-identical high-Jaccard duplicates).
+        for num in (8689, 8695, 8702, 8637, 8685):
+            self.assertTrue(by_num[num]["should_close"], f"Expected PR #{num} to be marked for closure")
+            self.assertFalse(by_num[num]["closed"], f"Dry-run must not close PR #{num}")
+            self.assertTrue(by_num[num]["close_reason"], f"Expected exact closure reason for PR #{num}")
+
+        # High-Jaccard reasons explicitly mention Jaccard and byte-identical verification.
+        self.assertIn("Jaccard=1.00", by_num[8637]["close_reason"])
+        self.assertIn("verified byte-identical diff", by_num[8637]["close_reason"])
+        self.assertIn("Jaccard=1.00", by_num[8685]["close_reason"])
+        self.assertIn("verified byte-identical diff", by_num[8685]["close_reason"])
+
+        # Spared PRs with unique test files: #8688, #8641, #8696.
+        for num, expected_unique in (
+            (8688, "feature-world-tools/src/test/kotlin/ViewportHoverTooltipBevelContrastTest.kt"),
+            (8641, "app/src/test/kotlin/GraphicsSettingsTierComposeRobolectricTest.kt"),
+            (8696, "viewer-ui-state/src/test/kotlin/GpuSkinningBackendCapabilitiesTest.kt"),
+        ):
+            self.assertFalse(by_num[num]["should_close"], f"PR #{num} must be spared from auto-closure")
+            self.assertIn(audit.LABEL_DUPLICATE_PR, by_num[num]["desired_labels"])
+            self.assertEqual(by_num[num]["unique_files"], [expected_unique])
+
+        # Triage comment for a spared PR lists the unique files to preserve.
+        dup_info_8688 = audit.DuplicatePrInfo(
+            canonical_pr_number=8680,
+            sibling_pr_numbers=(8680,),
+            file_overlap_ratio=5 / 6,
+            overlapping_file_count=5,
+            unique_files=("feature-world-tools/src/test/kotlin/ViewportHoverTooltipBevelContrastTest.kt",),
+        )
+        decision_8688 = audit.classify_pr(
+            pr_8688,
+            audit.DEFAULT_REQUIRED_CHECKS,
+            duplicate_info=dup_info_8688,
+            close_reason=None,
+        )
+        comment_8688 = audit.render_triage_comment(decision_8688, pr_8688)
+        self.assertIn("Unique files to preserve (manual salvage required)", comment_8688)
+        self.assertIn("ViewportHoverTooltipBevelContrastTest.kt", comment_8688)
 
 
 if __name__ == "__main__":
