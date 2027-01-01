@@ -828,7 +828,10 @@
     <string name="social_voice_route_speaker">Lautsprecher</string>
     <string name="social_voice_route_usb_headset">USB-Headset</string>
     <string name="social_voice_route_wired_headset">Kabel-Headset</string>
+    <string name="social_voice_speaker_action_add_friend">Freund hinzufügen</string>
+    <string name="social_voice_speaker_action_im">Direktnachricht</string>
     <string name="social_voice_speaker_audio_level_cd">%1$s Audio-Level</string>
+    <string name="social_voice_speaker_more_actions_cd">Weitere Aktionen für %1$s</string>
     <string name="social_voice_speaker_mute_cd">%1$s stummschalten</string>
     <string name="social_voice_speaker_unmute_cd">%1$s lautschalten</string>
     <string name="social_voice_speaker_volume_label">%1$s Volumen</string>

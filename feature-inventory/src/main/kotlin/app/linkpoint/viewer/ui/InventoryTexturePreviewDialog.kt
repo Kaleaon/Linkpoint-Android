@@ -380,7 +380,7 @@ fun InventoryTexturePreviewDialog(
                                 .testTag("texture_preview_retry"),
                         ) {
                             Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                             Text(stringResource(FeatureInventoryR.string.commerce_inventory_shopping_too_retry))
                         }
                     }
@@ -424,7 +424,7 @@ fun InventoryTexturePreviewDialog(
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(
                                 if (selectedFormat == TextureExportFormat.PNG) {
                                     stringResource(FeatureInventoryR.string.commerce_inv_texture_save_as_png)
@@ -728,7 +728,7 @@ fun InventoryTexturePreviewDialog(
                         variant = ThemedButtonVariant.TEXT,
                     ) {
                         Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                         Text(
                             if (copiedNotice) {
                                 stringResource(FeatureInventoryR.string.commerce_upload_copied)

@@ -108,6 +108,7 @@ internal abstract class GlesSplitTextureCacheBase<K : Any, E : Any>(
     open fun peek(key: K): E? = lru.get(key)
     protected fun getCached(key: K): E? = lru.get(key)
     protected fun putCached(key: K, entry: E) = lru.put(key, entry)
+    protected fun evictWhere(predicate: (K) -> Boolean): Int = lru.evictWhere(predicate)
     fun resize(newMaxEntries: Int, newMaxBytes: Long) = lru.resize(newMaxEntries, newMaxBytes)
     fun trimMemory(aggressive: Boolean) = lru.trimMemory(aggressive)
 

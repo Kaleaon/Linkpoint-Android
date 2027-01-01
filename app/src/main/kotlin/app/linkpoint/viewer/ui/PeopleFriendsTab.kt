@@ -683,7 +683,7 @@ private fun FriendsHeaderSection(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
         ) {
             Text(
                 text = host.session.selfName?.takeIf { it.isNotBlank() }
@@ -976,7 +976,7 @@ private fun FriendListCard(
             isSelected -> cs.themedSubtleContainerTint(ContainerTone.SECONDARY)
             else -> null
         },
-        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
+        contentPadding = PaddingValues(),
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(modifier = Modifier.fillMaxWidth()) {

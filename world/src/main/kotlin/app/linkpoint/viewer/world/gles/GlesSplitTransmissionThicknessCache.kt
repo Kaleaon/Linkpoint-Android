@@ -7,6 +7,9 @@ import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessKey
 import app.linkpoint.viewer.world.shared.hasDisallowedTextureId
 import app.linkpoint.viewer.world.shared.hasUnsupportedTransforms
+import app.linkpoint.viewer.world.shared.referencesLocalTexture
+import app.linkpoint.viewer.world.shared.referencesSourceTexture
+import java.util.UUID
 
 /**
  * Per-renderer bounded LRU cache of OpenGL ES 3.0 synthetic linear `GL_RG8` GPU textures
@@ -63,6 +66,20 @@ internal class GlesSplitTransmissionThicknessCache(
     } else {
         super.peek(key)
     }
+
+    /**
+     * Evicts all cached synthetic GL transmission/thickness textures whose
+     * [SplitTransmissionThicknessKey] references [sourceId] in either slot, invoking
+     * [onBeforeDestroyTexture], removing from anisotropic tracking, and deleting each GL
+     * texture. Must be called on the GL thread with a current EGL context.
+     */
+    fun evictBySourceTextureId(sourceId: UUID): Int = evictWhere { it.referencesSourceTexture(sourceId) }
+
+    /**
+     * Evicts all cached synthetic GL transmission/thickness textures referencing any synthetic
+     * Local Texture UUID. Must be called on the GL thread with a current EGL context.
+     */
+    fun evictLocalTextures(): Int = evictWhere { it.referencesLocalTexture() }
 
     internal fun uploadRg8Gl(packed: PackedTransmissionThicknessResult): Entry? = uploadRg8Texture(
         data = packed.data,

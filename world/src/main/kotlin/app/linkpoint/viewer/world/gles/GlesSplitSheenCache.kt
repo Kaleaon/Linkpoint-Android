@@ -6,6 +6,9 @@ import app.linkpoint.viewer.world.shared.PackedSheenResult
 import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.SplitSheenKey
 import app.linkpoint.viewer.world.shared.hasDisallowedTextureId
+import app.linkpoint.viewer.world.shared.referencesLocalTexture
+import app.linkpoint.viewer.world.shared.referencesSourceTexture
+import java.util.UUID
 
 /**
  * Per-renderer bounded LRU cache of OpenGL ES 3.0 synthetic `GL_SRGB8_ALPHA8` GPU textures
@@ -57,6 +60,19 @@ internal class GlesSplitSheenCache(
         putCached(key, uploaded)
         return uploaded
     }
+
+    /**
+     * Evicts all cached synthetic GL sheen textures whose [SplitSheenKey] references [sourceId] in
+     * either slot, invoking [onBeforeDestroyTexture], removing from anisotropic tracking,
+     * and deleting each GL texture. Must be called on the GL thread with a current EGL context.
+     */
+    fun evictBySourceTextureId(sourceId: UUID): Int = evictWhere { it.referencesSourceTexture(sourceId) }
+
+    /**
+     * Evicts all cached synthetic GL sheen textures referencing any synthetic Local Texture UUID.
+     * Must be called on the GL thread with a current EGL context.
+     */
+    fun evictLocalTextures(): Int = evictWhere { it.referencesLocalTexture() }
 
     internal fun uploadRgba8Gl(
         packed: PackedSheenResult,

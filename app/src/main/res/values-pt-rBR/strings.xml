@@ -680,6 +680,7 @@
         <item quantity="many">%1$d itens colados em %2$s.</item>
         <item quantity="other">%1$d itens colados em %2$s.</item>
     </plurals>
+    <string name="inventory_copied_to_marketplace_notice">\"%1$s\" copiado para Anúncios do Marketplace.</string>
     <string name="inventory_dual_pane_disable_cd">Fechar inventário em painel duplo</string>
     <string name="inventory_dual_pane_enable_cd">Abrir inventário em painel duplo</string>
     <string name="inventory_empty_filtered">Nenhum item corresponde à busca atual ou aos filtros.</string>
@@ -741,6 +742,7 @@
     <string name="inventory_marketplace_stock_synced_notice">Estoque sincronizado para \"%1$s\" (%2$d em estoque).</string>
     <string name="inventory_menu_close_all_windows">Fechar todas as janelas de inventário</string>
     <string name="inventory_menu_new_window">Nova janela de inventário</string>
+    <string name="inventory_moved_to_marketplace_notice">\"%1$s\" movido para Anúncios do Marketplace.</string>
     <string name="inventory_multi_select_clear">Afastem-se.</string>
     <plurals name="inventory_multi_select_count">
         <item quantity="one">%1$d selecionado</item>
@@ -1518,7 +1520,11 @@
     <string name="snapshot_preview_name_label">Nome do Instantâneo</string>
     <string name="snapshot_preview_outfit_credits_empty">Nenhuma roupa ou anexo detectado para esta captura.</string>
     <string name="snapshot_preview_outfit_credits_hide_huds">Ocultar HUDs (%1$d)</string>
-    <string name="snapshot_preview_outfit_credits_selected_count">%1$d de %2$d itens selecionados</string>
+    <plurals name="snapshot_preview_outfit_credits_selected_count">
+        <item quantity="one">%1$d de %2$d item selecionado</item>
+        <item quantity="many">%1$d de %2$d itens selecionados</item>
+        <item quantity="other">%1$d de %2$d itens selecionados</item>
+    </plurals>
     <string name="snapshot_preview_outfit_credits_show_huds">Mostrar HUDs (%1$d)</string>
     <string name="snapshot_preview_outfit_credits_slot_creator">%1$s · %2$s</string>
     <string name="snapshot_preview_outfit_credits_unknown_creator">Criador desconhecido</string>
