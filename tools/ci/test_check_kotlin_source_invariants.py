@@ -2061,10 +2061,19 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
             "AREA_SEARCH_BUILD_STUDIO_SHEET_ARCHETYPE = AdaptiveSheetArchetype.CONTENT_READER",
             area_search,
         )
-        self.assertIn("archetype = AREA_SEARCH_BUILD_STUDIO_SHEET_ARCHETYPE", area_search)
         self.assertNotIn("AdaptiveSheetArchetype.CREATIVE_STUDIO", area_search)
         self.assertNotIn(
             "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt",
+            CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
+        )
+
+        area_search_dialogs_host = (
+            repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchDialogsHost.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("archetype = AREA_SEARCH_BUILD_STUDIO_SHEET_ARCHETYPE", area_search_dialogs_host)
+        self.assertNotIn("AdaptiveSheetArchetype.CREATIVE_STUDIO", area_search_dialogs_host)
+        self.assertNotIn(
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchDialogsHost.kt",
             CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
         )
         self.assertEqual(CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST, frozenset())
@@ -5529,6 +5538,42 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         self.assertEqual(
             find_unguarded_brutalist_ui_wash_violations(
                 safe, "app/src/main/kotlin/app/linkpoint/viewer/ui/SafeBadge.kt"
+            ),
+            [],
+        )
+
+    def test_unguarded_brutalist_ui_wash_flags_camel_case_alpha_variables(self) -> None:
+        from ui_semantic_token_invariants import find_unguarded_brutalist_ui_wash_violations
+
+        offending = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable\n"
+            "fun SkeletonSample(cs: ColorScheme, shimmerAlpha: Float) {\n"
+            "    Box(Modifier.background(cs.surfaceContainerHighest.copy(alpha = shimmerAlpha)))\n"
+            "    Box(Modifier.background(cs.surfaceContainerHighest.copy(alpha = shimmerAlpha * 0.85f)))\n"
+            "}\n"
+        )
+        violations = find_unguarded_brutalist_ui_wash_violations(
+            offending, "app/src/main/kotlin/app/linkpoint/viewer/ui/SkeletonSample.kt"
+        )
+        self.assertEqual(len(violations), 2, msg=f"Expected 2 violations, got: {violations}")
+        self.assertIn("SkeletonSample.kt:4:", violations[0])
+        self.assertIn("shimmerAlpha", violations[0])
+        self.assertIn("SkeletonSample.kt:5:", violations[1])
+        self.assertIn("shimmerAlpha", violations[1])
+
+        guarded = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable\n"
+            "fun GuardedSkeletonSample(cs: ColorScheme, look: ResolvedLook, shimmerAlpha: Float) {\n"
+            "    val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST\n"
+            "    val fillColor = if (isBrutalist) cs.surfaceContainerHighest else cs.surfaceContainerHighest.copy(alpha = shimmerAlpha)\n"
+            "    Box(Modifier.background(fillColor))\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_unguarded_brutalist_ui_wash_violations(
+                guarded, "app/src/main/kotlin/app/linkpoint/viewer/ui/GuardedSkeletonSample.kt"
             ),
             [],
         )

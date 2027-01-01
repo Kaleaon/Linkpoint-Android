@@ -458,7 +458,10 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         non_ui_root_composable_allowlist=frozenset(
             {
                 "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureBuildStudioHostBridge.kt",
+                "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureInventoryHostBridge.kt",
                 "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureSettingsHostBridge.kt",
+                "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureSocialHostBridge.kt",
+                "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureWorldToolsHostBridge.kt",
                 "app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt",
                 "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/PresenceLocalizationCompose.kt",
                 "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/theme/SubtleContainerTint.kt",
@@ -5662,7 +5665,7 @@ _BRUTALIST_UI_WASH_KNOWN_SUB_OPAQUE_ALPHAS = frozenset(
 )
 _BRUTALIST_UI_WASH_COPY_ALPHA_RE = re.compile(
     r"\.copy\s*\(\s*alpha\s*=\s*(?:if\s*\([^)]*\)\s*)?"
-    r"(?:(0?\.\d+)[fF]?|([A-Z][A-Z0-9_]*_ALPHA)\b|([a-z][A-Za-z0-9_]*Fraction)\b)"
+    r"(?:(0?\.\d+)[fF]?|([A-Z][A-Z0-9_]*_ALPHA)\b|([a-z][A-Za-z0-9_]*(?:Fraction|Alpha))\b)"
 )
 _BRUTALIST_TINTED_HELPER_CALL_RE = re.compile(
     r"\b(resolve(?:TintedSurface|StatusBadge|StatusCard)Colors)\s*\("

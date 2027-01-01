@@ -401,6 +401,8 @@ class SyncDesignReleaseTest(unittest.TestCase):
         # Design drift check fails closed on commits/main and passes --fail-on-drift.
         self.assertIn("repos/Kaleaon/linkpoint-design/commits/main", drift_wf)
         self.assertIn("--fail-on-drift", drift_wf)
+        self.assertIn("app/src/test/resources/navigation/declutter-contracts.v1.json", drift_wf)
+        self.assertIn("app/src/test/resources/navigation/declutter-contracts.v1.json", sync_wf)
 
         # Sync design tokens formats with Spotless, mints verified PR token, uses GIT_ASKPASS,
         # and keeps echo-loop prevention trailers intact.
@@ -469,6 +471,10 @@ class DispatchDesignUpstreamWorkflowTest(unittest.TestCase):
         )
         for expected_path in EXPECTED_SKIN_CONTROL_PATHS:
             self.assertIn(expected_path, watched_paths)
+        self.assertIn(
+            "app/src/test/resources/navigation/declutter-contracts.v1.json",
+            watched_paths,
+        )
 
         for pattern in watched_paths:
             proc = subprocess.run(

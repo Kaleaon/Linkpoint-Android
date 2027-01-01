@@ -595,7 +595,7 @@ internal class WorldScreenState(
     var mcpStatus by mutableStateOf(host.mcpStatus.value)
     var mcpPendingApprovals by mutableStateOf(host.mcpPendingApprovals.value)
     var mcpKillSwitchEngaged by mutableStateOf(host.mcpKillSwitchEngaged.value)
-    var vramBudgetMb by mutableIntStateOf(host.vramBudgetMb.value)
+    var effectiveVramBudgetMb by mutableIntStateOf(host.effectiveVramBudgetMb.value)
     var stereoEnabled by mutableStateOf(host.stereoPreviewEnabled.value)
     var batterySaver by mutableStateOf(host.batterySaverEnabled.value)
     var effectiveBatterySaver by mutableStateOf(
