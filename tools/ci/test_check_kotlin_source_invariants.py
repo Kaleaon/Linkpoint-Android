@@ -3850,16 +3850,17 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 ),
                 [],
             )
-            growth = check_ui_semantic_token_invariants(
-                root,
-                {"ScreenA.kt": two_pad},
-                minimal_manifest,
-                strict_manifest_checks=False,
-                ratcheted_allowlists=budget_one,
-            )
-            self.assertTrue(
-                any("exceeded legacy_literal_padding_allowlist budget (1 -> 2" in v for v in growth),
-                f"Expected growth violation, got: {growth}",
+            # Listed files are exempt without numeric count ceilings (commit a8f7389877 policy),
+            # while unlisted files fail and cleaned-up allowlist entries fail stale-entry pruning.
+            self.assertEqual(
+                check_ui_semantic_token_invariants(
+                    root,
+                    {"ScreenA.kt": two_pad},
+                    minimal_manifest,
+                    strict_manifest_checks=False,
+                    ratcheted_allowlists=budget_one,
+                ),
+                [],
             )
             slack = check_ui_semantic_token_invariants(
                 root,
@@ -3868,9 +3869,20 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 strict_manifest_checks=True,
                 ratcheted_allowlists=budget_two,
             )
+            self.assertFalse(
+                any("legacy_literal_padding_allowlist" in v or "ScreenA.kt" in v for v in slack),
+                f"Expected no count-ceiling slack violation, got: {slack}",
+            )
+            unlisted_pad = check_ui_semantic_token_invariants(
+                root,
+                {"ScreenB.kt": one_pad},
+                minimal_manifest,
+                strict_manifest_checks=False,
+                ratcheted_allowlists=budget_one,
+            )
             self.assertTrue(
-                any("over-sized legacy_literal_padding_allowlist budget (actual 1 < budget 2" in v for v in slack),
-                f"Expected slack violation, got: {slack}",
+                any("ScreenB.kt:1: literal >= 4.dp .padding(...)" in v for v in unlisted_pad),
+                f"Expected unlisted padding violation, got: {unlisted_pad}",
             )
             stale = check_ui_semantic_token_invariants(
                 root,
@@ -3884,7 +3896,8 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 f"Expected stale violation, got: {stale}",
             )
 
-            # Verify contentPadding, spacer, and inline override allowlists also enforce ceilings & stale pruning.
+            # Verify contentPadding, spacer, and inline override allowlists also enforce file-level
+            # burn-down (no count ceiling) and stale-entry pruning.
             two_content_pad = (
                 "fun A() {\n"
                 "    LazyColumn(contentPadding = PaddingValues(12.dp)) {}\n"
@@ -3902,16 +3915,37 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 legacy_ungated_multi_button_row_allowlist={},
                 inline_spacing_override_allowlist={},
             )
-            cp_growth = check_ui_semantic_token_invariants(
+            self.assertEqual(
+                check_ui_semantic_token_invariants(
+                    root,
+                    {"ScreenA.kt": two_content_pad},
+                    minimal_manifest,
+                    strict_manifest_checks=False,
+                    ratcheted_allowlists=cp_budget,
+                ),
+                [],
+            )
+            cp_unlisted = check_ui_semantic_token_invariants(
                 root,
-                {"ScreenA.kt": two_content_pad},
+                {"ScreenB.kt": two_content_pad},
                 minimal_manifest,
                 strict_manifest_checks=False,
                 ratcheted_allowlists=cp_budget,
             )
             self.assertTrue(
-                any("exceeded legacy_literal_content_padding_allowlist budget (1 -> 2" in v for v in cp_growth),
-                f"Expected contentPadding growth violation, got: {cp_growth}",
+                any("ScreenB.kt:2: literal >= 4.dp contentPadding = PaddingValues(...)" in v for v in cp_unlisted),
+                f"Expected unlisted contentPadding violation, got: {cp_unlisted}",
+            )
+            cp_stale = check_ui_semantic_token_invariants(
+                root,
+                {"ScreenA.kt": clean_src},
+                minimal_manifest,
+                strict_manifest_checks=True,
+                ratcheted_allowlists=cp_budget,
+            )
+            self.assertTrue(
+                any("stale legacy_literal_content_padding_allowlist entry" in v for v in cp_stale),
+                f"Expected stale contentPadding violation, got: {cp_stale}",
             )
 
             two_spacers = "fun A() { Spacer(Modifier.height(6.dp)); Spacer(Modifier.width(8.dp)) }\n"
@@ -3926,16 +3960,37 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 legacy_ungated_multi_button_row_allowlist={},
                 inline_spacing_override_allowlist={},
             )
-            spacer_growth = check_ui_semantic_token_invariants(
+            self.assertEqual(
+                check_ui_semantic_token_invariants(
+                    root,
+                    {"ScreenA.kt": two_spacers},
+                    minimal_manifest,
+                    strict_manifest_checks=False,
+                    ratcheted_allowlists=spacer_budget,
+                ),
+                [],
+            )
+            spacer_unlisted = check_ui_semantic_token_invariants(
                 root,
-                {"ScreenA.kt": two_spacers},
+                {"ScreenB.kt": two_spacers},
                 minimal_manifest,
                 strict_manifest_checks=False,
                 ratcheted_allowlists=spacer_budget,
             )
             self.assertTrue(
-                any("exceeded legacy_literal_spacer_allowlist budget (1 -> 2" in v for v in spacer_growth),
-                f"Expected spacer growth violation, got: {spacer_growth}",
+                any("ScreenB.kt:1: literal >= 4.dp Spacer(...)" in v for v in spacer_unlisted),
+                f"Expected unlisted spacer violation, got: {spacer_unlisted}",
+            )
+            spacer_stale = check_ui_semantic_token_invariants(
+                root,
+                {"ScreenA.kt": clean_src},
+                minimal_manifest,
+                strict_manifest_checks=True,
+                ratcheted_allowlists=spacer_budget,
+            )
+            self.assertTrue(
+                any("stale legacy_literal_spacer_allowlist entry" in v for v in spacer_stale),
+                f"Expected stale spacer violation, got: {spacer_stale}",
             )
 
             two_overrides = (
@@ -3955,16 +4010,37 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 legacy_ungated_multi_button_row_allowlist={},
                 inline_spacing_override_allowlist={"ScreenA.kt": 1},
             )
-            override_growth = check_ui_semantic_token_invariants(
+            self.assertEqual(
+                check_ui_semantic_token_invariants(
+                    root,
+                    {"ScreenA.kt": two_overrides},
+                    minimal_manifest,
+                    strict_manifest_checks=False,
+                    ratcheted_allowlists=override_budget,
+                ),
+                [],
+            )
+            override_unlisted = check_ui_semantic_token_invariants(
                 root,
-                {"ScreenA.kt": two_overrides},
+                {"ScreenB.kt": two_overrides},
                 minimal_manifest,
                 strict_manifest_checks=False,
                 ratcheted_allowlists=override_budget,
             )
             self.assertTrue(
-                any("exceeded inline_spacing_override_allowlist budget (1 -> 2" in v for v in override_growth),
-                f"Expected inline override growth violation, got: {override_growth}",
+                any("ScreenB.kt:2: inline spacing override marker" in v for v in override_unlisted),
+                f"Expected unlisted inline override violation, got: {override_unlisted}",
+            )
+            override_stale = check_ui_semantic_token_invariants(
+                root,
+                {"ScreenA.kt": clean_src},
+                minimal_manifest,
+                strict_manifest_checks=True,
+                ratcheted_allowlists=override_budget,
+            )
+            self.assertTrue(
+                any("stale inline_spacing_override_allowlist entry" in v for v in override_stale),
+                f"Expected stale inline override violation, got: {override_stale}",
             )
 
             # Non-spacing allowlists retain commit a8f7389877 policy (no count ceiling, no stale failure).

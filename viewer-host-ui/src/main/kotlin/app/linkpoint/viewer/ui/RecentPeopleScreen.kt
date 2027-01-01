@@ -730,7 +730,7 @@ private fun RecentPersonRow(
                             color = statusContentColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
                         )
                     }
                 }
@@ -1011,7 +1011,7 @@ private fun RecentPersonDetailPanel(
                         text = encounterSummary,
                         style = MaterialTheme.typography.bodySmall,
                         color = contentCs.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.cardPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     )
                 }
             }

@@ -238,7 +238,7 @@ fun InventoryActionBottomSheet(
                     )
 
                     ThemedHorizontalDivider(
-                        modifier = Modifier.padding(vertical = 4.dp),
+                        modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.microSpacing),
                     )
                 }
 
