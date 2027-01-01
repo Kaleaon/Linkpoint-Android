@@ -2429,7 +2429,6 @@ class LibraryAutoCopyBeforeWearTest {
         val libRootId = UUID.randomUUID()
         val libOutfitId = UUID.randomUUID()
         val personalOutfitId = UUID.randomUUID()
-        val simulatedPostDelayMs = 150L
 
         val libShirt = InventoryItem(
             id = UUID.randomUUID(),
@@ -2505,7 +2504,6 @@ class LibraryAutoCopyBeforeWearTest {
 
                     url.endsWith("/fetch") -> {
                         val _ = postCount.incrementAndGet()
-                        delay(simulatedPostDelayMs)
                         val requested = parseRequestedFolderIds(body)
                         val reply = mapOf(
                             "folders" to requested.map { fid -> llsdFolderEntry(fid, copiedByFolder[fid].orEmpty()) },
@@ -2564,17 +2562,11 @@ class LibraryAutoCopyBeforeWearTest {
                     ),
                 )
 
-                val startNs = System.nanoTime()
                 val result = session.wearOutfitFolderResult(personalOutfitId, replace = true)
-                val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
 
                 assertTrue("Expected Success, got $result", result is OutfitActionResult.Success)
                 assertEquals(4, (result as OutfitActionResult.Success).itemCount)
                 assertEquals("Expected 1 batched POST across 4 destination folders", 1, postCount.get())
-                assertTrue(
-                    "Expected batched refresh (${elapsedMs}ms) to beat serial 4-folder waterfall (${simulatedPostDelayMs * 4}ms)",
-                    elapsedMs < simulatedPostDelayMs * 3,
-                )
             } finally {
                 session.logout()
                 scope.cancel()

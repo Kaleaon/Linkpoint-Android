@@ -143,6 +143,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_revyl_config.py"
     "tools/ci/check_source_scraping_tests.py"
     "tools/ci/check_stranded_app_tests.py"
+    "tools/ci/check_test_determinism_guardrails.py"
     "tools/ci/check_test_fork_and_robolectric_guardrails.py"
     "tools/ci/check_test_shard_timings_manifest.py"
     "tools/ci/check_test_timeout_and_scope_guardrails.py"
@@ -958,6 +959,7 @@ run_scanners_parallel(
         ("check_test_shard_timings_manifest.py", app_test_shard_timings_args),
         ("check_helper_test_shard_timings_manifest.py", helper_test_shard_timings_args),
         ("check_test_timeout_and_scope_guardrails.py", ["--repo-root", repo_root_str]),
+        ("check_test_determinism_guardrails.py", ["--repo-root", repo_root_str]),
         ("check_polling_guardrail_coverage.py", ["--repo-root", repo_root_str]),
         ("check_overlay_snapshot_drift.py", ["--repo-root", repo_root_str]),
         ("check_trace_catalog_parity.py", ["--repo-root", repo_root_str]),

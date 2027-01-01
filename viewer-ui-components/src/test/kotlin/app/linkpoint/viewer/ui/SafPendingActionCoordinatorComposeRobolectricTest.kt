@@ -22,7 +22,7 @@ import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.data.SafPendingActionStore
-import kotlinx.coroutines.Dispatchers
+import app.linkpoint.core.liveIoTestDispatcher
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.After
@@ -205,7 +205,7 @@ class SafPendingActionCoordinatorComposeRobolectricTest {
             assertEquals("midnight.json", callbackMetadata)
 
             val writeResult = runBlocking {
-                withContext(Dispatchers.IO) {
+                withContext(liveIoTestDispatcher()) {
                     SafPendingActionStore.writeStagedPayloadToUri(
                         context = appContext,
                         uri = requireNotNull(callbackUri),
@@ -262,7 +262,7 @@ class SafPendingActionCoordinatorComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val writeResult = runBlocking {
-            withContext(Dispatchers.IO) {
+            withContext(liveIoTestDispatcher()) {
                 SafPendingActionStore.writeStagedPayloadToUri(
                     context = appContext,
                     uri = requireNotNull(callbackUri),

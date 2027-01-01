@@ -1034,6 +1034,15 @@
     <string name="core_notice_group_join_failed">그룹에 가입할 수 없습니다</string>
     <string name="core_notice_group_land_contribution_negative">토지 기여도는 음수일 수 없습니다.</string>
     <string name="core_notice_group_leave_failed">그룹에서 나갈 수 없습니다</string>
+    <string name="core_notice_guest_handoff_blocked_build_mutation">게스트 전달 모드가 활성화된 동안 오브젝트 편집 및 빌드가 차단됩니다.</string>
+    <string name="core_notice_guest_handoff_blocked_conference_chat">게스트 전달 모드가 활성화된 동안 발신 회의 채팅이 차단됩니다.</string>
+    <string name="core_notice_guest_handoff_blocked_group_chat">게스트 전달 모드가 활성화된 동안 발신 그룹 채팅이 차단됩니다.</string>
+    <string name="core_notice_guest_handoff_blocked_instant_message">게스트 전달 모드가 활성화된 동안 발신 인스턴트 메시지가 차단됩니다.</string>
+    <string name="core_notice_guest_handoff_blocked_inventory_mutation">게스트 전달 모드가 활성화된 동안 인벤토리 변경이 차단됩니다.</string>
+    <string name="core_notice_guest_handoff_blocked_local_chat">게스트 전달 모드가 활성화된 동안 발신 채팅이 차단됩니다.</string>
+    <string name="core_notice_guest_handoff_blocked_payment">게스트 전달 모드가 활성화된 동안 L$ 결제가 차단됩니다.</string>
+    <string name="core_notice_guest_handoff_blocked_social_mutation">게스트 전달 모드가 활성화된 동안 소셜 및 그룹 변경이 차단됩니다.</string>
+    <string name="core_notice_guest_handoff_blocked_teleport">게스트 전달 모드가 활성화된 동안 텔레포트가 차단됩니다.</string>
     <plurals name="core_notice_insufficient_balance">
         <item quantity="other">잔액이 부족합니다: L$%1$d 필요, 현재 L$%2$d 보유.</item>
     </plurals>

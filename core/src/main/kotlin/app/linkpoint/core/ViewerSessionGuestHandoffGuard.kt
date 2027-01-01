@@ -41,7 +41,7 @@ internal fun ViewerSession.isBlockedByGuestHandoff(action: GuestHandoffBlockedAc
     val _ = _notices.tryEmit(
         ViewerNotice.Error(
             text = action.userMessage,
-            typedReason = SessionNoticeReason.Generic(action.userMessage),
+            typedReason = SessionNoticeReason.GuestHandoffBlocked(action),
             expectedUserError = true,
         ),
     )

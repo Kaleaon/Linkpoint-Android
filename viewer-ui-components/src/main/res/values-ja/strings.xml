@@ -1034,6 +1034,15 @@
     <string name="core_notice_group_join_failed">グループに参加できませんでした</string>
     <string name="core_notice_group_land_contribution_negative">土地の貢献量は負の値にできません。</string>
     <string name="core_notice_group_leave_failed">グループを脱退できませんでした</string>
+    <string name="core_notice_guest_handoff_blocked_build_mutation">ゲスト引き渡しモードが有効な間はオブジェクトの編集と建築がブロックされます。</string>
+    <string name="core_notice_guest_handoff_blocked_conference_chat">ゲスト引き渡しモードが有効な間は送信会議チャットがブロックされます。</string>
+    <string name="core_notice_guest_handoff_blocked_group_chat">ゲスト引き渡しモードが有効な間は送信グループチャットがブロックされます。</string>
+    <string name="core_notice_guest_handoff_blocked_instant_message">ゲスト引き渡しモードが有効な間は送信インスタントメッセージがブロックされます。</string>
+    <string name="core_notice_guest_handoff_blocked_inventory_mutation">ゲスト引き渡しモードが有効な間はインベントリの変更がブロックされます。</string>
+    <string name="core_notice_guest_handoff_blocked_local_chat">ゲスト引き渡しモードが有効な間は送信チャットがブロックされます。</string>
+    <string name="core_notice_guest_handoff_blocked_payment">ゲスト引き渡しモードが有効な間はL$の支払いがブロックされます。</string>
+    <string name="core_notice_guest_handoff_blocked_social_mutation">ゲスト引き渡しモードが有効な間はソーシャルおよびグループの変更がブロックされます。</string>
+    <string name="core_notice_guest_handoff_blocked_teleport">ゲスト引き渡しモードが有効な間はテレポートがブロックされます。</string>
     <plurals name="core_notice_insufficient_balance">
         <item quantity="other">残高が不足しています: L$%1$d 必要ですが、残高は L$%2$d です。</item>
     </plurals>
