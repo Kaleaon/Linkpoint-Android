@@ -379,6 +379,24 @@ class GridSearchFilterAndLandTest {
                 eventDayOffset = 1,
             ).activeFilterCount(GridSearchTab.EVENTS),
         )
+
+        // Places default sort (DEFAULT and DWELL_DESC) must not inflate Places or Land Sales counts.
+        assertEquals(0, GridSearchFilter(sortOrder = GridSearchSortOrder.DEFAULT).activeFilterCount(GridSearchTab.PLACES))
+        assertEquals(0, GridSearchFilter(sortOrder = GridSearchSortOrder.DWELL_DESC).activeFilterCount(GridSearchTab.PLACES))
+        assertEquals(1, GridSearchFilter(sortOrder = GridSearchSortOrder.NAME_ASC).activeFilterCount(GridSearchTab.PLACES))
+        assertEquals(0, GridSearchFilter(sortOrder = GridSearchSortOrder.DWELL_DESC).activeFilterCount(GridSearchTab.LAND_SALES))
+        assertEquals(1, GridSearchFilter(sortOrder = GridSearchSortOrder.PRICE_ASC).activeFilterCount(GridSearchTab.LAND_SALES))
+
+        // Places NAME_ASC must emit DFQ_PLACES | DFQ_NAME_SORT | DFQ_SORT_ASC | maturity flags.
+        val placesNameSort = GridSearchFilter(sortOrder = GridSearchSortOrder.NAME_ASC)
+        assertEquals(
+            GridSearchFilter.DFQ_PLACES or
+                GridSearchFilter.DFQ_NAME_SORT or
+                GridSearchFilter.DFQ_SORT_ASC or
+                GridSearchFilter.DFQ_INC_PG or
+                GridSearchFilter.DFQ_INC_MATURE,
+            placesNameSort.placesQueryFlags(),
+        )
     }
 
     @Test
