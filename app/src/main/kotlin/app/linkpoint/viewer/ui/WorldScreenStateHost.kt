@@ -635,6 +635,7 @@ internal class WorldScreenState(
     var rlvaEnabled by mutableStateOf(host.rlvaEnabled.value)
     var rlvaRestrictions by mutableStateOf(host.session.rlvaRestrictions.value)
     var allowAvatarNames by mutableStateOf(true)
+    var allowAnyAvatarNameplates by mutableStateOf(true)
     var effectiveShowAvatarNameplates by mutableStateOf(true)
     var complexityXRayEnabled by mutableStateOf(host.complexityXRayEnabled.value)
     var objectBudgetXRayEnabled by mutableStateOf(host.objectBudgetXRayEnabled.value)
