@@ -1248,6 +1248,7 @@ private fun QuickPrefsOverlaysHost(
     showSoundSheet: Boolean,
     onDismissSoundSheet: () -> Unit,
 ) {
+    val developerModeEnabled by host.developerModeEnabled.collectAsStateWithLifecycle()
     if (showAddSettingSheet) {
         QuickPrefsAddSettingSheet(
             pinnedPrefKeys = remember(normalizedLayout) {
@@ -1260,6 +1261,7 @@ private fun QuickPrefsOverlaysHost(
                 host.updateQuickPrefsLayoutSettings { it.unpinControl(prefKey) }
             },
             onDismiss = onDismissAddSettingSheet,
+            developerModeEnabled = developerModeEnabled,
         )
     }
 
