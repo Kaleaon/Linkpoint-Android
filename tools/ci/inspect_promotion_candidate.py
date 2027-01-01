@@ -216,6 +216,8 @@ def validate_candidate_provenance(
 
         effective_root = repo_root if repo_root is not None else Path.cwd()
         manifest_path = effective_root / "tools" / "ci" / "canonical_workloads.json"
+        if repo_root is None and not manifest_path.is_file():
+            manifest_path = Path(__file__).resolve().parents[2] / "tools" / "ci" / "canonical_workloads.json"
         try:
             manifest = report_benchmarks.load_canonical_workloads(manifest_path)
         except (OSError, ValueError) as exc:

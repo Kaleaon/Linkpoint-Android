@@ -2,6 +2,11 @@ package app.linkpoint.viewer
 
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.SessionActionResult
+import app.linkpoint.core.scene.StudioPlanPersistedManifestRef
+import app.linkpoint.core.scene.StudioPlanPreflightBlocker
+import app.linkpoint.core.scene.StudioPlanPreflightResult
+import app.linkpoint.core.scene.StudioPlanRezFailureReason
+import app.linkpoint.core.scene.StudioPlanRezInterruptionReason
 import app.linkpoint.core.scene.StudioPlanRezOutcome
 import app.linkpoint.viewer.data.OfflineOutboxItemStatus
 import app.linkpoint.viewer.data.OfflineOutboxPayload
@@ -105,5 +110,88 @@ class StudioBuildOutboxGatewayMappingTest {
         val remaining = store.loadItems(scope).single()
         assertEquals(OfflineOutboxItemStatus.FAILED, remaining.status)
         assertEquals(OfflineOutboxSyncFailureCode.BUILD_LINKSET_WARNINGS, remaining.lastErrorCode)
+    }
+
+    @Test
+    fun mapsInPlaceUpdateApprovalBlockerAndPreservesPersistedManifestAcrossNonCleanOutcomes() {
+        val persisted = StudioPlanPersistedManifestRef(
+            projectId = "isolated-proj-42",
+            provenanceToken = "tok-abc-42",
+        )
+
+        val inPlaceBlocked = StudioPlanRezOutcome.Blocked(
+            preflight = StudioPlanPreflightResult(
+                canCreateObjects = true,
+                remainingPrims = 90,
+                requiredPrims = 1,
+                parcelName = "Sandbox",
+                blockers = listOf(StudioPlanPreflightBlocker.InPlaceUpdateApprovalRequired(updateCount = 2)),
+            ),
+        )
+        assertEquals(
+            StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_IN_PLACE_UPDATE_APPROVAL_REQUIRED),
+            mapStudioPlanRezOutcomeToGatewayResult(inPlaceBlocked),
+        )
+
+        val linksetWarningWithManifest = StudioPlanRezOutcome.Completed(
+            rezzedCount = 2,
+            linked = false,
+            uploadedTexturesCount = 0,
+            localIds = listOf(1L, 2L),
+            unconfirmedLinksetCount = 1,
+            persistedManifest = persisted,
+        )
+        assertEquals(
+            StudioBuildSyncGatewayResult.Failed(
+                code = OfflineOutboxSyncFailureCode.BUILD_LINKSET_WARNINGS,
+                persistedProjectId = "isolated-proj-42",
+                persistedManifestProvenanceToken = "tok-abc-42",
+            ),
+            mapStudioPlanRezOutcomeToGatewayResult(linksetWarningWithManifest),
+        )
+
+        val interrupted = StudioPlanRezOutcome.Interrupted(
+            rezzedCount = 1,
+            localIds = listOf(1L),
+            interruptionReason = StudioPlanRezInterruptionReason.ConnectionLost,
+            persistedManifest = persisted,
+        )
+        assertEquals(
+            StudioBuildSyncGatewayResult.Failed(
+                code = OfflineOutboxSyncFailureCode.BUILD_SYNC_INTERRUPTED,
+                persistedProjectId = "isolated-proj-42",
+                persistedManifestProvenanceToken = "tok-abc-42",
+            ),
+            mapStudioPlanRezOutcomeToGatewayResult(interrupted),
+        )
+
+        val cancelled = StudioPlanRezOutcome.Cancelled(
+            rezzedCount = 1,
+            localIds = listOf(1L),
+            persistedManifest = persisted,
+        )
+        assertEquals(
+            StudioBuildSyncGatewayResult.Failed(
+                code = OfflineOutboxSyncFailureCode.BUILD_SYNC_INTERRUPTED,
+                persistedProjectId = "isolated-proj-42",
+                persistedManifestProvenanceToken = "tok-abc-42",
+            ),
+            mapStudioPlanRezOutcomeToGatewayResult(cancelled),
+        )
+
+        val failed = StudioPlanRezOutcome.Failed(
+            rezzedCount = 1,
+            localIds = listOf(1L),
+            failureReason = StudioPlanRezFailureReason.UnexpectedError,
+            persistedManifest = persisted,
+        )
+        assertEquals(
+            StudioBuildSyncGatewayResult.Failed(
+                code = OfflineOutboxSyncFailureCode.SYNC_FAILED,
+                persistedProjectId = "isolated-proj-42",
+                persistedManifestProvenanceToken = "tok-abc-42",
+            ),
+            mapStudioPlanRezOutcomeToGatewayResult(failed),
+        )
     }
 }
