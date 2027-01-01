@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.audio.AudioUploadTranscoder
+import app.linkpoint.core.audio.SplitSoundChunk
 import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AssetUploadResult
@@ -211,6 +212,9 @@ internal class BulkUploadController(
     fun clear() {
         activeIngestJobs.forEach { it.cancel() }
         activeIngestJobs.clear()
+        queue.forEach { entry ->
+            entry.stagedFilePath?.let { path -> val _ = runCatching { File(path).delete() } }
+        }
         val prevDir = batchDirPath
         batchDirPath = null
         if (!prevDir.isNullOrBlank()) {
@@ -393,6 +397,38 @@ internal class BulkUploadController(
         }
         jobRef = job
         val _ = activeIngestJobs.add(job)
+    }
+
+    /**
+     * Stages pre-sliced sound chunks from the Waveform Sound Studio into temporary WAV files
+     * and enqueues them into the bulk upload queue so residents receive itemized L$ quotes per chunk.
+     */
+    fun enqueueSoundChunks(
+        chunks: List<SplitSoundChunk>,
+        bvhOptions: BvhEncodeOptions,
+        onBeforeEnqueue: () -> Unit = {},
+    ) {
+        if (chunks.isEmpty()) return
+        onBeforeEnqueue()
+        scope.launch {
+            preparing = true
+            val staged = withContext(Dispatchers.IO) {
+                val stagingDir = File(ctx.cacheDir, "sound_studio_chunks").apply { val _ = mkdirs() }
+                chunks.map { chunk ->
+                    val safeFileName = "${chunk.plan.suggestedName}.wav"
+                    val outFile = File(stagingDir, "${UUID.randomUUID()}_$safeFileName")
+                    outFile.writeBytes(chunk.wavBytes)
+                    Triple(Uri.fromFile(outFile), safeFileName, outFile.absolutePath)
+                }
+            }
+            enqueueUris(
+                uris = staged.map { it.first },
+                preferredKind = UploadAssetKind.SOUND,
+                bvhOptions = bvhOptions,
+                displayNames = staged.map { it.second },
+                stagedPaths = staged.map { it.third },
+            )
+        }
     }
 
     fun quoteAndConfirm(

@@ -1569,6 +1569,40 @@
     <string name="upload_mic_status_recording">Запись</string>
     <string name="upload_mic_stop">Стоп</string>
     <string name="upload_mic_stop_play">Остановить предпросмотр</string>
+    <plurals name="upload_mic_studio_autosplit_summary">
+        <item quantity="one">%1$d фрагмент (%2$.1f с) · Общая комиссия загрузки L$%3$d</item>
+        <item quantity="few">%1$d фрагмента (по %2$.1f с) · Общая комиссия загрузки L$%3$d</item>
+        <item quantity="many">%1$d фрагментов (по %2$.1f с) · Общая комиссия загрузки L$%3$d</item>
+        <item quantity="other">%1$d фрагмента (по %2$.1f с) · Общая комиссия загрузки L$%3$d</item>
+    </plurals>
+    <string name="upload_mic_studio_autosplit_title">Авторазделение для Second Life</string>
+    <string name="upload_mic_studio_chunk_label">Фрагмент %1$d · %2$.1f с</string>
+    <string name="upload_mic_studio_copy_lsl">Копировать LSL</string>
+    <string name="upload_mic_studio_elapsed_max">%1$.1f с / %2$.0f с</string>
+    <string name="upload_mic_studio_fade_in">Нарастание</string>
+    <string name="upload_mic_studio_fade_out">Затухание</string>
+    <string name="upload_mic_studio_loop">Повтор</string>
+    <string name="upload_mic_studio_lsl_done">Готово</string>
+    <string name="upload_mic_studio_lsl_preview_title">Последовательный плеер LSL</string>
+    <string name="upload_mic_studio_lsl_toggle_label">Создать LSL-скрипт последовательного воспроизведения</string>
+    <string name="upload_mic_studio_normalize">Нормализация</string>
+    <string name="upload_mic_studio_preview_lsl">Просмотр LSL</string>
+    <plurals name="upload_mic_studio_queue_chunks">
+        <item quantity="one">Добавить %1$d фрагмент в очередь</item>
+        <item quantity="few">Добавить %1$d фрагмента в очередь</item>
+        <item quantity="many">Добавить %1$d фрагментов в очередь</item>
+        <item quantity="other">Добавить %1$d фрагмента в очередь</item>
+    </plurals>
+    <plurals name="upload_mic_studio_queue_chunks_lsl">
+        <item quantity="one">Добавить %1$d фрагмент + LSL в очередь</item>
+        <item quantity="few">Добавить %1$d фрагмента + LSL в очередь</item>
+        <item quantity="many">Добавить %1$d фрагментов + LSL в очередь</item>
+        <item quantity="other">Добавить %1$d фрагмента + LSL в очередь</item>
+    </plurals>
+    <string name="upload_mic_studio_selected_duration">Выбрано %1$.1f с</string>
+    <string name="upload_mic_studio_subtitle">44,1 кГц моно PCM · Second Life / OpenSim</string>
+    <string name="upload_mic_studio_trim_end_a11y">Маркер конца обрезки</string>
+    <string name="upload_mic_studio_trim_start_a11y">Маркер начала обрезки</string>
     <string name="upload_mic_use_clip">Использовать запись</string>
     <string name="upload_pbr_apply_after_upload">Применить к грани предпросмотра после загрузки</string>
     <string name="upload_pbr_error_incomplete_texture_set">Неполный набор подтверждённых текстур</string>

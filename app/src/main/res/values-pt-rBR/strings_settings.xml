@@ -167,6 +167,7 @@
     <string name="enum_palette_family_daylight">Luz do dia</string>
     <string name="enum_palette_family_dynamic">Dinâmico</string>
     <string name="enum_palette_family_metal_jewel">Metal e joia</string>
+    <string name="enum_palette_family_modern_dark">Moderno e escuro</string>
     <string name="enum_palette_family_terminal_neon">Terminal e neon</string>
     <string name="enum_parcel_admin_tab_access">Acesso e devolução</string>
     <string name="enum_parcel_admin_tab_environment">Ambiente</string>
