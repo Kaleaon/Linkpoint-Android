@@ -3168,12 +3168,12 @@ class RezStudioPlanWizardComposeRobolectricTest {
                     initialProject = project,
                     manifestStore = manifestStore,
                     accountScope = accountScope,
-                    onQueueOfflineBuild = { _, _, _, resolution, token, allowInPlace, _ ->
+                    onQueueOfflineBuild = { _, _, _, _, resolution, token, allowInPlace ->
                         capturedResolution = resolution
                         capturedToken = token
                         capturedAllowInPlace = allowInPlace
                         queueInvoked = true
-                        OfflineOutboxResult.Ok(Unit)
+                        OfflineOutboxResult.Error(OfflineOutboxError.QUEUE_FULL, "Queue is full")
                     },
                 )
             }
@@ -3187,7 +3187,7 @@ class RezStudioPlanWizardComposeRobolectricTest {
         composeRule.waitUntil(timeoutMillis = 10_000L) { queueInvoked }
         assertEquals("tok-wizard-999", capturedToken)
         assertEquals(false, capturedAllowInPlace)
-        assertEquals(StudioBuildConflictResolution.STOP_AND_ASK, capturedResolution)
+        assertEquals(StudioBuildConflictResolution.PAUSE_ON_CONFLICT, capturedResolution)
     }
 
     companion object {
@@ -3295,3 +3295,4 @@ class RezStudioPlanWizardComposeRobolectricTest {
         }
     }
 }
+
