@@ -478,7 +478,6 @@ private fun DrawScope.drawProjectedWorldLabels(
     val pinUnselectedStemAlpha = resolveProjectedSpatialPinStemAlpha(look, isSelected = false)
     val pinStemCap = resolveProjectedSpatialPinStemCap(look)
     val showPinShadowRing = shouldDrawProjectedSpatialPinShadowRing(look)
-    val metadataBorderAlpha = resolveProjectedMetadataBorderAlpha(look)
     val chamferCutPx = frameStyle.chamferCutDp.toPx()
     val edgeInset = 8.dp.toPx()
     val minLeftBound = safeLeftPx + edgeInset
@@ -1190,7 +1189,7 @@ private fun DrawScope.drawProjectedWorldLabels(
                 chamferCutPx = chamferCutPx,
                 cornerRadiusPx = minOf(pillH * 0.5f, maxNameplateCornerPx),
                 fillColor = nameplateFill,
-                borderColor = metaAccentColor.copy(alpha = metadataBorderAlpha),
+                borderColor = resolveProjectedMetadataBorderColor(metaAccentColor, look),
                 borderWidthPx = maxOf(borderWidth, labelBorderWidth),
                 useAeroGloss = frameStyle.useAeroGloss,
                 useFrostedGlass = frameStyle.useFrostedGlass,

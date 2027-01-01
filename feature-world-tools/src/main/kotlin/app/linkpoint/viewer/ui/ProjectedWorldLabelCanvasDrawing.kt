@@ -128,7 +128,8 @@ fun resolveSharpProjectedLabelBorderColor(
     alphaScale: Float = 1f,
 ): Color {
     val clampedScale = alphaScale.coerceIn(0f, 1f)
-    if (frameStyle.borderColor.alpha >= 1f) {
+    val useOpaqueHudBorders = frameStyle.borderColor.alpha >= 1f
+    if (useOpaqueHudBorders) {
         val minAlpha = (frameStyle.borderColor.alpha * clampedScale).coerceIn(0f, 1f)
         if (borderColor.alpha < minAlpha) {
             return borderColor.copy(alpha = minAlpha)

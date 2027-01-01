@@ -80,6 +80,25 @@ fun resolveProjectedMetadataBorderAlpha(
 }
 
 /**
+ * Resolves the border color for projected render metadata badges.
+ *
+ * Opaque overlay profiles (`look.hudOverlaySurfaceAlpha >= 1f`, including Brutalist mode) honor
+ * [ResolvedLook.hudOverlayBorderAlpha] (`1f` in Brutalist); other packs retain `0.85f`.
+ */
+fun resolveProjectedMetadataBorderColor(
+    baseColor: Color,
+    look: ResolvedLook,
+): Color {
+    val useOpaqueHudBorders = look.hudOverlaySurfaceAlpha >= 1f
+    val borderAlpha = if (useOpaqueHudBorders) {
+        look.hudOverlayBorderAlpha.coerceIn(0f, 1f)
+    } else {
+        resolveProjectedMetadataBorderAlpha(look)
+    }
+    return baseColor.copy(alpha = borderAlpha)
+}
+
+/**
  * Resolves the anchor stem alpha for projected spatial pins.
  *
  * Opaque overlay profiles (`look.hudOverlaySurfaceAlpha >= 1f`, including Brutalist mode) honor
