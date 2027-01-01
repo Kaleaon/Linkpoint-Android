@@ -499,88 +499,109 @@ fun ChatScreen(host: ViewerHost) {
             ),
     ) {
         ChatRootLiveRegionAnnouncer(host = host)
-        Column(Modifier.fillMaxSize()) {
-            ChatScreenTopBanners(
-                host = host,
-                isConnected = isConnected,
-                scope = scope,
-                chatContext = chatContext,
-            )
-            val readingMeasure = effectiveResponsiveMaxWidth(
-                maxWidth = 760.dp,
-                lookMeasure = LocalLinkpointLook.current.measure,
-            )
-            if (shouldShowChatVoiceBar(voiceState = voiceState, pttActive = voicePttActive)) {
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    ChatVoiceBar(
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val foldTopBannersIntoLocalTranscript = activeSubView == "local" &&
+                shouldFoldChatTopChromeIntoTranscript(
+                    availableHeight = maxHeight,
+                    effectiveFontScale = app.linkpoint.viewer.theme.currentEffectiveFontScale(),
+                )
+            Column(Modifier.fillMaxSize()) {
+                if (!foldTopBannersIntoLocalTranscript) {
+                    ChatScreenTopBanners(
                         host = host,
-                        activeSubView = activeSubView,
-                        onOpenControls = { showVoiceControlsSheet = true },
-                        activeImName = activeImThreadName,
-                        activeGroupName = activeGroupThreadName,
-                        modifier = Modifier
-                            .widthIn(max = readingMeasure)
-                            .fillMaxWidth()
-                            .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
+                        isConnected = isConnected,
+                        scope = scope,
+                        chatContext = chatContext,
                     )
                 }
-            }
-            when (activeSubView) {
-                "local" -> {
-                    ScopedChatStreamCollector(
-                        chatFlow = host.session.chat,
-                        filter = ::filterLocalChatEntries,
-                    ) { localLines ->
-                        LocalChat(
+                val readingMeasure = effectiveResponsiveMaxWidth(
+                    maxWidth = 760.dp,
+                    lookMeasure = LocalLinkpointLook.current.measure,
+                )
+                if (shouldShowChatVoiceBar(voiceState = voiceState, pttActive = voicePttActive)) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ChatVoiceBar(
                             host = host,
-                            lines = localLines,
-                            isConnected = isConnected,
-                            searchState = localSearchState,
-                            onOpenFullLog = { openLogsSheet() },
-                            onSearchOlderLogs = { query -> openLogsSheet(ChatLogStore.CHANNEL_LOCAL, query) },
+                            activeSubView = activeSubView,
+                            onOpenControls = { showVoiceControlsSheet = true },
+                            activeImName = activeImThreadName,
+                            activeGroupName = activeGroupThreadName,
+                            modifier = Modifier
+                                .widthIn(max = readingMeasure)
+                                .fillMaxWidth()
+                                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
                         )
                     }
                 }
+                when (activeSubView) {
+                    "local" -> {
+                        ScopedChatStreamCollector(
+                            chatFlow = host.session.chat,
+                            filter = ::filterLocalChatEntries,
+                        ) { localLines ->
+                            LocalChat(
+                                host = host,
+                                lines = localLines,
+                                isConnected = isConnected,
+                                searchState = localSearchState,
+                                onOpenFullLog = { openLogsSheet() },
+                                onSearchOlderLogs = { query -> openLogsSheet(ChatLogStore.CHANNEL_LOCAL, query) },
+                                compactHeaderContent = if (foldTopBannersIntoLocalTranscript) {
+                                    {
+                                        ChatScreenTopBanners(
+                                            host = host,
+                                            isConnected = isConnected,
+                                            scope = scope,
+                                            chatContext = chatContext,
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                            )
+                        }
+                    }
 
-                "im" -> {
-                    ScopedChatStreamCollector(
-                        chatFlow = host.session.chat,
-                        filter = ::filterImChatEntries,
-                    ) { imLines ->
-                        Messages(
+                    "im" -> {
+                        ScopedChatStreamCollector(
+                            chatFlow = host.session.chat,
+                            filter = ::filterImChatEntries,
+                        ) { imLines ->
+                            Messages(
+                                host = host,
+                                ims = imLines,
+                                target = target,
+                                isConnected = isConnected,
+                                conferenceTarget = conferenceTarget,
+                                onOpenFullLog = { openLogsSheet() },
+                                onSearchOlderLogs = { channelKey, query -> openLogsSheet(channelKey, query) },
+                                onActiveImChanged = { activeImThreadName = it },
+                                onActiveImRecipientChanged = { dragDropState.openImRecipient = it },
+                                onActiveConferenceIdChanged = { dragDropState.openConferenceId = it },
+                                onActiveConversationChanged = { host.setQuickReplyOpenConversation(it) },
+                                onThreadOpenChanged = { isImOrConferenceThreadOpen = it },
+                            )
+                        }
+                    }
+
+                    else -> {
+                        val residentFallback = stringResource(R.string.notif_fallback_resident)
+                        GroupsChat(
                             host = host,
-                            ims = imLines,
-                            target = target,
+                            groupTarget = groupTarget,
                             isConnected = isConnected,
-                            conferenceTarget = conferenceTarget,
                             onOpenFullLog = { openLogsSheet() },
                             onSearchOlderLogs = { channelKey, query -> openLogsSheet(channelKey, query) },
-                            onActiveImChanged = { activeImThreadName = it },
-                            onActiveImRecipientChanged = { dragDropState.openImRecipient = it },
-                            onActiveConferenceIdChanged = { dragDropState.openConferenceId = it },
+                            onActiveGroupChanged = { activeGroupThreadName = it },
+                            onActiveGroupIdChanged = { dragDropState.openGroupId = it },
                             onActiveConversationChanged = { host.setQuickReplyOpenConversation(it) },
-                            onThreadOpenChanged = { isImOrConferenceThreadOpen = it },
+                            onThreadOpenChanged = { isGroupThreadOpen = it },
+                            onSendIm = { id, name -> openDirectImThread(host, id, name, residentFallback) },
                         )
                     }
-                }
-
-                else -> {
-                    val residentFallback = stringResource(R.string.notif_fallback_resident)
-                    GroupsChat(
-                        host = host,
-                        groupTarget = groupTarget,
-                        isConnected = isConnected,
-                        onOpenFullLog = { openLogsSheet() },
-                        onSearchOlderLogs = { channelKey, query -> openLogsSheet(channelKey, query) },
-                        onActiveGroupChanged = { activeGroupThreadName = it },
-                        onActiveGroupIdChanged = { dragDropState.openGroupId = it },
-                        onActiveConversationChanged = { host.setQuickReplyOpenConversation(it) },
-                        onThreadOpenChanged = { isGroupThreadOpen = it },
-                        onSendIm = { id, name -> openDirectImThread(host, id, name, residentFallback) },
-                    )
                 }
             }
         }
@@ -836,6 +857,7 @@ internal fun BubbleChatPanel(
             shape = RectangleShape,
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             useDefaultBorder = false,
+            allowBorderlessInBrutalist = true,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
@@ -872,6 +894,7 @@ internal fun BubbleChatPanel(
                 containerColor = MaterialTheme.colorScheme.errorContainer,
                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
                 useDefaultBorder = false,
+                allowBorderlessInBrutalist = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("bubble_chat_disconnected_banner"),

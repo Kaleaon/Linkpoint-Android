@@ -408,6 +408,13 @@ class CatalogOverlayVisualSnapshotTest {
                 activeEntry = entry
             }
             advanceDeterministicFrames()
+            if (entry.surfaceId == "parcel_budget_inspector_sheet") {
+                val deadlineMs = System.currentTimeMillis() + 2_000L
+                while (!app.host.parcelBudgetSnapshotState.value.initialized && System.currentTimeMillis() < deadlineMs) {
+                    Thread.sleep(10L)
+                }
+                advanceDeterministicFrames(initialFrames = 2, settleTimeMs = 0L, finalFrames = 2)
+            }
             if (config.imeBottomDp > 0f) {
                 val imeBottomPx = (config.imeBottomDp * composeRule.density.density).toInt()
                 val imeInsets = WindowInsetsCompat.Builder()
@@ -457,9 +464,14 @@ class CatalogOverlayVisualSnapshotTest {
             observedViolations = allObservedViolations,
             screenIds = entries.mapTo(linkedSetOf()) { it.surfaceId },
         )
+        val layoutFailures = mutableListOf<String>()
+        VisualSnapshotTestSupport.enforceLayoutInvariantEvaluation(
+            evaluation = evaluation,
+            collectFailures = layoutFailures,
+        )
         val failureMessage = buildString {
-            if (!evaluation.isClean) {
-                append(evaluation.formatFailureReport())
+            if (layoutFailures.isNotEmpty()) {
+                append(layoutFailures.joinToString("\n"))
             }
             if (snapshotFailures.isNotEmpty()) {
                 if (isNotEmpty() && !endsWith('\n')) {
@@ -471,7 +483,7 @@ class CatalogOverlayVisualSnapshotTest {
         }
         assertTrue(
             failureMessage,
-            evaluation.isClean && snapshotFailures.isEmpty(),
+            layoutFailures.isEmpty() && snapshotFailures.isEmpty(),
         )
     }
 
