@@ -767,6 +767,7 @@ class WearUiAudioComposeTest {
         composeRule.setContent {
             CompositionLocalProvider(LocalWearFeedback provides { cue -> emittedCues += cue }) {
                 WearCameraScreen(
+                    isConnected = true,
                     cameraStatus = cameraStatus,
                     listState = rememberTransformingLazyColumnState(),
                     isSending = false,
@@ -1117,6 +1118,7 @@ class WearUiAudioComposeTest {
                 ) {
                     CompositionLocalProvider(LocalView provides realView) {
                         WearCameraScreen(
+                            isConnected = true,
                             cameraStatus = cameraStatus,
                             listState = rememberTransformingLazyColumnState(),
                             isSending = false,

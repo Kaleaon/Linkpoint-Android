@@ -426,6 +426,28 @@ fun ParcelBudgetInspectorSheet(
 
     val parcelKey = snapshotState.scope
     val snapshot = snapshotState.snapshot
+    var lastValidParcelKey by remember { mutableStateOf(parcelKey) }
+    val parcelKeyChanged = parcelKey != null && lastValidParcelKey != null && parcelKey != lastValidParcelKey
+    val effectiveHighlightedLocalId = highlightedLocalId?.takeIf {
+        parcelKey != null && !parcelKeyChanged
+    }
+    LaunchedEffect(parcelKey, snapshotState.initialized) {
+        if (parcelKey == null) {
+            if (snapshotState.initialized) {
+                lastValidParcelKey = null
+                if (host.parcelBudgetFocusLocalId.value != null) {
+                    host.clearParcelBudgetFocusLocalId()
+                }
+            }
+        } else {
+            if (lastValidParcelKey != null && lastValidParcelKey != parcelKey) {
+                if (host.parcelBudgetFocusLocalId.value != null) {
+                    host.clearParcelBudgetFocusLocalId()
+                }
+            }
+            lastValidParcelKey = parcelKey
+        }
+    }
     val canManage = remember(parcelKey, parcel) {
         parcelKey?.let(host.session::canReturnParcelBudgetObjects) == true
     }
@@ -546,7 +568,7 @@ fun ParcelBudgetInspectorSheet(
                 getObjectCostAvailable = hasObjectCostCap,
                 landResourcesAvailable = hasLandResourcesCap,
                 activeBeacon = activeBeacon,
-                highlightedLocalId = highlightedLocalId,
+                highlightedLocalId = effectiveHighlightedLocalId,
                 onRefresh = {
                     costScanFeedback = AsyncActionFeedback.Idle
                     landResourcesFeedback = AsyncActionFeedback.Idle

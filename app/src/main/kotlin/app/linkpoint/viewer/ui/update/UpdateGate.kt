@@ -55,7 +55,7 @@ internal fun UpdateGate(
     when (val s = state) {
         is UpdateUiState.Available -> ThemedAlertDialog(
             onDismissRequest = { controller.dismiss() },
-            title = { Text(stringResource(R.string.shell_update_available_title)) },
+            title = stringResource(R.string.shell_update_available_title),
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing)) {
                     Text(
@@ -109,7 +109,7 @@ internal fun UpdateGate(
                 usePlatformDefaultWidth = false,
                 decorFitsSystemWindows = false,
             ),
-            title = { Text(stringResource(R.string.shell_update_downloading_title)) },
+            title = stringResource(R.string.shell_update_downloading_title),
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing)) {
                     if (s.total > 0) {
@@ -145,7 +145,7 @@ internal fun UpdateGate(
 
         is UpdateUiState.ReadyToInstall -> ThemedAlertDialog(
             onDismissRequest = { controller.dismiss() },
-            title = { Text(stringResource(R.string.shell_update_ready_title)) },
+            title = stringResource(R.string.shell_update_ready_title),
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing)) {
                     Text(
@@ -192,7 +192,7 @@ internal fun UpdateGate(
 
         is UpdateUiState.NeedsInstallPermission -> ThemedAlertDialog(
             onDismissRequest = { controller.dismiss() },
-            title = { Text(stringResource(R.string.shell_update_permission_title)) },
+            title = stringResource(R.string.shell_update_permission_title),
             text = {
                 Text(
                     stringResource(R.string.shell_update_permission_body),
@@ -228,7 +228,7 @@ internal fun UpdateGate(
 
         is UpdateUiState.Failed -> ThemedAlertDialog(
             onDismissRequest = { controller.dismiss() },
-            title = { Text(stringResource(R.string.shell_update_failed_title)) },
+            title = stringResource(R.string.shell_update_failed_title),
             text = {
                 Text(
                     s.message.asString(),

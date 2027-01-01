@@ -9,6 +9,7 @@ import app.linkpoint.core.login.GridHealthProbeCache
 import app.linkpoint.core.login.GridHealthProbeResult
 import app.linkpoint.core.login.GridInfoClient
 import app.linkpoint.core.login.GridLiveInfo
+import app.linkpoint.core.login.ProbedGridInfo
 import app.linkpoint.core.mcp.McpPermissionProfile
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.AutoReconnectController
@@ -139,6 +140,12 @@ interface ViewerHostAccountGridDomain {
     val gridHealthRefreshing: StateFlow<Boolean>
     var gridHealthProberOverride: (suspend (List<Grid>) -> Map<String, GridHealthProbeResult>)?
     suspend fun probeAllSavedOnlineGrids(forceRefresh: Boolean = false): Map<String, GridHealthProbeResult>
+    suspend fun probeCustomGridInfo(
+        rawUri: String,
+        allowCleartextCaps: Boolean = false,
+        allowInsecureTls: Boolean = false,
+        tlsFingerprintSha256: String? = null,
+    ): ProbedGridInfo
     suspend fun addCustomGrid(
         rawUri: String,
         customLabel: String = "",
@@ -1077,6 +1084,20 @@ internal class ViewerHostAccountGridDomainImpl(
             refreshingFlow = _gridHealthRefreshing,
             stateLock = gridHealthStateLock,
             invalidationEpochs = gridHealthInvalidationEpochs,
+        )
+    }
+
+    override suspend fun probeCustomGridInfo(
+        rawUri: String,
+        allowCleartextCaps: Boolean,
+        allowInsecureTls: Boolean,
+        tlsFingerprintSha256: String?,
+    ): ProbedGridInfo = with(host) {
+        probeCustomGridInfoImpl(
+            rawUri = rawUri,
+            allowCleartextCaps = allowCleartextCaps,
+            allowInsecureTls = allowInsecureTls,
+            tlsFingerprintSha256 = tlsFingerprintSha256,
         )
     }
 

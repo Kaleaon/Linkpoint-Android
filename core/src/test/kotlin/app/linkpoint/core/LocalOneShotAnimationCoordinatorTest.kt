@@ -20,10 +20,12 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -71,7 +73,7 @@ class LocalOneShotAnimationCoordinatorTest {
         )
 
         coordinator.authorize(listOf(animId), stopped)
-        coordinator.onLocalAnimationsUpdated(listOf(animId to 1), sourcesUnambiguous = true)
+        coordinator.onLocalAnimationsUpdated(listOf(animId to 1), packetValid = true)
         runCurrent()
         assertEquals(1, coordinator.activePendingTimerCountForTest())
 
@@ -95,14 +97,14 @@ class LocalOneShotAnimationCoordinatorTest {
         )
 
         coordinator.authorize(listOf(animId), stopped)
-        coordinator.onLocalAnimationsUpdated(listOf(animId to 1), sourcesUnambiguous = true)
+        coordinator.onLocalAnimationsUpdated(listOf(animId to 1), packetValid = true)
         runCurrent()
 
         // Advance 700ms into first playback, then re-trigger with higher sequence ID.
         advanceTimeBy(700L)
         runCurrent()
         coordinator.authorize(listOf(animId), stopped)
-        coordinator.onLocalAnimationsUpdated(listOf(animId to 2), sourcesUnambiguous = true)
+        coordinator.onLocalAnimationsUpdated(listOf(animId to 2), packetValid = true)
         runCurrent()
 
         // Original 1,000ms mark (+300ms) must NOT trigger a stop.
@@ -135,13 +137,13 @@ class LocalOneShotAnimationCoordinatorTest {
         )
 
         coordinator.authorize(listOf(animId), stopped)
-        coordinator.onLocalAnimationsUpdated(listOf(animId to 7), sourcesUnambiguous = true)
+        coordinator.onLocalAnimationsUpdated(listOf(animId to 7), packetValid = true)
         advanceTimeBy(500L)
         runCurrent()
         assertEquals(listOf(animId), stopped)
 
         // Simulator repeats the same (UUID, sequenceId) (e.g., scripted animation).
-        coordinator.onLocalAnimationsUpdated(listOf(animId to 7), sourcesUnambiguous = true)
+        coordinator.onLocalAnimationsUpdated(listOf(animId to 7), packetValid = true)
         advanceTimeBy(2_000L)
         runCurrent()
         assertEquals("Must send at most one stop per (UUID, AnimSequenceID)", 1, stopped.size)
@@ -158,13 +160,13 @@ class LocalOneShotAnimationCoordinatorTest {
         )
 
         coordinator.authorize(listOf(animId), stopped)
-        coordinator.onLocalAnimationsUpdated(listOf(animId to 3), sourcesUnambiguous = true)
+        coordinator.onLocalAnimationsUpdated(listOf(animId to 3), packetValid = true)
         runCurrent()
         advanceTimeBy(400L)
         runCurrent()
 
         // Simulator removes the animation early.
-        coordinator.onLocalAnimationsUpdated(emptyList(), sourcesUnambiguous = true)
+        coordinator.onLocalAnimationsUpdated(emptyList(), packetValid = true)
         runCurrent()
         assertEquals(0, coordinator.activePendingTimerCountForTest())
 
@@ -174,7 +176,7 @@ class LocalOneShotAnimationCoordinatorTest {
 
         // Re-starting the animation later (even with the same sequence ID) schedules a fresh timer.
         coordinator.authorize(listOf(animId), stopped)
-        coordinator.onLocalAnimationsUpdated(listOf(animId to 3), sourcesUnambiguous = true)
+        coordinator.onLocalAnimationsUpdated(listOf(animId to 3), packetValid = true)
         advanceTimeBy(1_000L)
         runCurrent()
         assertEquals(listOf(animId), stopped)
@@ -190,7 +192,7 @@ class LocalOneShotAnimationCoordinatorTest {
         )
 
         coordinator.authorize(listOf(loopingId), stopped)
-        coordinator.onLocalAnimationsUpdated(listOf(loopingId to 1), sourcesUnambiguous = true)
+        coordinator.onLocalAnimationsUpdated(listOf(loopingId to 1), packetValid = true)
         advanceTimeBy(5_000L)
         runCurrent()
         assertTrue("Looping animation must never trigger auto-stop", stopped.isEmpty())
@@ -217,7 +219,7 @@ class LocalOneShotAnimationCoordinatorTest {
             BundledAnims.MANIFEST.keys.last() to 5,
         )
         coordinator.authorize(builtIns.map { it.first }, stopped)
-        coordinator.onLocalAnimationsUpdated(builtIns, sourcesUnambiguous = true)
+        coordinator.onLocalAnimationsUpdated(builtIns, packetValid = true)
         advanceTimeBy(2_000L)
         runCurrent()
 
@@ -261,7 +263,7 @@ class LocalOneShotAnimationCoordinatorTest {
                 negId to 4,
                 hugeId to 5,
             ),
-            sourcesUnambiguous = true,
+            packetValid = true,
         )
         runCurrent()
 
@@ -284,7 +286,7 @@ class LocalOneShotAnimationCoordinatorTest {
         )
 
         coordinator.authorize(listOf(animA, animB), stopped)
-        coordinator.onLocalAnimationsUpdated(listOf(animA to 1, animB to 2), sourcesUnambiguous = true)
+        coordinator.onLocalAnimationsUpdated(listOf(animA to 1, animB to 2), packetValid = true)
         runCurrent()
         assertEquals(2, coordinator.activePendingTimerCountForTest())
 
@@ -309,17 +311,17 @@ class LocalOneShotAnimationCoordinatorTest {
                 testAnim(duration = 0.5f)
             },
         )
-        coordinator.onLocalAnimationsUpdated(listOf(id to 1), sourcesUnambiguous = true)
+        coordinator.onLocalAnimationsUpdated(listOf(id to 1), packetValid = true)
         coordinator.authorize(listOf(id), stopped)
-        coordinator.onLocalAnimationsUpdated(listOf(id to 2), sourcesUnambiguous = true)
-        coordinator.onLocalAnimationsUpdated(emptyList(), sourcesUnambiguous = true)
+        coordinator.onLocalAnimationsUpdated(listOf(id to 2), packetValid = true)
+        coordinator.onLocalAnimationsUpdated(emptyList(), packetValid = true)
         coordinator.authorize(listOf(id), stopped)
-        coordinator.onLocalAnimationsUpdated(listOf(id to 3), sourcesUnambiguous = false)
-        coordinator.onLocalAnimationsUpdated(listOf(id to 3), sourcesUnambiguous = true)
-        coordinator.onLocalAnimationsUpdated(emptyList(), sourcesUnambiguous = true)
+        coordinator.onLocalAnimationsUpdated(listOf(id to 3), packetValid = false)
+        coordinator.onLocalAnimationsUpdated(listOf(id to 3), packetValid = true)
+        coordinator.onLocalAnimationsUpdated(emptyList(), packetValid = true)
         coordinator.authorize(listOf(id), stopped)
-        coordinator.onLocalAnimationsUpdated(emptyList(), sourcesUnambiguous = true)
-        coordinator.onLocalAnimationsUpdated(listOf(id to 4), sourcesUnambiguous = true)
+        coordinator.onLocalAnimationsUpdated(emptyList(), packetValid = true)
+        coordinator.onLocalAnimationsUpdated(listOf(id to 4), packetValid = true)
         advanceTimeBy(2_000L)
         runCurrent()
         assertEquals("Unsolicited/ambiguous clips must not be fetched", 0, resolves)
@@ -335,23 +337,47 @@ class LocalOneShotAnimationCoordinatorTest {
             resolveAnim = { testAnim(duration = 0.5f) },
         )
         coordinator.authorize(listOf(id), stopped)
-        coordinator.onLocalAnimationsUpdated(listOf(id to 1), sourcesUnambiguous = true, packetCurrent = { false })
+        coordinator.onLocalAnimationsUpdated(listOf(id to 1), packetValid = true, packetCurrent = { false })
         assertEquals(0, coordinator.activePendingTimerCountForTest())
-        coordinator.onLocalAnimationsUpdated(listOf(id to 2), sourcesUnambiguous = true)
+        coordinator.onLocalAnimationsUpdated(listOf(id to 2), packetValid = true)
         runCurrent()
         assertEquals(1, coordinator.activePendingTimerCountForTest())
-        coordinator.onLocalAnimationsUpdated(listOf(id to 3), sourcesUnambiguous = true)
+        coordinator.onLocalAnimationsUpdated(listOf(id to 3), packetValid = true)
         advanceTimeBy(2_000L)
         runCurrent()
         assertTrue(stopped.isEmpty())
-        coordinator.onLocalAnimationsUpdated(emptyList(), sourcesUnambiguous = true)
+        coordinator.onLocalAnimationsUpdated(emptyList(), packetValid = true)
         coordinator.authorize(listOf(id), stopped)
-        coordinator.onLocalAnimationsUpdated(listOf(id to 4), sourcesUnambiguous = true)
+        coordinator.onLocalAnimationsUpdated(listOf(id to 4), packetValid = true)
         runCurrent()
         coordinator.sendLocalCommands(listOf(id to false), autoStopOneShots = false, send = { true }, stop = { stopped += it })
         advanceTimeBy(2_000L)
         runCurrent()
         assertTrue("Explicit stop revokes the auto-stop timer", stopped.isEmpty())
+    }
+
+    @Test
+    fun invalidPacketCancelsActiveStopTimer() = runTest {
+        val animId = UUID.randomUUID()
+        val stopped = mutableListOf<UUID>()
+        val coordinator = LocalOneShotAnimationCoordinator(
+            scope = this,
+            resolveAnim = { testAnim(duration = 1.0f, loop = false) },
+        )
+
+        coordinator.authorize(listOf(animId), stopped)
+        coordinator.onLocalAnimationsUpdated(listOf(animId to 1), packetValid = true)
+        runCurrent()
+        assertEquals(1, coordinator.activePendingTimerCountForTest())
+
+        // Incomplete or unsequenced packet fails closed and cancels the active timer.
+        coordinator.onLocalAnimationsUpdated(listOf(animId to 1), packetValid = false)
+        runCurrent()
+        assertEquals(0, coordinator.activePendingTimerCountForTest())
+
+        advanceTimeBy(2_000L)
+        runCurrent()
+        assertTrue("Invalid packet must cancel active stop timer", stopped.isEmpty())
     }
 
     @Test
@@ -392,7 +418,12 @@ class LocalOneShotAnimationCoordinatorTest {
         raw = emptyMap(),
     )
 
-    private fun avatarAnimationPacket(avatarId: UUID, vararg entries: Pair<UUID, Int>): Outgoing {
+    private fun avatarAnimationPacket(
+        avatarId: UUID,
+        vararg entries: Pair<UUID, Int>,
+        animationSources: List<UUID> = emptyList(),
+        truncatedSources: Boolean = false,
+    ): Outgoing {
         val w = WireWriter()
         w.uuid(avatarId)
         w.u8(entries.size)
@@ -400,8 +431,14 @@ class LocalOneShotAnimationCoordinatorTest {
             w.uuid(id)
             w.s32(seq)
         }
-        w.u8(0)
-        w.u8(0)
+        if (truncatedSources) {
+            w.u8(animationSources.size + 1)
+            for (source in animationSources) w.uuid(source)
+        } else {
+            w.u8(animationSources.size)
+            for (source in animationSources) w.uuid(source)
+            w.u8(0)
+        }
         return Outgoing(Msg.AvatarAnimation, w.toByteArray(), reliable = true)
     }
 
@@ -569,6 +606,250 @@ class LocalOneShotAnimationCoordinatorTest {
                     .flatMap { (_, body) -> parseAgentAnimationUpdates(body) }
                     .filter { (id, start) -> !start && (id == pendingId || id == loopingId || id == staleEpochId) }
                 assertTrue("Disconnected, stale epoch, or looping anim must not send stop", stopPacketsForPendingOrLoop.isEmpty())
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun gestureAnimationWaitUnblocksWithActiveAttachmentAnimationSources() = runBlocking {
+        val gestureAnimId = UUID.randomUUID()
+        val scriptedAnimId = UUID.randomUUID()
+        val hudSourceId = UUID.randomUUID()
+        val furnitureSourceId = UUID.randomUUID()
+        val activeSources = listOf(hudSourceId, furnitureSourceId)
+        val oneShotBytes = AnimDecoderTest.buildLegacyV01Anim(duration = 1.2f, loop = false)
+        val httpFetchCount = AtomicInteger(0)
+        val animHttp = FakeHttp { url, _ ->
+            when {
+                url.contains("animation_id=$gestureAnimId") -> {
+                    val _ = httpFetchCount.incrementAndGet()
+                    HttpResponse(200, oneShotBytes)
+                }
+
+                url.contains("animation_id=$scriptedAnimId") -> {
+                    val _ = httpFetchCount.incrementAndGet()
+                    HttpResponse(200, oneShotBytes)
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val clock = FakeMonotonicClock(0L)
+
+        FakeSim().use { sim ->
+            val sc = CoroutineScope(coroutineContext + SupervisorJob())
+            val session = createTestViewerSession(
+                http = animHttp,
+                scope = sc,
+                oneShotAnimationDelay = clock::awaitDelay,
+            )
+            session.animFetcher = AnimFetcher(
+                http = animHttp,
+                scope = sc,
+                capability = { "http://127.0.0.1/viewer-asset" },
+            )
+            try {
+                session.connect(login(sim.socket.localPort, sim.agent))
+                session.gestureAnimStartAckTimeoutMs = 2_000L
+                session.gestureAnimWaitTimeoutMs = 15_000L
+
+                // Worn HUD/furniture already has an active scripted animation.
+                sim.inject(
+                    avatarAnimationPacket(
+                        sim.agent,
+                        scriptedAnimId to 10,
+                        animationSources = activeSources,
+                    ),
+                )
+                val _ = withTimeout(2_000L) {
+                    session.selfActiveAnimations.first { scriptedAnimId in it }
+                }
+
+                val gesture = ActiveGesture(
+                    itemId = UUID.randomUUID(),
+                    assetId = UUID.randomUUID(),
+                    name = "WaveWithHud",
+                    steps = listOf(
+                        GestureStep.Animation("wave", gestureAnimId, stop = false),
+                        GestureStep.Wait(waitSeconds = 0f, waitForAnimations = true, waitForTime = false),
+                        GestureStep.Chat("wave-with-hud-finished"),
+                    ),
+                    loaded = true,
+                )
+
+                val playback = async { session.executeGestureSteps(gesture) }
+
+                val _ = sim.awaitPacketMatching(timeoutMs = 2_000L) { (msgId, body) ->
+                    msgId == Msg.AgentAnimation &&
+                        parseAgentAnimationUpdates(body).any { (id, start) -> id == gestureAnimId && start }
+                }
+
+                // Simulator echoes both the scripted attachment animation and the gesture animation
+                // along with non-empty animationSources.
+                sim.inject(
+                    avatarAnimationPacket(
+                        sim.agent,
+                        scriptedAnimId to 10,
+                        gestureAnimId to 1,
+                        animationSources = activeSources,
+                    ),
+                )
+
+                clock.awaitWaiter(timeoutMs = 2_000L)
+                assertEquals(listOf(1_200L), clock.recordedDelays)
+                assertEquals("Only viewer-started gesture animation should be fetched", 1, httpFetchCount.get())
+
+                clock.advanceBy(1_200L)
+                val _ = sim.awaitPacketMatching(timeoutMs = 2_000L) { (msgId, body) ->
+                    msgId == Msg.AgentAnimation &&
+                        parseAgentAnimationUpdates(body).any { (id, start) -> id == gestureAnimId && !start }
+                }
+
+                // Simulator drops only the gesture animation while the scripted attachment clip stays active.
+                sim.inject(
+                    avatarAnimationPacket(
+                        sim.agent,
+                        scriptedAnimId to 10,
+                        animationSources = activeSources,
+                    ),
+                )
+                val chat = sim.awaitChat(timeoutMs = 2_000L) { it == "wave-with-hud-finished" }
+                assertEquals("wave-with-hud-finished", chat)
+                playback.await()
+
+                val scriptedStops = sim.packets
+                    .filter { (msgId, _) -> msgId == Msg.AgentAnimation }
+                    .flatMap { (_, body) -> parseAgentAnimationUpdates(body) }
+                    .filter { (id, start) -> !start && id == scriptedAnimId }
+                assertTrue("Unsolicited scripted animation must never be auto-stopped", scriptedStops.isEmpty())
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun oneShotAnimationAutoStopsWithActiveSourcesAndFailsClosedOnIncompletePacket() = runBlocking {
+        val oneShotId = UUID.randomUUID()
+        val scriptedAnimId = UUID.randomUUID()
+        val truncatedId = UUID.randomUUID()
+        val cancelledByTruncatedId = UUID.randomUUID()
+        val attachmentSourceId = UUID.randomUUID()
+        val activeSources = listOf(attachmentSourceId)
+        val oneShotBytes = AnimDecoderTest.buildLegacyV01Anim(duration = 0.8f, loop = false)
+        val animHttp = FakeHttp { url, _ ->
+            when {
+                url.contains("animation_id=$oneShotId") -> HttpResponse(200, oneShotBytes)
+                url.contains("animation_id=$scriptedAnimId") -> HttpResponse(200, oneShotBytes)
+                url.contains("animation_id=$truncatedId") -> HttpResponse(200, oneShotBytes)
+                url.contains("animation_id=$cancelledByTruncatedId") -> HttpResponse(200, oneShotBytes)
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val clock = FakeMonotonicClock(0L)
+
+        FakeSim().use { sim ->
+            val sc = CoroutineScope(coroutineContext + SupervisorJob())
+            val session = createTestViewerSession(
+                http = animHttp,
+                scope = sc,
+                oneShotAnimationDelay = clock::awaitDelay,
+            )
+            session.animFetcher = AnimFetcher(
+                http = animHttp,
+                scope = sc,
+                capability = { "http://127.0.0.1/viewer-asset" },
+            )
+            try {
+                session.connect(login(sim.socket.localPort, sim.agent))
+
+                // 1. Play in World (sendOneShotAnimation) auto-stops even when animationSources is populated.
+                session.sendOneShotAnimation(oneShotId)
+                sim.inject(
+                    avatarAnimationPacket(
+                        sim.agent,
+                        scriptedAnimId to 5,
+                        oneShotId to 1,
+                        animationSources = activeSources,
+                    ),
+                )
+                clock.awaitWaiter(timeoutMs = 2_000L)
+                assertEquals(listOf(800L), clock.recordedDelays)
+
+                clock.advanceBy(800L)
+                val _ = sim.awaitPacketMatching(timeoutMs = 2_000L) { (msgId, body) ->
+                    msgId == Msg.AgentAnimation &&
+                        parseAgentAnimationUpdates(body).any { (id, start) -> id == oneShotId && !start }
+                }
+                clock.awaitNoWaiters(timeoutMs = 2_000L)
+
+                // 2. Incomplete (truncated) AvatarAnimation packet fails closed for a pending authorization.
+                val followUpSources = listOf(attachmentSourceId, UUID.randomUUID())
+                session.sendOneShotAnimation(truncatedId)
+                sim.inject(
+                    avatarAnimationPacket(
+                        sim.agent,
+                        scriptedAnimId to 5,
+                        truncatedId to 2,
+                        animationSources = activeSources,
+                        truncatedSources = true,
+                    ),
+                )
+                val _ = withTimeout(2_000L) {
+                    session.selfActiveAnimations.first { truncatedId in it }
+                }
+                // Follow-up complete packet repeating the same sequence must not retroactively authorize it.
+                sim.inject(
+                    avatarAnimationPacket(
+                        sim.agent,
+                        scriptedAnimId to 5,
+                        truncatedId to 2,
+                        animationSources = followUpSources,
+                    ),
+                )
+                val _ = withTimeout(2_000L) {
+                    session.selfAnimationSources.first { it == followUpSources }
+                }
+                assertEquals(0, session.localOneShotAnimationCoordinator.activePendingTimerCountForTest())
+
+                // 3. Incomplete packet mid-flight cancels an already-scheduled stop timer.
+                session.sendOneShotAnimation(cancelledByTruncatedId)
+                sim.inject(
+                    avatarAnimationPacket(
+                        sim.agent,
+                        scriptedAnimId to 5,
+                        cancelledByTruncatedId to 3,
+                        animationSources = activeSources,
+                    ),
+                )
+                clock.awaitWaiter(timeoutMs = 2_000L)
+                sim.inject(
+                    avatarAnimationPacket(
+                        sim.agent,
+                        scriptedAnimId to 5,
+                        cancelledByTruncatedId to 3,
+                        animationSources = activeSources,
+                        truncatedSources = true,
+                    ),
+                )
+                clock.awaitNoWaiters(timeoutMs = 2_000L)
+                assertEquals(0, session.localOneShotAnimationCoordinator.activePendingTimerCountForTest())
+
+                clock.advanceBy(5_000L)
+                val forbiddenStops = sim.packets
+                    .filter { (msgId, _) -> msgId == Msg.AgentAnimation }
+                    .flatMap { (_, body) -> parseAgentAnimationUpdates(body) }
+                    .filter { (id, start) ->
+                        !start && (id == scriptedAnimId || id == truncatedId || id == cancelledByTruncatedId)
+                    }
+                assertTrue(
+                    "Unsolicited scripted or truncated-packet animations must never auto-stop",
+                    forbiddenStops.isEmpty(),
+                )
             } finally {
                 session.logout()
                 sc.cancel()

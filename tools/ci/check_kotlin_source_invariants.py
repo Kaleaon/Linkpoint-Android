@@ -2592,6 +2592,7 @@ def check_repo(
         violations.extend(find_obsolete_compose_opt_in_violations(source, rel_repo))
         violations.extend(find_unguarded_compose_focus_requester_violations(source, rel_repo))
         violations.extend(find_collect_as_state_violations(source, rel_repo))
+        violations.extend(find_wear_non_voice_live_token_violations(source, rel_repo))
 
     effective_native_graphics_allowlist: frozenset[str]
     if robolectric_native_graphics_allowlist is not None:
@@ -3285,6 +3286,40 @@ def find_frosted_host_reset_missing_aero_gloss_reset_violations(
             f"{rel_repo}:{line_no}: CompositionLocalProvider resets "
             "LocalFrostedBackdropHost provides false without also resetting "
             "LocalAeroGlossHost provides false"
+        )
+    return violations
+
+
+WEAR_VOICE_LIVE_ALLOWED_FILES: frozenset[str] = frozenset(
+    {
+        "wear/src/main/kotlin/app/linkpoint/wear/ui/WearStatusPalette.kt",
+        "wear/src/main/kotlin/app/linkpoint/wear/ui/WearOverviewScreen.kt",
+        "wear/src/main/kotlin/app/linkpoint/wear/tile/LinkpointTileService.kt",
+    }
+)
+
+_WEAR_VOICE_LIVE_TOKEN_RE = re.compile(
+    r"\b(?:voiceLive|onVoiceLive|voiceLiveArgb|onVoiceLiveArgb|VOICE_LIVE_ARGB|ON_VOICE_LIVE_ARGB)\b"
+)
+
+
+def find_wear_non_voice_live_token_violations(
+    source: str,
+    rel_repo: str,
+) -> list[str]:
+    """Forbid voiceLive/onVoiceLive token usage in Wear production files outside voice-control surfaces."""
+    if not rel_repo.startswith("wear/src/main/kotlin/"):
+        return []
+    if rel_repo in WEAR_VOICE_LIVE_ALLOWED_FILES:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    violations: list[str] = []
+    for match in _WEAR_VOICE_LIVE_TOKEN_RE.finditer(masked):
+        line_no = source.count("\n", 0, match.start()) + 1
+        token = match.group(0)
+        violations.append(
+            f"{rel_repo}:{line_no}: non-voice Wear surface must not reference `{token}` "
+            "(use semantic `positive`/`confirm`/`active` palette roles instead)"
         )
     return violations
 

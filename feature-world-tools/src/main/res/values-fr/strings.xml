@@ -2135,6 +2135,7 @@
     <string name="world_lsl_script_editor_symbol_insert_cd">Insérer %1$s</string>
     <string name="world_lsl_script_editor_target_selector_cd">Cible du compilateur : %1$s</string>
     <string name="world_lsl_script_editor_upload_anyway">Envoyer quand même</string>
+    <string name="world_map_legend_layer_active_route">Itinéraire actif</string>
     <string name="world_map_legend_layer_adult_events">Événements adultes</string>
     <string name="world_map_legend_layer_general_events">Événements généraux</string>
     <string name="world_map_legend_layer_infohubs">Infohubs et téléhubs</string>
@@ -2142,6 +2143,7 @@
     <string name="world_map_legend_layer_moderate_events">Événements modérés</string>
     <string name="world_map_legend_layer_people">Personnes</string>
     <string name="world_map_legend_layer_photo_memories">Souvenirs photo</string>
+    <string name="world_map_legend_layer_visited_regions">Régions visitées</string>
     <string name="world_media_filter_action_add">Ajouter</string>
     <string name="world_media_filter_action_allow_once">Autoriser une fois</string>
     <string name="world_media_filter_action_always_allow">Toujours autoriser le domaine</string>

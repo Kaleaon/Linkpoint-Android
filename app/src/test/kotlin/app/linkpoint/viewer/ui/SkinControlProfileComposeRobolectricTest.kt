@@ -107,6 +107,8 @@ import app.linkpoint.viewer.ui.components.SKEUOMORPH_CIRCULAR_PROGRESS_TAG
 import app.linkpoint.viewer.ui.components.SKEUOMORPH_LINEAR_PROGRESS_TAG
 import app.linkpoint.viewer.ui.components.SOFT_ROUNDED_CIRCULAR_PROGRESS_TAG
 import app.linkpoint.viewer.ui.components.SOFT_ROUNDED_LINEAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.STARGATE_CHEVRONS_CIRCULAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.STARGATE_CHEVRONS_LINEAR_PROGRESS_TAG
 import app.linkpoint.viewer.ui.components.SheetDragHandleStyle
 import app.linkpoint.viewer.ui.components.SkeuomorphRecessedLighting
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
@@ -239,8 +241,10 @@ class SkinControlProfileComposeRobolectricTest {
             SEGMENTED_BLOCKS_CIRCULAR_PROGRESS_TAG to 2,
             SEGMENTED_PILLS_LINEAR_PROGRESS_TAG to 1,
             SEGMENTED_PILLS_CIRCULAR_PROGRESS_TAG to 1,
-            CHAMFERED_HUD_LINEAR_PROGRESS_TAG to 2,
-            CHAMFERED_HUD_CIRCULAR_PROGRESS_TAG to 2,
+            CHAMFERED_HUD_LINEAR_PROGRESS_TAG to 1,
+            CHAMFERED_HUD_CIRCULAR_PROGRESS_TAG to 1,
+            STARGATE_CHEVRONS_LINEAR_PROGRESS_TAG to 1,
+            STARGATE_CHEVRONS_CIRCULAR_PROGRESS_TAG to 1,
             HAIRLINE_RULE_LINEAR_PROGRESS_TAG to 3,
             HAIRLINE_RULE_CIRCULAR_PROGRESS_TAG to 3,
             SHARP_BLOCK_LINEAR_PROGRESS_TAG to 2,
