@@ -132,6 +132,9 @@ class RoutingParityAndSplitCockpitComposeTest {
         val _ = composeRule.onNodeWithTag("parcel_audio_volume_slider").assertExists()
         val _ = composeRule.onNodeWithTag("parcel_music_url_input").assertExists()
         val _ = composeRule.onNodeWithTag("parcel_shared_media_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("parcel_media_url_input").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_shared_media_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_media_url_input").assertExists()
         val _ = composeRule
             .onNodeWithTag("parcel_reload_shared_media")

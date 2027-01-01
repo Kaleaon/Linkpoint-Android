@@ -60,4 +60,58 @@ class MicPcmCaptureBufferTest {
         assertTrue("Expected loud tone level > 0.3, got $loudLevel", loudLevel > 0.3f)
         assertTrue("Expected loud tone level <= 1.0, got $loudLevel", loudLevel <= 1.0f)
     }
+
+    @Test
+    fun `supports extended capture up to 300 seconds and rejects values above ceiling`() {
+        val buffer = MicPcmCaptureBuffer(maxDurationSec = MicPcmCaptureBuffer.EXTENDED_MAX_DURATION_SEC)
+        assertEquals(44_100 * 300, buffer.maxSamples)
+        assertEquals(300.0f, buffer.remainingSec, 0.001f)
+
+        val oneSecChunk = sineChunk(44_100)
+        repeat(45) {
+            assertEquals(44_100, buffer.append(oneSecChunk))
+        }
+        assertEquals(45.0f, buffer.durationSec, 0.01f)
+        assertEquals(255.0f, buffer.remainingSec, 0.01f)
+        assertFalse(buffer.isFull)
+
+        // parseAndNormalizeForStudio accepts >30s WAV while parseAndNormalizeForSecondLife still rejects it
+        val wav45s = buffer.toWavBytes()
+        val studioParsed = WavPcmParser.parseAndNormalizeForStudio(wav45s)
+        assertEquals(45.0f, studioParsed.durationSec, 0.01f)
+        assertEquals(44_100 * 45, studioParsed.pcm16Mono44100.size)
+
+        var rejectedBySl = false
+        try {
+            val _ = WavPcmParser.parseAndNormalizeForSecondLife(wav45s)
+        } catch (_: IllegalArgumentException) {
+            rejectedBySl = true
+        }
+        assertTrue("Expected parseAndNormalizeForSecondLife to reject 45s WAV", rejectedBySl)
+
+        // Exceeding hard 300s ceiling is rejected
+        var rejectedCeiling = false
+        try {
+            val _ = MicPcmCaptureBuffer(maxDurationSec = 301.0f)
+        } catch (_: IllegalArgumentException) {
+            rejectedCeiling = true
+        }
+        assertTrue("Expected MicPcmCaptureBuffer to reject maxDurationSec > 300s", rejectedCeiling)
+    }
+
+    @Test
+    fun `releaseBackingStorage frees buffer memory and stays reusable`() {
+        val buffer = MicPcmCaptureBuffer(maxDurationSec = MicPcmCaptureBuffer.EXTENDED_MAX_DURATION_SEC)
+        val chunk = sineChunk(44_100)
+        assertEquals(44_100, buffer.append(chunk))
+        assertTrue(buffer.backingCapacitySamples >= 44_100)
+
+        buffer.releaseBackingStorage()
+        assertEquals(0, buffer.sampleCount)
+        assertEquals(0, buffer.backingCapacitySamples)
+
+        // Reusable after trim
+        assertEquals(44_100, buffer.append(chunk))
+        assertEquals(44_100, buffer.sampleCount)
+    }
 }

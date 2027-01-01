@@ -64,13 +64,14 @@ class DesktopChromeModelTest {
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
-    fun menuGroupsMatchSixCanonicalFmenuEntriesAndTwentyViewFloaters() {
+    fun menuGroupsMatchSevenCanonicalFmenuEntriesAndTwentyViewFloaters() {
         assertEquals(
             listOf(
                 R.string.shell_desktop_menu_file,
                 R.string.shell_desktop_menu_edit,
                 R.string.shell_desktop_menu_view,
                 R.string.shell_desktop_menu_world,
+                R.string.shell_desktop_menu_avatar,
                 R.string.shell_desktop_menu_build,
                 R.string.shell_desktop_menu_help,
             ),
@@ -93,6 +94,7 @@ class DesktopChromeModelTest {
             DesktopMenuId.FILE,
             DesktopMenuId.EDIT,
             DesktopMenuId.WORLD,
+            DesktopMenuId.AVATAR,
             DesktopMenuId.BUILD,
             DesktopMenuId.HELP,
         )
@@ -138,6 +140,7 @@ class DesktopChromeModelTest {
             "shell_desktop_menu_edit",
             "shell_desktop_menu_view",
             "shell_desktop_menu_world",
+            "shell_desktop_menu_avatar",
             "shell_desktop_menu_build",
             "shell_desktop_menu_help",
             "shell_desktop_dock_fly",
@@ -152,6 +155,9 @@ class DesktopChromeModelTest {
             "shell_desktop_menu_item_file_upload",
             "shell_desktop_menu_item_edit_undo",
             "shell_desktop_menu_item_world_teleport_home",
+            "shell_desktop_menu_item_avatar_appearance",
+            "shell_desktop_menu_item_avatar_force_rebake",
+            "shell_desktop_menu_item_avatar_reset_skeleton",
             "shell_desktop_menu_item_build_tools",
             "shell_desktop_menu_item_help_about",
         )
@@ -170,6 +176,7 @@ class DesktopChromeModelTest {
             DesktopMenuId.FILE,
             DesktopMenuId.EDIT,
             DesktopMenuId.WORLD,
+            DesktopMenuId.AVATAR,
             DesktopMenuId.BUILD,
             DesktopMenuId.HELP,
         ).flatMap { buildDesktopMenuItems(it, floaters) }
@@ -194,6 +201,9 @@ class DesktopChromeModelTest {
                 "world_sit" to R.string.shell_desktop_menu_item_world_sit,
                 "world_environment" to R.string.shell_desktop_menu_item_world_environment,
                 "world_parcel" to R.string.shell_desktop_menu_item_world_parcel,
+                "avatar_appearance" to R.string.shell_desktop_menu_item_avatar_appearance,
+                "avatar_force_rebake" to R.string.shell_desktop_menu_item_avatar_force_rebake,
+                "avatar_reset_skeleton" to R.string.shell_desktop_menu_item_avatar_reset_skeleton,
                 "build_tools" to R.string.shell_desktop_menu_item_build_tools,
                 "build_focus" to R.string.shell_desktop_menu_item_build_focus,
                 "build_move" to R.string.shell_desktop_menu_item_build_move,
@@ -4796,5 +4806,157 @@ class DesktopChromeModelTest {
         assertTrue(largeType.showUnreadTrigger)
         assertFalse("FPS should collapse at 1024dp 1.5x when unread trigger is active", largeType.showFps)
         assertFalse("Clock should collapse at 1024dp 1.5x when unread trigger is active", largeType.showClock)
+    }
+
+    @Test
+    fun avatarMenuItemsExposeAppearanceAndConnectionGatedRecoveryCommands() {
+        val floaters = defaultDesktopFloaters()
+        val connectedItems = buildDesktopMenuItems(DesktopMenuId.AVATAR, floaters, isConnected = true)
+        assertEquals(
+            listOf("avatar_appearance", "avatar_force_rebake", "avatar_reset_skeleton"),
+            connectedItems.map { it.id },
+        )
+        assertEquals(DesktopMenuAction.OpenOutfits, connectedItems[0].action)
+        assertTrue(connectedItems[0].enabled)
+
+        val rebakeItem = connectedItems[1]
+        assertEquals(DesktopMenuAction.ForceAppearanceRebake, rebakeItem.action)
+        assertEquals(R.string.shell_desktop_menu_item_avatar_force_rebake, rebakeItem.labelRes)
+        assertEquals("Ctrl+Alt+R", rebakeItem.shortcutLabel)
+        assertTrue(rebakeItem.enabled)
+
+        val resetSkeletonItem = connectedItems[2]
+        assertEquals(DesktopMenuAction.ResetSkeleton, resetSkeletonItem.action)
+        assertEquals(R.string.shell_desktop_menu_item_avatar_reset_skeleton, resetSkeletonItem.labelRes)
+        assertNull(resetSkeletonItem.shortcutLabel)
+        assertTrue(resetSkeletonItem.enabled)
+
+        val disconnectedItems = buildDesktopMenuItems(DesktopMenuId.AVATAR, floaters, isConnected = false)
+        assertTrue("Appearance stays enabled when disconnected", disconnectedItems[0].enabled)
+        assertFalse("Force Rebake must be disabled when disconnected", disconnectedItems[1].enabled)
+        assertFalse("Reset Skeleton must be disabled when disconnected", disconnectedItems[2].enabled)
+    }
+
+    @Test
+    fun ctrlAltRRebakeShortcutRegistersInCatalogDispatchesInComposeAndAvoidsConflicts() {
+        val rebakeEntry = DesktopShortcutCatalog.ALL.firstOrNull {
+            it.action == DesktopMenuAction.ForceAppearanceRebake
+        }
+        assertNotNull("DesktopShortcutCatalog must register ForceAppearanceRebake", rebakeEntry)
+        val entry = rebakeEntry!!
+        assertEquals(
+            app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_R, ctrl = true, alt = true),
+            entry.chord,
+        )
+        assertEquals("Ctrl+Alt+R", entry.displayLabel)
+        assertTrue(entry.reservesChord)
+        assertTrue(entry.dispatchInCompose)
+        assertEquals(DesktopShortcutSheetGroup.DESKTOP_MENU, entry.sheetGroup)
+        assertEquals(R.string.shell_desktop_menu_item_avatar_force_rebake, entry.labelRes)
+        assertEquals(R.string.shell_desktop_menu_item_avatar_force_rebake, entry.sheetLabelRes)
+
+        assertEquals(
+            DesktopMenuAction.ForceAppearanceRebake,
+            resolveDesktopShortcutAction(
+                key = Key.R,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = true,
+                textInputFocused = false,
+                hasOpenModal = false,
+            ),
+        )
+        assertNull(
+            "Ctrl+Alt+R must not intercept while text input is focused",
+            resolveDesktopShortcutAction(
+                key = Key.R,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = true,
+                textInputFocused = true,
+                hasOpenModal = false,
+            ),
+        )
+        assertNull(
+            "Ctrl+Alt+R must not intercept while modal/overlay is open",
+            resolveDesktopShortcutAction(
+                key = Key.R,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = false,
+                isAltPressed = true,
+                textInputFocused = false,
+                hasOpenModal = true,
+            ),
+        )
+        // Conflict-free with Ctrl+R (WorldAction.TOGGLE_RUN) and Ctrl+Shift+R (Radar)
+        assertNull(
+            DesktopShortcutCatalog.findConflict(
+                app.linkpoint.viewer.input.WorldAction.TOGGLE_RUN,
+                app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_R, ctrl = true),
+            ),
+        )
+        assertEquals(
+            DesktopMenuAction.ToggleFloater("radar"),
+            resolveDesktopShortcutAction(
+                key = Key.R,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = true,
+                isAltPressed = false,
+                textInputFocused = false,
+                hasOpenModal = false,
+            ),
+        )
+        assertEquals(
+            R.string.shell_desktop_menu_item_avatar_force_rebake,
+            DesktopShortcutCatalog.findConflict(
+                app.linkpoint.viewer.input.WorldAction.TOGGLE_RUN,
+                app.linkpoint.viewer.input.KeyChord(android.view.KeyEvent.KEYCODE_R, ctrl = true, alt = true),
+            )?.labelRes,
+        )
+    }
+
+    @Test
+    fun avatarRecoveryActionsReleaseFocusToViewportAndTraverseAllSevenMenus() {
+        val floaters = defaultDesktopFloaters()
+        assertEquals(
+            DesktopMenuFocusHandoff.RELEASE_TO_VIEWPORT,
+            resolveMenuFocusHandoff(DesktopMenuAction.ForceAppearanceRebake, floaters, isDesktopFloatersMode = true),
+        )
+        assertEquals(
+            DesktopMenuFocusHandoff.RELEASE_TO_VIEWPORT,
+            resolveMenuFocusHandoff(DesktopMenuAction.ResetSkeleton, floaters, isDesktopFloatersMode = true),
+        )
+        assertEquals(
+            DesktopMenuFocusHandoff.RELEASE_TO_VIEWPORT,
+            resolveMenuFocusHandoff(DesktopMenuAction.ForceAppearanceRebake, floaters, isDesktopFloatersMode = false),
+        )
+        assertEquals(
+            DesktopMenuFocusHandoff.RELEASE_TO_VIEWPORT,
+            resolveMenuFocusHandoff(DesktopMenuAction.ResetSkeleton, floaters, isDesktopFloatersMode = false),
+        )
+
+        var nav = DesktopMenuNavigationReducer.openMenu(DesktopMenuId.WORLD.ordinal, floaters)
+        assertEquals(DesktopMenuId.WORLD, nav.openMenu)
+        val rightToAvatar = DesktopMenuNavigationReducer.onKeyDown(
+            state = nav,
+            key = Key.DirectionRight,
+            floaters = floaters,
+        )
+        assertTrue(rightToAvatar.consumed)
+        assertEquals(DesktopMenuId.AVATAR, rightToAvatar.state.openMenu)
+        assertEquals(DesktopMenuId.AVATAR.ordinal, rightToAvatar.state.focusedMenuIndex)
+
+        val rightToBuild = DesktopMenuNavigationReducer.onKeyDown(
+            state = rightToAvatar.state,
+            key = Key.DirectionRight,
+            floaters = floaters,
+        )
+        assertTrue(rightToBuild.consumed)
+        assertEquals(DesktopMenuId.BUILD, rightToBuild.state.openMenu)
+        assertEquals(DesktopMenuId.BUILD.ordinal, rightToBuild.state.focusedMenuIndex)
     }
 }
