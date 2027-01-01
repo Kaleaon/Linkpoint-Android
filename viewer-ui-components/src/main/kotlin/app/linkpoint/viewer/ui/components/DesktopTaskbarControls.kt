@@ -242,6 +242,8 @@ fun DesktopTaskbarWindowPill(
     badgeTestTag: String? = null,
     textTransform: DesktopTextTransform = DesktopTextTransform.NONE,
     letterSpacing: TextUnit = TextUnit.Unspecified,
+    activeFontWeight: FontWeight = FontWeight.SemiBold,
+    inactiveFontWeight: FontWeight = FontWeight.Normal,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -438,7 +440,7 @@ fun DesktopTaskbarWindowPill(
                         text = displayTitle,
                         style = MaterialTheme.typography.labelSmall,
                         letterSpacing = letterSpacing,
-                        fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
+                        fontWeight = if (isFocused) activeFontWeight else inactiveFontWeight,
                         color = pillContentColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -486,7 +488,7 @@ fun DesktopTaskbarWindowPill(
                         fontStyle = if (isMinimized) FontStyle.Italic else FontStyle.Normal,
                     ),
                     letterSpacing = letterSpacing,
-                    fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
+                    fontWeight = if (isFocused) activeFontWeight else inactiveFontWeight,
                     color = pillContentColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

@@ -6029,4 +6029,100 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                 .assertDoesNotExist()
         }
     }
+
+    @Test
+    fun metroFloaterRendersLowercaseLightTitleWhileBrutalistAndTerminalPreserveTheirChrome() {
+        var activeLayout by mutableStateOf(LayoutPacks.METRO)
+        var activePalette by mutableStateOf(Palettes.byKey("metro_cyan"))
+        var capturedLook: ResolvedLook? = null
+        var capturedChrome: ResolvedFloaterChrome? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = activePalette,
+                layout = activeLayout,
+            ) {
+                val look = LocalLinkpointLook.current
+                val chrome = look.resolveFloaterChrome(isActive = true, isShaded = false)
+                capturedLook = look
+                capturedChrome = chrome
+                Box(modifier = Modifier.size(width = 480.dp, height = 360.dp)) {
+                    FloaterWindowFrame(
+                        panelId = "metro_typo_test",
+                        title = "Inventory",
+                        rect = LpRect(xDp = 16, yDp = 16, widthDp = 320, heightDp = 220),
+                        viewport = LpViewport(widthDp = 480, heightDp = 360),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text(text = "Items")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Metro: lowercase title, Light weight, sans-serif (bodyFontFamily), WCAG AA contrast
+        val metroLook = requireNotNull(capturedLook)
+        val metroChrome = requireNotNull(capturedChrome)
+        val metroTitleNode = composeRule.onNodeWithTag("floater_title_metro_typo_test", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextEquals("inventory")
+        val metroTitleResults = mutableListOf<TextLayoutResult>()
+        val _ = metroTitleNode.fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult]
+            .action
+            ?.invoke(metroTitleResults)
+        val metroTitleStyle = requireNotNull(metroTitleResults.firstOrNull()?.layoutInput?.style)
+        assertEquals(FontWeight.Light, metroTitleStyle.fontWeight)
+        assertEquals(metroLook.bodyFontFamily, metroTitleStyle.fontFamily)
+        assertTrue(
+            "Metro titlebar foreground/background must satisfy WCAG AA >= 4.5:1",
+            ColorContrast.contrastRatio(metroChrome.titleBarForeground, metroChrome.titleBarBackground) >= ColorContrast.WCAG_AA_TEXT,
+        )
+
+        // Brutalist: uppercase title, SemiBold weight
+        composeRule.runOnIdle {
+            activeLayout = LayoutPacks.BRUTALIST
+            activePalette = Palettes.ALL.first()
+        }
+        composeRule.waitForIdle()
+        val brutalistTitleNode = composeRule.onNodeWithTag("floater_title_metro_typo_test", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextEquals("INVENTORY")
+        val brutalistTitleResults = mutableListOf<TextLayoutResult>()
+        val _ = brutalistTitleNode.fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult]
+            .action
+            ?.invoke(brutalistTitleResults)
+        val brutalistTitleStyle = requireNotNull(brutalistTitleResults.firstOrNull()?.layoutInput?.style)
+        assertEquals(FontWeight.SemiBold, brutalistTitleStyle.fontWeight)
+
+        // Terminal: "> INVENTORY" prefix, monospace font, SemiBold weight
+        composeRule.runOnIdle {
+            activeLayout = LayoutPacks.TERMINAL
+            activePalette = Palettes.byKey("ink")
+        }
+        composeRule.waitForIdle()
+        val terminalLook = requireNotNull(capturedLook)
+        val terminalTitleNode = composeRule.onNodeWithTag("floater_title_metro_typo_test", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextEquals("> INVENTORY")
+        val terminalTitleResults = mutableListOf<TextLayoutResult>()
+        val _ = terminalTitleNode.fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult]
+            .action
+            ?.invoke(terminalTitleResults)
+        val terminalTitleStyle = requireNotNull(terminalTitleResults.firstOrNull()?.layoutInput?.style)
+        assertEquals(FontWeight.SemiBold, terminalTitleStyle.fontWeight)
+        assertEquals(terminalLook.monoFontFamily, terminalTitleStyle.fontFamily)
+    }
 }

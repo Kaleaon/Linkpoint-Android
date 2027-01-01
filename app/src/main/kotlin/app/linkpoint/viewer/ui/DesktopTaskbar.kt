@@ -66,7 +66,6 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DesktopDockAlignment
-import app.linkpoint.viewer.theme.DesktopTextTransform
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -133,6 +132,7 @@ internal fun DesktopTaskbar(
         isSharpBevel = isSharpBevel,
         isChamfer = state.layout.look.card == CardStyle.CHAMFER,
         chamferMode = state.layout.chamferMode,
+        layout = state.layout,
     )
     val dockHorizontalArrangement = when (taskbarChrome.dockAlignment) {
         DesktopDockAlignment.LEFT -> Arrangement.spacedBy(compactGap, Alignment.Start)
@@ -530,7 +530,7 @@ internal fun DesktopTaskbar(
                         val taskbarLabelTextTransform = if (isArtDeco) {
                             state.look.desktopAdaptation.menuBar.textTransform
                         } else {
-                            DesktopTextTransform.NONE
+                            taskbarChrome.labelTextTransform
                         }
                         val taskbarLabelLetterSpacing = if (isArtDeco) {
                             state.look.desktopAdaptation.menuBar.letterSpacingEm.em
@@ -577,6 +577,8 @@ internal fun DesktopTaskbar(
                                     badgeTestTag = "desktop_floater_pill_badge_${floater.id}",
                                     textTransform = taskbarLabelTextTransform,
                                     letterSpacing = taskbarLabelLetterSpacing,
+                                    activeFontWeight = taskbarChrome.activeLabelFontWeight,
+                                    inactiveFontWeight = taskbarChrome.inactiveLabelFontWeight,
                                     modifier = Modifier
                                         .linkpointBringIntoViewOnFocus()
                                         .testTag("desktop_floater_pill_${floater.id}_$stateKey"),
@@ -611,7 +613,13 @@ internal fun DesktopTaskbar(
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
                                 letterSpacing = taskbarLabelLetterSpacing,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = if (taskbarChrome.useMonospaceDockLabels) {
+                                    FontWeight.SemiBold
+                                } else if (desktop.camHudActive) {
+                                    taskbarChrome.activeLabelFontWeight
+                                } else {
+                                    taskbarChrome.inactiveLabelFontWeight
+                                },
                                 color = contentColor,
                                 maxLines = 1,
                                 softWrap = false,
@@ -653,13 +661,26 @@ internal fun DesktopTaskbar(
                                         .testTag("desktop_dock_btn_${btn.id.id}"),
                                 ) { contentColor ->
                                     Text(
-                                        text = stringResource(btn.id.labelRes),
+                                        text = LookResolver.applyDesktopTextTransform(
+                                            stringResource(btn.id.labelRes),
+                                            taskbarChrome.labelTextTransform,
+                                        ),
                                         style = MaterialTheme.typography.labelSmall.copy(
-                                            fontFamily = look.monoFontFamily,
+                                            fontFamily = if (taskbarChrome.useMonospaceDockLabels) {
+                                                look.monoFontFamily
+                                            } else {
+                                                look.bodyFontFamily
+                                            },
                                             fontSize = metadataFontSize(10.sp),
                                             lineHeight = metadataLineHeight(10.sp, 14.sp),
                                         ),
-                                        fontWeight = if (btn.active) FontWeight.Bold else FontWeight.Medium,
+                                        fontWeight = if (taskbarChrome.useMonospaceDockLabels) {
+                                            if (btn.active) FontWeight.Bold else FontWeight.Medium
+                                        } else if (btn.active) {
+                                            taskbarChrome.activeLabelFontWeight
+                                        } else {
+                                            taskbarChrome.inactiveLabelFontWeight
+                                        },
                                         color = contentColor,
                                         maxLines = 1,
                                         softWrap = false,
