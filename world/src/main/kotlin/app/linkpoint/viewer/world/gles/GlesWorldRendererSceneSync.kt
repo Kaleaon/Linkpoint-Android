@@ -61,12 +61,14 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         if (previousRegion != 0L) {
             regionChanged = true
             freezeFrameEnabled = false
+            cameraRig.resetMotionDamping()
             cachedHeightmapSnapshot = null
             cachedHeightmapSnapshotVersion = -1
             envPasses?.resetTerrainForRegionChange()
             neighborTrimCooldown.clear()
             enclosingLocalProbeObj = null
             localProbeAmbiance.reset()
+            offscreenPassCoordinator.reset()
             bgPrepWorker.invalidate()
             frameTelemetry.resetWindow()
             skipFrameStats.reset()
@@ -160,7 +162,12 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         avatarHeadingRad = avatarHeadingRad,
     )
     val _ = cameraRig.stepCameraRail(dt)
-    val pose = cameraRig.resolveMono(avatarPos, avatarEyeHeight = eyeHeight)
+    val pose = cameraRig.resolveMono(
+        avatarPos = avatarPos,
+        avatarEyeHeight = eyeHeight,
+        dtSeconds = dt,
+        terrainHeightAt = terrainHeightSampler,
+    )
     lastCameraPose = pose
     camPos[0] = pose.eye.x
     camPos[1] = pose.eye.y
@@ -364,7 +371,13 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         lastInteriorSyncNanos = nowNanos
         lastSyncedBounceLightLevel = currentBounceLevel
         latestEnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
-        envPasses?.updateEnvironment(latestEnvSample, waterHeight, camPos, lighting)
+        envPasses?.updateEnvironment(
+            sample = latestEnvSample,
+            waterHeight = waterHeight,
+            camera = camPos,
+            lighting = lighting,
+            cloudsPaused = auroraSettings.cloudsPaused,
+        )
         lighting.lightColor.copyInto(baseSunLightColor, destinationOffset = 0, startIndex = 0, endIndex = 3)
         syncGlesBounceLight(
             lighting = lighting,
@@ -654,7 +667,8 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         retainedDrawCache.invalidate()
     }
     val effectiveLodFov = effectiveLodFovDegrees()
-    if (fovLodSyncDebouncer.shouldTriggerSync(effectiveLodFov, nowNanos)) {
+    val fovZoomPolicy = resolveFovZoomPolicy()
+    if (fovLodSyncDebouncer.shouldTriggerSync(effectiveLodFov, nowNanos, fovZoomPolicy)) {
         forceSync = true
     }
     val jellyDollStateVer = avatarTracker.jellyDollStateVersion
@@ -694,7 +708,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             lastSyncedLegacyMaterialCompletionVersion = legacyMaterialVer
             lastSyncNanos = nowNanos
             forceSync = false
-            fovLodSyncDebouncer.recordSynced(effectiveLodFov, nowNanos)
+            fovLodSyncDebouncer.recordSynced(effectiveLodFov, nowNanos, fovZoomPolicy)
             syncSceneObjects(selfAv?.localId, nowNanos)
             if (!frozen) {
                 val _ = patchActiveMovingTransforms(nowNanos)
@@ -849,6 +863,7 @@ internal fun GlesWorldRenderer.patchMovedDrawnTransforms(movedIds: LongArray, no
     val projectorFrustums = reflectionCulling.projectorShadowFrustums
     val effectiveLodFactor = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier, deviceTier)
     val lodFovDegrees = effectiveLodFovDegrees()
+    val maxFovZoomMultiplier = resolveFovZoomPolicy().maxZoomMultiplier
     val avatarQuality = resolveAvatarQualityPolicy()
     for (i in movedIds.indices) {
         val localId = movedIds[i]
@@ -917,6 +932,7 @@ internal fun GlesWorldRenderer.patchMovedDrawnTransforms(movedIds: LongArray, no
                 objectLodFactor,
                 currentLod = d.meshLod,
                 fovDegrees = lodFovDegrees,
+                maxFovZoomMultiplier = maxFovZoomMultiplier,
             )
             if (desiredLod != d.meshLod) {
                 forceSync = true
@@ -1229,6 +1245,7 @@ internal fun GlesWorldRenderer.syncSceneObjects(
     val canGpuSkin = gpuSkinningEnabled && useEs3Pipeline && glContext.supportsHardwareSkinning
     val effectiveLodFactor = effectiveWorldLodFactor(lodFactor, budget.lodScaleMultiplier, deviceTier)
     val lodFovDegrees = effectiveLodFovDegrees()
+    val maxFovZoomMultiplier = resolveFovZoomPolicy().maxZoomMultiplier
 
     val totalKeepLimit = maxObjects + cullingOutcome.secondaryBudget + cullingOutcome.shadowBudget
     for (c in budgetedCandidates) {
@@ -1248,6 +1265,7 @@ internal fun GlesWorldRenderer.syncSceneObjects(
                     objectLodFactor,
                     currentLod = drawn[o.localId]?.meshLod,
                     fovDegrees = lodFovDegrees,
+                    maxFovZoomMultiplier = maxFovZoomMultiplier,
                 )
             } else {
                 null

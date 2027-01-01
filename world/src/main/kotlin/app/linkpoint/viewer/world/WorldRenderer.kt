@@ -17,6 +17,7 @@ import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.scene.*
 import app.linkpoint.core.terrain.HeightmapSnapshot
 import app.linkpoint.viewer.MemoryBudgetProfile
+import app.linkpoint.viewer.world.gles.DeferredSharedBufferRetirement
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
@@ -199,6 +200,7 @@ class WorldRenderer(
     internal val textureDestroyer = FilamentTextureDestroyer(engine)
     internal val materials = createMaterials(preloadedCorePayloads, deferOptionalMaterials)
     internal val gpuTextures = createGpuTextures(textureFetcher)
+    internal val syntheticPbrFormatProfile: SyntheticPbrFormatProfile = probeSyntheticPbrFormatProfile(engine)
     internal val textureFetcherRef = textureFetcher
     val lighting = Lighting()
     // The flat-colour skybox is handed directly to ReflectionsManager below, which
@@ -288,6 +290,11 @@ class WorldRenderer(
     internal val riggedCompactedJointBounds = HashMap<RiggedMeshCacheKey, MeshSkinner.JointBounds>()
     internal val sharedAvatarMorphTargetBufferCache = SharedMorphTargetBufferCache<MorphTargetBuffer>()
     internal var jellyDollSilhouetteFaces: List<GpuFace>? = null
+    private var _pendingRetiredJellyDollSilhouetteFaces: MutableSet<GpuFace>? =
+        DeferredSharedBufferRetirement.newPendingSet()
+    internal val pendingRetiredJellyDollSilhouetteFaces: MutableSet<GpuFace>
+        get() = _pendingRetiredJellyDollSilhouetteFaces
+            ?: DeferredSharedBufferRetirement.newPendingSet<GpuFace>().also { _pendingRetiredJellyDollSilhouetteFaces = it }
     internal val riggedMeshCache = createRiggedMeshCache()
     internal val sculptCache = createSculptCache()
     internal val particleStepCoordinator = SharedParticleStepCoordinator()
@@ -505,6 +512,9 @@ class WorldRenderer(
         )
         forceSync = true
     }
+
+    internal override fun isEffectiveThermalThrottlingActive(): Boolean = appliedThermalTier != ThermalHeadroomTier.NORMAL ||
+        displayPowerMonitor.telemetry.value.powerState.thermalThrottling
 
     protected override fun resolveEffectiveStereoPreviewActive(): Boolean = isEffectiveStereoPreviewActive()
 

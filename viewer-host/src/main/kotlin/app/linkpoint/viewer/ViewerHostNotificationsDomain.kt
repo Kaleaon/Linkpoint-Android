@@ -57,6 +57,7 @@ interface ViewerHostNotificationsDomain {
     fun openNotificationDrawer()
     fun closeNotificationDrawer()
     fun playEventReminderForegroundChime()
+    fun playScheduledGroupNoticeForegroundChime()
     val privacyShieldState: StateFlow<PrivacyShieldState>
     val displayPrivacyPolicy: StateFlow<NotificationPrivacyPolicy>
     val pocketModeEnabled: StateFlow<Boolean>
@@ -79,6 +80,11 @@ interface ViewerHostNotificationsDomain {
     val shortcutOutfitEquipCoordinator: ShortcutOutfitEquipCoordinator
     val griefGuard: GriefGuardCoordinator
     val griefGuardState: StateFlow<GriefGuardState>
+    val incidentEvidenceLockerStore: IncidentEvidenceLockerStore
+    val evidenceLockerOpen: StateFlow<Boolean>
+    val evidenceLockerSelectedDossierId: StateFlow<String?>
+    fun openEvidenceLocker(dossierId: String? = null)
+    fun dismissEvidenceLocker()
     val syncAndroidDndToBusy: MutableStateFlow<Boolean>
     val notifyPrivateIm: MutableStateFlow<Boolean>
     val notifyVipFriendIm: MutableStateFlow<Boolean>
@@ -343,6 +349,18 @@ internal class ViewerHostNotificationsDomainImpl(
         }
     }
 
+    /** Plays the foreground chime for a firing offline scheduled group notice reminder via [LocalUiSounds]. */
+    override fun playScheduledGroupNoticeForegroundChime() {
+        with(host) {
+            playUiSound(
+                effect = UiSoundEffect.GROUP_NOTICE,
+                respectDoNotDisturb = true,
+                channel = BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES,
+                cooldownBucket = UiSoundCooldownBucket.IM_AND_GROUPS,
+            )
+        }
+    }
+
     /** Centralized unified Privacy Shield state (manual toggle + automatic recording protection). */
     internal val privacyShieldController = PrivacyShieldController(
         initialManualEnabled = prefs.privacyShieldManualEnabled,
@@ -537,6 +555,25 @@ internal class ViewerHostNotificationsDomainImpl(
 
     /** Reactive GriefGuard incident and quarantine state observed by WorldScreen overlays and tray. */
     override val griefGuardState: StateFlow<GriefGuardState> = griefGuard.state
+
+    override val incidentEvidenceLockerStore = IncidentEvidenceLockerStore(
+        rootDir = java.io.File(app.filesDir, IncidentEvidenceLockerStore.DIR_NAME),
+    )
+
+    private val _evidenceLockerOpen = MutableStateFlow(false)
+    override val evidenceLockerOpen: StateFlow<Boolean> = _evidenceLockerOpen.asStateFlow()
+
+    private val _evidenceLockerSelectedDossierId = MutableStateFlow<String?>(null)
+    override val evidenceLockerSelectedDossierId: StateFlow<String?> = _evidenceLockerSelectedDossierId.asStateFlow()
+
+    override fun openEvidenceLocker(dossierId: String?) {
+        _evidenceLockerSelectedDossierId.value = dossierId
+        _evidenceLockerOpen.value = true
+    }
+
+    override fun dismissEvidenceLocker() {
+        _evidenceLockerOpen.value = false
+    }
 
     override val syncAndroidDndToBusy = MutableStateFlow(prefs.syncAndroidDndToBusy)
 
@@ -1128,16 +1165,37 @@ internal class ViewerHostNotificationsDomainImpl(
         session.lovense.panicStop()
     }
 
-    /** Toggle the strictly in-memory Grief Panic Shield without mutating saved user preferences. */
+    /**
+     * Toggle the strictly in-memory Grief Panic Shield without mutating saved user preferences.
+     *
+     * When activating (`false -> true`), snapshots forensic metadata (region, coordinates, nearby
+     * radar roster, recent local chat, and staged Grief Guard incidents) before visual overrides
+     * apply, activates the shield immediately without blocking audio mute or particle cutoff, and
+     * asynchronously captures & attaches the pre-shield JPEG2000 screenshot and preview thumbnail.
+     */
     override fun setGriefPanicShieldActive(active: Boolean) {
         with(host) {
+            val wasActive = griefPanicShieldController.isActive
+            val capturedDossier = if (!wasActive && active) {
+                capturePanicShieldForensicSnapshotSync()
+            } else {
+                null
+            }
             griefPanicShieldController.setActive(active)
+            if (capturedDossier != null) {
+                attachPanicShieldScreenshotAsync(
+                    accountScope = capturedDossier.first,
+                    dossierId = capturedDossier.second.id,
+                )
+            }
         }
     }
 
     /** Toggle the one-tap Grief Panic Shield and return the new active state. */
     override fun toggleGriefPanicShield(): Boolean = with(host) {
-        griefPanicShieldController.toggle()
+        val next = !griefPanicShieldController.isActive
+        setGriefPanicShieldActive(next)
+        next
     }
 
     /** Arm or clear the strictly in-memory Safe Arrival render override without mutating Prefs. */

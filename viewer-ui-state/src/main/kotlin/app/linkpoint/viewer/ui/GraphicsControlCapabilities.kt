@@ -7,6 +7,7 @@ import app.linkpoint.core.image.TextureMemoryTier
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.RenderTierPolicy
+import app.linkpoint.core.scene.blurHappySize
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -165,6 +166,21 @@ enum class PhototoolsQualityNoteKey {
     THERMAL_THROTTLING,
     CONSTRAINED_TIER,
 }
+
+enum class ShadowResolutionCapReason {
+    BATTERY_SAVER,
+    THERMAL_OR_GPU_LIMIT,
+    CONSTRAINED_TIER,
+    DETAIL_LEVEL_CAP,
+}
+
+data class ShadowResolutionState(
+    val requestedScale: Float,
+    val maxShadowMapSize: Int,
+    val effectiveShadowMapSize: Int?,
+    val isCapped: Boolean,
+    val capReason: ShadowResolutionCapReason,
+)
 
 /**
  * Pure-Kotlin policy-driven capability model unifying backend, [RenderTierPolicy],
@@ -375,6 +391,69 @@ data class GraphicsControlCapabilities(
         !sunMoonShadowEnabled -> 0
         !projectorsShadowEnabled && rawDetail >= 2 -> 1
         else -> rawDetail.coerceIn(0, 2)
+    }
+
+    /**
+     * Resolves the runtime shadow-map ceiling and effective pixel size for [shadowDetail] and
+     * [shadowScale] on a viewport of [viewportWidth] × [viewportHeight] pixels, matching
+     * [FilamentRenderPolicy.resolveShadowMapMaxSize], `WorldRendererEnvironmentDelegate`
+     * (Filament), and `resolveGlesSunShadowMapSize` (OpenGL ES).
+     */
+    fun resolveShadowResolution(
+        shadowDetail: Int,
+        shadowScale: Float,
+        viewportWidth: Int,
+        viewportHeight: Int,
+        gpuOverloaded: Boolean = false,
+    ): ShadowResolutionState {
+        val effectiveGpuOverloaded = gpuOverloaded || thermalProtectionActive
+        val rawMaxSize = FilamentRenderPolicy.resolveShadowMapMaxSize(
+            shadowDetail = shadowDetail,
+            gpuOverloaded = effectiveGpuOverloaded,
+            batterySaver = batterySaverEnabled,
+            deviceTier = tierPolicy.tier,
+        )
+        val maxShadowMapSize = if (backend.isGlesActive) {
+            rawMaxSize.coerceAtLeast(256)
+        } else {
+            rawMaxSize.coerceAtLeast(512)
+        }
+        val capReason = when {
+            batterySaverEnabled -> ShadowResolutionCapReason.BATTERY_SAVER
+            effectiveGpuOverloaded -> ShadowResolutionCapReason.THERMAL_OR_GPU_LIMIT
+            tierPolicy.tier == DeviceTier.CONSTRAINED -> ShadowResolutionCapReason.CONSTRAINED_TIER
+            else -> ShadowResolutionCapReason.DETAIL_LEVEL_CAP
+        }
+        val safeScale = if (shadowScale.isFinite()) {
+            shadowScale.coerceIn(0.5f, 1.5f)
+        } else {
+            1.0f
+        }
+        val longestEdge = maxOf(viewportWidth, viewportHeight)
+        if (longestEdge <= 0) {
+            return ShadowResolutionState(
+                requestedScale = safeScale,
+                maxShadowMapSize = maxShadowMapSize,
+                effectiveShadowMapSize = null,
+                isCapped = false,
+                capReason = capReason,
+            )
+        }
+        val (scaledSize, effectiveSize) = if (backend.isGlesActive) {
+            val baseDim = longestEdge.coerceIn(minOf(512, maxShadowMapSize), maxShadowMapSize)
+            val scaled = blurHappySize(baseDim, safeScale)
+            scaled to scaled.coerceIn(256, maxShadowMapSize)
+        } else {
+            val scaled = blurHappySize(longestEdge, safeScale)
+            scaled to scaled.coerceIn(minOf(512, maxShadowMapSize), maxShadowMapSize)
+        }
+        return ShadowResolutionState(
+            requestedScale = safeScale,
+            maxShadowMapSize = maxShadowMapSize,
+            effectiveShadowMapSize = effectiveSize,
+            isCapped = scaledSize > maxShadowMapSize,
+            capReason = capReason,
+        )
     }
 
     fun effectiveGlowBloomChecked(rawGlowOn: Boolean): Boolean = glowBloomEnabled && rawGlowOn

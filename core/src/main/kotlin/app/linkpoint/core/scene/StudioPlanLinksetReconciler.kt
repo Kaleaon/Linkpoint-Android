@@ -64,13 +64,14 @@ internal class StudioPlanLinksetReconciler(
         expectedIds: Map<Long, UUID>,
         syncedRecordsByProjectPrim: Map<Long, StudioBuildSyncPrimRecord>,
     ): Set<Long> {
-        if (prims.size < 2 || syncedRecordsByProjectPrim.isEmpty()) return emptySet()
-        val primsByLocalId = LinkedHashMap<Long, LocalScenePrim>(prims.size)
-        for (prim in prims) {
+        val nonFoliagePrims = prims.filterNot { PCode.isFoliage(it.pcode) }
+        if (nonFoliagePrims.size < 2 || syncedRecordsByProjectPrim.isEmpty()) return emptySet()
+        val primsByLocalId = LinkedHashMap<Long, LocalScenePrim>(nonFoliagePrims.size)
+        for (prim in nonFoliagePrims) {
             primsByLocalId[prim.localId] = prim
         }
         val childrenByRoot = LinkedHashMap<Long, ArrayList<LocalScenePrim>>()
-        for (prim in prims) {
+        for (prim in nonFoliagePrims) {
             val rootProjectId = LinksetRules.resolveProjectLinksetRootId(prim, primsByLocalId)
             if (prim.localId != rootProjectId) {
                 val _ = childrenByRoot.getOrPut(rootProjectId) { ArrayList() }.add(prim)
@@ -122,18 +123,19 @@ internal class StudioPlanLinksetReconciler(
         expectedIds: Map<Long, UUID>,
         syncedRecordsByProjectPrim: Map<Long, StudioBuildSyncPrimRecord> = emptyMap(),
     ): List<Long> {
-        val primsByLocalId = LinkedHashMap<Long, LocalScenePrim>(prims.size)
-        for (prim in prims) {
+        val nonFoliagePrims = prims.filterNot { PCode.isFoliage(it.pcode) }
+        val primsByLocalId = LinkedHashMap<Long, LocalScenePrim>(nonFoliagePrims.size)
+        for (prim in nonFoliagePrims) {
             primsByLocalId[prim.localId] = prim
         }
         val orderDivergentRoots = findOrderDivergentLinksetRoots(
-            prims = prims,
+            prims = nonFoliagePrims,
             liveLocalIdsByProjectPrim = liveLocalIdsByProjectPrim,
             expectedIds = expectedIds,
             syncedRecordsByProjectPrim = syncedRecordsByProjectPrim,
         )
         val delinkIds = ArrayList<Long>()
-        for (prim in prims) {
+        for (prim in nonFoliagePrims) {
             val liveId = liveLocalIdsByProjectPrim[prim.localId] ?: continue
             val liveObj = session.scene.get(liveId) ?: continue
             if (expectedIds[liveId] != liveObj.fullId || liveObj.fullId == null) continue
@@ -194,7 +196,8 @@ internal class StudioPlanLinksetReconciler(
             expectedIds = expectedIds,
             syncedRecordsByProjectPrim = syncedRecordsByProjectPrim,
         )
-        val linksetsByRoot = LinksetRules.groupProjectPrimsByLinksetRoot(prims)
+        val nonFoliagePrims = prims.filterNot { PCode.isFoliage(it.pcode) }
+        val linksetsByRoot = LinksetRules.groupProjectPrimsByLinksetRoot(nonFoliagePrims)
         for ((rootProjectId, members) in linksetsByRoot) {
             if (members.size < 2) continue
             if (rootProjectId in orderDivergentRoots) return true
@@ -216,13 +219,14 @@ internal class StudioPlanLinksetReconciler(
         prims: List<LocalScenePrim>,
         liveLocalIdsByProjectPrim: Map<Long, Long>,
     ): List<List<Long>> {
-        if (prims.size < 2 || liveLocalIdsByProjectPrim.size < 2) return emptyList()
-        val primsByLocalId = LinkedHashMap<Long, LocalScenePrim>(prims.size)
-        for (prim in prims) {
+        val nonFoliagePrims = prims.filterNot { PCode.isFoliage(it.pcode) }
+        if (nonFoliagePrims.size < 2 || liveLocalIdsByProjectPrim.size < 2) return emptyList()
+        val primsByLocalId = LinkedHashMap<Long, LocalScenePrim>(nonFoliagePrims.size)
+        for (prim in nonFoliagePrims) {
             primsByLocalId[prim.localId] = prim
         }
         val childrenByRoot = LinkedHashMap<Long, ArrayList<LocalScenePrim>>()
-        for (prim in prims) {
+        for (prim in nonFoliagePrims) {
             if (prim.localId !in liveLocalIdsByProjectPrim) continue
             val rootLocalId = LinksetRules.resolveProjectLinksetRootId(prim, primsByLocalId)
             val members = childrenByRoot.getOrPut(rootLocalId) { ArrayList() }

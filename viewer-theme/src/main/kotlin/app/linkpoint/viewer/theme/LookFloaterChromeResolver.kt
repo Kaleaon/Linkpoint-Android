@@ -35,6 +35,12 @@ fun isStargateCommandLayout(layout: LayoutPack): Boolean = layout.navChrome == N
 
 fun isOrbitalHudLayout(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.ORBITAL_HUD
 
+fun isWinampClassicLayout(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.WINAMP_CLASSIC
+
+fun isPspXmbLayout(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.PSP_XMB
+
+fun isCompactDockLayout(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.COMPACT_DOCK
+
 fun isArtDecoRuleLayout(layout: LayoutPack): Boolean = layout.look.head == HeadStyle.RULE && layout.look.card == CardStyle.RULE
 
 fun resolveFloaterChromeInternal(
@@ -60,6 +66,9 @@ fun resolveFloaterChromeInternal(
     val isBrutalist = isBrutalistLayout(layout)
     val isCyberpunk = isCyberpunkLayout(layout)
     val isStargateTacticalFrame = isStargateCommandLayout(layout)
+    val isWinampClassicChrome = isWinampClassicLayout(layout)
+    val isPspXmbChrome = isPspXmbLayout(layout)
+    val isCompactDockChrome = isCompactDockLayout(layout)
     val isArtDecoRule = isArtDecoRuleLayout(layout) &&
         !isEditorialPress &&
         !isSwissGrid &&
@@ -95,8 +104,8 @@ fun resolveFloaterChromeInternal(
         layout.look.card != CardStyle.CHAMFER
     val isTitlebarChrome = layout.look.head == HeadStyle.TITLEBAR
     val shadowPolicy = layout.shadowPolicy
-    val isFlatOverlay = LookResolver.isFlatOverlayChrome(layout)
-    val isBevelFrame = shadowPolicy == ShadowPolicy.BEVEL
+    val isFlatOverlay = LookResolver.isFlatOverlayChrome(layout, highContrast = highContrast)
+    val isBevelFrame = shadowPolicy == ShadowPolicy.BEVEL && !isWinampClassicChrome
     val isSharpFlatOverlay = isFlatOverlay &&
         layout.cornerProfile == CornerProfile.SHARP &&
         layout.cornerMedium <= 0.dp &&
@@ -225,6 +234,13 @@ fun resolveFloaterChromeInternal(
                     bottomStart = bottomRadius,
                 )
             }
+        }
+
+        isCompactDockChrome -> {
+            val resolvedRadius = effectivePanelRadius.coerceAtLeast(0.dp)
+            roundedTopCornerRadius = resolvedRadius
+            roundedBottomCornerRadius = resolvedRadius
+            if (resolvedRadius <= 0.dp) RectangleShape else RoundedCornerShape(resolvedRadius)
         }
 
         cornerStyle == DesktopCornerStyle.SHARP -> {
@@ -515,12 +531,30 @@ fun resolveFloaterChromeInternal(
 
             else -> colorScheme.onSurfaceVariant
         }
-        ColorContrast.bestOnColor(
+        val baseTitleFg = ColorContrast.bestOnColor(
             container = opaqueTitleBarBackground,
             preferred = preferredTitleFg,
             alternate = colorScheme.onSurface,
             minRatio = textFloor,
         )
+        if (isWinampClassicChrome && !highContrast) {
+            val topGradientBg = ColorContrast.compositeOver(
+                foreground = ColorContrast.WHITE.copy(alpha = 0.10f),
+                background = opaqueTitleBarBackground,
+            )
+            val bottomGradientBg = ColorContrast.compositeOver(
+                foreground = ColorContrast.BLACK.copy(alpha = 0.28f),
+                background = opaqueTitleBarBackground,
+            )
+            val midGradientBg = ColorContrast.blend(topGradientBg, bottomGradientBg, 0.5f)
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = baseTitleFg,
+                backgrounds = listOf(opaqueTitleBarBackground, midGradientBg),
+                minRatio = textFloor,
+            )
+        } else {
+            baseTitleFg
+        }
     }
     val headerAccentRuleColor: Color = ColorContrast.ensureMinContrast(
         fg = if (isActive) colorScheme.primary else colorScheme.outlineVariant,
@@ -588,7 +622,7 @@ fun resolveFloaterChromeInternal(
     val useMonospaceTitle = headerStyle == DesktopHeaderStyle.TERMINAL_BAR
 
     val titleBarGap = when {
-        isTitlebarChrome -> 4.dp
+        isTitlebarChrome || isCompactDockChrome -> 4.dp
         headerStyle == DesktopHeaderStyle.FLAT -> 6.dp
         else -> 7.dp
     }
@@ -602,13 +636,15 @@ fun resolveFloaterChromeInternal(
 
         isTitlebarChrome -> PaddingValues(start = 8.dp, top = 0.dp, end = 3.dp, bottom = 0.dp)
 
+        isCompactDockChrome -> PaddingValues(start = 6.dp, top = 0.dp, end = 4.dp, bottom = 0.dp)
+
         headerStyle == DesktopHeaderStyle.EDITORIAL -> PaddingValues(start = 10.dp, top = 0.dp, end = 6.dp, bottom = 0.dp)
 
         else -> resolveRadiusAwareTitleBarPadding(roundedTopCornerRadius)
     }
     val titleLetterSpacingEm = when {
         headerStyle == DesktopHeaderStyle.EDITORIAL -> 0.0f
-        isTitlebarChrome -> 0.04f
+        isTitlebarChrome || isCompactDockChrome -> 0.04f
         layout.headerLetterSpacing <= 0f -> 0.0f
         else -> (layout.headerLetterSpacing / 10f).coerceAtMost(0.14f)
     }
@@ -662,7 +698,7 @@ fun resolveFloaterChromeInternal(
     val isBevelActionButton = isTitlebarChrome || isBevelFrame
     val actionButtonStyle = when {
         isBevelActionButton -> FloaterActionButtonStyle.BEVEL
-        isSweepDesk -> FloaterActionButtonStyle.PILL
+        isSweepDesk || isPspXmbChrome -> FloaterActionButtonStyle.PILL
         isMacAquaChrome -> FloaterActionButtonStyle.TRAFFIC_LIGHT
         else -> FloaterActionButtonStyle.OUTLINED
     }
@@ -674,6 +710,10 @@ fun resolveFloaterChromeInternal(
             val cutSize = layout.cornerSmall.coerceAtLeast(4.dp)
             resolveChamferShape(layout = layout, cyberpunkCutSize = cutSize, symmetricCutSize = cutSize)
         }
+
+        isPspXmbChrome -> RoundedCornerShape(999.dp)
+
+        isWinampClassicChrome -> RoundedCornerShape(effectiveControlRadius.coerceAtLeast(2.dp))
 
         effectiveControlRadius <= 0.dp -> RectangleShape
 
@@ -698,7 +738,7 @@ fun resolveFloaterChromeInternal(
         resolveActionButtonAlpha(
             foreground = actionButtonForeground,
             background = if (highContrast) opaqueTitleBarBackground else titleBarBackground,
-            preferredAlpha = 0.85f,
+            preferredAlpha = if (isWinampClassicChrome) 0.92f else 0.85f,
             minRatio = textFloor,
         )
     }
@@ -714,6 +754,9 @@ fun resolveFloaterChromeInternal(
         isStargateTacticalFrame = isStargateTacticalFrame,
         isMacAquaChrome = isMacAquaChrome,
         isCyberpunkCornerTicksFrame = isCyberpunkCornerTicksFrame,
+        isWinampClassicChrome = isWinampClassicChrome,
+        isPspXmbChrome = isPspXmbChrome,
+        isCompactDockChrome = isCompactDockChrome,
         shadowPolicy = shadowPolicy,
         headerStyle = headerStyle,
         cornerStyle = cornerStyle,

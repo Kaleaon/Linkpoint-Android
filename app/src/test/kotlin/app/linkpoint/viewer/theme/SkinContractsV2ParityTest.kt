@@ -91,7 +91,7 @@ class SkinContractsV2ParityTest {
 
         val totalVariants = sliderTracks.size + switches.size + checkboxes.size +
             radios.size + sliderThumbs.size + progresses.size
-        assertEquals("Expected exactly 96 SkinControlProfile variants across 6 axes", 96, totalVariants)
+        assertEquals("Expected exactly 97 SkinControlProfile variants across 6 axes", 97, totalVariants)
     }
 
     @Test

@@ -1305,4 +1305,104 @@ class EstateAdminTabsComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(listOf(appliedMsg), statuses)
     }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> setSessionField(session: ViewerSession, fieldName: String, value: T) {
+        val field = ViewerSession::class.java.getDeclaredField(fieldName)
+        field.isAccessible = true
+        (field.get(session) as MutableStateFlow<T>).value = value
+    }
+
+    @Test
+    fun estateEnvironmentTabRendersOverrideToggleInventoryCustomizeAndConfirmReset() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setSessionField(
+            app.host.session,
+            "_region",
+            RegionInfo(
+                name = "Harbor Cove",
+                access = 13,
+                handle = 0L,
+                regionFlags = RegionFlags.ALLOW_ENVIRONMENT_OVERRIDE,
+            ),
+        )
+        setSessionField(
+            app.host.session,
+            "_capabilities",
+            mapOf("ExtEnvironment" to "https://cap.test/ext-env"),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    EstateAdminTabs(
+                        host = app.host,
+                        isConnected = true,
+                        canManageEstate = true,
+                        disconnectedMsg = app.getString(R.string.shell_reconnecting_action_unavailable),
+                        onStatus = {},
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag(EstateAdminTab.ENVIRONMENT.testTag).performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("estate_env_active_card").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("estate_env_allow_override_switch").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("estate_env_use_inventory_btn").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("estate_env_customize_btn").performScrollTo().assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("estate_env_reset_btn").performScrollTo().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        // Destructive confirmation dialog is shown before any HTTP DELETE is issued.
+        val _ = composeRule.onNodeWithTag("estate_env_reset_confirm_btn").assertIsDisplayed()
+    }
+
+    @Test
+    fun parcelEnvironmentSectionDisablesControlsWhenRegionDisallowsOverride() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val parcel = ParcelInfo(
+            localId = 42,
+            name = "Harbor Dock",
+            description = "",
+            areaSqm = 512,
+            ownerId = UUID.randomUUID(),
+            maxPrims = 117,
+            totalPrims = 12,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelEnvironmentVersion = -1,
+        )
+        val regionWithoutOverride = RegionInfo(
+            name = "Harbor Cove",
+            access = 13,
+            handle = 0L,
+            regionFlags = 0L,
+        )
+        setSessionField(
+            app.host.session,
+            "_capabilities",
+            mapOf("ExtEnvironment" to "https://cap.test/ext-env"),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    SharedEepAdminSection(
+                        host = app.host,
+                        scope = EepAdminScope.PARCEL,
+                        isConnected = true,
+                        canManage = true,
+                        parcel = parcel,
+                        region = regionWithoutOverride,
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("parcel_env_disabled_banner").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("parcel_env_use_inventory_btn").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("parcel_env_customize_btn").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("parcel_env_reset_btn").performScrollTo().assertIsNotEnabled()
+    }
 }

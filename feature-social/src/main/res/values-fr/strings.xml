@@ -530,6 +530,7 @@
     <string name="social_chat_auto_replace_banner_summary">Développé « %1$s » → « %2$s »</string>
     <string name="social_chat_auto_replace_undo">Annuler</string>
     <string name="social_chat_block_resident">Résident du bloc</string>
+    <string name="social_chat_clip_evidence">Épingler dans le coffre de preuves</string>
     <string name="social_chat_copy_message">Copier le message</string>
     <string name="social_chat_emoji_category_animals">Animaux</string>
     <string name="social_chat_emoji_category_gestures">Gestes</string>
@@ -543,6 +544,7 @@
     <string name="social_chat_emoji_recent_empty">Aucun émoji récent pour le moment</string>
     <string name="social_chat_emoji_search_clear_cd">Effacer la recherche d\'émojis</string>
     <string name="social_chat_emoji_search_placeholder">Rechercher des émojis…</string>
+    <string name="social_chat_focus_camera">Centrer la caméra</string>
     <string name="social_chat_gesture_chip_cd">Insérer le déclencheur de geste %1$s (%2$s)</string>
     <string name="social_chat_gesture_play_cd">Jouer le geste %1$s maintenant</string>
     <string name="social_chat_group_roster_block_personally">Bloquer personnellement</string>
@@ -582,6 +584,7 @@
     <string name="social_chat_history_next_cd">Message envoyé suivant</string>
     <string name="social_chat_history_recalling">Rappel du message envoyé</string>
     <string name="social_chat_logs_loading">Chargement des journaux de discussion…</string>
+    <string name="social_chat_look_at_last_chatter">Regarder le dernier interlocuteur</string>
     <string name="social_chat_mention_chip_cd">Mentionner %1$s</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="one">Mentionner %1$s, à %2$d mètre</item>
@@ -589,7 +592,11 @@
         <item quantity="other">Mentionner %1$s, à %2$d mètres</item>
     </plurals>
     <string name="social_chat_open_profile">Ouvrir le profil</string>
+    <string name="social_chat_remove_bookmark">Retirer le favori</string>
+    <string name="social_chat_save_bookmark">Enregistrer le favori</string>
     <string name="social_chat_send_im">Envoyer un IM</string>
+    <string name="social_chat_slash_command_chip_cd">Insérer la commande %1$s (%2$s)</string>
+    <string name="social_chat_slash_command_hint_cd">Syntaxe de la commande %1$s (%2$s)</string>
     <string name="social_chat_unblock_resident">Débloquer le résident</string>
     <string name="social_contact_set_color_swatch_cd">Échantillon de couleur %1$d</string>
     <string name="social_contact_sets_alerts_muted">Alertes coupées</string>
@@ -743,6 +750,21 @@
     <string name="social_presence_vip_skip_auto_reply_summary">Ne pas envoyer de réponse automatique Occupé aux amis VIP favoris</string>
     <string name="social_presence_vip_skip_auto_reply_title">Ignorer la réponse auto Occupé pour les amis VIP</string>
     <string name="social_profile_add_pick_here">Ajouter un favori à cet endroit</string>
+    <plurals name="social_profile_age_days">
+        <item quantity="one">%1$d jour</item>
+        <item quantity="many">%1$d jours</item>
+        <item quantity="other">%1$d jours</item>
+    </plurals>
+    <plurals name="social_profile_age_months">
+        <item quantity="one">%1$d&#160;mois</item>
+        <item quantity="many">%1$d mois</item>
+        <item quantity="other">%1$d mois</item>
+    </plurals>
+    <plurals name="social_profile_age_years">
+        <item quantity="one">%1$d an</item>
+        <item quantity="many">%1$d ans</item>
+        <item quantity="other">%1$d ans</item>
+    </plurals>
     <string name="social_profile_classified_ad_default_title">Petite annonce</string>
     <string name="social_profile_classified_auto_renew_suffix">" · Renouvellement auto"</string>
     <string name="social_profile_classified_details">Détails de l\'annonce</string>
@@ -772,6 +794,7 @@
     <string name="social_profile_error_save_pick">Impossible d\'enregistrer la sélection.</string>
     <string name="social_profile_extras_auto_renew_weekly">Renouveler automatiquement chaque semaine</string>
     <string name="social_profile_extras_born">Né à %1$s</string>
+    <string name="social_profile_extras_born_with_age">Né à %1$s (%2$s)</string>
     <string name="social_profile_extras_classified_default">Petite annonce</string>
     <string name="social_profile_extras_copy_uuid">Copier UUID</string>
     <string name="social_profile_extras_delete_classified_cd">Supprimer la petite annonce</string>
@@ -798,6 +821,9 @@
     <string name="social_profile_loading_pick_details">Chargement des détails du favori…</string>
     <string name="social_profile_new_classified_listing">Nouvelle petite annonce</string>
     <string name="social_profile_new_pick">Nouveau favori</string>
+    <string name="social_profile_payment_info_none">Aucune information de paiement enregistrée</string>
+    <string name="social_profile_payment_info_on_file">Informations de paiement enregistrées</string>
+    <string name="social_profile_payment_info_used">Informations de paiement utilisées</string>
     <string name="social_profile_pick_default_name">Mon choix</string>
     <string name="social_profile_pick_details">Détails du favori</string>
     <string name="social_profile_pick_fallback_name">Sélection</string>

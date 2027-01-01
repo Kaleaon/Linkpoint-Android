@@ -822,7 +822,7 @@ fun resolveControlProfile(
             radioStyle = RadioControlStyle.STARGATE_CHAMFER,
             sliderThumbStyle = SliderThumbStyle.STARGATE_CHAMFER,
             sliderTrackStyle = trackStyle,
-            progressStyle = SkinProgressStyle.CHAMFERED_HUD,
+            progressStyle = SkinProgressStyle.STARGATE_CHEVRONS,
         )
 
         NavChrome.WINAMP_CLASSIC -> SkinControlProfile(
@@ -1247,7 +1247,7 @@ fun resolveOverlayHeaderPadding(
 fun resolveDialogFooterChrome(navChrome: NavChrome): DialogFooterChromeTokens = when (navChrome) {
     NavChrome.BOTTOM_EDITORIAL -> DialogFooterChromeTokens(
         dividerKind = DialogFooterDividerKind.EDITORIAL,
-        backgroundRole = DialogFooterBackgroundRole.SURFACE_DIM_TINT,
+        backgroundRole = DialogFooterBackgroundRole.TRANSPARENT,
         horizontalInsetOffset = 2.dp,
     )
 

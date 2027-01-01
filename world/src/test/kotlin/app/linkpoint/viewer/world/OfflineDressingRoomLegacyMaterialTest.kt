@@ -4,6 +4,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AvatarTextureSlots
@@ -403,7 +404,7 @@ class OfflineDressingRoomLegacyMaterialTest {
 
         val keys = collectDressingRoomTextureKeys(snapshot, emptyMap()).toList()
         val diffuseIdx = keys.indexOf(DressingRoomTextureKey(diffuseTexId, TextureColorSpace.SRGB))
-        val normIdx = keys.indexOf(DressingRoomTextureKey(legacyNormId, TextureColorSpace.LINEAR))
+        val normIdx = keys.indexOf(DressingRoomTextureKey(legacyNormId, TextureColorSpace.LINEAR, TextureUsage.TANGENT_NORMAL))
         val specIdx = keys.indexOf(DressingRoomTextureKey(legacySpecId, TextureColorSpace.LINEAR))
         assertTrue(diffuseIdx >= 0)
         assertTrue(normIdx > diffuseIdx)

@@ -2,8 +2,6 @@
 <resources>
     <string name="commerce_area_search_bulk_status_purchased">%1$s を %2$s で購入しました</string>
     <string name="commerce_area_search_buy_price">%1$s で購入</string>
-    <string name="commerce_area_search_confirm_buy_message">「%1$s」(%2$s) を %3$s で購入しますか？</string>
-    <string name="commerce_area_search_confirm_buy_title">%1$s を購入しますか？</string>
     <string name="commerce_area_search_filter_max_price">最高 L$</string>
     <string name="commerce_area_search_filter_min_price">最低 L$</string>
     <string name="commerce_area_search_filter_sale_header">販売</string>
@@ -57,12 +55,15 @@
     <string name="commerce_grid_search_traffic">トラフィック: %1$s</string>
     <string name="commerce_guardrail_ack_label">警告を確認したうえで続行します</string>
     <string name="commerce_guardrail_adjust_button">支出ガードを調整</string>
+    <string name="commerce_guardrail_category_cap_exceeded">この支払いで「%1$s」の支出が %2$s になり、月間カテゴリ上限 %3$s を超えます。</string>
     <string name="commerce_guardrail_daily_cap_exceeded">この支払いで今日の支出が L$ %1$d となり、1日の上限（L$ %2$d）を超えます。</string>
     <string name="commerce_guardrail_duplicate_detected">重複支払いの可能性: %3$s に %2$s へ L$ %1$d を送金済みです。</string>
     <string name="commerce_guardrail_hard_block_hint">この支払いを送るには、取引画面で支出上限を引き上げるか緩和してください。</string>
     <string name="commerce_guardrail_hard_block_title">支出ガードによりブロック</string>
+    <string name="commerce_guardrail_monthly_cap_exceeded">この支払いで今月の支出が %1$s になり、月間上限 %2$s を超えます。</string>
     <string name="commerce_guardrail_single_limit_exceeded">この支払い（L$ %1$d）は1回あたりの警告しきい値（L$ %2$d）以上です。</string>
     <string name="commerce_guardrail_warning_title">支出ガード警告</string>
+    <string name="commerce_guardrail_weekly_cap_exceeded">この支払いで今週の支出が %1$s になり、週間上限 %2$s を超えます。</string>
     <string name="commerce_inv_dismiss_unpack_cd">展開ステータスを閉じる</string>
     <string name="commerce_inv_grid_sent_no_inventory">グリッドからインベントリが送信されませんでした。</string>
     <string name="commerce_inv_share_tab_friends">フレンド</string>
@@ -288,17 +289,17 @@
     <string name="transactions_action_view_receipt">領収書を表示</string>
     <string name="transactions_all_inflow">全期間の収入</string>
     <string name="transactions_all_outflow">全期間の支出</string>
-    <string name="transactions_approx_usd_format">約 $%1$s USD（目安）</string>
     <string name="transactions_budget_over_pill">上限超過 +%1$s</string>
-    <string name="transactions_buy_linden_custom_caption">キーパッドで任意の L$ 金額を入力</string>
-    <string name="transactions_buy_linden_custom_option">カスタム L$ 金額</string>
-    <string name="transactions_buy_linden_handoff_note">決済はブラウザで Second Life 公式 LindeX ページにて完了します。</string>
-    <string name="transactions_buy_linden_keypad_subtitle">LindeX 決済用のカスタム L$ 金額を入力</string>
-    <string name="transactions_buy_linden_open_lindex">LindeX を開く</string>
-    <string name="transactions_buy_linden_package_caption">クイック LindeX パッケージ</string>
-    <string name="transactions_buy_linden_subtitle">Web決済を開く前に LindeX パッケージを選ぶか、カスタム L$ 金額を入力してください。</string>
-    <string name="transactions_buy_linden_title">リンデンドルを購入</string>
-    <string name="transactions_buy_lindex_launched">%1$s の LindeX 決済を開いています</string>
+    <string name="transactions_buy_portal_error">グリッドの通貨ポータルを開けませんでした。</string>
+    <string name="transactions_buy_portal_launched">%1$s の通貨ポータルを開いています。</string>
+    <string name="transactions_category_events_tips">イベント・チップ</string>
+    <string name="transactions_category_filter_active">カテゴリ：%1$s</string>
+    <string name="transactions_category_filter_clear">解除</string>
+    <string name="transactions_category_gifts_transfers">ギフト・送金</string>
+    <string name="transactions_category_other">その他</string>
+    <string name="transactions_category_rent_land">家賃・土地</string>
+    <string name="transactions_category_shopping_fashion">ショッピング・ファッション</string>
+    <string name="transactions_category_uploads_fees">アップロード・手数料</string>
     <string name="transactions_clear_history">履歴を削除</string>
     <string name="transactions_clear_history_confirm">削除</string>
     <string name="transactions_clear_history_done">ローカルのL$履歴を削除しました。</string>
@@ -322,6 +323,7 @@
     <string name="transactions_filtered_count">件数</string>
     <string name="transactions_filtered_label_format">%1$s（絞り込み中）</string>
     <string name="transactions_guardrails_button">支出ガード</string>
+    <string name="transactions_guardrails_category_caps_title">カテゴリ別月間上限（任意、0 = オフ）</string>
     <string name="transactions_guardrails_daily_cap_label">1日の支出上限（L$、0=オフ）</string>
     <string name="transactions_guardrails_duplicate_window_label">重複支払い警告ウィンドウ（秒、0=オフ）</string>
     <plurals name="transactions_guardrails_duplicate_window_range_error">
@@ -331,16 +333,48 @@
     <string name="transactions_guardrails_mode_hard">完全ブロック</string>
     <string name="transactions_guardrails_mode_label">制限モード</string>
     <string name="transactions_guardrails_mode_soft">警告のみ</string>
+    <string name="transactions_guardrails_monthly_cap_label">月間支出上限（L$、0 = オフ）</string>
+    <string name="transactions_guardrails_reset_day_label">月間予算リセット日（1〜28）</string>
+    <string name="transactions_guardrails_reset_day_range_error">1〜28 の日付を入力してください。</string>
     <string name="transactions_guardrails_save">保存</string>
     <string name="transactions_guardrails_saved">支出ガード設定を保存しました。</string>
     <string name="transactions_guardrails_single_limit_label">1回あたりの警告しきい値（L$、0=オフ）</string>
     <string name="transactions_guardrails_title">L$支出ガード設定</string>
-    <string name="transactions_hero_approx_usd_format">約 $%1$s USD（目安、~%2$s L$/USD）</string>
+    <string name="transactions_guardrails_weekly_cap_label">週間支出上限（L$、0 = オフ）</string>
     <string name="transactions_insights_mode_inflow">収入</string>
     <string name="transactions_insights_mode_net">純収支</string>
     <string name="transactions_insights_mode_outflow">支出</string>
     <string name="transactions_insights_title">分析と支出ガード</string>
+    <string name="transactions_monthly_budget_over">月間上限に到達（+%1$s 超過）</string>
+    <string name="transactions_monthly_budget_progress">今期 %1$s / %2$s</string>
+    <string name="transactions_monthly_budget_resets">%1$s にリセット</string>
+    <string name="transactions_monthly_budget_title">月間 L$ 予算</string>
     <string name="transactions_net_flow">純収支</string>
+    <string name="transactions_portal_disclosure_available">購入と完全な履歴はグリッドのウェブポータルで開きます。</string>
+    <string name="transactions_portal_disclosure_unavailable">このグリッドでは外部通貨ポータルを利用できません。</string>
+    <string name="transactions_receipt_category_auto">自動</string>
+    <string name="transactions_receipt_category_override_hint">タップしてカテゴリを変更</string>
+    <string name="transactions_receipt_category_reset">カテゴリを自動（%1$s）に戻しました。</string>
+    <string name="transactions_receipt_category_updated">カテゴリを「%1$s」に更新しました。</string>
+    <string name="transactions_receipt_label_category">カテゴリ</string>
+    <string name="transactions_runway_burn_detail">平均消費 %1$s/日（30日間）· 枯渇予測 %2$s</string>
+    <string name="transactions_runway_burn_detail_no_date">平均消費 %1$s/日（30日間）</string>
+    <plurals name="transactions_runway_days_remaining">
+        <item quantity="other">残り約 %1$d 日</item>
+    </plurals>
+    <string name="transactions_runway_net_positive">純増（30日間）</string>
+    <string name="transactions_runway_net_positive_detail">直近30日間の純収支はプラスまたは横ばいです。</string>
+    <string name="transactions_runway_no_burn">30日間の純支出なし</string>
+    <string name="transactions_runway_title">残高ランウェイ</string>
+    <string name="transactions_runway_unavailable">残高を取得できません</string>
+    <plurals name="transactions_runway_wishlist_impact">
+        <item quantity="other">ウィッシュリスト購入予定（-%1$s）でランウェイが %2$d 日短縮</item>
+    </plurals>
+    <string name="transactions_runway_zero_balance">残高なし</string>
+    <string name="transactions_spend_by_category_filtered_hint">絞り込み中：%1$s（もう一度タップで解除）</string>
+    <string name="transactions_spend_by_category_hint">カテゴリをタップして履歴を絞り込み</string>
+    <string name="transactions_spend_by_category_row_amount">%1$s（%2$d%%）</string>
+    <string name="transactions_spend_by_category_title">カテゴリ別支出（30日間）</string>
     <string name="transactions_summary_copied">サマリーをクリップボードにコピーしました</string>
     <string name="transactions_summary_export_30d">30日間: 収入 %1$s | 支出 %2$s | 純収支 %3$s</string>
     <string name="transactions_summary_export_7d">7日間: 収入 %1$s | 支出 %2$s | 純収支 %3$s</string>
@@ -353,6 +387,12 @@
     <string name="transactions_today_outflow">今日の支出</string>
     <string name="transactions_top_payers_title">主な支払元</string>
     <string name="transactions_top_recipients_title">主な送金先</string>
+    <string name="transactions_web_history">ウェブ履歴</string>
+    <string name="transactions_web_history_error">グリッドの取引履歴を開けませんでした。</string>
+    <string name="transactions_web_history_launched">%1$s の取引履歴を開いています。</string>
+    <string name="transactions_weekly_budget_over">週間上限に到達（+%1$s 超過）</string>
+    <string name="transactions_weekly_budget_progress">今週 %1$s / %2$s</string>
+    <string name="transactions_weekly_budget_title">週間 L$ 予算</string>
     <string name="transactions_window_30d">30日間</string>
     <string name="transactions_window_7d">7日間</string>
     <string name="transactions_window_all">すべて</string>

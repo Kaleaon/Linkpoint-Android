@@ -366,6 +366,12 @@ internal enum class MoreScreen(
         icon = LinkpointIcons.World.Event,
         section = MoreSection.SOCIAL_AND_GRID,
     ),
+    EVIDENCE_LOCKER(
+        labelRes = R.string.more_evidence_locker_label,
+        subtitleRes = R.string.more_evidence_locker_subtitle,
+        icon = LinkpointIcons.System.Security,
+        section = MoreSection.SOCIAL_AND_GRID,
+    ),
     REPORT_ABUSE(
         labelRes = R.string.more_report_abuse_label,
         subtitleRes = R.string.more_report_abuse_subtitle,
@@ -611,6 +617,8 @@ fun MoreScreen(
         }.toSet()
         val openItem: (MoreScreen) -> Unit = { target ->
             when (target) {
+                MoreScreen.EVIDENCE_LOCKER -> host.openEvidenceLocker()
+
                 MoreScreen.REPORT_ABUSE -> host.openAbuseReport()
 
                 MoreScreen.PLACES -> host.openPlacesDrawer(PlacesTab.FAVORITES)
@@ -1059,6 +1067,11 @@ private fun MoreSubscreenContent(
         )
 
         MoreScreen.REPORT_ABUSE -> ReportAbuseMoreRoute(host)
+
+        MoreScreen.EVIDENCE_LOCKER -> IncidentEvidenceLockerSheet(
+            host = host,
+            onDismiss = navigateBack,
+        )
 
         MoreScreen.OFFLINE_GRID -> OfflineGridScreen(host = host)
 

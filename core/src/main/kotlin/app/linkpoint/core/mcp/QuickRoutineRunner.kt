@@ -276,10 +276,94 @@ object BuiltInRoutines {
         ),
     )
 
+    val LOW_BATTERY_ENDURANCE = QuickRoutine(
+        id = "low_battery_endurance",
+        name = "Low Battery Endurance",
+        summary = "Low graphics preset, 30 FPS cap, and Strict cellular data saver",
+        icon = QuickRoutineIcon.BATTERY_SAVER,
+        steps = listOf(
+            QuickRoutineStep(
+                label = "Low Graphics & 64 m Draw",
+                toolName = "configure_viewer_settings",
+                arguments = buildJsonObject {
+                    put("graphicsPreset", "low")
+                    put("drawDistanceMeters", 64)
+                    put("miniMapVisible", false)
+                },
+            ),
+            QuickRoutineStep(
+                label = "30 FPS Cap",
+                toolName = "configure_viewer_settings",
+                arguments = buildJsonObject { put("frameRateCap", "30") },
+            ),
+            QuickRoutineStep(
+                label = "Strict Data Saver",
+                toolName = "configure_viewer_settings",
+                arguments = buildJsonObject { put("cellularDataSaverPreset", "strict") },
+            ),
+        ),
+    )
+
+    val CRITICAL_3D_PAUSE = QuickRoutine(
+        id = "critical_3d_pause",
+        name = "Critical 3D Pause",
+        summary = "Pause 3D rendering in Pocket Mode, 24 FPS cap, and Ultra data saver",
+        icon = QuickRoutineIcon.BATTERY_SAVER,
+        steps = listOf(
+            QuickRoutineStep(
+                label = "Pause 3D Rendering",
+                toolName = "configure_viewer_settings",
+                arguments = buildJsonObject { put("pocketModeEnabled", true) },
+            ),
+            QuickRoutineStep(
+                label = "24 FPS Cap",
+                toolName = "configure_viewer_settings",
+                arguments = buildJsonObject { put("frameRateCap", "24") },
+            ),
+            QuickRoutineStep(
+                label = "Ultra Data Saver",
+                toolName = "configure_viewer_settings",
+                arguments = buildJsonObject { put("cellularDataSaverPreset", "ultra") },
+            ),
+        ),
+    )
+
+    val CHARGER_RESTORE = QuickRoutine(
+        id = "charger_restore",
+        name = "Charger Restore",
+        summary = "Resume 3D rendering, Auto FPS cap, Balanced data saver, and recommended graphics",
+        icon = QuickRoutineIcon.TUNE,
+        steps = listOf(
+            QuickRoutineStep(
+                label = "Resume 3D Rendering",
+                toolName = "configure_viewer_settings",
+                arguments = buildJsonObject { put("pocketModeEnabled", false) },
+            ),
+            QuickRoutineStep(
+                label = "Auto FPS Cap",
+                toolName = "configure_viewer_settings",
+                arguments = buildJsonObject { put("frameRateCap", "auto") },
+            ),
+            QuickRoutineStep(
+                label = "Balanced Data Saver",
+                toolName = "configure_viewer_settings",
+                arguments = buildJsonObject { put("cellularDataSaverPreset", "balanced") },
+            ),
+            QuickRoutineStep(
+                label = "Recommended Graphics",
+                toolName = "configure_viewer_settings",
+                arguments = buildJsonObject { put("graphicsPreset", "recommended") },
+            ),
+        ),
+    )
+
     val ALL: List<QuickRoutine> = listOf(
         PHOTO_STUDIO,
         CLUB_ARRIVAL,
         BATTERY_SAVER,
+        LOW_BATTERY_ENDURANCE,
+        CRITICAL_3D_PAUSE,
+        CHARGER_RESTORE,
         STEALTH_AWAY,
         SAFETY_CHECK,
         PRIVACY_SHIELD,

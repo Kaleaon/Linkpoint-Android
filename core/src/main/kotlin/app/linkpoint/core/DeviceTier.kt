@@ -1265,16 +1265,35 @@ private fun containsGpuToken(
     return false
 }
 
+private fun matchesAnyGpuToken(normalized: String, tokens: List<String>): Boolean = tokens.any { token ->
+    containsGpuToken(
+        normalized = normalized,
+        token = token,
+        allowDigitSuffix = token in DeviceTierThresholds.WEAK_GPU_SERIES_PREFIX_TOKENS,
+    )
+}
+
 fun isWeakOrSoftwareGpuRenderer(gpuRenderer: String): Boolean {
     val normalized = normalizeGpuRenderer(gpuRenderer)
     if (normalized.isEmpty()) return false
-    return DeviceTierThresholds.WEAK_OR_SOFTWARE_GPU_TOKENS.any { token ->
-        containsGpuToken(
-            normalized = normalized,
-            token = token,
-            allowDigitSuffix = token in DeviceTierThresholds.WEAK_GPU_SERIES_PREFIX_TOKENS,
-        )
-    }
+    return matchesAnyGpuToken(normalized, DeviceTierThresholds.WEAK_OR_SOFTWARE_GPU_TOKENS)
+}
+
+/**
+ * Returns true when any non-blank hardware identity field ([gpuRenderer], [deviceModel], or
+ * [board]) matches a token in [DeviceTierThresholds.VULKAN_DRIVER_DENYLIST_TOKENS] after GPU
+ * string normalization and alphanumeric word-boundary checks.
+ *
+ * Each field is normalized and matched independently so tokens cannot match across field
+ * boundaries.
+ */
+fun isVulkanDriverDenylistedHardware(
+    gpuRenderer: String,
+    deviceModel: String = "",
+    board: String = "",
+): Boolean = listOf(gpuRenderer, deviceModel, board).any { field ->
+    val normalized = normalizeGpuRenderer(field)
+    normalized.isNotEmpty() && matchesAnyGpuToken(normalized, DeviceTierThresholds.VULKAN_DRIVER_DENYLIST_TOKENS)
 }
 
 /**

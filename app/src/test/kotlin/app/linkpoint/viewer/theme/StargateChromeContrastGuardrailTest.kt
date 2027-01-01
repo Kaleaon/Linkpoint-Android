@@ -2,6 +2,7 @@ package app.linkpoint.viewer.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.ActiveWorldTool
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.modalChromeTokens
@@ -105,6 +106,7 @@ class StargateChromeContrastGuardrailTest {
                     highContrast = false,
                 )
                 checkContrast(failures, "$tag $surfaceName chevronActive", tactical.chevronActive, surface)
+                checkContrast(failures, "$tag $surfaceName chevronSide", tactical.chevronSide, surface)
                 checkContrast(failures, "$tag $surfaceName chevronIdle", tactical.chevronIdle, surface)
                 checkContrast(failures, "$tag $surfaceName chevronUnengaged", tactical.chevronUnengaged, surface)
                 checkContrast(failures, "$tag $surfaceName border", tactical.border, surface)
@@ -286,6 +288,18 @@ class StargateChromeContrastGuardrailTest {
                     fg = frameColors.topBorderColor,
                     bg = opaqueContainer,
                 )
+                checkContrast(
+                    failures = failures,
+                    label = "${palette.key} ($mode) segmented tactical frame chevron",
+                    fg = frameColors.chevronColor,
+                    bg = opaqueContainer,
+                )
+                checkContrast(
+                    failures = failures,
+                    label = "${palette.key} ($mode) segmented tactical frame sideChevron",
+                    fg = frameColors.sideChevronColor,
+                    bg = opaqueContainer,
+                )
             }
         }
 
@@ -372,6 +386,8 @@ class StargateChromeContrastGuardrailTest {
                     highContrast = true,
                 )
                 checkContrast(failures, "$tag HC $surfaceName chevronActive", tactical.chevronActive, surface, minRatio = chromeFloor)
+                checkContrast(failures, "$tag HC $surfaceName chevronSide", tactical.chevronSide, surface, minRatio = chromeFloor)
+                assertEquals("$tag HC $surfaceName chevronSide must render at full chevronActive opacity", tactical.chevronActive, tactical.chevronSide)
                 checkContrast(failures, "$tag HC $surfaceName chevronIdle", tactical.chevronIdle, surface, minRatio = chromeFloor)
                 checkContrast(failures, "$tag HC $surfaceName chevronUnengaged", tactical.chevronUnengaged, surface, minRatio = chromeFloor)
                 checkContrast(failures, "$tag HC $surfaceName border", tactical.border, surface, minRatio = chromeFloor)
@@ -387,6 +403,10 @@ class StargateChromeContrastGuardrailTest {
                 val specTactical = framingSpec.stargateTacticalColors
                 assertNotNull("$tag HC $surfaceName must resolve stargateTacticalColors", specTactical)
                 assertEquals("$tag HC $surfaceName framingSpec must match stargateTacticalColors", tactical, specTactical)
+                assertTrue(
+                    "$tag HC $surfaceName framingSpec strokeWidth must be >= 2.dp, got ${framingSpec.strokeWidth}",
+                    framingSpec.strokeWidth >= 2.dp,
+                )
             }
 
             // 4. Stargate chevron strip colors in High Contrast
@@ -460,6 +480,18 @@ class StargateChromeContrastGuardrailTest {
                     fg = frameColors.chevronColor,
                     bg = cs.surfaceContainerHigh,
                     minRatio = chromeFloor,
+                )
+                checkContrast(
+                    failures = failures,
+                    label = "$tag HC ($mode) tactical frame sideChevron",
+                    fg = frameColors.sideChevronColor,
+                    bg = cs.surfaceContainerHigh,
+                    minRatio = chromeFloor,
+                )
+                assertEquals(
+                    "$tag HC ($mode) sideChevronColor must equal full-opacity chevronColor",
+                    frameColors.chevronColor,
+                    frameColors.sideChevronColor,
                 )
             }
         }

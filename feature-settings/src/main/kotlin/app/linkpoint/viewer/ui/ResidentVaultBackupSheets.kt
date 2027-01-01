@@ -1,0 +1,679 @@
+package app.linkpoint.viewer.ui
+
+import android.content.Context
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.data.ResidentStoreGroup
+import app.linkpoint.viewer.data.ResidentVaultCodec
+import app.linkpoint.viewer.data.ResidentVaultError
+import app.linkpoint.viewer.data.ResidentVaultPreview
+import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import java.util.Locale
+import app.linkpoint.feature.settings.R as FeatureSettingsR
+
+@StringRes
+internal fun ResidentStoreGroup.titleResId(): Int = when (this) {
+    ResidentStoreGroup.CHAT_SOCIAL -> FeatureSettingsR.string.settings_backup_store_chat_social_title
+    ResidentStoreGroup.ECONOMY_MERCHANT -> FeatureSettingsR.string.settings_backup_store_economy_title
+    ResidentStoreGroup.WARDROBE_INVENTORY -> FeatureSettingsR.string.settings_backup_store_wardrobe_title
+    ResidentStoreGroup.WORLD_SCRIPTING -> FeatureSettingsR.string.settings_backup_store_world_title
+}
+
+@StringRes
+internal fun ResidentStoreGroup.summaryResId(): Int = when (this) {
+    ResidentStoreGroup.CHAT_SOCIAL -> FeatureSettingsR.string.settings_backup_store_chat_social_summary
+    ResidentStoreGroup.ECONOMY_MERCHANT -> FeatureSettingsR.string.settings_backup_store_economy_summary
+    ResidentStoreGroup.WARDROBE_INVENTORY -> FeatureSettingsR.string.settings_backup_store_wardrobe_summary
+    ResidentStoreGroup.WORLD_SCRIPTING -> FeatureSettingsR.string.settings_backup_store_world_summary
+}
+
+internal fun formatVaultByteSize(bytes: Long): String {
+    val safe = bytes.coerceAtLeast(0L)
+    return when {
+        safe >= 1024L * 1024L -> String.format(Locale.US, "%.1f MB", safe.toDouble() / (1024.0 * 1024.0))
+        safe >= 1024L -> String.format(Locale.US, "%.1f KB", safe.toDouble() / 1024.0)
+        else -> "$safe B"
+    }
+}
+
+internal fun formatVaultError(
+    ctx: Context,
+    error: ResidentVaultError,
+): String = when (error) {
+    ResidentVaultError.WRONG_PASSPHRASE_OR_TAMPERED ->
+        ctx.getString(FeatureSettingsR.string.settings_backup_vault_error_wrong_passphrase)
+
+    ResidentVaultError.UNSAFE_ARCHIVE_ENTRY ->
+        ctx.getString(FeatureSettingsR.string.settings_backup_vault_error_unsafe_entry)
+
+    ResidentVaultError.ARCHIVE_TOO_LARGE ->
+        ctx.getString(FeatureSettingsR.string.settings_backup_vault_error_too_large)
+
+    ResidentVaultError.MALFORMED_VAULT,
+    ResidentVaultError.UNSUPPORTED_VERSION,
+    ResidentVaultError.INVALID_SETTINGS_PAYLOAD,
+    ResidentVaultError.IO_ERROR,
+    -> ctx.getString(FeatureSettingsR.string.settings_backup_vault_error_malformed)
+}
+
+/**
+ * Modal bottom sheet matching the approved Export Encrypted Vault layout:
+ * - Resident Data Stores checkboxes with per-group sizes and Select All / Select None
+ * - Collapsible Viewer Settings summary row expanding to all 6 [SettingsCategory] checkboxes
+ * - Vault Encryption passphrase + confirm passphrase inputs with visibility toggle
+ * - Cancel and Save Vault (`.lpvault`) / Save Backup JSON actions
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ExportResidentVaultSheet(
+    snapshotCounts: Map<SettingsCategory, Int>,
+    storeGroupBytes: Map<ResidentStoreGroup, Long>,
+    selectedCategories: Set<SettingsCategory>,
+    onSelectedCategoriesChange: (Set<SettingsCategory>) -> Unit,
+    selectedStoreGroups: Set<ResidentStoreGroup>,
+    onSelectedStoreGroupsChange: (Set<ResidentStoreGroup>) -> Unit,
+    buttonShape: Shape,
+    onDismiss: () -> Unit,
+    onExportVault: (categories: Set<SettingsCategory>, storeGroups: Set<ResidentStoreGroup>, passphrase: CharArray) -> Unit,
+    onExportPlaintextJson: (categories: Set<SettingsCategory>) -> Unit,
+) {
+    var settingsExpanded by remember { mutableStateOf(false) }
+    var passphrase by remember { mutableStateOf("") }
+    var confirmPassphrase by remember { mutableStateOf("") }
+    var passphraseVisible by remember { mutableStateOf(false) }
+
+    val totalSelectedSettingsEntries = selectedCategories.sumOf { snapshotCounts[it] ?: 0 }
+    val requiresVaultEncryption = selectedStoreGroups.isNotEmpty() || passphrase.isNotEmpty()
+    val passphraseTooShort = requiresVaultEncryption && passphrase.length < ResidentVaultCodec.MIN_PASSPHRASE_LENGTH
+    val passphraseMismatch = requiresVaultEncryption && confirmPassphrase.isNotEmpty() && passphrase != confirmPassphrase
+    val hasSelection = selectedCategories.isNotEmpty() || selectedStoreGroups.isNotEmpty()
+    val canConfirm = hasSelection && (
+        !requiresVaultEncryption ||
+            (passphrase.length >= ResidentVaultCodec.MIN_PASSPHRASE_LENGTH && passphrase == confirmPassphrase)
+        )
+
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ThemedBottomSheet(
+        onDismissRequest = {
+            passphrase = ""
+            confirmPassphrase = ""
+            onDismiss()
+        },
+        sheetState = sheetState,
+        paneTitleText = stringResource(FeatureSettingsR.string.settings_backup_vault_export_title),
+        compactHeightScrollAdaptive = false,
+        modifier = Modifier.testTag("settings_backup_export_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+    ) {
+        val cs = MaterialTheme.colorScheme
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    horizontal = LocalLinkpointDensity.current.sectionSpacing,
+                    vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                ),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            Text(
+                text = stringResource(FeatureSettingsR.string.settings_backup_vault_export_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = stringResource(FeatureSettingsR.string.settings_backup_vault_export_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+
+            // Section 1: Resident Data Stores
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
+            ) {
+                Text(
+                    text = stringResource(FeatureSettingsR.string.settings_backup_vault_stores_header),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                ThemedFlowActionRow(horizontalSpacing = LocalLinkpointDensity.current.compactSpacing) {
+                    ThemedButton(
+                        onClick = { onSelectedStoreGroupsChange(ResidentStoreGroup.entries.toSet()) },
+                        shape = buttonShape,
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 40.dp)
+                            .testTag("settings_backup_export_stores_select_all"),
+                    ) {
+                        Text(stringResource(FeatureSettingsR.string.settings_backup_select_all))
+                    }
+                    ThemedButton(
+                        onClick = { onSelectedStoreGroupsChange(emptySet()) },
+                        shape = buttonShape,
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 40.dp)
+                            .testTag("settings_backup_export_stores_select_none"),
+                    ) {
+                        Text(stringResource(FeatureSettingsR.string.settings_backup_select_none))
+                    }
+                }
+            }
+
+            ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing)) {
+                    ResidentStoreGroup.entries.forEachIndexed { index, group ->
+                        if (index > 0) {
+                            ThemedHorizontalDivider()
+                        }
+                        val sizeText = formatVaultByteSize(storeGroupBytes[group] ?: 0L)
+                        val summaryText = "${stringResource(group.summaryResId())} · $sizeText"
+                        ThemedCheckboxRow(
+                            title = stringResource(group.titleResId()),
+                            summary = summaryText,
+                            checked = group in selectedStoreGroups,
+                            onCheckedChange = { checked ->
+                                onSelectedStoreGroupsChange(
+                                    if (checked) selectedStoreGroups + group else selectedStoreGroups - group,
+                                )
+                            },
+                            modifier = Modifier.testTag("settings_backup_export_store_${group.wireKey}"),
+                        )
+                    }
+                }
+            }
+
+            // Section 2: Collapsible Viewer Settings summary row
+            ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing)) {
+                    ThemedClickableSurface(
+                        onClick = { settingsExpanded = !settingsExpanded },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("settings_backup_export_settings_toggle"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = LocalLinkpointDensity.current.compactSpacing),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    FeatureSettingsR.string.settings_backup_vault_settings_summary,
+                                    selectedCategories.size,
+                                    SettingsCategory.entries.size,
+                                    totalSelectedSettingsEntries,
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Icon(
+                                imageVector = if (settingsExpanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
+                                contentDescription = null,
+                            )
+                        }
+                    }
+                    if (settingsExpanded) {
+                        ThemedHorizontalDivider()
+                        AdaptiveActionButtonGroup(
+                            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                        ) { buttonModifier ->
+                            ThemedButton(
+                                onClick = { onSelectedCategoriesChange(SettingsCategory.entries.toSet()) },
+                                shape = buttonShape,
+                                modifier = buttonModifier.defaultMinSize(minHeight = 44.dp),
+                                variant = ThemedButtonVariant.OUTLINED,
+                            ) {
+                                Text(stringResource(FeatureSettingsR.string.settings_backup_select_all))
+                            }
+                            ThemedButton(
+                                onClick = { onSelectedCategoriesChange(emptySet()) },
+                                shape = buttonShape,
+                                modifier = buttonModifier.defaultMinSize(minHeight = 44.dp),
+                                variant = ThemedButtonVariant.OUTLINED,
+                            ) {
+                                Text(stringResource(FeatureSettingsR.string.settings_backup_select_none))
+                            }
+                        }
+                        for (category in SettingsCategory.entries) {
+                            val count = snapshotCounts[category] ?: 0
+                            val summaryText = "${stringResource(category.summaryRes)} · ${
+                                viewerPluralStringResource("settings_backup_entry_count", "%1\$d saved entry", "%1\$d saved entries", count, count)
+                            }"
+                            ThemedCheckboxRow(
+                                title = stringResource(category.titleRes),
+                                summary = summaryText,
+                                checked = category in selectedCategories,
+                                onCheckedChange = { checked ->
+                                    onSelectedCategoriesChange(
+                                        if (checked) selectedCategories + category else selectedCategories - category,
+                                    )
+                                },
+                                modifier = Modifier.testTag("settings_backup_export_cat_${category.wireKey}"),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Section 3: Vault Encryption
+            Text(
+                text = stringResource(FeatureSettingsR.string.settings_backup_vault_encryption_header),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Medium,
+            )
+            ThemedTextField(
+                value = passphrase,
+                onValueChange = { passphrase = it },
+                label = { Text(stringResource(FeatureSettingsR.string.settings_backup_vault_passphrase_label)) },
+                singleLine = true,
+                visualTransformation = if (passphraseVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    ThemedIconButton(
+                        onClick = { passphraseVisible = !passphraseVisible },
+                        modifier = Modifier.testTag("settings_backup_export_passphrase_visibility_button"),
+                    ) {
+                        Icon(
+                            imageVector = if (passphraseVisible) LinkpointIcons.Action.VisibilityOff else LinkpointIcons.Action.VisibilityOn,
+                            contentDescription = stringResource(
+                                if (passphraseVisible) {
+                                    FeatureSettingsR.string.shell_login_hide_password_cd
+                                } else {
+                                    FeatureSettingsR.string.shell_login_show_password_cd
+                                },
+                            ),
+                        )
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_backup_export_passphrase_input"),
+            )
+            ThemedTextField(
+                value = confirmPassphrase,
+                onValueChange = { confirmPassphrase = it },
+                label = { Text(stringResource(FeatureSettingsR.string.settings_backup_vault_confirm_passphrase_label)) },
+                singleLine = true,
+                visualTransformation = if (passphraseVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                isError = passphraseMismatch,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_backup_export_confirm_passphrase_input"),
+            )
+            Text(
+                text = if (passphraseMismatch) {
+                    stringResource(FeatureSettingsR.string.settings_backup_vault_passphrase_mismatch)
+                } else {
+                    stringResource(FeatureSettingsR.string.settings_backup_vault_passphrase_hint)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = if (passphraseMismatch || (passphraseTooShort && passphrase.isNotEmpty())) cs.error else cs.onSurfaceVariant,
+            )
+
+            Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
+            AdaptiveActionButtonGroup(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            ) { buttonModifier ->
+                ThemedButton(
+                    onClick = {
+                        passphrase = ""
+                        confirmPassphrase = ""
+                        onDismiss()
+                    },
+                    shape = buttonShape,
+                    modifier = buttonModifier.defaultMinSize(minHeight = 48.dp),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Text(stringResource(FeatureSettingsR.string.settings_backup_cancel))
+                }
+                ThemedButton(
+                    onClick = {
+                        val cats = selectedCategories
+                        val groups = selectedStoreGroups
+                        if (requiresVaultEncryption) {
+                            val chars = passphrase.toCharArray()
+                            passphrase = ""
+                            confirmPassphrase = ""
+                            onExportVault(cats, groups, chars)
+                        } else {
+                            passphrase = ""
+                            confirmPassphrase = ""
+                            onExportPlaintextJson(cats)
+                        }
+                    },
+                    enabled = canConfirm,
+                    shape = buttonShape,
+                    modifier = buttonModifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("settings_backup_export_confirm_button"),
+                ) {
+                    Text(
+                        stringResource(
+                            if (requiresVaultEncryption) {
+                                FeatureSettingsR.string.settings_backup_vault_save_button
+                            } else {
+                                FeatureSettingsR.string.settings_backup_export_confirm
+                            },
+                        ),
+                    )
+                }
+            }
+            Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing))
+        }
+    }
+}
+
+/**
+ * Passphrase prompt bottom sheet shown when opening an encrypted `.lpvault` archive.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun UnlockResidentVaultSheet(
+    unlockError: String?,
+    unlocking: Boolean,
+    buttonShape: Shape,
+    onDismiss: () -> Unit,
+    onUnlock: (passphrase: CharArray) -> Unit,
+) {
+    var passphrase by remember { mutableStateOf("") }
+    var passphraseVisible by remember { mutableStateOf(false) }
+
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ThemedBottomSheet(
+        onDismissRequest = {
+            passphrase = ""
+            onDismiss()
+        },
+        sheetState = sheetState,
+        paneTitleText = stringResource(FeatureSettingsR.string.settings_backup_vault_unlock_title),
+        compactHeightScrollAdaptive = false,
+        modifier = Modifier.testTag("settings_backup_vault_unlock_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+    ) {
+        val cs = MaterialTheme.colorScheme
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    horizontal = LocalLinkpointDensity.current.sectionSpacing,
+                    vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                ),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            Text(
+                text = stringResource(FeatureSettingsR.string.settings_backup_vault_unlock_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = stringResource(FeatureSettingsR.string.settings_backup_vault_unlock_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+            ThemedTextField(
+                value = passphrase,
+                onValueChange = { passphrase = it },
+                label = { Text(stringResource(FeatureSettingsR.string.settings_backup_vault_passphrase_label)) },
+                singleLine = true,
+                enabled = !unlocking,
+                isError = unlockError != null,
+                visualTransformation = if (passphraseVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    ThemedIconButton(
+                        onClick = { passphraseVisible = !passphraseVisible },
+                    ) {
+                        Icon(
+                            imageVector = if (passphraseVisible) LinkpointIcons.Action.VisibilityOff else LinkpointIcons.Action.VisibilityOn,
+                            contentDescription = stringResource(
+                                if (passphraseVisible) {
+                                    FeatureSettingsR.string.shell_login_hide_password_cd
+                                } else {
+                                    FeatureSettingsR.string.shell_login_show_password_cd
+                                },
+                            ),
+                        )
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_backup_restore_passphrase_input"),
+            )
+            if (unlockError != null) {
+                Text(
+                    text = unlockError,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.error,
+                    modifier = Modifier.testTag("settings_backup_restore_unlock_error"),
+                )
+            }
+            AdaptiveActionButtonGroup(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            ) { itemModifier ->
+                ThemedButton(
+                    onClick = {
+                        passphrase = ""
+                        onDismiss()
+                    },
+                    shape = buttonShape,
+                    modifier = itemModifier.defaultMinSize(minHeight = 48.dp),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Text(stringResource(FeatureSettingsR.string.settings_backup_cancel))
+                }
+                ThemedButton(
+                    onClick = {
+                        val chars = passphrase.toCharArray()
+                        onUnlock(chars)
+                    },
+                    enabled = !unlocking && passphrase.isNotEmpty(),
+                    shape = buttonShape,
+                    modifier = itemModifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("settings_backup_restore_unlock_button"),
+                ) {
+                    Text(stringResource(FeatureSettingsR.string.settings_backup_vault_unlock_button))
+                }
+            }
+            Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing))
+        }
+    }
+}
+
+/**
+ * Selective restore preview bottom sheet for an unlocked `.lpvault` archive.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RestoreResidentVaultSheet(
+    preview: ResidentVaultPreview,
+    selectedCategories: Set<SettingsCategory>,
+    onSelectedCategoriesChange: (Set<SettingsCategory>) -> Unit,
+    selectedStoreGroups: Set<ResidentStoreGroup>,
+    onSelectedStoreGroupsChange: (Set<ResidentStoreGroup>) -> Unit,
+    restoring: Boolean,
+    buttonShape: Shape,
+    onDismiss: () -> Unit,
+    onConfirmRestore: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ThemedBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        paneTitleText = stringResource(FeatureSettingsR.string.settings_backup_vault_restore_title),
+        compactHeightScrollAdaptive = false,
+        modifier = Modifier.testTag("settings_backup_restore_preview_sheet"),
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+    ) {
+        val cs = MaterialTheme.colorScheme
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    horizontal = LocalLinkpointDensity.current.sectionSpacing,
+                    vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                ),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            Text(
+                text = stringResource(FeatureSettingsR.string.settings_backup_vault_restore_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = stringResource(
+                    FeatureSettingsR.string.settings_backup_restore_sheet_meta,
+                    preview.appVersion.ifBlank { "—" },
+                    preview.exportedAtUtc.ifBlank { "—" },
+                    preview.settingsDocument?.schemaVersion ?: 1,
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+            )
+            Text(
+                text = stringResource(FeatureSettingsR.string.settings_backup_vault_restore_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+
+            if (preview.storeGroups.isNotEmpty()) {
+                Text(
+                    text = stringResource(FeatureSettingsR.string.settings_backup_vault_stores_header),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium,
+                )
+                ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing)) {
+                        var first = true
+                        for (group in ResidentStoreGroup.entries) {
+                            val summary = preview.storeGroups[group] ?: continue
+                            if (!first) {
+                                ThemedHorizontalDivider()
+                            }
+                            first = false
+                            val summaryText = "${stringResource(group.summaryResId())} · ${
+                                stringResource(
+                                    FeatureSettingsR.string.settings_backup_vault_file_count_summary,
+                                    summary.fileCount,
+                                    formatVaultByteSize(summary.totalBytes),
+                                )
+                            }"
+                            ThemedCheckboxRow(
+                                title = stringResource(group.titleResId()),
+                                summary = summaryText,
+                                checked = group in selectedStoreGroups,
+                                onCheckedChange = { checked ->
+                                    onSelectedStoreGroupsChange(
+                                        if (checked) selectedStoreGroups + group else selectedStoreGroups - group,
+                                    )
+                                },
+                                modifier = Modifier.testTag("settings_backup_restore_store_${group.wireKey}"),
+                            )
+                        }
+                    }
+                }
+            }
+
+            val doc = preview.settingsDocument
+            if (doc != null && doc.totalEntryCount > 0) {
+                ThemedHorizontalDivider()
+                for (category in SettingsCategory.entries) {
+                    val count = doc.entryCountFor(category)
+                    if (count <= 0) continue
+                    val summaryText = "${stringResource(category.summaryRes)} · ${
+                        viewerPluralStringResource("settings_backup_entry_count", "%1\$d saved entry", "%1\$d saved entries", count, count)
+                    }"
+                    ThemedCheckboxRow(
+                        title = stringResource(category.titleRes),
+                        summary = summaryText,
+                        checked = category in selectedCategories,
+                        onCheckedChange = { checked ->
+                            onSelectedCategoriesChange(
+                                if (checked) selectedCategories + category else selectedCategories - category,
+                            )
+                        },
+                        modifier = Modifier.testTag("settings_backup_restore_cat_${category.wireKey}"),
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
+            AdaptiveActionButtonGroup(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+            ) { itemModifier ->
+                ThemedButton(
+                    onClick = onDismiss,
+                    enabled = !restoring,
+                    shape = buttonShape,
+                    modifier = itemModifier.defaultMinSize(minHeight = 48.dp),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Text(stringResource(FeatureSettingsR.string.settings_backup_cancel))
+                }
+                ThemedButton(
+                    onClick = onConfirmRestore,
+                    enabled = !restoring && (selectedCategories.isNotEmpty() || selectedStoreGroups.isNotEmpty()),
+                    shape = buttonShape,
+                    modifier = itemModifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("settings_backup_restore_confirm_button"),
+                ) {
+                    Text(stringResource(FeatureSettingsR.string.settings_backup_restore_confirm))
+                }
+            }
+            Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing))
+        }
+    }
+}

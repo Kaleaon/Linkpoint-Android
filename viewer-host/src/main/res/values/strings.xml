@@ -202,6 +202,12 @@
     <string name="quick_routine_battery_saver_step_1">64 m Draw Distance</string>
     <string name="quick_routine_battery_saver_step_2">Hide Minimap</string>
     <string name="quick_routine_battery_saver_summary">Low graphics preset, 64 m draw distance, and hidden minimap</string>
+    <string name="quick_routine_charger_restore_name">Charger Restore</string>
+    <string name="quick_routine_charger_restore_step_0">Resume 3D · Auto FPS · Balanced</string>
+    <string name="quick_routine_charger_restore_step_1">128 m Draw Distance</string>
+    <string name="quick_routine_charger_restore_step_2">Show Minimap</string>
+    <string name="quick_routine_charger_restore_step_3">Medium Graphics</string>
+    <string name="quick_routine_charger_restore_summary">Resume 3D rendering, medium graphics, auto FPS, balanced data saver, and 128 m draw distance</string>
     <string name="quick_routine_club_arrival_name">Club Arrival</string>
     <string name="quick_routine_club_arrival_step_0">Online Presence</string>
     <string name="quick_routine_club_arrival_step_1">Venue Graphics</string>
@@ -212,6 +218,16 @@
     <string name="quick_routine_commute_mode_step_1">Low Graphics</string>
     <string name="quick_routine_commute_mode_step_2">Enable Spoken Readout</string>
     <string name="quick_routine_commute_mode_summary">Away presence, low graphics preset, and spoken readout for driving</string>
+    <string name="quick_routine_critical_3d_pause_name">Critical 3D Pause</string>
+    <string name="quick_routine_critical_3d_pause_step_0">Pause 3D · 24 FPS · Ultra Data</string>
+    <string name="quick_routine_critical_3d_pause_step_1">32 m Draw Distance</string>
+    <string name="quick_routine_critical_3d_pause_step_2">Hide Minimap</string>
+    <string name="quick_routine_critical_3d_pause_summary">Pause 3D rendering in Pocket Mode, 24 FPS cap, ultra data saver, and 32 m draw distance</string>
+    <string name="quick_routine_low_battery_endurance_name">Low Battery Endurance</string>
+    <string name="quick_routine_low_battery_endurance_step_0">Low Graphics · 30 FPS · Strict Data</string>
+    <string name="quick_routine_low_battery_endurance_step_1">64 m Draw Distance</string>
+    <string name="quick_routine_low_battery_endurance_step_2">Hide Minimap</string>
+    <string name="quick_routine_low_battery_endurance_summary">Low graphics, 64 m draw distance, 30 FPS cap, and strict data saver</string>
     <string name="quick_routine_photo_studio_step_2">Editorial Pose</string>
     <string name="quick_routine_photo_studio_step_3">Clear Weather</string>
     <string name="quick_routine_privacy_shield_name">Privacy Shield</string>
@@ -393,6 +409,7 @@
     <string name="shell_subview_offline_grid_status">Status</string>
     <string name="shell_subview_outfits_appearance_short">APP</string>
     <string name="shell_subview_parcel_access_short">ACC</string>
+    <string name="shell_subview_parcel_environment_short">ENV</string>
     <string name="shell_subview_parcel_estate_short">EST</string>
     <string name="shell_subview_parcel_experiences_short">EXP</string>
     <string name="shell_subview_parcel_general_short">GEN</string>

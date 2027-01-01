@@ -12,12 +12,16 @@
     <string name="automation_banner_fallback_parcel">участок</string>
     <string name="automation_banner_fallback_region">регион</string>
     <string name="automation_banner_trigger_app_background">Правило %1$s сработало при переходе приложения в фон</string>
+    <string name="automation_banner_trigger_battery_at_least">%1$s выполнен при достижении заряда батареи %2$d%%</string>
+    <string name="automation_banner_trigger_battery_below">%1$s выполнен при снижении заряда батареи до %2$d%%</string>
     <string name="automation_banner_trigger_battery_saver">Правило %1$s сработало при включении энергосбережения</string>
     <string name="automation_banner_trigger_bt_connected">Правило %1$s сработало при подключении Bluetooth-аудио</string>
     <string name="automation_banner_trigger_bt_connected_device">Правило %1$s сработало при подключении Bluetooth-аудио (%2$s)</string>
     <string name="automation_banner_trigger_bt_disconnected">Правило %1$s сработало при отключении Bluetooth-аудио</string>
     <string name="automation_banner_trigger_car_connected">Правило %1$s сработало при подключении Android Auto</string>
     <string name="automation_banner_trigger_car_disconnected">Правило %1$s сработало при отключении Android Auto</string>
+    <string name="automation_banner_trigger_charger_connected">%1$s выполнен при подключении зарядного устройства</string>
+    <string name="automation_banner_trigger_charger_disconnected">%1$s выполнен при отключении зарядного устройства</string>
     <plurals name="automation_banner_trigger_crowd_count_high">
         <item quantity="one">Правило %1$s сработало, когда рядом собрался %2$d аватар</item>
         <item quantity="few">Правило %1$s сработало, когда рядом собралось %2$d аватара</item>
@@ -2547,6 +2551,8 @@
     <string name="world_phototools_passthrough_unavailable_backend">Для сквозной камеры требуется аппаратный рендер Filament с полупрозрачным смешиванием.</string>
     <string name="world_phototools_passthrough_unavailable_no_camera">На этом устройстве нет камеры для сквозной съёмки.</string>
     <string name="world_phototools_passthrough_unavailable_permission">Для сквозной камеры требуется разрешение на доступ к камере.</string>
+    <string name="world_phototools_pause_clouds_summary">Остановить движение облаков при кадрировании снимков</string>
+    <string name="world_phototools_pause_clouds_title">Пауза облаков</string>
     <string name="world_phototools_precipitation_intensity">Интенсивность осадков</string>
     <string name="world_phototools_quality_aa_label">Сглаживание</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA и SSR приостановлены при активной экономии батареи.</string>
@@ -2571,6 +2577,7 @@
     <string name="world_phototools_section_camera_lens">Объектив и риг камеры</string>
     <string name="world_phototools_section_capture_export">Съёмка и экспорт</string>
     <string name="world_phototools_section_eep_sky">Небо и освещение EEP</string>
+    <string name="world_phototools_section_water_preset">Пресет воды</string>
     <string name="world_phototools_shadows">Тени</string>
     <string name="world_phototools_sky_aurora">Небесное сияние</string>
     <string name="world_phototools_sky_env_locked_rlva">Правка неба и окружения заблокирована RLVa (@setenv=n)</string>
@@ -2619,6 +2626,13 @@
     <string name="world_phototools_vignette_roundness">Округлость</string>
     <string name="world_phototools_vignette_summary">Фотографическое затемнение краёв без дополнительного прохода</string>
     <string name="world_phototools_vignette_title">Виньетирование объектива</string>
+    <string name="world_phototools_water_next_cd">Следующий пресет воды</string>
+    <string name="world_phototools_water_preset_clear_tropical">Прозрачные тропики</string>
+    <string name="world_phototools_water_preset_deep_ocean">Глубокий океан</string>
+    <string name="world_phototools_water_preset_default">По умолчанию</string>
+    <string name="world_phototools_water_preset_glass_calm">Зеркальная гладь</string>
+    <string name="world_phototools_water_preset_murky">Мутная вода</string>
+    <string name="world_phototools_water_prev_cd">Предыдущий пресет воды</string>
     <string name="world_phototools_white_balance">Баланс белого</string>
     <string name="world_phototools_wind_strength">Сила ветра</string>
     <string name="world_physics_range_label">Дальность физики</string>
