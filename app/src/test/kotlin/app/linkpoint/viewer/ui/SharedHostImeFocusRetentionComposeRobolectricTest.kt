@@ -373,6 +373,7 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
         var hostView: View? = null
         var hostImeVisible = false
         var showDialog by mutableStateOf(false)
+        var dialogLeftInvoked = 0
         var dialogDismissed = 0
         var mountCount = 0
         var disposeCount = 0
@@ -385,6 +386,7 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
                     if (showDialog) {
                         ThemedDialog(
                             title = "Host Floating IME Dialog",
+                            softKeyLeft = SoftKeyAction("Options") { dialogLeftInvoked++ },
                             onDismissRequest = {
                                 dialogDismissed++
                                 showDialog = false
@@ -433,10 +435,10 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
         val _ = input.assertIsFocused()
 
         val _ = input.performKeyPress(
-            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)),
         )
         composeRule.waitForIdle()
-        assertEquals("Host floating IME must defer hardware soft-key dispatch in ThemedDialog", 0, dialogDismissed)
+        assertEquals("Host floating IME must defer non-opt-in soft-key dispatch in ThemedDialog", 0, dialogLeftInvoked)
         assertTrue(showDialog)
 
         // Dismiss host IME while dialog remains open -> ModalSoftKeyBar returns without detaching focus.
@@ -459,6 +461,7 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
         var hostView: View? = null
         var hostImeVisible = false
         var showDialog by mutableStateOf(false)
+        var dialogLeftInvoked = 0
         var dialogDismissed = 0
         var mountCount = 0
         var disposeCount = 0
@@ -476,6 +479,14 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
                             },
                             title = { Text("Host Floating IME Alert") },
                             text = {
+                                RegisterSoftKeys(
+                                    left = SoftKeyAction("Options") { dialogLeftInvoked++ },
+                                    right = SoftKeyAction("Close", allowDuringTextInput = true) {
+                                        dialogDismissed++
+                                        showDialog = false
+                                    },
+                                    priority = SoftKeyPriority.MODAL,
+                                )
                                 var text by remember { mutableStateOf("") }
                                 DisposableEffect(Unit) {
                                     mountCount++
@@ -519,10 +530,10 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
         val _ = input.assertIsFocused()
 
         val _ = input.performKeyPress(
-            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)),
         )
         composeRule.waitForIdle()
-        assertEquals("Host floating IME must defer hardware soft-key dispatch in ThemedAlertDialog", 0, dialogDismissed)
+        assertEquals("Host floating IME must defer non-opt-in soft-key dispatch in ThemedAlertDialog", 0, dialogLeftInvoked)
         assertTrue(showDialog)
 
         dispatchImeInsets(host, imeBottomPx = 0, visible = false)
@@ -544,6 +555,7 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
         var hostView: View? = null
         var hostImeVisible = false
         var showOverlay by mutableStateOf(false)
+        var overlayLeftInvoked = 0
         var overlayDismissed = 0
         var mountCount = 0
         var disposeCount = 0
@@ -556,6 +568,7 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
                     if (showOverlay) {
                         AccessibleModalOverlayHost(
                             paneTitle = "Host Floating IME Overlay",
+                            softKeyLeft = SoftKeyAction("Options") { overlayLeftInvoked++ },
                             onDismiss = {
                                 overlayDismissed++
                                 showOverlay = false
@@ -602,13 +615,13 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
         val _ = input.assertIsFocused()
 
         val _ = input.performKeyPress(
-            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)),
         )
         composeRule.waitForIdle()
         assertEquals(
-            "Host floating IME must defer hardware soft-key dispatch in AccessibleModalOverlayHost",
+            "Host floating IME must defer non-opt-in soft-key dispatch in AccessibleModalOverlayHost",
             0,
-            overlayDismissed,
+            overlayLeftInvoked,
         )
         assertTrue(showOverlay)
 
@@ -633,6 +646,8 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
         var hostImeVisible = false
         var showSheet by mutableStateOf(false)
         var showNestedDialog by mutableStateOf(false)
+        var sheetLeftInvoked = 0
+        var nestedLeftInvoked = 0
         var sheetDismissed = 0
         var nestedDialogDismissed = 0
         var sheetMountCount = 0
@@ -652,6 +667,14 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
                                 showSheet = false
                             },
                         ) {
+                            RegisterSoftKeys(
+                                left = SoftKeyAction("Options") { sheetLeftInvoked++ },
+                                right = SoftKeyAction("Close", allowDuringTextInput = true) {
+                                    sheetDismissed++
+                                    showSheet = false
+                                },
+                                priority = SoftKeyPriority.MODAL,
+                            )
                             var text by remember { mutableStateOf("") }
                             DisposableEffect(Unit) {
                                 sheetMountCount++
@@ -668,6 +691,7 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
                             if (showNestedDialog) {
                                 ThemedDialog(
                                     title = "Nested Dialog Inside Sheet",
+                                    softKeyLeft = SoftKeyAction("Options") { nestedLeftInvoked++ },
                                     onDismissRequest = {
                                         nestedDialogDismissed++
                                         showNestedDialog = false
@@ -715,10 +739,10 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
         val _ = sheetInput.assertIsFocused()
 
         val _ = sheetInput.performKeyPress(
-            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)),
         )
         composeRule.waitForIdle()
-        assertEquals("Host floating IME must defer hardware soft-key dispatch in ThemedBottomSheet", 0, sheetDismissed)
+        assertEquals("Host floating IME must defer non-opt-in soft-key dispatch in ThemedBottomSheet", 0, sheetLeftInvoked)
         assertTrue(showSheet)
 
         // Open nested ThemedDialog from inside ThemedBottomSheet without extra parameters.
@@ -735,10 +759,14 @@ class SharedHostImeFocusRetentionComposeRobolectricTest {
         val _ = nestedInput.assertIsFocused()
 
         val _ = nestedInput.performKeyPress(
-            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)),
         )
         composeRule.waitForIdle()
-        assertEquals("Nested ThemedDialog must defer hardware soft-key dispatch while host IME is active", 0, nestedDialogDismissed)
+        assertEquals(
+            "Nested ThemedDialog must defer non-opt-in soft-key dispatch while host IME is active",
+            0,
+            nestedLeftInvoked,
+        )
         assertTrue(showNestedDialog)
 
         // Dismiss host IME -> ModalSoftKeyBar reappears and soft-key dismisses nested dialog.

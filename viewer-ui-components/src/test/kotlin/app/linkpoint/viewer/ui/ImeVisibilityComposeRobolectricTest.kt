@@ -369,6 +369,8 @@ class ImeVisibilityComposeRobolectricTest {
         var hostImeVisible = false
         var showDialog by mutableStateOf(false)
         var showAlert by mutableStateOf(false)
+        var dialogLeftInvoked = 0
+        var alertLeftInvoked = 0
         var dialogDismissed = 0
         var alertDismissed = 0
         var dialogDisposals = 0
@@ -382,6 +384,7 @@ class ImeVisibilityComposeRobolectricTest {
                     if (showDialog) {
                         ThemedDialog(
                             title = "Host Floating IME Dialog",
+                            softKeyLeft = SoftKeyAction("Options") { dialogLeftInvoked++ },
                             onDismissRequest = {
                                 dialogDismissed++
                                 showDialog = false
@@ -410,6 +413,14 @@ class ImeVisibilityComposeRobolectricTest {
                             },
                             title = { Text("Host Floating IME Alert") },
                             text = {
+                                RegisterSoftKeys(
+                                    left = SoftKeyAction("Options") { alertLeftInvoked++ },
+                                    right = SoftKeyAction("Close", allowDuringTextInput = true) {
+                                        alertDismissed++
+                                        showAlert = false
+                                    },
+                                    priority = SoftKeyPriority.MODAL,
+                                )
                                 var text by remember { mutableStateOf("") }
                                 DisposableEffect(Unit) { onDispose { alertDisposals++ } }
                                 ThemedTextField(
@@ -444,10 +455,10 @@ class ImeVisibilityComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = dialogInput.assertIsFocused()
         val _ = dialogInput.performKeyPress(
-            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)),
         )
         composeRule.waitForIdle()
-        assertEquals(0, dialogDismissed)
+        assertEquals(0, dialogLeftInvoked)
         assertEquals(0, dialogDisposals)
 
         dispatchImeInsets(view = host, visible = false, bottomPx = 0)
@@ -471,10 +482,10 @@ class ImeVisibilityComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = alertInput.assertIsFocused()
         val _ = alertInput.performKeyPress(
-            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)),
         )
         composeRule.waitForIdle()
-        assertEquals(0, alertDismissed)
+        assertEquals(0, alertLeftInvoked)
         assertEquals(0, alertDisposals)
 
         dispatchImeInsets(view = host, visible = false, bottomPx = 0)
@@ -499,6 +510,9 @@ class ImeVisibilityComposeRobolectricTest {
         var showOverlay by mutableStateOf(false)
         var showSheet by mutableStateOf(false)
         var showNestedDialog by mutableStateOf(false)
+        var overlayLeftInvoked = 0
+        var sheetLeftInvoked = 0
+        var nestedLeftInvoked = 0
         var overlayDismissed = 0
         var sheetDismissed = 0
         var nestedDismissed = 0
@@ -514,6 +528,7 @@ class ImeVisibilityComposeRobolectricTest {
                     if (showOverlay) {
                         AccessibleModalOverlayHost(
                             paneTitle = "Host Floating IME Overlay",
+                            softKeyLeft = SoftKeyAction("Options") { overlayLeftInvoked++ },
                             onDismiss = {
                                 overlayDismissed++
                                 showOverlay = false
@@ -543,6 +558,14 @@ class ImeVisibilityComposeRobolectricTest {
                                 showSheet = false
                             },
                         ) {
+                            RegisterSoftKeys(
+                                left = SoftKeyAction("Options") { sheetLeftInvoked++ },
+                                right = SoftKeyAction("Close", allowDuringTextInput = true) {
+                                    sheetDismissed++
+                                    showSheet = false
+                                },
+                                priority = SoftKeyPriority.MODAL,
+                            )
                             var text by remember { mutableStateOf("") }
                             DisposableEffect(Unit) { onDispose { sheetDisposals++ } }
                             ThemedTextField(
@@ -556,6 +579,7 @@ class ImeVisibilityComposeRobolectricTest {
                             if (showNestedDialog) {
                                 ThemedDialog(
                                     title = "Nested Dialog",
+                                    softKeyLeft = SoftKeyAction("Options") { nestedLeftInvoked++ },
                                     onDismissRequest = {
                                         nestedDismissed++
                                         showNestedDialog = false
@@ -596,10 +620,10 @@ class ImeVisibilityComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = overlayInput.assertIsFocused()
         val _ = overlayInput.performKeyPress(
-            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)),
         )
         composeRule.waitForIdle()
-        assertEquals(0, overlayDismissed)
+        assertEquals(0, overlayLeftInvoked)
         assertEquals(0, overlayDisposals)
 
         dispatchImeInsets(view = host, visible = false, bottomPx = 0)
@@ -623,10 +647,10 @@ class ImeVisibilityComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = sheetInput.assertIsFocused()
         val _ = sheetInput.performKeyPress(
-            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)),
         )
         composeRule.waitForIdle()
-        assertEquals(0, sheetDismissed)
+        assertEquals(0, sheetLeftInvoked)
         assertEquals(0, sheetDisposals)
 
         showNestedDialog = true
@@ -639,10 +663,10 @@ class ImeVisibilityComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = nestedInput.assertIsFocused()
         val _ = nestedInput.performKeyPress(
-            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)),
         )
         composeRule.waitForIdle()
-        assertEquals(0, nestedDismissed)
+        assertEquals(0, nestedLeftInvoked)
 
         dispatchImeInsets(view = host, visible = false, bottomPx = 0)
         assertFalse(nestedObservedHostIme)
