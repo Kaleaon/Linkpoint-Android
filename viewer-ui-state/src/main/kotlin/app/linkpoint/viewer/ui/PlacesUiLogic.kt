@@ -393,6 +393,8 @@ object PlacesUiLogic {
                 gridHost = gridHost,
             ),
             slurl = formatted.second,
+            regionId = cached.regionId,
+            regionHandle = cached.regionHandle,
         )
     }
 
@@ -461,6 +463,8 @@ object PlacesUiLogic {
                                 gridHost = gridHost,
                             ),
                             slurl = slurl,
+                            regionId = assetData.regionId,
+                            regionHandle = assetData.regionHandle,
                         )
                     }
                 }

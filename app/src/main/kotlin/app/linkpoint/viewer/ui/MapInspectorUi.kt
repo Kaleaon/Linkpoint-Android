@@ -35,6 +35,9 @@ import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.MapItemInfo
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
+import app.linkpoint.core.tools.ContiguousRoute
+import app.linkpoint.core.tools.ExplorationContinents
+import app.linkpoint.core.tools.ExplorationProgressSummary
 import app.linkpoint.core.tools.LocalCoordinates
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.ResolvedLandmark
@@ -42,6 +45,7 @@ import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.VisitedRegionRecord
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -104,6 +108,13 @@ internal fun MapInspectorSheet(
     isExpanded: Boolean = true,
     onExpandedChange: (Boolean) -> Unit = {},
     expandedMaxHeight: Dp = Dp.Unspecified,
+    visitedRegions: Map<Pair<Int, Int>, VisitedRegionRecord> = emptyMap(),
+    explorationSummary: ExplorationProgressSummary = ExplorationContinents.summarize(emptyMap()),
+    activeRoute: ContiguousRoute? = null,
+    suppressExplorationOverlays: Boolean = false,
+    onPlanRoute: ((WorldMapSimInfoSnapshot) -> Unit)? = null,
+    onClearRoute: (() -> Unit)? = null,
+    onOpenPassport: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
@@ -278,6 +289,13 @@ internal fun MapInspectorSheet(
                             syncSelectedCoords = syncSelectedCoords,
                             activeMapItemTypes = activeMapItemTypes,
                             sel = sel,
+                            visitedRegions = visitedRegions,
+                            explorationSummary = explorationSummary,
+                            activeRoute = activeRoute,
+                            suppressExplorationOverlays = suppressExplorationOverlays,
+                            onPlanRoute = onPlanRoute,
+                            onClearRoute = onClearRoute,
+                            onOpenPassport = onOpenPassport,
                         )
                         MapInspectorQuickActionsSection(
                             host = host,
