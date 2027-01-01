@@ -13,12 +13,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
-import app.linkpoint.core.image.TextureFetcher
-import app.linkpoint.core.image.TextureMemoryTier
 import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.batterySaverEnabled
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.maxAllowedTextureDimension
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -207,13 +206,7 @@ fun rememberGraphicsControlCapabilities(host: ViewerHost): GraphicsControlCapabi
     val thermalProtectionActive = displayTelemetry.powerState.isThermalProtectionActive
     val osPowerSaveMode = displayTelemetry.powerState.osPowerSaveMode
     val gameModeBattery = displayTelemetry.powerState.isGameModeBattery
-    val maxAllowedTextureDimension = minOf(
-        TextureFetcher.MAX_SUPPORTED_DIMENSION,
-        TextureMemoryTier.fromDeviceTier(deviceTier).maxAllowedDimension,
-        host.textureMemoryTier.maxAllowedDimension,
-        host.textures.tierMaxDimension,
-        host.textures.hardwareMaxDimension,
-    )
+    val maxAllowedTextureDimension = host.maxAllowedTextureDimension
     return remember(
         renderBackendStatus,
         deviceTier,

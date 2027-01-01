@@ -630,22 +630,24 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                         localBomOverride = ownerBomOverride,
                     )
                 if (!pbr.unlit) {
-                    transmissionId =
-                        AvatarAppearanceResolver.resolveSecondaryTexture(
-                            id = pbr.transmissionTextureId,
-                            hasOwnerAvatar = ownerAv != null,
-                            state = ownerAppState,
-                            avatarObjectTextures = ownerAv?.textures,
-                            localBomOverride = ownerBomOverride,
-                        )
-                    thicknessId =
-                        AvatarAppearanceResolver.resolveSecondaryTexture(
-                            id = pbr.thicknessTextureId,
-                            hasOwnerAvatar = ownerAv != null,
-                            state = ownerAppState,
-                            avatarObjectTextures = ownerAv?.textures,
-                            localBomOverride = ownerBomOverride,
-                        )
+                    if (isGlesRefractionMapsAllowedForFace(pbr = pbr, budget = budget)) {
+                        transmissionId =
+                            AvatarAppearanceResolver.resolveSecondaryTexture(
+                                id = pbr.transmissionTextureId,
+                                hasOwnerAvatar = ownerAv != null,
+                                state = ownerAppState,
+                                avatarObjectTextures = ownerAv?.textures,
+                                localBomOverride = ownerBomOverride,
+                            )
+                        thicknessId =
+                            AvatarAppearanceResolver.resolveSecondaryTexture(
+                                id = pbr.thicknessTextureId,
+                                hasOwnerAvatar = ownerAv != null,
+                                state = ownerAppState,
+                                avatarObjectTextures = ownerAv?.textures,
+                                localBomOverride = ownerBomOverride,
+                            )
+                    }
                     if (allowExtendedPbrMaps) {
                         val extTextures = resolveGlesExtendedPbrTextures(
                             isEs3 = es3Pipeline,

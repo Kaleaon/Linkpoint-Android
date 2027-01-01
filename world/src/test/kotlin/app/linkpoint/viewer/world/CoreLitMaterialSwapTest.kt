@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.FilamentShadowType
 import app.linkpoint.core.terrain.TerrainComposition
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -475,7 +476,7 @@ class CoreLitMaterialSwapTest {
         assertTrue(reboundOnSwap)
         assertEquals(1, jellyBindCalls)
 
-        // View SSR must disable as soon as usesLowTierLitMaterials flips to true.
+        // View SSR, PCSS/VSM shadows, and motionVectors must disable as soon as usesLowTierLitMaterials flips to true.
         assertTrue(
             WorldRenderOptimization.resolveEffectiveViewSsrEnabled(
                 profileSsrEnabled = true,
@@ -485,6 +486,34 @@ class CoreLitMaterialSwapTest {
         assertFalse(
             WorldRenderOptimization.resolveEffectiveViewSsrEnabled(
                 profileSsrEnabled = true,
+                usesLowTierLitMaterials = true,
+            ),
+        )
+        assertEquals(
+            FilamentShadowType.PCSS,
+            WorldRenderOptimization.resolveEffectiveViewShadowType(
+                planShadowType = FilamentShadowType.PCSS,
+                shadowsSupported = true,
+                usesLowTierLitMaterials = false,
+            ),
+        )
+        assertEquals(
+            FilamentShadowType.PCF,
+            WorldRenderOptimization.resolveEffectiveViewShadowType(
+                planShadowType = FilamentShadowType.PCSS,
+                shadowsSupported = true,
+                usesLowTierLitMaterials = true,
+            ),
+        )
+        assertTrue(
+            WorldRenderOptimization.resolveEffectiveViewMotionVectorsEnabled(
+                taaMotionVectorsEnabled = true,
+                usesLowTierLitMaterials = false,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.resolveEffectiveViewMotionVectorsEnabled(
+                taaMotionVectorsEnabled = true,
                 usesLowTierLitMaterials = true,
             ),
         )

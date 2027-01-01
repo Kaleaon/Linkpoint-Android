@@ -1,6 +1,7 @@
 package app.linkpoint.core.model
 
 import app.linkpoint.core.lsl.LslPreprocessorDiagnostic
+import app.linkpoint.core.util.LocaleCollation
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -1582,6 +1583,7 @@ object TaskInventoryParser {
             }
         }
         if (inItem) flush()
-        return items.sortedWith(compareByDescending<TaskInventoryItem> { it.isScript }.thenBy { it.name.lowercase() })
+        val nameComparator = LocaleCollation.stringComparator()
+        return items.sortedWith(compareByDescending<TaskInventoryItem> { it.isScript }.thenBy(nameComparator) { it.name })
     }
 }

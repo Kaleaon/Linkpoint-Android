@@ -312,17 +312,9 @@
     <string name="transactions_action_view_receipt">Показать чек</string>
     <string name="transactions_all_inflow">Общий доход</string>
     <string name="transactions_all_outflow">Общий расход</string>
-    <string name="transactions_approx_usd_format">≈ $%1$s USD (прибл.)</string>
     <string name="transactions_budget_over_pill">Лимит превышен +%1$s</string>
-    <string name="transactions_buy_linden_custom_caption">Открыть клавиатуру для ввода любой суммы L$</string>
-    <string name="transactions_buy_linden_custom_option">Произвольная сумма L$</string>
-    <string name="transactions_buy_linden_handoff_note">Оплата откроется в браузере на официальной странице LindeX в Second Life.</string>
-    <string name="transactions_buy_linden_keypad_subtitle">Введите произвольную сумму L$ для оплаты на LindeX</string>
-    <string name="transactions_buy_linden_open_lindex">Открыть LindeX</string>
-    <string name="transactions_buy_linden_package_caption">Быстрый пакет LindeX</string>
-    <string name="transactions_buy_linden_subtitle">Выберите пакет LindeX или введите свою сумму L$ перед переходом к веб-оплате.</string>
-    <string name="transactions_buy_linden_title">Купить Linden Dollars</string>
-    <string name="transactions_buy_lindex_launched">Открытие оплаты LindeX на %1$s</string>
+    <string name="transactions_buy_portal_error">Не удалось открыть валютный портал грида.</string>
+    <string name="transactions_buy_portal_launched">Открытие валютного портала %1$s.</string>
     <string name="transactions_category_events_tips">События и чаевые</string>
     <string name="transactions_category_filter_active">Категория: %1$s</string>
     <string name="transactions_category_filter_clear">Сбросить</string>
@@ -378,7 +370,6 @@
     <string name="transactions_guardrails_single_limit_label">Порог предупреждения за платеж (L$, 0 = выкл)</string>
     <string name="transactions_guardrails_title">Лимиты расходов L$</string>
     <string name="transactions_guardrails_weekly_cap_label">Недельный лимит расходов (L$, 0 = выкл.)</string>
-    <string name="transactions_hero_approx_usd_format">≈ $%1$s USD (прибл., ~%2$s L$/USD)</string>
     <string name="transactions_insights_mode_inflow">Доходы</string>
     <string name="transactions_insights_mode_net">Чистый поток</string>
     <string name="transactions_insights_mode_outflow">Расходы</string>
@@ -388,6 +379,8 @@
     <string name="transactions_monthly_budget_resets">Сброс %1$s</string>
     <string name="transactions_monthly_budget_title">Месячный бюджет L$</string>
     <string name="transactions_net_flow">Чистый поток</string>
+    <string name="transactions_portal_disclosure_available">Покупки и выписки открываются на веб-портале грида.</string>
+    <string name="transactions_portal_disclosure_unavailable">Веб-порталы валюты недоступны в этом гриде.</string>
     <string name="transactions_receipt_category_auto">Авто</string>
     <string name="transactions_receipt_category_override_hint">Нажмите, чтобы изменить категорию</string>
     <string name="transactions_receipt_category_reset">Категория сброшена на автоматическую (%1$s).</string>
@@ -429,6 +422,9 @@
     <string name="transactions_today_outflow">Расход сегодня</string>
     <string name="transactions_top_payers_title">Частые плательщики</string>
     <string name="transactions_top_recipients_title">Частые получатели</string>
+    <string name="transactions_web_history">Веб-история</string>
+    <string name="transactions_web_history_error">Не удалось открыть историю транзакций грида.</string>
+    <string name="transactions_web_history_launched">Открытие истории транзакций %1$s.</string>
     <string name="transactions_weekly_budget_over">Недельный лимит достигнут (+%1$s сверх)</string>
     <string name="transactions_weekly_budget_progress">%1$s / %2$s за неделю</string>
     <string name="transactions_weekly_budget_title">Недельный бюджет L$</string>

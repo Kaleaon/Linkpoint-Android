@@ -3,9 +3,12 @@ package app.linkpoint.wear.complication
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.Icon
+import androidx.annotation.DrawableRes
 import androidx.wear.watchface.complications.data.ComplicationData
 import androidx.wear.watchface.complications.data.ComplicationType
 import androidx.wear.watchface.complications.data.LongTextComplicationData
+import androidx.wear.watchface.complications.data.MonochromaticImage
 import androidx.wear.watchface.complications.data.PlainComplicationText
 import androidx.wear.watchface.complications.data.RangedValueComplicationData
 import androidx.wear.watchface.complications.data.ShortTextComplicationData
@@ -15,15 +18,43 @@ import app.linkpoint.core.wear.WearPresenceSnapshot
 import app.linkpoint.wear.R
 import app.linkpoint.wear.data.WearPresenceStore
 import app.linkpoint.wear.locale.WearLocaleHelper
+import app.linkpoint.wear.ui.WearDestination
 import app.linkpoint.wear.ui.WearMainActivity
 import app.linkpoint.wear.ui.isolateWearDynamicName
+
+internal fun resolveComplicationRoute(snapshot: WearPresenceSnapshot): String {
+    val norm = snapshot.normalized()
+    return if (norm.connected && norm.unreadImCount > 0) {
+        WearDestination.IM.name
+    } else {
+        WearDestination.OVERVIEW.name
+    }
+}
+
+@DrawableRes
+internal fun resolveComplicationIconRes(snapshot: WearPresenceSnapshot): Int {
+    val norm = snapshot.normalized()
+    return when {
+        !norm.connected -> R.drawable.ic_wear_complication_offline
+        norm.unreadImCount > 0 -> R.drawable.ic_wear_complication_im
+        else -> R.drawable.ic_wear_complication_presence
+    }
+}
+
+internal fun buildComplicationTapIntent(
+    context: Context,
+    snapshot: WearPresenceSnapshot,
+): Intent = Intent(context, WearMainActivity::class.java).apply {
+    addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    putExtra(WearMainActivity.EXTRA_WEAR_ROUTE, resolveComplicationRoute(snapshot))
+}
 
 /**
  * Pure, testable builder for Linkpoint Watch Face Complication data.
  *
- * - Connected with unread IMs -> displays unread IM count.
- * - Connected with zero unread IMs -> displays online friends count.
- * - Disconnected -> displays offline fallback text.
+ * - Connected with unread IMs -> displays unread IM count and chat glyph.
+ * - Connected with zero unread IMs -> displays online friends count and presence glyph.
+ * - Disconnected -> displays offline fallback text and offline glyph.
  */
 internal fun buildLinkpointComplicationData(
     context: Context,
@@ -71,12 +102,16 @@ internal fun buildLinkpointComplicationData(
     }
 
     val cdText = PlainComplicationText.Builder(contentDescription).build()
+    val monochromaticImage = MonochromaticImage.Builder(
+        Icon.createWithResource(context, resolveComplicationIconRes(norm)),
+    ).build()
 
     return when (type) {
         ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(
             text = PlainComplicationText.Builder(shortText).build(),
             contentDescription = cdText,
         ).setTitle(PlainComplicationText.Builder(shortTitle).build())
+            .setMonochromaticImage(monochromaticImage)
             .setTapAction(tapAction)
             .build()
 
@@ -88,7 +123,8 @@ internal fun buildLinkpointComplicationData(
                 norm.regionName?.let { isolateWearDynamicName(it) }
                     ?: context.getString(R.string.wear_app_name),
             ).build(),
-        ).setTapAction(tapAction)
+        ).setMonochromaticImage(monochromaticImage)
+            .setTapAction(tapAction)
             .build()
 
         ComplicationType.RANGED_VALUE -> RangedValueComplicationData.Builder(
@@ -98,6 +134,7 @@ internal fun buildLinkpointComplicationData(
             contentDescription = cdText,
         ).setText(PlainComplicationText.Builder(shortText).build())
             .setTitle(PlainComplicationText.Builder(shortTitle).build())
+            .setMonochromaticImage(monochromaticImage)
             .setTapAction(tapAction)
             .build()
 
@@ -131,12 +168,10 @@ class LinkpointComplicationService : SuspendingComplicationDataSourceService() {
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? {
         val snapshot = WearPresenceStore.read(this)
         val localizedContext = WearLocaleHelper.createLocalizedContext(this, snapshot.appLanguageTag)
-        val launchIntent = Intent(this, WearMainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        }
+        val launchIntent = buildComplicationTapIntent(this, snapshot)
         val tapAction = PendingIntent.getActivity(
             this,
-            0,
+            request.complicationInstanceId,
             launchIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )

@@ -305,17 +305,9 @@
     <string name="transactions_action_view_receipt">Ver recibo</string>
     <string name="transactions_all_inflow">Entradas totais</string>
     <string name="transactions_all_outflow">Saídas totais</string>
-    <string name="transactions_approx_usd_format">≈ US$ %1$s (aprox.)</string>
     <string name="transactions_budget_over_pill">Limite excedido +%1$s</string>
-    <string name="transactions_buy_linden_custom_caption">Abrir teclado para digitar qualquer valor em L$</string>
-    <string name="transactions_buy_linden_custom_option">Valor personalizado em L$</string>
-    <string name="transactions_buy_linden_handoff_note">O checkout abre no navegador na página oficial LindeX do Second Life.</string>
-    <string name="transactions_buy_linden_keypad_subtitle">Digite um valor personalizado em L$ para o checkout LindeX</string>
-    <string name="transactions_buy_linden_open_lindex">Abrir LindeX</string>
-    <string name="transactions_buy_linden_package_caption">Pacote rápido LindeX</string>
-    <string name="transactions_buy_linden_subtitle">Escolha um pacote LindeX ou digite um valor personalizado em L$ antes de abrir o checkout web.</string>
-    <string name="transactions_buy_linden_title">Comprar Linden Dollars</string>
-    <string name="transactions_buy_lindex_launched">Abrindo checkout LindeX para %1$s</string>
+    <string name="transactions_buy_portal_error">Não foi possível abrir o portal de moeda da grade.</string>
+    <string name="transactions_buy_portal_launched">Abrindo o portal de moeda de %1$s.</string>
     <string name="transactions_category_events_tips">Eventos e gorjetas</string>
     <string name="transactions_category_filter_active">Categoria: %1$s</string>
     <string name="transactions_category_filter_clear">Limpar</string>
@@ -369,7 +361,6 @@
     <string name="transactions_guardrails_single_limit_label">Alerta de pagamento único (L$, 0 = desativado)</string>
     <string name="transactions_guardrails_title">Limites de gasto L$</string>
     <string name="transactions_guardrails_weekly_cap_label">Limite semanal de gastos (L$, 0 = desativado)</string>
-    <string name="transactions_hero_approx_usd_format">≈ US$ %1$s (aprox., ~%2$s L$/USD)</string>
     <string name="transactions_insights_mode_inflow">Entradas</string>
     <string name="transactions_insights_mode_net">Fluxo líquido</string>
     <string name="transactions_insights_mode_outflow">Saídas</string>
@@ -379,6 +370,8 @@
     <string name="transactions_monthly_budget_resets">Reinicia em %1$s</string>
     <string name="transactions_monthly_budget_title">Orçamento mensal de L$</string>
     <string name="transactions_net_flow">Fluxo líquido</string>
+    <string name="transactions_portal_disclosure_available">Compras e extratos abrem no portal web da grade.</string>
+    <string name="transactions_portal_disclosure_unavailable">Portais web de moeda estão indisponíveis nesta grade.</string>
     <string name="transactions_receipt_category_auto">Automático</string>
     <string name="transactions_receipt_category_override_hint">Toque para alterar a categoria</string>
     <string name="transactions_receipt_category_reset">Categoria redefinida para automático (%1$s).</string>
@@ -418,6 +411,9 @@
     <string name="transactions_today_outflow">Saídas hoje</string>
     <string name="transactions_top_payers_title">Principais pagadores</string>
     <string name="transactions_top_recipients_title">Principais destinatários</string>
+    <string name="transactions_web_history">Histórico web</string>
+    <string name="transactions_web_history_error">Não foi possível abrir o histórico de transações da grade.</string>
+    <string name="transactions_web_history_launched">Abrindo o histórico de transações de %1$s.</string>
     <string name="transactions_weekly_budget_over">Limite semanal atingido (+%1$s acima)</string>
     <string name="transactions_weekly_budget_progress">%1$s / %2$s esta semana</string>
     <string name="transactions_weekly_budget_title">Orçamento semanal de L$</string>

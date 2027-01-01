@@ -298,17 +298,9 @@
     <string name="transactions_action_view_receipt">Beleg ansehen</string>
     <string name="transactions_all_inflow">Gesamteinnahmen</string>
     <string name="transactions_all_outflow">Gesamtausgaben</string>
-    <string name="transactions_approx_usd_format">≈ %1$s $ USD (ca.)</string>
     <string name="transactions_budget_over_pill">Limit überschritten +%1$s</string>
-    <string name="transactions_buy_linden_custom_caption">Tastenfeld für beliebigen L$-Betrag öffnen</string>
-    <string name="transactions_buy_linden_custom_option">Eigener L$-Betrag</string>
-    <string name="transactions_buy_linden_handoff_note">Der Checkout öffnet im Browser auf der offiziellen LindeX-Seite von Second Life.</string>
-    <string name="transactions_buy_linden_keypad_subtitle">Eigenen L$-Betrag für LindeX-Checkout eingeben</string>
-    <string name="transactions_buy_linden_open_lindex">LindeX öffnen</string>
-    <string name="transactions_buy_linden_package_caption">LindeX-Schnellpaket</string>
-    <string name="transactions_buy_linden_subtitle">Wähle ein LindeX-Paket oder gib vor dem Web-Checkout einen eigenen L$-Betrag ein.</string>
-    <string name="transactions_buy_linden_title">Linden-Dollar kaufen</string>
-    <string name="transactions_buy_lindex_launched">LindeX-Checkout für %1$s wird geöffnet</string>
+    <string name="transactions_buy_portal_error">Währungsportal des Grids konnte nicht geöffnet werden.</string>
+    <string name="transactions_buy_portal_launched">Währungsportal für %1$s wird geöffnet.</string>
     <string name="transactions_category_events_tips">Events &amp; Trinkgelder</string>
     <string name="transactions_category_filter_active">Kategorie: %1$s</string>
     <string name="transactions_category_filter_clear">Löschen</string>
@@ -360,7 +352,6 @@
     <string name="transactions_guardrails_single_limit_label">Warnschwelle pro Zahlung (L$, 0 = aus)</string>
     <string name="transactions_guardrails_title">L$-Ausgabenlimits</string>
     <string name="transactions_guardrails_weekly_cap_label">Wöchentliches Ausgabenlimit (L$, 0 = aus)</string>
-    <string name="transactions_hero_approx_usd_format">≈ %1$s $ USD (ca., ~%2$s L$/USD)</string>
     <string name="transactions_insights_mode_inflow">Einnahmen</string>
     <string name="transactions_insights_mode_net">Netto-Cashflow</string>
     <string name="transactions_insights_mode_outflow">Ausgaben</string>
@@ -370,6 +361,8 @@
     <string name="transactions_monthly_budget_resets">Zurückgesetzt am %1$s</string>
     <string name="transactions_monthly_budget_title">Monatliches L$-Budget</string>
     <string name="transactions_net_flow">Nettofluss</string>
+    <string name="transactions_portal_disclosure_available">Käufe &amp; Auszüge öffnen im Webportal des Grids.</string>
+    <string name="transactions_portal_disclosure_unavailable">Web-Währungsportale sind in diesem Grid nicht verfügbar.</string>
     <string name="transactions_receipt_category_auto">Automatisch</string>
     <string name="transactions_receipt_category_override_hint">Tippen, um Kategorie zu ändern</string>
     <string name="transactions_receipt_category_reset">Kategorie auf automatisch zurückgesetzt (%1$s).</string>
@@ -407,6 +400,9 @@
     <string name="transactions_today_outflow">Ausgaben heute</string>
     <string name="transactions_top_payers_title">Top-Zahler</string>
     <string name="transactions_top_recipients_title">Häufigste Empfänger</string>
+    <string name="transactions_web_history">Webverlauf</string>
+    <string name="transactions_web_history_error">Transaktionsverlauf des Grids konnte nicht geöffnet werden.</string>
+    <string name="transactions_web_history_launched">Transaktionsverlauf für %1$s wird geöffnet.</string>
     <string name="transactions_weekly_budget_over">Wochenlimit erreicht (+%1$s drüber)</string>
     <string name="transactions_weekly_budget_progress">%1$s / %2$s diese Woche</string>
     <string name="transactions_weekly_budget_title">Wöchentliches L$-Budget</string>

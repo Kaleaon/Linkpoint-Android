@@ -695,6 +695,7 @@ fun ChatVoiceBar(
                 onClick = onOpenControls,
                 role = ThemedSurfaceRole.BADGE,
                 useDefaultBorder = false,
+                playInteractionSound = false,
                 containerColor = if (parcelAudioError) cs.errorContainer else cs.surfaceContainerHighest,
                 contentColor = if (parcelAudioError) cs.onErrorContainer else cs.primary,
                 shape = look.chipShape,

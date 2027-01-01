@@ -305,17 +305,9 @@
     <string name="transactions_action_view_receipt">Ver recibo</string>
     <string name="transactions_all_inflow">Ingresos totales</string>
     <string name="transactions_all_outflow">Gasto total</string>
-    <string name="transactions_approx_usd_format">≈ $%1$s USD (aprox.)</string>
     <string name="transactions_budget_over_pill">Límite superado +%1$s</string>
-    <string name="transactions_buy_linden_custom_caption">Abrir teclado para introducir cualquier importe de L$</string>
-    <string name="transactions_buy_linden_custom_option">Importe de L$ personalizado</string>
-    <string name="transactions_buy_linden_handoff_note">El pago se abre en tu navegador en la página oficial de LindeX de Second Life.</string>
-    <string name="transactions_buy_linden_keypad_subtitle">Introduce un importe de L$ personalizado para el pago en LindeX</string>
-    <string name="transactions_buy_linden_open_lindex">Abrir LindeX</string>
-    <string name="transactions_buy_linden_package_caption">Paquete rápido de LindeX</string>
-    <string name="transactions_buy_linden_subtitle">Elige un paquete de LindeX o introduce un importe de L$ personalizado antes de abrir el pago web.</string>
-    <string name="transactions_buy_linden_title">Comprar Linden Dollars</string>
-    <string name="transactions_buy_lindex_launched">Abriendo pago en LindeX para %1$s</string>
+    <string name="transactions_buy_portal_error">No se pudo abrir el portal de divisa del grid.</string>
+    <string name="transactions_buy_portal_launched">Abriendo el portal de divisa de %1$s.</string>
     <string name="transactions_category_events_tips">Eventos y propinas</string>
     <string name="transactions_category_filter_active">Categoría: %1$s</string>
     <string name="transactions_category_filter_clear">Limpiar</string>
@@ -369,7 +361,6 @@
     <string name="transactions_guardrails_single_limit_label">Umbral de aviso por pago (L$, 0 = desactivado)</string>
     <string name="transactions_guardrails_title">Límites de gasto L$</string>
     <string name="transactions_guardrails_weekly_cap_label">Límite semanal de gasto (L$, 0 = desactivado)</string>
-    <string name="transactions_hero_approx_usd_format">≈ $%1$s USD (aprox., ~%2$s L$/USD)</string>
     <string name="transactions_insights_mode_inflow">Ingresos</string>
     <string name="transactions_insights_mode_net">Flujo neto</string>
     <string name="transactions_insights_mode_outflow">Gastos</string>
@@ -379,6 +370,8 @@
     <string name="transactions_monthly_budget_resets">Se reinicia el %1$s</string>
     <string name="transactions_monthly_budget_title">Presupuesto mensual de L$</string>
     <string name="transactions_net_flow">Flujo neto</string>
+    <string name="transactions_portal_disclosure_available">Las compras y extractos se abren en el portal web del grid.</string>
+    <string name="transactions_portal_disclosure_unavailable">Los portales web de divisa no están disponibles en este grid.</string>
     <string name="transactions_receipt_category_auto">Automático</string>
     <string name="transactions_receipt_category_override_hint">Toca para cambiar la categoría</string>
     <string name="transactions_receipt_category_reset">Categoría restablecida a automático (%1$s).</string>
@@ -418,6 +411,9 @@
     <string name="transactions_today_outflow">Gasto de hoy</string>
     <string name="transactions_top_payers_title">Principales pagadores</string>
     <string name="transactions_top_recipients_title">Principales destinatarios</string>
+    <string name="transactions_web_history">Historial web</string>
+    <string name="transactions_web_history_error">No se pudo abrir el historial de transacciones del grid.</string>
+    <string name="transactions_web_history_launched">Abriendo el historial de transacciones de %1$s.</string>
     <string name="transactions_weekly_budget_over">Límite semanal alcanzado (+%1$s de exceso)</string>
     <string name="transactions_weekly_budget_progress">%1$s / %2$s esta semana</string>
     <string name="transactions_weekly_budget_title">Presupuesto semanal de L$</string>

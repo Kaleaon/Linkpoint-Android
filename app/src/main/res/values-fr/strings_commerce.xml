@@ -305,17 +305,9 @@
     <string name="transactions_action_view_receipt">Voir le reçu</string>
     <string name="transactions_all_inflow">Recettes totales</string>
     <string name="transactions_all_outflow">Dépenses totales</string>
-    <string name="transactions_approx_usd_format">≈ %1$s $ USD (env.)</string>
     <string name="transactions_budget_over_pill">Plafond dépassé +%1$s</string>
-    <string name="transactions_buy_linden_custom_caption">Ouvrir le pavé pour saisir n’importe quel montant L$</string>
-    <string name="transactions_buy_linden_custom_option">Montant L$ personnalisé</string>
-    <string name="transactions_buy_linden_handoff_note">Le paiement s’ouvre dans votre navigateur sur la page officielle LindeX de Second Life.</string>
-    <string name="transactions_buy_linden_keypad_subtitle">Saisissez un montant L$ personnalisé pour LindeX</string>
-    <string name="transactions_buy_linden_open_lindex">Ouvrir LindeX</string>
-    <string name="transactions_buy_linden_package_caption">Forfait LindeX rapide</string>
-    <string name="transactions_buy_linden_subtitle">Choisissez un forfait LindeX ou saisissez un montant L$ personnalisé avant d’ouvrir le paiement web.</string>
-    <string name="transactions_buy_linden_title">Acheter des Linden Dollars</string>
-    <string name="transactions_buy_lindex_launched">Ouverture du paiement LindeX pour %1$s</string>
+    <string name="transactions_buy_portal_error">Impossible d’ouvrir le portail de devise de la grille.</string>
+    <string name="transactions_buy_portal_launched">Ouverture du portail de devise de %1$s.</string>
     <string name="transactions_category_events_tips">Événements et pourboires</string>
     <string name="transactions_category_filter_active">Catégorie : %1$s</string>
     <string name="transactions_category_filter_clear">Effacer</string>
@@ -369,7 +361,6 @@
     <string name="transactions_guardrails_single_limit_label">Seuil d\'alerte par paiement (L$, 0 = désactivé)</string>
     <string name="transactions_guardrails_title">Limites de dépenses L$</string>
     <string name="transactions_guardrails_weekly_cap_label">Plafond de dépenses hebdomadaire (L$, 0 = désactivé)</string>
-    <string name="transactions_hero_approx_usd_format">≈ %1$s $ USD (env., ~%2$s L$/USD)</string>
     <string name="transactions_insights_mode_inflow">Recettes</string>
     <string name="transactions_insights_mode_net">Flux net</string>
     <string name="transactions_insights_mode_outflow">Dépenses</string>
@@ -379,6 +370,8 @@
     <string name="transactions_monthly_budget_resets">Réinitialisation le %1$s</string>
     <string name="transactions_monthly_budget_title">Budget mensuel L$</string>
     <string name="transactions_net_flow">Flux net</string>
+    <string name="transactions_portal_disclosure_available">Les achats et relevés s’ouvrent dans le portail web de la grille.</string>
+    <string name="transactions_portal_disclosure_unavailable">Les portails web de devise sont indisponibles sur cette grille.</string>
     <string name="transactions_receipt_category_auto">Automatique</string>
     <string name="transactions_receipt_category_override_hint">Touchez pour changer de catégorie</string>
     <string name="transactions_receipt_category_reset">Catégorie réinitialisée en automatique (%1$s).</string>
@@ -418,6 +411,9 @@
     <string name="transactions_today_outflow">Dépenses du jour</string>
     <string name="transactions_top_payers_title">Principaux payeurs</string>
     <string name="transactions_top_recipients_title">Principaux destinataires</string>
+    <string name="transactions_web_history">Historique web</string>
+    <string name="transactions_web_history_error">Impossible d’ouvrir l’historique des transactions de la grille.</string>
+    <string name="transactions_web_history_launched">Ouverture de l’historique des transactions de %1$s.</string>
     <string name="transactions_weekly_budget_over">Limite hebdomadaire atteinte (+%1$s au-delà)</string>
     <string name="transactions_weekly_budget_progress">%1$s / %2$s cette semaine</string>
     <string name="transactions_weekly_budget_title">Budget hebdomadaire L$</string>

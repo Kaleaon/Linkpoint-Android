@@ -1281,4 +1281,124 @@ class TeleportSessionLifecycleTest {
             }
         }
     }
+
+    @Test
+    fun alwaysFlyAfterTeleportEngagesOnCrossRegionArrivalPreservesRegionCrossingsAndClearsOnCancel() = runBlocking {
+        val loopback = byteArrayOf(127, 0, 0, 1)
+        fun udpTeleportFinish(agentId: UUID, sim: FakeSim, seedUrl: String): Outgoing {
+            val handle = (sim.gridX.toLong() * 256L shl 32) or (sim.gridY.toLong() * 256L)
+            val body = WireWriter()
+                .uuid(agentId)
+                .u32(0)
+                .bytes(loopback)
+                .u8((sim.socket.localPort ushr 8) and 0xFF)
+                .u8(sim.socket.localPort and 0xFF)
+                .u64(handle)
+                .str2(seedUrl)
+                .u8(13)
+                .u32(0)
+                .toByteArray()
+            return Outgoing(Msg.TeleportFinish, body, reliable = true)
+        }
+
+        fun udpCrossedRegion(agentId: UUID, sim: FakeSim, seedUrl: String): Outgoing {
+            val handle = (sim.gridX.toLong() * 256L shl 32) or (sim.gridY.toLong() * 256L)
+            val body = WireWriter()
+                .uuid(agentId)
+                .uuid(UUID.randomUUID())
+                .bytes(loopback)
+                .u8((sim.socket.localPort ushr 8) and 0xFF)
+                .u8(sim.socket.localPort and 0xFF)
+                .u64(handle)
+                .str2(seedUrl)
+                .vec3(5f, 128f, 25f)
+                .vec3(1f, 0f, 0f)
+                .toByteArray()
+            return Outgoing(Msg.CrossedRegion, body, reliable = true)
+        }
+
+        fun controlFlagsOf(agentUpdateBody: ByteArray): Long = java.nio.ByteBuffer.wrap(agentUpdateBody)
+            .order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            .getInt(109).toLong() and 0xFFFFFFFFL
+
+        FakeSim("Origin", 1000, 1001).use { origin ->
+            FakeSim("Destination", 2000, 2001).use { dest ->
+                FakeSim("Neighbor", 2001, 2001).use { neighbor ->
+                    val scope = liveIoTestScope()
+                    val session = ViewerSession(
+                        http = DummyHttp(),
+                        scope = scope,
+                        endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                        arrivalGraceMs = 0L,
+                        initialAlwaysFlyAfterTeleport = true,
+                    )
+                    try {
+                        session.connect(
+                            LoginResult(
+                                agentId = origin.agent.toString(),
+                                sessionId = UUID.randomUUID().toString(),
+                                secureSessionId = "",
+                                circuitCode = 91,
+                                simIp = "127.0.0.1",
+                                simPort = origin.socket.localPort,
+                                seedCapability = "",
+                                firstName = "Fly",
+                                lastName = "CrossRegion",
+                                regionX = origin.gridX * 256,
+                                regionY = origin.gridY * 256,
+                                message = "",
+                                buddies = emptyList(),
+                                inventoryRootId = null,
+                                mfaHash = null,
+                                raw = emptyMap(),
+                            ),
+                        )
+                        val _ = session.region.awaitStateValue(what = "Origin region") { it?.takeIf { r -> r.name == "Origin" } }
+                        assertFalse("Initial login must not engage flight", session.isFlying.value)
+
+                        // 1. Cross-region teleport enables flight on destination AgentMovementComplete.
+                        origin.inject(udpTeleportFinish(origin.agent, dest, ""))
+                        val _ = session.region.awaitStateValue(timeoutMs = 5_000, what = "Destination region") {
+                            it?.takeIf { r -> r.name == "Destination" }
+                        }
+                        val _ = session.isFlying.awaitState(timeoutMs = 5_000, what = "isFlying true on cross-region teleport") { it }
+                        assertTrue("locomotion.isFlying must be true after cross-region teleport", session.locomotion.value.isFlying)
+                        val destFlyFlags = dest.awaitState(what = "Destination AgentUpdate with FLY") { f ->
+                            f.agentUpdates.map(::controlFlagsOf).firstOrNull { (it and AgentControl.FLY) != 0L }
+                        }
+                        assertTrue("Destination AgentUpdate must include AgentControl.FLY", (destFlyFlags and AgentControl.FLY) != 0L)
+
+                        // 2. Region crossing when grounded must NOT force flight even with alwaysFlyAfterTeleport = true.
+                        session.setFlying(false)
+                        assertFalse(session.isFlying.value)
+                        dest.inject(udpCrossedRegion(origin.agent, neighbor, ""))
+                        val _ = session.region.awaitStateValue(timeoutMs = 5_000, what = "Neighbor region") {
+                            it?.takeIf { r -> r.name == "Neighbor" }
+                        }
+                        assertFalse("Region crossing while grounded must keep isFlying false", session.isFlying.value)
+
+                        // 3. Cancellation clears pendingFlyAfterTeleportArrival.
+                        session.pendingFlyAfterTeleportArrival = true
+                        session.cancelTeleportSession()
+                        assertFalse(
+                            "cancelTeleportSession must clear pendingFlyAfterTeleportArrival",
+                            session.pendingFlyAfterTeleportArrival,
+                        )
+
+                        // 4. Failure clears pendingFlyAfterTeleportArrival.
+                        session.startTeleportSession("FailingDest")
+                        session.pendingFlyAfterTeleportArrival = true
+                        session.failTeleportSession("Target region is full")
+                        assertFalse(
+                            "failTeleportSession must clear pendingFlyAfterTeleportArrival",
+                            session.pendingFlyAfterTeleportArrival,
+                        )
+                    } finally {
+                        session.logout()
+                        scope.cancel()
+                    }
+                }
+            }
+        }
+    }
 }

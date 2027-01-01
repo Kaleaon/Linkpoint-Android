@@ -1,9 +1,13 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.CapabilityResourceResult
 import app.linkpoint.core.model.LandResourcesReport
 import app.linkpoint.core.model.LandScriptObjectEntry
+import app.linkpoint.core.model.ParcelBudgetFootprint
+import app.linkpoint.core.model.ParcelBudgetScope
 import app.linkpoint.core.model.ScriptResourceSummary
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.HttpResponse
@@ -31,6 +35,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -547,6 +552,100 @@ class ParcelBudgetInspectorTest {
                 val current = checkNotNull(session.currentParcelBudgetScope())
                 assertTrue(session.returnParcelBudgetObject(current, 10L, objectId))
                 val _ = sim.awaitPacket(app.linkpoint.core.net.Msg.DeRezObject)
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun parcelBudgetScopeEqualityDistinguishesGridKeyAndNormalizesCaseAndWhitespace() {
+        val bitmap = ByteArray(512) { 0xFF.toByte() }
+        val footprint = checkNotNull(ParcelBudgetFootprint.fromBitmap(bitmap))
+        val agentId = UUID.fromString("11111111-2222-4333-8444-555555555555")
+
+        val osgridScope = ParcelBudgetScope(
+            agentId = agentId,
+            regionHandle = 1_000_000L,
+            localId = 1,
+            revision = 4L,
+            footprint = footprint,
+            gridKey = "osgrid",
+        )
+        val kitelyScope = ParcelBudgetScope(
+            agentId = agentId,
+            regionHandle = 1_000_000L,
+            localId = 1,
+            revision = 4L,
+            footprint = footprint,
+            gridKey = "kitely",
+        )
+        val messyOsgridScope = ParcelBudgetScope(
+            agentId = agentId,
+            regionHandle = 1_000_000L,
+            localId = 1,
+            revision = 4L,
+            footprint = footprint,
+            gridKey = "  OSGRID \t",
+        )
+
+        assertNotEquals(osgridScope, kitelyScope)
+        assertEquals(osgridScope, messyOsgridScope)
+        assertEquals(osgridScope.hashCode(), messyOsgridScope.hashCode())
+    }
+
+    @Test
+    fun currentParcelBudgetScopePopulatesCanonicalGridKeyAndRejectsCrossGridScope() = runBlocking {
+        val bitmap = ByteArray(512) { 0xFF.toByte() }
+        val footprint = checkNotNull(ParcelBudgetFootprint.fromBitmap(bitmap))
+        val gridA = Grid(
+            key = "custom_grid_a",
+            label = "Custom Grid A",
+            loginUrl = "https://login.grida.example:8002/",
+        )
+        val gridB = Grid(
+            key = "custom_grid_b",
+            label = "Custom Grid B",
+            loginUrl = "https://login.gridb.example:8002/",
+        )
+
+        FakeSim().use { sim ->
+            val sc = CoroutineScope(coroutineContext + SupervisorJob())
+            val session = createTestViewerSession(
+                FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) },
+                sc,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.setActiveGrid(gridA)
+                session.connect(loginResult(sim, seedCap = ""))
+                session._agentPosition.value = Vec3(16f, 16f, 30f)
+                val info = app.linkpoint.core.model.ParcelInfo(
+                    localId = 7,
+                    name = "Shared Parcel",
+                    description = "",
+                    areaSqm = 65536,
+                    ownerId = sim.agent,
+                    maxPrims = 15000,
+                    totalPrims = 10,
+                    musicUrl = "",
+                    mediaUrl = "",
+                    budgetFootprint = footprint,
+                )
+                session._parcel.value = info
+
+                val scopeA = checkNotNull(session.currentParcelBudgetScope())
+                assertEquals(GridCacheKey.fromGrid(gridA), scopeA.gridKey)
+                assertTrue(session.canReturnParcelBudgetObjects(scopeA))
+
+                // Switching active grid with identical region handle, parcel, and agent yields a distinct scope.
+                session.setActiveGrid(gridB)
+                val scopeB = checkNotNull(session.currentParcelBudgetScope())
+                assertEquals(GridCacheKey.fromGrid(gridB), scopeB.gridKey)
+                assertNotEquals(scopeA, scopeB)
+                assertTrue(!session.canReturnParcelBudgetObjects(scopeA))
+                assertTrue(session.canReturnParcelBudgetObjects(scopeB))
             } finally {
                 session.logout()
                 sc.cancel()

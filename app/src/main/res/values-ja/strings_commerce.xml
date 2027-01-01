@@ -291,17 +291,9 @@
     <string name="transactions_action_view_receipt">領収書を表示</string>
     <string name="transactions_all_inflow">全期間の収入</string>
     <string name="transactions_all_outflow">全期間の支出</string>
-    <string name="transactions_approx_usd_format">約 $%1$s USD（目安）</string>
     <string name="transactions_budget_over_pill">上限超過 +%1$s</string>
-    <string name="transactions_buy_linden_custom_caption">キーパッドで任意の L$ 金額を入力</string>
-    <string name="transactions_buy_linden_custom_option">カスタム L$ 金額</string>
-    <string name="transactions_buy_linden_handoff_note">決済はブラウザで Second Life 公式 LindeX ページにて完了します。</string>
-    <string name="transactions_buy_linden_keypad_subtitle">LindeX 決済用のカスタム L$ 金額を入力</string>
-    <string name="transactions_buy_linden_open_lindex">LindeX を開く</string>
-    <string name="transactions_buy_linden_package_caption">クイック LindeX パッケージ</string>
-    <string name="transactions_buy_linden_subtitle">Web決済を開く前に LindeX パッケージを選ぶか、カスタム L$ 金額を入力してください。</string>
-    <string name="transactions_buy_linden_title">リンデンドルを購入</string>
-    <string name="transactions_buy_lindex_launched">%1$s の LindeX 決済を開いています</string>
+    <string name="transactions_buy_portal_error">グリッドの通貨ポータルを開けませんでした。</string>
+    <string name="transactions_buy_portal_launched">%1$s の通貨ポータルを開いています。</string>
     <string name="transactions_category_events_tips">イベント・チップ</string>
     <string name="transactions_category_filter_active">カテゴリ：%1$s</string>
     <string name="transactions_category_filter_clear">解除</string>
@@ -351,7 +343,6 @@
     <string name="transactions_guardrails_single_limit_label">1回あたりの警告しきい値（L$、0=オフ）</string>
     <string name="transactions_guardrails_title">L$支出ガード設定</string>
     <string name="transactions_guardrails_weekly_cap_label">週間支出上限（L$、0 = オフ）</string>
-    <string name="transactions_hero_approx_usd_format">約 $%1$s USD（目安、~%2$s L$/USD）</string>
     <string name="transactions_insights_mode_inflow">収入</string>
     <string name="transactions_insights_mode_net">純収支</string>
     <string name="transactions_insights_mode_outflow">支出</string>
@@ -361,6 +352,8 @@
     <string name="transactions_monthly_budget_resets">%1$s にリセット</string>
     <string name="transactions_monthly_budget_title">月間 L$ 予算</string>
     <string name="transactions_net_flow">純収支</string>
+    <string name="transactions_portal_disclosure_available">購入と完全な履歴はグリッドのウェブポータルで開きます。</string>
+    <string name="transactions_portal_disclosure_unavailable">このグリッドでは外部通貨ポータルを利用できません。</string>
     <string name="transactions_receipt_category_auto">自動</string>
     <string name="transactions_receipt_category_override_hint">タップしてカテゴリを変更</string>
     <string name="transactions_receipt_category_reset">カテゴリを自動（%1$s）に戻しました。</string>
@@ -396,6 +389,9 @@
     <string name="transactions_today_outflow">今日の支出</string>
     <string name="transactions_top_payers_title">主な支払元</string>
     <string name="transactions_top_recipients_title">主な送金先</string>
+    <string name="transactions_web_history">ウェブ履歴</string>
+    <string name="transactions_web_history_error">グリッドの取引履歴を開けませんでした。</string>
+    <string name="transactions_web_history_launched">%1$s の取引履歴を開いています。</string>
     <string name="transactions_weekly_budget_over">週間上限に到達（+%1$s 超過）</string>
     <string name="transactions_weekly_budget_progress">今週 %1$s / %2$s</string>
     <string name="transactions_weekly_budget_title">週間 L$ 予算</string>

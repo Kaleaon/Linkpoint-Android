@@ -5,12 +5,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,12 +42,15 @@ import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.LindenSpendGuardrailEvaluator
 import app.linkpoint.viewer.shoppingWishlistController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
+import app.linkpoint.viewer.ui.components.BuyLindenSheet
+import app.linkpoint.viewer.ui.components.BuyLindenSheetLogic
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -98,7 +99,9 @@ object ObjectBuySheetLogic {
         unaffordable: Boolean,
         insufficientBalanceError: Boolean,
         buyCurrencyUrl: String?,
-    ): Boolean = !buyCurrencyUrl.isNullOrBlank() && (unaffordable || insufficientBalanceError)
+        helperUri: String? = null,
+    ): Boolean = (!helperUri.isNullOrBlank() || !buyCurrencyUrl.isNullOrBlank()) &&
+        (unaffordable || insufficientBalanceError)
 
     fun requiresVerifiedBalance(price: Int): Boolean = price > 0
 
@@ -280,6 +283,7 @@ fun ObjectBuySheet(
     var balanceError by remember(obj.localId, targetId) { mutableStateOf<String?>(null) }
     var guardrailAcknowledged by remember(obj.localId, targetId, props.salePrice) { mutableStateOf(false) }
     var showGuardrailsDialog by remember(obj.localId, targetId) { mutableStateOf(false) }
+    var showBuyLindenSheet by remember(obj.localId, targetId) { mutableStateOf(false) }
     val contents = loadedContents
 
     LaunchedEffect(balance != null) {
@@ -370,6 +374,7 @@ fun ObjectBuySheet(
         unaffordable = unaffordable,
         insufficientBalanceError = insufficientBalanceError,
         buyCurrencyUrl = buyCurrencyUrl,
+        helperUri = activeGrid.helperUri,
     )
     LaunchedEffect(balance, price) {
         if (!ObjectBuySheetLogic.isUnaffordable(balance, price)) {
@@ -439,7 +444,7 @@ fun ObjectBuySheet(
                             priceFormatted = priceFormatted,
                             balanceFormatted = balanceFormatted,
                             offerBuyLinden = offerBuyLinden,
-                            buyCurrencyUrl = buyCurrencyUrl,
+                            onBuyLindenClick = { showBuyLindenSheet = true },
                         )
                     }
                 } else {
@@ -653,9 +658,9 @@ fun ObjectBuySheet(
                             .padding(top = LocalLinkpointDensity.current.menuItemVerticalPadding)
                             .testTag("object_buy_feedback_error"),
                     )
-                    if (!unaffordable && offerBuyLinden && buyCurrencyUrl != null) {
+                    if (!unaffordable && offerBuyLinden) {
                         ThemedButton(
-                            onClick = { launchValidatedHttpsUrl(context, buyCurrencyUrl) },
+                            onClick = { showBuyLindenSheet = true },
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -664,12 +669,6 @@ fun ObjectBuySheet(
                                 .testTag("object_buy_buy_l_button"),
                         ) {
                             Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
-                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                            Icon(
-                                imageVector = LinkpointIcons.Action.OpenExternal,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
                         }
                     }
                 }
@@ -789,16 +788,63 @@ fun ObjectBuySheet(
         }
     }
 
+    ObjectBuySecondaryDialogs(
+        host = host,
+        activeGrid = activeGrid,
+        balance = balance,
+        price = price,
+        objectTitle = objectTitle,
+        spendGuardrails = spendGuardrails,
+        showGuardrailsDialog = showGuardrailsDialog,
+        showBuyLindenSheet = showBuyLindenSheet,
+        onDismissGuardrails = { showGuardrailsDialog = false },
+        onSaveGuardrails = { updated ->
+            host.updateLindenSpendGuardrails(updated)
+            guardrailAcknowledged = false
+            showGuardrailsDialog = false
+        },
+        onDismissBuyLinden = { showBuyLindenSheet = false },
+        onBuyLindenSuccess = {
+            showBuyLindenSheet = false
+            feedbackError = null
+            insufficientBalanceError = false
+        },
+    )
+}
+
+@Composable
+private fun ObjectBuySecondaryDialogs(
+    host: ViewerHost,
+    activeGrid: Grid,
+    balance: Int?,
+    price: Int,
+    objectTitle: String,
+    spendGuardrails: LindenSpendGuardrailConfig,
+    showGuardrailsDialog: Boolean,
+    showBuyLindenSheet: Boolean,
+    onDismissGuardrails: () -> Unit,
+    onSaveGuardrails: (LindenSpendGuardrailConfig) -> Unit,
+    onDismissBuyLinden: () -> Unit,
+    onBuyLindenSuccess: () -> Unit,
+) {
     if (showGuardrailsDialog) {
         SpendGuardrailsConfigDialog(
             host = host,
             initialConfig = spendGuardrails,
-            onDismiss = { showGuardrailsDialog = false },
-            onSave = { updated ->
-                host.updateLindenSpendGuardrails(updated)
-                guardrailAcknowledged = false
-                showGuardrailsDialog = false
-            },
+            onDismiss = onDismissGuardrails,
+            onSave = onSaveGuardrails,
+        )
+    }
+
+    if (showBuyLindenSheet) {
+        BuyLindenSheet(
+            activeGrid = activeGrid,
+            currentBalance = balance,
+            shortfallAmountLinden = BuyLindenSheetLogic.computeShortfall(price, balance),
+            purchaseContextLabel = objectTitle.ifBlank { null },
+            session = host.session,
+            onDismiss = onDismissBuyLinden,
+            onPurchaseSuccess = { onBuyLindenSuccess() },
         )
     }
 }
@@ -868,9 +914,8 @@ private fun ObjectBuyInsufficientBalanceCallout(
     priceFormatted: String,
     balanceFormatted: String,
     offerBuyLinden: Boolean,
-    buyCurrencyUrl: String?,
+    onBuyLindenClick: () -> Unit,
 ) {
-    val context = LocalContext.current
     ThemedInlineStatusBanner(
         message = stringResource(
             R.string.commerce_object_buy_insufficient_balance,
@@ -881,12 +926,10 @@ private fun ObjectBuyInsufficientBalanceCallout(
         icon = null,
         liveRegionMode = LiveRegionMode.Polite,
         modifier = Modifier.testTag("object_buy_insufficient_balance"),
-        bottomAction = if (offerBuyLinden && buyCurrencyUrl != null) {
+        bottomAction = if (offerBuyLinden) {
             {
                 ThemedButton(
-                    onClick = {
-                        val _ = launchValidatedHttpsUrl(context, buyCurrencyUrl)
-                    },
+                    onClick = onBuyLindenClick,
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -894,12 +937,6 @@ private fun ObjectBuyInsufficientBalanceCallout(
                         .testTag("object_buy_buy_l_button"),
                 ) {
                     Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                    Icon(
-                        imageVector = LinkpointIcons.Action.OpenExternal,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
                 }
             }
         } else {

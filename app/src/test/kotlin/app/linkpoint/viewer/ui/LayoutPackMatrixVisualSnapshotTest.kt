@@ -21,6 +21,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.roborazziSystemPropertyOutputDirectory
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -229,6 +230,7 @@ class LayoutPackMatrixVisualSnapshotTest {
         statusBarTopDp: Float = 0f,
         navigationBarBottomDp: Float = 0f,
         captureSnapshots: Boolean,
+        roborazziOptions: RoborazziOptions? = null,
     ) {
         RuntimeEnvironment.setFontScale(fontScale)
         val entry = CatalogScreenRegistry.BY_ID[screenId]
@@ -311,6 +313,8 @@ class LayoutPackMatrixVisualSnapshotTest {
                         null
                     },
                     captureSnapshot = captureSnapshots,
+                    roborazziOptions = roborazziOptions
+                        ?: VisualSnapshotTestSupport.defaultSnapshotOptionsForViewport(config.viewportWidthDp),
                     collectFailures = failureReports,
                 )
                 val evaluation = LayoutInvariantBaseline.evaluate(
@@ -505,6 +509,7 @@ class LayoutPackMatrixVisualSnapshotTest {
         statusBarTopDp: Float = 0f,
         navigationBarBottomDp: Float = 0f,
         captureSnapshots: Boolean,
+        roborazziOptions: RoborazziOptions? = null,
     ) {
         val packs = LayoutPacks.ALL
         assertEquals("Expected 21 canonical layout packs in LayoutPacks.ALL", 21, packs.size)
@@ -523,6 +528,7 @@ class LayoutPackMatrixVisualSnapshotTest {
             statusBarTopDp = statusBarTopDp,
             navigationBarBottomDp = navigationBarBottomDp,
             captureSnapshots = captureSnapshots,
+            roborazziOptions = roborazziOptions,
         )
     }
 
@@ -777,6 +783,7 @@ class LayoutPackMatrixVisualSnapshotTest {
             useSplitHost = true,
             screenId = "chat",
             captureSnapshots = true,
+            roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS,
         )
     }
 }

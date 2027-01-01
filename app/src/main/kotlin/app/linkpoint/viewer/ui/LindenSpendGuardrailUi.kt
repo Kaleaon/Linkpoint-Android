@@ -477,7 +477,7 @@ internal fun SpendGuardrailsConfigDialog(
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(LinkpointIcons.System.PermissionsShield, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-        title = { Text(stringResource(R.string.transactions_guardrails_title)) },
+        title = stringResource(R.string.transactions_guardrails_title),
         text = {
             val contentCs = MaterialTheme.colorScheme
             // No inner verticalScroll: ThemedAlertDialog's body already
@@ -836,21 +836,6 @@ internal fun TransactionLedgerCard(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("transactions_notice_amount_${notice.id}"),
                         )
-                        if (notice.amount > 0) {
-                            val approxUsd = LocaleFormatters.formatDecimal(
-                                TransactionsLogic.approximateUsd(notice.amount),
-                                decimals = 2,
-                                locale = currentLocale,
-                            )
-                            Text(
-                                text = stringResource(R.string.transactions_approx_usd_format, approxUsd),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = contentCs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.testTag("transactions_notice_usd_${notice.id}"),
-                            )
-                        }
                     }
                 }
 
@@ -1370,99 +1355,12 @@ internal fun TransactionsInsightsSection(
                         )
                     }
 
-                    val showTopPayers = activeMode != TransactionsInsightsMode.OUTFLOW && topPayers.isNotEmpty()
-                    if (showTopPayers) {
-                        if (look.look.card == CardStyle.BOX) {
-                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                        }
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.TILE,
-                            containerColor = contentCs.surfaceContainerLow,
-                            useDefaultBorder = false,
-                            contentPadding = compactCardPadding,
-                            modifier = Modifier.fillMaxWidth().testTag("transactions_top_payers_card"),
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing)) {
-                                Text(
-                                    text = stringResource(R.string.transactions_top_payers_title),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = contentCs.onSurfaceVariant,
-                                    modifier = Modifier.linkpointHeading(),
-                                )
-                                topPayers.forEach { payer ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = "${LocaleFormatters.isolateBidi(payer.name)} (${LocaleFormatters.formatInteger(payer.count)})",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = contentCs.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        Text(
-                                            text = LocaleFormatters.formatSignedLinden(payer.totalInflow),
-                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                fontFamily = look.monoFontFamily,
-                                                fontWeight = FontWeight.SemiBold,
-                                            ),
-                                            color = lp.ok,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    val showTopRecipients = activeMode != TransactionsInsightsMode.INFLOW && topRecipients.isNotEmpty()
-                    if (showTopRecipients) {
-                        if (look.look.card == CardStyle.BOX) {
-                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                        }
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.TILE,
-                            containerColor = contentCs.surfaceContainerLow,
-                            useDefaultBorder = false,
-                            contentPadding = compactCardPadding,
-                            modifier = Modifier.fillMaxWidth().testTag("transactions_top_recipients_card"),
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing)) {
-                                Text(
-                                    text = stringResource(R.string.transactions_top_recipients_title),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = contentCs.onSurfaceVariant,
-                                    modifier = Modifier.linkpointHeading(),
-                                )
-                                topRecipients.forEach { recipient ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = "${LocaleFormatters.isolateBidi(recipient.name)} (${LocaleFormatters.formatInteger(recipient.count)})",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = contentCs.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        Text(
-                                            text = LocaleFormatters.formatSignedLinden(-recipient.totalOutflow),
-                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                fontFamily = look.monoFontFamily,
-                                                fontWeight = FontWeight.SemiBold,
-                                            ),
-                                            color = contentCs.onSurface,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    TransactionsTopCounterpartiesSection(
+                        activeMode = activeMode,
+                        topPayers = topPayers,
+                        topRecipients = topRecipients,
+                        compactCardPadding = compactCardPadding,
+                    )
 
                     ThemedFlowActionRow(
                         modifier = Modifier
@@ -1519,6 +1417,111 @@ internal fun TransactionsInsightsSection(
                             Spacer(Modifier.width(density.compactSpacing))
                             Text(stringResource(R.string.transactions_clear_history))
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TransactionsTopCounterpartiesSection(
+    activeMode: TransactionsInsightsMode,
+    topPayers: List<TopPayerTotal>,
+    topRecipients: List<TopRecipientTotal>,
+    compactCardPadding: PaddingValues,
+) {
+    val contentCs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
+    val showTopPayers = activeMode != TransactionsInsightsMode.OUTFLOW && topPayers.isNotEmpty()
+    if (showTopPayers) {
+        if (look.look.card == CardStyle.BOX) {
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+        }
+        ThemedSurface(
+            role = ThemedSurfaceRole.TILE,
+            containerColor = contentCs.surfaceContainerLow,
+            useDefaultBorder = false,
+            contentPadding = compactCardPadding,
+            modifier = Modifier.fillMaxWidth().testTag("transactions_top_payers_card"),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing)) {
+                Text(
+                    text = stringResource(R.string.transactions_top_payers_title),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = contentCs.onSurfaceVariant,
+                    modifier = Modifier.linkpointHeading(),
+                )
+                topPayers.forEach { payer ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "${LocaleFormatters.isolateBidi(payer.name)} (${LocaleFormatters.formatInteger(payer.count)})",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = contentCs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = LocaleFormatters.formatSignedLinden(payer.totalInflow),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = look.monoFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = lp.ok,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    val showTopRecipients = activeMode != TransactionsInsightsMode.INFLOW && topRecipients.isNotEmpty()
+    if (showTopRecipients) {
+        if (look.look.card == CardStyle.BOX) {
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+        }
+        ThemedSurface(
+            role = ThemedSurfaceRole.TILE,
+            containerColor = contentCs.surfaceContainerLow,
+            useDefaultBorder = false,
+            contentPadding = compactCardPadding,
+            modifier = Modifier.fillMaxWidth().testTag("transactions_top_recipients_card"),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing)) {
+                Text(
+                    text = stringResource(R.string.transactions_top_recipients_title),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = contentCs.onSurfaceVariant,
+                    modifier = Modifier.linkpointHeading(),
+                )
+                topRecipients.forEach { recipient ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "${LocaleFormatters.isolateBidi(recipient.name)} (${LocaleFormatters.formatInteger(recipient.count)})",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = contentCs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = LocaleFormatters.formatSignedLinden(-recipient.totalOutflow),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = look.monoFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = contentCs.onSurface,
+                        )
                     }
                 }
             }
