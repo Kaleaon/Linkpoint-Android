@@ -19,11 +19,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
@@ -218,6 +223,229 @@ class M3ExpressiveShellSurfaceContractTest {
             hasBorderModifierInSubtree(dockNode.layoutInfo),
         )
     }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpSixTabsChatSelectedRendersUnclippedPillWithoutHorizontalScroll() {
+        RuntimeEnvironment.setQualifiers("w360dp-h800dp-night")
+        assertCompactDockUnclippedOuterPill(
+            selectedDestination = NavDestination.CHAT,
+            checkLeadingEdge = true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpSixTabsMoreSelectedRendersUnclippedPillWithoutHorizontalScroll() {
+        RuntimeEnvironment.setQualifiers("w360dp-h800dp-night")
+        assertCompactDockUnclippedOuterPill(
+            selectedDestination = NavDestination.MORE,
+            checkLeadingEdge = false,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
+    fun standardPhone412dpSixTabsChatSelectedRendersUnclippedPillWithoutHorizontalScroll() {
+        RuntimeEnvironment.setQualifiers("w412dp-h915dp-port-night")
+        assertCompactDockUnclippedOuterPill(
+            selectedDestination = NavDestination.CHAT,
+            checkLeadingEdge = true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
+    fun standardPhone412dpSixTabsMoreSelectedRendersUnclippedPillWithoutHorizontalScroll() {
+        RuntimeEnvironment.setQualifiers("w412dp-h915dp-port-night")
+        assertCompactDockUnclippedOuterPill(
+            selectedDestination = NavDestination.MORE,
+            checkLeadingEdge = false,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun bookPostureSwitchesM3ExpressiveDockToHorizontalScroll() {
+        val palette = Palettes.byKey("material_design_dark")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val sixCompactItems = listOf(
+            NavDestination.CHAT,
+            NavDestination.FRIENDS,
+            NavDestination.MAP,
+            NavDestination.WORLD,
+            NavDestination.INVENTORY,
+            NavDestination.MORE,
+        )
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 340, top = 0, right = 380, bottom = 900),
+            isSeparating = true,
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = LayoutPacks.M3_EXPRESSIVE,
+                    highContrastOverride = false,
+                ) {
+                    val snackState = remember { SnackbarHostState() }
+                    val shellState = ShellChromeState(
+                        title = "Chat",
+                        subtitle = "Material 3 Expressive",
+                        balance = "L$ 0",
+                        isWide = false,
+                        snack = snackState,
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.CHAT,
+                        onSelectDestination = {},
+                        layout = LocalLinkpointLayout.current,
+                        look = LocalLinkpointLook.current,
+                        packGeometry = LpLayoutModel.geometryFor("m3_expressive"),
+                        compactItems = sixCompactItems,
+                    )
+                    M3ExpressiveShell(state = shellState) {
+                        Box(modifier = Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dockBounds = composeRule.onNodeWithTag("shell_m3_expressive_dock").assertIsDisplayed().getBoundsInRoot()
+        assertTrue(
+            "Expected BOOK posture dock width (${dockBounds.width}) to stay within leading pane (<= 340.dp)",
+            dockBounds.width <= 341.dp,
+        )
+        val scrollableNodes = composeRule.onAllNodes(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange),
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes()
+        assertTrue(
+            "Expected M3ExpressiveShell dock to switch to horizontal scroll in BOOK posture",
+            scrollableNodes.isNotEmpty(),
+        )
+        val chatBounds = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected BOOK posture Chat tab touch target >= 48.dp x 48.dp, got ${chatBounds.width} x ${chatBounds.height}",
+            chatBounds.width >= 47.5.dp && chatBounds.height >= 47.5.dp,
+        )
+    }
+
+    private fun assertCompactDockUnclippedOuterPill(
+        selectedDestination: NavDestination,
+        checkLeadingEdge: Boolean,
+    ) {
+        val palette = Palettes.byKey("material_design_dark")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val sixCompactItems = listOf(
+            NavDestination.CHAT,
+            NavDestination.FRIENDS,
+            NavDestination.MAP,
+            NavDestination.WORLD,
+            NavDestination.INVENTORY,
+            NavDestination.MORE,
+        )
+        var rootView: View? = null
+        var observedScheme: ColorScheme? = null
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            LinkpointTheme(
+                palette = palette,
+                layout = LayoutPacks.M3_EXPRESSIVE,
+                highContrastOverride = false,
+            ) {
+                observedScheme = MaterialTheme.colorScheme
+                val snackState = remember { SnackbarHostState() }
+                val shellState = ShellChromeState(
+                    title = "Settings",
+                    subtitle = "Material 3 Expressive",
+                    balance = "L$ 0",
+                    isWide = false,
+                    snack = snackState,
+                    host = app.host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = selectedDestination,
+                    onSelectDestination = {},
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                    packGeometry = LpLayoutModel.geometryFor("m3_expressive"),
+                    compactItems = sixCompactItems,
+                )
+                M3ExpressiveShell(state = shellState) {
+                    Box(modifier = Modifier.fillMaxSize())
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_m3_expressive_dock").assertIsDisplayed()
+        composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertDoesNotExist()
+        composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertDoesNotExist()
+        val scrollableNodes = composeRule.onAllNodes(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange),
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes()
+        assertTrue(
+            "Expected all six compact tabs to fit in a single non-scrolling row at default font scale",
+            scrollableNodes.isEmpty(),
+        )
+
+        sixCompactItems.forEach { dest ->
+            val bounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}")
+                .assertIsDisplayed()
+                .getBoundsInRoot()
+            assertTrue(
+                "Expected tab ${dest.testTagKey} touch target >= 48.dp x 48.dp, got ${bounds.width} x ${bounds.height}",
+                bounds.width >= 47.5.dp && bounds.height >= 47.5.dp,
+            )
+        }
+
+        val cs = checkNotNull(observedScheme)
+        val dockBitmap = captureNodeBitmap(checkNotNull(rootView), "shell_m3_expressive_dock")
+        val edgeX = if (checkLeadingEdge) 0 else dockBitmap.width - 1
+        val clippedEdgePixels = (0 until dockBitmap.height).count { y ->
+            isColorClose(expected = cs.primaryContainer, actual = dockBitmap.pixelColor(edgeX, y))
+        }
+        assertEquals(
+            "Expected zero primaryContainer pixels at x=$edgeX when $selectedDestination is selected",
+            0,
+            clippedEdgePixels,
+        )
+
+        val selectedTabBitmap = captureNodeBitmap(
+            checkNotNull(rootView),
+            "nav_tab_${selectedDestination.testTagKey}",
+        )
+        val pillPixelsInsideSelectedTab = (0 until selectedTabBitmap.height).sumOf { y ->
+            (0 until selectedTabBitmap.width).count { x ->
+                isColorClose(expected = cs.primaryContainer, actual = selectedTabBitmap.pixelColor(x, y))
+            }
+        }
+        assertTrue(
+            "Expected active indicator pill to render primaryContainer pixels inside $selectedDestination tab",
+            pillPixelsInsideSelectedTab > 0,
+        )
+    }
+
+    private fun isColorClose(
+        expected: Color,
+        actual: Color,
+        tolerance: Float = 0.04f,
+    ): Boolean = abs(expected.red - actual.red) <= tolerance &&
+        abs(expected.green - actual.green) <= tolerance &&
+        abs(expected.blue - actual.blue) <= tolerance
 
     private fun assertNormalContrastBodyAndCardTonalHierarchy(paletteKey: String) {
         val palette = Palettes.byKey(paletteKey)
