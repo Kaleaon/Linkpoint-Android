@@ -251,7 +251,11 @@ fun panelChromeStyle(
             accentColor.copy(alpha = 0.14f)
         }
 
-        chromeProfile == ChromeProfile.TERMINAL_CRT -> accentColor.copy(alpha = 0.14f)
+        chromeProfile == ChromeProfile.TERMINAL_CRT -> if (resolved.highContrast) {
+            Color.Transparent
+        } else {
+            accentColor.copy(alpha = 0.14f)
+        }
 
         pack.navChrome == NavChrome.WINAMP_CLASSIC -> colorScheme.surfaceContainerHighest
 
@@ -302,7 +306,7 @@ fun panelChromeStyle(
         emptyList()
     }
     val translucentHeaderEnvelope = if (
-        (look.card == CardStyle.CHAMFER || look.card == CardStyle.RULE) &&
+        (look.card == CardStyle.CHAMFER || look.card == CardStyle.RULE || chromeProfile == ChromeProfile.TERMINAL_CRT) &&
         containerColor.alpha < 1f &&
         headerBackground.alpha < 1f
     ) {
@@ -413,7 +417,11 @@ fun panelChromeStyle(
         isBeveled -> colorScheme.onSurface
 
         translucentHeaderEnvelope.isNotEmpty() -> {
-            val baseTint = if (look.card == CardStyle.CHAMFER) headerFg else colorScheme.onSurfaceVariant
+            val baseTint = if (look.card == CardStyle.CHAMFER || chromeProfile == ChromeProfile.TERMINAL_CRT) {
+                headerFg
+            } else {
+                colorScheme.onSurfaceVariant
+            }
             ColorContrast.ensureMinContrastAgainstAll(
                 baseTint,
                 translucentHeaderEnvelope,
