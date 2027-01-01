@@ -89,6 +89,7 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
             canShowLocation = !rlvaOn || session.rlva.canShowLocation(),
             canShowNearby = showNearby,
             canOpenInventory = !rlvaOn || session.rlva.canOpenInventory(),
+            canReceiveChat = !rlvaOn || session.rlva.canReceiveChat(),
         )
     }.distinctUntilChanged()
     scope.launch {
@@ -285,6 +286,67 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
             )
         }
     }
+    scope.launch {
+        WearPresencePublisher.watchConnected.flatMapLatest { connected ->
+            if (!connected) {
+                emptyFlow()
+            } else {
+                var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
+                combine(
+                    session.state,
+                    session.chat,
+                    wearPrivacyPolicyFlow,
+                ) { state, chat, privacyPolicy ->
+                    val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
+                    lastPrivacyPolicy = privacyPolicy
+                    val snapshot = WearCompanionSnapshotMapper.mapLocalChat(
+                        connectionState = state,
+                        chatEntries = chat,
+                        knownNameLookup = { id -> session.knownName(id) },
+                        privacyPolicy = privacyPolicy,
+                    )
+                    snapshot to privacyChanged
+                }
+            }
+        }.collect { (snapshot, forceImmediate) ->
+            val _ = WearCompanionPublisher.publishLocalChat(
+                context = app,
+                snapshot = snapshot,
+                forceImmediate = forceImmediate,
+                alreadyNormalized = true,
+            )
+        }
+    }
+    scope.launch {
+        WearPresencePublisher.watchConnected.flatMapLatest { connected ->
+            if (!connected) {
+                emptyFlow()
+            } else {
+                var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
+                combine(
+                    session.state,
+                    session.activeGestures,
+                    wearPrivacyPolicyFlow,
+                ) { state, gestures, privacyPolicy ->
+                    val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
+                    lastPrivacyPolicy = privacyPolicy
+                    val snapshot = WearCompanionSnapshotMapper.mapActiveGestures(
+                        connectionState = state,
+                        activeGestures = gestures,
+                        privacyPolicy = privacyPolicy,
+                    )
+                    snapshot to privacyChanged
+                }
+            }
+        }.collect { (snapshot, forceImmediate) ->
+            val _ = WearCompanionPublisher.publishActiveGestures(
+                context = app,
+                snapshot = snapshot,
+                forceImmediate = forceImmediate,
+                alreadyNormalized = true,
+            )
+        }
+    }
     // Keep Android dynamic launcher shortcuts (most recent saved account + top favorite landmark)
     // and Google Assistant App Actions shortcuts synchronized whenever savedAccounts,
     // favoriteLandmarks, allRoutines, appLanguageTag, or voiceShortcutsSyncEnabled change.
@@ -407,6 +469,21 @@ fun ViewerHost.registerWearCompanionSnapshotProviders() {
         WearCompanionSnapshotMapper.mapSavedOutfits(
             connectionState = session.state.value,
             snapshot = session.outfitsInventorySnapshot.value,
+            privacyPolicy = currentWearCompanionPrivacyPolicy(),
+        )
+    }
+    WearCompanionPublisher.localChatProvider = { _ ->
+        WearCompanionSnapshotMapper.mapLocalChat(
+            connectionState = session.state.value,
+            chatEntries = session.chat.value,
+            knownNameLookup = { id -> session.knownName(id) },
+            privacyPolicy = currentWearCompanionPrivacyPolicy(),
+        )
+    }
+    WearCompanionPublisher.activeGesturesProvider = { _ ->
+        WearCompanionSnapshotMapper.mapActiveGestures(
+            connectionState = session.state.value,
+            activeGestures = session.activeGestures.value,
             privacyPolicy = currentWearCompanionPrivacyPolicy(),
         )
     }
