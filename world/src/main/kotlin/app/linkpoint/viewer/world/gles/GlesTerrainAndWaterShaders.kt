@@ -165,6 +165,14 @@ internal object GlesTerrainAndWaterShaders {
             vec2 khrGrad(vec2 g, vec4 xform) {
                 return vec2(xform.x * g.x + xform.y * g.y, xform.z * g.x + xform.w * g.y);
             }
+            vec4 sampleTerrainArray(sampler2DArray texArray, vec2 uv, float layer, vec2 ddx, vec2 ddy) {
+                return textureGrad(
+                    texArray,
+                    vec3(uv.x, 1.0 - uv.y, layer),
+                    vec2(ddx.x, -ddx.y),
+                    vec2(ddy.x, -ddy.y)
+                );
+            }
             vec3 safeNormalize(vec3 v, vec3 fallback) {
                 float lenSq = dot(v, v);
                 return lenSq > 1e-8 ? v * inversesqrt(lenSq) : fallback;
@@ -214,9 +222,10 @@ internal object GlesTerrainAndWaterShaders {
                 vec3 baseColorFactor
             ) {
                 if (!useTriplanar) {
-                    vec3 cXY = textureGrad(
+                    vec3 cXY = sampleTerrainArray(
                         uDetailArray,
-                        vec3(khrUv(uvXY, xform, offset), layer),
+                        khrUv(uvXY, xform, offset),
+                        layer,
                         khrGrad(ddxXY, xform),
                         khrGrad(ddyXY, xform)
                     ).rgb;
@@ -227,9 +236,10 @@ internal object GlesTerrainAndWaterShaders {
                 }
                 vec3 accum = vec3(0.0);
                 if (triW.z > 0.0) {
-                    vec3 cXY = textureGrad(
+                    vec3 cXY = sampleTerrainArray(
                         uDetailArray,
-                        vec3(khrUv(uvXY, xform, offset), layer),
+                        khrUv(uvXY, xform, offset),
+                        layer,
                         khrGrad(ddxXY, xform),
                         khrGrad(ddyXY, xform)
                     ).rgb;
@@ -239,9 +249,10 @@ internal object GlesTerrainAndWaterShaders {
                     accum += cXY * triW.z;
                 }
                 if (triW.y > 0.0) {
-                    vec3 cXZ = textureGrad(
+                    vec3 cXZ = sampleTerrainArray(
                         uDetailArray,
-                        vec3(khrUv(uvXZ, xform, offset), layer),
+                        khrUv(uvXZ, xform, offset),
+                        layer,
                         khrGrad(ddxXZ, xform),
                         khrGrad(ddyXZ, xform)
                     ).rgb;
@@ -251,9 +262,10 @@ internal object GlesTerrainAndWaterShaders {
                     accum += cXZ * triW.y;
                 }
                 if (triW.x > 0.0) {
-                    vec3 cYZ = textureGrad(
+                    vec3 cYZ = sampleTerrainArray(
                         uDetailArray,
-                        vec3(khrUv(uvYZ, xform, offset), layer),
+                        khrUv(uvYZ, xform, offset),
+                        layer,
                         khrGrad(ddxYZ, xform),
                         khrGrad(ddyYZ, xform)
                     ).rgb;
@@ -286,9 +298,10 @@ internal object GlesTerrainAndWaterShaders {
                     return emissiveFactor;
                 }
                 if (!useTriplanar) {
-                    vec3 eXY = textureGrad(
+                    vec3 eXY = sampleTerrainArray(
                         uEmissiveArray,
-                        vec3(khrUv(uvXY, xform, offset), layer),
+                        khrUv(uvXY, xform, offset),
+                        layer,
                         khrGrad(ddxXY, xform),
                         khrGrad(ddyXY, xform)
                     ).rgb;
@@ -299,9 +312,10 @@ internal object GlesTerrainAndWaterShaders {
                 }
                 vec3 accum = vec3(0.0);
                 if (triW.z > 0.0) {
-                    vec3 eXY = textureGrad(
+                    vec3 eXY = sampleTerrainArray(
                         uEmissiveArray,
-                        vec3(khrUv(uvXY, xform, offset), layer),
+                        khrUv(uvXY, xform, offset),
+                        layer,
                         khrGrad(ddxXY, xform),
                         khrGrad(ddyXY, xform)
                     ).rgb;
@@ -311,9 +325,10 @@ internal object GlesTerrainAndWaterShaders {
                     accum += eXY * triW.z;
                 }
                 if (triW.y > 0.0) {
-                    vec3 eXZ = textureGrad(
+                    vec3 eXZ = sampleTerrainArray(
                         uEmissiveArray,
-                        vec3(khrUv(uvXZ, xform, offset), layer),
+                        khrUv(uvXZ, xform, offset),
+                        layer,
                         khrGrad(ddxXZ, xform),
                         khrGrad(ddyXZ, xform)
                     ).rgb;
@@ -323,9 +338,10 @@ internal object GlesTerrainAndWaterShaders {
                     accum += eXZ * triW.y;
                 }
                 if (triW.x > 0.0) {
-                    vec3 eYZ = textureGrad(
+                    vec3 eYZ = sampleTerrainArray(
                         uEmissiveArray,
-                        vec3(khrUv(uvYZ, xform, offset), layer),
+                        khrUv(uvYZ, xform, offset),
+                        layer,
                         khrGrad(ddxYZ, xform),
                         khrGrad(ddyYZ, xform)
                     ).rgb;
@@ -348,7 +364,7 @@ internal object GlesTerrainAndWaterShaders {
                 vec2 nuv = khrUv(uv, xform, offset);
                 vec2 nddx = khrGrad(ddx, xform);
                 vec2 nddy = khrGrad(ddy, xform);
-                vec3 n = textureGrad(uNormalArray, vec3(nuv, layer), nddx, nddy).rgb * 2.0 - 1.0;
+                vec3 n = sampleTerrainArray(uNormalArray, nuv, layer, nddx, nddy).rgb * 2.0 - 1.0;
                 n.xy *= normalScale;
                 return safeNormalize(n, vec3(0.0, 0.0, 1.0));
             }
@@ -421,7 +437,7 @@ internal object GlesTerrainAndWaterShaders {
                     vec2 mruv = khrUv(uv, mrXform, mrOffset);
                     vec2 mrddx = khrGrad(ddx, mrXform);
                     vec2 mrddy = khrGrad(ddy, mrXform);
-                    vec4 mr = textureGrad(uMrArray, vec3(mruv, layer), mrddx, mrddy);
+                    vec4 mr = sampleTerrainArray(uMrArray, mruv, layer, mrddx, mrddy);
                     roughness = mr.g * roughFactor;
                     metallic = mr.b * metalFactor;
                     packedOcc = mr.r;
@@ -431,7 +447,7 @@ internal object GlesTerrainAndWaterShaders {
                     vec2 occuv = khrUv(uv, occXform, occOffset);
                     vec2 occddx = khrGrad(ddx, occXform);
                     vec2 occddy = khrGrad(ddy, occXform);
-                    float occ = textureGrad(uMrArray, vec3(occuv, layer), occddx, occddy).a;
+                    float occ = sampleTerrainArray(uMrArray, occuv, layer, occddx, occddy).a;
                     ao = mix(1.0, occ, occStrength);
                 } else if (useOcc > 0.5 && useMr > 0.5) {
                     ao = mix(1.0, packedOcc, occStrength);
