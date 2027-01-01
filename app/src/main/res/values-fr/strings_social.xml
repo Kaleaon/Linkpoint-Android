@@ -655,6 +655,7 @@
     <string name="social_group_tab_notices">Annonces</string>
     <string name="social_group_tab_overview">Aperçu</string>
     <string name="social_group_tab_roles">Rôles</string>
+    <string name="social_group_tab_titles">Titres</string>
     <string name="social_groups_grid_sent_no_groups">La grille n\'a pas (encore) envoyé vos groupes.</string>
     <string name="social_info_attached_badge">Attaché</string>
     <string name="social_info_by_sender">Par %1$s</string>

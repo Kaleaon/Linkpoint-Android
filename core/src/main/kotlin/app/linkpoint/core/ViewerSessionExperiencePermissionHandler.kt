@@ -35,6 +35,7 @@ internal fun ViewerSession.answerScriptPermissionImpl(prompt: ScriptPermissionPr
         referenceId = scriptPermissionRefId(prompt),
         status = NotificationStatus.RESOLVED,
         resolutionSummary = action,
+        resolutionReason = if (grant) NotificationResolutionReason.Granted else NotificationResolutionReason.Denied,
     )
 }
 
@@ -71,6 +72,7 @@ internal fun ViewerSession.ignoreScriptPermissionImpl(prompt: ScriptPermissionPr
             referenceId = refId,
             status = NotificationStatus.DISMISSED,
             resolutionSummary = "Ignored",
+            resolutionReason = NotificationResolutionReason.Ignored,
         )
     }
 }
@@ -111,6 +113,7 @@ internal suspend fun ViewerSession.answerExperiencePermissionImpl(
             referenceId = refId,
             status = NotificationStatus.DISMISSED,
             resolutionSummary = "Ignored",
+            resolutionReason = NotificationResolutionReason.Ignored,
         )
         return Result.success(Unit)
     }
@@ -190,10 +193,16 @@ internal suspend fun ViewerSession.answerExperiencePermissionImpl(
             ownerName = ownerLabel.takeIf { it.isNotBlank() && it != "—" },
         ),
     )
+    val resolutionReason = when (decision) {
+        ExperiencePermissionDecision.ALLOW -> NotificationResolutionReason.Allowed
+        ExperiencePermissionDecision.BLOCK -> NotificationResolutionReason.Blocked
+        ExperiencePermissionDecision.IGNORE -> NotificationResolutionReason.Ignored
+    }
     resolveNotificationsByReference(
         referenceId = refId,
         status = NotificationStatus.RESOLVED,
         resolutionSummary = action,
+        resolutionReason = resolutionReason,
     )
     return Result.success(Unit)
 }
@@ -384,6 +393,11 @@ internal suspend fun ViewerSession.updateAgentExperienceImpl(
             AgentExperienceAction.BLOCK -> "Blocked"
             AgentExperienceAction.FORGET -> "Forgot"
         }
+        val reason = when (action) {
+            AgentExperienceAction.ALLOW -> NotificationResolutionReason.Allowed
+            AgentExperienceAction.BLOCK -> NotificationResolutionReason.Blocked
+            AgentExperienceAction.FORGET -> NotificationResolutionReason.Forgot
+        }
         val matchingPrompts = _experiencePermissions.value.filter { it.experienceId == experienceId }
         if (matchingPrompts.isNotEmpty()) {
             _experiencePermissions.update { list -> list.filterNot { it.experienceId == experienceId } }
@@ -392,6 +406,7 @@ internal suspend fun ViewerSession.updateAgentExperienceImpl(
                     referenceId = experiencePermissionRefId(prompt),
                     status = NotificationStatus.RESOLVED,
                     resolutionSummary = verb,
+                    resolutionReason = reason,
                 )
             }
         }
@@ -1157,6 +1172,7 @@ internal fun ViewerSession.pruneDepartedRegionScriptPrompts(survivingObjectIds: 
             referenceId = scriptDialogRefId(dialog),
             status = NotificationStatus.EXPIRED,
             resolutionSummary = REGION_DEPARTURE_EXPIRY_SUMMARY,
+            resolutionReason = NotificationResolutionReason.ExpiredLeftRegion,
         )
     }
 
@@ -1179,6 +1195,7 @@ internal fun ViewerSession.pruneDepartedRegionScriptPrompts(survivingObjectIds: 
             referenceId = scriptPermissionRefId(prompt),
             status = NotificationStatus.EXPIRED,
             resolutionSummary = REGION_DEPARTURE_EXPIRY_SUMMARY,
+            resolutionReason = NotificationResolutionReason.ExpiredLeftRegion,
         )
     }
 
@@ -1201,6 +1218,7 @@ internal fun ViewerSession.pruneDepartedRegionScriptPrompts(survivingObjectIds: 
             referenceId = experiencePermissionRefId(prompt),
             status = NotificationStatus.EXPIRED,
             resolutionSummary = REGION_DEPARTURE_EXPIRY_SUMMARY,
+            resolutionReason = NotificationResolutionReason.ExpiredLeftRegion,
         )
     }
 }

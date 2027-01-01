@@ -37,6 +37,7 @@ import app.linkpoint.viewer.audio.BeatClockSource
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -464,7 +465,7 @@ fun AoDanceDeckPane(
                                     role = Role.Button,
                                     onClickLabel = stringResource(FeatureWorldToolsR.string.world_ao_play_anim_cd, dance.name),
                                 ) { onPlayDanceNow(dance.assetId) }
-                                .padding(start = tokens.listSpacing, end = 2.dp, top = 4.dp, bottom = 4.dp)
+                                .padding(start = tokens.listSpacing, end = 2.dp, top = LocalLinkpointDensity.current.microSpacing, bottom = LocalLinkpointDensity.current.microSpacing)
                                 .testTag("ao_dance_play_${dance.assetId}"),
                             horizontalSpacing = tokens.compactSpacing,
                             verticalSpacing = 2.dp,
@@ -581,7 +582,7 @@ private fun DanceSyncParticipantPill(participant: DanceSyncParticipant) {
     ) {
         val contentCs = MaterialTheme.colorScheme
         Row(
-            modifier = Modifier.padding(horizontal = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {

@@ -138,10 +138,44 @@ class ShellErgonomicsAndA11yContractTest {
             compactRailWidth in SHELL_PACK_RAIL_MIN_WIDTH..72.dp && compactRailWidth < lcarsRailWidth,
         )
 
-        // Art Deco rule_rail calibrates its rail base width to 104dp without altering dockRailWidthDp (280dp).
+        // Art Deco rule_rail calibrates its rail base width to 104dp without altering dockRailWidthDp (280dp),
+        // and expands to 132dp on wide non-world tablets (>= 1024dp) while keeping 104dp in world mode.
         val ruleRailGeometry = LpLayoutModel.geometryFor("rule_rail")
         assertEquals(280, ruleRailGeometry.dockRailWidthDp)
+        assertEquals(132, LpLayoutModel.wideTabletRailWidthDp("rule_rail"))
         assertEquals(104.dp, resolvePackRailBaseWidth(ruleRailGeometry))
+        assertEquals(
+            104.dp,
+            resolvePackRailBaseWidthForViewport(
+                packGeometry = ruleRailGeometry,
+                viewportWidthDp = 840.dp,
+                preferSlimWorldRail = false,
+            ),
+        )
+        assertEquals(
+            132.dp,
+            resolvePackRailBaseWidthForViewport(
+                packGeometry = ruleRailGeometry,
+                viewportWidthDp = 1024.dp,
+                preferSlimWorldRail = false,
+            ),
+        )
+        assertEquals(
+            132.dp,
+            resolvePackRailBaseWidthForViewport(
+                packGeometry = ruleRailGeometry,
+                viewportWidthDp = 1280.dp,
+                preferSlimWorldRail = false,
+            ),
+        )
+        assertEquals(
+            104.dp,
+            resolvePackRailBaseWidthForViewport(
+                packGeometry = ruleRailGeometry,
+                viewportWidthDp = 1280.dp,
+                preferSlimWorldRail = true,
+            ),
+        )
 
         // Standard phone viewports (360-430dp) preserve 104dp at default font scale, while extra-narrow
         // split-screen windows (< 320dp) clamp gracefully to 35% of window width (floored at 68dp).

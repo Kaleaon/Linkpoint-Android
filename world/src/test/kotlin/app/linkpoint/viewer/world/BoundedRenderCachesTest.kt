@@ -906,17 +906,24 @@ class BoundedRenderCachesTest {
 
         val pickingSupport = loadPackage("world", "app.linkpoint.viewer.world.shared")
 
+        val baseEngine = loadPackage("world", "app.linkpoint.viewer.world", "BaseWorldRenderEngine")
         assertTrue("WorldRenderer uses BoundedGpuGeometryCache", worldRenderer.contains("BoundedGpuGeometryCache<PrimCacheKey, GpuFace>"))
         assertTrue("WorldRenderer sweeps active HUD faces", worldRenderer.contains("hudRenderer.collectActiveFaces(active)"))
         assertTrue("HudRenderer exposes collectActiveFaces", hud.contains("fun collectActiveFaces("))
-        assertTrue("WorldRenderer uses PendingTrimSignal", worldRenderer.contains("internal val pendingTrim = PendingTrimSignal()"))
+        assertTrue(
+            "WorldRenderer uses PendingTrimSignal",
+            (worldRenderer + "\n" + baseEngine).contains("internal val pendingTrim = PendingTrimSignal()"),
+        )
         assertTrue("WorldRenderer evicts inactive caches on region change", worldRenderer.contains("evictInactiveCachesOnRegionChange()"))
         assertTrue("WorldRenderer clears shared sculptFaceCache on trim/region change", worldRenderer.contains("pickingSupport.clearSculptFaceCache()"))
 
         assertTrue("GlesWorldRenderer uses BoundedGpuGeometryCache", glesRenderer.contains("BoundedGpuGeometryCache<PrimCacheKey, GlesMeshBuffer>"))
         assertTrue("SharedWorldPickingSupport bounds sculptFaceCache", pickingSupport.contains("sculptFaceCacheMaxEntries: Int = 64"))
         assertTrue("GlesWorldRenderer clears shared sculptFaceCache on trim/region change", glesRenderer.contains("pickingSupport.clearSculptFaceCache()"))
-        assertTrue("GlesWorldRenderer uses PendingTrimSignal", glesRenderer.contains("internal val pendingTrim = PendingTrimSignal()"))
+        assertTrue(
+            "GlesWorldRenderer uses PendingTrimSignal",
+            (glesRenderer + "\n" + baseEngine).contains("internal val pendingTrim = PendingTrimSignal()"),
+        )
         assertTrue("GlesWorldRenderer evicts inactive caches on region change", glesRenderer.contains("evictInactiveCachesOnRegionChange()"))
 
         assertTrue("Materials uses BoundedMaterialCache", materials.contains("BoundedMaterialCache<UnlitMaterialKey, MaterialInstance>"))
@@ -938,21 +945,21 @@ class BoundedRenderCachesTest {
         )
         assertTrue(
             "WorldRenderer uses PendingGpuCacheFlushSignal and drains it on the render thread",
-            worldRenderer.contains("internal val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()") &&
+            (worldRenderer + "\n" + baseEngine).contains("internal val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()") &&
                 worldRenderer.contains("drainPendingGpuCacheFlush()") &&
                 worldRenderer.contains("gpuTextures.flushCachedTextures()") &&
                 "gpuTextures.clearMediaTextures()" in worldRenderer,
         )
         assertTrue(
             "GlesWorldRenderer uses PendingGpuCacheFlushSignal, drains it on the GL thread, resets terrain PBR caches, and clears on context loss",
-            glesRenderer.contains("internal val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()") &&
+            (glesRenderer + "\n" + baseEngine).contains("internal val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()") &&
                 glesRenderer.contains("drainPendingGpuCacheFlush()") &&
                 glesRenderer.contains("textures?.flushCachedTextures()") &&
                 "envPasses?.resetTerrainPbrCaches()" in glesRenderer &&
                 "textures?.clearMediaTextures()" in glesRenderer &&
                 glesRenderer.contains("pendingGpuCacheFlush.clear()"),
         )
-        assertTrue("WorldRenderer uses RenderThreadTrimDispatcher", worldRenderer.contains("RenderThreadTrimDispatcher("))
+        assertTrue("WorldRenderer uses RenderThreadTrimDispatcher", (worldRenderer + "\n" + baseEngine).contains("RenderThreadTrimDispatcher("))
         assertTrue("WorldRenderer trims gpuTextures on drain", worldRenderer.contains("gpuTextures.trimMemory(tier"))
         assertTrue(
             "WorldRenderer bounds Filament flushes on stopped trim and teardown, has no zero-argument flushAndWait(), and gates textureDestroyer.flushAll() on flush success",
@@ -962,7 +969,7 @@ class BoundedRenderCachesTest {
                 "textureDestroyer.flushAll()" in worldRenderer,
         )
         assertTrue("WorldRenderer cancels pending trim callbacks on destroy", worldRenderer.contains("trimDispatcher.cancel()"))
-        assertTrue("GlesWorldRenderer uses RenderThreadTrimDispatcher", glesRenderer.contains("RenderThreadTrimDispatcher("))
+        assertTrue("GlesWorldRenderer uses RenderThreadTrimDispatcher", (glesRenderer + "\n" + baseEngine).contains("RenderThreadTrimDispatcher("))
         assertTrue("GlesWorldRenderer trims GLES textures on drain", glesRenderer.contains("textures?.trimMemory(tier"))
         assertTrue("GlesWorldRenderer binds offscreen pbuffer on stopped trim", glesRenderer.contains("glContext.makeCurrentOffscreenStatus()"))
         assertTrue("GlesWorldRenderer cancels pending trim callbacks on destroy", glesRenderer.contains("trimDispatcher.cancel()"))

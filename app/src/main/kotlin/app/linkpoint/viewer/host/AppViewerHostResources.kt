@@ -744,6 +744,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_TRANSLATION_FAILED -> R.string.social_chat_translation_error_translation_failed
         ViewerHostStringKey.SOCIAL_GROUP_TAB_NOTICES -> R.string.social_group_tab_notices
         ViewerHostStringKey.SOCIAL_GROUP_TAB_ROLES -> R.string.social_group_tab_roles
+        ViewerHostStringKey.SOCIAL_GROUP_TAB_TITLES -> R.string.social_group_tab_titles
         ViewerHostStringKey.SOCIAL_INVENTORY_BULK_NONE_CHANGED -> R.string.social_inventory_bulk_none_changed
         ViewerHostStringKey.SOCIAL_PEOPLE_BADGE_BLOCKED -> R.string.social_people_badge_blocked
         ViewerHostStringKey.SOCIAL_PEOPLE_HUB_TAB_FRIENDS -> ViewerHostR.string.social_people_hub_tab_friends

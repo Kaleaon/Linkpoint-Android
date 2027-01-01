@@ -467,7 +467,7 @@ internal fun LslScriptEditorStatusBanner(
                 )
                 .padding(
                     horizontal = density.screenPadding,
-                    vertical = if (sidePane) density.listSpacing else 6.dp,
+                    vertical = if (sidePane) density.listSpacing else LocalLinkpointDensity.current.compactSpacing,
                 )
                 .then(
                     when {
@@ -607,7 +607,7 @@ internal fun LslScriptEditorBottomActionBar(
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("lsl_reset_button"),
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
-                Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
+                Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.padding(end = LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(R.string.world_lsl_script_editor_reset))
             }
         }
@@ -638,7 +638,7 @@ internal fun LslScriptEditorBottomActionBar(
                 },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("lsl_save_compile_button"),
             ) {
-                Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
+                Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.padding(end = LocalLinkpointDensity.current.compactSpacing))
                 Text(
                     if (saving) {
                         stringResource(R.string.world_lsl_script_editor_saving)
