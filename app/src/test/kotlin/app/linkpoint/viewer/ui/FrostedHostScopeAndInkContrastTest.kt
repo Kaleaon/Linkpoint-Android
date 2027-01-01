@@ -72,11 +72,13 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.resolveFrostedAccentInk
+import app.linkpoint.viewer.theme.resolveFrostedInsetBorder
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
 import app.linkpoint.viewer.theme.resolveFrostedSecondaryInk
 import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
+import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.FrostedSurfaceContentTheme
 import app.linkpoint.viewer.ui.components.ParcelAudioBarContent
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -3186,5 +3188,208 @@ class FrostedHostScopeAndInkContrastTest {
             0,
             countLiquidGlassElementsInSubtree(dialogNestedPanelNode),
         )
+    }
+
+    @Test
+    fun nestedThemedFrostedGlassHostInsideFrostedBackdropScopeSuppressesGlassAndPreservesOuterTokens() {
+        val pack = LayoutPacks.LIQUID_GLASS
+        val palette = findPaletteWithCalibratedSemanticRoles(pack)
+
+        var outerFrostedHost = false
+        var outerPrimary = Color.Unspecified
+        var outerOnSurface = Color.Unspecified
+        var outerOnSurfaceVariant = Color.Unspecified
+        var outerContentColor = Color.Unspecified
+        var outerEnvelope: List<Color> = emptyList()
+
+        var nestedFrostedHost = false
+        var nestedPrimary = Color.Unspecified
+        var nestedOnSurface = Color.Unspecified
+        var nestedOnSurfaceVariant = Color.Unspecified
+        var nestedContentColor = Color.Unspecified
+        var nestedEnvelope: List<Color> = emptyList()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = pack) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                    FrostedBackdropScope(
+                        active = true,
+                        containerTint = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        glassAlpha = 0.88f,
+                        refractionStrength = 0.9f,
+                    ) {
+                        outerFrostedHost = LocalFrostedBackdropHost.current
+                        outerPrimary = MaterialTheme.colorScheme.primary
+                        outerOnSurface = MaterialTheme.colorScheme.onSurface
+                        outerOnSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+                        outerContentColor = LocalContentColor.current
+                        outerEnvelope = LocalFrostedCompositeEnvelope.current
+
+                        Box(modifier = Modifier.testTag("nested_frosted_glass_host_wrapper")) {
+                            ThemedFrostedGlassHost(
+                                active = true,
+                                cornerRadius = 16.dp,
+                                glassAlpha = 0.78f,
+                                refractionStrength = 0.85f,
+                                containerTint = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                modifier = Modifier.testTag("nested_frosted_glass_host"),
+                            ) {
+                                nestedFrostedHost = LocalFrostedBackdropHost.current
+                                nestedPrimary = MaterialTheme.colorScheme.primary
+                                nestedOnSurface = MaterialTheme.colorScheme.onSurface
+                                nestedOnSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+                                nestedContentColor = LocalContentColor.current
+                                nestedEnvelope = LocalFrostedCompositeEnvelope.current
+                                Text("Nested frosted child")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val nestedHostNode = composeRule
+            .onNodeWithTag("nested_frosted_glass_host", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        assertEquals(
+            "Nested ThemedFrostedGlassHost inside active FrostedBackdropScope must attach 0 ThemedLiquidGlassElement modifiers",
+            0,
+            countLiquidGlassElementsInSubtree(nestedHostNode),
+        )
+        assertTrue("Outer FrostedBackdropScope must provide LocalFrostedBackdropHost=true", outerFrostedHost)
+        assertTrue("Nested ThemedFrostedGlassHost must preserve LocalFrostedBackdropHost=true", nestedFrostedHost)
+        assertEquals("Nested host must preserve outer calibrated primary", outerPrimary, nestedPrimary)
+        assertEquals("Nested host must preserve outer calibrated onSurface", outerOnSurface, nestedOnSurface)
+        assertEquals("Nested host must preserve outer calibrated onSurfaceVariant", outerOnSurfaceVariant, nestedOnSurfaceVariant)
+        assertEquals("Nested host must preserve outer calibrated LocalContentColor", outerContentColor, nestedContentColor)
+        assertEquals("Nested host must preserve outer LocalFrostedCompositeEnvelope", outerEnvelope, nestedEnvelope)
+    }
+
+    @Test
+    fun all64PalettesResolveNestedMoreHubChromeConfigWithCalibratedInsetsAndWcagAaBorders() {
+        assertEquals(64, Palettes.ALL.size)
+        val epsilon = 0.01
+        for (highContrast in listOf(false, true)) {
+            for (palette in Palettes.ALL) {
+                for (pack in frostedPacks) {
+                    val scheme = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack, highContrast = highContrast)
+                    val look = LookResolver.resolve(pack, scheme, extra, palette.effects, highContrast = highContrast)
+                    val tag = "${palette.key}/${pack.key} hc=$highContrast"
+
+                    val nestedConfig = resolveMoreHubChromeConfig(
+                        layout = pack,
+                        look = look,
+                        glassEnabled = true,
+                        inFrostedBackdropHost = true,
+                        colorScheme = scheme,
+                    )
+                    val standaloneConfig = resolveMoreHubChromeConfig(
+                        layout = pack,
+                        look = look,
+                        glassEnabled = true,
+                        inFrostedBackdropHost = false,
+                        colorScheme = scheme,
+                    )
+
+                    if (highContrast) {
+                        // High contrast downgrades FROSTED to opaque STANDARD; nested flag must not alter opaque HC fallback.
+                        assertEquals("$tag HC look must downgrade to STANDARD", SurfaceTreatment.STANDARD, look.surfaceTreatment)
+                        assertEquals("$tag HC nested config must match standalone opaque config", standaloneConfig, nestedConfig)
+                        assertNotEquals("$tag HC profileSurfaceColor must be non-transparent", Color.Transparent, nestedConfig.profileSurfaceColor)
+                        assertNotEquals("$tag HC sectionSurfaceColor must be non-transparent", Color.Transparent, nestedConfig.sectionSurfaceColor)
+                        assertTrue("$tag HC sectionCardBorder must be non-null", nestedConfig.sectionCardBorder != null)
+                        assertTrue("$tag HC profileAndTileBorder must be non-null", nestedConfig.profileAndTileBorder != null)
+                    } else {
+                        val expectedInsetFill = resolveFrostedInsetContainerColor(
+                            colorScheme = scheme,
+                            isLight = look.isLight,
+                        )
+                        val expectedInsetBorder = resolveFrostedInsetBorder(
+                            look = look,
+                            colorScheme = scheme,
+                        )
+
+                        assertNotEquals("$tag nested profileSurfaceColor must be non-transparent", Color.Transparent, nestedConfig.profileSurfaceColor)
+                        assertNotEquals("$tag nested sectionSurfaceColor must be non-transparent", Color.Transparent, nestedConfig.sectionSurfaceColor)
+                        assertEquals("$tag nested profileSurfaceColor must match resolveFrostedInsetContainerColor", expectedInsetFill, nestedConfig.profileSurfaceColor)
+                        assertEquals("$tag nested sectionSurfaceColor must match resolveFrostedInsetContainerColor", expectedInsetFill, nestedConfig.sectionSurfaceColor)
+                        assertEquals("$tag nested sectionCardBorder must match resolveFrostedInsetBorder", expectedInsetBorder, nestedConfig.sectionCardBorder)
+                        assertEquals("$tag nested profileAndTileBorder must match resolveFrostedInsetBorder", expectedInsetBorder, nestedConfig.profileAndTileBorder)
+                        assertEquals("$tag nested border width must be 1.dp", 1.dp, nestedConfig.sectionCardBorder?.width)
+
+                        assertEquals("$tag standalone profileSurfaceColor must remain Transparent", Color.Transparent, standaloneConfig.profileSurfaceColor)
+                        assertEquals("$tag standalone sectionSurfaceColor must remain Transparent", Color.Transparent, standaloneConfig.sectionSurfaceColor)
+                        assertEquals("$tag standalone sectionCardBorder must remain null", null, standaloneConfig.sectionCardBorder)
+                        assertEquals("$tag standalone profileAndTileBorder must remain null", null, standaloneConfig.profileAndTileBorder)
+                    }
+
+                    // Verify calibrated frosted inset border meets WCAG 2.2 AA (3.0:1) / HC (4.5:1) chrome floor in both modes.
+                    val frostedLook = if (look.surfaceTreatment == SurfaceTreatment.FROSTED) {
+                        look
+                    } else {
+                        look.copy(surfaceTreatment = SurfaceTreatment.FROSTED)
+                    }
+                    val frostedNestedConfig = resolveMoreHubChromeConfig(
+                        layout = pack,
+                        look = frostedLook,
+                        glassEnabled = true,
+                        inFrostedBackdropHost = true,
+                        colorScheme = scheme,
+                    )
+                    val expectedInsetFill = resolveFrostedInsetContainerColor(
+                        colorScheme = scheme,
+                        isLight = frostedLook.isLight,
+                    )
+                    val borderColor = (frostedNestedConfig.sectionCardBorder?.brush as? SolidColor)?.value
+                    assertTrue("$tag nested border must have SolidColor brush", borderColor != null)
+                    val overlayColor = if (frostedLook.paletteOverlayEnabled) frostedLook.paletteOverlayColor else Color.Unspecified
+                    val overlayOpacity = if (frostedLook.paletteOverlayEnabled) frostedLook.paletteOverlayOpacity else 0f
+                    val overlayBlendMode = if (frostedLook.paletteOverlayEnabled) frostedLook.paletteOverlayBlendMode else null
+                    val hostEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+                        baseSurface = frostedLook.cardContrastSurface.copy(alpha = 1f),
+                        alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                        highlight = frostedLook.specularHighlight,
+                        isLight = frostedLook.isLight,
+                        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                        overlayColor = overlayColor,
+                        overlayOpacity = overlayOpacity,
+                        overlayBlendMode = overlayBlendMode,
+                        minTextContrast = frostedLook.textFloor,
+                    )
+                    val insetEnvelope = hostEnvelope.map { bg -> ColorContrast.compositeOver(expectedInsetFill, bg) }
+                    val expectedChromeFloor = if (highContrast) ColorContrast.WCAG_HIGH_CONTRAST_CHROME else ColorContrast.WCAG_AA_CHROME
+                    assertTrue("$tag look.chromeFloor must be >= $expectedChromeFloor", frostedLook.chromeFloor >= expectedChromeFloor)
+                    (hostEnvelope + insetEnvelope).forEachIndexed { idx, bg ->
+                        val ratio = ColorContrast.contrastRatio(borderColor!!, bg)
+                        assertTrue(
+                            "$tag nested border contrast ${"%.2f".format(ratio)}:1 < ${frostedLook.chromeFloor}:1 on bg[$idx]",
+                            ratio >= frostedLook.chromeFloor - epsilon,
+                        )
+                    }
+
+                    val opaqueFallbackNested = resolveMoreHubChromeConfig(
+                        layout = pack,
+                        look = look,
+                        glassEnabled = false,
+                        inFrostedBackdropHost = true,
+                        colorScheme = scheme,
+                    )
+                    val opaqueFallbackStandalone = resolveMoreHubChromeConfig(
+                        layout = pack,
+                        look = look,
+                        glassEnabled = false,
+                        inFrostedBackdropHost = false,
+                        colorScheme = scheme,
+                    )
+                    assertEquals(
+                        "$tag glassEnabled=false fallback must be unchanged by inFrostedBackdropHost",
+                        opaqueFallbackStandalone,
+                        opaqueFallbackNested,
+                    )
+                }
+            }
+        }
     }
 }
