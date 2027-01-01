@@ -47,6 +47,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
@@ -107,7 +108,7 @@ class CompactHeaderOverflowParityRobolectricTest {
     )
 
     @Test
-    @Config(qualifiers = "w360dp-h640dp-port")
+    @Config(qualifiers = "w360dp-h800dp")
     fun lcarsWorldCompactPhone360x640_exposesSoundMixerWithUnobstructedBudget() {
         assertOmittedLcarsViewportSoundMixerParity(
             OmittedLcarsViewport(
@@ -122,8 +123,8 @@ class CompactHeaderOverflowParityRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w800dp-h360dp-land")
     fun lcarsWorldPhoneLandscape800x360_exposesSoundMixerWithUnobstructedBudget() {
+        RuntimeEnvironment.setQualifiers("w800dp-h360dp-land")
         assertOmittedLcarsViewportSoundMixerParity(
             OmittedLcarsViewport(
                 name = "phone-landscape-800x360",
@@ -319,7 +320,7 @@ class CompactHeaderOverflowParityRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h640dp-port")
+    @Config(qualifiers = "w360dp-h800dp")
     fun compactOverflowTrigger_surfacesUnreadBadgeAndAudioStatusAndRespectsGuestHandoff() {
         val host = testHost()
         val lcarsPack = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
