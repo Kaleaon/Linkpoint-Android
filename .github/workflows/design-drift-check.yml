@@ -7,6 +7,7 @@ on:
     paths:
       - "app/src/main/design-tokens/**"
       - "app/src/test/resources/navigation/navigation-taxonomy.v1.json"
+      - "app/src/test/resources/navigation/declutter-contracts.v1.json"
       - "app/src/test/resources/screen-catalog.json"
       - "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/**"
       - "wear/src/main/kotlin/app/linkpoint/wear/ui/GeneratedWearDesignTokens.kt"

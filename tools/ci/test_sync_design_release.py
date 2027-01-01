@@ -91,7 +91,9 @@ class SyncDesignReleaseTest(unittest.TestCase):
             "canonical-tokens.json",
             "icon-registry.v1.json",
             "skin-contracts.v1.json",
+            "skin-contracts.v2.json",
             "navigation-taxonomy.v1.json",
+            "declutter-contracts.v1.json",
             "screen-catalog.json",
         ):
             payload = json.dumps({"schemaVersion": 1, "sourceCommit": commit, "name": name}) + "\n"
@@ -127,9 +129,13 @@ class SyncDesignReleaseTest(unittest.TestCase):
             self.assertTrue((repo_dir / "app/src/main/design-tokens/canonical-tokens.json").is_file())
             self.assertTrue((repo_dir / "app/src/main/design-tokens/icon-registry.v1.json").is_file())
             self.assertTrue((repo_dir / "app/src/main/design-tokens/skin-contracts.v1.json").is_file())
+            self.assertTrue((repo_dir / "app/src/main/design-tokens/skin-contracts.v2.json").is_file())
             self.assertTrue((repo_dir / "app/src/main/design-tokens/release-manifest.json").is_file())
             self.assertTrue(
                 (repo_dir / "app/src/test/resources/navigation/navigation-taxonomy.v1.json").is_file()
+            )
+            self.assertTrue(
+                (repo_dir / "app/src/test/resources/navigation/declutter-contracts.v1.json").is_file()
             )
             self.assertTrue((repo_dir / "app/src/test/resources/screen-catalog.json").is_file())
 
@@ -403,6 +409,8 @@ class SyncDesignReleaseTest(unittest.TestCase):
         self.assertIn("wear/src/main/kotlin/app/linkpoint/wear/ui/GeneratedWearDesignTokens.kt", drift_wf)
         self.assertIn(":app:verifyDesignTokensParity", drift_wf)
         self.assertIn(":app:testSkinContractsVerifier", drift_wf)
+        self.assertIn("app/src/test/resources/navigation/declutter-contracts.v1.json", drift_wf)
+        self.assertIn("app/src/test/resources/navigation/declutter-contracts.v1.json", sync_wf)
 
         # Sync design tokens formats with Spotless, mints verified PR token, uses GIT_ASKPASS,
         # and keeps echo-loop prevention trailers intact.
@@ -469,6 +477,10 @@ class DispatchDesignUpstreamWorkflowTest(unittest.TestCase):
         )
         for expected_path in EXPECTED_SKIN_CONTROL_PATHS:
             self.assertIn(expected_path, watched_paths)
+        self.assertIn(
+            "app/src/test/resources/navigation/declutter-contracts.v1.json",
+            watched_paths,
+        )
 
         for pattern in watched_paths:
             proc = subprocess.run(

@@ -509,6 +509,7 @@ fun FindLinkRow(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
+        enabled = enabled,
         modifier = modifier
             .fillMaxWidth()
             .testTag("link_manager_find_row_${match.linkItem.id}"),
@@ -654,6 +655,7 @@ fun BrokenLinkRow(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
+        enabled = enabled,
         modifier = modifier
             .fillMaxWidth()
             .testTag("link_manager_broken_row_${entry.linkItem.id}"),

@@ -241,11 +241,17 @@ fun resolveOverlayArcBadgeColors(
     }
     val textFloor = look?.textFloor ?: ColorContrast.WCAG_AA_TEXT
     val chromeFloor = look?.chromeFloor ?: ColorContrast.WCAG_AA_CHROME
-    val badgeContainerColor = ColorContrast.blend(
+    val forceOpaqueContainer = look?.chromeProfile == ChromeProfile.BRUTALIST || containerAlpha >= 1f
+    val opaqueBaseFill = ColorContrast.blend(
         a = colorScheme.surfaceContainer,
         b = rawAccent,
         fraction = COMPLEXITY_BADGE_TINT_ALPHA,
-    ).copy(alpha = containerAlpha)
+    )
+    val badgeContainerColor = if (forceOpaqueContainer) {
+        opaqueBaseFill
+    } else {
+        opaqueBaseFill.copy(alpha = containerAlpha)
+    }
     val bgOverBlack = ColorContrast.compositeOver(badgeContainerColor, pillOverBlack)
     val bgOverWhite = ColorContrast.compositeOver(badgeContainerColor, pillOverWhite)
     val badgeTextColor = ColorContrast.ensureMinContrastAgainstBoth(
