@@ -1390,6 +1390,7 @@ private fun EepTexturePickerRow(
         containerColor = cs.surfaceContainerLow,
         contentPadding = density.rowContentPadding,
     ) {
+        val rowCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1397,13 +1398,13 @@ private fun EepTexturePickerRow(
         ) {
             ThemedSurface(
                 modifier = Modifier.size(36.dp),
-                containerColor = cs.surfaceContainerHighest,
+                containerColor = rowCs.surfaceContainerHighest,
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = cs.onSurfaceVariant,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -1415,14 +1416,14 @@ private fun EepTexturePickerRow(
                 Text(
                     text = slotLabel,
                     style = MaterialTheme.typography.labelLarge,
-                    color = cs.onSurface,
+                    color = rowCs.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = currentLabel,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = rowCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("${tagPrefix}_value"),

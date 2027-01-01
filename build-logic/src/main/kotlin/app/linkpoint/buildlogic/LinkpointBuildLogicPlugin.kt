@@ -146,8 +146,9 @@ class KotlinCompileLimiterPlugin : Plugin<Project> {
 
 /**
  * Registers the shared `appRobolectricTestLimiter` service (default `maxParallelUsages = 1`,
- * overridable via `-Plinkpoint.maxConcurrentTestModules=<N>`) and attaches it to all [Test]
- * tasks in the target project.
+ * overridable via `-Plinkpoint.maxConcurrentTestModules=<N>`) and attaches it to Robolectric
+ * [Test] tasks in the target project while excluding lightweight pure-JVM unit-test tasks
+ * (`test*JvmUnitTest`).
  */
 class RobolectricTestLimiterPlugin : Plugin<Project> {
     override fun apply(target: Project) {
@@ -161,8 +162,13 @@ class RobolectricTestLimiterPlugin : Plugin<Project> {
             }
         target.tasks
             .withType(Test::class.java)
+            .matching { isRobolectricLimitedTestTaskName(it.name) }
             .configureEach { task ->
                 task.usesService(limiter)
             }
+    }
+
+    internal companion object {
+        fun isRobolectricLimitedTestTaskName(taskName: String): Boolean = !isPureJvmUnitTestTaskName(taskName)
     }
 }

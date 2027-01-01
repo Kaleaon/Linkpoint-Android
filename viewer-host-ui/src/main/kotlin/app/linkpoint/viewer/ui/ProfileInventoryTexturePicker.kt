@@ -573,13 +573,16 @@ fun EditDisplayNameDialog(
         }
     }
 
+    val config = LocalConfiguration.current
+    val activeLocaleTags = config.locales.toLanguageTags()
+    val activeLocale = config.locales.get(0) ?: LocaleFormatters.defaultLocale()
     val currentNextUpdateMs = currentAvatarName?.nextUpdateMs
-    val nextUpdateLabel = remember(currentNextUpdateMs) {
+    val nextUpdateLabel = remember(currentNextUpdateMs, activeLocaleTags, activeLocale) {
         val ts = currentNextUpdateMs ?: return@remember null
         if (ts > System.currentTimeMillis()) {
             Instant.ofEpochMilli(ts)
                 .atZone(ZoneId.systemDefault())
-                .format(cooldownDateFmt.withLocale(Locale.getDefault()))
+                .format(cooldownDateFmt.withLocale(activeLocale))
         } else {
             null
         }

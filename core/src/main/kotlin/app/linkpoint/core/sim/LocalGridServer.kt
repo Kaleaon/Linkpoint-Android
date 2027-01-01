@@ -14,6 +14,7 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.StudioPlanCodec
 import app.linkpoint.core.scene.Vec3
 import java.io.File
@@ -375,25 +376,46 @@ class LocalGridServer(
         val prims = sceneObjects.toList()
         val referencedTypes = LocalGridOarCodec.collectReferencedAssetTypes(prims)
         val bundledAssets = LinkedHashMap<UUID, OarArchiveAsset>(referencedTypes.size + additionalAssets.size)
-        for ((assetId, assetType) in referencedTypes) {
+        val materialPayloads = ArrayList<ByteArray>()
+
+        fun resolveOarAsset(assetId: UUID, fallbackAssetType: Int): OarArchiveAsset? {
             val extra = additionalAssets[assetId]
             if (extra != null && extra.data.isNotEmpty()) {
-                bundledAssets[assetId] = extra
-                continue
+                return extra
             }
-            val stored = importedAssets.get(assetId)
-            if (stored != null && stored.isNotEmpty()) {
-                val suffix = LocalGridOarCodec.assetFileSuffixForType(assetType)
-                bundledAssets[assetId] = OarArchiveAsset(
-                    assetId = assetId,
-                    assetType = assetType,
-                    extension = suffix,
-                    path = "assets/${assetId}_$suffix",
-                    data = stored.copyOf(),
-                )
+            val record = importedAssets.getRecord(assetId) ?: return null
+            if (record.bytes.isEmpty()) return null
+            val resolvedType = record.oarAssetType ?: fallbackAssetType
+            val suffix = record.oarExtension?.takeIf { it.isNotBlank() }
+                ?: LocalGridOarCodec.assetFileSuffixForType(resolvedType)
+            return OarArchiveAsset(
+                assetId = assetId,
+                assetType = resolvedType,
+                extension = suffix,
+                path = "assets/${assetId}_$suffix",
+                data = record.bytes,
+            )
+        }
+
+        for ((assetId, assetType) in referencedTypes) {
+            val resolved = resolveOarAsset(assetId, assetType) ?: continue
+            bundledAssets[assetId] = resolved
+            if (assetType == LocalGridOarCodec.ASSET_TYPE_MATERIAL ||
+                resolved.assetType == LocalGridOarCodec.ASSET_TYPE_MATERIAL
+            ) {
+                materialPayloads += resolved.data
             }
         }
-        // Include any additional assets that were explicitly supplied (e.g. textures referenced by retained PBR materials).
+        // Include textures referenced by live PBR materials (including KHR extension slots).
+        for (materialBytes in materialPayloads) {
+            val material = runCatching { GltfMaterial.parseAsset(materialBytes) }.getOrNull() ?: continue
+            for (texId in material.referencedTextureIds()) {
+                if (texId in bundledAssets) continue
+                val resolvedTex = resolveOarAsset(texId, LocalGridOarCodec.ASSET_TYPE_TEXTURE) ?: continue
+                bundledAssets[texId] = resolvedTex
+            }
+        }
+        // Include any additional assets that were explicitly supplied.
         for ((assetId, extra) in additionalAssets) {
             if (assetId !in bundledAssets && extra.data.isNotEmpty()) {
                 bundledAssets[assetId] = extra
@@ -422,7 +444,11 @@ class LocalGridServer(
         )
         val parsed = LocalGridOarCodec.importOar(input, effectiveLimits)
         val committedIds = if (parsed.assets.isNotEmpty()) {
-            importedAssets.putWithinBudget(parsed.assets.mapValues { (_, asset) -> asset.data })
+            val records = LinkedHashMap<UUID, ImportedAssetRecord>(parsed.assets.size)
+            for ((assetId, asset) in parsed.assets) {
+                records[assetId] = LocalGridImportedAssetStore.fromOarAsset(asset)
+            }
+            importedAssets.putRecordsWithinBudget(records)
         } else {
             emptySet()
         }
@@ -574,24 +600,120 @@ class LocalGridServer(
         }
     }
 
-    /** Exports the local region's current scene prims into a versioned `.pfs` ZIP package. */
+    /**
+     * Loads bundled assets and LLSD-encoded PBR materials from [project] into this server's
+     * unified asset store within [config] byte and count budgets so `/asset/<token>` serves them
+     * immediately. Existing entries (such as active `.iar` inventory assets) are preserved.
+     */
+    fun importProjectAssets(project: PrimforgeProject): Set<UUID> {
+        if (project.assets.isEmpty() && project.pbrMaterials.isEmpty()) return emptySet()
+        val records = LinkedHashMap<UUID, ImportedAssetRecord>(project.assets.size + project.pbrMaterials.size)
+        for ((matId, material) in project.pbrMaterials) {
+            records[matId] = LocalGridImportedAssetStore.fromGltfMaterial(material)
+        }
+        for ((assetId, bundled) in project.assets) {
+            if (assetId in records || bundled.bytes.isEmpty()) continue
+            records[assetId] = LocalGridImportedAssetStore.fromPfsAsset(bundled)
+        }
+        return importedAssets.putRecordsWithinBudget(records)
+    }
+
+    /**
+     * Collects live referenced PBR materials and bundled assets from this server's unified asset
+     * store for [prims], merging any caller-supplied [pbrMaterials] and [assets] with caller
+     * entries taking precedence.
+     */
+    fun collectProjectAssets(
+        prims: List<LocalScenePrim> = sceneObjectsSnapshot(),
+        pbrMaterials: Map<UUID, GltfMaterial> = emptyMap(),
+        assets: Map<UUID, PfsBundledAsset> = emptyMap(),
+    ): LocalGridProjectAssets {
+        val referencedMaterialIds = PrimforgeProjectCodec.collectReferencedMaterialIds(prims)
+        val candidatePbrMaterials = LinkedHashMap<UUID, GltfMaterial>(referencedMaterialIds.size + pbrMaterials.size)
+        for (matId in referencedMaterialIds) {
+            if (matId in pbrMaterials) continue
+            val record = importedAssets.getRecord(matId) ?: continue
+            val parsed = LocalGridImportedAssetStore.tryParseStoredMaterial(record) ?: continue
+            candidatePbrMaterials[matId] = parsed
+        }
+        candidatePbrMaterials.putAll(pbrMaterials)
+
+        val liveRefs = PrimforgeProjectCodec.collectLiveAssetReferences(
+            prims = prims,
+            pbrMaterials = candidatePbrMaterials,
+        )
+        val referencedTypes = LocalGridOarCodec.collectReferencedAssetTypes(prims)
+        val sculptAssetIds = HashSet<UUID>()
+        for (prim in prims) {
+            val sculpt = prim.sculpt
+            if (sculpt != null && sculpt.kind != SculptKind.MESH) {
+                val _ = sculptAssetIds.add(sculpt.assetId)
+            }
+        }
+
+        val mergedAssets = LinkedHashMap<UUID, PfsBundledAsset>(liveRefs.referencedAssetIds.size + assets.size)
+        for (assetId in liveRefs.referencedAssetIds) {
+            // Live PBR materials are emitted from liveRefs.pbrMaterials as canonical glTF JSON.
+            if (assetId in liveRefs.pbrMaterials) continue
+            val record = importedAssets.getRecord(assetId) ?: continue
+            if (record.bytes.isEmpty()) continue
+            val kind = when {
+                record.pfsKind != null -> record.pfsKind
+
+                assetId in sculptAssetIds -> PfsAssetKind.SCULPT
+
+                else -> referencedTypes[assetId]?.let(LocalGridImportedAssetStore::pfsKindFromOarAssetType)
+                    ?: PfsAssetKind.BINARY
+            }
+            val extension = record.pfsExtension?.takeIf { it.isNotBlank() } ?: kind.defaultExtension
+            mergedAssets[assetId] = PfsBundledAsset(
+                id = assetId,
+                extension = extension,
+                bytes = record.bytes,
+                kind = kind,
+            )
+        }
+        for ((assetId, asset) in assets) {
+            if (assetId in liveRefs.referencedAssetIds) {
+                mergedAssets[assetId] = asset
+            }
+        }
+        return LocalGridProjectAssets(
+            pbrMaterials = liveRefs.pbrMaterials,
+            assets = mergedAssets,
+        )
+    }
+
+    /** Exports the local region's current scene prims and live assets into a versioned `.pfs` ZIP package. */
     fun exportPfs(
         output: OutputStream,
         projectName: String = REGION_NAME,
         pbrMaterials: Map<UUID, GltfMaterial> = emptyMap(),
         assets: Map<UUID, PfsBundledAsset> = emptyMap(),
-    ): PfsExportResult = PrimforgeProjectCodec.write(
-        project = PrimforgeProject(
-            manifest = PfsManifest(projectName = projectName),
-            regionName = REGION_NAME,
-            prims = sceneObjects.toList(),
+    ): PfsExportResult {
+        val prims = sceneObjects.toList()
+        val collected = collectProjectAssets(
+            prims = prims,
             pbrMaterials = pbrMaterials,
             assets = assets,
-        ),
-        output = output,
-    )
+        )
+        return PrimforgeProjectCodec.write(
+            project = PrimforgeProject(
+                manifest = PfsManifest(projectName = projectName),
+                regionName = REGION_NAME,
+                prims = prims,
+                pbrMaterials = collected.pbrMaterials,
+                assets = collected.assets,
+            ),
+            output = output,
+        )
+    }
 
-    /** Imports scene prims from a `.pfs` ZIP package or legacy JSON studio plan and broadcasts them to connected peers. */
+    /**
+     * Imports scene prims and bundled assets from a `.pfs` ZIP package or legacy JSON studio plan,
+     * committing admitted assets into [importedAssets] before replacing hosted scene objects and
+     * broadcasting updates to connected peers.
+     */
     fun importPfs(
         input: InputStream,
         limits: PfsReadLimits = PfsReadLimits(),
@@ -602,6 +724,7 @@ class LocalGridServer(
             limits = limits,
             migrations = migrations,
         )
+        val _ = importProjectAssets(result.project)
         if (result.project.prims.isNotEmpty()) {
             replaceSceneObjects(result.project.prims)
         }
