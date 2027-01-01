@@ -4,6 +4,7 @@ import app.linkpoint.core.model.LandResourcesReport
 import app.linkpoint.core.model.LandScriptObjectEntry
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ScriptResourceSummary
+import app.linkpoint.core.util.LocaleCollation
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.sqrt
@@ -466,28 +467,29 @@ object ParcelBudgetAggregator {
         metric: ParcelBudgetMetric,
     ): List<ParcelBudgetObjectRow> {
         if (rows.size <= 1) return rows
+        val nameComparator = LocaleCollation.stringComparator()
         val comparator = when (metric) {
             ParcelBudgetMetric.LAND_IMPACT -> compareByDescending<ParcelBudgetObjectRow> { it.landImpact != null }
                 .thenByDescending { it.landImpact ?: it.primCount }
                 .thenByDescending { it.primCount }
                 .thenByDescending { it.estimatedTextureVramBytes }
-                .thenBy { it.name.lowercase(Locale.ROOT) }
+                .thenBy(nameComparator) { it.name }
 
             ParcelBudgetMetric.SCRIPT_KB -> compareByDescending<ParcelBudgetObjectRow> { it.scriptMemoryBytes != null }
                 .thenByDescending { it.scriptMemoryBytes ?: -1L }
                 .thenByDescending { it.scriptUrls ?: -1 }
                 .thenByDescending { it.landImpact ?: it.primCount }
-                .thenBy { it.name.lowercase(Locale.ROOT) }
+                .thenBy(nameComparator) { it.name }
 
             ParcelBudgetMetric.TEXTURE_VRAM -> compareByDescending<ParcelBudgetObjectRow> { it.estimatedTextureVramBytes }
                 .thenByDescending { it.uniqueTextureCount }
                 .thenByDescending { it.landImpact ?: it.primCount }
-                .thenBy { it.name.lowercase(Locale.ROOT) }
+                .thenBy(nameComparator) { it.name }
 
             ParcelBudgetMetric.COMBINED -> compareByDescending<ParcelBudgetObjectRow> { it.combinedScore }
                 .thenByDescending { it.landImpact ?: it.primCount }
                 .thenByDescending { it.estimatedTextureVramBytes }
-                .thenBy { it.name.lowercase(Locale.ROOT) }
+                .thenBy(nameComparator) { it.name }
         }
         return rows.sortedWith(comparator)
     }

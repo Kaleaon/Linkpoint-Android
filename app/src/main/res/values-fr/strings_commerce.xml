@@ -2,8 +2,6 @@
 <resources>
     <string name="commerce_area_search_bulk_status_purchased">%1$s acheté pour %2$s</string>
     <string name="commerce_area_search_buy_price">Acheter %1$s</string>
-    <string name="commerce_area_search_confirm_buy_message">Acheter « %1$s » (%2$s) pour %3$s ?</string>
-    <string name="commerce_area_search_confirm_buy_title">Acheter %1$s ?</string>
     <string name="commerce_area_search_filter_max_price">L$ max.</string>
     <string name="commerce_area_search_filter_min_price">L$ min.</string>
     <string name="commerce_area_search_filter_sale_header">Vente</string>
@@ -302,17 +300,9 @@
     <string name="transactions_action_view_receipt">Voir le reçu</string>
     <string name="transactions_all_inflow">Recettes totales</string>
     <string name="transactions_all_outflow">Dépenses totales</string>
-    <string name="transactions_approx_usd_format">≈ %1$s $ USD (env.)</string>
     <string name="transactions_budget_over_pill">Plafond dépassé +%1$s</string>
-    <string name="transactions_buy_linden_custom_caption">Ouvrir le pavé pour saisir n’importe quel montant L$</string>
-    <string name="transactions_buy_linden_custom_option">Montant L$ personnalisé</string>
-    <string name="transactions_buy_linden_handoff_note">Le paiement s’ouvre dans votre navigateur sur la page officielle LindeX de Second Life.</string>
-    <string name="transactions_buy_linden_keypad_subtitle">Saisissez un montant L$ personnalisé pour LindeX</string>
-    <string name="transactions_buy_linden_open_lindex">Ouvrir LindeX</string>
-    <string name="transactions_buy_linden_package_caption">Forfait LindeX rapide</string>
-    <string name="transactions_buy_linden_subtitle">Choisissez un forfait LindeX ou saisissez un montant L$ personnalisé avant d’ouvrir le paiement web.</string>
-    <string name="transactions_buy_linden_title">Acheter des Linden Dollars</string>
-    <string name="transactions_buy_lindex_launched">Ouverture du paiement LindeX pour %1$s</string>
+    <string name="transactions_buy_portal_error">Impossible d’ouvrir le portail de devise de la grille.</string>
+    <string name="transactions_buy_portal_launched">Ouverture du portail de devise de %1$s.</string>
     <string name="transactions_clear_history">Effacer l\'historique</string>
     <string name="transactions_clear_history_confirm">Effacer</string>
     <string name="transactions_clear_history_done">Journal L$ local effacé.</string>
@@ -353,12 +343,13 @@
     <string name="transactions_guardrails_saved">Limites de dépenses enregistrées.</string>
     <string name="transactions_guardrails_single_limit_label">Seuil d\'alerte par paiement (L$, 0 = désactivé)</string>
     <string name="transactions_guardrails_title">Limites de dépenses L$</string>
-    <string name="transactions_hero_approx_usd_format">≈ %1$s $ USD (env., ~%2$s L$/USD)</string>
     <string name="transactions_insights_mode_inflow">Recettes</string>
     <string name="transactions_insights_mode_net">Flux net</string>
     <string name="transactions_insights_mode_outflow">Dépenses</string>
     <string name="transactions_insights_title">Analyses et limites</string>
     <string name="transactions_net_flow">Flux net</string>
+    <string name="transactions_portal_disclosure_available">Les achats et relevés s’ouvrent dans le portail web de la grille.</string>
+    <string name="transactions_portal_disclosure_unavailable">Les portails web de devise sont indisponibles sur cette grille.</string>
     <string name="transactions_summary_copied">Résumé copié dans le presse-papiers</string>
     <string name="transactions_summary_export_30d">30 jours : Recettes %1$s | Dépenses %2$s | Net %3$s</string>
     <string name="transactions_summary_export_7d">7 jours : Recettes %1$s | Dépenses %2$s | Net %3$s</string>
@@ -371,6 +362,9 @@
     <string name="transactions_today_outflow">Dépenses du jour</string>
     <string name="transactions_top_payers_title">Principaux payeurs</string>
     <string name="transactions_top_recipients_title">Principaux destinataires</string>
+    <string name="transactions_web_history">Historique web</string>
+    <string name="transactions_web_history_error">Impossible d’ouvrir l’historique des transactions de la grille.</string>
+    <string name="transactions_web_history_launched">Ouverture de l’historique des transactions de %1$s.</string>
     <string name="transactions_window_30d">30 jours</string>
     <string name="transactions_window_7d">7 jours</string>
     <string name="transactions_window_all">Tout</string>

@@ -5,9 +5,12 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,6 +50,7 @@ fun TimelapseDimScreenOverlay(
     onWakeScreen: () -> Unit,
     onStopCapture: () -> Unit,
     modifier: Modifier = Modifier,
+    shellOverlayInsets: PaddingValues = LocalShellOverlayInsets.current,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -94,7 +98,9 @@ fun TimelapseDimScreenOverlay(
             verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
             paneContentAlignment = Alignment.Center,
             paneTestTag = "timelapse_dim_screen_hinge_pane",
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(shellOverlayInsets),
         ) {
             ThemedViewportOverlay(
                 shape = look.cardShape,
@@ -104,7 +110,9 @@ fun TimelapseDimScreenOverlay(
             ) {
                 val contentCs = MaterialTheme.colorScheme
                 Column(
-                    modifier = Modifier.padding(density.sectionSpacing),
+                    modifier = Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(density.sectionSpacing),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
                 ) {

@@ -197,6 +197,7 @@ fun previewCardInnerContainerColor(
 ): Color = when {
     useEditorialInkRules -> Color.Transparent
     previewCardChrome == PreviewCardChrome.BRUTALIST_FRAME -> colorScheme.surfaceContainer
+    previewCardChrome == PreviewCardChrome.SKEUOMORPH_TACTILE -> colorScheme.surfaceBright
     highContrast -> colorScheme.surfaceBright
     else -> colorScheme.surfaceBright.copy(alpha = 0.85f)
 }
@@ -289,7 +290,6 @@ fun LiveDesignPreviewCard(
     )
     val effectiveCrtEnabled = crtStatus == CrtStatus.ON
     val effectiveGlassEnabled = glassEffectsEnabled && !glassPausedByPowerPolicy && !highContrast
-
     val useEditorialInkRules = previewCardUsesEditorialInkRules(previewLook.previewCardChrome, chrome)
     val useHairlineInnerFrame = previewCardUsesHairlineInnerFrame(previewLook.previewCardChrome, chrome)
     val cardColor = previewCardContainerColor(
@@ -354,11 +354,12 @@ fun LiveDesignPreviewCard(
         }
 
         PreviewCardChrome.STARGATE_COMMAND -> {
+            val effectiveHighContrast = highContrast || previewLook.highContrast
             val tactical = stargateTacticalColors(
                 colorScheme = cs,
                 accentColor = cs.primary,
                 surfaceBackground = cardColor,
-                highContrast = previewLook.highContrast,
+                highContrast = effectiveHighContrast,
             )
             Modifier
                 .fillMaxWidth()
@@ -366,6 +367,8 @@ fun LiveDesignPreviewCard(
                     borderColor = tactical.border,
                     chevronColor = tactical.chevronActive,
                     chamferSize = resolveChamferCutSize(activeLayout, ChamferSurfaceRole.CARD),
+                    sideChevronColor = tactical.chevronSide,
+                    highContrast = effectiveHighContrast,
                 )
         }
 
@@ -429,6 +432,7 @@ fun LiveDesignPreviewCard(
             LocalLinkpointLook provides previewLook,
             LocalLinkpointLayout provides activeLayout,
             LocalFrostedBackdropHost provides false,
+            LocalAeroGlossHost provides false,
             LocalFrostedCompositeEnvelope provides emptyList(),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {

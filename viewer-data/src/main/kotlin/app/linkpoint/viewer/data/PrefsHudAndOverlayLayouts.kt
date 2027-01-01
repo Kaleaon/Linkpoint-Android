@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.data
 
 import app.linkpoint.core.parcel.BanLineMode
+import app.linkpoint.core.scene.MiniMapNavigation
 
 /** World viewport overlays, movement controls, HUD layout/visibility, and minimap preference facade. */
 interface PrefsHudAndOverlayLayouts {
@@ -46,6 +47,9 @@ interface PrefsHudAndOverlayLayouts {
     /** 3D viewport double-tap land action (`NONE`, `AUTO_PILOT_WALK`, or `LOCAL_TELEPORT`). */
     var doubleTapLandAction: DoubleTapLandAction
 
+    /** Automatically engage avatar flight on local and cross-region teleport arrivals when allowed. */
+    var alwaysFlyAfterTeleport: Boolean
+
     /** Whether double-tapping an online region tile on the World Map immediately starts a teleport. */
     var worldMapDoubleTapTeleport: Boolean
 
@@ -77,6 +81,8 @@ interface PrefsHudAndOverlayLayouts {
     var hudClusterVisibilitySettings: HudClusterVisibilitySettings
 
     var miniMapVisible: Boolean
+    var miniMapSpanMeters: Float
+    var miniMapRotateWithCamera: Boolean
     var miniMapAutoCenter: Boolean
     var miniMapShowChatRings: Boolean
     var miniMapShowWhisperRing: Boolean
@@ -155,6 +161,10 @@ internal class PrefsHudAndOverlayLayoutsDelegate(
     override var doubleTapLandAction: DoubleTapLandAction
         get() = DoubleTapLandAction.fromKey(host.sp.getString("double_tap_land_action", null))
         set(v) = host.editPrefs { putString("double_tap_land_action", v.name) }
+
+    override var alwaysFlyAfterTeleport: Boolean
+        get() = host.sp.getBoolean("always_fly_after_teleport", false)
+        set(v) = host.editPrefs { putBoolean("always_fly_after_teleport", v) }
 
     override var worldMapDoubleTapTeleport: Boolean
         get() = host.sp.getBoolean("world_map_double_tap_teleport", true)
@@ -291,6 +301,18 @@ internal class PrefsHudAndOverlayLayoutsDelegate(
     override var miniMapVisible: Boolean
         get() = host.sp.getBoolean("minimap_visible", false)
         set(v) = host.editPrefs { putBoolean("minimap_visible", v) }
+
+    override var miniMapSpanMeters: Float
+        get() = MiniMapNavigation.clampSpanMeters(
+            host.sp.getFloat("minimap_span_meters", MiniMapNavigation.DEFAULT_SPAN_METERS),
+        )
+        set(v) = host.editPrefs {
+            putFloat("minimap_span_meters", MiniMapNavigation.clampSpanMeters(v))
+        }
+
+    override var miniMapRotateWithCamera: Boolean
+        get() = host.sp.getBoolean("minimap_rotate_with_camera", true)
+        set(v) = host.editPrefs { putBoolean("minimap_rotate_with_camera", v) }
 
     override var miniMapAutoCenter: Boolean
         get() = host.sp.getBoolean("minimap_auto_center", true)

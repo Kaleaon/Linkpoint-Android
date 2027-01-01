@@ -2,8 +2,6 @@
 <resources>
     <string name="commerce_area_search_bulk_status_purchased">已以 %2$s 购买 %1$s</string>
     <string name="commerce_area_search_buy_price">购买 %1$s</string>
-    <string name="commerce_area_search_confirm_buy_message">确定以 %3$s 购买“%1$s”(%2$s) 吗？</string>
-    <string name="commerce_area_search_confirm_buy_title">购买 %1$s？</string>
     <string name="commerce_area_search_filter_max_price">最高 L$</string>
     <string name="commerce_area_search_filter_min_price">最低 L$</string>
     <string name="commerce_area_search_filter_sale_header">出售</string>
@@ -288,17 +286,9 @@
     <string name="transactions_action_view_receipt">查看收据</string>
     <string name="transactions_all_inflow">总收入</string>
     <string name="transactions_all_outflow">总支出</string>
-    <string name="transactions_approx_usd_format">约 $%1$s USD（估算）</string>
     <string name="transactions_budget_over_pill">超出限额 +%1$s</string>
-    <string name="transactions_buy_linden_custom_caption">打开键盘输入任意 L$ 金额</string>
-    <string name="transactions_buy_linden_custom_option">自定义 L$ 金额</string>
-    <string name="transactions_buy_linden_handoff_note">结账将在浏览器中打开 Second Life 官方 LindeX 页面。</string>
-    <string name="transactions_buy_linden_keypad_subtitle">输入用于 LindeX 结账的自定义 L$ 金额</string>
-    <string name="transactions_buy_linden_open_lindex">打开 LindeX</string>
-    <string name="transactions_buy_linden_package_caption">快捷 LindeX 套餐</string>
-    <string name="transactions_buy_linden_subtitle">在打开网页结账前，请选择 LindeX 套餐或输入自定义 L$ 金额。</string>
-    <string name="transactions_buy_linden_title">购买林登币</string>
-    <string name="transactions_buy_lindex_launched">正在为 %1$s 打开 LindeX 结账</string>
+    <string name="transactions_buy_portal_error">无法打开网格货币门户。</string>
+    <string name="transactions_buy_portal_launched">正在打开 %1$s 货币门户。</string>
     <string name="transactions_clear_history">清除记录</string>
     <string name="transactions_clear_history_confirm">清除</string>
     <string name="transactions_clear_history_done">已清除本地 L$ 账本。</string>
@@ -335,12 +325,13 @@
     <string name="transactions_guardrails_saved">已保存消费护栏设置。</string>
     <string name="transactions_guardrails_single_limit_label">单笔付款警告阈值（L$，0 = 关闭）</string>
     <string name="transactions_guardrails_title">L$ 消费护栏</string>
-    <string name="transactions_hero_approx_usd_format">约 $%1$s USD（估算，~%2$s L$/USD）</string>
     <string name="transactions_insights_mode_inflow">收入</string>
     <string name="transactions_insights_mode_net">净现金流</string>
     <string name="transactions_insights_mode_outflow">支出</string>
     <string name="transactions_insights_title">分析与支出限制</string>
     <string name="transactions_net_flow">净流量</string>
+    <string name="transactions_portal_disclosure_available">购买和完整账单将在网格网页门户中打开。</string>
+    <string name="transactions_portal_disclosure_unavailable">此网格不提供网页货币门户。</string>
     <string name="transactions_summary_copied">摘要已复制到剪贴板</string>
     <string name="transactions_summary_export_30d">30日：收入 %1$s | 支出 %2$s | 净额 %3$s</string>
     <string name="transactions_summary_export_7d">7日：收入 %1$s | 支出 %2$s | 净额 %3$s</string>
@@ -353,6 +344,9 @@
     <string name="transactions_today_outflow">今日支出</string>
     <string name="transactions_top_payers_title">主要付款方</string>
     <string name="transactions_top_recipients_title">主要收款方</string>
+    <string name="transactions_web_history">网页记录</string>
+    <string name="transactions_web_history_error">无法打开网格交易记录。</string>
+    <string name="transactions_web_history_launched">正在打开 %1$s 交易记录。</string>
     <string name="transactions_window_30d">30天</string>
     <string name="transactions_window_7d">7天</string>
     <string name="transactions_window_all">全部</string>

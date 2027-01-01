@@ -119,6 +119,9 @@ internal fun CameraRig.applyRailPoseImpl(
     }
     _mode = effectiveMode
     _modeFlow.value = effectiveMode
+    if (effectiveMode == CameraMode.MOUSELOOK || effectiveMode == CameraMode.FLYCAM) {
+        resetMotionDamping()
+    }
     if (effectiveMode != CameraMode.MOUSELOOK) {
         sitForcedMouselook = false
         sitPreviousMode = null

@@ -26,7 +26,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -701,14 +700,13 @@ fun LocalMeshManagerSheet(
         }
     }
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val sheetTitle = stringResource(BuildStudioR.string.world_local_mesh_title)
     val density = LocalLinkpointLook.current.densityTokens
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         paneTitleText = sheetTitle,
-        sheetState = sheetState,
+        canDismiss = !isBusy,
         accentColor = cs.primary,
         scrollableBody = false,
         compactHeightScrollAdaptive = true,
@@ -775,6 +773,7 @@ fun LocalMeshManagerSheet(
 
                 ThemedButton(
                     onClick = onDismiss,
+                    enabled = !isBusy,
                     variant = ThemedButtonVariant.TEXT,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)

@@ -543,6 +543,7 @@
     <string name="social_chat_emoji_recent_empty">Nenhum emoji recente ainda</string>
     <string name="social_chat_emoji_search_clear_cd">Limpar busca de emojis</string>
     <string name="social_chat_emoji_search_placeholder">Buscar emojis…</string>
+    <string name="social_chat_focus_camera">Focar câmera</string>
     <string name="social_chat_gesture_chip_cd">Inserir gatilho de gesto %1$s (%2$s)</string>
     <string name="social_chat_gesture_play_cd">Reproduzir gesto %1$s agora</string>
     <string name="social_chat_group_roster_block_personally">Bloquear pessoalmente</string>
@@ -582,6 +583,7 @@
     <string name="social_chat_history_next_cd">Próxima mensagem enviada</string>
     <string name="social_chat_history_recalling">Recuperando mensagem enviada</string>
     <string name="social_chat_logs_loading">Carregando registros de bate-papo…</string>
+    <string name="social_chat_look_at_last_chatter">Olhar para o último falante</string>
     <string name="social_chat_mention_chip_cd">Mencionar %1$s</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="one">Mencionar %1$s, a %2$d metro</item>
@@ -589,7 +591,11 @@
         <item quantity="other">Mencionar %1$s, a %2$d metros</item>
     </plurals>
     <string name="social_chat_open_profile">Abrir perfil</string>
+    <string name="social_chat_remove_bookmark">Remover favorito</string>
+    <string name="social_chat_save_bookmark">Salvar favorito</string>
     <string name="social_chat_send_im">Enviar IM</string>
+    <string name="social_chat_slash_command_chip_cd">Inserir comando %1$s (%2$s)</string>
+    <string name="social_chat_slash_command_hint_cd">Sintaxe do comando %1$s (%2$s)</string>
     <string name="social_chat_unblock_resident">Desbloquear o residente.</string>
     <string name="social_contact_set_color_swatch_cd">Amostra de cor %1$d</string>
     <string name="social_contact_sets_alerts_muted">Alertas silenciados</string>
@@ -743,6 +749,21 @@
     <string name="social_presence_vip_skip_auto_reply_summary">Não enviar respostas automáticas de Ocupado para amigos VIP favoritos</string>
     <string name="social_presence_vip_skip_auto_reply_title">Ignorar resposta automática de Ocupado para amigos VIP</string>
     <string name="social_profile_add_pick_here">Adicionar destaque na posição atual</string>
+    <plurals name="social_profile_age_days">
+        <item quantity="one">%1$d dia</item>
+        <item quantity="many">%1$d dias</item>
+        <item quantity="other">%1$d dias</item>
+    </plurals>
+    <plurals name="social_profile_age_months">
+        <item quantity="one">%1$d mês</item>
+        <item quantity="many">%1$d meses</item>
+        <item quantity="other">%1$d meses</item>
+    </plurals>
+    <plurals name="social_profile_age_years">
+        <item quantity="one">%1$d ano</item>
+        <item quantity="many">%1$d anos</item>
+        <item quantity="other">%1$d anos</item>
+    </plurals>
     <string name="social_profile_classified_ad_default_title">Anúncio classificado</string>
     <string name="social_profile_classified_auto_renew_suffix">" · Renovação automática"</string>
     <string name="social_profile_classified_details">Detalhes do classificado</string>
@@ -772,6 +793,7 @@
     <string name="social_profile_error_save_pick">Não foi possível salvar o destaque.</string>
     <string name="social_profile_extras_auto_renew_weekly">Renovar automaticamente semanalmente</string>
     <string name="social_profile_extras_born">Nascido em %1$s</string>
+    <string name="social_profile_extras_born_with_age">Nascido em %1$s (%2$s)</string>
     <string name="social_profile_extras_classified_default">Classificado</string>
     <string name="social_profile_extras_copy_uuid">Entendido, UUID.</string>
     <string name="social_profile_extras_delete_classified_cd">Excluir classificado</string>
@@ -798,6 +820,9 @@
     <string name="social_profile_loading_pick_details">Carregando detalhes do destaque…</string>
     <string name="social_profile_new_classified_listing">Novo anúncio classificado</string>
     <string name="social_profile_new_pick">Novo destaque</string>
+    <string name="social_profile_payment_info_none">Sem informações de pagamento registradas</string>
+    <string name="social_profile_payment_info_on_file">Informações de pagamento registradas</string>
+    <string name="social_profile_payment_info_used">Informações de pagamento utilizadas</string>
     <string name="social_profile_pick_default_name">Minha escolha</string>
     <string name="social_profile_pick_details">Detalhes do destaque</string>
     <string name="social_profile_pick_fallback_name">Destaque</string>

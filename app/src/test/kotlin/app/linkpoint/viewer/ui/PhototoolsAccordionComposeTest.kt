@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
@@ -21,6 +23,10 @@ import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.world.AntiAliasingMode
+import app.linkpoint.viewer.world.RenderSettingBounds
+import app.linkpoint.viewer.world.SsaoQuality
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -177,5 +183,91 @@ class PhototoolsAccordionComposeTest {
         val _ = composeRule.onNodeWithTag("phototools_accordion_capture_format")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
         val _ = composeRule.onNodeWithTag("phototools_res_native").performScrollTo().assertExists()
+    }
+
+    @Test
+    fun lookQualityOverridesExposeDrawDistanceAndLodSlidersWithResetAndActiveBadge() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setDrawDistanceMeters(RenderSettingBounds.DEFAULT_DRAW_DISTANCE_METERS)
+        host.setLodFactor(RenderSettingBounds.DEFAULT_LOD_FACTOR)
+        host.setAntiAliasingMode(AntiAliasingMode.DEFAULT)
+        host.setSsaoQuality(SsaoQuality.DEFAULT)
+        host.setSsrEnabled(false)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    PhototoolsDrawer(
+                        host = host,
+                        cameraRig = CameraRig(),
+                    )
+                }
+            }
+
+            // Switch to LOOK tab and verify Quality Overrides starts collapsed with no active override badge.
+            val _ = composeRule.onNodeWithTag("phototools_tab_look").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("phototools_accordion_active_look_quality", useUnmergedTree = true)
+                .assertDoesNotExist()
+            composeRule.onNodeWithTag("phototools_draw_distance_slider").assertDoesNotExist()
+            composeRule.onNodeWithTag("phototools_lod_factor_slider").assertDoesNotExist()
+
+            // Expand Quality Overrides and verify both sliders and Reset chips render.
+            val _ = composeRule.onNodeWithTag("phototools_accordion_look_quality")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("phototools_draw_distance_slider").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("phototools_draw_distance_reset").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("phototools_lod_factor_slider").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("phototools_lod_factor_reset").performScrollTo().assertIsDisplayed()
+
+            // Update Draw Distance via slider and verify host state + active badge.
+            val _ = composeRule.onNodeWithTag("phototools_draw_distance_slider")
+                .performScrollTo()
+                .performSemanticsAction(SemanticsActions.SetProgress) { setProgress ->
+                    val _ = setProgress(256f)
+                }
+            composeRule.waitForIdle()
+            assertEquals(256f, host.drawDistanceMeters.value, 0.01f)
+            val _ = composeRule.onNodeWithTag("phototools_accordion_active_look_quality", useUnmergedTree = true)
+                .assertExists()
+
+            // Tap Draw Distance Reset chip and verify default restoration clears the active badge.
+            val _ = composeRule.onNodeWithTag("phototools_draw_distance_reset")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+            assertEquals(RenderSettingBounds.DEFAULT_DRAW_DISTANCE_METERS, host.drawDistanceMeters.value, 0.01f)
+            composeRule.onNodeWithTag("phototools_accordion_active_look_quality", useUnmergedTree = true)
+                .assertDoesNotExist()
+
+            // Update Mesh LOD Factor via slider and verify host state + active badge.
+            val _ = composeRule.onNodeWithTag("phototools_lod_factor_slider")
+                .performScrollTo()
+                .performSemanticsAction(SemanticsActions.SetProgress) { setProgress ->
+                    val _ = setProgress(2.5f)
+                }
+            composeRule.waitForIdle()
+            assertEquals(2.5f, host.lodFactor.value, 0.01f)
+            val _ = composeRule.onNodeWithTag("phototools_accordion_active_look_quality", useUnmergedTree = true)
+                .assertExists()
+
+            // Tap Mesh LOD Factor Reset chip and verify default restoration clears the active badge.
+            val _ = composeRule.onNodeWithTag("phototools_lod_factor_reset")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+            assertEquals(RenderSettingBounds.DEFAULT_LOD_FACTOR, host.lodFactor.value, 0.01f)
+            composeRule.onNodeWithTag("phototools_accordion_active_look_quality", useUnmergedTree = true)
+                .assertDoesNotExist()
+        } finally {
+            host.setDrawDistanceMeters(RenderSettingBounds.DEFAULT_DRAW_DISTANCE_METERS)
+            host.setLodFactor(RenderSettingBounds.DEFAULT_LOD_FACTOR)
+            host.setAntiAliasingMode(AntiAliasingMode.DEFAULT)
+            host.setSsaoQuality(SsaoQuality.DEFAULT)
+            host.setSsrEnabled(false)
+        }
     }
 }

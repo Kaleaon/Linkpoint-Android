@@ -502,10 +502,8 @@ class GridWebViewStorageManager constructor(
                         removeProfileTimestampLocked(profileName)
                     }
                     val _ = backend.deleteProfile(profileName)
-                    updateSnapshotAfterGridClear(sanitizedKey, removeEntry = true)
-                } else {
-                    updateSnapshotAfterGridClear(sanitizedKey, removeEntry = false)
                 }
+                updateSnapshotAfterGridClear(sanitizedKey)
             },
         )
     }
@@ -572,7 +570,7 @@ class GridWebViewStorageManager constructor(
                     return@Runnable
                 }
                 purgeAndDeleteOrDeferProfileOnMainThread(profileName)
-                updateSnapshotAfterGridClear(sanitizedKey, removeEntry = snapshotActiveViews(profileName).isEmpty())
+                updateSnapshotAfterGridClear(sanitizedKey)
             },
         )
     }
@@ -672,15 +670,11 @@ class GridWebViewStorageManager constructor(
         )
     }
 
-    private fun updateSnapshotAfterGridClear(sanitizedKey: String, removeEntry: Boolean) {
+    private fun updateSnapshotAfterGridClear(sanitizedKey: String) {
         val current = storageSnapshot
         if (sanitizedKey !in current.perGridBytes) return
         val updatedPerGrid = LinkedHashMap(current.perGridBytes)
-        if (removeEntry) {
-            val _ = updatedPerGrid.remove(sanitizedKey)
-        } else {
-            updatedPerGrid[sanitizedKey] = 0L
-        }
+        val _ = updatedPerGrid.remove(sanitizedKey)
         storageSnapshot = WebViewStorageSnapshot(
             totalBytes = current.sharedBytes + updatedPerGrid.values.sum(),
             sharedBytes = current.sharedBytes,
@@ -831,14 +825,13 @@ class GridWebViewStorageManager constructor(
                         val attributedKey = inheritedGridKey
                             ?: gridKeyFromProfileName(child.name)
                             ?: if (current == root) prefStorePathToGridKey[child.name] else null
-                        if (attributedKey != null) {
-                            val _ = perGridBytes.putIfAbsent(attributedKey, 0L)
-                        }
                         stack.addLast(child to attributedKey)
                     } else {
                         val len = runCatching { child.length() }.getOrDefault(0L).coerceAtLeast(0L)
                         if (inheritedGridKey != null) {
-                            perGridBytes[inheritedGridKey] = (perGridBytes[inheritedGridKey] ?: 0L) + len
+                            if (len > 0L) {
+                                perGridBytes[inheritedGridKey] = (perGridBytes[inheritedGridKey] ?: 0L) + len
+                            }
                         } else {
                             sharedBytes += len
                         }

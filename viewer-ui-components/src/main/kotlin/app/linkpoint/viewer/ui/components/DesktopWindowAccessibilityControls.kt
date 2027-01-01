@@ -13,18 +13,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
@@ -46,9 +49,9 @@ const val DESKTOP_FLOATER_ACCESSIBLE_STEP_DP: Int = 24
 
 /**
  * Resolves the border for the desktop floater geometry popover from [look].
- * Returns `null` for [SurfaceTreatment.FROSTED] packs when [glassEnabled] is `true` and high
- * contrast is off so [ThemedSurface] renders its specular frosted rim, uses
- * [ResolvedLook.panelBorder] (`null` for borderless [CardStyle.TONAL] packs such as
+ * Returns `null` for [SurfaceTreatment.FROSTED] and [SurfaceTreatment.GLOSS] packs when
+ * [glassEnabled] is `true` and high contrast is off so [ThemedSurface] renders its specular rim,
+ * uses [ResolvedLook.panelBorder] (`null` for borderless [CardStyle.TONAL] packs such as
  * `M3_EXPRESSIVE`), and preserves the explicit `1.dp`-minimum [ResolvedLook.controlBorder] stroke
  * for non-tonal packs or reduced-effects / high-contrast fallbacks.
  */
@@ -56,7 +59,9 @@ fun resolveFloaterGeometryPopoverBorder(
     look: ResolvedLook,
     glassEnabled: Boolean = false,
 ): BorderStroke? = when {
-    look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled && !look.highContrast -> null
+    (look.surfaceTreatment == SurfaceTreatment.FROSTED || look.surfaceTreatment == SurfaceTreatment.GLOSS) &&
+        glassEnabled &&
+        !look.highContrast -> null
 
     look.look.card == CardStyle.TONAL -> look.panelBorder
 
@@ -313,11 +318,13 @@ fun DesktopWindowGeometryPopover(
             glassEnabled = glassEnabled,
         )
         ThemedSurface(
-            role = ThemedSurfaceRole.PANEL,
+            role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
             shape = look.panelShape,
             containerColor = look.panelSurface,
             border = resolveFloaterGeometryPopoverBorder(look, glassEnabled = glassEnabled),
+            useDefaultBorder = false,
             shadowElevation = popoverShadowElevation,
+            showTacticalChevronNotches = true,
             modifier = Modifier
                 .widthIn(min = 240.dp, max = 320.dp)
                 .accessibleOverlayPane(popoverTitle)
@@ -349,68 +356,70 @@ fun DesktopWindowGeometryPopover(
                 ThemedSectionTitle(
                     title = moveSectionLabel,
                 )
-                ThemedFlowActionRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
-                    verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ThemedIconButton(
-                        onClick = { applyStep(deltaXDp = -stepDp) },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .minimumInteractiveComponentSize()
-                            .testTag("floater_move_left_$panelId"),
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    ThemedFlowActionRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                        verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Nav.ChevronLeft,
-                            contentDescription = moveLeftLabel,
-                            tint = cs.onSurface,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    ThemedIconButton(
-                        onClick = { applyStep(deltaYDp = -stepDp) },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .minimumInteractiveComponentSize()
-                            .testTag("floater_move_up_$panelId"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Nav.ChevronUp,
-                            contentDescription = moveUpLabel,
-                            tint = cs.onSurface,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    ThemedIconButton(
-                        onClick = { applyStep(deltaYDp = stepDp) },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .minimumInteractiveComponentSize()
-                            .testTag("floater_move_down_$panelId"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Nav.ChevronDown,
-                            contentDescription = moveDownLabel,
-                            tint = cs.onSurface,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    ThemedIconButton(
-                        onClick = { applyStep(deltaXDp = stepDp) },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .minimumInteractiveComponentSize()
-                            .testTag("floater_move_right_$panelId"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Nav.ChevronRight,
-                            contentDescription = moveRightLabel,
-                            tint = cs.onSurface,
-                            modifier = Modifier.size(20.dp),
-                        )
+                        ThemedIconButton(
+                            onClick = { applyStep(deltaXDp = -stepDp) },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("floater_move_left_$panelId"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Nav.ChevronLeft,
+                                contentDescription = moveLeftLabel,
+                                tint = cs.onSurface,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        ThemedIconButton(
+                            onClick = { applyStep(deltaYDp = -stepDp) },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("floater_move_up_$panelId"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Nav.ChevronUp,
+                                contentDescription = moveUpLabel,
+                                tint = cs.onSurface,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        ThemedIconButton(
+                            onClick = { applyStep(deltaYDp = stepDp) },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("floater_move_down_$panelId"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Nav.ChevronDown,
+                                contentDescription = moveDownLabel,
+                                tint = cs.onSurface,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        ThemedIconButton(
+                            onClick = { applyStep(deltaXDp = stepDp) },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("floater_move_right_$panelId"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Nav.ChevronRight,
+                                contentDescription = moveRightLabel,
+                                tint = cs.onSurface,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
                 }
 

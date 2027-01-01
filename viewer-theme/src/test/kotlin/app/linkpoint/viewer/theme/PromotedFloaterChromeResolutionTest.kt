@@ -1,0 +1,231 @@
+package app.linkpoint.viewer.theme
+
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.TestTimeoutRule
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+/**
+ * Verifies dedicated [resolveFloaterChromeInternal] branches and [LayoutPackDesktopAdaptations]
+ * token parity for `COMPACT_DOCK`, `PSP_XMB`, and `WINAMP_CLASSIC`, WCAG 2.2 AA contrast floors
+ * across all 64 palettes (standard + high-contrast), and Win95 bevel non-regression.
+ */
+class PromotedFloaterChromeResolutionTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
+    @Test
+    fun desktopAdaptationTokensMatchCanonicalSpecForCompactWinampAndPspXmb() {
+        val compact = LayoutPacks.COMPACT.desktopAdaptation
+        assertEquals(4.dp, compact.windowChrome.panelRadius)
+        assertEquals(4.dp, compact.sweep.titleCapRadius)
+
+        val winamp = LayoutPacks.WINAMP.desktopAdaptation
+        assertEquals(2.dp, winamp.windowChrome.panelRadius)
+        assertEquals(2.dp, winamp.windowChrome.controlRadius)
+        assertEquals(2.dp, winamp.windowChrome.borderWidth)
+
+        val pspXmb = LayoutPacks.PSP_XMB.desktopAdaptation
+        assertEquals(999.dp, pspXmb.windowChrome.controlRadius)
+        assertEquals(1.dp, pspXmb.windowChrome.borderWidth)
+    }
+
+    @Test
+    fun compactDockResolvesCompactTitlebarMetricsAndFourDpRadius() {
+        val palette = Palettes.byKey("ink")
+        val scheme = buildLinkpointColorScheme(palette, LayoutPacks.COMPACT)
+        val extra = buildLinkpointExtraColors(palette, LayoutPacks.COMPACT, scheme)
+        val look = LookResolver.resolve(LayoutPacks.COMPACT, scheme, extra)
+
+        for (isActive in listOf(true, false)) {
+            for (isShaded in listOf(true, false)) {
+                val chrome = look.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
+                assertTrue(chrome.isCompactDockChrome)
+                assertFalse(chrome.isWinampClassicChrome)
+                assertFalse(chrome.isPspXmbChrome)
+                assertFalse(chrome.isBevelFrame)
+                assertEquals(4.dp, chrome.panelRadius)
+                assertEquals(RoundedCornerShape(4.dp), chrome.shape)
+                assertEquals(1.dp, chrome.borderWidth)
+                assertNotNull(chrome.border)
+                assertEquals(4.dp, chrome.titleBarGap)
+                assertEquals(
+                    PaddingValues(start = 6.dp, top = 0.dp, end = 4.dp, bottom = 0.dp),
+                    chrome.titleBarPadding,
+                )
+                assertEquals(0.04f, chrome.titleLetterSpacingEm, 0.0001f)
+            }
+        }
+    }
+
+    @Test
+    fun pspXmbResolvesFrostedOneDpFrameAndPillCaptionButtons() {
+        val palette = Palettes.byKey("ink")
+        val stdScheme = buildLinkpointColorScheme(palette, LayoutPacks.PSP_XMB, highContrast = false)
+        val stdExtra = buildLinkpointExtraColors(palette, LayoutPacks.PSP_XMB, stdScheme, highContrast = false)
+        val stdLook = LookResolver.resolve(LayoutPacks.PSP_XMB, stdScheme, stdExtra, highContrast = false)
+
+        for (isActive in listOf(true, false)) {
+            for (isShaded in listOf(true, false)) {
+                val chrome = stdLook.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
+                assertTrue(chrome.isPspXmbChrome)
+                assertFalse(chrome.isWinampClassicChrome)
+                assertFalse(chrome.isCompactDockChrome)
+                assertTrue("PSP_XMB standard floater must enable frosted glass chrome", chrome.isGlassChrome)
+                assertFalse(chrome.isBevelFrame)
+                assertEquals(1.dp, chrome.borderWidth)
+                assertNotNull(chrome.border)
+                assertEquals(FloaterActionButtonStyle.PILL, chrome.actionButtonStyle)
+                assertEquals(24.dp, chrome.actionButtonSize)
+                assertEquals(RoundedCornerShape(999.dp), chrome.actionButtonShape)
+                assertEquals(1.dp, chrome.actionButtonBorderWidth)
+                assertFalse(chrome.actionButtonUseBevel)
+            }
+        }
+
+        val hcScheme = buildLinkpointColorScheme(palette, LayoutPacks.PSP_XMB, highContrast = true)
+        val hcExtra = buildLinkpointExtraColors(palette, LayoutPacks.PSP_XMB, hcScheme, highContrast = true)
+        val hcLook = LookResolver.resolve(LayoutPacks.PSP_XMB, hcScheme, hcExtra, highContrast = true)
+        val hcChrome = hcLook.resolveFloaterChrome(isActive = true, isShaded = false)
+        assertTrue(hcChrome.isPspXmbChrome)
+        assertFalse("PSP_XMB high-contrast floater must degrade frosted glass chrome", hcChrome.isGlassChrome)
+        assertEquals(2.dp, hcChrome.borderWidth)
+        assertEquals(FloaterActionButtonStyle.PILL, hcChrome.actionButtonStyle)
+        assertEquals(RoundedCornerShape(999.dp), hcChrome.actionButtonShape)
+    }
+
+    @Test
+    fun winampClassicDecouplesFromWin95BevelFrameWhilePreservingNonFloaterIsSharpBevel() {
+        assertTrue(
+            "Non-floater LookResolver.isSharpBevel must remain true for WINAMP",
+            LookResolver.isSharpBevel(LayoutPacks.WINAMP),
+        )
+
+        val palette = Palettes.byKey("ink")
+        val scheme = buildLinkpointColorScheme(palette, LayoutPacks.WINAMP)
+        val extra = buildLinkpointExtraColors(palette, LayoutPacks.WINAMP, scheme)
+        val look = LookResolver.resolve(LayoutPacks.WINAMP, scheme, extra)
+
+        for (isActive in listOf(true, false)) {
+            for (isShaded in listOf(true, false)) {
+                val chrome = look.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
+                assertTrue(chrome.isWinampClassicChrome)
+                assertFalse(chrome.isPspXmbChrome)
+                assertFalse(chrome.isCompactDockChrome)
+                assertFalse("WINAMP floater must not enter Win95 isBevelFrame path", chrome.isBevelFrame)
+                assertEquals(2.dp, chrome.panelRadius)
+                assertEquals(2.dp, chrome.controlRadius)
+                assertEquals(RoundedCornerShape(2.dp), chrome.shape)
+                assertEquals(2.dp, chrome.borderWidth)
+                assertNotNull("WINAMP floater must render explicit 2dp frame border", chrome.border)
+                assertEquals(FloaterActionButtonStyle.OUTLINED, chrome.actionButtonStyle)
+                assertEquals(24.dp, chrome.actionButtonSize)
+                assertEquals(RoundedCornerShape(2.dp), chrome.actionButtonShape)
+                assertEquals(1.dp, chrome.actionButtonBorderWidth)
+                assertFalse(chrome.actionButtonUseBevel)
+                assertTrue(
+                    "WINAMP caption button alpha must be at least 0.92f (actual=${chrome.actionButtonAlpha})",
+                    chrome.actionButtonAlpha >= 0.92f,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun win95PreservesSharpBevelFloaterChrome() {
+        val palette = Palettes.byKey("win95_classic")
+        val scheme = buildLinkpointColorScheme(palette, LayoutPacks.WIN95)
+        val extra = buildLinkpointExtraColors(palette, LayoutPacks.WIN95, scheme)
+        val look = LookResolver.resolve(LayoutPacks.WIN95, scheme, extra)
+        val chrome = look.resolveFloaterChrome(isActive = true, isShaded = false)
+
+        assertTrue(chrome.isBevelFrame)
+        assertTrue(chrome.isTitlebarChrome)
+        assertFalse(chrome.isWinampClassicChrome)
+        assertEquals(RectangleShape, chrome.shape)
+        assertNull(chrome.border)
+        assertEquals(FloaterActionButtonStyle.BEVEL, chrome.actionButtonStyle)
+        assertEquals(28.dp, chrome.actionButtonSize)
+        assertEquals(RectangleShape, chrome.actionButtonShape)
+        assertTrue(chrome.actionButtonUseBevel)
+    }
+
+    @Test
+    fun promotedPacksMeetWcagContrastFloorsAcrossAllPalettesInStandardAndHighContrastModes() {
+        val packs = listOf(LayoutPacks.COMPACT, LayoutPacks.PSP_XMB, LayoutPacks.WINAMP)
+        for (pack in packs) {
+            for (palette in Palettes.ALL) {
+                for (highContrast in listOf(false, true)) {
+                    val textFloor = ColorContrast.textFloor(highContrast)
+                    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+                    val scheme = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack, scheme, highContrast = highContrast)
+                    val look = LookResolver.resolve(pack, scheme, extra, highContrast = highContrast)
+
+                    for (isActive in listOf(true, false)) {
+                        val chrome = look.resolveFloaterChrome(isActive = isActive, isShaded = false)
+                        val tag = "${pack.key} x ${palette.key} (hc=$highContrast, active=$isActive)"
+                        val opaqueTitleBg = ColorContrast.compositeOver(chrome.titleBarBackground, chrome.windowSurface)
+
+                        val titleContrast = ColorContrast.contrastRatio(chrome.titleBarForeground, opaqueTitleBg)
+                        assertTrue(
+                            "$tag titlebar text contrast $titleContrast < $textFloor",
+                            titleContrast >= textFloor,
+                        )
+
+                        if (chrome.isWinampClassicChrome && !highContrast) {
+                            val topGrad = ColorContrast.compositeOver(
+                                ColorContrast.WHITE.copy(alpha = 0.10f),
+                                opaqueTitleBg,
+                            )
+                            val bottomGrad = ColorContrast.compositeOver(
+                                ColorContrast.BLACK.copy(alpha = 0.28f),
+                                opaqueTitleBg,
+                            )
+                            val midGrad = ColorContrast.blend(topGrad, bottomGrad, 0.5f)
+                            assertTrue(
+                                "$tag Winamp mid-gradient text contrast < $textFloor",
+                                ColorContrast.contrastRatio(chrome.titleBarForeground, midGrad) >= textFloor,
+                            )
+                            val dividerContrast = ColorContrast.contrastRatio(
+                                chrome.headerSecondaryRuleColor,
+                                opaqueTitleBg,
+                            )
+                            assertTrue(
+                                "$tag Winamp titlebar bottom divider contrast $dividerContrast < $chromeFloor",
+                                dividerContrast >= chromeFloor,
+                            )
+                        }
+
+                        val borderColor = requireNotNull(chrome.border?.brush as? SolidColor).value
+                        val borderContrast = ColorContrast.contrastRatio(borderColor, chrome.windowSurface)
+                        assertTrue(
+                            "$tag border contrast $borderContrast < $chromeFloor",
+                            borderContrast >= chromeFloor,
+                        )
+
+                        val compositedBtnFg = ColorContrast.compositeOver(
+                            chrome.actionButtonForeground.copy(alpha = chrome.actionButtonAlpha),
+                            opaqueTitleBg,
+                        )
+                        val btnContrast = ColorContrast.contrastRatio(compositedBtnFg, opaqueTitleBg)
+                        assertTrue(
+                            "$tag caption button contrast $btnContrast < $textFloor",
+                            btnContrast >= textFloor,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

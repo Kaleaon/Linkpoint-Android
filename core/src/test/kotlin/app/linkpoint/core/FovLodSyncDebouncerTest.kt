@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.scene.FovLodSyncDebouncer
+import app.linkpoint.core.scene.FovZoomPolicy
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -67,5 +68,57 @@ class FovLodSyncDebouncerTest {
         debouncer.reset()
         // First evaluation after reset re-establishes the baseline without firing immediately.
         assertFalse(debouncer.shouldTriggerSync(18f, 200_000_000L))
+    }
+
+    @Test
+    fun policyOverridesWidenThresholdsAndIntervalsOnConstrainedDevices() {
+        val debouncer = FovLodSyncDebouncer()
+        val constrained = FovZoomPolicy.CONSTRAINED
+        assertFalse(debouncer.shouldTriggerSync(60f, 0L, constrained))
+
+        // 3° change is below CONSTRAINED 4° threshold even after waiting well past debounce delay.
+        assertFalse(debouncer.shouldTriggerSync(57f, 1_000_000_000L, constrained))
+        debouncer.recordSynced(60f, 1_000_000_000L, constrained)
+
+        // 10° discrete jump does not fire at baseline 120ms, fires at CONSTRAINED 250ms.
+        assertFalse(debouncer.shouldTriggerSync(50f, 1_050_000_000L, constrained))
+        assertFalse(debouncer.shouldTriggerSync(50f, 1_200_000_000L, constrained))
+        assertTrue(debouncer.shouldTriggerSync(50f, 1_300_000_000L, constrained))
+        debouncer.recordSynced(50f, 1_300_000_000L, constrained)
+
+        // Continuous drag waits until CONSTRAINED maxDeferIntervalNs (600ms), not baseline 300ms.
+        assertFalse(debouncer.shouldTriggerSync(44f, 1_450_000_000L, constrained))
+        assertFalse(debouncer.shouldTriggerSync(38f, 1_600_000_000L, constrained))
+        assertFalse(debouncer.shouldTriggerSync(32f, 1_750_000_000L, constrained))
+        assertTrue(debouncer.shouldTriggerSync(26f, 1_900_000_000L, constrained))
+    }
+
+    @Test
+    fun hardLoadSheddingSuppressesZoomDragsAndAllowsOneDownwardTransitionPass() {
+        val debouncer = FovLodSyncDebouncer()
+        // Baseline at 60° under UNRESTRICTED, then zoom to 15° and sync.
+        assertFalse(debouncer.shouldTriggerSync(60f, 0L, FovZoomPolicy.UNRESTRICTED))
+        assertFalse(debouncer.shouldTriggerSync(15f, 50_000_000L, FovZoomPolicy.UNRESTRICTED))
+        assertTrue(debouncer.shouldTriggerSync(15f, 200_000_000L, FovZoomPolicy.UNRESTRICTED))
+        debouncer.recordSynced(15f, 200_000_000L, FovZoomPolicy.UNRESTRICTED)
+
+        // Transitioning FULL -> CONSERVE while zoomed at 15° allows ONE downward sync pass
+        // so already-promoted meshes step back down instead of staying stuck at high LOD.
+        assertTrue(debouncer.shouldTriggerSync(15f, 216_000_000L, FovZoomPolicy.HARD_LOAD_SHEDDING))
+        debouncer.recordSynced(15f, 216_000_000L, FovZoomPolicy.HARD_LOAD_SHEDDING)
+
+        // Subsequent zoom drags under CONSERVE never trigger forceSync.
+        assertFalse(debouncer.shouldTriggerSync(30f, 500_000_000L, FovZoomPolicy.HARD_LOAD_SHEDDING))
+        assertFalse(debouncer.shouldTriggerSync(60f, 1_000_000_000L, FovZoomPolicy.HARD_LOAD_SHEDDING))
+        assertFalse(debouncer.shouldTriggerSync(15f, 2_000_000_000L, FovZoomPolicy.HARD_LOAD_SHEDDING))
+    }
+
+    @Test
+    fun hardLoadSheddingFromDefaultFovNeverTriggersOnTelephotoZoom() {
+        val debouncer = FovLodSyncDebouncer()
+        assertFalse(debouncer.shouldTriggerSync(60f, 0L, FovZoomPolicy.HARD_LOAD_SHEDDING))
+        assertFalse(debouncer.shouldTriggerSync(30f, 200_000_000L, FovZoomPolicy.HARD_LOAD_SHEDDING))
+        assertFalse(debouncer.shouldTriggerSync(15f, 500_000_000L, FovZoomPolicy.HARD_LOAD_SHEDDING))
+        assertFalse(debouncer.shouldTriggerSync(15f, 2_000_000_000L, FovZoomPolicy.HARD_LOAD_SHEDDING))
     }
 }

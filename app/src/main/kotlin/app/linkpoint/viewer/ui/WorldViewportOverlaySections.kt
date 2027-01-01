@@ -583,6 +583,7 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
     } else {
         0.dp
     }
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     return WorldHudBaseMetrics(
         maxWidth = maxWidth,
         maxHeight = maxHeight,
@@ -636,6 +637,7 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
             measuredTopEndHeightDp = with(density) { topEndHudHeightPx.toDp() },
             extraHorizontalPadding = extraHudPadH,
             extraTopPadding = extraHudPadTop,
+            isRtl = isRtl,
         ),
         unconsumedHudImeBottomInsetDp = 0.dp,
         showArPassthroughHud = showArPassthroughHud,
@@ -1430,11 +1432,13 @@ private fun WorldScreenState.WorldStandardRadarAndHudSlot(
                 (hud2dEditLayoutMode && hudVisibility.showSoundRadar)
             )
     val windowPosture = LocalWindowPosture.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val soundRadarObstacles = if (soundRadarVisible) {
         resolveSoundRadarObstacleRects(
             state = state,
             keypadActive = keypadActive,
             windowPosture = windowPosture,
+            isRtl = isRtl,
         )
     } else {
         emptyList()
@@ -1505,6 +1509,7 @@ private fun WorldScreenState.resolveSoundRadarObstacleRects(
     state: WorldHudOverlayResolvedState,
     keypadActive: Boolean,
     windowPosture: WindowPostureState = WindowPostureState.FLAT,
+    isRtl: Boolean = false,
 ): List<HudRect> {
     val base = state.base
     val macroDesktop = state.macroDesktop
@@ -1564,7 +1569,12 @@ private fun WorldScreenState.resolveSoundRadarObstacleRects(
             minimapBudget = minimapClusters.minimapClearance.minimapBudget,
             extraHorizontalInsetDp = base.extraHudPadH,
             minimapEndPadding = macroDesktop.minimapDensityTokens.listSpacing,
-            sideToolbarEndClearanceDp = base.sideToolbarReserves.rightReservedWidthDp,
+            sideToolbarEndClearanceDp = if (isRtl) {
+                base.sideToolbarReserves.leftReservedWidthDp
+            } else {
+                base.sideToolbarReserves.rightReservedWidthDp
+            },
+            isRtl = isRtl,
         )
     } else {
         null

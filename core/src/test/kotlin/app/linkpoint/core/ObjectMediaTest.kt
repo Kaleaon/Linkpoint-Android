@@ -10,6 +10,7 @@ import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.MediaVersion
@@ -21,7 +22,9 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -148,6 +151,7 @@ class ObjectMediaTest {
     @Test fun requestPayloadRoundTripsThroughLlsdXml() {
         val xml = Llsd.toXml(ObjectMedia.requestPayload(UUID(1, 2), version1))
         val parsed = Llsd.parseXml(xml) as Map<*, *>
+        assertEquals("GET", parsed["verb"])
         assertEquals(UUID(1, 2), parsed["object_id"])
         assertEquals(version1, parsed["media_version"])
     }
@@ -560,23 +564,25 @@ class ObjectMediaTest {
 
                 objectMediaUrl -> {
                     val payload = Llsd.parseXml(body).asLlsdMap()!!
-                    if (payload["verb"] == "UPDATE") {
-                        postedPayloads += payload
-                        if (failNextPost) {
-                            HttpResponse(500, "Simulated failure".toByteArray())
-                        } else {
-                            HttpResponse(
-                                200,
-                                Llsd.toXml(
-                                    mapOf(
-                                        "object_media_data" to payload["object_media_data"],
-                                        "media_version" to "x-mv:0000000002/$objId",
-                                    ),
-                                ).toByteArray(),
-                            )
+                    when (payload["verb"]) {
+                        "UPDATE" -> {
+                            postedPayloads += payload
+                            if (failNextPost) {
+                                HttpResponse(500, "Simulated failure".toByteArray())
+                            } else {
+                                HttpResponse(
+                                    200,
+                                    Llsd.toXml(
+                                        mapOf(
+                                            "object_media_data" to payload["object_media_data"],
+                                            "media_version" to "x-mv:0000000002/$objId",
+                                        ),
+                                    ).toByteArray(),
+                                )
+                            }
                         }
-                    } else {
-                        HttpResponse(
+
+                        "GET" -> HttpResponse(
                             200,
                             Llsd.toXml(
                                 mapOf(
@@ -585,6 +591,8 @@ class ObjectMediaTest {
                                 ),
                             ).toByteArray(),
                         )
+
+                        else -> HttpResponse(400, "Invalid or missing verb".toByteArray())
                     }
                 }
 
@@ -666,6 +674,393 @@ class ObjectMediaTest {
                 assertFalse("Face 4 hasMedia must roll back to false", rolledBackObj.textures.face(4).hasMedia)
                 assertEquals(m0, rolledBackObj.mediaEntries[0])
                 assertNull(rolledBackObj.mediaEntries[4])
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test fun viewerSessionFetchObjectMediaSendsGetVerbAndAppliesEntriesToSceneStore() = runBlocking {
+        val seedCapUrl = "https://sim.example.invalid/cap/seed"
+        val objectMediaUrl = "https://sim.example.invalid/cap/ObjectMedia"
+        val objId = UUID.fromString("12345678-1234-5678-9abc-def012345678")
+        val localId = 77L
+        val postedPayloads = CopyOnWriteArrayList<Map<String, Any?>>()
+        val expectedFace0 = MediaEntry(
+            homeUrl = "https://hud.example.org/home",
+            currentUrl = "https://hud.example.org/panel",
+            autoPlay = true,
+            widthPx = 1024,
+            heightPx = 512,
+        )
+        val expectedFace2 = MediaEntry(
+            homeUrl = "https://hud.example.org/secondary",
+            currentUrl = "https://hud.example.org/secondary",
+            widthPx = 512,
+            heightPx = 256,
+        )
+
+        val fakeHttp = FakeHttp { url, body ->
+            when (url) {
+                seedCapUrl -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("ObjectMedia" to objectMediaUrl)).toByteArray(),
+                )
+
+                objectMediaUrl -> {
+                    val payload = Llsd.parseXml(body).asLlsdMap().orEmpty()
+                    val _ = postedPayloads.add(payload)
+                    if (payload["verb"] != "GET") {
+                        HttpResponse(400, "Missing or invalid verb".toByteArray())
+                    } else {
+                        HttpResponse(
+                            200,
+                            Llsd.toXml(
+                                mapOf(
+                                    "object_media_data" to listOf(
+                                        ObjectMedia.serializeEntry(expectedFace0),
+                                        null,
+                                        ObjectMedia.serializeEntry(expectedFace2),
+                                    ),
+                                    "media_version" to version1,
+                                ),
+                            ).toByteArray(),
+                        )
+                    }
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            val sc = liveIoTestScope()
+            val session = createTestViewerSession(fakeHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, seedCap = seedCapUrl))
+                val _ = session.capabilities.awaitStateValue(what = "ObjectMedia capability") { caps ->
+                    caps["ObjectMedia"]
+                }
+
+                sim.inject(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        ObjectPackets.full(
+                            ObjectSpec(
+                                localId = localId,
+                                fullId = objId,
+                                position = Vec3(128f, 128f, 25f),
+                                mediaVersion = version1,
+                            ),
+                        ),
+                        reliable = true,
+                    ),
+                )
+
+                val appliedObj = session.scene.awaitSceneValue(what = "ObjectMedia GET entries applied") { store ->
+                    store.findByFullId(objId)?.takeIf { it.mediaEntries.isNotEmpty() }
+                }
+
+                assertEquals(1, postedPayloads.size)
+                assertEquals("GET", postedPayloads[0]["verb"])
+                assertEquals(objId, postedPayloads[0]["object_id"])
+                assertEquals(version1, postedPayloads[0]["media_version"])
+
+                assertEquals(listOf(expectedFace0, null, expectedFace2), appliedObj.mediaEntries)
+                assertEquals(version1, appliedObj.mediaVersion)
+                assertEquals(3, appliedObj.mediaTextureIds.size)
+                assertNotEquals(ObjectMedia.NULL_ID, appliedObj.mediaTextureIds[0])
+                assertEquals(ObjectMedia.NULL_ID, appliedObj.mediaTextureIds[1])
+                assertNotEquals(ObjectMedia.NULL_ID, appliedObj.mediaTextureIds[2])
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test fun viewerSessionPostMediaNavigatePreservesEntriesAndAppliesVersionOnVersionOnlyResponse() = runBlocking {
+        val objId = UUID.randomUUID()
+        val localId = 5L
+        val seedCapUrl = "http://127.0.0.1:9201/cap/seed"
+        val navigateCapUrl = "http://127.0.0.1:9201/cap/ObjectMediaNavigate"
+        val postedPayloads = CopyOnWriteArrayList<Map<String, Any?>>()
+        val fakeHttp = FakeHttp { url, body ->
+            when (url) {
+                seedCapUrl -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("ObjectMediaNavigate" to navigateCapUrl)).toByteArray(Charsets.UTF_8),
+                )
+
+                navigateCapUrl -> {
+                    val _ = postedPayloads.add(Llsd.parseXml(body).asLlsdMap().orEmpty())
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("media_version" to version2)).toByteArray(Charsets.UTF_8),
+                    )
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            val sc = liveIoTestScope()
+            val session = createTestViewerSession(fakeHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, seedCap = seedCapUrl))
+                val _ = session.scene.awaitObject(localId)
+                session.scene.updateObjectLocal(localId) { it.copy(fullId = objId) }
+                val face0 = MediaEntry(
+                    homeUrl = "https://example.org/home0",
+                    currentUrl = "https://example.org/home0",
+                    autoPlay = true,
+                    widthPx = 1024,
+                    heightPx = 512,
+                )
+                val face1 = MediaEntry(
+                    homeUrl = "https://example.org/home1",
+                    currentUrl = "https://example.org/home1",
+                    widthPx = 512,
+                    heightPx = 512,
+                )
+                val initialEntries = listOf(face0, face1)
+                session.scene.applyObjectMedia(objId, initialEntries, version1)
+                session.startObjectMedia(objId, initialEntries)
+                val initialTextureIds = session.scene.get(localId)!!.mediaTextureIds
+                assertEquals(2, initialTextureIds.size)
+                assertNotEquals(ObjectMedia.NULL_ID, initialTextureIds[0])
+                assertNotEquals(ObjectMedia.NULL_ID, initialTextureIds[1])
+                val initialFace1Impl = session.mediaImplFor(objId, 1)
+                assertNotNull(initialFace1Impl)
+
+                val _ = session.capabilities.awaitStateValue(what = "ObjectMediaNavigate capability") { caps ->
+                    caps["ObjectMediaNavigate"]
+                }
+
+                val navigatedUrl = "https://example.org/page-2"
+                val navResult = session.onMediaLocationChanged(objId, 0, navigatedUrl, isOwner = true, isGroupMember = false)
+                assertEquals(MediaNavigateResult.Allowed, navResult)
+
+                val updatedObj = withTimeout(5_000L) {
+                    session.scene.observeObjectMedia(objId).first { it?.mediaVersion == version2 }!!
+                }
+                assertEquals(1, postedPayloads.size)
+                assertEquals(version2, updatedObj.mediaVersion)
+                assertEquals(listOf(face0.copy(currentUrl = navigatedUrl), face1), updatedObj.mediaEntries)
+                assertEquals(initialTextureIds, updatedObj.mediaTextureIds)
+
+                val face0Impl = session.mediaImplFor(objId, 0)
+                assertNotNull(face0Impl)
+                assertEquals(navigatedUrl, face0Impl!!.currentUrl)
+                assertEquals(initialTextureIds[0], face0Impl.mediaTextureId)
+                assertEquals(initialFace1Impl, session.mediaImplFor(objId, 1))
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test fun viewerSessionPostMediaNavigateAppliesFullObjectMediaDataResponse() = runBlocking {
+        val objId = UUID.randomUUID()
+        val localId = 5L
+        val seedCapUrl = "http://127.0.0.1:9202/cap/seed"
+        val navigateCapUrl = "http://127.0.0.1:9202/cap/ObjectMediaNavigate"
+        val serverRedirectUrl = "https://example.org/server-canonical"
+        val serverFace0 = MediaEntry(
+            homeUrl = "https://example.org/home0",
+            currentUrl = serverRedirectUrl,
+            autoPlay = true,
+            widthPx = 1024,
+            heightPx = 512,
+        )
+        val fakeHttp = FakeHttp { url, _ ->
+            when (url) {
+                seedCapUrl -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("ObjectMediaNavigate" to navigateCapUrl)).toByteArray(Charsets.UTF_8),
+                )
+
+                navigateCapUrl -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "media_version" to version2,
+                            "object_media_data" to listOf(ObjectMedia.serializeEntry(serverFace0), null),
+                        ),
+                    ).toByteArray(Charsets.UTF_8),
+                )
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            val sc = liveIoTestScope()
+            val session = createTestViewerSession(fakeHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, seedCap = seedCapUrl))
+                val _ = session.scene.awaitObject(localId)
+                session.scene.updateObjectLocal(localId) { it.copy(fullId = objId) }
+                val face0 = MediaEntry(
+                    homeUrl = "https://example.org/home0",
+                    currentUrl = "https://example.org/home0",
+                    autoPlay = true,
+                    widthPx = 1024,
+                    heightPx = 512,
+                )
+                val face1 = MediaEntry(
+                    homeUrl = "https://example.org/home1",
+                    currentUrl = "https://example.org/home1",
+                    widthPx = 512,
+                    heightPx = 512,
+                )
+                val initialEntries = listOf(face0, face1)
+                session.scene.applyObjectMedia(objId, initialEntries, version1)
+                session.startObjectMedia(objId, initialEntries)
+                val initialTextureIds = session.scene.get(localId)!!.mediaTextureIds
+
+                val _ = session.capabilities.awaitStateValue(what = "ObjectMediaNavigate capability") { caps ->
+                    caps["ObjectMediaNavigate"]
+                }
+
+                val navResult = session.onMediaLocationChanged(objId, 0, "https://example.org/requested", isOwner = true, isGroupMember = false)
+                assertEquals(MediaNavigateResult.Allowed, navResult)
+
+                val updatedObj = withTimeout(5_000L) {
+                    session.scene.observeObjectMedia(objId).first { it?.mediaVersion == version2 }!!
+                }
+                val _ = withTimeout(5_000L) {
+                    session.mediaState.mediaImplRevision.first { session.mediaImplFor(objId, 1) == null }
+                }
+                assertEquals(version2, updatedObj.mediaVersion)
+                assertEquals(listOf(serverFace0, null), updatedObj.mediaEntries)
+                assertEquals(listOf(initialTextureIds[0], ObjectMedia.NULL_ID), updatedObj.mediaTextureIds)
+
+                val face0Impl = session.mediaImplFor(objId, 0)
+                assertNotNull(face0Impl)
+                assertEquals(serverRedirectUrl, face0Impl!!.currentUrl)
+                assertEquals(initialTextureIds[0], face0Impl.mediaTextureId)
+                assertNull(session.mediaImplFor(objId, 1))
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test fun viewerSessionPostMediaNavigateIgnoresStaleVersionAndNonMapResponses() = runBlocking {
+        val objId = UUID.randomUUID()
+        val localId = 5L
+        val seedCapUrl = "http://127.0.0.1:9203/cap/seed"
+        val navigateCapUrl = "http://127.0.0.1:9203/cap/ObjectMediaNavigate"
+        val version3 = "x-mv:0000000003/$updateId"
+        val staleEntry = MediaEntry(
+            homeUrl = "https://stale.example.org/home",
+            currentUrl = "https://stale.example.org/stale",
+            widthPx = 256,
+            heightPx = 256,
+        )
+        val postedUrls = CopyOnWriteArrayList<String>()
+        val fakeHttp = FakeHttp { url, body ->
+            when (url) {
+                seedCapUrl -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("ObjectMediaNavigate" to navigateCapUrl)).toByteArray(Charsets.UTF_8),
+                )
+
+                navigateCapUrl -> {
+                    val req = Llsd.parseXml(body).asLlsdMap().orEmpty()
+                    val reqUrl = req["current_url"] as? String ?: ""
+                    val _ = postedUrls.add(reqUrl)
+                    when (reqUrl) {
+                        "https://example.org/v2" -> HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("media_version" to version2)).toByteArray(Charsets.UTF_8),
+                        )
+
+                        "https://example.org/ack-bool" -> HttpResponse(
+                            200,
+                            Llsd.toXml(true).toByteArray(Charsets.UTF_8),
+                        )
+
+                        "https://example.org/stale-v2" -> HttpResponse(
+                            200,
+                            Llsd.toXml(
+                                mapOf(
+                                    "media_version" to version2,
+                                    "object_media_data" to listOf(ObjectMedia.serializeEntry(staleEntry)),
+                                ),
+                            ).toByteArray(Charsets.UTF_8),
+                        )
+
+                        "https://example.org/v3" -> HttpResponse(
+                            200,
+                            Llsd.toXml(mapOf("media_version" to version3)).toByteArray(Charsets.UTF_8),
+                        )
+
+                        else -> HttpResponse(400, ByteArray(0))
+                    }
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            val sc = liveIoTestScope()
+            val session = createTestViewerSession(fakeHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, seedCap = seedCapUrl))
+                val _ = session.scene.awaitObject(localId)
+                session.scene.updateObjectLocal(localId) { it.copy(fullId = objId) }
+                val face0 = MediaEntry(
+                    homeUrl = "https://example.org/home0",
+                    currentUrl = "https://example.org/home0",
+                    widthPx = 1024,
+                    heightPx = 512,
+                )
+                session.scene.applyObjectMedia(objId, listOf(face0), version1)
+                session.startObjectMedia(objId, listOf(face0))
+                val initialTextureIds = session.scene.get(localId)!!.mediaTextureIds
+
+                val _ = session.capabilities.awaitStateValue(what = "ObjectMediaNavigate capability") { caps ->
+                    caps["ObjectMediaNavigate"]
+                }
+
+                assertEquals(
+                    MediaNavigateResult.Allowed,
+                    session.onMediaLocationChanged(objId, 0, "https://example.org/v2", isOwner = true, isGroupMember = false),
+                )
+                val _ = withTimeout(5_000L) {
+                    session.scene.observeObjectMedia(objId).first { it?.mediaVersion == version2 }
+                }
+
+                // Non-map boolean acknowledgment must not alter SceneStore or mediaImpls.
+                assertEquals(
+                    MediaNavigateResult.Allowed,
+                    session.onMediaLocationChanged(objId, 0, "https://example.org/ack-bool", isOwner = true, isGroupMember = false),
+                )
+                // Equal/stale version must be ignored by ObjectMedia.isNewerVersion.
+                assertEquals(
+                    MediaNavigateResult.Allowed,
+                    session.onMediaLocationChanged(objId, 0, "https://example.org/stale-v2", isOwner = true, isGroupMember = false),
+                )
+                // Subsequent newer version confirms prior responses did not corrupt SceneStore.
+                assertEquals(
+                    MediaNavigateResult.Allowed,
+                    session.onMediaLocationChanged(objId, 0, "https://example.org/v3", isOwner = true, isGroupMember = false),
+                )
+                val finalObj = withTimeout(5_000L) {
+                    session.scene.observeObjectMedia(objId).first { it?.mediaVersion == version3 }!!
+                }
+                assertEquals(4, postedUrls.size)
+                assertEquals(version3, finalObj.mediaVersion)
+                assertEquals(listOf(face0.copy(currentUrl = "https://example.org/v3")), finalObj.mediaEntries)
+                assertEquals(initialTextureIds, finalObj.mediaTextureIds)
+                assertEquals("https://example.org/v3", session.mediaImplFor(objId, 0)?.currentUrl)
             } finally {
                 session.logout()
                 sc.cancel()

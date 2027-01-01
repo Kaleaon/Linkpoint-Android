@@ -12,12 +12,16 @@
     <string name="automation_banner_fallback_parcel">구획</string>
     <string name="automation_banner_fallback_region">지역</string>
     <string name="automation_banner_trigger_app_background">앱이 백그라운드로 이동하여 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_battery_at_least">배터리가 %2$d%%에 도달하여 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_battery_below">배터리가 %2$d%%로 떨어져 %1$s이(가) 실행되었습니다</string>
     <string name="automation_banner_trigger_battery_saver">절전 모드가 활성화되어 %1$s이(가) 실행되었습니다</string>
     <string name="automation_banner_trigger_bt_connected">블루투스 오디오가 연결되어 %1$s이(가) 실행되었습니다</string>
     <string name="automation_banner_trigger_bt_connected_device">블루투스 오디오(%2$s)가 연결되어 %1$s이(가) 실행되었습니다</string>
     <string name="automation_banner_trigger_bt_disconnected">블루투스 오디오가 연결 해제되어 %1$s이(가) 실행되었습니다</string>
     <string name="automation_banner_trigger_car_connected">Android Auto가 연결되어 %1$s이(가) 실행되었습니다</string>
     <string name="automation_banner_trigger_car_disconnected">Android Auto가 연결 해제되어 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_charger_connected">충전기가 연결되어 %1$s이(가) 실행되었습니다</string>
+    <string name="automation_banner_trigger_charger_disconnected">충전기가 분리되어 %1$s이(가) 실행되었습니다</string>
     <plurals name="automation_banner_trigger_crowd_count_high">
         <item quantity="other">주변 아바타 수가 %2$d명에 도달하여 %1$s이(가) 실행되었습니다</item>
     </plurals>

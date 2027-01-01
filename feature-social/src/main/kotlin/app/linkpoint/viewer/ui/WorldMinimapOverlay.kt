@@ -4,7 +4,12 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculateCentroidSize
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,6 +63,7 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -105,6 +111,7 @@ import app.linkpoint.viewer.theme.MINIMAP_OVERLAY_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.RadarPerimeterStyle
 import app.linkpoint.viewer.theme.RadarRingStyle
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
@@ -118,12 +125,15 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.pipBoyMapBackdropColor
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
 import java.util.UUID
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -215,6 +225,8 @@ fun WorldMinimapOverlay(
     parcelOverlay: ParcelOverlayGrid = ParcelOverlayGrid.EMPTY,
     sceneObjects: List<MiniMapObjectDot> = emptyList(),
     onPan: (panOffsetX: Float, panOffsetY: Float) -> Unit = { _, _ -> },
+    onPinchZoom: (spanMeters: Float, panOffsetX: Float, panOffsetY: Float) -> Unit = { _, _, _ -> },
+    onCommitZoomSpan: (spanMeters: Float) -> Unit = {},
     onRecenter: () -> Unit = {},
     onToggleAutoCenter: (Boolean) -> Unit = {},
     onToggleChatRings: (Boolean) -> Unit = {},
@@ -281,6 +293,8 @@ fun WorldMinimapOverlay(
         parcelOverlay = parcelOverlay,
         sceneObjectsState = sceneObjectsState,
         onPan = onPan,
+        onPinchZoom = onPinchZoom,
+        onCommitZoomSpan = onCommitZoomSpan,
         onRecenter = onRecenter,
         onToggleAutoCenter = onToggleAutoCenter,
         onToggleChatRings = onToggleChatRings,
@@ -352,6 +366,8 @@ fun WorldMinimapOverlay(
     parcelOverlay: ParcelOverlayGrid = ParcelOverlayGrid.EMPTY,
     sceneObjectsState: State<List<MiniMapObjectDot>> = EmptySceneObjectsState,
     onPan: (panOffsetX: Float, panOffsetY: Float) -> Unit = { _, _ -> },
+    onPinchZoom: (spanMeters: Float, panOffsetX: Float, panOffsetY: Float) -> Unit = { _, _, _ -> },
+    onCommitZoomSpan: (spanMeters: Float) -> Unit = {},
     onRecenter: () -> Unit = {},
     onToggleAutoCenter: (Boolean) -> Unit = {},
     onToggleChatRings: (Boolean) -> Unit = {},
@@ -390,7 +406,7 @@ fun WorldMinimapOverlay(
     val currentCameraYawRadState by rememberUpdatedState(cameraYawRadState)
     val currentPanOffsetX by rememberUpdatedState(state.panOffsetX)
     val currentPanOffsetY by rememberUpdatedState(state.panOffsetY)
-    val currentZoom by rememberUpdatedState(state.zoom)
+    val currentSpanMeters by rememberUpdatedState(state.effectiveSpanMeters)
     val currentRotateWithCamera by rememberUpdatedState(state.rotateWithCamera)
     val currentOnTapWalk by rememberUpdatedState(onTapWalk)
     val currentPerformUiAudio by rememberUpdatedState(LocalUiAudioFeedback.current)
@@ -399,6 +415,10 @@ fun WorldMinimapOverlay(
     val currentOnLongPressDropPin by rememberUpdatedState(onLongPressDropPin)
     val currentRegionPins by rememberUpdatedState(state.regionPins)
     val currentOnPan by rememberUpdatedState(onPan)
+    val currentOnPinchZoom by rememberUpdatedState(onPinchZoom)
+    val currentOnCommitZoomSpan by rememberUpdatedState(onCommitZoomSpan)
+    var isPinchZoomActive by remember { mutableStateOf(false) }
+    var showPinchScalePill by remember { mutableStateOf(false) }
     val quantizedSelfZState = remember(selfPosState) {
         derivedStateOf { selfPosState.value.z.roundToInt() }
     }
@@ -478,7 +498,7 @@ fun WorldMinimapOverlay(
             currentPanOffsetY = currentPanOffsetY,
             stepRight = stepRight,
             stepUp = stepUp,
-            zoom = currentZoom,
+            spanMeters = currentSpanMeters,
             rotateWithCamera = currentRotateWithCamera,
             cameraYawRad = currentCameraYawRadState.value,
         )
@@ -518,7 +538,7 @@ fun WorldMinimapOverlay(
 
     val context = LocalContext.current
     val minimapLabels = MinimapAccessibility.localizedCanvasSemanticsLabels()
-    val accessibilitySnapshotState = remember(context, quantizedSelfPosState, pipsState, rlvaCanShowLocation, state.zoom.label, state.rotateWithCamera, state.activeWaypoint) {
+    val accessibilitySnapshotState = remember(context, quantizedSelfPosState, pipsState, rlvaCanShowLocation, state.spanLabel, state.rotateWithCamera, state.activeWaypoint) {
         derivedStateOf {
             val qPos = quantizedSelfPosState.value
             val quantizedVec = Vec3(qPos.x.toFloat(), qPos.y.toFloat(), qPos.z.toFloat())
@@ -530,7 +550,7 @@ fun WorldMinimapOverlay(
                 selfPos = quantizedVec,
                 rlvaCanShowLocation = rlvaCanShowLocation,
                 pipCount = pips.size,
-                zoomLabel = state.zoom.label,
+                zoomLabel = state.spanLabel,
                 friendCount = friendCount,
                 blockedCount = blockedCount,
             ).asString(context)
@@ -610,6 +630,14 @@ fun WorldMinimapOverlay(
                 val navChrome = LocalLinkpointLayout.current.navChrome
                 val highContrast = rememberHighContrastEnabled()
                 val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
+                LaunchedEffect(isPinchZoomActive, reducedMotion) {
+                    if (isPinchZoomActive) {
+                        showPinchScalePill = true
+                    } else if (showPinchScalePill) {
+                        delay(if (reducedMotion) 250L else 600L)
+                        showPinchScalePill = false
+                    }
+                }
                 val isBrutalist = look.chromeProfile == ChromeProfile.BRUTALIST
                 val radarProfile = LookResolver.radarChromeProfileFor(navChrome)
                 val isPipBoyScope = radarProfile.perimeterStyle == RadarPerimeterStyle.PIP_BOY_SCOPE
@@ -749,32 +777,102 @@ fun WorldMinimapOverlay(
                             ).invoke(this)
                         }
                         .pointerInput(Unit) {
-                            var dragPanX = 0f
-                            var dragPanY = 0f
-                            detectDragGestures(
-                                onDragStart = {
-                                    dragPanX = currentPanOffsetX
-                                    dragPanY = currentPanOffsetY
-                                },
-                                onDrag = { change, dragAmount ->
-                                    change.consume()
-                                    val (nextX, nextY) = MiniMapNavigation.applyDragPan(
-                                        selfPos = currentSelfPosState.value,
-                                        currentPanOffsetX = dragPanX,
-                                        currentPanOffsetY = dragPanY,
-                                        dragDeltaPxX = dragAmount.x,
-                                        dragDeltaPxY = dragAmount.y,
-                                        canvasWidthPx = size.width.toFloat(),
-                                        canvasHeightPx = size.height.toFloat(),
-                                        zoom = currentZoom,
-                                        rotateWithCamera = currentRotateWithCamera,
-                                        cameraYawRad = currentCameraYawRadState.value,
-                                    )
-                                    dragPanX = nextX
-                                    dragPanY = nextY
-                                    currentOnPan(nextX, nextY)
-                                },
-                            )
+                            val touchSlop = viewConfiguration.touchSlop
+                            awaitEachGesture {
+                                var activeSpan = currentSpanMeters
+                                var activePanX = currentPanOffsetX
+                                var activePanY = currentPanOffsetY
+                                var accumulatedZoom = 1f
+                                var accumulatedPan = Offset.Zero
+                                var pastTouchSlop = false
+                                var didPinch = false
+                                val _ = awaitFirstDown(requireUnconsumed = false)
+                                try {
+                                    do {
+                                        val event = awaitPointerEvent()
+                                        val canceled = event.changes.any { it.isConsumed }
+                                        if (!canceled) {
+                                            val zoomChange = event.calculateZoom()
+                                            val panChange = event.calculatePan()
+                                            val pressedCount = event.changes.count { it.pressed }
+                                            if (!pastTouchSlop) {
+                                                accumulatedZoom *= zoomChange
+                                                accumulatedPan += panChange
+                                                val centroidSize = event.calculateCentroidSize(useCurrent = false)
+                                                val zoomMotion = abs(1f - accumulatedZoom) * centroidSize
+                                                val panMotion = accumulatedPan.getDistance()
+                                                if (zoomMotion > touchSlop || panMotion > touchSlop) {
+                                                    pastTouchSlop = true
+                                                }
+                                            }
+                                            if (pastTouchSlop) {
+                                                val isPinchingStep = pressedCount >= 2 && zoomChange != 1f
+                                                if (isPinchingStep) {
+                                                    if (!didPinch) {
+                                                        didPinch = true
+                                                        isPinchZoomActive = true
+                                                    }
+                                                    val centroid = event.calculateCentroid(useCurrent = true)
+                                                    val result = MiniMapNavigation.applyPinchZoom(
+                                                        selfPos = currentSelfPosState.value,
+                                                        currentSpanMeters = activeSpan,
+                                                        currentPanOffsetX = activePanX,
+                                                        currentPanOffsetY = activePanY,
+                                                        zoomChange = zoomChange,
+                                                        centroidPxX = centroid.x,
+                                                        centroidPxY = centroid.y,
+                                                        canvasWidthPx = size.width.toFloat(),
+                                                        canvasHeightPx = size.height.toFloat(),
+                                                        rotateWithCamera = currentRotateWithCamera,
+                                                        cameraYawRad = currentCameraYawRadState.value,
+                                                        panDeltaPxX = panChange.x,
+                                                        panDeltaPxY = panChange.y,
+                                                    )
+                                                    activeSpan = result.spanMeters
+                                                    activePanX = result.panOffsetX
+                                                    activePanY = result.panOffsetY
+                                                    currentOnPinchZoom(
+                                                        result.spanMeters,
+                                                        result.panOffsetX,
+                                                        result.panOffsetY,
+                                                    )
+                                                    event.changes.forEach { change ->
+                                                        if (change.positionChanged()) {
+                                                            change.consume()
+                                                        }
+                                                    }
+                                                } else if (panChange != Offset.Zero) {
+                                                    val (nextX, nextY) = MiniMapNavigation.applyDragPan(
+                                                        selfPos = currentSelfPosState.value,
+                                                        currentPanOffsetX = activePanX,
+                                                        currentPanOffsetY = activePanY,
+                                                        dragDeltaPxX = panChange.x,
+                                                        dragDeltaPxY = panChange.y,
+                                                        canvasWidthPx = size.width.toFloat(),
+                                                        canvasHeightPx = size.height.toFloat(),
+                                                        spanMeters = activeSpan,
+                                                        rotateWithCamera = currentRotateWithCamera,
+                                                        cameraYawRad = currentCameraYawRadState.value,
+                                                    )
+                                                    activePanX = nextX
+                                                    activePanY = nextY
+                                                    currentOnPan(nextX, nextY)
+                                                    event.changes.forEach { change ->
+                                                        if (change.positionChanged()) {
+                                                            change.consume()
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } while (!canceled && event.changes.any { it.pressed })
+                                } finally {
+                                    if (didPinch) {
+                                        isPinchZoomActive = false
+                                        currentOnCommitZoomSpan(activeSpan)
+                                    }
+                                }
+                            }
                         }
                         .pointerInput(Unit) {
                             detectTapGestures(
@@ -797,7 +895,7 @@ fun WorldMinimapOverlay(
                                             canvasHeight = size.height.toFloat(),
                                             centerX = cx,
                                             centerY = cy,
-                                            zoom = currentZoom,
+                                            spanMeters = currentSpanMeters,
                                             rotateWithCamera = currentRotateWithCamera,
                                             cameraYawRad = liveCameraYawRad,
                                             hitRadiusPx = currentHitRadiusPx,
@@ -819,7 +917,7 @@ fun WorldMinimapOverlay(
                                         canvasHeight = size.height.toFloat(),
                                         centerX = cx,
                                         centerY = cy,
-                                        zoom = currentZoom,
+                                        spanMeters = currentSpanMeters,
                                         rotateWithCamera = currentRotateWithCamera,
                                         cameraYawRad = liveCameraYawRad,
                                         hitRadiusPx = currentHitRadiusPx,
@@ -837,7 +935,7 @@ fun WorldMinimapOverlay(
                                             v = v,
                                             centerX = cx,
                                             centerY = cy,
-                                            zoom = currentZoom,
+                                            spanMeters = currentSpanMeters,
                                             rotateWithCamera = currentRotateWithCamera,
                                             cameraYawRad = liveCameraYawRad,
                                         )
@@ -861,7 +959,7 @@ fun WorldMinimapOverlay(
                                         v = v,
                                         centerX = cx,
                                         centerY = cy,
-                                        zoom = currentZoom,
+                                        spanMeters = currentSpanMeters,
                                         rotateWithCamera = currentRotateWithCamera,
                                         cameraYawRad = liveCameraYawRad,
                                     )
@@ -887,7 +985,7 @@ fun WorldMinimapOverlay(
                             val backdropTransform = MiniMapNavigation.computeBackdropTransform(
                                 centerX = cx,
                                 centerY = cy,
-                                zoom = state.zoom,
+                                spanMeters = state.effectiveSpanMeters,
                                 rotateWithCamera = state.rotateWithCamera,
                                 cameraYawRad = cameraYawRadState.value,
                             )
@@ -925,7 +1023,7 @@ fun WorldMinimapOverlay(
                                 trimEpoch++
                             }
                         }
-                        val zoomScale = MiniMapNavigation.REGION_SIZE_METERS / state.zoom.spanMeters
+                        val zoomScale = MiniMapNavigation.REGION_SIZE_METERS / state.effectiveSpanMeters
                         Box(
                             modifier = backdropModifier
                                 .testTag("minimap_parcel_overlay")
@@ -986,6 +1084,36 @@ fun WorldMinimapOverlay(
                         radarBackdropColor = radarBackdropColor,
                         highContrast = highContrast,
                     )
+
+                    val effectiveMotion = rememberEffectiveLinkpointMotion(reducedMotionOverride = reducedMotion)
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = showPinchScalePill,
+                        enter = effectiveMotion.bannerEnterTransition(),
+                        exit = effectiveMotion.bannerExitTransition(),
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = LocalLinkpointDensity.current.compactSpacing),
+                    ) {
+                        ThemedHudSurface(
+                            accentColor = cs.primary,
+                            containerColorOverride = cs.hudOverlaySurface(look),
+                            shapeOverride = look.badgeShape,
+                            showTopStrip = false,
+                            modifier = Modifier.testTag("minimap_pinch_scale_pill"),
+                        ) {
+                            Text(
+                                text = state.spanLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(
+                                    horizontal = LocalLinkpointDensity.current.compactSpacing,
+                                    vertical = 2.dp,
+                                ),
+                            )
+                        }
+                    }
                 }
 
                 longPressCoords?.let { (lpx, lpy) ->
@@ -1256,12 +1384,13 @@ private fun WorldMinimapRadarCanvas(
         )
         val pips = pipsState.value
         val selectedId = selectedPipId
+        val spanMeters = state.effectiveSpanMeters
         val (selfU, selfV) = MiniMapNavigation.projectToNormalized(
             worldX = liveSelfPos.x,
             worldY = liveSelfPos.y,
             centerX = viewCenterX,
             centerY = viewCenterY,
-            zoom = state.zoom,
+            spanMeters = spanMeters,
             rotateWithCamera = state.rotateWithCamera,
             cameraYawRad = liveCameraYawRad,
         )
@@ -1275,7 +1404,7 @@ private fun WorldMinimapRadarCanvas(
                     cell.southY,
                     viewCenterX,
                     viewCenterY,
-                    state.zoom,
+                    spanMeters,
                     state.rotateWithCamera,
                     liveCameraYawRad,
                 )
@@ -1284,7 +1413,7 @@ private fun WorldMinimapRadarCanvas(
                     cell.southY,
                     viewCenterX,
                     viewCenterY,
-                    state.zoom,
+                    spanMeters,
                     state.rotateWithCamera,
                     liveCameraYawRad,
                 )
@@ -1293,7 +1422,7 @@ private fun WorldMinimapRadarCanvas(
                     cell.northY,
                     viewCenterX,
                     viewCenterY,
-                    state.zoom,
+                    spanMeters,
                     state.rotateWithCamera,
                     liveCameraYawRad,
                 )
@@ -1302,7 +1431,7 @@ private fun WorldMinimapRadarCanvas(
                     cell.northY,
                     viewCenterX,
                     viewCenterY,
-                    state.zoom,
+                    spanMeters,
                     state.rotateWithCamera,
                     liveCameraYawRad,
                 )
@@ -1329,7 +1458,7 @@ private fun WorldMinimapRadarCanvas(
                     seg.y1,
                     viewCenterX,
                     viewCenterY,
-                    state.zoom,
+                    spanMeters,
                     state.rotateWithCamera,
                     liveCameraYawRad,
                 )
@@ -1338,7 +1467,7 @@ private fun WorldMinimapRadarCanvas(
                     seg.y2,
                     viewCenterX,
                     viewCenterY,
-                    state.zoom,
+                    spanMeters,
                     state.rotateWithCamera,
                     liveCameraYawRad,
                 )
@@ -1374,7 +1503,7 @@ private fun WorldMinimapRadarCanvas(
                     worldY = obj.y,
                     centerX = viewCenterX,
                     centerY = viewCenterY,
-                    zoom = state.zoom,
+                    spanMeters = spanMeters,
                     rotateWithCamera = state.rotateWithCamera,
                     cameraYawRad = liveCameraYawRad,
                 )
@@ -1402,7 +1531,7 @@ private fun WorldMinimapRadarCanvas(
         if (state.showChatRings) {
             val canvasSpanPx = minOf(w, h)
             if (state.showShoutRing) {
-                val shoutPx = MiniMapNavigation.metersToPixels(chatRanges.shoutMeters, canvasSpanPx, state.zoom)
+                val shoutPx = MiniMapNavigation.metersToPixels(chatRanges.shoutMeters, canvasSpanPx, spanMeters)
                 if (shoutPx > 1f) {
                     val shoutColor = if (isPipBoyRings) {
                         pipBoyShoutRingColor
@@ -1414,14 +1543,14 @@ private fun WorldMinimapRadarCanvas(
                 }
             }
             if (state.showChatRing) {
-                val chatPx = MiniMapNavigation.metersToPixels(chatRanges.sayMeters, canvasSpanPx, state.zoom)
+                val chatPx = MiniMapNavigation.metersToPixels(chatRanges.sayMeters, canvasSpanPx, spanMeters)
                 if (chatPx > 1f) {
                     drawCircle(color = radarColors.chatRingHalo, radius = chatPx, center = selfPt, style = chatHaloStroke)
                     drawCircle(color = radarColors.chatRingColor, radius = chatPx, center = selfPt, style = chatStroke)
                 }
             }
             if (state.showWhisperRing) {
-                val whisperPx = MiniMapNavigation.metersToPixels(chatRanges.whisperMeters, canvasSpanPx, state.zoom)
+                val whisperPx = MiniMapNavigation.metersToPixels(chatRanges.whisperMeters, canvasSpanPx, spanMeters)
                 if (whisperPx > 1f) {
                     val whisperColor = if (isPipBoyRings) {
                         pipBoyWhisperRingColor
@@ -1458,7 +1587,7 @@ private fun WorldMinimapRadarCanvas(
                 worldY = wp.y,
                 centerX = viewCenterX,
                 centerY = viewCenterY,
-                zoom = state.zoom,
+                spanMeters = spanMeters,
                 rotateWithCamera = state.rotateWithCamera,
                 cameraYawRad = liveCameraYawRad,
             )
@@ -1478,7 +1607,7 @@ private fun WorldMinimapRadarCanvas(
                     worldY = pin.y,
                     centerX = viewCenterX,
                     centerY = viewCenterY,
-                    zoom = state.zoom,
+                    spanMeters = spanMeters,
                     rotateWithCamera = state.rotateWithCamera,
                     cameraYawRad = liveCameraYawRad,
                 )
@@ -1499,7 +1628,7 @@ private fun WorldMinimapRadarCanvas(
                 worldY = trackedPip.y,
                 centerX = viewCenterX,
                 centerY = viewCenterY,
-                zoom = state.zoom,
+                spanMeters = spanMeters,
                 rotateWithCamera = state.rotateWithCamera,
                 cameraYawRad = liveCameraYawRad,
             )
@@ -1536,7 +1665,7 @@ private fun WorldMinimapRadarCanvas(
             selectedId = selectedId,
             viewCenterX = viewCenterX,
             viewCenterY = viewCenterY,
-            zoom = state.zoom,
+            spanMeters = spanMeters,
             rotateWithCamera = state.rotateWithCamera,
             cameraYawRad = liveCameraYawRad,
             friendColor = friendColor,
