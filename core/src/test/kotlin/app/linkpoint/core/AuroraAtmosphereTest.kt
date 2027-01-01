@@ -10,6 +10,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
+import kotlin.math.sqrt
 
 class AuroraAtmosphereTest {
 
@@ -248,5 +250,102 @@ class AuroraAtmosphereTest {
             "Wider 16:9 snapshot frustum should bring off-screen portrait sun into strong god-ray visibility",
             landscapeFrame.godRaysStrength > portraitFrame.godRaysStrength,
         )
+    }
+
+    @Test
+    fun horizonSweepProducesContinuousAtmosphereAcrossZero() {
+        val camera = CameraPose(
+            eye = Vec3(128f, 128f, 25f),
+            center = Vec3(138f, 128f, 26f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        val settings = AuroraRenderSettings(
+            godRaysEnabled = true,
+            godRaysIntensity = 0.8f,
+            skyAuroraEnabled = true,
+            skyAuroraIntensity = 0.7f,
+        )
+        val steps = (10 downTo -10).map { it * 0.01 }
+        var prevFrame = AuroraAtmosphere.evaluate(
+            sample = sampleWithLight(sunDir = doubleArrayOf(sqrt(1.0 - 0.10 * 0.10), 0.0, 0.10)),
+            cameraPose = camera,
+            aspectRatio = 16f / 9f,
+            waterHeight = 20f,
+            timeSeconds = 5f,
+            settings = settings,
+        )
+
+        for (z in steps.drop(1)) {
+            val horiz = sqrt(1.0 - z * z)
+            val sample = sampleWithLight(sunDir = doubleArrayOf(horiz, 0.0, z))
+            val frame = AuroraAtmosphere.evaluate(
+                sample = sample,
+                cameraPose = camera,
+                aspectRatio = 16f / 9f,
+                waterHeight = 20f,
+                timeSeconds = 5f,
+                settings = settings,
+            )
+
+            if (abs(z) < 1e-9) {
+                assertEquals("godRaysStrength must fade to 0 at horizon direction swap", 0f, frame.godRaysStrength, 1e-5f)
+                assertEquals("exposure at midpoint", 1.04f, frame.exposure, 1e-4f)
+                assertEquals("fogInscatterPower at midpoint", 5.75f, frame.fogInscatterPower, 1e-4f)
+            }
+
+            assertTrue(
+                "godRaysStrength jumped by ${abs(frame.godRaysStrength - prevFrame.godRaysStrength)} at z=$z",
+                abs(frame.godRaysStrength - prevFrame.godRaysStrength) < 0.18f,
+            )
+            if (abs(z) <= 0.005) {
+                assertTrue(
+                    "godRaysStrength at horizon swap jumped by ${abs(frame.godRaysStrength - prevFrame.godRaysStrength)} at z=$z",
+                    abs(frame.godRaysStrength - prevFrame.godRaysStrength) < 0.03f,
+                )
+            } else if (abs(z) <= 0.015) {
+                assertTrue(
+                    "godRaysStrength near horizon swap jumped by ${abs(frame.godRaysStrength - prevFrame.godRaysStrength)} at z=$z",
+                    abs(frame.godRaysStrength - prevFrame.godRaysStrength) < 0.06f,
+                )
+            }
+            assertTrue(
+                "auroraStrength jumped by ${abs(frame.auroraStrength - prevFrame.auroraStrength)} at z=$z",
+                abs(frame.auroraStrength - prevFrame.auroraStrength) < 0.08f,
+            )
+            assertTrue(
+                "fogInscatterPower jumped by ${abs(frame.fogInscatterPower - prevFrame.fogInscatterPower)} at z=$z",
+                abs(frame.fogInscatterPower - prevFrame.fogInscatterPower) < 0.20f,
+            )
+            assertTrue(
+                "exposure jumped by ${abs(frame.exposure - prevFrame.exposure)} at z=$z",
+                abs(frame.exposure - prevFrame.exposure) < 0.015f,
+            )
+            for (c in 0..2) {
+                val rayDelta = abs(frame.godRaysColor[c] - prevFrame.godRaysColor[c])
+                val fogDelta = abs(frame.fogHorizonColor[c] - prevFrame.fogHorizonColor[c])
+                assertTrue("godRaysColor[$c] jumped by $rayDelta at z=$z", rayDelta < 0.08f)
+                assertTrue("fogHorizonColor[$c] jumped by $fogDelta at z=$z", fogDelta < 0.05f)
+            }
+
+            prevFrame = frame
+        }
+
+        // Underwater overrides must remain intact inside the twilight band.
+        val twilightSample = sampleWithLight(sunDir = doubleArrayOf(sqrt(1.0 - 0.02 * 0.02), 0.0, 0.02))
+        val underwaterCamera = camera.copy(eye = Vec3(128f, 128f, 12f), center = Vec3(138f, 128f, 13f))
+        val underTwilight = AuroraAtmosphere.evaluate(
+            sample = twilightSample,
+            cameraPose = underwaterCamera,
+            aspectRatio = 16f / 9f,
+            waterHeight = 20f,
+            timeSeconds = 5f,
+            settings = settings,
+        )
+        assertTrue(underTwilight.underwater)
+        assertEquals(0f, underTwilight.godRaysStrength, 1e-5f)
+        assertEquals(0f, underTwilight.auroraStrength, 1e-5f)
+        assertEquals(0f, underTwilight.fogHeightFalloff, 1e-5f)
+        assertTrue(underTwilight.fogDensity > underTwilight.skyFogDensity)
     }
 }
