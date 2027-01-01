@@ -75,6 +75,12 @@
     <string name="wear_emotes_kind_gesture">Жест</string>
     <string name="wear_emotes_no_gestures">Жесты не загружены</string>
     <string name="wear_emotes_title">Эмоции</string>
+    <string name="wear_freshness_age_days">%1$d дн.</string>
+    <string name="wear_freshness_age_hours">%1$d ч</string>
+    <string name="wear_freshness_age_minutes">%1$d мин</string>
+    <string name="wear_freshness_aging">Обновлено %1$s назад</string>
+    <string name="wear_freshness_fresh">Обновлено только что</string>
+    <string name="wear_freshness_stale">Устарело · %1$s назад</string>
     <plurals name="wear_friends_count">
         <item quantity="one">%1$d друг</item>
         <item quantity="few">%1$d друга</item>
@@ -175,6 +181,8 @@
     <string name="wear_outfits_empty">Нет сохранённых нарядов</string>
     <string name="wear_outfits_title">Сохранённые наряды</string>
     <string name="wear_outfits_wearing_hint">Текущий наряд</string>
+    <string name="wear_overview_empty_body">Подключите телефон для синхронизации региона, статуса и быстрых действий.</string>
+    <string name="wear_overview_empty_headline">Снимка мира ещё нет</string>
     <string name="wear_presence_away">Отошёл</string>
     <string name="wear_presence_busy">Занят</string>
     <string name="wear_presence_offline">Не в сети</string>
@@ -188,10 +196,13 @@
     <string name="wear_routines_failed">Ошибка сценария</string>
     <string name="wear_routines_running">Выполнение %1$d/%2$d</string>
     <string name="wear_routines_title">Быстрые сценарии</string>
-    <string name="wear_status_disconnected_hint">Подключитесь на телефоне для управления сеансом</string>
+    <string name="wear_status_disconnected_hint">Телефон отключён — управление приостановлено до переподключения</string>
     <string name="wear_teleport_confirm_body">Покинуть текущий регион и телепортироваться домой?</string>
     <string name="wear_teleport_confirm_title">Телепорт домой?</string>
+    <string name="wear_tile_action_open_companion">Открыть компаньон</string>
     <string name="wear_tile_description">Отслеживайте статус Second Life и переключайте микрофон или режим «Отошёл».</string>
+    <string name="wear_tile_empty_body">Откройте Linkpoint на телефоне</string>
+    <string name="wear_tile_empty_headline">Ожидание синхронизации</string>
     <string name="wear_tile_label">Статус Linkpoint</string>
     <plurals name="wear_tile_offers_count">
         <item quantity="one">%1$d предл.</item>

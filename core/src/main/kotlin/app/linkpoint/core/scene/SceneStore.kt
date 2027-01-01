@@ -393,6 +393,18 @@ class SceneStore(
         locallyStartedAnimations = locallyStartedAnimations,
     )
 
+    fun activeExternalAoSources(
+        avatarFullId: java.util.UUID?,
+        peekAnimation: (java.util.UUID) -> KeyframeAnim?,
+        locallyStartedAnimations: Set<java.util.UUID>,
+        activeWorldSourceIds: Set<java.util.UUID>,
+    ): ExternalAoDetectionResult = detectExternalAoSources(
+        avatarFullId = avatarFullId,
+        peekAnimation = peekAnimation,
+        locallyStartedAnimations = locallyStartedAnimations,
+        activeWorldSourceIds = activeWorldSourceIds,
+    )
+
     /**
      * An in-world (non-attachment, non-self) animation source currently driving an avatar via
      * [AvatarAppearanceState.animationSources]. [simObject] is null when the simulator reported
@@ -771,6 +783,7 @@ class SceneStore(
         pendingMedia.clear()
         avatarStates.clear()
         serverAvatarAnimations.clear()
+        avatarAnimationCorrelations.clear()
         localPreviewAnimations.clear()
         recentAvatarAnimations.clear()
         objectAnimations.clear()
@@ -992,6 +1005,7 @@ class SceneStore(
     )
 
     internal val serverAvatarAnimations = ConcurrentHashMap<java.util.UUID, ServerAvatarAnimState>()
+    internal val avatarAnimationCorrelations = ConcurrentHashMap<java.util.UUID, AvatarAnimationCorrelationState>()
     internal val localPreviewAnimations = ConcurrentHashMap<java.util.UUID, LocalPreviewAnimState>()
     internal val recentAvatarAnimations = ConcurrentHashMap<java.util.UUID, List<RecentAnimationEntry>>()
     internal val localPreviewSeqCounter = AtomicInteger(LOCAL_PREVIEW_SEQ_BASE)

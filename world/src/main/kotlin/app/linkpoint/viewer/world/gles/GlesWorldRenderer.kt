@@ -251,6 +251,10 @@ class GlesWorldRenderer(
     internal var postBloomPass: GlesPostBloomPass? = null
     internal var waterReflectionPass: GlesWaterPlanarReflectionPass? = null
     internal val reflectionCulling = GlesPlanarReflectionCullingState()
+    internal val offscreenPassCoordinator = GlesOffscreenPassCoordinator()
+    internal var lastMonoRenderWidth: Int = 0
+    internal var lastMonoRenderHeight: Int = 0
+    internal var lastMonoLinearSceneOutput: Boolean = false
     internal val avatarTracker = SharedAvatarPoseCoordinator(animFetcher)
     internal val avatarRevealCoordinator = SharedAvatarRevealCoordinator()
     internal val pendingRiggedAttachmentOwners = HashSet<Long>()
@@ -998,9 +1002,11 @@ class GlesWorldRenderer(
             },
             onRegionChange = {
                 reflectionCulling.reset()
+                offscreenPassCoordinator.reset()
             },
             onDestroy = {
                 reflectionCulling.reset()
+                offscreenPassCoordinator.reset()
             },
         )
         register(
@@ -1041,6 +1047,8 @@ class GlesWorldRenderer(
             retainedDrawCache.invalidate()
         }
     }
+
+    internal override fun isEffectiveThermalThrottlingActive(): Boolean = effectiveThermalThrottling
 
     protected override fun resolveEffectiveStereoPreviewActive(): Boolean = isEffectiveStereoPreviewActive()
 
