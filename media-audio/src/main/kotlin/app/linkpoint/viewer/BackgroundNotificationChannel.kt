@@ -163,6 +163,42 @@ enum class BackgroundNotificationChannel(
     companion object {
         val ACCOUNT_SCOPED_CHANNELS: List<BackgroundNotificationChannel> = entries.filter { it.isAccountScopedHighSignal }
 
+        private val ACCOUNT_SCOPED_CHANNELS_BY_ID_LENGTH_DESC: List<BackgroundNotificationChannel> =
+            ACCOUNT_SCOPED_CHANNELS.sortedByDescending { it.channelId.length }
+
+        /** Parsed components of an `acct_<scope>_<channelId>` logical notification channel key. */
+        data class ParsedAccountScopedChannelKey(
+            val sanitizedScopeToken: String,
+            val channel: BackgroundNotificationChannel,
+        )
+
+        /**
+         * Parses an account-scoped logical key (`acct_<scope>_<channelId>`) produced by
+         * [accountScopedLogicalKey] back into its sanitized account scope token and
+         * [BackgroundNotificationChannel], or returns `null` if [logicalKey] is not a valid
+         * account-scoped key.
+         */
+        fun parseAccountScopedLogicalKey(logicalKey: String): ParsedAccountScopedChannelKey? {
+            val trimmed = logicalKey.trim()
+            if (!trimmed.startsWith(ACCOUNT_SCOPED_KEY_PREFIX)) return null
+            val remainder = trimmed.removePrefix(ACCOUNT_SCOPED_KEY_PREFIX)
+            for (candidate in ACCOUNT_SCOPED_CHANNELS_BY_ID_LENGTH_DESC) {
+                val suffix = "_${candidate.channelId}"
+                if (remainder.endsWith(suffix)) {
+                    val scopeToken = remainder.removeSuffix(suffix)
+                    if (scopeToken.isNotEmpty()) {
+                        return ParsedAccountScopedChannelKey(
+                            sanitizedScopeToken = scopeToken,
+                            channel = candidate,
+                        )
+                    }
+                }
+            }
+            return null
+        }
+
+        private const val ACCOUNT_SCOPED_KEY_PREFIX = "acct_"
+
         fun sanitizeAccountScopeToken(accountScope: String): String {
             val trimmed = accountScope.trim().lowercase(java.util.Locale.US)
             if (trimmed.isEmpty()) return "default"
