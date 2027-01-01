@@ -327,10 +327,11 @@ class GlesTerrainPbrArraysAndPruningTest {
         assertTrue("ES 3.0 terrain must call dFdy", dfdyIdx > 0)
         assertTrue("ES 3.0 terrain must compute dFdx before first dynamic branch", dfdxIdx < firstBranchIdx)
         assertTrue("ES 3.0 terrain must compute dFdy before first dynamic branch", dfdyIdx < firstBranchIdx)
-        assertTrue("ES 3.0 terrain must sample arrays with textureGrad", Regex("""textureGrad\(\s*uDetailArray\b""").containsMatchIn(fs))
-        assertTrue("ES 3.0 terrain must sample normal arrays with textureGrad", Regex("""textureGrad\(\s*uNormalArray\b""").containsMatchIn(fs))
-        assertTrue("ES 3.0 terrain must sample MR arrays with textureGrad", Regex("""textureGrad\(\s*uMrArray\b""").containsMatchIn(fs))
-        assertTrue("ES 3.0 terrain must sample emissive arrays with textureGrad", Regex("""textureGrad\(\s*uEmissiveArray\b""").containsMatchIn(fs))
+        assertTrue("ES 3.0 terrain must sample detail arrays via sampleTerrainArray", Regex("""sampleTerrainArray\(\s*uDetailArray\b""").containsMatchIn(fs))
+        assertTrue("ES 3.0 terrain must sample normal arrays via sampleTerrainArray", Regex("""sampleTerrainArray\(\s*uNormalArray\b""").containsMatchIn(fs))
+        assertTrue("ES 3.0 terrain must sample MR arrays via sampleTerrainArray", Regex("""sampleTerrainArray\(\s*uMrArray\b""").containsMatchIn(fs))
+        assertTrue("ES 3.0 terrain must sample emissive arrays via sampleTerrainArray", Regex("""sampleTerrainArray\(\s*uEmissiveArray\b""").containsMatchIn(fs))
+        assertTrue("ES 3.0 terrain sampleTerrainArray must delegate to textureGrad", fs.contains("textureGrad("))
 
         // Pruning thresholds matching materials/terrain.mat.
         assertTrue(fs.contains("const float layerWeightEps = 0.01;"))
@@ -353,6 +354,47 @@ class GlesTerrainPbrArraysAndPruningTest {
         assertTrue(fs.contains("srgbToLinear("))
         assertTrue(fs.contains("acesFilm("))
         assertTrue(fs.contains("linearToSrgb("))
+    }
+
+    @Test
+    fun es3TerrainShaderFlipsVAndVerticalDerivativesForAllTopDownPbrArraySamplers() {
+        val fs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.TERRAIN, useEs3 = true).fragmentSource
+
+        // Shared helper flips V and negates the vertical components of ddx/ddy for top-down GL_TEXTURE_2D_ARRAY slices.
+        val helperRegex = Regex(
+            """vec4\s+sampleTerrainArray\(\s*sampler2DArray\s+texArray\s*,\s*vec2\s+uv\s*,\s*float\s+layer\s*,\s*vec2\s+ddx\s*,\s*vec2\s+ddy\s*\)\s*\{\s*return\s+textureGrad\(\s*texArray\s*,\s*vec3\(\s*uv\.x\s*,\s*1\.0\s*-\s*uv\.y\s*,\s*layer\s*\)\s*,\s*vec2\(\s*ddx\.x\s*,\s*-ddx\.y\s*\)\s*,\s*vec2\(\s*ddy\.x\s*,\s*-ddy\.y\s*\)\s*\)\s*;\s*\}""",
+        )
+        assertTrue(
+            "ES 3.0 terrain shader must define sampleTerrainArray with V-flip (1.0 - uv.y) and negated ddx.y/ddy.y",
+            helperRegex.containsMatchIn(fs),
+        )
+
+        // All four PBR terrain arrays must be routed exclusively through sampleTerrainArray.
+        val expectedCallCounts = mapOf(
+            "uDetailArray" to 4,
+            "uEmissiveArray" to 4,
+            "uNormalArray" to 1,
+            "uMrArray" to 2,
+        )
+        for ((sampler, expectedCount) in expectedCallCounts) {
+            val helperCalls = Regex("""sampleTerrainArray\(\s*$sampler\b""").findAll(fs).count()
+            assertEquals(
+                "Expected $expectedCount sampleTerrainArray calls for $sampler",
+                expectedCount,
+                helperCalls,
+            )
+            assertFalse(
+                "Direct textureGrad call on $sampler must not remain outside sampleTerrainArray",
+                Regex("""textureGrad\(\s*$sampler\b""").containsMatchIn(fs),
+            )
+        }
+
+        // Only the single textureGrad call inside sampleTerrainArray should exist in the fragment shader.
+        assertEquals(
+            "ES 3.0 terrain shader must only call textureGrad inside sampleTerrainArray",
+            1,
+            Regex("""\btextureGrad\(""").findAll(fs).count(),
+        )
     }
 
     @Test

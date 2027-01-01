@@ -73,6 +73,8 @@ object GlesShadowAndPostShaderTestFixtures : GlesShaderUniformFixtureGroup {
             "uColor",
             "uTexFlipY",
             "uAlphaCutoff",
+            "uKhrBaseXform",
+            "uKhrBaseRot",
         )
 
         GlesShaderProgramId.SHADOW_RIGGED_MASKED -> listOf(
@@ -85,6 +87,8 @@ object GlesShadowAndPostShaderTestFixtures : GlesShaderUniformFixtureGroup {
             "uColor",
             "uTexFlipY",
             "uAlphaCutoff",
+            "uKhrBaseXform",
+            "uKhrBaseRot",
         )
 
         else -> null
@@ -95,8 +99,8 @@ object GlesShadowAndPostShaderTestFixtures : GlesShaderUniformFixtureGroup {
         GlesShaderProgramId.POST_BLOOM -> emptyList()
         GlesShaderProgramId.SHADOW_DEPTH -> emptyList()
         GlesShaderProgramId.SHADOW_RIGGED -> emptyList()
-        GlesShaderProgramId.SHADOW_DEPTH_MASKED -> listOf("uKhrBaseXform", "uKhrBaseRot")
-        GlesShaderProgramId.SHADOW_RIGGED_MASKED -> listOf("uKhrBaseXform", "uKhrBaseRot")
+        GlesShaderProgramId.SHADOW_DEPTH_MASKED -> emptyList()
+        GlesShaderProgramId.SHADOW_RIGGED_MASKED -> emptyList()
         else -> null
     }
 }

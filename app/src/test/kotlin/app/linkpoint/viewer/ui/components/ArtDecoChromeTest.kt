@@ -1312,11 +1312,35 @@ class ArtDecoChromeTest {
                     "${palette.key}/${frameOwnedPack.key} dropdown must suppress flat outer border",
                     dropdownStyle.border,
                 )
+                assertTrue(
+                    "${palette.key}/${frameOwnedPack.key} chromeShadowElevation must be > 0.dp",
+                    look.chromeShadowElevation > 0.dp,
+                )
+                assertTrue(
+                    "${palette.key}/${frameOwnedPack.key} overlayShadowElevation must be > 0.dp",
+                    look.overlayShadowElevation > 0.dp,
+                )
+                assertEquals(
+                    "${palette.key}/${frameOwnedPack.key} dropdown shadow must match overlayShadowElevation",
+                    look.overlayShadowElevation,
+                    dropdownStyle.shadowElevation,
+                )
+                if (frameOwnedPack == LayoutPacks.RULE_RAIL) {
+                    assertEquals(
+                        "${palette.key}/RULE_RAIL inline cardElevation must remain 0.dp",
+                        0.dp,
+                        look.cardElevation,
+                    )
+                }
 
                 val snackbarStyle = resolveLinkpointSnackbarStyle(look, cs, frameOwnedPack)
                 assertNull(
                     "${palette.key}/${frameOwnedPack.key} snackbar must suppress flat outer border",
                     snackbarStyle.border,
+                )
+                assertTrue(
+                    "${palette.key}/${frameOwnedPack.key} snackbar elevation must be >= 6.dp",
+                    snackbarStyle.elevation >= 6.dp,
                 )
             }
 
@@ -2323,6 +2347,74 @@ class ArtDecoChromeTest {
             pumpFrames()
             expectedClicks++
             assertEquals(expectedClicks, toggleClicks)
+        }
+    }
+
+    @Test
+    fun resolveArtDecoPanelDividerInputsPreservesSemanticAccentAndOpaqueSurface() {
+        val typography = Typography()
+        for (paletteKey in listOf("deco", "ink")) {
+            val palette = Palettes.byKey(paletteKey)
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.RULE_RAIL)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.RULE_RAIL)
+            val look = LookResolver.resolve(LayoutPacks.RULE_RAIL, cs, extra)
+            val customAccent = cs.error
+
+            val panelStyle = panelChromeStyle(
+                pack = LayoutPacks.RULE_RAIL,
+                accentColor = customAccent,
+                colorScheme = cs,
+                typography = typography,
+                extra = extra,
+                resolvedLook = look,
+            )
+            assertEquals(
+                "$paletteKey RULE_RAIL panel containerColor should default to translucent 0.96f alpha",
+                0.96f,
+                panelStyle.containerColor.alpha,
+                0.001f,
+            )
+
+            val resolved = resolveArtDecoPanelDividerInputs(panelStyle, cs)
+            assertEquals(
+                "$paletteKey Art Deco divider must preserve custom leadingBadgeColor accent",
+                customAccent,
+                resolved.fallbackAccent,
+            )
+            assertEquals(
+                "$paletteKey Art Deco divider surfaceBackground must be opaque for contrast calibration",
+                1f,
+                resolved.surfaceBackground.alpha,
+                0.0001f,
+            )
+            assertEquals(
+                "$paletteKey Art Deco divider surfaceBackground must match opaque panel container RGB",
+                panelStyle.containerColor.copy(alpha = 1f),
+                resolved.surfaceBackground,
+            )
+
+            val unspecifiedAccent = resolveArtDecoPanelDividerInputs(
+                style = panelStyle.copy(leadingBadgeColor = Color.Unspecified),
+                colorScheme = cs,
+            )
+            assertEquals(
+                "$paletteKey unspecified leadingBadgeColor must fall back to colorScheme.primary",
+                cs.primary,
+                unspecifiedAccent.fallbackAccent,
+            )
+
+            for (emptySurface in listOf(Color.Transparent, Color.Unspecified)) {
+                val fallbackSurface = resolveArtDecoPanelDividerInputs(
+                    style = panelStyle.copy(containerColor = emptySurface),
+                    colorScheme = cs,
+                )
+                assertEquals(
+                    "$paletteKey empty containerColor ($emptySurface) must fall back to opaque surfaceContainerLow",
+                    cs.surfaceContainerLow.copy(alpha = 1f),
+                    fallbackSurface.surfaceBackground,
+                )
+                assertEquals(1f, fallbackSurface.surfaceBackground.alpha, 0.0001f)
+            }
         }
     }
 

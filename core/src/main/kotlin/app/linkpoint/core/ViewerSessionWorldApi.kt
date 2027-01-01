@@ -117,6 +117,13 @@ interface ViewerSessionWorldApi {
      */
     val regionExperiences: StateFlow<RegionExperiencesState>
 
+    /**
+     * Per-group Second Life Experiences owned by a group, synced lazily via the
+     * `GroupExperiences` capability and enriched through the shared session-scoped
+     * `GetExperienceInfo` metadata cache.
+     */
+    val groupExperiences: StateFlow<Map<UUID, GroupExperiencesState>>
+
     /** Aurora-style Do Not Disturb mode: suppresses non-caution popup banners while still queuing into the Notification Center. */
     val doNotDisturb: StateFlow<Boolean>
     val alwaysRun: StateFlow<Boolean>
@@ -294,7 +301,7 @@ interface ViewerSessionWorldApi {
     fun clearRegionDebugConsole()
     fun trimNavigationCaches(tier: MemoryTrimTier)
     fun setFixedEnvironment(sky: Sky, water: Water, sourceAssetId: UUID? = null)
-    fun clearFixedEnvironment()
+    fun clearFixedEnvironment(): Boolean
     suspend fun switchToActiveCallResult(): app.linkpoint.core.voice.VoiceActionResult
 
     /** Switch back to the active/recent multiagent call if one exists. */
@@ -481,6 +488,7 @@ interface ViewerSessionWorldApi {
     ): Result<Unit>
     suspend fun requestExperienceSummary(experienceId: UUID): ExperienceSummary?
     suspend fun refreshRegionExperiences(force: Boolean = false): Result<Unit>
+    suspend fun refreshGroupExperiences(groupId: UUID, force: Boolean = false): Result<Unit>
     suspend fun updateRegionExperiences(
         keyIds: List<UUID>,
         allowedIds: List<UUID>,
@@ -528,7 +536,7 @@ interface ViewerSessionWorldApi {
         dayCycleOverride: Map<String, Any?>? = null,
         dayOffset: Double = 0.0,
         trackAltitudes: List<Double> = RegionEnvironment.DEFAULT_TRACK_ALTITUDES,
-    )
+    ): Boolean
     suspend fun applySettingsAssetLocally(assetId: UUID): ParsedEnvironmentSettings?
     suspend fun applySettingsAssetToGrid(
         assetId: UUID,

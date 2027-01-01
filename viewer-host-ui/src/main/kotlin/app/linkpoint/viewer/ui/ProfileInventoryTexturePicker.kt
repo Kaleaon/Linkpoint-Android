@@ -459,7 +459,7 @@ fun InventoryTexturePickerDialog(
                                 .testTag("profile_texture_picker_load_btn"),
                         ) {
                             Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(stringResource(UiComponentsR.string.social_texture_picker_load_more))
                         }
                     }
@@ -573,13 +573,16 @@ fun EditDisplayNameDialog(
         }
     }
 
+    val config = LocalConfiguration.current
+    val activeLocaleTags = config.locales.toLanguageTags()
+    val activeLocale = config.locales.get(0) ?: LocaleFormatters.defaultLocale()
     val currentNextUpdateMs = currentAvatarName?.nextUpdateMs
-    val nextUpdateLabel = remember(currentNextUpdateMs) {
+    val nextUpdateLabel = remember(currentNextUpdateMs, activeLocaleTags, activeLocale) {
         val ts = currentNextUpdateMs ?: return@remember null
         if (ts > System.currentTimeMillis()) {
             Instant.ofEpochMilli(ts)
                 .atZone(ZoneId.systemDefault())
-                .format(cooldownDateFmt.withLocale(Locale.getDefault()))
+                .format(cooldownDateFmt.withLocale(activeLocale))
         } else {
             null
         }

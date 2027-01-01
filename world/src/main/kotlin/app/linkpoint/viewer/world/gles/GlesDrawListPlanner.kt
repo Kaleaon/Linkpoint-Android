@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world.gles
 import app.linkpoint.core.scene.SpecularChannelMode
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.world.shared.ClearcoatChannelMask
+import app.linkpoint.viewer.world.shared.DiffuseTransmissionChannelMask
 import app.linkpoint.viewer.world.shared.SheenChannelMask
 
 /**
@@ -56,6 +57,7 @@ object GlesDrawListPlanner {
                 (item.hasClearcoatMap && item.clearcoatTexGlId != 0 && item.clearcoatChannelMask > 0.5f) ||
                 (item.hasClearcoatNormalMap && item.clearcoatNormalTexGlId != 0) ||
                 (item.hasSheenMap && item.sheenTexGlId != 0 && item.sheenChannelMask > 0.5f) ||
+                (!item.isTransparent && item.hasSheenMap && item.sheenTexGlId != 0 && item.diffuseTransmissionChannelMask > 0.5f) ||
                 (item.hasAnisotropyMap && item.anisotropyTexGlId != 0)
             )
 
@@ -312,6 +314,7 @@ object GlesDrawListPlanner {
         val sheenTexFlipY: Boolean,
         val sheenTexIsSrgb: Boolean,
         val sheenChannelMask: Float,
+        val diffuseTransmissionChannelMask: Float,
         val hasAnisotropyMap: Boolean,
         val anisotropyTexGlId: Int,
         val anisotropyTexFlipY: Boolean,
@@ -440,6 +443,11 @@ object GlesDrawListPlanner {
             sheenTexFlipY = isExt && item.hasSheenMap && item.sheenTexGlId != 0 && item.sheenTexFlipY,
             sheenTexIsSrgb = isExt && item.hasSheenMap && item.sheenTexIsSrgb,
             sheenChannelMask = if (isExt && item.hasSheenMap) item.sheenChannelMask else SheenChannelMask.NONE,
+            diffuseTransmissionChannelMask = if (isExt && item.hasSheenMap && !item.isTransparent) {
+                item.diffuseTransmissionChannelMask
+            } else {
+                DiffuseTransmissionChannelMask.NONE
+            },
             hasAnisotropyMap = isExt && item.hasAnisotropyMap,
             anisotropyTexGlId = if (isExt && item.hasAnisotropyMap) item.anisotropyTexGlId else 0,
             anisotropyTexFlipY = isExt && item.hasAnisotropyMap && item.anisotropyTexGlId != 0 && item.anisotropyTexFlipY,

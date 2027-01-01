@@ -857,6 +857,7 @@ class PrimforgeProjectCodecTest {
                 selectMovableOnly = true,
                 limitSelectDistance = false,
                 maxSelectDistanceMeters = 96.0f,
+                editAxisAtRoot = true,
             ),
             targetParcelBudget = 1250,
             copySelectionKeepTool = true,

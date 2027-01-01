@@ -1465,7 +1465,10 @@ class ViewerServiceLifecycleTest {
 
         assertFalse("Non-background start failure should clear localGridEnabled", enabledPref)
         assertEquals(
-            listOf(LocalGridStatus.Starting, LocalGridStatus.Failed("denied")),
+            listOf(
+                LocalGridStatus.Starting,
+                LocalGridStatus.Failed("Could not start Local Region foreground service"),
+            ),
             statuses,
         )
     }

@@ -949,7 +949,6 @@ internal fun TopOverlayStack(
             controller = host.quickReplyToasts,
             onSend = host::sendQuickReply,
             onOpen = host::openQuickReply,
-            draftStore = host.chatDrafts,
             sendUnavailableReason = quickReplySendUnavailableReason,
             applyTopInsetPadding = false,
             applyHorizontalPadding = false,
