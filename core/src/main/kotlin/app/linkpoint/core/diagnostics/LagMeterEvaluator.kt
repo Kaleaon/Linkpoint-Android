@@ -84,6 +84,13 @@ object LagMeterEvaluator {
     const val SERVER_DILATION_CRITICAL: Float = 0.65f
     const val SERVER_SUBSYSTEM_DOMINANT_MIN_MS: Float = 4.0f
 
+    /**
+     * Evaluates Client, Network, and Server lag severity for the in-world Lag Meter HUD.
+     *
+     * @param circuitPacketLossRatio Recent sliding-window UDP circuit packet loss ratio in
+     * `[0f, 1f]`, or `null` when no recent UDP packets were sent so evaluation falls back to
+     * [SimTelemetry.packetLossRatio].
+     */
     fun evaluate(
         clientFps: Int,
         simTelemetry: SimTelemetry,
@@ -151,6 +158,15 @@ object LagMeterEvaluator {
     ): Long? = simTelemetry.pingRttMs?.takeIf { it >= 0L }
         ?: circuitPingRttMs?.takeIf { it >= 0L }
 
+    /**
+     * Resolves the effective network packet loss ratio in `[0f, 1f]`, preferring a finite
+     * non-negative [circuitPacketLossRatio] (recent sliding-window UDP loss) and falling back to
+     * live [SimTelemetry.packetLossRatio] when `null` (for example, when no recent UDP packets
+     * were sent).
+     *
+     * @param circuitPacketLossRatio Recent sliding-window UDP circuit packet loss ratio in
+     * `[0f, 1f]`, or `null` when unavailable or idle.
+     */
     fun resolveEffectivePacketLossRatio(
         simTelemetry: SimTelemetry,
         circuitPacketLossRatio: Float? = null,

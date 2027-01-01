@@ -6,7 +6,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -58,6 +57,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -200,22 +200,28 @@ fun PoserSilhouettePickerSection(
         }
 
         // Body & Hand 2D Silhouette Header + View Switchers
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
+        if (modifiedBones.isNotEmpty()) {
+            ThemedAdaptiveKeyValueRow(
+                rowVerticalAlignment = Alignment.CenterVertically,
+                label = { labelModifier ->
+                    ThemedSectionTitle(
+                        title = stringResource(R.string.world_poser_silhouette_section_title),
+                        modifier = labelModifier,
+                    )
+                },
+                value = { valueModifier ->
+                    Text(
+                        text = stringResource(R.string.world_poser_modified_badge_legend, modifiedBones.size),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.tertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = valueModifier.testTag("poser_silhouette_modified_count"),
+                    )
+                },
+            )
+        } else {
             ThemedSectionTitle(stringResource(R.string.world_poser_silhouette_section_title))
-            if (modifiedBones.isNotEmpty()) {
-                Text(
-                    text = stringResource(R.string.world_poser_modified_badge_legend, modifiedBones.size),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.tertiary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("poser_silhouette_modified_count"),
-                )
-            }
         }
 
         val activeSilhouetteTab = when {

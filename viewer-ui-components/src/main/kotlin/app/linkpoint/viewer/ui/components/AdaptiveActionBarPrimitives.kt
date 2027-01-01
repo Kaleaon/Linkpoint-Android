@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -1002,19 +1003,38 @@ fun AdaptiveActionButtonGroup(
 /**
  * Pure predicate determining when a key-value detail row should stack its label above its value
  * rather than splitting horizontal width into side-by-side columns.
+ *
+ * Stacks when `effectiveFontScale >= stackFontScaleThreshold` (`1.5f` by default) or when both
+ * [availableWidth] and [stackWidthThreshold] are specified, [stackWidthThreshold] is positive,
+ * and `availableWidth < stackWidthThreshold`.
  */
 fun shouldStackAdaptiveKeyValueRow(
     effectiveFontScale: Float,
     stackFontScaleThreshold: Float = 1.5f,
+    availableWidth: Dp? = null,
+    stackWidthThreshold: Dp? = null,
 ): Boolean {
     val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
-    return safeScale >= stackFontScaleThreshold
+    if (safeScale >= stackFontScaleThreshold) return true
+    if (
+        availableWidth != null &&
+        stackWidthThreshold != null &&
+        availableWidth.isSpecified &&
+        stackWidthThreshold.isSpecified &&
+        stackWidthThreshold > 0.dp &&
+        availableWidth < stackWidthThreshold
+    ) {
+        return true
+    }
+    return false
 }
 
 /**
  * Shared adaptive key-value row that pairs [label] and [value] side-by-side at standard font
- * scales and stacks [label] above [value] when `currentEffectiveFontScale() >= stackFontScaleThreshold`
- * (`1.5f` by default) so labels and values never suffer mid-word wrapping or collapse.
+ * scales and widths, and stacks [label] above [value] when
+ * `currentEffectiveFontScale() >= stackFontScaleThreshold` (`1.5f` by default) or when
+ * [stackWidthThreshold] is provided and the measured container width is narrower than
+ * [stackWidthThreshold], so labels and values never suffer mid-word wrapping or collapse.
  */
 @Composable
 fun ThemedAdaptiveKeyValueRow(
@@ -1027,14 +1047,64 @@ fun ThemedAdaptiveKeyValueRow(
     verticalSpacing: Dp = LocalLinkpointLook.current.densityTokens.microSpacing,
     rowVerticalAlignment: Alignment.Vertical = Alignment.Top,
     stackFontScaleThreshold: Float = 1.5f,
+    stackWidthThreshold: Dp? = null,
 ) {
-    val stacked = shouldStackAdaptiveKeyValueRow(
-        effectiveFontScale = currentEffectiveFontScale(),
-        stackFontScaleThreshold = stackFontScaleThreshold,
-    )
+    val effectiveFontScale = currentEffectiveFontScale()
+    val useWidthThreshold = stackWidthThreshold != null && stackWidthThreshold.isSpecified && stackWidthThreshold > 0.dp
+    if (useWidthThreshold) {
+        BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+            val stacked = shouldStackAdaptiveKeyValueRow(
+                effectiveFontScale = effectiveFontScale,
+                stackFontScaleThreshold = stackFontScaleThreshold,
+                availableWidth = maxWidth,
+                stackWidthThreshold = stackWidthThreshold,
+            )
+            AdaptiveKeyValueRowContent(
+                stacked = stacked,
+                label = label,
+                value = value,
+                modifier = Modifier.fillMaxWidth(),
+                labelWeight = labelWeight,
+                valueWeight = valueWeight,
+                horizontalArrangement = horizontalArrangement,
+                verticalSpacing = verticalSpacing,
+                rowVerticalAlignment = rowVerticalAlignment,
+            )
+        }
+    } else {
+        val stacked = shouldStackAdaptiveKeyValueRow(
+            effectiveFontScale = effectiveFontScale,
+            stackFontScaleThreshold = stackFontScaleThreshold,
+        )
+        AdaptiveKeyValueRowContent(
+            stacked = stacked,
+            label = label,
+            value = value,
+            modifier = modifier.fillMaxWidth(),
+            labelWeight = labelWeight,
+            valueWeight = valueWeight,
+            horizontalArrangement = horizontalArrangement,
+            verticalSpacing = verticalSpacing,
+            rowVerticalAlignment = rowVerticalAlignment,
+        )
+    }
+}
+
+@Composable
+private fun AdaptiveKeyValueRowContent(
+    stacked: Boolean,
+    label: @Composable (Modifier) -> Unit,
+    value: @Composable (Modifier) -> Unit,
+    modifier: Modifier,
+    labelWeight: Float?,
+    valueWeight: Float,
+    horizontalArrangement: Arrangement.Horizontal,
+    verticalSpacing: Dp,
+    rowVerticalAlignment: Alignment.Vertical,
+) {
     if (stacked) {
         Column(
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier,
             verticalArrangement = Arrangement.spacedBy(verticalSpacing),
         ) {
             label(Modifier.fillMaxWidth())
@@ -1042,7 +1112,7 @@ fun ThemedAdaptiveKeyValueRow(
         }
     } else {
         Row(
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier,
             horizontalArrangement = horizontalArrangement,
             verticalAlignment = rowVerticalAlignment,
         ) {

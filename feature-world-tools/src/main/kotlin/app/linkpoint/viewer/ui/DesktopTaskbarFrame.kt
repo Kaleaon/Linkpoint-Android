@@ -43,7 +43,7 @@ fun DesktopBarViewportDividers(
 ) {
     if (lcarsSweepColors != null) {
         LcarsSweepBar(
-            height = 6.dp,
+            height = state.look.lcars.desktopBarSweepHeight,
             primaryColor = lcarsSweepColors.primarySweepColor,
             secondaryColor = lcarsSweepColors.secondarySweepColor,
             tertiaryColor = lcarsSweepColors.tertiarySweepColor,

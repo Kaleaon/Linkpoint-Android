@@ -1,3 +1,0 @@
-wardrobe_hygiene_drawer|overlay_catalog_foldable_book_600dp|horizontal_overflow|tag='wardrobe_hygiene_drawer'
-wardrobe_hygiene_drawer|overlay_matrix_foldable_book_600dp|horizontal_overflow|tag='wardrobe_hygiene_drawer'
-wardrobe_hygiene_drawer|overlay_matrix_foldable_book_840dp|horizontal_overflow|tag='wardrobe_hygiene_drawer'

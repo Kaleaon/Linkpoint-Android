@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.LcarsChromeTokens
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.LCARS_ELBOW_LABEL_MAX_FONT_SCALE
@@ -40,11 +41,11 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import kotlin.math.ceil
 
-internal val LCARS_RAIL_MERGED_BADGE_HEIGHT: Dp = 20.dp
-internal val LCARS_RAIL_MERGED_BADGE_VERTICAL_PADDING: Dp = 2.dp
-internal val LCARS_WORLD_BOTTOM_BAR_VERTICAL_PADDING: Dp = 2.dp
-internal val LCARS_TERMINATOR_MAX_HEIGHT: Dp = 48.dp
-internal val LCARS_TERMINATOR_VERTICAL_PADDING: Dp = 3.dp
+internal val LCARS_RAIL_MERGED_BADGE_HEIGHT: Dp = LcarsChromeTokens.Default.railMergedBadgeHeight
+internal val LCARS_RAIL_MERGED_BADGE_VERTICAL_PADDING: Dp = LcarsChromeTokens.Default.railMergedBadgeVerticalPadding
+internal val LCARS_WORLD_BOTTOM_BAR_VERTICAL_PADDING: Dp = LcarsChromeTokens.Default.worldBottomBarVerticalPadding
+internal val LCARS_TERMINATOR_MAX_HEIGHT: Dp = LcarsChromeTokens.Default.terminatorMaxHeight
+internal val LCARS_TERMINATOR_VERTICAL_PADDING: Dp = LcarsChromeTokens.Default.terminatorVerticalPadding
 
 internal data class LcarsWorldChromePolicy(
     val mergeHeaderIntoRail: Boolean,
@@ -78,11 +79,15 @@ internal fun resolveLcarsWorldChromePolicy(
     compactPolicy: ShellCompactHeightPolicy,
     lcarsViewportWidth: Dp,
     lcarsViewportHeight: Dp,
-    railWidth: Dp = 76.dp,
-    railGap: Dp = 4.dp,
-    frameHorizontalPadding: Dp = 2.dp,
-    topBarHeight: Dp = if (compactPolicy.isCompactHeight) 48.dp else 50.dp,
-    bottomBarHeight: Dp = 52.dp,
+    railWidth: Dp = LcarsChromeTokens.Default.compactSpineWidth,
+    railGap: Dp = LcarsChromeTokens.Default.worldRailGap,
+    frameHorizontalPadding: Dp = LcarsChromeTokens.Default.worldHeaderHorizontalPadding,
+    topBarHeight: Dp = if (compactPolicy.isCompactHeight) {
+        LcarsChromeTokens.Default.worldTopBarCompactHeight
+    } else {
+        LcarsChromeTokens.Default.worldTopBarHeight
+    },
+    bottomBarHeight: Dp = LcarsChromeTokens.Default.worldBottomBarHeight,
     bottomBarAvailable: Boolean = !compactPolicy.hideBottomBar,
 ): LcarsWorldChromePolicy {
     val totalArea = lcarsViewportWidth.value * lcarsViewportHeight.value
@@ -118,7 +123,7 @@ internal fun resolveLcarsEffectiveNavBarWidth(
     viewportWidth: Dp,
     collapseTopBarIntoBottomBar: Boolean,
     barHorizontalPadding: Dp,
-    overflowTriggerWidth: Dp = 48.dp,
+    overflowTriggerWidth: Dp = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
 ): Dp = if (collapseTopBarIntoBottomBar) {
     (viewportWidth - overflowTriggerWidth - barHorizontalPadding).coerceAtLeast(0.dp)
 } else {
@@ -142,6 +147,7 @@ internal fun resolveLcarsRailBaseHeaderHeight(
     labelSmallLineHeightSp: Float = LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_DP,
     badgeVerticalPadding: Dp = LCARS_RAIL_MERGED_BADGE_VERTICAL_PADDING,
     maxFontScale: Float = LCARS_ELBOW_LABEL_MAX_FONT_SCALE,
+    minBadgeHeight: Dp = LCARS_RAIL_MERGED_BADGE_HEIGHT,
 ): Dp {
     if (!mergeHeaderIntoRail) return 0.dp
     val safeFontScale = effectiveFontScale.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: 1f
@@ -154,7 +160,7 @@ internal fun resolveLcarsRailBaseHeaderHeight(
         ?.coerceAtLeast(0.dp)
         ?: 0.dp
     val scaledBadgeHeight = maxOf(
-        LCARS_RAIL_MERGED_BADGE_HEIGHT,
+        minBadgeHeight,
         ceil(safeLabelLineHeight * cappedScale).dp + (safeBadgeVerticalPadding * 2),
     )
     return scaledBadgeHeight + SHELL_COMPACT_RAIL_HEADER_STACK_GAP + SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT
@@ -225,7 +231,7 @@ internal fun resolveLcarsTerminatorLabelStyle(
 internal const val LCARS_RAIL_TWO_ROW_MIN_HEIGHT_DP = 44f
 internal const val LCARS_RAIL_TWO_ROW_BASE_LINE_HEIGHT_DP = 16f
 private const val LCARS_RAIL_TWO_ROW_MIN_VERTICAL_PADDING_DP = 4f
-internal val LCARS_SLIM_RAIL_MAX_WIDTH: Dp = 88.dp
+internal val LCARS_SLIM_RAIL_MAX_WIDTH: Dp = LcarsChromeTokens.Default.slimRailMaxWidth
 
 /**
  * Returns `true` when an LCARS rail item should collapse from its two-row stacked layout
@@ -335,6 +341,7 @@ internal fun LcarsSplitFrameShell(
             effectiveFontScale = effectiveFontScale,
             labelSmallLineHeightSp = labelSmallLineHeightSp,
             activeIndicatorHeight = lcars.activeTabIndicatorHeight,
+            barVerticalPadding = lcars.worldBottomBarVerticalPadding,
         )
         val worldChromePolicy = resolveLcarsWorldChromePolicy(
             isWorldMode = isWorldMode,
@@ -449,10 +456,8 @@ internal fun LcarsSplitFrameShell(
                                 end = frameHorizontalPadding,
                                 bottom = if (isWorldMode || compactPolicy.isCompactHeight) {
                                     0.dp
-                                } else if (useWideLcarsFrame) {
-                                    LocalLinkpointDensity.current.microSpacing
                                 } else {
-                                    2.dp
+                                    LocalLinkpointDensity.current.microSpacing
                                 },
                             ),
                     ) {

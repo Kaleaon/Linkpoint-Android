@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -16,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.CapacitySegmentedMeter
+import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlin.math.pow
@@ -101,30 +101,36 @@ fun CacheCapacityGaugeBar(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = viewerStringResource(
-                    "offline_grid_cache_gauge_summary",
-                    "Used %1\$s / %2\$s",
-                    formattedUsed,
-                    formattedLimit,
-                ),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
-            )
-            Text(
-                text = viewerStringResource("offline_grid_cache_gauge_percent", "%1\$d%%", percent),
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                ),
-                color = cs.onSurfaceVariant,
-            )
-        }
+        ThemedAdaptiveKeyValueRow(
+            labelWeight = 0.72f,
+            valueWeight = 0.28f,
+            rowVerticalAlignment = Alignment.CenterVertically,
+            stackWidthThreshold = 260.dp,
+            label = { labelModifier ->
+                Text(
+                    text = viewerStringResource(
+                        "offline_grid_cache_gauge_summary",
+                        "Used %1\$s / %2\$s",
+                        formattedUsed,
+                        formattedLimit,
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                    modifier = labelModifier,
+                )
+            },
+            value = { valueModifier ->
+                Text(
+                    text = viewerStringResource("offline_grid_cache_gauge_percent", "%1\$d%%", percent),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                    ),
+                    color = cs.onSurfaceVariant,
+                    modifier = valueModifier,
+                )
+            },
+        )
         CapacitySegmentedMeter(
             ratio = fraction,
             segments = 24,
