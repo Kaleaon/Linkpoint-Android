@@ -376,6 +376,7 @@
     <string name="group_titles_filter_assigned_count">Atribuídos (%1$d)</string>
     <plurals name="group_titles_hydrating_hint">
         <item quantity="one">Carregando títulos de cargos para %1$d grupo restante…</item>
+        <item quantity="many">Carregando títulos de cargos para %1$d grupos restantes…</item>
         <item quantity="other">Carregando títulos de cargos para %1$d grupos restantes…</item>
     </plurals>
     <string name="group_titles_no_active_group_subtitle">Limpar tag de grupo ativa</string>
