@@ -262,6 +262,50 @@ internal fun EepDayCycleTimelineCard(
                     .linkpointDpadCapture(
                         shape = look.tileShape,
                         onCapturedKeyEvent = { event ->
+                            when (classifyKeypadCanvasActionKey(event.key, event.type)) {
+                                KeypadCanvasAction.PRIMARY_ACTIVATE -> {
+                                    onTogglePlay()
+                                    return@linkpointDpadCapture true
+                                }
+
+                                KeypadCanvasAction.PREVIOUS_ITEM -> {
+                                    if (fractions.isEmpty()) return@linkpointDpadCapture false
+                                    val prevIdx = if (selectedIdx in fractions.indices) {
+                                        (selectedIdx - 1 + fractions.size) % fractions.size
+                                    } else {
+                                        fractions.lastIndex
+                                    }
+                                    onSelectKeyframe(prevIdx)
+                                    return@linkpointDpadCapture true
+                                }
+
+                                KeypadCanvasAction.NEXT_ITEM -> {
+                                    if (fractions.isEmpty()) return@linkpointDpadCapture false
+                                    val nextIdx = if (selectedIdx in fractions.indices) {
+                                        (selectedIdx + 1) % fractions.size
+                                    } else {
+                                        0
+                                    }
+                                    onSelectKeyframe(nextIdx)
+                                    return@linkpointDpadCapture true
+                                }
+
+                                KeypadCanvasAction.NUDGE_BACKWARD -> {
+                                    if (selectedIdx !in fractions.indices) return@linkpointDpadCapture false
+                                    val nudged = (fractions[selectedIdx] - 0.02f).coerceIn(0f, 1f)
+                                    onMoveKeyframe(selectedIdx, nudged)
+                                    return@linkpointDpadCapture true
+                                }
+
+                                KeypadCanvasAction.NUDGE_FORWARD -> {
+                                    if (selectedIdx !in fractions.indices) return@linkpointDpadCapture false
+                                    val nudged = (fractions[selectedIdx] + 0.02f).coerceIn(0f, 1f)
+                                    onMoveKeyframe(selectedIdx, nudged)
+                                    return@linkpointDpadCapture true
+                                }
+
+                                null -> Unit
+                            }
                             if (event.type != KeyEventType.KeyDown) return@linkpointDpadCapture false
                             when (event.key) {
                                 Key.DirectionLeft -> {
@@ -274,9 +318,32 @@ internal fun EepDayCycleTimelineCard(
                                     true
                                 }
 
-                                Key.Spacebar -> {
-                                    onTogglePlay()
-                                    true
+                                Key.DirectionUp -> {
+                                    if (fractions.isEmpty()) {
+                                        false
+                                    } else {
+                                        val prevIdx = if (selectedIdx in fractions.indices) {
+                                            (selectedIdx - 1 + fractions.size) % fractions.size
+                                        } else {
+                                            fractions.lastIndex
+                                        }
+                                        onSelectKeyframe(prevIdx)
+                                        true
+                                    }
+                                }
+
+                                Key.DirectionDown -> {
+                                    if (fractions.isEmpty()) {
+                                        false
+                                    } else {
+                                        val nextIdx = if (selectedIdx in fractions.indices) {
+                                            (selectedIdx + 1) % fractions.size
+                                        } else {
+                                            0
+                                        }
+                                        onSelectKeyframe(nextIdx)
+                                        true
+                                    }
                                 }
 
                                 else -> false
@@ -437,7 +504,6 @@ internal fun EepDayCycleTimelineCard(
                     enabled = !working && draft.canAddKeyframeOnSelectedTrack(),
                     variant = ThemedButtonVariant.TONAL,
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("eep_keyframe_add"),
                 ) {
@@ -452,7 +518,6 @@ internal fun EepDayCycleTimelineCard(
                     enabled = !working && !envLockedByRlva,
                     variant = ThemedButtonVariant.TONAL,
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("eep_keyframe_load"),
                 ) {
@@ -467,7 +532,6 @@ internal fun EepDayCycleTimelineCard(
                     enabled = !working && draft.canDeleteSelectedKeyframe(),
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("eep_keyframe_delete"),
                 ) {
