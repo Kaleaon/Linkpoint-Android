@@ -85,7 +85,6 @@ feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheetSta
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioUvCanvas.kt::BuildStudioUvCanvasCard 696
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/CameraTextureCaptureDialog.kt::CameraTextureCaptureDialog 921
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/LocalMeshManagerSheet.kt::LocalMeshManagerSheet 845
-feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/ObjectBackupExportDialog.kt::ObjectBackupExportDialog 511
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioScreen.kt::OfflineBuildStudioScreen 651
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioViewport.kt::OfflineBuildStudioViewport 514
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/ViewportGizmoOverlay.kt::ViewportGizmoOverlay 792
@@ -98,7 +97,7 @@ feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryDetailInspector.kt::InventoryDetailInspector 656
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLandmarkInspectorSheet.kt::InventoryLandmarkInspectorSheet 815
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt::InventoryLinkManagerSheetContent 697
-feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryTexturePreviewDialog.kt::InventoryTexturePreviewDialog 740
+feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryTexturePreviewDialog.kt::InventoryTexturePreviewDialog 738
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/NotecardEditorDialog.kt::NotecardEditorDialog 787
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/OfflineInventoryTab.kt::OfflineInventoryTab 662
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/OutfitLookbookSheet.kt::OutfitLookbookSheet 725
@@ -128,7 +127,7 @@ feature-social/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt::WorldCha
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt::WorldMinimapOverlay 758
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/AvatarHealthSheet.kt::AvatarHealthSheet 780
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/DofTapFocusReticleOverlay.kt::DofTapFocusReticleOverlay 584
-feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt::EepEditorDialog 817
+feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt::EepEditorDialog 815
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EstateAdminTabs.kt::EstateAdminTabs 887
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EstatePathfindingTab.kt::EstatePathfindingTabContent 570
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EstateToolsSection.kt::EstateToolsSection 519
@@ -136,7 +135,7 @@ feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/GridSearchFiltersSec
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/GridSearchResultsSection.kt::ResultsAndPaginationSection 588
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/Hud2dClusterSlotBox.kt::Hud2dClusterSlotBox 531
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/MaterialEditorDialog.kt::MaterialEditorContent 550
-feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/MicSoundRecorderDialog.kt::MicSoundRecorderDialog 565
+feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/MicSoundRecorderDialog.kt::MicSoundRecorderDialog 563
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/OfflineTravelJournalTab.kt::OfflineTravelJournalTab 606
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/ParcelObjectsSection.kt::ParcelObjectsSection 502
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/PerformanceDeckScreen.kt::PerformanceDeckScreen 504
@@ -149,7 +148,7 @@ feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldMovementPadOver
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldPerformanceOverlay.kt::WorldPerformanceMonitorOverlay 584
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolsMenuSheet.kt::WorldToolsMenuSheetContent 837
 viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/AlphaBodyMapSheet.kt::AlphaBodyMapSheet 667
-viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/InventoryHygieneSheet.kt::InventoryHygieneSheetContent 835
+viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/InventoryHygieneSheet.kt::InventoryHygieneSheetContent 834
 viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/InventorySharePickerSheet.kt::InventoryPickerBrowserContent 705
 viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/NotecardReaderSheet.kt::NotecardReaderBottomSheet 571
 viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/RoutineBuilderUi.kt::RoutineBuilderSheet 647
