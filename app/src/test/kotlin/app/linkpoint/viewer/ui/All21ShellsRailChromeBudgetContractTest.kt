@@ -729,8 +729,13 @@ class All21ShellsRailChromeBudgetContractTest(
                     mergeHeaderIntoRail = mergeHeaderIntoRail,
                     dividerThickness = divider,
                     fontScale = safeScale,
+                    outerItemGap = densityTokens.microSpacing,
                 )
-                val expectedTelemetryAndAccent = 3.dp + 68.dp * safeScale + railBaseGap * 2
+                val expectedTelemetryAndAccent = 3.dp +
+                    68.dp * safeScale +
+                    48.dp +
+                    densityTokens.microSpacing +
+                    railBaseGap * 2
                 ShellRailBudgetSpec(
                     itemCount = defaultItemCount,
                     baseItemHeight = 66.dp,
@@ -1760,16 +1765,44 @@ class All21ShellsRailChromeBudgetContractTest(
                 labelLineHeight = 22.dp,
                 stripChromeHeight = 16.dp,
             )
+            val largeType15Paused = resolveCyberpunkRailChromeBudget(
+                baseGap = 4.dp,
+                mergeHeaderIntoRail = false,
+                dividerThickness = 1.dp,
+                fontScale = 1.5f,
+                labelLineHeight = 22.dp,
+                stripChromeHeight = 16.dp,
+                isTelemetryPaused = true,
+            )
+            val largeType20Paused = resolveCyberpunkRailChromeBudget(
+                baseGap = 4.dp,
+                mergeHeaderIntoRail = false,
+                dividerThickness = 1.dp,
+                fontScale = 2.0f,
+                labelLineHeight = 22.dp,
+                stripChromeHeight = 16.dp,
+                isTelemetryPaused = true,
+            )
             // extraFixedHeight = 3dp top accent + telemetryStripHeight + 2 * 4dp gaps
             val stripBudget15 = largeType15.extraFixedHeight - 11.dp
             val stripBudget20 = largeType20.extraFixedHeight - 11.dp
+            val stripBudget15Paused = largeType15Paused.extraFixedHeight - 11.dp
+            val stripBudget20Paused = largeType20Paused.extraFixedHeight - 11.dp
             assertTrue(
-                "Cyberpunk Large Type 1.5x telemetry strip budget ($stripBudget15) must be >= 214.dp",
-                stripBudget15 >= 214.dp,
+                "Cyberpunk Large Type 1.5x telemetry strip budget ($stripBudget15) must be >= 264.dp",
+                stripBudget15 >= 264.dp,
             )
             assertTrue(
-                "Cyberpunk Large Type 2.0x telemetry strip budget ($stripBudget20) must be >= 280.dp",
-                stripBudget20 >= 280.dp,
+                "Cyberpunk Large Type 2.0x telemetry strip budget ($stripBudget20) must be >= 330.dp",
+                stripBudget20 >= 330.dp,
+            )
+            assertTrue(
+                "Cyberpunk Large Type 1.5x paused telemetry strip budget ($stripBudget15Paused) must be >= 305.dp",
+                stripBudget15Paused >= 305.dp,
+            )
+            assertTrue(
+                "Cyberpunk Large Type 2.0x paused telemetry strip budget ($stripBudget20Paused) must be >= 382.dp",
+                stripBudget20Paused >= 382.dp,
             )
         }
     }

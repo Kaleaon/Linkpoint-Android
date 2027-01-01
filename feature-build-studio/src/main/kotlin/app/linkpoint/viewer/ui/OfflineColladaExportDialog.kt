@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.scene.EditableStudioMesh
 import app.linkpoint.core.scene.GltfMaterial
@@ -132,9 +133,17 @@ fun OfflineColladaExportDialog(
         title = stringResource(BuildStudioR.string.offline_build_collada_dialog_title),
         subtitle = stringResource(BuildStudioR.string.offline_build_collada_dialog_subtitle),
         onDismissRequest = onDismiss,
+        canDismiss = !isExporting,
+        properties = DialogProperties(
+            dismissOnBackPress = !isExporting,
+            dismissOnClickOutside = !isExporting,
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
         dismissButton = {
             ThemedButton(
                 onClick = onDismiss,
+                enabled = !isExporting,
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
