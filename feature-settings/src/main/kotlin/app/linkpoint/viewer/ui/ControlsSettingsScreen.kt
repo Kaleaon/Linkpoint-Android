@@ -121,6 +121,7 @@ private data class PendingConflict(
 fun ControlsSettingsScreen(host: ViewerHost) {
     val config by host.worldInput.config.collectAsStateWithLifecycle()
     val doubleTapLandAction by host.doubleTapLandAction.collectAsStateWithLifecycle()
+    val alwaysFlyAfterTeleport by host.alwaysFlyAfterTeleport.collectAsStateWithLifecycle()
     val worldMapDoubleTapTeleport by host.worldMapDoubleTapTeleport.collectAsStateWithLifecycle()
     val gamepads by host.worldInput.connectedGamepads.collectAsStateWithLifecycle()
     val gamepadLive by host.worldInput.gamepadLive.collectAsStateWithLifecycle()
@@ -327,6 +328,23 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         modifier = Modifier
                             .semantics(mergeDescendants = true) { stateDescription = if (config.automaticFly) onOffState.first else onOffState.second }
                             .testTag("controls_automatic_fly_toggle"),
+                    )
+
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+
+                    ThemedSwitchRow(
+                        title = stringResource(FeatureSettingsR.string.settings_controls_always_fly_after_teleport_title),
+                        summary = stringResource(FeatureSettingsR.string.settings_controls_always_fly_after_teleport_summary),
+                        checked = alwaysFlyAfterTeleport,
+                        onCheckedChange = { host.setAlwaysFlyAfterTeleport(it) },
+                        leadingContent = {
+                            Icon(LinkpointIcons.Avatar.Fly, contentDescription = null, tint = cs.primary)
+                        },
+                        modifier = Modifier
+                            .semantics(mergeDescendants = true) {
+                                stateDescription = if (alwaysFlyAfterTeleport) onOffState.first else onOffState.second
+                            }
+                            .testTag("controls_always_fly_after_teleport_toggle"),
                     )
 
                     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)

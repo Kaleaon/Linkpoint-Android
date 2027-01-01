@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -17,9 +18,11 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
@@ -28,6 +31,7 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.CustomSnapshotSize
@@ -37,6 +41,8 @@ import app.linkpoint.viewer.world.SnapshotJ2kPayload
 import app.linkpoint.viewer.world.SnapshotMetadata
 import app.linkpoint.viewer.world.SnapshotResolution
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -44,6 +50,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.Locale
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -214,6 +221,91 @@ class SnapshotPreviewAccessibilityComposeTest {
                 .assert(hasText(app.getString(R.string.snapshot_preview_format_group_label)))
             val _ = composeRule.onNodeWithTag("snapshot_preview_format_group")
                 .assert(hasContentDescription(app.getString(R.string.snapshot_preview_format_group_label)))
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    @Test
+    fun resolutionAndFormatHeadingsRenderTerminalChromeWithUppercaseHeadingAndDecorativePrompt() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val bitmap = createBitmap(320, 180, Bitmap.Config.ARGB_8888)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.TERMINAL,
+                ) {
+                    SnapshotPreviewSheet(
+                        host = app.host,
+                        rawBitmap = bitmap,
+                        selectedFormat = SnapshotFormat.JPEG,
+                        selectedResolution = SnapshotResolution.NATIVE,
+                        hideHudBeforeCapture = false,
+                        retaking = false,
+                        onSelectFormat = {},
+                        onSelectResolution = {},
+                        onHideHudBeforeCaptureChange = {},
+                        onRetake = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val expectedHeadings = listOf(
+                "snapshot_preview_resolution_heading" to
+                    app.getString(R.string.snapshot_preview_resolution_group_label).uppercase(Locale.getDefault()),
+                "snapshot_preview_format_heading" to
+                    app.getString(R.string.snapshot_preview_format_group_label).uppercase(Locale.getDefault()),
+            )
+
+            for ((tag, expectedUpper) in expectedHeadings) {
+                val mergedInteraction = composeRule.onNodeWithTag(tag)
+                    .performScrollTo()
+                    .assertIsDisplayed()
+                    .assert(hasText(expectedUpper))
+                val mergedNode = mergedInteraction.fetchSemanticsNode()
+                assertNotNull(
+                    "Expected heading semantics on '$tag'",
+                    mergedNode.config.getOrNull(SemanticsProperties.Heading),
+                )
+                val spokenTexts = mergedNode.config.getOrNull(SemanticsProperties.Text)
+                    .orEmpty()
+                    .map { it.text }
+                assertEquals(listOf(expectedUpper), spokenTexts)
+                assertFalse(
+                    "Decorative Terminal prompt must not leak into TalkBack text for '$tag'",
+                    spokenTexts.any { it.contains(">") },
+                )
+
+                val layouts = mutableListOf<TextLayoutResult>()
+                val layoutAction = mergedNode.config[SemanticsActions.GetTextLayoutResult].action
+                assertTrue("Expected GetTextLayoutResult on '$tag'", layoutAction?.invoke(layouts) == true)
+                assertTrue("Expected TextLayoutResult on '$tag'", layouts.isNotEmpty())
+                assertEquals(
+                    "Terminal heading '$tag' must apply 1.2.sp letter spacing",
+                    LayoutPacks.TERMINAL.headerLetterSpacing.sp,
+                    layouts.first().layoutInput.style.letterSpacing,
+                )
+
+                val unmergedHeading = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+                    .fetchSemanticsNode()
+                val titleChild = unmergedHeading.children.firstOrNull { child ->
+                    child.config.getOrNull(SemanticsProperties.Text)?.any { it.text == expectedUpper } == true
+                }
+                val promptChild = unmergedHeading.children.firstOrNull { child ->
+                    child.config.getOrNull(SemanticsProperties.Text) == null &&
+                        child.boundsInRoot.width > 0f &&
+                        child.boundsInRoot.height > 0f
+                }
+                assertNotNull("Expected title text child inside ThemedSectionTitle for '$tag'", titleChild)
+                assertNotNull("Expected decorative '>' prompt child inside ThemedSectionTitle for '$tag'", promptChild)
+                assertTrue(
+                    "Expected decorative '>' prompt to render before title text for '$tag'",
+                    promptChild!!.boundsInRoot.right <= titleChild!!.boundsInRoot.left + 1f,
+                )
+            }
         } finally {
             bitmap.recycle()
         }

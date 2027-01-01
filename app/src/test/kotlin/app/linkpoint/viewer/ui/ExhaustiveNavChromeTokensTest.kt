@@ -161,6 +161,8 @@ class ExhaustiveNavChromeTokensTest {
 
                 NavChrome.STARGATE_COMMAND -> RadialHudCenterReticleStyle.STARGATE_TACTICAL
 
+                NavChrome.BOTTOM_TERMINAL -> RadialHudCenterReticleStyle.TERMINAL_CROSSHAIR
+
                 else -> if (pack.cornerProfile == CornerProfile.SHARP) {
                     RadialHudCenterReticleStyle.SHARP_BUTTON_BORDER
                 } else {

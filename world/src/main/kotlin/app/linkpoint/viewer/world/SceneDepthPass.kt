@@ -40,14 +40,17 @@ internal data class ParticleSceneDepthDecision(
  * Pure-Kotlin policy selecting the shared mono scene depth source for soft particles and
  * depth-occluded crepuscular god rays on the current frame.
  *
- * - Preserves the `DeviceTier.CONSTRAINED`, Battery Saver, and `CONSERVE` budget cutoffs in
- *   [shouldEnableParticleSoftDepthFade].
+ * - Preserves the `DeviceTier.CONSTRAINED`, Battery Saver, GPU overload, thermal throttling,
+ *   `allowOptionalPostFx`, and `CONSERVE` budget cutoffs in [shouldEnableParticleSoftDepthFade].
  * - When neither particles nor god rays need scene depth, or when depth sampling is disallowed,
  *   selects [ParticleSceneDepthSource.NONE] and requests releasing any allocated [SceneDepthPass]
- *   target so idle scenes consume zero extra VRAM.
+ *   target so idle or constrained scenes consume zero extra VRAM.
  * - Reuses [RefractionPass.depthTexture] whenever [RefractionPass] is active and holds a valid
  *   sampleable depth texture on this frame (including throttled refraction frames), and releases any
  *   allocated [SceneDepthPass] target so both half-resolution depth targets are never resident together.
+ * - Requires [hasActiveVisionSphere] or [allowDedicatedSceneDepthPass] before running or retaining
+ *   [SceneDepthPass], so `BudgetTier.BALANCED` shedding water refraction does not replace it with a
+ *   dedicated depth pass.
  * - Otherwise runs [SceneDepthPass] when the offscreen pass coordinator granted budget
  *   ([redrawSceneDepthThisFrame]) and a positive viewport size is recorded, reuses the cached
  *   [SceneDepthPass.depthTexture] when valid ([hasValidSceneDepthTexture]), or falls back to
@@ -66,12 +69,19 @@ internal fun resolveParticleSceneDepthPlan(
     hasValidSceneDepthTexture: Boolean = sceneDepthPassReady,
     hasActiveGodRays: Boolean = false,
     hasActiveVisionSphere: Boolean = false,
+    gpuOverloaded: Boolean = false,
+    thermalThrottling: Boolean = false,
+    allowOptionalPostFx: Boolean = true,
+    allowDedicatedSceneDepthPass: Boolean = true,
 ): ParticleSceneDepthDecision {
     val policyAllowed = hasActiveVisionSphere || shouldEnableParticleSoftDepthFade(
         deviceTier = deviceTier,
         batterySaverEnabled = batterySaverEnabled,
         conserveBudget = conserveBudget,
         hasSceneDepthTexture = true,
+        gpuOverloaded = gpuOverloaded,
+        thermalThrottling = thermalThrottling,
+        allowOptionalPostFx = allowOptionalPostFx,
     )
     if ((!hasActiveParticles && !hasActiveGodRays && !hasActiveVisionSphere) || !policyAllowed) {
         return ParticleSceneDepthDecision(
@@ -83,6 +93,13 @@ internal fun resolveParticleSceneDepthPlan(
     if (refractionActiveAndValid && hasRefractionDepthTexture) {
         return ParticleSceneDepthDecision(
             source = ParticleSceneDepthSource.REFRACTION_DEPTH,
+            shouldRunSceneDepthPass = false,
+            shouldReleaseSceneDepthTarget = sceneDepthPassReady,
+        )
+    }
+    if (!hasActiveVisionSphere && !allowDedicatedSceneDepthPass) {
+        return ParticleSceneDepthDecision(
+            source = ParticleSceneDepthSource.NONE,
             shouldRunSceneDepthPass = false,
             shouldReleaseSceneDepthTarget = sceneDepthPassReady,
         )

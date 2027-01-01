@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.content.Intent
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -20,7 +19,6 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -129,45 +127,28 @@ class BlockKeypadCommerceComposeRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("transactions_buy_linden_button").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("transactions_buy_linden_sheet").assertIsDisplayed()
-        composeRule.onNodeWithTag("transactions_buy_linden_system_code").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("buy_linden_sheet").assertIsDisplayed()
         composeRule.onNodeWithText("FIN-01-BUY", substring = true).assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("transactions_buy_package_1000").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        val _ = composeRule.onNodeWithTag("transactions_buy_package_2500").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        val _ = composeRule.onNodeWithTag("transactions_buy_custom_amount").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("buy_linden_amount_input").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("buy_linden_quote_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("buy_linden_preset_500").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("buy_linden_preset_1000").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("buy_linden_preset_2500").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("buy_linden_preset_5000").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
 
-        // Choose custom L$ amount -> opens generalized BlockKeypadDialog with LindeX presets and no raw internal codes
-        composeRule.onNodeWithTag("transactions_buy_custom_amount").performClick()
+        // Selecting a preset updates the in-viewer sheet without launching an external browser
+        composeRule.onNodeWithTag("buy_linden_preset_2500").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("transactions_buy_linden_sheet").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("block_keypad_dialog").assertIsDisplayed()
-        composeRule.onNodeWithTag("block_keypad_system_code").assertDoesNotExist()
-        composeRule.onNodeWithText("FIN-01-BUY", substring = true).assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("block_keypad_preset_500").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("block_keypad_preset_1000").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("block_keypad_preset_2500").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("block_keypad_preset_5000").assertIsDisplayed()
+        assertEquals(null, shadowApp.nextStartedActivity)
 
-        // Tap +2500 preset and confirm Open LindeX
-        composeRule.onNodeWithTag("block_keypad_preset_2500").performClick()
+        // Dismissing closes the in-viewer sheet cleanly
+        composeRule.onNodeWithTag("buy_linden_cancel_button").performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("block_keypad_display").assertTextContains("2,500", substring = true)
-        composeRule.onNodeWithTag("block_keypad_confirm").assertIsEnabled().performClick()
-        composeRule.waitForIdle()
-
-        // Keypad closes, validated HTTPS LindeX URL intent launched, handoff status banner shown
-        composeRule.onNodeWithTag("block_keypad_dialog").assertDoesNotExist()
-        val startedIntent = shadowApp.nextStartedActivity
-        assertNotNull("Expected ACTION_VIEW intent for LindeX checkout", startedIntent)
-        assertEquals(Intent.ACTION_VIEW, startedIntent.action)
-        assertEquals(TransactionsLogic.LINDEX_BUY_URL, startedIntent.dataString)
-        val _ = composeRule.onNodeWithTag("transactions_status_banner")
-            .assertIsDisplayed()
-            .assertTextContains("2,500", substring = true)
+        composeRule.onNodeWithTag("buy_linden_sheet").assertDoesNotExist()
     }
 
     @Test
-    fun transactionsBuyLindenPresetPackageLaunchesValidatedLindexUrl() {
+    fun transactionsBuyLindenSheetOpensInViewerWithoutBrowserHandoff() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         setSessionFlow(app.host.session, "_state", ConnectionState.CONNECTED)
         setSessionFlow(app.host.session, "_balance", 4250)
@@ -184,18 +165,8 @@ class BlockKeypadCommerceComposeRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("transactions_buy_linden_button").performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("transactions_buy_linden_sheet").assertIsDisplayed()
-
-        composeRule.onNodeWithTag("transactions_buy_package_1000").performClick()
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag("transactions_buy_linden_sheet").assertDoesNotExist()
-        val startedIntent = shadowApp.nextStartedActivity
-        assertNotNull("Expected ACTION_VIEW intent for LindeX package checkout", startedIntent)
-        assertEquals(Intent.ACTION_VIEW, startedIntent.action)
-        assertEquals(TransactionsLogic.LINDEX_BUY_URL, startedIntent.dataString)
-        val _ = composeRule.onNodeWithTag("transactions_status_banner")
-            .assertIsDisplayed()
-            .assertTextContains("1,000", substring = true)
+        val _ = composeRule.onNodeWithTag("buy_linden_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("buy_linden_current_balance").assertTextContains("4,250", substring = true)
+        assertEquals(null, shadowApp.nextStartedActivity)
     }
 }

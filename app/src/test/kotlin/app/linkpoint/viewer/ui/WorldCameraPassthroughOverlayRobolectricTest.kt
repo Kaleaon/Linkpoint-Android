@@ -49,6 +49,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.VideoPolicyBlockReason
 import app.linkpoint.viewer.theme.ChromeProfile
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -443,6 +444,136 @@ class WorldCameraPassthroughOverlayRobolectricTest {
             .performClick()
 
         assertEquals(1, recenterClicks)
+        assertEquals(1, shutterClicks)
+    }
+
+    @Test
+    fun terminalArCoreAnchoredOverlayUsesWireframeScrimsAndMeetsTouchTargetsAndContrast() {
+        var exitClicks = 0
+        var resetClicks = 0
+        var lightMatchClicks = 0
+        var lensClicks = 0
+        var phototoolsClicks = 0
+        var shutterClicks = 0
+        var selectedMode = PhototoolsCaptureMode.PHOTO
+        var observedLook: ResolvedLook? = null
+        var observedColorScheme: ColorScheme? = null
+        var observedExtra: LinkpointColors? = null
+        val anchoredState = CameraPassthroughState(
+            requested = true,
+            active = true,
+            lens = CameraPassthroughLens.REAR,
+            backend = CameraPassthroughBackend.ARCORE_6DOF,
+            arCoreAvailability = ArCoreAvailabilityStatus.SUPPORTED_INSTALLED,
+            arCoreTrackingStatus = ArCoreTrackingStatus.ANCHORED,
+            liveLightMatchEnabled = true,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.TERMINAL,
+            ) {
+                observedLook = LocalLinkpointLook.current
+                observedColorScheme = MaterialTheme.colorScheme
+                observedExtra = LocalLinkpoint.current
+                WorldCameraPassthroughOverlay(
+                    state = anchoredState,
+                    notice = null,
+                    captureMode = selectedMode,
+                    videoRecordingSupported = true,
+                    isVideoRecording = false,
+                    isCapturingPhoto = false,
+                    onExitPassthrough = { exitClicks++ },
+                    onResetAnchor = { resetClicks++ },
+                    onRecenter = {},
+                    onToggleLiveLightMatch = { lightMatchClicks++ },
+                    onToggleLens = { lensClicks++ },
+                    onOpenPhototools = { phototoolsClicks++ },
+                    onSelectCaptureMode = { selectedMode = it },
+                    onShutterClick = { shutterClicks++ },
+                )
+            }
+        }
+
+        val look = requireNotNull(observedLook) { "Expected LocalLinkpointLook in Terminal composition" }
+        assertEquals(ChromeProfile.TERMINAL_CRT, look.chromeProfile)
+        assertTrue("Expected Terminal to use wireframe chrome policy", look.usesWireframeChromePolicy)
+        assertEquals(1.dp, look.hudOverlayBorderWidth)
+        assertTrue(look.uppercaseLabels)
+
+        val cs = requireNotNull(observedColorScheme)
+        val extra = requireNotNull(observedExtra)
+        for (hc in listOf(false, true)) {
+            val hcCs = if (hc) buildLinkpointColorScheme(Palettes.ALL.first(), LayoutPacks.TERMINAL, highContrast = true) else cs
+            val hcExtra = if (hc) buildLinkpointExtraColors(Palettes.ALL.first(), LayoutPacks.TERMINAL, hcCs, highContrast = true) else extra
+            val hcLook = if (hc) LookResolver.resolve(LayoutPacks.TERMINAL, hcCs, hcExtra, highContrast = true) else look
+            val terminalScrims = resolveViewportOverlayScrimColors(
+                colorScheme = hcCs,
+                extra = hcExtra,
+                look = hcLook,
+                highContrast = hc,
+            )
+            val chromeFloor = ColorContrast.chromeFloor(hc)
+            for (backdrop in listOf(ColorContrast.BLACK, ColorContrast.WHITE)) {
+                val topBg = ColorContrast.compositeOver(terminalScrims.topScrimStrong, backdrop)
+                val bottomBg = ColorContrast.compositeOver(terminalScrims.bottomScrimStrong, backdrop)
+                assertTrue(
+                    "Terminal(hc=$hc) top scrim text contrast below floor",
+                    ColorContrast.contrastRatio(terminalScrims.onScrimText, topBg) >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "Terminal(hc=$hc) bottom scrim text contrast below floor",
+                    ColorContrast.contrastRatio(terminalScrims.onScrimText, bottomBg) >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "Terminal(hc=$hc) wireframe scrim border contrast below $chromeFloor",
+                    ColorContrast.contrastRatio(terminalScrims.glassPillBorder, bottomBg) >= chromeFloor,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_ar_passthrough_overlay").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("ar_passthrough_top_scrim").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("ar_passthrough_bottom_scrim").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("SURFACE ANCHORED").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("RESET ANCHOR").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("LIVE LIGHT MATCH").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("REAR CAMERA").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("PHOTOTOOLS").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("PHOTO").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("VIDEO").assertIsDisplayed()
+
+        val interactiveTags = listOf(
+            "ar_passthrough_exit",
+            "ar_passthrough_reset_anchor",
+            "ar_passthrough_live_light_match",
+            "ar_passthrough_switch_camera",
+            "ar_passthrough_phototools",
+            "ar_passthrough_mode_photo",
+            "ar_passthrough_mode_video",
+            "ar_passthrough_shutter",
+        )
+        for (tag in interactiveTags) {
+            val _ = composeRule.onNodeWithTag(tag)
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+        }
+
+        val _ = composeRule.onNodeWithTag("ar_passthrough_exit").performClick()
+        val _ = composeRule.onNodeWithTag("ar_passthrough_reset_anchor").performClick()
+        val _ = composeRule.onNodeWithTag("ar_passthrough_live_light_match").performClick()
+        val _ = composeRule.onNodeWithTag("ar_passthrough_switch_camera").performClick()
+        val _ = composeRule.onNodeWithTag("ar_passthrough_phototools").performClick()
+        val _ = composeRule.onNodeWithTag("ar_passthrough_mode_video").performClick()
+        val _ = composeRule.onNodeWithTag("ar_passthrough_shutter").performClick()
+
+        assertEquals(1, exitClicks)
+        assertEquals(1, resetClicks)
+        assertEquals(1, lightMatchClicks)
+        assertEquals(1, lensClicks)
+        assertEquals(1, phototoolsClicks)
+        assertEquals(PhototoolsCaptureMode.VIDEO, selectedMode)
         assertEquals(1, shutterClicks)
     }
 

@@ -47,6 +47,7 @@ enum class RadialHudCenterReticleStyle {
     CYBERPUNK_OCTAGON,
     PIP_BOY_CROSSHAIR,
     STARGATE_TACTICAL,
+    TERMINAL_CROSSHAIR,
     SHARP_BUTTON_BORDER,
     CIRCLE,
 }
@@ -111,7 +112,12 @@ fun resolveRadialHudChromeProfile(navChrome: NavChrome): RadialHudChromeProfile 
         centerReticleStyle = RadialHudCenterReticleStyle.CIRCLE,
     )
 
-    NavChrome.BOTTOM_TERMINAL,
+    NavChrome.BOTTOM_TERMINAL -> RadialHudChromeProfile(
+        perimeterStyle = RadialHudPerimeterStyle.STANDARD,
+        sliceFocusRingPolicy = RadialHudSliceFocusRingPolicy.BUTTON_SHAPE,
+        centerReticleStyle = RadialHudCenterReticleStyle.TERMINAL_CROSSHAIR,
+    )
+
     NavChrome.WIN95_CLASSIC,
     NavChrome.SWISS_GRID,
     NavChrome.BRUTALIST,
