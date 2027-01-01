@@ -41,6 +41,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -316,60 +317,117 @@ fun VehicleCockpitOverlay(
             }
 
             // 4. Steering Trim Row (Left / Center / Right)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(itemSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.testTag("vehicle_cockpit_trim_row"),
-            ) {
-                ThemedHudChip(
-                    label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_trim_left),
-                    icon = LinkpointIcons.Nav.ChevronLeft,
-                    active = controlState.steeringTrim > 0,
-                    accent = surfaceCs.primary,
-                    enabled = inputEnabled,
-                    recessed = recessed,
-                    allowHairlineTab = false,
-                    onClick = {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        onNudgeSteeringTrim(1)
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                        .testTag("vehicle_cockpit_trim_left"),
-                )
-                ThemedHudChip(
-                    label = trimText,
-                    active = controlState.steeringTrim != 0,
-                    accent = surfaceCs.secondary,
-                    enabled = inputEnabled,
-                    recessed = recessed,
-                    allowHairlineTab = false,
-                    onClick = {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        onCenterSteeringTrim()
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                        .testTag("vehicle_cockpit_trim_center"),
-                )
-                ThemedHudChip(
-                    label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_trim_right),
-                    icon = LinkpointIcons.Nav.ChevronRight,
-                    active = controlState.steeringTrim < 0,
-                    accent = surfaceCs.primary,
-                    enabled = inputEnabled,
-                    recessed = recessed,
-                    allowHairlineTab = false,
-                    onClick = {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        onNudgeSteeringTrim(-1)
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
-                        .testTag("vehicle_cockpit_trim_right"),
-                )
+            val wrapTrimRow = currentEffectiveFontScale() >= LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
+            if (wrapTrimRow) {
+                ThemedFlowActionRow(
+                    horizontalSpacing = itemSpacing,
+                    verticalSpacing = itemSpacing,
+                    modifier = Modifier.testTag("vehicle_cockpit_trim_row"),
+                ) {
+                    ThemedHudChip(
+                        label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_trim_left),
+                        icon = LinkpointIcons.Nav.ChevronLeft,
+                        active = controlState.steeringTrim > 0,
+                        accent = surfaceCs.primary,
+                        enabled = inputEnabled,
+                        recessed = recessed,
+                        allowHairlineTab = false,
+                        onClick = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            onNudgeSteeringTrim(1)
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                            .testTag("vehicle_cockpit_trim_left"),
+                    )
+                    ThemedHudChip(
+                        label = trimText,
+                        active = controlState.steeringTrim != 0,
+                        accent = surfaceCs.secondary,
+                        enabled = inputEnabled,
+                        recessed = recessed,
+                        allowHairlineTab = false,
+                        onClick = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            onCenterSteeringTrim()
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                            .testTag("vehicle_cockpit_trim_center"),
+                    )
+                    ThemedHudChip(
+                        label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_trim_right),
+                        icon = LinkpointIcons.Nav.ChevronRight,
+                        active = controlState.steeringTrim < 0,
+                        accent = surfaceCs.primary,
+                        enabled = inputEnabled,
+                        recessed = recessed,
+                        allowHairlineTab = false,
+                        onClick = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            onNudgeSteeringTrim(-1)
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                            .testTag("vehicle_cockpit_trim_right"),
+                    )
+                }
+            } else {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(itemSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.testTag("vehicle_cockpit_trim_row"),
+                ) {
+                    ThemedHudChip(
+                        label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_trim_left),
+                        icon = LinkpointIcons.Nav.ChevronLeft,
+                        active = controlState.steeringTrim > 0,
+                        accent = surfaceCs.primary,
+                        enabled = inputEnabled,
+                        recessed = recessed,
+                        allowHairlineTab = false,
+                        onClick = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            onNudgeSteeringTrim(1)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                            .testTag("vehicle_cockpit_trim_left"),
+                    )
+                    ThemedHudChip(
+                        label = trimText,
+                        active = controlState.steeringTrim != 0,
+                        accent = surfaceCs.secondary,
+                        enabled = inputEnabled,
+                        recessed = recessed,
+                        allowHairlineTab = false,
+                        onClick = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            onCenterSteeringTrim()
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                            .testTag("vehicle_cockpit_trim_center"),
+                    )
+                    ThemedHudChip(
+                        label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_trim_right),
+                        icon = LinkpointIcons.Nav.ChevronRight,
+                        active = controlState.steeringTrim < 0,
+                        accent = surfaceCs.primary,
+                        enabled = inputEnabled,
+                        recessed = recessed,
+                        allowHairlineTab = false,
+                        onClick = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            onNudgeSteeringTrim(-1)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                            .testTag("vehicle_cockpit_trim_right"),
+                    )
+                }
             }
 
             // 4. Mode & Safety Controls (Latch/Gear, Auto-Slow, Standard Pad, Release Keys)
