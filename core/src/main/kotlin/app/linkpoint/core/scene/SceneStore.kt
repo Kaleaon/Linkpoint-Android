@@ -445,7 +445,7 @@ class SceneStore(
         val out = ArrayList<SimObject>(16)
         for (rid in roots) {
             val root = objects[rid] ?: continue
-            if (AttachmentPoint.isHud(root.attachmentPoint)) continue
+            if (root.attachmentPoint == 0 || AttachmentPoint.isHud(root.attachmentPoint)) continue
             collectLinksetSubtree(root, out)
         }
         return out
@@ -1533,14 +1533,20 @@ class SceneStore(
         return false
     }
 
-    private fun reindexSingleAndDescendants(rootObj: SimObject) {
+    internal fun reindexSingleAndDescendants(
+        rootObj: SimObject,
+        movedIdsOut: MutableList<Long>? = null,
+    ) {
+        if (movedIdsOut != null) movedIdsOut += rootObj.localId
         updateSingleSpatialAndAnimesh(rootObj, refreshAnimeshRoot = true)
-        var frontier = childrenByParent[rootObj.localId]?.toList().orEmpty()
+        val childIds = childrenByParent[rootObj.localId] ?: return
+        var frontier = childIds.toList()
         var depth = 0
         while (frontier.isNotEmpty() && depth++ < 8) {
             val next = ArrayList<Long>()
             for (cid in frontier) {
                 val child = objects[cid] ?: continue
+                if (movedIdsOut != null) movedIdsOut += cid
                 updateSingleSpatialAndAnimesh(child, refreshAnimeshRoot = false)
                 childrenByParent[cid]?.let { next.addAll(it) }
             }

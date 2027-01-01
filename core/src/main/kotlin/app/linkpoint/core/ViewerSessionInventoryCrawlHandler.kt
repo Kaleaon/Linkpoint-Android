@@ -6,6 +6,7 @@ import app.linkpoint.core.ViewerSession.Companion.MAX_INVENTORY_CRAWL_ATTEMPTS
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.util.LocaleCollation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -32,7 +33,7 @@ private data class CrawlQueueEntry(
 private val crawlQueueComparator: Comparator<CrawlQueueEntry> =
     Comparator { a, b ->
         val byPriority = a.priority.compareTo(b.priority)
-        if (byPriority != 0) byPriority else String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name)
+        if (byPriority != 0) byPriority else LocaleCollation.compare(a.name, b.name)
     }
 
 internal fun ViewerSession.startInventoryCrawlImpl(

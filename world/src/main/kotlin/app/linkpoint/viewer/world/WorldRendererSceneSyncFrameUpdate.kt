@@ -895,7 +895,7 @@ private fun WorldRendererSceneSyncDelegate.collectSecondaryPassVisibilityVolumes
 private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: LongArray, nowNanos: Long, skipIds: LongArray? = null) {
     with(host) {
         if (movedIds.isEmpty()) return
-        val effectiveLodFactor = (lodFactor * currentBudget.lodScaleMultiplier).coerceAtLeast(0.25f)
+        val effectiveLodFactor = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier, deviceTier)
         val lodFovDegrees = effectiveLodFovDegrees()
         val avatarQuality = resolveAvatarQualityPolicy()
         batchScope.withLocalTransformTransaction {

@@ -462,16 +462,19 @@ fun nextInlineDrawDistanceMeters(currentMeters: Float): Float = WORLD_INLINE_DRA
 fun displayInlineGraphicsPreset(
     snapshot: GraphicsQualitySnapshot,
     excludeAntiAliasing: Boolean = false,
+    maxAllowedTextureDimension: Int? = null,
 ): GraphicsPreset = WorldRenderOptimization.matchingPreset(
     snapshot,
     scope = GraphicsPresetApplyScope.WORLD_ONLY,
     excludeAntiAliasing = excludeAntiAliasing,
+    maxAllowedTextureDimension = maxAllowedTextureDimension,
 )
     ?: GraphicsPreset.byLevel(
         WorldRenderOptimization.nearestPresetLevel(
             snapshot,
             scope = GraphicsPresetApplyScope.WORLD_ONLY,
             excludeAntiAliasing = excludeAntiAliasing,
+            maxAllowedTextureDimension = maxAllowedTextureDimension,
         ),
     )
 
@@ -479,8 +482,13 @@ fun displayInlineGraphicsPreset(
 fun nextInlineGraphicsPreset(
     snapshot: GraphicsQualitySnapshot,
     excludeAntiAliasing: Boolean = false,
+    maxAllowedTextureDimension: Int? = null,
 ): GraphicsPreset {
-    val current = displayInlineGraphicsPreset(snapshot, excludeAntiAliasing = excludeAntiAliasing)
+    val current = displayInlineGraphicsPreset(
+        snapshot,
+        excludeAntiAliasing = excludeAntiAliasing,
+        maxAllowedTextureDimension = maxAllowedTextureDimension,
+    )
     val entries = GraphicsPreset.entries
     return entries[(current.ordinal + 1) % entries.size]
 }
@@ -559,8 +567,13 @@ fun WorldInlineSubViewOverlayHost(
 
     val excludeAntiAliasing = renderBackendStatus.activeBackend == app.linkpoint.viewer.world.RenderEngineBackend.OPENGL_ES
 
-    val displayPreset = remember(graphicsSnapshot, excludeAntiAliasing) {
-        displayInlineGraphicsPreset(graphicsSnapshot, excludeAntiAliasing = excludeAntiAliasing)
+    val maxAllowedTextureDimension = controlCap.maxAllowedTextureDimension
+    val displayPreset = remember(graphicsSnapshot, excludeAntiAliasing, maxAllowedTextureDimension) {
+        displayInlineGraphicsPreset(
+            graphicsSnapshot,
+            excludeAntiAliasing = excludeAntiAliasing,
+            maxAllowedTextureDimension = maxAllowedTextureDimension,
+        )
     }
     val effectiveDrawDistanceMeters = remember(
         graphicsSnapshot.drawDistanceMeters,
@@ -609,7 +622,11 @@ fun WorldInlineSubViewOverlayHost(
         },
         onCycleQuality = {
             host.applyGraphicsPreset(
-                nextInlineGraphicsPreset(graphicsSnapshot, excludeAntiAliasing = excludeAntiAliasing),
+                nextInlineGraphicsPreset(
+                    graphicsSnapshot,
+                    excludeAntiAliasing = excludeAntiAliasing,
+                    maxAllowedTextureDimension = maxAllowedTextureDimension,
+                ),
                 scope = GraphicsPresetApplyScope.WORLD_ONLY,
             )
         },
