@@ -521,6 +521,7 @@ fun ThemedSurface(
     allowNeutralCardFillNormalization: Boolean = true,
     allowTacticalFrame: Boolean = true,
     showTacticalChevronNotches: Boolean = false,
+    frameModifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     ThemedClickableSurface(
@@ -545,6 +546,7 @@ fun ThemedSurface(
         allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
         allowTacticalFrame = allowTacticalFrame,
         showTacticalChevronNotches = showTacticalChevronNotches,
+        frameModifier = frameModifier,
         content = content,
     )
 }
