@@ -919,6 +919,13 @@
     <string name="settings_graphics_preset_high_ultra">Hoch-Extrem</string>
     <string name="settings_graphics_preset_low_mid">Niedrig-Mittel</string>
     <string name="settings_graphics_preset_mid_high">Mittel-Hoch</string>
+    <string name="settings_graphics_preset_scope_all">Alle</string>
+    <string name="settings_graphics_preset_scope_avatar_only">Nur Avatar</string>
+    <string name="settings_graphics_preset_scope_summary_all">Regler und Profil-Chips wenden alle Welt-, Lastprioritäts- und Avatar-Einstellungen gemeinsam an.</string>
+    <string name="settings_graphics_preset_scope_summary_avatar_only">Regler und Profil-Chips aktualisieren nur Avatar-Einstellungen und lassen Weltqualität und Lastpriorität unverändert.</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">Regler und Profil-Chips aktualisieren nur Weltqualität und Lastpriorität und behalten benutzerdefinierte Avatar-Einstellungen bei.</string>
+    <string name="settings_graphics_preset_scope_title">Anwendungsbereich für Profile</string>
+    <string name="settings_graphics_preset_scope_world_only">Nur Welt</string>
     <string name="settings_graphics_preset_texture_cap_notice">Texturen bleiben auf diesem Gerät auf %1$dpx begrenzt.</string>
     <string name="settings_graphics_preset_ultra">Extrem</string>
     <string name="settings_graphics_progressive_avatar_summary">Lädt deinen Avatar, nahe Bewohner und getragene Anhänge vor der Umgebung</string>
@@ -985,6 +992,8 @@
     <string name="settings_graphics_telemetry_verbosity_title">Telemetrie-Detailgrad</string>
     <string name="settings_graphics_vram_budget_label">GPU-Texturspeicher (VRAM-Budget)</string>
     <string name="settings_graphics_vram_budget_summary">Begrenzt dekodierten GPU-Texturspeicher per LRU-Verdrängung für flüssige Mobil-Performance</string>
+    <string name="settings_graphics_world_differs_from_saved_preset">Welteinstellungen weichen vom Profil %1$s ab.</string>
+    <string name="settings_graphics_world_differs_from_tier">Welteinstellungen weichen von der Stufe %1$s ab.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_off">Sperrt Linkpoint im Gastmodus ohne Android-Bildschirmfixierung.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_on">Startet die Android-Bildschirmfixierung beim Aktivieren und beendet sie nach bestätigtem Entsperren.</string>
     <string name="settings_guest_handoff_screen_pinning_title">App im Gastmodus anheften</string>

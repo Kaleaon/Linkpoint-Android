@@ -869,6 +869,16 @@
     <string name="uri_group_inspector_title">グループ情報</string>
     <string name="venue_profile_auto_revert_summary">退出時に以前の設定へ戻します</string>
     <string name="venue_profile_auto_revert_title">区画を離れるときに自動で元に戻す</string>
+    <string name="venue_profile_avatar_budgets_attachments_cap">装着%1$d</string>
+    <string name="venue_profile_avatar_budgets_attachments_unlimited">装着無制限</string>
+    <string name="venue_profile_avatar_budgets_cpu_skinning">CPUスキン</string>
+    <string name="venue_profile_avatar_budgets_default">自動・ワールド準拠</string>
+    <string name="venue_profile_avatar_budgets_draw">距離 %1$d m</string>
+    <string name="venue_profile_avatar_budgets_lod">詳細度 %1$sx</string>
+    <string name="venue_profile_avatar_budgets_non_impostor_cap">最大%1$d人</string>
+    <string name="venue_profile_avatar_budgets_non_impostor_unlimited">アバター無制限</string>
+    <string name="venue_profile_avatar_budgets_pbr">質感PBR %1$s</string>
+    <string name="venue_profile_avatar_budgets_physics">物理 %1$d%%</string>
     <string name="venue_profile_close_cd">会場プロファイルを閉じる</string>
     <string name="venue_profile_complexity_k_arc">%1$d千 ARC</string>
     <string name="venue_profile_complexity_unlimited">無制限</string>
@@ -889,7 +899,10 @@
     <string name="venue_profile_quick_prefs_unsaved">未保存</string>
     <string name="venue_profile_reset_button">デフォルトに戻す</string>
     <string name="venue_profile_resume_button">再開</string>
+    <string name="venue_profile_row_avatar_budgets">アバター上限</string>
     <string name="venue_profile_row_complexity">アバター複雑度</string>
+    <string name="venue_profile_row_friends_only">フレンドのみ</string>
+    <string name="venue_profile_row_governor_priority">ガバナー優先度</string>
     <string name="venue_profile_row_graphics">グラフィック</string>
     <string name="venue_profile_row_media">区画メディア</string>
     <string name="venue_profile_row_minimap">ミニマップ</string>

@@ -909,6 +909,16 @@
     <string name="uri_group_inspector_title">Group Info</string>
     <string name="venue_profile_auto_revert_summary">Restores your previous settings on exit</string>
     <string name="venue_profile_auto_revert_title">Auto-revert when leaving parcel</string>
+    <string name="venue_profile_avatar_budgets_attachments_cap">%1$d att</string>
+    <string name="venue_profile_avatar_budgets_attachments_unlimited">Unlimited att</string>
+    <string name="venue_profile_avatar_budgets_cpu_skinning">CPU skin</string>
+    <string name="venue_profile_avatar_budgets_default">Auto · Match World</string>
+    <string name="venue_profile_avatar_budgets_draw">Draw %1$d m</string>
+    <string name="venue_profile_avatar_budgets_lod">LOD %1$sx</string>
+    <string name="venue_profile_avatar_budgets_non_impostor_cap">%1$d max</string>
+    <string name="venue_profile_avatar_budgets_non_impostor_unlimited">Unlimited avatars</string>
+    <string name="venue_profile_avatar_budgets_pbr">PBR %1$s</string>
+    <string name="venue_profile_avatar_budgets_physics">Physics %1$d%%</string>
     <string name="venue_profile_close_cd">Close Venue Profile</string>
     <string name="venue_profile_complexity_k_arc">%1$dk ARC</string>
     <string name="venue_profile_complexity_unlimited">Unlimited</string>
@@ -929,7 +939,10 @@
     <string name="venue_profile_quick_prefs_unsaved">Not saved</string>
     <string name="venue_profile_reset_button">Reset to Default</string>
     <string name="venue_profile_resume_button">Resume</string>
+    <string name="venue_profile_row_avatar_budgets">Avatar Budgets</string>
     <string name="venue_profile_row_complexity">Avatar Complexity</string>
+    <string name="venue_profile_row_friends_only">Friends Only</string>
+    <string name="venue_profile_row_governor_priority">Governor Priority</string>
     <string name="venue_profile_row_graphics">Graphics</string>
     <string name="venue_profile_row_media">Parcel Media</string>
     <string name="venue_profile_row_minimap">Minimap</string>

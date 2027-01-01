@@ -1054,6 +1054,16 @@
     <string name="uri_group_inspector_title">معلومات الفريق</string>
     <string name="venue_profile_auto_revert_summary">يستعيد إعداداتك السابقة عند المغادرة</string>
     <string name="venue_profile_auto_revert_title">استعادة تلقائية عند مغادرة قطعة الأرض</string>
+    <string name="venue_profile_avatar_budgets_attachments_cap">%1$d ملحقات</string>
+    <string name="venue_profile_avatar_budgets_attachments_unlimited">ملحقات غير محدودة</string>
+    <string name="venue_profile_avatar_budgets_cpu_skinning">معالجة CPU</string>
+    <string name="venue_profile_avatar_budgets_default">تلقائي · مطابق للعالم</string>
+    <string name="venue_profile_avatar_budgets_draw">مدى %1$d م</string>
+    <string name="venue_profile_avatar_budgets_lod">تفاصيل %1$sx</string>
+    <string name="venue_profile_avatar_budgets_non_impostor_cap">حد %1$d</string>
+    <string name="venue_profile_avatar_budgets_non_impostor_unlimited">أفاتار غير محدود</string>
+    <string name="venue_profile_avatar_budgets_pbr">مواد PBR %1$s</string>
+    <string name="venue_profile_avatar_budgets_physics">فيزياء %1$d%%</string>
     <string name="venue_profile_close_cd">إغلاق ملف المكان</string>
     <string name="venue_profile_complexity_k_arc">%1$d ألف ARC</string>
     <string name="venue_profile_complexity_unlimited">غير محدود</string>
@@ -1074,7 +1084,10 @@
     <string name="venue_profile_quick_prefs_unsaved">غير محفوظ</string>
     <string name="venue_profile_reset_button">إعادة التعيين إلى الافتراضي</string>
     <string name="venue_profile_resume_button">استئناف</string>
+    <string name="venue_profile_row_avatar_budgets">حدود الأفاتار</string>
     <string name="venue_profile_row_complexity">تعقيد الأفاتار</string>
+    <string name="venue_profile_row_friends_only">الأصدقاء فقط</string>
+    <string name="venue_profile_row_governor_priority">أولوية المنظّم</string>
     <string name="venue_profile_row_graphics">الرسوميات</string>
     <string name="venue_profile_row_media">وسائط قطعة الأرض</string>
     <string name="venue_profile_row_minimap">الخريطة المصغّرة</string>

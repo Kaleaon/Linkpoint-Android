@@ -381,6 +381,7 @@ fun ThemedSurface(
             rawContentColor = effectiveContentColor,
             containerAlpha = glossBase.alpha,
             minTextContrast = look.textFloor,
+            linkpointColors = lp,
         )
     } else {
         null
