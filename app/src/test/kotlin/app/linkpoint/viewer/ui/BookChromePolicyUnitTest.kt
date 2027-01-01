@@ -246,41 +246,58 @@ class BookChromePolicyUnitTest {
     }
 
     @Test
-    fun resolveHorizontalSplitLeadingPaneWidthDp_wideHorizontalUses56PercentOfContainerMinusDivider() {
+    fun resolveHorizontalSplitLeadingPaneWidthDp_wideHorizontalUsesBoundedSecondaryWidth() {
+        // 840dp clamps 36% (302.4dp) up to 320dp secondary -> 520dp leading.
         assertEquals(
-            (1024f * SPLIT_COCKPIT_WORLD_WEIGHT).dp,
+            520f,
+            resolveHorizontalSplitLeadingPaneWidthDp(
+                splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                isSplitCockpitOpen = true,
+                containerWidthDp = 840.dp,
+            )!!.value,
+            0.01f,
+        )
+        // 1024dp uses 36% (368.64dp) secondary -> 655.36dp leading.
+        assertEquals(
+            (1024f * 0.64f),
             resolveHorizontalSplitLeadingPaneWidthDp(
                 splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
                 isSplitCockpitOpen = true,
                 containerWidthDp = 1024.dp,
-            ),
+            )!!.value,
+            0.01f,
         )
         assertEquals(
-            (1023f * SPLIT_COCKPIT_WORLD_WEIGHT).dp,
+            (1023f * 0.64f),
             resolveHorizontalSplitLeadingPaneWidthDp(
                 splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
                 isSplitCockpitOpen = true,
                 containerWidthDp = 1024.dp,
                 dividerWidthDp = 1.dp,
-            ),
+            )!!.value,
+            0.01f,
         )
+        // 1280dp (1279dp after 1dp divider) caps secondary at 420dp -> 859dp leading.
         assertEquals(
-            (1279f * SPLIT_COCKPIT_WORLD_WEIGHT).dp,
+            1279f - ADAPTIVE_SPLIT_MAX_PANE_WIDTH_DP,
             resolveHorizontalSplitLeadingPaneWidthDp(
                 splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
                 isSplitCockpitOpen = true,
                 containerWidthDp = 1280.dp,
                 dividerWidthDp = 1.dp,
-            ),
+            )!!.value,
+            0.01f,
         )
+        // 1440dp (1439dp after 1dp divider) caps secondary at 420dp -> 1019dp leading.
         assertEquals(
-            (1439f * SPLIT_COCKPIT_WORLD_WEIGHT).dp,
+            1439f - ADAPTIVE_SPLIT_MAX_PANE_WIDTH_DP,
             resolveHorizontalSplitLeadingPaneWidthDp(
                 splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
                 isSplitCockpitOpen = true,
                 containerWidthDp = 1440.dp,
                 dividerWidthDp = 1.dp,
-            ),
+            )!!.value,
+            0.01f,
         )
     }
 
@@ -298,10 +315,10 @@ class BookChromePolicyUnitTest {
     }
 
     @Test
-    fun resolveWideHorizontalPostRailLeadingPaneWidthDp_computesCompensatedWidthAndGuardsEdgeCases() {
-        // Canonical compensated formula: S + 0.56 * (W - D - S)
+    fun resolveWideHorizontalPostRailLeadingPaneWidthDp_computesBoundedWidthAndGuardsEdgeCases() {
+        // 1280dp with 1dp divider and 84dp start inset -> 1195dp unobstructed -> secondary caps at 420dp -> leading = 859dp.
         assertEquals(
-            84f + (1280f - 1f - 84f) * SPLIT_COCKPIT_WORLD_WEIGHT,
+            1280f - 1f - ADAPTIVE_SPLIT_MAX_PANE_WIDTH_DP,
             resolveWideHorizontalPostRailLeadingPaneWidthDp(
                 containerWidthDp = 1280f,
                 dividerWidthDp = 1f,
@@ -309,9 +326,19 @@ class BookChromePolicyUnitTest {
             ),
             0.001f,
         )
-        // Zero inset matches uncompensated (W - D) * 0.56
+        // 1280dp with 108dp start inset (no divider) -> 1172dp unobstructed -> secondary caps at 420dp -> leading = 860dp.
         assertEquals(
-            1279f * SPLIT_COCKPIT_WORLD_WEIGHT,
+            860f,
+            resolveWideHorizontalPostRailLeadingPaneWidthDp(
+                containerWidthDp = 1280f,
+                dividerWidthDp = 0f,
+                floatingStartInsetDp = 108f,
+            ),
+            0.001f,
+        )
+        // Zero inset matches uncompensated (W - D) - 420dp at 1280dp.
+        assertEquals(
+            1279f - ADAPTIVE_SPLIT_MAX_PANE_WIDTH_DP,
             resolveWideHorizontalPostRailLeadingPaneWidthDp(
                 containerWidthDp = 1280f,
                 dividerWidthDp = 1f,
@@ -319,11 +346,11 @@ class BookChromePolicyUnitTest {
             ),
             0.001f,
         )
-        // Negative, out-of-range, or non-finite start inset falls back to uncompensated 56%.
+        // Negative, out-of-range, or non-finite start inset falls back to uncompensated bounded width.
         for (badInset in listOf(-12f, 1279f, 1400f, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
             assertEquals(
-                "Expected uncompensated fallback for inset=$badInset",
-                1279f * SPLIT_COCKPIT_WORLD_WEIGHT,
+                "Expected uncompensated bounded fallback for inset=$badInset",
+                1279f - ADAPTIVE_SPLIT_MAX_PANE_WIDTH_DP,
                 resolveWideHorizontalPostRailLeadingPaneWidthDp(
                     containerWidthDp = 1280f,
                     dividerWidthDp = 1f,
@@ -355,7 +382,7 @@ class BookChromePolicyUnitTest {
         )
         // Non-finite or negative divider is coerced to 0f.
         assertEquals(
-            84f + (1280f - 84f) * SPLIT_COCKPIT_WORLD_WEIGHT,
+            1280f - ADAPTIVE_SPLIT_MAX_PANE_WIDTH_DP,
             resolveWideHorizontalPostRailLeadingPaneWidthDp(
                 containerWidthDp = 1280f,
                 dividerWidthDp = Float.NaN,
@@ -368,7 +395,11 @@ class BookChromePolicyUnitTest {
     @Test
     fun resolveHorizontalSplitLeadingPaneWidthDp_wideHorizontalCompensatesFloatingStartInsetAndGuardsEdgeCases() {
         for (insetDp in listOf(84f, 120f, 156f)) {
-            val expected = insetDp + (1280f - 1f - insetDp) * SPLIT_COCKPIT_WORLD_WEIGHT
+            val expected = resolveWideHorizontalSplitGeometry(
+                containerWidthDp = 1280f,
+                floatingStartInsetDp = insetDp,
+                dividerWidthDp = 1f,
+            ).primaryWidthDp
             val actual = resolveHorizontalSplitLeadingPaneWidthDp(
                 splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
                 isSplitCockpitOpen = true,
@@ -379,7 +410,7 @@ class BookChromePolicyUnitTest {
             assertEquals(expected, actual!!.value, 0.01f)
         }
 
-        // Inset exceeding available width or non-finite falls back safely to uncompensated 56%.
+        // Inset exceeding available width or non-finite falls back safely to uncompensated bounded width.
         for (badInset in listOf(0.dp, (-16).dp, 1279.dp, 1400.dp, Float.NaN.dp, Float.POSITIVE_INFINITY.dp)) {
             val actual = resolveHorizontalSplitLeadingPaneWidthDp(
                 splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
@@ -388,7 +419,7 @@ class BookChromePolicyUnitTest {
                 dividerWidthDp = 1.dp,
                 floatingStartInsetDp = badInset,
             )
-            assertEquals(1279f * SPLIT_COCKPIT_WORLD_WEIGHT, actual!!.value, 0.01f)
+            assertEquals(1279f - ADAPTIVE_SPLIT_MAX_PANE_WIDTH_DP, actual!!.value, 0.01f)
         }
 
         // BOOK hinge override ignores floatingStartInsetDp and returns hinge width unchanged.

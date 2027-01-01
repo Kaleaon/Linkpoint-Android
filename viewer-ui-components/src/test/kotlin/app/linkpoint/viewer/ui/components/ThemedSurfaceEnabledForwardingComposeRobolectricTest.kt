@@ -35,8 +35,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * Behavioral Compose Robolectric tests verifying that all six shared `viewer-ui-components`
- * wrappers forward their effective `enabled` state to [ThemedSurface] under
+ * Behavioral Compose Robolectric tests verifying that all seven shared `viewer-ui-components`
+ * wrappers forward their effective `enabled` state to [ThemedSurface] / `roundedTactileBevel` under
  * [LayoutPacks.SKEUOMORPH] in both standard and High-Contrast modes:
  * 1. [ThemedHoldActionButton]
  * 2. [LinkpointInlineTextField]
@@ -44,6 +44,7 @@ import org.robolectric.RobolectricTestRunner
  * 4. [ThemedLabeledSlider] value pill
  * 5. [SteppedSkinSlider] decrease/increase stepper tiles
  * 6. [SliderNumericValueChip] (`hasDefaultValue = true` branch)
+ * 7. [DesktopInlineChatInput] (outer input surface + Say submit button bevel)
  */
 @RunWith(RobolectricTestRunner::class)
 class ThemedSurfaceEnabledForwardingComposeRobolectricTest {
@@ -198,6 +199,18 @@ class ThemedSurfaceEnabledForwardingComposeRobolectricTest {
                                 onNumericCommit = {},
                             ),
                             valueChipTestTag = "numeric_value_chip",
+                        )
+                    }
+
+                    Box(modifier = Modifier.testTag("wrap_desktop_inline_chat")) {
+                        DesktopInlineChatInput(
+                            value = "",
+                            onValueChange = {},
+                            onSubmit = {},
+                            minWidth = 220.dp,
+                            maxWidth = 340.dp,
+                            height = 48.dp,
+                            enabled = controlsEnabled,
                         )
                     }
                 }
@@ -355,6 +368,26 @@ class ThemedSurfaceEnabledForwardingComposeRobolectricTest {
                 )
             }
 
+            // 7. DesktopInlineChatInput: outer form surface bevel + Say button bevel both disabled.
+            val chatBevels = collectSubtreeBevels("wrap_desktop_inline_chat")
+            assertTrue(
+                "$modeLabel DesktopInlineChatInput must attach outer + Say RoundedTactileBevelElements (got ${chatBevels.size})",
+                chatBevels.size >= 2,
+            )
+            assertTrue(
+                "$modeLabel disabled DesktopInlineChatInput bevels must all have enabled=false",
+                chatBevels.all { !it.enabled },
+            )
+            val sayBevels = collectSubtreeBevels("desktop_taskbar_chat_say")
+            assertTrue(
+                "$modeLabel DesktopInlineChatInput Say button must attach a RoundedTactileBevelElement",
+                sayBevels.isNotEmpty(),
+            )
+            assertTrue(
+                "$modeLabel disabled DesktopInlineChatInput Say button bevels must have enabled=false",
+                sayBevels.all { !it.enabled },
+            )
+
             // Re-enable and verify bevels return to enabled = true, and stepper tiles respect boundary clamping.
             composeRule.runOnUiThread {
                 controlsEnabled = true
@@ -366,6 +399,8 @@ class ThemedSurfaceEnabledForwardingComposeRobolectricTest {
             assertTrue("$modeLabel enabled LinkpointInlineTextField bevels must have enabled=true", collectSubtreeBevels("wrap_inline_field").all { it.enabled })
             assertTrue("$modeLabel enabled SafeListItem bevels must have enabled=true", collectSubtreeBevels("wrap_safe_list_item").all { it.enabled })
             assertTrue("$modeLabel enabled SliderNumericValueChip bevels must have enabled=true", collectSubtreeBevels("wrap_numeric_chip_slider").all { it.enabled })
+            assertTrue("$modeLabel enabled DesktopInlineChatInput bevels must have enabled=true", collectSubtreeBevels("wrap_desktop_inline_chat").all { it.enabled })
+            assertTrue("$modeLabel enabled DesktopInlineChatInput Say button bevels must have enabled=true", collectSubtreeBevels("desktop_taskbar_chat_say").all { it.enabled })
 
             // At value = 0f (min), canDecrease = false and canIncrease = true, so SteppedSkinSlider has
             // one disabled bevel (decrease) and enabled bevels (value pill + increase).

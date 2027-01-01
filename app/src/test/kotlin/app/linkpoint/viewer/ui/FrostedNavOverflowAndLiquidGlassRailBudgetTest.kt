@@ -11,6 +11,7 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
+import app.linkpoint.viewer.ui.components.resolveLiquidGlassPolarity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -252,6 +253,145 @@ class FrostedNavOverflowAndLiquidGlassRailBudgetTest {
                         highContrastRatio >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME - 0.01,
                     )
                 }
+            }
+        }
+    }
+
+    @Test
+    fun polishedTopBarRuleColorMeetsContrastFloorsAcrossAll64Palettes() {
+        val polishedPack = LayoutPacks.ALL.first { it.navChrome == NavChrome.BOTTOM_DOCK }
+        assertEquals(64, CanonicalPalettes.ALL.size)
+
+        for (palette in CanonicalPalettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, polishedPack, highContrast = false)
+            val extra = buildLinkpointExtraColors(palette, polishedPack, highContrast = false)
+            val hcCs = buildLinkpointColorScheme(palette, polishedPack, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, polishedPack, highContrast = true)
+            val standardLook = LookResolver.resolve(
+                layout = polishedPack,
+                colorScheme = cs,
+                extra = extra,
+                paletteEffects = palette.effects,
+                highContrast = false,
+            )
+            val highContrastLook = LookResolver.resolve(
+                layout = polishedPack,
+                colorScheme = hcCs,
+                extra = hcExtra,
+                paletteEffects = palette.effects,
+                highContrast = true,
+            )
+
+            val polarity = resolveLiquidGlassPolarity(
+                resolvedBaseColor = cs.surfaceContainerHigh,
+                isLightOverride = null,
+                themeIsLight = extra.isLight,
+                themeSpecularHighlight = extra.specularHighlight,
+                onSurface = cs.onSurface,
+            )
+            val overlaidBase = if (standardLook.paletteOverlayEnabled) {
+                ColorContrast.applyLiquidGlassOverlayTint(
+                    tint = cs.surfaceContainerHigh.copy(alpha = 1f),
+                    overlayColor = standardLook.paletteOverlayColor,
+                    overlayOpacity = standardLook.paletteOverlayOpacity,
+                    overlayBlendMode = standardLook.paletteOverlayBlendMode,
+                )
+            } else {
+                cs.surfaceContainerHigh.copy(alpha = 1f)
+            }
+            val calibratedTint = ColorContrast.resolveLiquidGlassTint(
+                baseTint = overlaidBase,
+                alpha = POLISHED_TOP_BAR_GLASS_ALPHA,
+                highlight = polarity.highlight,
+                isLight = polarity.isLight,
+                refractionStrength = POLISHED_TOP_BAR_GLASS_REFRACTION,
+                minTextContrast = standardLook.textFloor,
+            )
+            val frostedTargets = listOf(cs.surfaceContainer, cs.background) +
+                ColorContrast.liquidGlassCompositeEnvelope(
+                    tint = calibratedTint,
+                    highlight = polarity.highlight,
+                    isLight = polarity.isLight,
+                    refractionStrength = POLISHED_TOP_BAR_GLASS_REFRACTION,
+                )
+
+            val frostedRuleColor = resolvePolishedTopBarRuleColor(
+                colorScheme = cs,
+                look = standardLook,
+                isFrosted = true,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+            )
+            val worstFrostedContrast = frostedTargets.minOf { ColorContrast.contrastRatio(frostedRuleColor, it) }
+            assertTrue(
+                "[${palette.key}] Frosted top bar divider contrast ${"%.2f".format(worstFrostedContrast)}:1 must be >= 3.0:1",
+                worstFrostedContrast >= ColorContrast.WCAG_AA_CHROME - 0.01,
+            )
+
+            val glassOffRuleColor = resolvePolishedTopBarRuleColor(
+                colorScheme = cs,
+                look = standardLook,
+                isFrosted = false,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+            )
+            val worstGlassOffContrast = listOf(cs.surfaceContainer, cs.background)
+                .minOf { ColorContrast.contrastRatio(glassOffRuleColor, it) }
+            assertTrue(
+                "[${palette.key}] Glass-off top bar divider contrast ${"%.2f".format(worstGlassOffContrast)}:1 must be >= 3.0:1",
+                worstGlassOffContrast >= ColorContrast.WCAG_AA_CHROME - 0.01,
+            )
+
+            for (frostedFlag in listOf(false, true)) {
+                val hcRuleColor = resolvePolishedTopBarRuleColor(
+                    colorScheme = hcCs,
+                    look = highContrastLook,
+                    isFrosted = frostedFlag,
+                    highlight = hcExtra.specularHighlight,
+                    isLight = hcExtra.isLight,
+                )
+                val hcTargets = if (frostedFlag) {
+                    val hcPolarity = resolveLiquidGlassPolarity(
+                        resolvedBaseColor = hcCs.surfaceContainerHigh,
+                        isLightOverride = null,
+                        themeIsLight = hcExtra.isLight,
+                        themeSpecularHighlight = hcExtra.specularHighlight,
+                        onSurface = hcCs.onSurface,
+                    )
+                    val hcOverlaidBase = if (highContrastLook.paletteOverlayEnabled) {
+                        ColorContrast.applyLiquidGlassOverlayTint(
+                            tint = hcCs.surfaceContainerHigh.copy(alpha = 1f),
+                            overlayColor = highContrastLook.paletteOverlayColor,
+                            overlayOpacity = highContrastLook.paletteOverlayOpacity,
+                            overlayBlendMode = highContrastLook.paletteOverlayBlendMode,
+                        )
+                    } else {
+                        hcCs.surfaceContainerHigh.copy(alpha = 1f)
+                    }
+                    val hcTint = ColorContrast.resolveLiquidGlassTint(
+                        baseTint = hcOverlaidBase,
+                        alpha = POLISHED_TOP_BAR_GLASS_ALPHA,
+                        highlight = hcPolarity.highlight,
+                        isLight = hcPolarity.isLight,
+                        refractionStrength = POLISHED_TOP_BAR_GLASS_REFRACTION,
+                        minTextContrast = highContrastLook.textFloor,
+                    )
+                    listOf(hcCs.surfaceContainer, hcCs.background) +
+                        ColorContrast.liquidGlassCompositeEnvelope(
+                            tint = hcTint,
+                            highlight = hcPolarity.highlight,
+                            isLight = hcPolarity.isLight,
+                            refractionStrength = POLISHED_TOP_BAR_GLASS_REFRACTION,
+                        )
+                } else {
+                    listOf(hcCs.surfaceContainer, hcCs.background)
+                }
+                val worstHcContrast = hcTargets.minOf { ColorContrast.contrastRatio(hcRuleColor, it) }
+                assertTrue(
+                    "[${palette.key}] High Contrast top bar divider (frosted=$frostedFlag) contrast " +
+                        "${"%.2f".format(worstHcContrast)}:1 must be >= 4.5:1",
+                    worstHcContrast >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME - 0.01,
+                )
             }
         }
     }

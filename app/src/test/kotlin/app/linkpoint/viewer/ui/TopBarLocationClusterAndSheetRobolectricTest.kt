@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -16,6 +17,7 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.ParcelStatusQuickSheet
@@ -194,5 +196,41 @@ class TopBarLocationClusterAndSheetRobolectricTest {
         val _ = composeRule.onNodeWithTag("parcel_status_action_about_land").assertIsEnabled()
         val _ = composeRule.onNodeWithTag("parcel_status_action_copy_slurl").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("parcel_status_action_add_landmark").assertIsNotEnabled()
+    }
+
+    @Test
+    fun topBarLocationClusterRendersMaturityBadgeUnderBrutalistLayout() {
+        var tapped = false
+        val snapshot = restrictedAhernSnapshot()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("midnight"),
+                layout = LayoutPacks.BRUTALIST,
+            ) {
+                Surface {
+                    TopBarLocationCluster(
+                        snapshot = snapshot,
+                        titleText = "Ahern",
+                        fallbackSubtitle = "Resident",
+                        onClick = { tapped = true },
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("top_bar_location_cluster")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("top_bar_maturity_badge", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(18.dp)
+            .assertHeightIsAtLeast(18.dp)
+            .assertContentDescriptionContains("Moderate", substring = true)
+        val _ = composeRule.onNodeWithText("M", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Ahern", useUnmergedTree = true).assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("top_bar_location_cluster").performClick()
+        assertTrue(tapped)
     }
 }
