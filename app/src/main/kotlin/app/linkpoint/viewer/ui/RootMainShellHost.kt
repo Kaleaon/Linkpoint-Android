@@ -330,7 +330,7 @@ internal fun RootMainChromeShellHost(
             posture = shellWindowClass.posture,
         )
         val useStartRail = compactPolicy.useStartRail ||
-            shouldUseLiquidGlassBookCompactRail(
+            shouldUseFloatingBookCompactRail(
                 effectiveNavChrome = effectiveNavChrome,
                 keypadActive = keypadActive,
                 hasBookLeadingPane = bookLeadingPaneWidthDp != null,

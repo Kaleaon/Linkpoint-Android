@@ -1051,6 +1051,208 @@ class InventoryUndoCoordinatorTest {
     }
 
     @Test
+    fun clearDuringNonContextualUndoLeavesStacksEmptyAndPreservesNewSession() = runTest {
+        // Applied branch: clear() during suspended non-contextual undo() leaves both stacks empty.
+        run {
+            val executor = FakeInventoryUndoExecutor(sampleInventory())
+            val coordinator = InventoryUndoCoordinator()
+            val entered = CompletableDeferred<Unit>()
+            val resume = CompletableDeferred<Unit>()
+            val gated = object : InventoryUndoExecutor by executor {
+                override suspend fun renameItem(itemId: UUID, newName: String) {
+                    val _ = entered.complete(Unit)
+                    resume.await()
+                    executor.renameItem(itemId, newName)
+                }
+            }
+            coordinator.record(InventoryUndoCommand.Rename(item1Id, false, "Old Jacket", "New Jacket"))
+
+            val deferred = async { coordinator.undo(gated) }
+            entered.await()
+            coordinator.clear()
+            val _ = resume.complete(Unit)
+
+            assertTrue(deferred.await() is InventoryUndoOutcome.Applied)
+            assertTrue(coordinator.state.value.undoStack.isEmpty())
+            assertTrue(coordinator.state.value.redoStack.isEmpty())
+        }
+
+        // StaleTarget branch: clear() + new session equal command must not pop the new session's undoStack.
+        run {
+            val executor = FakeInventoryUndoExecutor(
+                sampleInventory(item1Parent = folderB, subFolderParent = folderB),
+            )
+            val coordinator = InventoryUndoCoordinator()
+            val entered = CompletableDeferred<Unit>()
+            val resume = CompletableDeferred<Unit>()
+            val gated = object : InventoryUndoExecutor by executor {
+                override suspend fun moveBulk(
+                    folderIds: List<UUID>,
+                    itemIds: List<UUID>,
+                    destinationFolderId: UUID,
+                ): BulkInventoryResult {
+                    val _ = entered.complete(Unit)
+                    resume.await()
+                    return BulkInventoryResult(succeeded = 0, failed = 0)
+                }
+            }
+            val moveCommand = InventoryUndoCommand.Move(
+                entries = listOf(
+                    InventoryUndoCommand.MovedEntry(subFolderId, true, "SubFolder", folderA),
+                    InventoryUndoCommand.MovedEntry(item1Id, false, "Jacket", folderA),
+                ),
+                destinationFolderId = folderB,
+                destinationName = "Folder B",
+            )
+            coordinator.record(moveCommand)
+
+            val deferred = async { coordinator.undo(gated) }
+            entered.await()
+            coordinator.clear()
+            val newSessionCommand = moveCommand.copy()
+            coordinator.record(newSessionCommand)
+            val _ = resume.complete(Unit)
+
+            assertTrue(deferred.await() is InventoryUndoOutcome.StaleTarget)
+            assertEquals(listOf(newSessionCommand), coordinator.state.value.undoStack)
+            assertTrue(coordinator.state.value.redoStack.isEmpty())
+        }
+
+        // IllegalArgumentException branch: clear() + new session equal command must not pop the new session's undoStack.
+        run {
+            val executor = FakeInventoryUndoExecutor(sampleInventory())
+            val coordinator = InventoryUndoCoordinator()
+            val entered = CompletableDeferred<Unit>()
+            val resume = CompletableDeferred<Unit>()
+            val gated = object : InventoryUndoExecutor by executor {
+                override suspend fun renameItem(itemId: UUID, newName: String) {
+                    val _ = entered.complete(Unit)
+                    resume.await()
+                    throw IllegalArgumentException("Invalid target")
+                }
+            }
+            val command = InventoryUndoCommand.Rename(item1Id, false, "Old Jacket", "New Jacket")
+            coordinator.record(command)
+
+            val deferred = async { coordinator.undo(gated) }
+            entered.await()
+            coordinator.clear()
+            val newSessionCommand = command.copy()
+            coordinator.record(newSessionCommand)
+            val _ = resume.complete(Unit)
+
+            assertTrue(deferred.await() is InventoryUndoOutcome.Failed)
+            assertEquals(listOf(newSessionCommand), coordinator.state.value.undoStack)
+            assertTrue(coordinator.state.value.redoStack.isEmpty())
+        }
+    }
+
+    @Test
+    fun clearDuringRedoLeavesStacksEmptyAndPreservesNewSession() = runTest {
+        // Applied branch: clear() during suspended redo() leaves both stacks empty.
+        run {
+            val executor = FakeInventoryUndoExecutor(sampleInventory())
+            val coordinator = InventoryUndoCoordinator()
+            coordinator.record(InventoryUndoCommand.Rename(item1Id, false, "Old Jacket", "New Jacket"))
+            assertTrue(coordinator.undo(executor) is InventoryUndoOutcome.Applied)
+
+            val entered = CompletableDeferred<Unit>()
+            val resume = CompletableDeferred<Unit>()
+            val gated = object : InventoryUndoExecutor by executor {
+                override suspend fun renameItem(itemId: UUID, newName: String) {
+                    val _ = entered.complete(Unit)
+                    resume.await()
+                    executor.renameItem(itemId, newName)
+                }
+            }
+
+            val deferred = async { coordinator.redo(gated) }
+            entered.await()
+            coordinator.clear()
+            val _ = resume.complete(Unit)
+
+            assertTrue(deferred.await() is InventoryUndoOutcome.Applied)
+            assertTrue(coordinator.state.value.undoStack.isEmpty())
+            assertTrue(coordinator.state.value.redoStack.isEmpty())
+        }
+
+        // StaleTarget branch: clear() during suspended redo() must not pop a new session's redoStack.
+        run {
+            val executor = FakeInventoryUndoExecutor(
+                sampleInventory(item1Parent = folderB, subFolderParent = folderB),
+            )
+            val coordinator = InventoryUndoCoordinator()
+            val moveCommand = InventoryUndoCommand.Move(
+                entries = listOf(
+                    InventoryUndoCommand.MovedEntry(subFolderId, true, "SubFolder", folderA),
+                    InventoryUndoCommand.MovedEntry(item1Id, false, "Jacket", folderA),
+                ),
+                destinationFolderId = folderB,
+                destinationName = "Folder B",
+            )
+            coordinator.record(moveCommand)
+            assertTrue(coordinator.undo(executor) is InventoryUndoOutcome.Applied)
+
+            val entered = CompletableDeferred<Unit>()
+            val resume = CompletableDeferred<Unit>()
+            val gated = object : InventoryUndoExecutor by executor {
+                override suspend fun moveBulk(
+                    folderIds: List<UUID>,
+                    itemIds: List<UUID>,
+                    destinationFolderId: UUID,
+                ): BulkInventoryResult {
+                    val _ = entered.complete(Unit)
+                    resume.await()
+                    return BulkInventoryResult(succeeded = 0, failed = 0)
+                }
+            }
+
+            val deferred = async { coordinator.redo(gated) }
+            entered.await()
+            coordinator.clear()
+            val newSessionCommand = moveCommand.copy()
+            coordinator.record(newSessionCommand)
+            assertTrue(coordinator.undo(executor) is InventoryUndoOutcome.Applied)
+            val _ = resume.complete(Unit)
+
+            assertTrue(deferred.await() is InventoryUndoOutcome.StaleTarget)
+            assertTrue(coordinator.state.value.undoStack.isEmpty())
+            assertEquals(listOf(newSessionCommand), coordinator.state.value.redoStack)
+        }
+
+        // IllegalArgumentException branch: clear() during suspended redo() must not pop a new session's redoStack.
+        run {
+            val executor = FakeInventoryUndoExecutor(sampleInventory())
+            val coordinator = InventoryUndoCoordinator()
+            val command = InventoryUndoCommand.Rename(item1Id, false, "Old Jacket", "New Jacket")
+            coordinator.record(command)
+            assertTrue(coordinator.undo(executor) is InventoryUndoOutcome.Applied)
+
+            val entered = CompletableDeferred<Unit>()
+            val resume = CompletableDeferred<Unit>()
+            val gated = object : InventoryUndoExecutor by executor {
+                override suspend fun renameItem(itemId: UUID, newName: String) {
+                    val _ = entered.complete(Unit)
+                    resume.await()
+                    throw IllegalArgumentException("Invalid redo target")
+                }
+            }
+
+            val deferred = async { coordinator.redo(gated) }
+            entered.await()
+            coordinator.clear()
+            val newSessionCommand = command.copy()
+            coordinator.record(newSessionCommand)
+            assertTrue(coordinator.undo(executor) is InventoryUndoOutcome.Applied)
+            val _ = resume.complete(Unit)
+
+            assertTrue(deferred.await() is InventoryUndoOutcome.Failed)
+            assertTrue(coordinator.state.value.undoStack.isEmpty())
+            assertEquals(listOf(newSessionCommand), coordinator.state.value.redoStack)
+        }
+    }
+
+    @Test
     fun multiDestinationMoveUndoReportsPartialSuccessAndPopsStackWhenSecondGroupThrows() = runTest {
         val item3Id = UUID.fromString("10000000-0000-4000-8000-000000000003")
         val baseInv = sampleInventory(item1Parent = subFolderId, item2Parent = subFolderId)

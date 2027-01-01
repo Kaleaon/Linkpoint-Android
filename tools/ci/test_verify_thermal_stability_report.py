@@ -1887,7 +1887,8 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                 provenance_commit_sha="abcdef0123456789abcdef0123456789abcdef01",
                 provenance_timestamp_utc="2026-12-22T00:00:00Z",
             )
-            verifier.validate_baseline_document(current_baseline)
+            with self.assertRaisesRegex(ValueError, r"pacingRatio .* must be <= maxPacingRatio"):
+                verifier.validate_baseline_document(current_baseline)
             for phase, ceiling in expected_ceilings.items():
                 phase_cfg = current_baseline["backends"]["filament"]["phases"][phase]
                 self.assertEqual(
@@ -1895,7 +1896,88 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
                     ceiling,
                     f"Phase {phase} maxPacingRatio ratcheted above configured ceiling {ceiling}",
                 )
-                self.assertLessEqual(phase_cfg["pacingRatio"], ceiling)
+                self.assertEqual(phase_cfg["pacingRatio"], round(elevated_ratio, 2))
+                self.assertGreater(phase_cfg["pacingRatio"], ceiling)
+
+        # A subsequent passing run within ceiling validates cleanly while keeping maxPacingRatio anchored.
+        passing_summary = {
+            "backend": "filament",
+            "phases": {
+                phase: {
+                    "budgetTier": "FULL",
+                    "finalEmaFrameTimeMs": 32.0,
+                    "maxEmaFrameTimeMs": 38.0,
+                    "pacingRatio": round(ceiling - 0.15, 2),
+                    "maxAllowedPacingRatio": ceiling,
+                    "jankPercent": 5.0,
+                    "p95Ms": 36.0,
+                }
+                for phase, ceiling in expected_ceilings.items()
+            },
+        }
+        passing_baseline = verifier.build_baseline_document(
+            [passing_summary],
+            existing_baseline=current_baseline,
+            provenance_commit_sha="abcdef0123456789abcdef0123456789abcdef01",
+            provenance_timestamp_utc="2026-12-22T00:00:00Z",
+        )
+        verifier.validate_baseline_document(passing_baseline)
+        for phase, ceiling in expected_ceilings.items():
+            phase_cfg = passing_baseline["backends"]["filament"]["phases"][phase]
+            self.assertEqual(phase_cfg["maxPacingRatio"], ceiling)
+            self.assertEqual(phase_cfg["pacingRatio"], round(ceiling - 0.15, 2))
+
+        # Omitted pacingRatio falls back to previous phase (or min(maxPacingRatio, 1.0)) and enforces the 0.01 lower floor.
+        omitted_and_floor_summary = {
+            "backend": "filament",
+            "phases": {
+                "nominal": {
+                    "budgetTier": "FULL",
+                    "finalEmaFrameTimeMs": 16.0,
+                    "maxEmaFrameTimeMs": 20.0,
+                    "jankPercent": 0.0,
+                    "p95Ms": 19.0,
+                },
+                "throttling": {
+                    "budgetTier": "BALANCED",
+                    "finalEmaFrameTimeMs": 16.0,
+                    "maxEmaFrameTimeMs": 20.0,
+                    "pacingRatio": 0.0,
+                    "jankPercent": 0.0,
+                    "p95Ms": 19.0,
+                },
+                "severe": {
+                    "budgetTier": "THERMAL_EMERGENCY",
+                    "finalEmaFrameTimeMs": 16.0,
+                    "maxEmaFrameTimeMs": 20.0,
+                    "pacingRatio": 1.0,
+                    "jankPercent": 0.0,
+                    "p95Ms": 19.0,
+                },
+                "recovery": {
+                    "budgetTier": "FULL",
+                    "finalEmaFrameTimeMs": 16.0,
+                    "maxEmaFrameTimeMs": 20.0,
+                    "pacingRatio": 1.0,
+                    "jankPercent": 0.0,
+                    "p95Ms": 19.0,
+                },
+            },
+        }
+        fallback_baseline = verifier.build_baseline_document(
+            [omitted_and_floor_summary],
+            existing_baseline=None,
+            provenance_commit_sha="abcdef0123456789abcdef0123456789abcdef01",
+            provenance_timestamp_utc="2026-12-22T00:00:00Z",
+        )
+        self.assertEqual(
+            fallback_baseline["backends"]["filament"]["phases"]["nominal"]["pacingRatio"],
+            1.0,
+        )
+        self.assertEqual(
+            fallback_baseline["backends"]["filament"]["phases"]["throttling"]["pacingRatio"],
+            0.01,
+        )
 
     def test_fail_on_new_promotes_unbaselined_metrics_to_blocking_failure(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -2070,7 +2152,8 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             self.assertIn("::error::", pr_err.getvalue())
 
             # Refresh mode with --allow-ceiling-breach-candidate + --write-baseline emits ::warning
-            # annotations, renders reviewer callout, writes valid candidate JSON, and exits 0.
+            # annotations, renders reviewer callout, writes diagnostic candidate JSON preserving
+            # measured pacingRatio, and exits 0; strict --validate-baseline must then reject it.
             candidate_path = root / "thermal_stability_baseline_candidate.json"
             summary_path = root / "refresh_summary.md"
             refresh_err = io.StringIO()
@@ -2102,13 +2185,59 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             self.assertIn("Candidate Baseline Threshold & Pacing Violations (Review Required)", summary_md)
             self.assertIn("oscillationCount 6", summary_md)
 
-            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            candidate_doc = json.loads(candidate_path.read_text(encoding="utf-8"))
+            nominal_cfg = candidate_doc["backends"]["filament"]["phases"]["nominal"]
+            self.assertEqual(nominal_cfg["pacingRatio"], round(60.0 / 16.67, 2))
+            self.assertGreater(nominal_cfg["pacingRatio"], nominal_cfg["maxPacingRatio"])
+
+            val_err = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(val_err):
                 rc_val = verifier.main([
                     "--validate-baseline", str(candidate_path),
                     "--require-run-provenance",
                     "--check-refresh-workflow", workflow_path,
                 ])
-            self.assertEqual(rc_val, 0)
+            self.assertEqual(rc_val, 1)
+            self.assertIn("pacingRatio", val_err.getvalue())
+            self.assertIn("maxPacingRatio", val_err.getvalue())
+
+            # A passing report (within pacing ceiling) still writes a candidate that validates cleanly.
+            passing_dir = root / "passing_reports"
+            passing_dir.mkdir()
+            (passing_dir / "thermal-stability-report-filament.json").write_text(
+                json.dumps(_valid_report("filament")), encoding="utf-8"
+            )
+            (passing_dir / "thermal-stability-report-gles.json").write_text(
+                json.dumps(_valid_report("gles")), encoding="utf-8"
+            )
+            (passing_dir / "thermal-stability-diagnostics-filament-throttling.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()), encoding="utf-8"
+            )
+            passing_candidate_path = root / "passing_candidate.json"
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc_pass_refresh = verifier.main([
+                    "--results-dir", str(passing_dir),
+                    "--baseline", baseline_path,
+                    "--write-baseline", str(passing_candidate_path),
+                    "--soft-threshold-pct", "20",
+                    "--hard-threshold-pct", "30",
+                    "--provenance-commit-sha", "abcdef0123456789abcdef0123456789abcdef01",
+                    "--provenance-timestamp-utc", "2026-12-23T05:30:00Z",
+                    "--provenance-device-profile", "pixel6Api34Atd",
+                    "--provenance-gpu-mode", "swiftshader_indirect",
+                    "--provenance-workflow", "Thermal Stability Baseline Refresh",
+                    "--provenance-run-id", "51257371040",
+                    "--no-fail-on-regression",
+                    "--allow-ceiling-breach-candidate",
+                ])
+            self.assertEqual(rc_pass_refresh, 0)
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc_pass_val = verifier.main([
+                    "--validate-baseline", str(passing_candidate_path),
+                    "--require-run-provenance",
+                    "--check-refresh-workflow", workflow_path,
+                ])
+            self.assertEqual(rc_pass_val, 0)
 
             # Using --allow-ceiling-breach-candidate without --write-baseline is rejected.
             with contextlib.redirect_stderr(io.StringIO()):

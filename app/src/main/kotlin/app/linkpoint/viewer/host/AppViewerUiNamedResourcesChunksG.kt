@@ -9,9 +9,10 @@ import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.viewer.uicomponents.R as ViewerUiComponentsR
 
 /**
- * Named-resource lookup chunks 39-40: every remaining static
+ * Named-resource lookup chunks 39-41: every remaining static
  * `ViewerResourceBridge.stringResByName(...)` / `viewerStringResource(...)` name in the
- * tree that was absent from chunks 0-38. Decentralization moved these strings out of
+ * tree that was absent from chunks 0-38 (plus chunk 41 for floorplan and local-lights
+ * names that previously resolved to 0). Decentralization moved these strings out of
  * `:app` into feature/viewer module `res/` catalogs, and with
  * `android.nonTransitiveRClass=true` the app `R` class no longer carries them, so each
  * name resolves against the `R` class of the module that defines it (alias imports,
@@ -214,5 +215,47 @@ internal fun resolveStringResChunk40(name: String): Int = when (name) {
     "world_build_rez_studio_plan_warning_retry_reconcile" -> FeatureBuildStudioR.string.world_build_rez_studio_plan_warning_retry_reconcile
     "world_build_studio_notecard_load_failed" -> FeatureBuildStudioR.string.world_build_studio_notecard_load_failed
     "world_build_studio_notecard_object_id_unavailable" -> FeatureBuildStudioR.string.world_build_studio_notecard_object_id_unavailable
+    else -> 0
+}
+
+@StringRes
+internal fun resolveStringResChunk41(name: String): Int = when (name) {
+    "settings_graphics_local_attached_lights_synced" -> R.string.settings_graphics_local_attached_lights_synced
+    "settings_graphics_local_attached_lights_title" -> R.string.settings_graphics_local_attached_lights_title
+    "settings_graphics_max_local_lights_auto" -> R.string.settings_graphics_max_local_lights_auto
+    "settings_graphics_max_local_lights_label" -> R.string.settings_graphics_max_local_lights_label
+    "settings_graphics_max_local_lights_off" -> R.string.settings_graphics_max_local_lights_off
+    "settings_graphics_max_local_lights_summary" -> R.string.settings_graphics_max_local_lights_summary
+    "settings_graphics_render_attached_lights_summary" -> R.string.settings_graphics_render_attached_lights_summary
+    "settings_graphics_render_attached_lights_title" -> R.string.settings_graphics_render_attached_lights_title
+    "world_build_floorplan_auto_partition" -> FeatureBuildStudioR.string.world_build_floorplan_auto_partition
+    "world_build_floorplan_budget_summary" -> FeatureBuildStudioR.string.world_build_floorplan_budget_summary
+    "world_build_floorplan_canvas_cd" -> FeatureBuildStudioR.string.world_build_floorplan_canvas_cd
+    "world_build_floorplan_ceiling_slab" -> FeatureBuildStudioR.string.world_build_floorplan_ceiling_slab
+    "world_build_floorplan_clear" -> FeatureBuildStudioR.string.world_build_floorplan_clear
+    "world_build_floorplan_dimensions_summary" -> FeatureBuildStudioR.string.world_build_floorplan_dimensions_summary
+    "world_build_floorplan_editor_chip" -> FeatureBuildStudioR.string.world_build_floorplan_editor_chip
+    "world_build_floorplan_export_pfs" -> FeatureBuildStudioR.string.world_build_floorplan_export_pfs
+    "world_build_floorplan_floor_slab" -> FeatureBuildStudioR.string.world_build_floorplan_floor_slab
+    "world_build_floorplan_grid_badge" -> FeatureBuildStudioR.string.world_build_floorplan_grid_badge
+    "world_build_floorplan_insert_scene" -> FeatureBuildStudioR.string.world_build_floorplan_insert_scene
+    "world_build_floorplan_new_chain" -> FeatureBuildStudioR.string.world_build_floorplan_new_chain
+    "world_build_floorplan_preflight_ready" -> FeatureBuildStudioR.string.world_build_floorplan_preflight_ready
+    "world_build_floorplan_preset_room" -> FeatureBuildStudioR.string.world_build_floorplan_preset_room
+    "world_build_floorplan_queue_outbox" -> FeatureBuildStudioR.string.world_build_floorplan_queue_outbox
+    "world_build_floorplan_redo" -> FeatureBuildStudioR.string.world_build_floorplan_redo
+    "world_build_floorplan_reset_view" -> FeatureBuildStudioR.string.world_build_floorplan_reset_view
+    "world_build_floorplan_rez_plan" -> FeatureBuildStudioR.string.world_build_floorplan_rez_plan
+    "world_build_floorplan_rlva_blocked" -> FeatureBuildStudioR.string.world_build_floorplan_rlva_blocked
+    "world_build_floorplan_subtitle" -> FeatureBuildStudioR.string.world_build_floorplan_subtitle
+    "world_build_floorplan_title" -> FeatureBuildStudioR.string.world_build_floorplan_title
+    "world_build_floorplan_tool_door" -> FeatureBuildStudioR.string.world_build_floorplan_tool_door
+    "world_build_floorplan_tool_erase" -> FeatureBuildStudioR.string.world_build_floorplan_tool_erase
+    "world_build_floorplan_tool_pan" -> FeatureBuildStudioR.string.world_build_floorplan_tool_pan
+    "world_build_floorplan_tool_wall" -> FeatureBuildStudioR.string.world_build_floorplan_tool_wall
+    "world_build_floorplan_tool_window" -> FeatureBuildStudioR.string.world_build_floorplan_tool_window
+    "world_build_floorplan_undo" -> FeatureBuildStudioR.string.world_build_floorplan_undo
+    "world_build_floorplan_wall_height" -> FeatureBuildStudioR.string.world_build_floorplan_wall_height
+    "world_build_floorplan_wall_thickness" -> FeatureBuildStudioR.string.world_build_floorplan_wall_thickness
     else -> 0
 }
