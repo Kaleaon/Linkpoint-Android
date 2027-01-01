@@ -156,11 +156,13 @@ fun rememberReadyKitPickerSources(host: ViewerHost?): ReadyKitPickerSources {
     }
 }
 
-/** Formats a UTC epoch timestamp as a localized date & time string in [zoneId]. */
+/** Formats a UTC epoch timestamp as a localized date & time string in [zoneId] and [locale]. */
 fun formatEventLocalDateTime(
     epochMs: Long,
     zoneId: ZoneId = ZoneId.systemDefault(),
+    locale: Locale = LocaleFormatters.defaultLocale(),
 ): String = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+    .withLocale(locale)
     .withZone(zoneId)
     .format(Instant.ofEpochMilli(epochMs))
 
@@ -316,7 +318,8 @@ fun EventReminderPickerDialog(
     }
     var activeSubPicker by remember(draft.id) { mutableStateOf<ReadyKitSubPicker?>(null) }
 
-    val localStart = formatEventLocalDateTime(draft.startTimeUtcMs)
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
+    val localStart = formatEventLocalDateTime(draft.startTimeUtcMs, locale = activeLocale)
     ThemedDialog(
         title = stringResource(UiComponentsR.string.event_reminder_picker_title),
         subtitle = draft.title,

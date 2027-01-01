@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.res.Configuration
 import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableIntStateOf
@@ -66,7 +67,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.nio.file.Files
+import java.util.Locale
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class RlvaPrivacyRedactionTest {
@@ -247,12 +250,22 @@ class RlvaPrivacyRedactionTest {
                     ),
                 )
 
+                val deConfig = Configuration(app.resources.configuration).apply {
+                    setLocale(Locale.GERMAN)
+                }
+                val deContext = app.createConfigurationContext(deConfig)
+                val expectedLocalizedLookupError = deContext.getString(UiComponentsR.string.world_chat_error_resident_lookup_rlva)
+                assertFalse(expectedLocalizedLookupError == "Resident lookup is restricted by RLVa")
+
                 // Block @shownames=n: /tp2, /follow, /lookat must be blocked by RLVa.
                 session.rlva.enabled = true
                 val _ = session.rlva.processCommand(lockObj, "RlvaPrivacyHud", "@shownames=n")
                 for (cmd in listOf("/tp2 Alice", "/follow Alice", "/lookat Alice")) {
                     val result = dispatchChatOrSlashCommandResult(session = session, raw = cmd, context = app)
                     assertTrue("Expected RLVa error for $cmd, got $result", result is SlashCommandDispatchResult.Error)
+                    val localizedResult = dispatchChatOrSlashCommandResult(session = session, raw = cmd, context = deContext)
+                    assertTrue("Expected localized RLVa error for $cmd, got $localizedResult", localizedResult is SlashCommandDispatchResult.Error)
+                    assertEquals(expectedLocalizedLookupError, (localizedResult as SlashCommandDispatchResult.Error).message)
                 }
 
                 // Release @shownames and apply @showloc=n: /flr and /tp2cam must not leak numeric coordinates.
@@ -268,6 +281,14 @@ class RlvaPrivacyRedactionTest {
                 val flrStatus = (flrResult as SlashCommandDispatchResult.Status).message
                 assertFalse("Expected /flr status to omit numeric altitude: $flrStatus", flrStatus.any { it.isDigit() })
 
+                val expectedLocalizedFlr = deContext.getString(UiComponentsR.string.world_chat_status_teleport_ground_redacted)
+                assertFalse(expectedLocalizedFlr == "Teleporting to ground")
+                val localizedFlrResult = dispatchChatOrSlashCommandResult(session = session, raw = "/flr", context = deContext)
+                assertTrue("Expected localized Status for /flr, got $localizedFlrResult", localizedFlrResult is SlashCommandDispatchResult.Status)
+                val localizedFlrStatus = (localizedFlrResult as SlashCommandDispatchResult.Status).message
+                assertEquals(expectedLocalizedFlr, localizedFlrStatus)
+                assertFalse("Expected localized /flr status to omit numeric altitude: $localizedFlrStatus", localizedFlrStatus.any { it.isDigit() })
+
                 val tp2camResult = dispatchChatOrSlashCommandResult(
                     session = session,
                     raw = "/tp2cam",
@@ -278,6 +299,19 @@ class RlvaPrivacyRedactionTest {
                 val tp2camStatus = (tp2camResult as SlashCommandDispatchResult.Status).message
                 assertFalse("Expected /tp2cam status to omit coordinates: $tp2camStatus", tp2camStatus.contains("142"))
                 assertFalse("Expected /tp2cam status to omit coordinates: $tp2camStatus", tp2camStatus.contains("250"))
+
+                val expectedLocalizedTp2cam = deContext.getString(UiComponentsR.string.world_chat_status_teleport_camera_redacted)
+                assertFalse(expectedLocalizedTp2cam == "Teleporting to camera")
+                val localizedTp2camResult = dispatchChatOrSlashCommandResult(
+                    session = session,
+                    raw = "/tp2cam",
+                    context = deContext,
+                    cameraEyeProvider = { Vec3(142.3f, 99.8f, 250.4f) },
+                )
+                assertTrue("Expected localized Status for /tp2cam, got $localizedTp2camResult", localizedTp2camResult is SlashCommandDispatchResult.Status)
+                val localizedTp2camStatus = (localizedTp2camResult as SlashCommandDispatchResult.Status).message
+                assertEquals(expectedLocalizedTp2cam, localizedTp2camStatus)
+                assertFalse("Expected localized /tp2cam status to omit coordinates: $localizedTp2camStatus", localizedTp2camStatus.any { it.isDigit() })
             }
         } finally {
             scope.cancel()

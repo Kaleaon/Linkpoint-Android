@@ -78,7 +78,8 @@ data class RadarAlertStrings(
 
 /**
  * Pure-Kotlin helper that filters and formats [RadarPresenceEvent] alerts while enforcing zone
- * toggles, mute lists, and RLVa `canShowNames()` / `canShowLocation()` privacy restrictions.
+ * toggles, mute lists, and RLVa `canShowNearby()` / `canShowNames()` / `canShowLocation()`
+ * privacy restrictions.
  */
 object RadarAlertFormatter {
 
@@ -103,7 +104,9 @@ object RadarAlertFormatter {
         regionEnabled: Boolean,
         youngAvatarEnabled: Boolean = false,
         canShowNames: Boolean = true,
+        canShowNearby: Boolean = true,
     ): Boolean {
+        if (!canShowNearby) return true
         if (event.avatarId in mutedIds) return true
         if (event.zone == RadarPresenceZone.YOUNG_AVATAR && !canShowNames) return true
         return !isZoneEnabled(

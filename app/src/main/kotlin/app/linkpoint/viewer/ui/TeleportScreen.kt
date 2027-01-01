@@ -1178,7 +1178,7 @@ internal fun TeleportMetadataBadgesRow(
                     text = stringResource(regionRatingLabelRes(rating)),
                     style = MaterialTheme.typography.labelSmall,
                     color = contentCs.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                 )
             }
         }
@@ -1215,7 +1215,7 @@ internal fun TeleportMetadataBadgesRow(
                         FontWeight.Normal
                     },
                     color = badgeTextColor,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                 )
             }
             if (crowdLevel == CrowdReadinessLevel.CROWDED || crowdLevel == CrowdReadinessLevel.BUSY) {
@@ -1236,7 +1236,7 @@ internal fun TeleportMetadataBadgesRow(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = badgeTextColor,
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                     )
                 }
             }

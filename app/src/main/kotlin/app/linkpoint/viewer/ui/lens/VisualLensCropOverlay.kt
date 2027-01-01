@@ -669,14 +669,21 @@ fun VisualLensCropOverlay(
                 (fontScale >= 1.5f && maxWidth <= CROP_OVERLAY_COMPACT_STACK_MAX_WIDTH) ||
                 (fontScale >= 1.8f && maxHeight < CROP_OVERLAY_COMPACT_STACK_LARGE_FONT_HEIGHT_THRESHOLD)
             if (useCompactStack) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.SpaceBetween,
+                HingeSafeOverlayFrame(
+                    verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                    paneContentAlignment = Alignment.TopCenter,
+                    paneTestTag = "visual_lens_crop_compact_hinge_pane",
+                    modifier = Modifier.fillMaxSize(),
                 ) {
-                    headerCard(Modifier)
-                    actionBarCard(Modifier)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        headerCard(Modifier)
+                        actionBarCard(Modifier)
+                    }
                 }
             } else {
                 HingeSafeOverlayFrame(

@@ -315,10 +315,10 @@ internal fun DesktopCameraHud(
                         .fillMaxWidth()
                         .then(if (isMacAqua) Modifier.macAquaPinstripe() else Modifier)
                         .padding(
-                            start = if (isMacAqua) 4.dp else LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                            top = if (isMacAqua) 4.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
+                            start = if (isMacAqua) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                            top = if (isMacAqua) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.menuItemVerticalPadding,
                             end = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                            bottom = if (isMacAqua) 4.dp else 0.dp,
+                            bottom = if (isMacAqua) LocalLinkpointDensity.current.microSpacing else 0.dp,
                         ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(
@@ -458,7 +458,7 @@ internal fun DesktopCameraHud(
                 modifier = Modifier
                     .then(IgnoreMaxIntrinsicWidthModifier)
                     .fillMaxWidth()
-                    .padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding, top = 6.dp, end = LocalLinkpointDensity.current.textButtonHorizontalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                    .padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding, top = LocalLinkpointDensity.current.compactSpacing, end = LocalLinkpointDensity.current.textButtonHorizontalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 verticalArrangement = Arrangement.spacedBy(gridSpacing),
             ) {
                 // Row 1: Orbit Up | ORB/LOOK Mode Toggle | Orbit Down

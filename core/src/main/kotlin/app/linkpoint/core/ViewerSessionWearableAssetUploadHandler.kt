@@ -406,6 +406,68 @@ internal suspend fun ViewerSession.persistWearableCopyViaUdp(
     return Triple(savedItem, confirmedAssetId, prepared)
 }
 
+private sealed interface ShapeCommitOutcome {
+    data class Equipped(
+        val persistedVisualParams: ByteArray?,
+    ) : ShapeCommitOutcome
+
+    data object SavedUnworn : ShapeCommitOutcome
+
+    data class BlockedByRlva(
+        val message: String,
+        val noticeReason: SessionNoticeReason,
+    ) : ShapeCommitOutcome
+}
+
+private sealed interface InPlaceWearableCommitOutcome {
+    data class Equipped(
+        val updatedWorn: WornWearable,
+        val effectiveVisualParams: ByteArray?,
+    ) : InPlaceWearableCommitOutcome
+
+    data class SavedUnworn(
+        val displayName: String,
+    ) : InPlaceWearableCommitOutcome
+}
+
+private sealed interface CopyWearableCommitOutcome {
+    data class Equipped(
+        val effectiveVisualParams: ByteArray?,
+    ) : CopyWearableCommitOutcome
+
+    data class BlockedByRlva(
+        val reason: String,
+        val noticeReason: SessionNoticeReason,
+    ) : CopyWearableCommitOutcome
+
+    data class TargetLayerDrifted(
+        val reason: String,
+    ) : CopyWearableCommitOutcome
+}
+
+private fun ViewerSession.liveSingleLayerReplacedItemIds(
+    wearableType: WearableType,
+    excludeItemId: UUID,
+    inv: InventoryState = _inventory.value,
+): Set<UUID> = buildSet {
+    wornWearables.value[wearableType].orEmpty().forEach { worn ->
+        if (worn.itemId != Messages.NULL_UUID && worn.itemId != excludeItemId) {
+            add(worn.itemId)
+        }
+    }
+    val cofId = inv.currentOutfitFolderId()
+    if (cofId != null) {
+        for (entry in inv.items[cofId].orEmpty()) {
+            if (resolveWearableSlot(entry, inv) == wearableType) {
+                val targetId = inv.linkTargetId(entry)
+                if (targetId != Messages.NULL_UUID && targetId != excludeItemId) {
+                    add(targetId)
+                }
+            }
+        }
+    }
+}
+
 internal suspend fun ViewerSession.syncWearableCofLinks(
     newItem: InventoryItem,
     replacedIds: Set<UUID>,
@@ -611,7 +673,9 @@ internal suspend fun ViewerSession.saveAndSyncShapeImpl(
                 if (!shouldUpdateInPlace) AppearanceUploadStage.SavingNewShape else AppearanceUploadStage.UploadingShape,
             )
 
-            val savedAssetId: UUID = if (shouldUpdateInPlace) {
+            val savedAssetId: UUID
+            val commitOutcome: ShapeCommitOutcome
+            if (shouldUpdateInPlace) {
                 val serializedShape = editedShape.serializeBytes()
                 val (_, newAssetId) = persistWearableInPlaceViaUdp(
                     wearableType = WearableType.SHAPE,
@@ -621,21 +685,31 @@ internal suspend fun ViewerSession.saveAndSyncShapeImpl(
                 // Upload confirmed: any later failure (COF sync, transmit,
                 // bake) is post-upload, so persisted must already be true.
                 persisted = true
-                commitWearableMutation(
-                    invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.Preserve,
-                ) { current, _ ->
-                    val prevList = current[WearableType.SHAPE].orEmpty()
-                    if (prevList.isEmpty()) {
-                        WornWearablesStore.MutationDecision(current, Unit, commit = false, transmit = false)
-                    } else {
-                        val updatedWearables = LinkedHashMap(current)
-                        updatedWearables[WearableType.SHAPE] = prevList.mapIndexed { idx, prev ->
-                            if (prev.itemId == shapeItem.id || idx == 0) prev.copy(assetId = newAssetId) else prev
+                savedAssetId = newAssetId
+                commitOutcome = withOutfitMutationLock {
+                    if (!isConnectedForOutfitAction()) {
+                        throw java.io.IOException("Not connected to a grid.")
+                    }
+                    val stillWorn = commitWearableMutation(
+                        invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.Preserve,
+                    ) { current, _ ->
+                        val prevList = current[WearableType.SHAPE].orEmpty()
+                        if (prevList.none { it.itemId == shapeItem.id }) {
+                            WornWearablesStore.MutationDecision(current, false, commit = false, transmit = false)
+                        } else {
+                            val updatedWearables = LinkedHashMap(current)
+                            updatedWearables[WearableType.SHAPE] = prevList.map { prev ->
+                                if (prev.itemId == shapeItem.id) prev.copy(assetId = newAssetId) else prev
+                            }
+                            WornWearablesStore.MutationDecision(updatedWearables, true, commit = true, transmit = true)
                         }
-                        WornWearablesStore.MutationDecision(updatedWearables, Unit, commit = true, transmit = true)
+                    }
+                    if (!stillWorn) {
+                        ShapeCommitOutcome.SavedUnworn
+                    } else {
+                        ShapeCommitOutcome.Equipped(commitSavedWearableVisualParams(editedShape))
                     }
                 }
-                newAssetId
             } else {
                 val (newItem, newAssetId, _) = persistWearableCopyViaUdp(
                     wearableType = WearableType.SHAPE,
@@ -651,57 +725,108 @@ internal suspend fun ViewerSession.saveAndSyncShapeImpl(
                 // transmit, bake) is post-upload, so persisted must
                 // already be true (Publish #663 core test).
                 persisted = true
-                val previousShapeId = shapeItem?.id ?: wornShape?.itemId?.takeUnless { it == Messages.NULL_UUID }
-                val replacedIds = previousShapeId?.takeIf { it != newItem.id }?.let { setOf(it) }.orEmpty()
-                syncWearableCofLinks(newItem, replacedIds)
-                val _ = commitWearableUpdateAndTransmit(
-                    invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.Preserve,
-                ) { current ->
-                    val updatedWearables = LinkedHashMap(current)
-                    updatedWearables[WearableType.SHAPE] = listOf(
-                        WornWearable(
-                            wearableType = WearableType.SHAPE,
-                            itemId = newItem.id,
-                            assetId = newAssetId,
-                            name = targetName,
-                        ),
+                savedAssetId = newAssetId
+                commitOutcome = withOutfitMutationLock {
+                    if (!isConnectedForOutfitAction()) {
+                        throw java.io.IOException("Not connected to a grid.")
+                    }
+                    checkRlvaShapePermission()?.let { msg ->
+                        return@withOutfitMutationLock ShapeCommitOutcome.BlockedByRlva(
+                            message = msg,
+                            noticeReason = SessionNoticeReason.RlvaShapeRestricted,
+                        )
+                    }
+                    checkRlvaNewShapePermission(
+                        targetFolderId = newItem.parentId,
+                        incomingItemIds = listOf(newItem.id),
+                    )?.let { (msg, reason) ->
+                        return@withOutfitMutationLock ShapeCommitOutcome.BlockedByRlva(
+                            message = msg,
+                            noticeReason = reason,
+                        )
+                    }
+                    val replacedIds = liveSingleLayerReplacedItemIds(
+                        wearableType = WearableType.SHAPE,
+                        excludeItemId = newItem.id,
+                        inv = _inventory.value,
                     )
-                    updatedWearables
+                    syncWearableCofLinks(newItem, replacedIds)
+                    val _ = commitWearableUpdateAndTransmit(
+                        invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.Preserve,
+                    ) { current ->
+                        val updatedWearables = LinkedHashMap(current)
+                        updatedWearables[WearableType.SHAPE] = listOf(
+                            WornWearable(
+                                wearableType = WearableType.SHAPE,
+                                itemId = newItem.id,
+                                assetId = newAssetId,
+                                name = targetName,
+                            ),
+                        )
+                        updatedWearables
+                    }
+                    ShapeCommitOutcome.Equipped(commitSavedWearableVisualParams(editedShape))
                 }
-                newAssetId
             }
             persisted = true
-            val persistedVisualParams = commitSavedWearableVisualParams(editedShape)
+            when (commitOutcome) {
+                ShapeCommitOutcome.SavedUnworn -> {
+                    markTerminalState()
+                    clearDirtyAppearanceSlot(WearableType.SHAPE)
+                    _appearanceSyncState.value = AppearanceSyncState.Succeeded(
+                        AppearanceSyncSuccessReason.SavedWearable(WearableType.SHAPE, targetName),
+                    )
+                    system(SystemChatReason.SavedBodyShape(shapeName = targetName, isNewShape = false))
+                    return@runSessionAppearanceSave true
+                }
 
-            if (circuit == null) throw java.io.IOException("Not connected to a grid.")
-            val ssaSuccessOutcome = if (!shouldUpdateInPlace) {
-                AppearanceSyncSuccessReason.SavedNewShapeBaked(targetName)
-            } else {
-                AppearanceSyncSuccessReason.SavedAndSyncedShape
-            }
-            val legacySuccessOutcome = if (!shouldUpdateInPlace) {
-                AppearanceSyncSuccessReason.SavedNewShapeSynced(targetName)
-            } else {
-                AppearanceSyncSuccessReason.SavedAndSyncedShape
-            }
-            val syncResult = syncWearableAppearanceToGrid(
-                visualParams = persistedVisualParams,
-                successOutcome = ssaSuccessOutcome,
-                legacySuccessOutcome = legacySuccessOutcome,
-                ssaFailureReason = AppearanceSyncFailureReason.ShapeUploadedBakeFailed,
-                editedWearableType = WearableType.SHAPE,
-                parsedWearablesSeed = mapOf(savedAssetId to editedShape),
-            )
-            if (syncResult.outcome !is ExplicitBakeOutcome.Cancelled) {
-                markTerminalState()
-            }
-            clearDirtyAppearanceSlot(WearableType.SHAPE)
-            val syncState = syncResult.syncState
-            if (syncState is AppearanceSyncState.Succeeded) {
-                system(SystemChatReason.SavedBodyShape(shapeName = targetName, isNewShape = !shouldUpdateInPlace))
-                true
-            } else {
-                false
+                is ShapeCommitOutcome.BlockedByRlva -> {
+                    val _ = _notices.tryEmit(
+                        ViewerNotice.Error(commitOutcome.message, typedReason = commitOutcome.noticeReason),
+                    )
+                    appearanceBakeCoordinator.cancelPendingBackgroundBake()
+                    markTerminalState()
+                    clearDirtyAppearanceSlot(WearableType.SHAPE)
+                    _appearanceSyncState.value = AppearanceSyncState.Failed(
+                        failureReason = AppearanceSyncFailureReason.RlvaShapeRestricted,
+                        retryable = false,
+                        persisted = true,
+                    )
+                    return@runSessionAppearanceSave false
+                }
+
+                is ShapeCommitOutcome.Equipped -> {
+                    if (circuit == null) throw java.io.IOException("Not connected to a grid.")
+                    val ssaSuccessOutcome = if (!shouldUpdateInPlace) {
+                        AppearanceSyncSuccessReason.SavedNewShapeBaked(targetName)
+                    } else {
+                        AppearanceSyncSuccessReason.SavedAndSyncedShape
+                    }
+                    val legacySuccessOutcome = if (!shouldUpdateInPlace) {
+                        AppearanceSyncSuccessReason.SavedNewShapeSynced(targetName)
+                    } else {
+                        AppearanceSyncSuccessReason.SavedAndSyncedShape
+                    }
+                    val syncResult = syncWearableAppearanceToGrid(
+                        visualParams = commitOutcome.persistedVisualParams,
+                        successOutcome = ssaSuccessOutcome,
+                        legacySuccessOutcome = legacySuccessOutcome,
+                        ssaFailureReason = AppearanceSyncFailureReason.ShapeUploadedBakeFailed,
+                        editedWearableType = WearableType.SHAPE,
+                        parsedWearablesSeed = mapOf(savedAssetId to editedShape),
+                    )
+                    if (syncResult.outcome !is ExplicitBakeOutcome.Cancelled) {
+                        markTerminalState()
+                    }
+                    clearDirtyAppearanceSlot(WearableType.SHAPE)
+                    val syncState = syncResult.syncState
+                    if (syncState is AppearanceSyncState.Succeeded) {
+                        system(SystemChatReason.SavedBodyShape(shapeName = targetName, isNewShape = !shouldUpdateInPlace))
+                        true
+                    } else {
+                        false
+                    }
+                }
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -891,7 +1016,10 @@ private fun ViewerSession.checkRlvaShapePermission(): String? {
  * Check RLVa destination-folder and folder-aware incoming wear restrictions governing creating
  * and equipping a brand-new shape item in [targetFolderId].
  */
-private fun ViewerSession.checkRlvaNewShapePermission(targetFolderId: UUID): Pair<String, SessionNoticeReason>? {
+private fun ViewerSession.checkRlvaNewShapePermission(
+    targetFolderId: UUID,
+    incomingItemIds: List<UUID> = emptyList(),
+): Pair<String, SessionNoticeReason>? {
     val destDecision = inventoryRlvaGuard.canUseDestinationFolder(
         inv = _inventory.value,
         destinationFolderId = targetFolderId,
@@ -901,7 +1029,7 @@ private fun ViewerSession.checkRlvaNewShapePermission(targetFolderId: UUID): Pai
     }
     val wearDecision = attachmentRlvaGate.canWearWearable(
         slot = WearableType.SHAPE,
-        incomingItemIds = emptyList(),
+        incomingItemIds = incomingItemIds,
         replacedItemIds = wornShapeItemIds(),
         incomingFolderId = targetFolderId,
     )
@@ -1132,7 +1260,6 @@ internal suspend fun ViewerSession.saveWornShapeAsImpl(
         var persisted = false
         try {
             val wornShape = wornWearables.value[WearableType.SHAPE]?.lastOrNull()
-            val previousShapeId = wornShape?.itemId
             val existingAssetId = wornShape?.assetId?.takeUnless { it == Messages.NULL_UUID }
                 ?: wornShapeItem()?.assetId?.takeUnless { it == Messages.NULL_UUID }
                 ?: Messages.NULL_UUID
@@ -1166,46 +1293,94 @@ internal suspend fun ViewerSession.saveWornShapeAsImpl(
             )
             persisted = true
 
-            val replacedIds = previousShapeId?.takeIf { it != savedItem.id }?.let { setOf(it) } ?: emptySet()
-            syncWearableCofLinks(savedItem, replacedIds)
-
-            val _ = commitWearableUpdateAndTransmit(
-                invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.Preserve,
-            ) { current ->
-                val updatedWearables = LinkedHashMap(current)
-                updatedWearables[WearableType.SHAPE] = listOf(
-                    WornWearable(
-                        wearableType = WearableType.SHAPE,
-                        itemId = savedItem.id,
-                        assetId = newAssetId,
-                        name = savedItem.name,
-                    ),
+            val commitOutcome = withOutfitMutationLock {
+                if (!isConnectedForOutfitAction()) {
+                    throw java.io.IOException("Not connected to a grid.")
+                }
+                checkRlvaShapePermission()?.let { msg ->
+                    return@withOutfitMutationLock ShapeCommitOutcome.BlockedByRlva(
+                        message = msg,
+                        noticeReason = SessionNoticeReason.RlvaShapeRestricted,
+                    )
+                }
+                checkRlvaNewShapePermission(
+                    targetFolderId = savedItem.parentId,
+                    incomingItemIds = listOf(savedItem.id),
+                )?.let { (msg, reason) ->
+                    return@withOutfitMutationLock ShapeCommitOutcome.BlockedByRlva(
+                        message = msg,
+                        noticeReason = reason,
+                    )
+                }
+                val replacedIds = liveSingleLayerReplacedItemIds(
+                    wearableType = WearableType.SHAPE,
+                    excludeItemId = savedItem.id,
+                    inv = _inventory.value,
                 )
-                updatedWearables
+                syncWearableCofLinks(savedItem, replacedIds)
+
+                val _ = commitWearableUpdateAndTransmit(
+                    invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.Preserve,
+                ) { current ->
+                    val updatedWearables = LinkedHashMap(current)
+                    updatedWearables[WearableType.SHAPE] = listOf(
+                        WornWearable(
+                            wearableType = WearableType.SHAPE,
+                            itemId = savedItem.id,
+                            assetId = newAssetId,
+                            name = savedItem.name,
+                        ),
+                    )
+                    updatedWearables
+                }
+                ShapeCommitOutcome.Equipped(commitSavedWearableVisualParams(updatedAsset))
             }
-            val persistedVisualParams = commitSavedWearableVisualParams(updatedAsset)
-            val syncResult = syncWearableAppearanceToGrid(
-                visualParams = persistedVisualParams,
-                successOutcome = AppearanceSyncSuccessReason.SavedAndEquippedNewShape(cleanName),
-                editedWearableType = WearableType.SHAPE,
-                parsedWearablesSeed = mapOf(newAssetId to updatedAsset),
-            )
-            if (syncResult.outcome !is ExplicitBakeOutcome.Cancelled) {
-                markTerminalState()
-            }
-            val syncState = syncResult.syncState
-            if (syncState is AppearanceSyncState.Succeeded ||
-                (syncState is AppearanceSyncState.Failed && syncState.persisted)
-            ) {
-                clearDirtyAppearanceSlot(WearableType.SHAPE)
-            }
-            if (syncState is AppearanceSyncState.Succeeded) {
-                system(SystemChatReason.SavedAndEquippedNewShape(cleanName))
-                ShapeSaveResult.Success(item = savedItem, assetId = newAssetId, usedUdpFallback = true)
-            } else {
-                val msg = (syncState as? AppearanceSyncState.Failed)?.failureReason?.diagnosticDetail
-                    ?: "Shape uploaded, but the grid bake failed."
-                ShapeSaveResult.Error(msg)
+            when (commitOutcome) {
+                is ShapeCommitOutcome.BlockedByRlva -> {
+                    val _ = _notices.tryEmit(
+                        ViewerNotice.Error(commitOutcome.message, typedReason = commitOutcome.noticeReason),
+                    )
+                    appearanceBakeCoordinator.cancelPendingBackgroundBake()
+                    markTerminalState()
+                    clearDirtyAppearanceSlot(WearableType.SHAPE)
+                    _appearanceSyncState.value = AppearanceSyncState.Failed(
+                        failureReason = AppearanceSyncFailureReason.RlvaShapeRestricted,
+                        retryable = false,
+                        persisted = true,
+                    )
+                    return@runSessionAppearanceSave ShapeSaveResult.BlockedByRlva(commitOutcome.message)
+                }
+
+                ShapeCommitOutcome.SavedUnworn -> {
+                    // Unreachable for save-as-new; handled exhaustively.
+                    ShapeSaveResult.Success(item = savedItem, assetId = newAssetId, usedUdpFallback = true)
+                }
+
+                is ShapeCommitOutcome.Equipped -> {
+                    val syncResult = syncWearableAppearanceToGrid(
+                        visualParams = commitOutcome.persistedVisualParams,
+                        successOutcome = AppearanceSyncSuccessReason.SavedAndEquippedNewShape(cleanName),
+                        editedWearableType = WearableType.SHAPE,
+                        parsedWearablesSeed = mapOf(newAssetId to updatedAsset),
+                    )
+                    if (syncResult.outcome !is ExplicitBakeOutcome.Cancelled) {
+                        markTerminalState()
+                    }
+                    val syncState = syncResult.syncState
+                    if (syncState is AppearanceSyncState.Succeeded ||
+                        (syncState is AppearanceSyncState.Failed && syncState.persisted)
+                    ) {
+                        clearDirtyAppearanceSlot(WearableType.SHAPE)
+                    }
+                    if (syncState is AppearanceSyncState.Succeeded) {
+                        system(SystemChatReason.SavedAndEquippedNewShape(cleanName))
+                        ShapeSaveResult.Success(item = savedItem, assetId = newAssetId, usedUdpFallback = true)
+                    } else {
+                        val msg = (syncState as? AppearanceSyncState.Failed)?.failureReason?.diagnosticDetail
+                            ?: "Shape uploaded, but the grid bake failed."
+                        ShapeSaveResult.Error(msg)
+                    }
+                }
             }
         } catch (e: CancellationException) {
             throw e
@@ -1360,52 +1535,97 @@ internal suspend fun ViewerSession.saveWearableInPlaceImpl(
             throw e
         }
 
-        val updatedWorn = worn.copy(
-            itemId = targetItemId,
-            assetId = newAssetId,
-            name = wearable.name.ifBlank { worn.name.ifBlank { wearableType.label } },
-        )
-        val _ = commitWearableUpdateAndTransmit(
-            invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.Preserve,
-        ) { current ->
-            val updatedWearables = LinkedHashMap(current)
-            val latestLayers = updatedWearables[wearableType].orEmpty()
-            updatedWearables[wearableType] = if (latestLayers.any { it.itemId == worn.itemId }) {
-                latestLayers.map { if (it.itemId == worn.itemId) updatedWorn else it }
-            } else if (!wearableType.allowsMultipleLayers) {
-                listOf(updatedWorn)
-            } else {
-                latestLayers + updatedWorn
+        val savedItemIds = if (wearableType.allowsMultipleLayers) {
+            setOfNotNull(itemId, worn.itemId, targetItemId)
+        } else {
+            emptySet()
+        }
+        val fallbackDisplayName = wearable.name.ifBlank { invItem.name.ifBlank { worn.name.ifBlank { wearableType.label } } }
+        val commitOutcome = try {
+            withOutfitMutationLock {
+                if (!isConnectedForOutfitAction()) {
+                    throw java.io.IOException("Not connected to a grid.")
+                }
+                val updatedWorn = commitWearableMutation(
+                    invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.Preserve,
+                ) { current, _ ->
+                    val latestLayers = current[wearableType].orEmpty()
+                    val liveWorn = latestLayers.firstOrNull { it.itemId == targetItemId }
+                    if (liveWorn == null) {
+                        WornWearablesStore.MutationDecision(current, null, commit = false, transmit = false)
+                    } else {
+                        val nextWorn = liveWorn.copy(
+                            itemId = targetItemId,
+                            assetId = newAssetId,
+                            name = wearable.name.ifBlank { liveWorn.name.ifBlank { wearableType.label } },
+                        )
+                        val updatedWearables = LinkedHashMap(current)
+                        updatedWearables[wearableType] = latestLayers.map {
+                            if (it.itemId == targetItemId) nextWorn else it
+                        }
+                        WornWearablesStore.MutationDecision(updatedWearables, nextWorn, commit = true, transmit = true)
+                    }
+                }
+                if (updatedWorn == null) {
+                    InPlaceWearableCommitOutcome.SavedUnworn(displayName = fallbackDisplayName)
+                } else {
+                    val effectiveVisualParams = commitSavedWearableVisualParams(
+                        savedWearable = preparedWearable,
+                        savedItemId = targetItemId,
+                    )
+                    InPlaceWearableCommitOutcome.Equipped(
+                        updatedWorn = updatedWorn,
+                        effectiveVisualParams = effectiveVisualParams,
+                    )
+                }
             }
-            updatedWearables
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            markTerminalState()
+            clearDirtyAppearanceSlot(wearableType, itemIds = savedItemIds)
+            _appearanceSyncState.value = AppearanceSyncState.Failed(
+                failureReason = AppearanceSyncFailureReason.SaveWearableFailed(
+                    isCopy = false,
+                    detail = e.message?.takeIf { it.isNotBlank() },
+                ),
+                retryable = true,
+                persisted = true,
+            )
+            throw e
         }
 
-        val effectiveVisualParams = commitSavedWearableVisualParams(
-            savedWearable = preparedWearable,
-            savedItemId = targetItemId,
-        )
-        val syncResult = syncWearableAppearanceToGrid(
-            visualParams = effectiveVisualParams,
-            successOutcome = AppearanceSyncSuccessReason.SavedWearable(wearableType, updatedWorn.name),
-            editedWearableType = wearableType,
-            parsedWearablesSeed = mapOf(newAssetId to preparedWearable),
-        )
-        if (syncResult.outcome !is ExplicitBakeOutcome.Cancelled) {
-            markTerminalState()
-        }
-        val syncState = syncResult.syncState
-        if (syncState is AppearanceSyncState.Succeeded ||
-            (syncState is AppearanceSyncState.Failed && syncState.persisted)
-        ) {
-            val savedItemIds = if (wearableType.allowsMultipleLayers) {
-                setOfNotNull(itemId, worn.itemId, targetItemId)
-            } else {
-                emptySet()
+        when (commitOutcome) {
+            is InPlaceWearableCommitOutcome.SavedUnworn -> {
+                markTerminalState()
+                _appearanceSyncState.value = AppearanceSyncState.Succeeded(
+                    AppearanceSyncSuccessReason.SavedWearable(wearableType, commitOutcome.displayName),
+                )
+                clearDirtyAppearanceSlot(wearableType, itemIds = savedItemIds)
+                system(SystemChatReason.SavedWearable(wearableType, commitOutcome.displayName))
+                newAssetId
             }
-            clearDirtyAppearanceSlot(wearableType, itemIds = savedItemIds)
+
+            is InPlaceWearableCommitOutcome.Equipped -> {
+                val syncResult = syncWearableAppearanceToGrid(
+                    visualParams = commitOutcome.effectiveVisualParams,
+                    successOutcome = AppearanceSyncSuccessReason.SavedWearable(wearableType, commitOutcome.updatedWorn.name),
+                    editedWearableType = wearableType,
+                    parsedWearablesSeed = mapOf(newAssetId to preparedWearable),
+                )
+                if (syncResult.outcome !is ExplicitBakeOutcome.Cancelled) {
+                    markTerminalState()
+                }
+                val syncState = syncResult.syncState
+                if (syncState is AppearanceSyncState.Succeeded ||
+                    (syncState is AppearanceSyncState.Failed && syncState.persisted)
+                ) {
+                    clearDirtyAppearanceSlot(wearableType, itemIds = savedItemIds)
+                }
+                system(SystemChatReason.SavedWearable(wearableType, commitOutcome.updatedWorn.name))
+                newAssetId
+            }
         }
-        system(SystemChatReason.SavedWearable(wearableType, updatedWorn.name))
-        newAssetId
     }
 }
 
@@ -1494,6 +1714,11 @@ internal suspend fun ViewerSession.saveWearableAsCopyImpl(
             assetId = uploadedAssetId,
             name = cleanName,
         )
+        val targetReplacedItemId = if (shouldReplaceExisting) {
+            itemId ?: existingInSlot?.itemId
+        } else {
+            null
+        }
         val savedItemIds = if (wearableType.allowsMultipleLayers) {
             if (shouldReplaceExisting) {
                 setOfNotNull(itemId, existingInSlot?.itemId, newItem.id)
@@ -1503,45 +1728,118 @@ internal suspend fun ViewerSession.saveWearableAsCopyImpl(
         } else {
             emptySet()
         }
-        val preSyncWearables = WearableLayerOrderPlanner.planReplacement(
-            currentWearables = wornWearables.value,
-            slot = wearableType,
-            newWorn = newWorn,
-            replacedItemId = existingInSlot?.itemId,
-        )
-        val preSyncLayerPlan = WearableLayerOrderPlanner.plan(preSyncWearables)
-        val preSyncSlotOrder = preSyncLayerPlan.orderedTargetIdsBySlot[wearableType]
-        val replacedIds = existingInSlot?.itemId?.takeIf { it != newItem.id }?.let { setOf(it) } ?: emptySet()
-        val mutationToken = if (wearableType.allowsMultipleLayers) Any() else null
-        if (mutationToken != null) {
-            val _ = pendingLayerOrderMutations.add(mutationToken)
-        }
-        try {
-            syncWearableCofLinks(
-                newItem = newItem,
-                replacedIds = replacedIds,
-                wearableOrderDescriptions = preSyncLayerPlan.descriptionsByTargetId,
-                slotOrderToNormalize = wearableType.takeIf { it.allowsMultipleLayers }?.let { slot ->
-                    preSyncSlotOrder?.let { slot to it }
-                },
-            )
-            val updatedWearables = commitWearableUpdateAndTransmit(
-                invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.Preserve,
-            ) { current ->
-                WearableLayerOrderPlanner.planReplacement(
-                    currentWearables = current,
-                    slot = wearableType,
-                    newWorn = newWorn,
-                    replacedItemId = existingInSlot?.itemId,
+        val commitOutcome = try {
+            withOutfitMutationLock {
+                if (!isConnectedForOutfitAction()) {
+                    throw java.io.IOException("Not connected to a grid.")
+                }
+                val liveInv = _inventory.value
+                val liveLayers = wornWearables.value[wearableType].orEmpty()
+                val liveReplacedWorn: WornWearable?
+                val liveReplacedIds: Set<UUID>
+                if (!wearableType.allowsMultipleLayers) {
+                    liveReplacedWorn = liveLayers.lastOrNull()
+                    liveReplacedIds = liveSingleLayerReplacedItemIds(
+                        wearableType = wearableType,
+                        excludeItemId = newItem.id,
+                        inv = liveInv,
+                    )
+                } else if (shouldReplaceExisting && targetReplacedItemId != null) {
+                    val liveTarget = liveLayers.firstOrNull { it.itemId == targetReplacedItemId }
+                    if (liveTarget == null) {
+                        return@withOutfitMutationLock CopyWearableCommitOutcome.TargetLayerDrifted(
+                            reason = "Saved \"$cleanName\" to inventory, but the original ${wearableType.label.lowercase()} layer is no longer worn.",
+                        )
+                    }
+                    liveReplacedWorn = liveTarget
+                    liveReplacedIds = liveTarget.itemId.takeIf { it != Messages.NULL_UUID && it != newItem.id }
+                        ?.let { setOf(it) }
+                        .orEmpty()
+                } else {
+                    liveReplacedWorn = null
+                    liveReplacedIds = emptySet()
+                }
+
+                val destDecision = inventoryRlvaGuard.canUseDestinationFolder(
+                    inv = liveInv,
+                    destinationFolderId = newItem.parentId,
                 )
-            }
-            if (wearableType.allowsMultipleLayers) {
-                val postSyncSlotOrder = WearableLayerOrderPlanner.plan(updatedWearables).orderedTargetIdsBySlot[wearableType]
-                if (postSyncSlotOrder != null && postSyncSlotOrder != preSyncSlotOrder) {
-                    val _ = appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
-                        cofCoordinator.syncWearableLayerOrder(wearableType, postSyncSlotOrder)
+                if (destDecision is InventoryRlvaGuard.Decision.Blocked) {
+                    return@withOutfitMutationLock CopyWearableCommitOutcome.BlockedByRlva(
+                        reason = destDecision.reason,
+                        noticeReason = destDecision.typedReason,
+                    )
+                }
+                if (wearableType == WearableType.SHAPE) {
+                    checkRlvaShapePermission()?.let { msg ->
+                        return@withOutfitMutationLock CopyWearableCommitOutcome.BlockedByRlva(
+                            reason = msg,
+                            noticeReason = SessionNoticeReason.RlvaShapeRestricted,
+                        )
                     }
                 }
+                val postUploadWearDecision = attachmentRlvaGate.canWearWearable(
+                    slot = wearableType,
+                    incomingItemIds = listOf(newItem.id),
+                    replacedItemIds = liveReplacedIds.toList(),
+                    incomingFolderId = newItem.parentId,
+                )
+                if (postUploadWearDecision is AttachmentRlvaGate.Decision.Blocked) {
+                    return@withOutfitMutationLock CopyWearableCommitOutcome.BlockedByRlva(
+                        reason = postUploadWearDecision.reason,
+                        noticeReason = postUploadWearDecision.typedReason,
+                    )
+                }
+
+                val preSyncWearables = WearableLayerOrderPlanner.planReplacement(
+                    currentWearables = wornWearables.value,
+                    slot = wearableType,
+                    newWorn = newWorn,
+                    replacedItemId = liveReplacedWorn?.itemId,
+                )
+                val preSyncLayerPlan = WearableLayerOrderPlanner.plan(preSyncWearables)
+                val preSyncSlotOrder = preSyncLayerPlan.orderedTargetIdsBySlot[wearableType]
+                val mutationToken = if (wearableType.allowsMultipleLayers) Any() else null
+                if (mutationToken != null) {
+                    val _ = pendingLayerOrderMutations.add(mutationToken)
+                }
+                try {
+                    syncWearableCofLinks(
+                        newItem = newItem,
+                        replacedIds = liveReplacedIds,
+                        wearableOrderDescriptions = preSyncLayerPlan.descriptionsByTargetId,
+                        slotOrderToNormalize = wearableType.takeIf { it.allowsMultipleLayers }?.let { slot ->
+                            preSyncSlotOrder?.let { slot to it }
+                        },
+                    )
+                    val updatedWearables = commitWearableUpdateAndTransmit(
+                        invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.Preserve,
+                    ) { current ->
+                        WearableLayerOrderPlanner.planReplacement(
+                            currentWearables = current,
+                            slot = wearableType,
+                            newWorn = newWorn,
+                            replacedItemId = liveReplacedWorn?.itemId,
+                        )
+                    }
+                    if (wearableType.allowsMultipleLayers) {
+                        val postSyncSlotOrder = WearableLayerOrderPlanner.plan(updatedWearables).orderedTargetIdsBySlot[wearableType]
+                        if (postSyncSlotOrder != null && postSyncSlotOrder != preSyncSlotOrder) {
+                            val _ = appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
+                                cofCoordinator.syncWearableLayerOrder(wearableType, postSyncSlotOrder)
+                            }
+                        }
+                    }
+                } finally {
+                    if (mutationToken != null) {
+                        releaseWearableLayerOrderMutation(mutationToken)
+                    }
+                }
+                val effectiveVisualParams = commitSavedWearableVisualParams(
+                    savedWearable = prepared,
+                    savedItemId = newItem.id,
+                )
+                CopyWearableCommitOutcome.Equipped(effectiveVisualParams = effectiveVisualParams)
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -1557,32 +1855,59 @@ internal suspend fun ViewerSession.saveWearableAsCopyImpl(
                 persisted = true,
             )
             throw e
-        } finally {
-            if (mutationToken != null) {
-                releaseWearableLayerOrderMutation(mutationToken)
-            }
         }
 
-        val effectiveVisualParams = commitSavedWearableVisualParams(
-            savedWearable = prepared,
-            savedItemId = newItem.id,
-        )
-        val syncResult = syncWearableAppearanceToGrid(
-            visualParams = effectiveVisualParams,
-            successOutcome = AppearanceSyncSuccessReason.SavedWearableCopyBaked(cleanName),
-            editedWearableType = wearableType,
-            parsedWearablesSeed = mapOf(uploadedAssetId to prepared),
-        )
-        if (syncResult.outcome !is ExplicitBakeOutcome.Cancelled) {
-            markTerminalState()
+        when (commitOutcome) {
+            is CopyWearableCommitOutcome.BlockedByRlva -> {
+                val _ = _notices.tryEmit(
+                    ViewerNotice.Error(commitOutcome.reason, typedReason = commitOutcome.noticeReason),
+                )
+                markTerminalState()
+                clearDirtyAppearanceSlot(wearableType, itemIds = savedItemIds)
+                _appearanceSyncState.value = AppearanceSyncState.Failed(
+                    failureReason = AppearanceSyncFailureReason.SaveWearableFailed(
+                        isCopy = true,
+                        detail = commitOutcome.reason,
+                    ),
+                    retryable = false,
+                    persisted = true,
+                )
+                throw IllegalStateException(commitOutcome.reason)
+            }
+
+            is CopyWearableCommitOutcome.TargetLayerDrifted -> {
+                markTerminalState()
+                clearDirtyAppearanceSlot(wearableType, itemIds = savedItemIds)
+                _appearanceSyncState.value = AppearanceSyncState.Failed(
+                    failureReason = AppearanceSyncFailureReason.SaveWearableFailed(
+                        isCopy = true,
+                        detail = commitOutcome.reason,
+                    ),
+                    retryable = false,
+                    persisted = true,
+                )
+                throw IllegalStateException(commitOutcome.reason)
+            }
+
+            is CopyWearableCommitOutcome.Equipped -> {
+                val syncResult = syncWearableAppearanceToGrid(
+                    visualParams = commitOutcome.effectiveVisualParams,
+                    successOutcome = AppearanceSyncSuccessReason.SavedWearableCopyBaked(cleanName),
+                    editedWearableType = wearableType,
+                    parsedWearablesSeed = mapOf(uploadedAssetId to prepared),
+                )
+                if (syncResult.outcome !is ExplicitBakeOutcome.Cancelled) {
+                    markTerminalState()
+                }
+                val syncState = syncResult.syncState
+                if (syncState is AppearanceSyncState.Succeeded ||
+                    (syncState is AppearanceSyncState.Failed && syncState.persisted)
+                ) {
+                    clearDirtyAppearanceSlot(wearableType, itemIds = savedItemIds)
+                }
+                system(SystemChatReason.SavedCopyAndEquipped(cleanName))
+                newWorn
+            }
         }
-        val syncState = syncResult.syncState
-        if (syncState is AppearanceSyncState.Succeeded ||
-            (syncState is AppearanceSyncState.Failed && syncState.persisted)
-        ) {
-            clearDirtyAppearanceSlot(wearableType, itemIds = savedItemIds)
-        }
-        system(SystemChatReason.SavedCopyAndEquipped(cleanName))
-        newWorn
     }
 }
