@@ -74,6 +74,7 @@ import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlin.math.roundToInt
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @Composable
 internal fun GraphicsSavedPresetsSection(

@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import android.app.ActivityManager
+import android.app.Application
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,13 +38,17 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.diagnostics.LagSeverity
 import app.linkpoint.core.diagnostics.NetworkTelemetry
@@ -52,6 +59,7 @@ import app.linkpoint.core.tools.HopItineraryStop
 import app.linkpoint.core.tools.HopStopStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -61,6 +69,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.WorldStats
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -69,7 +78,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import java.util.UUID
 
 /**
  * Behavioral Robolectric Compose tests for [WorldLagMeterOverlay] on compact 360dp phone
@@ -1899,5 +1910,87 @@ class WorldLagMeterComposeRobolectricTest {
             hasAnyAncestor(hasTestTag("world_lag_meter_network_section")) and
                 hasText("0.0%", substring = true),
         ).assertIsDisplayed()
+    }
+
+    @Test
+    fun statsPerformanceAndLagMeterOverlaysUseEffectiveVramBudgetAndRaiseClientHighVram() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val am = app.getSystemService(ActivityManager::class.java)
+        val shadowAm = Shadows.shadowOf(am)
+        shadowAm.setIsLowRamDevice(false)
+        shadowAm.setMemoryInfo(
+            ActivityManager.MemoryInfo().apply {
+                totalMem = 4L * 1024L * 1024L * 1024L
+            },
+        )
+        val sp = app.getSharedPreferences("effective_vram_lag_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val host = ViewerHost(app, Prefs(sp, DeviceTierDefaults.forTier(DeviceTier.STANDARD)))
+        try {
+            runBlocking<Unit> {
+                host.renderBackendProbeJob?.join()
+            }
+            host.setVramBudgetMb(1024)
+            assertEquals(256, host.effectiveVramBudgetMb.value)
+
+            val statsFlow = MutableStateFlow(
+                WorldStats(
+                    fps = 12,
+                    targetFps = 60,
+                    frameTimeMs = 83.3f,
+                    trackedGpuMemoryMb = 256,
+                    vramUsedMb = 256,
+                    textureMemoryMb = 220,
+                    geometryMemoryMb = 28,
+                    shadowBufferMemoryMb = 8,
+                ),
+            )
+            val preloadFlow = MutableStateFlow(PredictivePreloadTelemetry())
+            val simFlow = MutableStateFlow(
+                SimTelemetry(
+                    simFps = 45.0f,
+                    timeDilation = 1.0f,
+                    physicsFps = 45.0f,
+                    pingRttMs = 45L,
+                    packetLossRatio = 0f,
+                    updatedAtMs = System.currentTimeMillis(),
+                ),
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    val effectiveVramMb by host.effectiveVramBudgetMb.collectAsStateWithLifecycle()
+                    WorldStatsAndPerformanceOverlay(
+                        perfMonitorEnabled = true,
+                        showRenderStats = false,
+                        latestWorldStatsFlow = statsFlow,
+                        preloadTelemetryFlow = preloadFlow,
+                        vramBudgetMb = effectiveVramMb,
+                        developerMode = true,
+                        onDisablePerfMonitor = {},
+                        showLagMeter = true,
+                        simTelemetryFlow = simFlow,
+                        regionName = "Sandbox",
+                        onDisableLagMeter = {},
+                        telemetryVerbosity = TelemetryVerbosity.ADVANCED,
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("world_perf_overlay_memory_row")
+                .assertTextContains("256/256MB", substring = true)
+            val _ = composeRule.onNodeWithText("VRAM: 256/256MB", substring = true)
+                .assertExists()
+
+            val lagPill = composeRule.onNodeWithTag("world_lag_meter_pill")
+            val _ = lagPill.performClick()
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithText("high graphics memory usage", substring = true, ignoreCase = true)
+                .assertExists()
+        } finally {
+            host.close()
+        }
     }
 }
