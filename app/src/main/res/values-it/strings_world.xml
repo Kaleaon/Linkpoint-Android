@@ -2268,12 +2268,12 @@
     <string name="world_parcel_highlight_banner_clear">Rimuovi</string>
     <string name="world_parcel_highlight_banner_clear_cd">Rimuovi evidenziazione 3D degli oggetti della parcella</string>
     <plurals name="world_parcel_highlight_banner_default">
-        <item quantity="one">Evidenziazione di %1$d oggetti della parcella</item>
+        <item quantity="one">Evidenziazione di %1$d oggetto della parcella</item>
         <item quantity="many">Evidenziazione di %1$d oggetti della parcella</item>
         <item quantity="other">Evidenziazione di %1$d oggetti della parcella</item>
     </plurals>
     <plurals name="world_parcel_highlight_banner_label_objects">
-        <item quantity="one">Evidenziato: %1$s · %2$d oggetti</item>
+        <item quantity="one">Evidenziato: %1$s · %2$d oggetto</item>
         <item quantity="many">Evidenziato: %1$s · %2$d oggetti</item>
         <item quantity="other">Evidenziato: %1$s · %2$d oggetti</item>
     </plurals>
