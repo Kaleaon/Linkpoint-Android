@@ -11,6 +11,7 @@ import app.linkpoint.core.inventory.PartialBatchDeleteException
 import app.linkpoint.core.inventory.PartialBatchUpdateItemPropertiesException
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
+import app.linkpoint.core.util.LocaleCollation
 import kotlinx.coroutines.*
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.*
@@ -450,7 +451,7 @@ internal suspend fun ViewerSession.materializeLibraryOutfitItems(
                         }
                     }
                     merged.addAll(resolvedAdditions)
-                    merged.sortBy { it.name.lowercase() }
+                    merged.sortWith(compareBy(LocaleCollation.stringComparator()) { it.name })
                     nextItems[folderId] = merged
                     st.folders[folderId]?.let { existingFolder ->
                         nextFolders[folderId] = existingFolder.copy(version = existingFolder.version + additions.size)

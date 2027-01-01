@@ -10,6 +10,7 @@ import app.linkpoint.core.inventory.LinkReplacementBatch
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.util.LocaleCollation
 import kotlinx.coroutines.*
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.*
@@ -390,10 +391,11 @@ internal suspend fun ViewerSession.renameInventoryItemAsyncImpl(itemId: UUID, ne
         newName = clean,
     )
     updateInventoryState { st, _ ->
+        val nameComparator = LocaleCollation.stringComparator()
         val updatedItems = st.items.mapValues { (_, list) ->
             if (list.any { it.id == itemId }) {
                 list.map { if (it.id == itemId) it.copy(name = clean) else it }
-                    .sortedBy { it.name.lowercase() }
+                    .sortedWith(compareBy(nameComparator) { it.name })
             } else {
                 list
             }
@@ -498,10 +500,11 @@ internal suspend fun ViewerSession.updateInventoryItemPropertiesAsyncImpl(
         updatedItem.copy(thumbnailId = currentItem.thumbnailId)
     }
     updateInventoryState { st, _ ->
+        val nameComparator = LocaleCollation.stringComparator()
         val updatedItems = st.items.mapValues { (_, list) ->
             if (list.any { it.id == itemId }) {
                 list.map { if (it.id == itemId) committedItem else it }
-                    .sortedBy { it.name.lowercase() }
+                    .sortedWith(compareBy(nameComparator) { it.name })
             } else {
                 list
             }
@@ -795,7 +798,8 @@ internal suspend fun ViewerSession.moveInventoryItemInternal(
         val item = moved
         if (item != null) {
             index[itemId] = newFolderId
-            val dest = (stripped[newFolderId].orEmpty() + item).sortedBy { it.name.lowercase() }
+            val dest = (stripped[newFolderId].orEmpty() + item)
+                .sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
             val emptiedCustomFolderId = sourceFolderId?.takeIf { srcId ->
                 srcId != newFolderId &&
                     stripped[srcId].isNullOrEmpty() &&
@@ -910,7 +914,7 @@ internal suspend fun ViewerSession.copyInventoryItemAsyncImpl(itemId: UUID, targ
             val currentDest = st.items[targetFolderId].orEmpty()
             val resolvedItem = currentDest.firstOrNull { it.id == copiedId } ?: copiedItem
             val dest = (currentDest.filterNot { it.id == copiedId } + resolvedItem)
-                .sortedBy { it.name.lowercase() }
+                .sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
             index[copiedId] = targetFolderId
             st.copy(items = st.items + (targetFolderId to dest))
         }
@@ -1178,7 +1182,7 @@ internal suspend fun ViewerSession.copyInventoryItemsBatchAsyncImpl(
                 }
             }
             merged += resolvedAdditions
-            merged.sortBy { it.name.lowercase() }
+            merged.sortWith(compareBy(LocaleCollation.stringComparator()) { it.name })
             val existingFolder = st.folders[targetFolderId]
             if (existingFolder != null) {
                 st.copy(

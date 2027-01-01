@@ -6,6 +6,7 @@ import app.linkpoint.core.model.WearableLayerOrderCodec
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.util.DEFAULT_ASSET_BATCH_CONCURRENCY
+import app.linkpoint.core.util.LocaleCollation
 import app.linkpoint.core.util.mapBoundedParallel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -142,15 +143,19 @@ object InventoryLinkScanner {
     private val ZERO_UUID: UUID = UUID(0L, 0L)
     private const val CANCELLATION_CHECK_MASK: Int = 0x3F
 
-    private val LINK_MATCH_COMPARATOR: Comparator<LinkMatch> =
-        compareBy<LinkMatch>({ !it.isMutableInBulk }, { !it.isInMyOutfits })
-            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.folderBreadcrumb }
-            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.linkItem.name }
+    private fun linkMatchComparator(): Comparator<LinkMatch> {
+        val collator = LocaleCollation.stringComparator()
+        return compareBy<LinkMatch>({ !it.isMutableInBulk }, { !it.isInMyOutfits })
+            .thenBy(collator) { it.folderBreadcrumb }
+            .thenBy(collator) { it.linkItem.name }
+    }
 
-    private val BROKEN_LINK_COMPARATOR: Comparator<BrokenLinkEntry> =
-        compareBy<BrokenLinkEntry>({ !it.isDeletableInBulk }, { !it.isInMyOutfits })
-            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.folderBreadcrumb }
-            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.linkItem.name }
+    private fun brokenLinkComparator(): Comparator<BrokenLinkEntry> {
+        val collator = LocaleCollation.stringComparator()
+        return compareBy<BrokenLinkEntry>({ !it.isDeletableInBulk }, { !it.isInMyOutfits })
+            .thenBy(collator) { it.folderBreadcrumb }
+            .thenBy(collator) { it.linkItem.name }
+    }
 
     private inline fun checkActive(isActive: () -> Boolean) {
         if (!isActive()) throw CancellationException()
@@ -220,7 +225,7 @@ object InventoryLinkScanner {
         }
 
         checkActive(isActive)
-        matches.sortWith(LINK_MATCH_COMPARATOR)
+        matches.sortWith(linkMatchComparator())
         return matches
     }
 
@@ -284,7 +289,7 @@ object InventoryLinkScanner {
         }
 
         checkActive(isActive)
-        broken.sortWith(BROKEN_LINK_COMPARATOR)
+        broken.sortWith(brokenLinkComparator())
         return broken
     }
 

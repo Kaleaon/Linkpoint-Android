@@ -16,6 +16,7 @@ import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.StudioPlanCodec
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.util.LocaleCollation
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -325,7 +326,7 @@ class LocalGridServer(
     /** Lists all persisted local resident accounts. */
     fun listAccounts(): List<LocalGridAccountInfo> = accountByName.values
         .map { LocalGridAccountInfo(it.id, it.root, it.first, it.last, it.passwordHash) }
-        .sortedBy { it.fullName.lowercase() }
+        .sortedWith(compareBy(LocaleCollation.stringComparator()) { it.fullName })
 
     /** Creates a new local resident account with an optional per-account password and persists it. */
     fun createAccount(first: String, last: String, password: String? = null): LocalGridAccountInfo {

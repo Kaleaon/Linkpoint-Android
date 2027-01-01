@@ -10,6 +10,7 @@ import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.ResolvedLandmark
+import app.linkpoint.core.util.LocaleCollation
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.serialization.json.put
@@ -959,7 +960,7 @@ internal fun ViewerSession.applyAgentGroupList(list: List<GroupInfo>) {
     val merged = list.map { g ->
         val resolved = g.name.ifBlank { groupNames[g.id] ?: "—" }
         g.copy(name = resolved)
-    }.distinctBy { it.id }.sortedBy { it.name.lowercase() }
+    }.distinctBy { it.id }.sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
     _groups.value = merged
     landHoldingsController.onGroupsUpdated(merged)
     if (nameUpdates.isNotEmpty()) applyGroupNames(nameUpdates)
@@ -969,7 +970,8 @@ internal fun ViewerSession.applyGroupNames(updates: Map<UUID, String>) {
     groupNames.putAll(updates)
     _knownGroupNames.value = groupNames.toMap()
     _groups.update { list ->
-        list.map { g -> updates[g.id]?.let { g.copy(name = it) } ?: g }.sortedBy { it.name.lowercase() }
+        list.map { g -> updates[g.id]?.let { g.copy(name = it) } ?: g }
+            .sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
     }
     landHoldingsController.onGroupsUpdated(_groups.value)
     _offers.update { list ->
