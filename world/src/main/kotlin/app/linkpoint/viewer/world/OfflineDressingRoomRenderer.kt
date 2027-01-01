@@ -1292,7 +1292,7 @@ class OfflineDressingRoomRenderer(
         drawnFaces.clear()
         textureBudgetController.clearCpuOnly()
         setDecodedAssets(null)
-        avatarRenderer.clear()
+        avatarRenderer.clearCpuOnly()
         shadowCatcherFloor.abandonCpuOnly()
         lightingRig.abandonCpuOnly()
         colorGrading = null
