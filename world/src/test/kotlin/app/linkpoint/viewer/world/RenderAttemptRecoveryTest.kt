@@ -162,6 +162,57 @@ class RenderAttemptRecoveryTest {
     }
 
     @Test
+    fun renderBackendProbePropagatesGpuSkinningSupportAcrossPreFlightAndMerges() {
+        val softwareCap = VulkanCapabilityInfo(
+            supported = false,
+            gpuRenderer = "Android Emulator OpenGL ES Translator (SwiftShader)",
+        )
+        val filamentSw = RenderBackendProbe.evaluatePreFlight(
+            requested = RenderEngineBackend.FILAMENT,
+            glesMajor = 3,
+            glesMinor = 0,
+            filamentApiPreference = FilamentGraphicsApi.OPENGL_ES,
+            vulkanCapability = softwareCap,
+        )
+        assertFalse(filamentSw.gpuSkinningSupported)
+
+        val gles2 = RenderBackendProbe.evaluatePreFlight(
+            requested = RenderEngineBackend.OPENGL_ES,
+            glesMajor = 2,
+            glesMinor = 0,
+        )
+        assertFalse(gles2.gpuSkinningSupported)
+
+        val fallback = RenderBackendProbe.buildInitFailureFallback(
+            requested = RenderEngineBackend.FILAMENT,
+            glesMajor = 3,
+            glesMinor = 2,
+            error = IllegalStateException("previous Filament start did not finish"),
+        )
+        val incomingUnsupportedDriver = RenderBackendProbe.evaluatePreFlight(
+            requested = RenderEngineBackend.OPENGL_ES,
+            glesMajor = 3,
+            glesMinor = 2,
+        ).copy(gpuSkinningSupported = false)
+        val merged = RenderBackendProbe.mergeRenderBackendStatus(
+            current = fallback,
+            incoming = incomingUnsupportedDriver,
+        )
+        assertTrue(merged.fallbackOccurred)
+        assertFalse(merged.gpuSkinningSupported)
+
+        val refreshed = RenderBackendProbe.mergeAsyncCapabilityRefresh(
+            current = incomingUnsupportedDriver,
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            filamentApiPreference = FilamentGraphicsApi.DEFAULT,
+            glesMajor = 3,
+            glesMinor = 2,
+            vulkanCapability = VulkanCapabilityInfo(gpuRenderer = "Mali-G78"),
+        )
+        assertFalse(refreshed.gpuSkinningSupported)
+    }
+
+    @Test
     fun mergeAsyncCapabilityRefreshPreservesFallbackOnColdGpuCache() {
         val coldCapability = VulkanCapabilityInfo(
             supported = true,
