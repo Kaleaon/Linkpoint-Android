@@ -284,7 +284,7 @@ fun VoiceControlsSheet(
         voice.participants.map { it.size }.distinctUntilChanged()
     }
     val participantCount by participantCountFlow.collectAsStateWithLifecycle(
-        initialValue = voice.participants.value.size,
+        initialValue = 0,
     )
     val isSpatialChannel by voice.isSpatialChannel.collectAsStateWithLifecycle()
     val processing by host.session.voiceProcessingSettings.collectAsStateWithLifecycle()

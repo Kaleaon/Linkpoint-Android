@@ -153,7 +153,6 @@
     <string name="evidence_locker_captured_label">تم الالتقاط</string>
     <string name="evidence_locker_captured_targets_header">الأهداف الملتقطة (%1$d)</string>
     <string name="evidence_locker_clip_action">قص الدليل</string>
-    <string name="evidence_locker_clip_to_locker_action">قص إلى خزنة الأدلة</string>
     <string name="evidence_locker_clipped_chat_header">المحادثات المقصوصة (%1$d)</string>
     <string name="evidence_locker_delete_cd">حذف الدليل</string>
     <string name="evidence_locker_delete_dossier">حذف الملف</string>

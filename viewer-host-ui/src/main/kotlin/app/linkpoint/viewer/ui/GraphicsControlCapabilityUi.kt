@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -433,38 +434,44 @@ fun effectsBudgetTierLabelRes(tier: EffectsBudgetTier): Int = when (tier) {
 fun effectsBudgetSummaryText(state: EffectsBudgetControlState): String {
     val tierLabel = stringResource(effectsBudgetTierLabelRes(state.effectiveTier))
     return when (state.summaryKey) {
-        EffectsBudgetSummaryKey.BATTERY_SAVER -> stringResource(
-            UiComponentsR.string.settings_graphics_effects_budget_summary_battery_saver,
+        EffectsBudgetSummaryKey.BATTERY_SAVER -> pluralStringResource(
+            UiComponentsR.plurals.settings_graphics_effects_budget_summary_battery_saver,
+            state.effectiveMaxLocalLights,
             tierLabel,
             state.effectiveMaxLocalLights,
         )
 
-        EffectsBudgetSummaryKey.THERMAL_THROTTLING -> stringResource(
-            UiComponentsR.string.settings_graphics_effects_budget_summary_thermal,
+        EffectsBudgetSummaryKey.THERMAL_THROTTLING -> pluralStringResource(
+            UiComponentsR.plurals.settings_graphics_effects_budget_summary_thermal,
+            state.effectiveMaxLocalLights,
             tierLabel,
             state.effectiveMaxLocalLights,
         )
 
-        EffectsBudgetSummaryKey.CONSTRAINED_TIER -> stringResource(
-            UiComponentsR.string.settings_graphics_effects_budget_summary_constrained,
+        EffectsBudgetSummaryKey.CONSTRAINED_TIER -> pluralStringResource(
+            UiComponentsR.plurals.settings_graphics_effects_budget_summary_constrained,
+            state.effectiveMaxLocalLights,
             tierLabel,
             state.effectiveMaxLocalLights,
         )
 
-        EffectsBudgetSummaryKey.GOVERNOR_CONSERVE -> stringResource(
-            UiComponentsR.string.settings_graphics_effects_budget_summary_governor_conserve,
+        EffectsBudgetSummaryKey.GOVERNOR_CONSERVE -> pluralStringResource(
+            UiComponentsR.plurals.settings_graphics_effects_budget_summary_governor_conserve,
+            state.effectiveMaxLocalLights,
             tierLabel,
             state.effectiveMaxLocalLights,
         )
 
-        EffectsBudgetSummaryKey.GOVERNOR_BALANCED -> stringResource(
-            UiComponentsR.string.settings_graphics_effects_budget_summary_governor_balanced,
+        EffectsBudgetSummaryKey.GOVERNOR_BALANCED -> pluralStringResource(
+            UiComponentsR.plurals.settings_graphics_effects_budget_summary_governor_balanced,
+            state.effectiveMaxLocalLights,
             tierLabel,
             state.effectiveMaxLocalLights,
         )
 
-        EffectsBudgetSummaryKey.GLES_LIGHT_CAP -> stringResource(
-            UiComponentsR.string.settings_graphics_effects_budget_summary_gles,
+        EffectsBudgetSummaryKey.GLES_LIGHT_CAP -> pluralStringResource(
+            UiComponentsR.plurals.settings_graphics_effects_budget_summary_gles,
+            state.effectiveMaxLocalLights,
             tierLabel,
             state.effectiveMaxLocalLights,
         )

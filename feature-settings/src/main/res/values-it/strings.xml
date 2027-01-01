@@ -457,16 +457,28 @@
     <string name="settings_backup_vault_error_wrong_passphrase">Impossibile sbloccare la cassaforte: passphrase errata o archivio modificato.</string>
     <string name="settings_backup_vault_export_desc">Proteggi le impostazioni del viewer e i dati locali del residente con una passphrase prima di salvare.</string>
     <string name="settings_backup_vault_export_title">Esporta cassaforte crittografata</string>
-    <string name="settings_backup_vault_file_count_summary">%1$d file · %2$s</string>
+    <plurals name="settings_backup_vault_file_count_summary">
+        <item quantity="one">%1$d file archiviato · %2$s</item>
+        <item quantity="many">%1$d file archiviati · %2$s</item>
+        <item quantity="other">%1$d file archiviati · %2$s</item>
+    </plurals>
     <string name="settings_backup_vault_passphrase_hint">Minimo 8 caratteri. Password salvate e chiavi del dispositivo non vengono mai esportate.</string>
     <string name="settings_backup_vault_passphrase_label">Passphrase cassaforte</string>
     <string name="settings_backup_vault_passphrase_mismatch">Le passphrase non corrispondono.</string>
     <string name="settings_backup_vault_restore_desc">Esamina gli archivi residente e le impostazioni rilevati, quindi scegli cosa applicare.</string>
     <string name="settings_backup_vault_restore_stores_only_success">Archivi dati residente ripristinati correttamente.</string>
-    <string name="settings_backup_vault_restore_success">Ripristinate %1$d impostazioni e %2$d file di archivi residente.</string>
+    <plurals name="settings_backup_vault_restore_success">
+        <item quantity="one">Ripristinata %1$d impostazione e %2$d file di archivi residente.</item>
+        <item quantity="many">Ripristinate %1$d impostazioni e %2$d file di archivi residente.</item>
+        <item quantity="other">Ripristinate %1$d impostazioni e %2$d file di archivi residente.</item>
+    </plurals>
     <string name="settings_backup_vault_restore_title">Ripristina cassaforte crittografata</string>
     <string name="settings_backup_vault_save_button">Salva cassaforte (.lpvault)</string>
-    <string name="settings_backup_vault_settings_summary">Impostazioni viewer (%1$d di %2$d categorie selezionate · %3$d voci)</string>
+    <plurals name="settings_backup_vault_settings_summary">
+        <item quantity="one">Impostazioni viewer (%1$d di %2$d categoria selezionata · %3$d voci)</item>
+        <item quantity="many">Impostazioni viewer (%1$d di %2$d categorie selezionate · %3$d voci)</item>
+        <item quantity="other">Impostazioni viewer (%1$d di %2$d categorie selezionate · %3$d voci)</item>
+    </plurals>
     <string name="settings_backup_vault_stores_header">Archivi dati residente</string>
     <string name="settings_backup_vault_unlock_button">Sblocca cassaforte</string>
     <string name="settings_backup_vault_unlock_desc">Inserisci la passphrase della cassaforte per ispezionare e ripristinare selettivamente il contenuto.</string>

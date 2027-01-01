@@ -2575,12 +2575,30 @@
     <string name="settings_graphics_dynamic_res_summary_off">Off — always renders at native viewport resolution</string>
     <string name="settings_graphics_dynamic_res_summary_on">Automatically adjusts GPU render scale under heavy scenes to hold smooth FPS</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">Managed by thermal protection — 3D render scale reduced to keep device temperatures safe</string>
-    <string name="settings_graphics_effects_budget_summary_battery_saver">Capped at %1$s (%2$d local lights) while Battery Saver is active. Saved preference is preserved.</string>
-    <string name="settings_graphics_effects_budget_summary_constrained">Capped at %1$s (%2$d local lights) on constrained devices. Saved preference is preserved.</string>
-    <string name="settings_graphics_effects_budget_summary_gles">OpenGL ES limits %1$s effects to %2$d local lights. Saved preference is preserved.</string>
-    <string name="settings_graphics_effects_budget_summary_governor_balanced">Capped at %1$s (%2$d local lights) while the frame governor is in Balanced mode. Saved preference is preserved.</string>
-    <string name="settings_graphics_effects_budget_summary_governor_conserve">Capped at %1$s (%2$d local lights) while the frame governor is in Conserve mode. Saved preference is preserved.</string>
-    <string name="settings_graphics_effects_budget_summary_thermal">Capped at %1$s (%2$d local lights) while thermal protection is active. Saved preference is preserved.</string>
+    <plurals name="settings_graphics_effects_budget_summary_battery_saver">
+        <item quantity="one">Capped at %1$s (%2$d local light) while Battery Saver is active. Saved preference is preserved.</item>
+        <item quantity="other">Capped at %1$s (%2$d local lights) while Battery Saver is active. Saved preference is preserved.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_constrained">
+        <item quantity="one">Capped at %1$s (%2$d local light) on constrained devices. Saved preference is preserved.</item>
+        <item quantity="other">Capped at %1$s (%2$d local lights) on constrained devices. Saved preference is preserved.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_gles">
+        <item quantity="one">OpenGL ES limits %1$s effects to %2$d local light. Saved preference is preserved.</item>
+        <item quantity="other">OpenGL ES limits %1$s effects to %2$d local lights. Saved preference is preserved.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_balanced">
+        <item quantity="one">Capped at %1$s (%2$d local light) while the frame governor is in Balanced mode. Saved preference is preserved.</item>
+        <item quantity="other">Capped at %1$s (%2$d local lights) while the frame governor is in Balanced mode. Saved preference is preserved.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_conserve">
+        <item quantity="one">Capped at %1$s (%2$d local light) while the frame governor is in Conserve mode. Saved preference is preserved.</item>
+        <item quantity="other">Capped at %1$s (%2$d local lights) while the frame governor is in Conserve mode. Saved preference is preserved.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_thermal">
+        <item quantity="one">Capped at %1$s (%2$d local light) while thermal protection is active. Saved preference is preserved.</item>
+        <item quantity="other">Capped at %1$s (%2$d local lights) while thermal protection is active. Saved preference is preserved.</item>
+    </plurals>
     <string name="settings_graphics_glow_summary_battery_saver">Paused while Battery Saver is active to protect battery life</string>
     <string name="settings_graphics_glow_summary_constrained">Disabled on constrained devices to keep GPU fill-rate within budget</string>
     <string name="settings_graphics_glow_summary_off">Off — disables bloom post-processing pass</string>

@@ -830,8 +830,9 @@ fun BodyShapeStudioContent(
                         count = sliders.size,
                         activeCount = modifiedCount,
                         activeBadgeText = if (modifiedCount > 0) {
-                            stringResource(
-                                ViewerResourceBridge.stringResByName("world_poser_modified_badge_legend", "%1\$d modified"),
+                            pluralStringResource(
+                                ViewerResourceBridge.pluralResByName("world_poser_modified_badge_legend", "%1\$d modified", "%1\$d modified"),
+                                modifiedCount,
                                 modifiedCount,
                             )
                         } else {

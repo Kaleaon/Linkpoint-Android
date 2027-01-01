@@ -457,16 +457,31 @@
     <string name="settings_backup_vault_error_wrong_passphrase">Не удалось открыть хранилище: неверная парольная фраза или измененный архив.</string>
     <string name="settings_backup_vault_export_desc">Защитите настройки вьювера и локальные данные резидента парольной фразой перед сохранением.</string>
     <string name="settings_backup_vault_export_title">Экспорт зашифрованного хранилища</string>
-    <string name="settings_backup_vault_file_count_summary">%1$d файлов · %2$s</string>
+    <plurals name="settings_backup_vault_file_count_summary">
+        <item quantity="one">%1$d файл · %2$s</item>
+        <item quantity="few">%1$d файла · %2$s</item>
+        <item quantity="many">%1$d файлов · %2$s</item>
+        <item quantity="other">%1$d файлов · %2$s</item>
+    </plurals>
     <string name="settings_backup_vault_passphrase_hint">Минимум 8 символов. Сохраненные пароли и ключи устройства никогда не экспортируются.</string>
     <string name="settings_backup_vault_passphrase_label">Парольная фраза хранилища</string>
     <string name="settings_backup_vault_passphrase_mismatch">Парольные фразы не совпадают.</string>
     <string name="settings_backup_vault_restore_desc">Проверьте найденные хранилища резидента и настройки вьювера и выберите, что применить.</string>
     <string name="settings_backup_vault_restore_stores_only_success">Хранилища данных резидента успешно восстановлены.</string>
-    <string name="settings_backup_vault_restore_success">Восстановлено %1$d настроек и %2$d файлов хранилищ резидента.</string>
+    <plurals name="settings_backup_vault_restore_success">
+        <item quantity="one">Восстановлена %1$d настройка и %2$d файлов хранилищ резидента.</item>
+        <item quantity="few">Восстановлены %1$d настройки и %2$d файлов хранилищ резидента.</item>
+        <item quantity="many">Восстановлено %1$d настроек и %2$d файлов хранилищ резидента.</item>
+        <item quantity="other">Восстановлено %1$d настроек и %2$d файлов хранилищ резидента.</item>
+    </plurals>
     <string name="settings_backup_vault_restore_title">Восстановление зашифрованного хранилища</string>
     <string name="settings_backup_vault_save_button">Сохранить хранилище (.lpvault)</string>
-    <string name="settings_backup_vault_settings_summary">Настройки вьювера (выбрано %1$d из %2$d категорий · %3$d записей)</string>
+    <plurals name="settings_backup_vault_settings_summary">
+        <item quantity="one">Настройки вьювера (выбрано %1$d из %2$d категории · %3$d записей)</item>
+        <item quantity="few">Настройки вьювера (выбрано %1$d из %2$d категорий · %3$d записей)</item>
+        <item quantity="many">Настройки вьювера (выбрано %1$d из %2$d категорий · %3$d записей)</item>
+        <item quantity="other">Настройки вьювера (выбрано %1$d из %2$d категорий · %3$d записей)</item>
+    </plurals>
     <string name="settings_backup_vault_stores_header">Хранилища данных резидента</string>
     <string name="settings_backup_vault_unlock_button">Открыть хранилище</string>
     <string name="settings_backup_vault_unlock_desc">Введите парольную фразу хранилища для просмотра и выборочного восстановления.</string>

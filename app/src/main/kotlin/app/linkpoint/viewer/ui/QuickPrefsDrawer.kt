@@ -25,6 +25,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -124,11 +126,11 @@ fun QuickPrefsDrawer(
     onOpenHudLayoutSettings: () -> Unit = {},
     onOpenAvatarRenderSettings: () -> Unit = {},
     onEdit2dHudLayout: () -> Unit = {},
-    showPhoneClock: Boolean = run {
-        val config = LocalConfiguration.current
+    showPhoneClock: Boolean = with(LocalDensity.current) {
+        val windowSize = LocalWindowInfo.current.containerSize
         !isTabletHudViewport(
-            viewportWidthDp = config.screenWidthDp.dp,
-            viewportHeightDp = config.screenHeightDp.dp,
+            viewportWidthDp = windowSize.width.toDp(),
+            viewportHeightDp = windowSize.height.toDp(),
         )
     },
 ) {

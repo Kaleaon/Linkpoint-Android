@@ -506,7 +506,6 @@
     <string name="world_action_arc_triage_jellydoll_active">果冻人</string>
     <string name="world_action_arc_triage_near_limit">接近上限</string>
     <string name="world_action_arc_triage_over_limit">超出上限</string>
-    <string name="world_action_attach_blocked_rlva">RLVa 限制了附加操作</string>
     <string name="world_action_attached_object">已附加 %1$s</string>
     <string name="world_action_backup_object_chip">导出对象</string>
     <string name="world_action_block_particle_owner">屏蔽粒子所有者</string>
@@ -551,7 +550,6 @@
     <string name="world_action_stand_blocked_rlva">RLVa 已阻止站起</string>
     <string name="world_action_standing_up">正在起身</string>
     <string name="world_action_status_beacon_set">已设置 3D 信标</string>
-    <string name="world_action_status_detach_blocked_rlva">卸载已被 RLVa 阻止</string>
     <string name="world_action_status_friend_request_sent">已发送好友请求</string>
     <string name="world_action_status_take_copy_sent">已发送收取副本请求</string>
     <string name="world_action_status_take_sent">已发送收取请求</string>

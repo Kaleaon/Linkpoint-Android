@@ -587,7 +587,6 @@
     <string name="social_contacts_add_dialog_title">연락처 추가</string>
     <string name="social_contacts_add_error_empty_name">주민 이름을 입력하세요.</string>
     <string name="social_contacts_add_error_invalid_uuid">유효한 주민 UUID를 입력하세요.</string>
-    <string name="social_contacts_add_manual_section">또는 주민 정보 입력</string>
     <string name="social_contacts_add_name_label">주민 이름</string>
     <string name="social_contacts_add_note_label">메모 (선택 사항)</string>
     <string name="social_contacts_add_pick_section">친구 및 최근 주민</string>

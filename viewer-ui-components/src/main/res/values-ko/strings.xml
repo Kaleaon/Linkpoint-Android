@@ -2473,12 +2473,24 @@
     <string name="settings_graphics_dynamic_res_summary_off">꺼짐 — 항상 기본 뷰포트 해상도로 렌더링합니다</string>
     <string name="settings_graphics_dynamic_res_summary_on">무거운 장면에서 GPU 렌더 스케일을 자동 조절해 부드러운 FPS를 유지합니다</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">발열 보호에서 관리됨 — 기기 온도를 안전하게 유지하기 위해 3D 렌더 스케일이 축소되었습니다</string>
-    <string name="settings_graphics_effects_budget_summary_battery_saver">배터리 절약 모드가 활성화된 동안 %1$s(로컬 조명 %2$d개)으로 제한됩니다. 저장된 설정은 유지됩니다.</string>
-    <string name="settings_graphics_effects_budget_summary_constrained">제약 기기에서는 %1$s(로컬 조명 %2$d개)으로 제한됩니다. 저장된 설정은 유지됩니다.</string>
-    <string name="settings_graphics_effects_budget_summary_gles">OpenGL ES에서는 %1$s 효과의 로컬 조명이 %2$d개로 제한됩니다. 저장된 설정은 유지됩니다.</string>
-    <string name="settings_graphics_effects_budget_summary_governor_balanced">프레임 거버너가 균형 모드인 동안 %1$s(로컬 조명 %2$d개)으로 제한됩니다. 저장된 설정은 유지됩니다.</string>
-    <string name="settings_graphics_effects_budget_summary_governor_conserve">프레임 거버너가 절약 모드인 동안 %1$s(로컬 조명 %2$d개)으로 제한됩니다. 저장된 설정은 유지됩니다.</string>
-    <string name="settings_graphics_effects_budget_summary_thermal">발열 보호가 활성화된 동안 %1$s(로컬 조명 %2$d개)으로 제한됩니다. 저장된 설정은 유지됩니다.</string>
+    <plurals name="settings_graphics_effects_budget_summary_battery_saver">
+        <item quantity="other">배터리 절약 모드가 활성화된 동안 %1$s(로컬 조명 %2$d개)으로 제한됩니다. 저장된 설정은 유지됩니다.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_constrained">
+        <item quantity="other">제약 기기에서는 %1$s(로컬 조명 %2$d개)으로 제한됩니다. 저장된 설정은 유지됩니다.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_gles">
+        <item quantity="other">OpenGL ES에서는 %1$s 효과의 로컬 조명이 %2$d개로 제한됩니다. 저장된 설정은 유지됩니다.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_balanced">
+        <item quantity="other">프레임 거버너가 균형 모드인 동안 %1$s(로컬 조명 %2$d개)으로 제한됩니다. 저장된 설정은 유지됩니다.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_conserve">
+        <item quantity="other">프레임 거버너가 절약 모드인 동안 %1$s(로컬 조명 %2$d개)으로 제한됩니다. 저장된 설정은 유지됩니다.</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_thermal">
+        <item quantity="other">발열 보호가 활성화된 동안 %1$s(로컬 조명 %2$d개)으로 제한됩니다. 저장된 설정은 유지됩니다.</item>
+    </plurals>
     <string name="settings_graphics_glow_summary_battery_saver">배터리 수명 보호를 위해 배터리 절약 모드 중 일시 중지됨</string>
     <string name="settings_graphics_glow_summary_constrained">GPU 필레이트를 예산 내로 유지하기 위해 제한 기기에서는 비활성화됨</string>
     <string name="settings_graphics_glow_summary_off">꺼짐 — 블룸 후처리 패스를 비활성화합니다</string>

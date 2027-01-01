@@ -2473,12 +2473,24 @@
     <string name="settings_graphics_dynamic_res_summary_off">オフ — 常にネイティブ解像度で描画します</string>
     <string name="settings_graphics_dynamic_res_summary_on">負荷の高いシーンで GPU 描画スケールを自動調整し滑らかな FPS を維持します</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">熱保護により管理中 — 端末温度を安全に保つため 3D 描画スケールを縮小しています</string>
-    <string name="settings_graphics_effects_budget_summary_battery_saver">バッテリーセーバー有効時は %1$s（ローカルライト %2$d 個）に制限されます。保存済みの設定は保持されます。</string>
-    <string name="settings_graphics_effects_budget_summary_constrained">制約デバイスでは %1$s（ローカルライト %2$d 個）に制限されます。保存済みの設定は保持されます。</string>
-    <string name="settings_graphics_effects_budget_summary_gles">OpenGL ES では %1$s エフェクトのローカルライトが %2$d 個に制限されます。保存済みの設定は保持されます。</string>
-    <string name="settings_graphics_effects_budget_summary_governor_balanced">フレームガバナーがバランスモードの間は %1$s（ローカルライト %2$d 個）に制限されます。保存済みの設定は保持されます。</string>
-    <string name="settings_graphics_effects_budget_summary_governor_conserve">フレームガバナーが節約モードの間は %1$s（ローカルライト %2$d 個）に制限されます。保存済みの設定は保持されます。</string>
-    <string name="settings_graphics_effects_budget_summary_thermal">発熱保護有効時は %1$s（ローカルライト %2$d 個）に制限されます。保存済みの設定は保持されます。</string>
+    <plurals name="settings_graphics_effects_budget_summary_battery_saver">
+        <item quantity="other">バッテリーセーバー有効時は %1$s（ローカルライト %2$d 個）に制限されます。保存済みの設定は保持されます。</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_constrained">
+        <item quantity="other">制約デバイスでは %1$s（ローカルライト %2$d 個）に制限されます。保存済みの設定は保持されます。</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_gles">
+        <item quantity="other">OpenGL ES では %1$s エフェクトのローカルライトが %2$d 個に制限されます。保存済みの設定は保持されます。</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_balanced">
+        <item quantity="other">フレームガバナーがバランスモードの間は %1$s（ローカルライト %2$d 個）に制限されます。保存済みの設定は保持されます。</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_conserve">
+        <item quantity="other">フレームガバナーが節約モードの間は %1$s（ローカルライト %2$d 個）に制限されます。保存済みの設定は保持されます。</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_thermal">
+        <item quantity="other">発熱保護有効時は %1$s（ローカルライト %2$d 個）に制限されます。保存済みの設定は保持されます。</item>
+    </plurals>
     <string name="settings_graphics_glow_summary_battery_saver">バッテリー保護のためバッテリーセーバー有効中は一時停止しています</string>
     <string name="settings_graphics_glow_summary_constrained">GPU フィルレートを予算内に収めるため制約端末では無効です</string>
     <string name="settings_graphics_glow_summary_off">オフ — ブルームのポストプロセスを無効にします</string>

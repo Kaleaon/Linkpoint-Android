@@ -457,16 +457,25 @@
     <string name="settings_backup_vault_error_wrong_passphrase">Could not unlock vault: incorrect passphrase or modified archive.</string>
     <string name="settings_backup_vault_export_desc">Protect viewer settings and local resident data with a passphrase before saving.</string>
     <string name="settings_backup_vault_export_title">Export Encrypted Vault</string>
-    <string name="settings_backup_vault_file_count_summary">%1$d files · %2$s</string>
+    <plurals name="settings_backup_vault_file_count_summary">
+        <item quantity="one">%1$d file · %2$s</item>
+        <item quantity="other">%1$d files · %2$s</item>
+    </plurals>
     <string name="settings_backup_vault_passphrase_hint">Minimum 8 characters. Saved passwords and device keys are never exported.</string>
     <string name="settings_backup_vault_passphrase_label">Vault Passphrase</string>
     <string name="settings_backup_vault_passphrase_mismatch">Passphrases do not match.</string>
     <string name="settings_backup_vault_restore_desc">Review detected resident stores and viewer settings, then choose what to apply.</string>
     <string name="settings_backup_vault_restore_stores_only_success">Restored resident store backup successfully.</string>
-    <string name="settings_backup_vault_restore_success">Restored %1$d settings and %2$d resident store files.</string>
+    <plurals name="settings_backup_vault_restore_success">
+        <item quantity="one">Restored %1$d setting and %2$d resident store files.</item>
+        <item quantity="other">Restored %1$d settings and %2$d resident store files.</item>
+    </plurals>
     <string name="settings_backup_vault_restore_title">Restore Encrypted Vault</string>
     <string name="settings_backup_vault_save_button">Save Vault (.lpvault)</string>
-    <string name="settings_backup_vault_settings_summary">Viewer Settings (%1$d of %2$d categories selected · %3$d entries)</string>
+    <plurals name="settings_backup_vault_settings_summary">
+        <item quantity="one">Viewer Settings (%1$d of %2$d category selected · %3$d entries)</item>
+        <item quantity="other">Viewer Settings (%1$d of %2$d categories selected · %3$d entries)</item>
+    </plurals>
     <string name="settings_backup_vault_stores_header">Resident Data Stores</string>
     <string name="settings_backup_vault_unlock_button">Unlock Vault</string>
     <string name="settings_backup_vault_unlock_desc">Enter the vault passphrase to inspect and selectively restore its contents.</string>

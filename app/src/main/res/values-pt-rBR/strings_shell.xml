@@ -138,7 +138,6 @@
     <string name="evidence_locker_captured_label">Capturado</string>
     <string name="evidence_locker_captured_targets_header">Alvos capturados (%1$d)</string>
     <string name="evidence_locker_clip_action">Salvar prova</string>
-    <string name="evidence_locker_clip_to_locker_action">Salvar no cofre de provas</string>
     <string name="evidence_locker_clipped_chat_header">Chat salvo (%1$d)</string>
     <string name="evidence_locker_delete_cd">Excluir prova</string>
     <string name="evidence_locker_delete_dossier">Excluir dossiê</string>

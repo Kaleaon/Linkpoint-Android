@@ -734,22 +734,6 @@
     <string name="inventory_bulk_protected_hint">ولا يمكن نقل أو حذف مجلدات النظام.</string>
     <string name="inventory_bulk_restore">استعادة</string>
     <string name="inventory_bulk_share">مشاركة</string>
-    <plurals name="inventory_bulk_share_nocopy_label">
-        <item quantity="zero">%1$d عنصر محدد</item>
-        <item quantity="one">عنصر محدد واحد (%1$d)</item>
-        <item quantity="two">عنصران محددان (%1$d)</item>
-        <item quantity="few">%1$d عناصر محددة</item>
-        <item quantity="many">%1$d عنصرًا محددًا</item>
-        <item quantity="other">%1$d عنصر محدد</item>
-    </plurals>
-    <plurals name="inventory_bulk_share_title">
-        <item quantity="zero">مشاركة %1$d عنصر</item>
-        <item quantity="one">مشاركة عنصر واحد (%1$d)</item>
-        <item quantity="two">مشاركة عنصرين (%1$d)</item>
-        <item quantity="few">مشاركة %1$d عناصر</item>
-        <item quantity="many">مشاركة %1$d عنصرًا</item>
-        <item quantity="other">مشاركة %1$d عنصر</item>
-    </plurals>
     <string name="inventory_bulk_verb_copying">جارٍ النسخ</string>
     <string name="inventory_bulk_verb_deleting">الانتقال إلى تراش</string>
     <string name="inventory_bulk_verb_detaching">الفصل</string>
@@ -882,7 +866,14 @@
     <string name="inventory_gift_bundle_remove_recipient_cd">إزالة %1$s</string>
     <string name="inventory_gift_bundle_result_cancelled">تم إلغاء الإرسال. تم الاحتفاظ بالمجلد المؤقت.</string>
     <string name="inventory_gift_bundle_result_failed">فشل إرسال حزمة الهدايا. لم يتم حذف أي مجلد مؤقت.</string>
-    <string name="inventory_gift_bundle_result_partial">تم الإرسال إلى %1$d من %2$d مستلمين. تم الاحتفاظ بالمجلد المؤقت لإعادة المحاولة.</string>
+    <plurals name="inventory_gift_bundle_result_partial">
+        <item quantity="zero">تم الإرسال إلى %1$d من %2$d مستلم. تم الاحتفاظ بالمجلد المؤقت لإعادة المحاولة.</item>
+        <item quantity="one">تم الإرسال إلى %1$d من مستلم واحد (%2$d). تم الاحتفاظ بالمجلد المؤقت لإعادة المحاولة.</item>
+        <item quantity="two">تم الإرسال إلى %1$d من مستلمين (%2$d). تم الاحتفاظ بالمجلد المؤقت لإعادة المحاولة.</item>
+        <item quantity="few">تم الإرسال إلى %1$d من %2$d مستلمين. تم الاحتفاظ بالمجلد المؤقت لإعادة المحاولة.</item>
+        <item quantity="many">تم الإرسال إلى %1$d من %2$d مستلمًا. تم الاحتفاظ بالمجلد المؤقت لإعادة المحاولة.</item>
+        <item quantity="other">تم الإرسال إلى %1$d من %2$d مستلم. تم الاحتفاظ بالمجلد المؤقت لإعادة المحاولة.</item>
+    </plurals>
     <string name="inventory_gift_bundle_section_items">العناصر والأذونات</string>
     <string name="inventory_gift_bundle_section_package">حزمة الهدية</string>
     <string name="inventory_gift_bundle_section_recipients">المستلمون (%1$d)</string>
@@ -1480,7 +1471,6 @@
     <string name="phototools_timelapse_interval_label">الفاصل الزمني للالتقاط</string>
     <string name="phototools_timelapse_muted_note">تصوير متقطع · صوت مكتوم · %1$d إطار/ث H.264 MP4</string>
     <string name="phototools_timelapse_progress_status">%1$d إطار · المدة المقدرة %2$s</string>
-    <string name="phototools_timelapse_progress_target_status">⁦%1$d / %2$d⁩ إطار · المدة المقدرة %3$s</string>
     <string name="phototools_turnaround_action_cancel">إلغاء اللوحة</string>
     <string name="phototools_turnaround_action_capture">التقاط اللوحة</string>
     <string name="phototools_turnaround_backdrop_title">خلفية الاستوديو</string>
@@ -2172,14 +2162,28 @@
     <string name="world_map_passport_button">الجواز</string>
     <string name="world_map_passport_continent_bellisseria">بيليسيريا</string>
     <string name="world_map_passport_continent_mainland">القارة الرئيسية</string>
-    <string name="world_map_passport_continent_progress">%1$s: &#x2066;%2$d / %3$d&#x2069; منطقة</string>
+    <plurals name="world_map_passport_continent_progress">
+        <item quantity="zero">%1$s: &#x2066;%2$d / %3$d&#x2069; منطقة</item>
+        <item quantity="one">%1$s: &#x2066;%2$d / %3$d&#x2069; منطقة واحدة</item>
+        <item quantity="two">%1$s: &#x2066;%2$d / %3$d&#x2069; منطقتان</item>
+        <item quantity="few">%1$s: &#x2066;%2$d / %3$d&#x2069; مناطق</item>
+        <item quantity="many">%1$s: &#x2066;%2$d / %3$d&#x2069; منطقة</item>
+        <item quantity="other">%1$s: &#x2066;%2$d / %3$d&#x2069; منطقة</item>
+    </plurals>
     <string name="world_map_passport_continents_heading">تقدم القارات</string>
     <string name="world_map_passport_open_cd">فتح جواز الاستكشاف</string>
     <string name="world_map_passport_recent_trail_empty">لم يتم تسجيل مناطق مزارة بعد. استكشف المناطق لبناء جوازك.</string>
     <string name="world_map_passport_recent_trail_heading">المسار الأخير</string>
     <string name="world_map_passport_title">جواز الاستكشاف</string>
     <string name="world_map_passport_total_visits_label">إجمالي الزيارات</string>
-    <string name="world_map_passport_trail_item_cd">%1$s، الشبكة %2$d، %3$d، تمت زيارتها %4$d مرات</string>
+    <plurals name="world_map_passport_trail_item_cd">
+        <item quantity="zero">%1$s، الشبكة %2$d، %3$d، لم تُزر (%4$d)</item>
+        <item quantity="one">%1$s، الشبكة %2$d، %3$d، تمت زيارتها مرة واحدة (%4$d)</item>
+        <item quantity="two">%1$s، الشبكة %2$d، %3$d، تمت زيارتها مرتين (%4$d)</item>
+        <item quantity="few">%1$s، الشبكة %2$d، %3$d، تمت زيارتها %4$d مرات</item>
+        <item quantity="many">%1$s، الشبكة %2$d، %3$d، تمت زيارتها %4$d مرة</item>
+        <item quantity="other">%1$s، الشبكة %2$d، %3$d، تمت زيارتها %4$d مرة</item>
+    </plurals>
     <string name="world_map_passport_unique_regions_label">مناطق فريدة</string>
     <string name="world_map_route_already_here">أنت موجود بالفعل في هذه المنطقة.</string>
     <string name="world_map_route_clear">مسح المسار</string>
@@ -2223,13 +2227,34 @@
     <string name="world_poser_mode_fk">وضع FK المباشر</string>
     <string name="world_poser_mode_ik">وضع IK العكسي</string>
     <string name="world_poser_mode_section_title">وضع التحكم وتحريك الأطراف العكسي</string>
-    <string name="world_poser_modified_badge_legend">%1$d معدل</string>
+    <plurals name="world_poser_modified_badge_legend">
+        <item quantity="zero">%1$d معدل</item>
+        <item quantity="one">عنصر واحد معدل (%1$d)</item>
+        <item quantity="two">عنصران معدلان (%1$d)</item>
+        <item quantity="few">%1$d عناصر معدلة</item>
+        <item quantity="many">%1$d عنصرًا معدلًا</item>
+        <item quantity="other">%1$d معدل</item>
+    </plurals>
     <string name="world_poser_pelvis_height">ارتفاع الحوض</string>
     <string name="world_poser_silhouette_action_next_joint">المفصل التالي</string>
     <string name="world_poser_silhouette_action_prev_joint">المفصل السابق</string>
     <string name="world_poser_silhouette_back_to_body">مخطط الجسم</string>
-    <string name="world_poser_silhouette_body_cd">مخطط تفاعلي ثنائي الأبعاد لجسم الأفاتار. المفصل المحدد: %1$s. %2$d معدل.</string>
-    <string name="world_poser_silhouette_hand_cd">مخطط تفاعلي ثنائي الأبعاد ليد بينتو %1$s. المفصل المحدد: %2$s. %3$d معدل.</string>
+    <plurals name="world_poser_silhouette_body_cd">
+        <item quantity="zero">مخطط تفاعلي ثنائي الأبعاد لجسم الأفاتار. المفصل المحدد: %1$s. %2$d معدل.</item>
+        <item quantity="one">مخطط تفاعلي ثنائي الأبعاد لجسم الأفاتار. المفصل المحدد: %1$s. مفصل واحد معدل (%2$d).</item>
+        <item quantity="two">مخطط تفاعلي ثنائي الأبعاد لجسم الأفاتار. المفصل المحدد: %1$s. مفصلان معدلان (%2$d).</item>
+        <item quantity="few">مخطط تفاعلي ثنائي الأبعاد لجسم الأفاتار. المفصل المحدد: %1$s. %2$d مفاصل معدلة.</item>
+        <item quantity="many">مخطط تفاعلي ثنائي الأبعاد لجسم الأفاتار. المفصل المحدد: %1$s. %2$d مفصلًا معدلًا.</item>
+        <item quantity="other">مخطط تفاعلي ثنائي الأبعاد لجسم الأفاتار. المفصل المحدد: %1$s. %2$d معدل.</item>
+    </plurals>
+    <plurals name="world_poser_silhouette_hand_cd">
+        <item quantity="zero">مخطط تفاعلي ثنائي الأبعاد ليد بينتو %1$s. المفصل المحدد: %2$s. %3$d معدل.</item>
+        <item quantity="one">مخطط تفاعلي ثنائي الأبعاد ليد بينتو %1$s. المفصل المحدد: %2$s. مفصل واحد معدل (%3$d).</item>
+        <item quantity="two">مخطط تفاعلي ثنائي الأبعاد ليد بينتو %1$s. المفصل المحدد: %2$s. مفصلان معدلان (%3$d).</item>
+        <item quantity="few">مخطط تفاعلي ثنائي الأبعاد ليد بينتو %1$s. المفصل المحدد: %2$s. %3$d مفاصل معدلة.</item>
+        <item quantity="many">مخطط تفاعلي ثنائي الأبعاد ليد بينتو %1$s. المفصل المحدد: %2$s. %3$d مفصلًا معدلًا.</item>
+        <item quantity="other">مخطط تفاعلي ثنائي الأبعاد ليد بينتو %1$s. المفصل المحدد: %2$s. %3$d معدل.</item>
+    </plurals>
     <string name="world_poser_silhouette_section_title">منتقي الجسم واليدين</string>
     <string name="world_poser_silhouette_zoom_left_hand">اليد اليسرى</string>
     <string name="world_poser_silhouette_zoom_right_hand">اليد اليمنى</string>

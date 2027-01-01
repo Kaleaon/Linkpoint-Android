@@ -457,16 +457,28 @@
     <string name="settings_backup_vault_error_wrong_passphrase">Impossible de déverrouiller le coffre : phrase secrète incorrecte ou archive modifiée.</string>
     <string name="settings_backup_vault_export_desc">Protégez les réglages du viewer et les données locales du résident avec une phrase secrète avant l\'enregistrement.</string>
     <string name="settings_backup_vault_export_title">Exporter un coffre chiffré</string>
-    <string name="settings_backup_vault_file_count_summary">%1$d fichiers · %2$s</string>
+    <plurals name="settings_backup_vault_file_count_summary">
+        <item quantity="one">%1$d fichier · %2$s</item>
+        <item quantity="many">%1$d fichiers · %2$s</item>
+        <item quantity="other">%1$d fichiers · %2$s</item>
+    </plurals>
     <string name="settings_backup_vault_passphrase_hint">8 caractères minimum. Les mots de passe enregistrés et clés d\'appareil ne sont jamais exportés.</string>
     <string name="settings_backup_vault_passphrase_label">Phrase secrète du coffre</string>
     <string name="settings_backup_vault_passphrase_mismatch">Les phrases secrètes ne correspondent pas.</string>
     <string name="settings_backup_vault_restore_desc">Vérifiez les données résident et réglages détectés, puis choisissez quoi appliquer.</string>
     <string name="settings_backup_vault_restore_stores_only_success">Les données résident ont été restaurées avec succès.</string>
-    <string name="settings_backup_vault_restore_success">%1$d réglages et %2$d fichiers de données résident restaurés.</string>
+    <plurals name="settings_backup_vault_restore_success">
+        <item quantity="one">%1$d réglage et %2$d fichiers de données résident restaurés.</item>
+        <item quantity="many">%1$d réglages et %2$d fichiers de données résident restaurés.</item>
+        <item quantity="other">%1$d réglages et %2$d fichiers de données résident restaurés.</item>
+    </plurals>
     <string name="settings_backup_vault_restore_title">Restaurer un coffre chiffré</string>
     <string name="settings_backup_vault_save_button">Enregistrer le coffre (.lpvault)</string>
-    <string name="settings_backup_vault_settings_summary">Réglages du viewer (%1$d sur %2$d catégories sélectionnées · %3$d entrées)</string>
+    <plurals name="settings_backup_vault_settings_summary">
+        <item quantity="one">Réglages du viewer (%1$d sur %2$d catégorie sélectionnée · %3$d entrées)</item>
+        <item quantity="many">Réglages du viewer (%1$d sur %2$d catégories sélectionnées · %3$d entrées)</item>
+        <item quantity="other">Réglages du viewer (%1$d sur %2$d catégories sélectionnées · %3$d entrées)</item>
+    </plurals>
     <string name="settings_backup_vault_stores_header">Données locales du résident</string>
     <string name="settings_backup_vault_unlock_button">Déverrouiller le coffre</string>
     <string name="settings_backup_vault_unlock_desc">Saisissez la phrase secrète du coffre pour inspecter et restaurer son contenu.</string>

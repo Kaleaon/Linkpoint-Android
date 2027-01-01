@@ -506,7 +506,6 @@
     <string name="world_action_arc_triage_jellydoll_active">젤리돌</string>
     <string name="world_action_arc_triage_near_limit">한도 근접</string>
     <string name="world_action_arc_triage_over_limit">한도 초과</string>
-    <string name="world_action_attach_blocked_rlva">RLVa에 의해 부착이 차단되었습니다</string>
     <string name="world_action_attached_object">%1$s을(를) 부착했습니다</string>
     <string name="world_action_backup_object_chip">오브젝트 내보내기</string>
     <string name="world_action_block_particle_owner">파티클 소유자 차단</string>
@@ -551,7 +550,6 @@
     <string name="world_action_stand_blocked_rlva">RLVa에 의해 일어서기가 차단됨</string>
     <string name="world_action_standing_up">일어서는 중</string>
     <string name="world_action_status_beacon_set">3D 비콘 설정됨</string>
-    <string name="world_action_status_detach_blocked_rlva">RLVa에 의해 분리가 차단됨</string>
     <string name="world_action_status_friend_request_sent">친구 요청 전송됨</string>
     <string name="world_action_status_take_copy_sent">복사본 가져오기 요청 전송됨</string>
     <string name="world_action_status_take_sent">가져오기 요청 전송됨</string>

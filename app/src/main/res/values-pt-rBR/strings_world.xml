@@ -546,7 +546,6 @@
     <string name="world_action_arc_triage_jellydoll_active">JellyDoll</string>
     <string name="world_action_arc_triage_near_limit">Perto do limite</string>
     <string name="world_action_arc_triage_over_limit">Acima do limite</string>
-    <string name="world_action_attach_blocked_rlva">Anexação bloqueada por RLVa</string>
     <string name="world_action_attached_object">Anexado %1$s</string>
     <string name="world_action_backup_object_chip">Exportar objeto</string>
     <string name="world_action_block_particle_owner">Bloquear dono das partículas</string>
@@ -591,7 +590,6 @@
     <string name="world_action_stand_blocked_rlva">Levantar bloqueado pelo RLVa</string>
     <string name="world_action_standing_up">Levantando-se</string>
     <string name="world_action_status_beacon_set">Marcador 3D definido</string>
-    <string name="world_action_status_detach_blocked_rlva">Desanexar bloqueado por RLVa</string>
     <string name="world_action_status_friend_request_sent">Solicitação de amizade enviada</string>
     <string name="world_action_status_take_copy_sent">Solicitação de pegar cópia enviada</string>
     <string name="world_action_status_take_sent">Solicitação de pegar enviada</string>

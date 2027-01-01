@@ -2473,12 +2473,24 @@
     <string name="settings_graphics_dynamic_res_summary_off">关闭 — 始终以原生视口分辨率渲染</string>
     <string name="settings_graphics_dynamic_res_summary_on">在复杂场景下自动调节 GPU 渲染缩放以保持流畅帧率</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">由温控保护接管 — 已降低 3D 渲染缩放以保持设备温度安全</string>
-    <string name="settings_graphics_effects_budget_summary_battery_saver">省电模式开启时限制为 %1$s（%2$d 个本地灯光）。已保存的偏好设置会保留。</string>
-    <string name="settings_graphics_effects_budget_summary_constrained">在受限设备上限制为 %1$s（%2$d 个本地灯光）。已保存的偏好设置会保留。</string>
-    <string name="settings_graphics_effects_budget_summary_gles">OpenGL ES 将 %1$s 特效限制为 %2$d 个本地灯光。已保存的偏好设置会保留。</string>
-    <string name="settings_graphics_effects_budget_summary_governor_balanced">帧率调控器处于平衡模式时限制为 %1$s（%2$d 个本地灯光）。已保存的偏好设置会保留。</string>
-    <string name="settings_graphics_effects_budget_summary_governor_conserve">帧率调控器处于节能模式时限制为 %1$s（%2$d 个本地灯光）。已保存的偏好设置会保留。</string>
-    <string name="settings_graphics_effects_budget_summary_thermal">温控保护开启时限制为 %1$s（%2$d 个本地灯光）。已保存的偏好设置会保留。</string>
+    <plurals name="settings_graphics_effects_budget_summary_battery_saver">
+        <item quantity="other">省电模式开启时限制为 %1$s（%2$d 个本地灯光）。已保存的偏好设置会保留。</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_constrained">
+        <item quantity="other">在受限设备上限制为 %1$s（%2$d 个本地灯光）。已保存的偏好设置会保留。</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_gles">
+        <item quantity="other">OpenGL ES 将 %1$s 特效限制为 %2$d 个本地灯光。已保存的偏好设置会保留。</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_balanced">
+        <item quantity="other">帧率调控器处于平衡模式时限制为 %1$s（%2$d 个本地灯光）。已保存的偏好设置会保留。</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_governor_conserve">
+        <item quantity="other">帧率调控器处于节能模式时限制为 %1$s（%2$d 个本地灯光）。已保存的偏好设置会保留。</item>
+    </plurals>
+    <plurals name="settings_graphics_effects_budget_summary_thermal">
+        <item quantity="other">温控保护开启时限制为 %1$s（%2$d 个本地灯光）。已保存的偏好设置会保留。</item>
+    </plurals>
     <string name="settings_graphics_glow_summary_battery_saver">省电模式开启时已暂停以延长续航</string>
     <string name="settings_graphics_glow_summary_constrained">受限设备已禁用以控制 GPU 填充率开销</string>
     <string name="settings_graphics_glow_summary_off">关闭 — 禁用泛光后处理通道</string>

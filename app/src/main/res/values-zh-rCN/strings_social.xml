@@ -587,7 +587,6 @@
     <string name="social_contacts_add_dialog_title">添加联系人</string>
     <string name="social_contacts_add_error_empty_name">请输入居民名称。</string>
     <string name="social_contacts_add_error_invalid_uuid">请输入有效的居民 UUID。</string>
-    <string name="social_contacts_add_manual_section">或输入居民信息</string>
     <string name="social_contacts_add_name_label">居民名称</string>
     <string name="social_contacts_add_note_label">备注（可选）</string>
     <string name="social_contacts_add_pick_section">好友与最近居民</string>
