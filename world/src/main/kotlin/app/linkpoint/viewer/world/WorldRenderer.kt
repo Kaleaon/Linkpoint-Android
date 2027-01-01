@@ -1071,6 +1071,7 @@ class WorldRenderer(
     internal var appliedPostFxCapped: Boolean = false
     internal var appliedCubemapCaptureActive: Boolean = false
     internal var lastBudgetAllowSecondaryMaps: Boolean = true
+    internal var lastBudgetAllowAvatarSecondaryMaps: Boolean = true
     internal var sunShadowsDirty: Boolean = false
 
     internal val pendingHdrCapture = AtomicReference<PendingHdrCaptureRequest?>(null)
