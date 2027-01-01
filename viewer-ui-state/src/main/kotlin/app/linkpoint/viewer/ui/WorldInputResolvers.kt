@@ -320,6 +320,9 @@ fun shouldActivateVehicleCockpit(
     preferStandardPad = preferStandardPad,
 ).cockpitActive
 
+const val VEHICLE_STEERING_TRIM_SLOT_MS: Long = 96L
+const val VEHICLE_STEERING_TRIM_CYCLE_SLOTS: Int = 4
+
 fun resolveEffectiveVehicleForwardInput(
     controlState: VehicleCockpitControlState,
     vehicleControlActive: Boolean,
@@ -329,6 +332,40 @@ fun resolveEffectiveVehicleForwardInput(
     if (!vehicleControlActive || controlState.preferStandardPad) return 0
     if (controlState.throttleMode != VehicleThrottleMode.CONTINUOUS_LATCH) return 0
     return controlState.latchedThrottle.coerceIn(-1, 1)
+}
+
+fun resolveVehicleSteeringTrimPulse(
+    controlState: VehicleCockpitControlState,
+    vehicleControlActive: Boolean,
+    elapsedMs: Long,
+): Int {
+    if (!vehicleControlActive || controlState.preferStandardPad) return 0
+    val clampedTrim = controlState.steeringTrim.coerceIn(
+        -VehicleCockpitControlState.MAX_STEERING_TRIM_STEPS,
+        VehicleCockpitControlState.MAX_STEERING_TRIM_STEPS,
+    )
+    if (clampedTrim == 0) return 0
+    val slotIndex = ((elapsedMs.coerceAtLeast(0L) / VEHICLE_STEERING_TRIM_SLOT_MS) % VEHICLE_STEERING_TRIM_CYCLE_SLOTS).toInt()
+    val activeSlots = abs(clampedTrim)
+    return if (slotIndex < activeSlots) {
+        if (clampedTrim > 0) 1 else -1
+    } else {
+        0
+    }
+}
+
+fun resolveEffectiveVehicleTurnInput(
+    controlState: VehicleCockpitControlState,
+    vehicleControlActive: Boolean,
+    manualTurn: Int,
+    elapsedMs: Long,
+): Int {
+    if (manualTurn != 0) return manualTurn.coerceIn(-1, 1)
+    return resolveVehicleSteeringTrimPulse(
+        controlState = controlState,
+        vehicleControlActive = vehicleControlActive,
+        elapsedMs = elapsedMs,
+    )
 }
 
 fun applyVehicleThrottleLatchToggle(
@@ -387,7 +424,7 @@ fun applyVehicleAutoSlow(
     if (!controlState.autoSlowEnabled) {
         return if (controlState.autoSlowTriggered) controlState.copy(autoSlowTriggered = false) else controlState
     }
-    if (controlState.latchedThrottle > 0 && borderGuard.shouldTriggerAutoSlow(controlState.autoSlowSpeedThresholdMps)) {
+    if (controlState.latchedThrottle != 0 && borderGuard.shouldTriggerAutoSlow(controlState.autoSlowSpeedThresholdMps)) {
         return controlState.copy(
             latchedThrottle = 0,
             autoSlowTriggered = true,

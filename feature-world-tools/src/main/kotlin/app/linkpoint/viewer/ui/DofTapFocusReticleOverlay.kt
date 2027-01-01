@@ -619,13 +619,19 @@ fun DofTapFocusReticleOverlay(
                 } else {
                     look.badgeShape
                 }
+                val promptPillShadowElevation = resolveShellChromeElevation(
+                    shadowPolicy = look.overlayShadowPolicy,
+                    cardElevation = look.overlayShadowElevation,
+                    surfaceTreatment = look.surfaceTreatment,
+                    glassEnabled = glassEnabled,
+                )
                 ThemedSurface(
                     role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                     shape = promptPillShape,
                     containerColor = promptPillColors.containerColor,
                     contentColor = promptPillColors.contentColor,
                     borderColor = promptPillColors.borderColor,
-                    shadowElevation = look.cardElevation,
+                    shadowElevation = promptPillShadowElevation,
                     modifier = Modifier
                         .safeTopBarPadding()
                         .padding(top = promptTopPadding, start = densityTokens.screenPadding, end = densityTokens.screenPadding)

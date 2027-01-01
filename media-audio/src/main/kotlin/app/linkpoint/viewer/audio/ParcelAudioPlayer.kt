@@ -1748,17 +1748,59 @@ class ParcelAudioPlayer(
 
     fun resolveFallbackTitle(localeContext: Context = appContext): String = runCatching {
         MediaAudioHostBridge.getString(
-            MediaAudioHostBridge.wrapLocalizedContext(localeContext),
+            localeContext,
             MediaAudioStringKey.MEDIA_DEFAULT_TITLE,
         )
     }.getOrDefault("Parcel audio")
 
     /**
-     * Re-syncs [MediaSession] metadata on the main thread after an in-app or system locale change
-     * so fallback strings like [R.string.media_default_title] reflect the active locale.
+     * Re-localizes active parcel audio status messages and re-syncs [MediaSession] metadata on the
+     * main thread after an in-app or system locale change so visible banners and fallback strings
+     * like [R.string.media_default_title] reflect the active locale.
      */
     fun refreshLocale(refreshContext: Context = appContext) {
         scope.launch(mainDispatcher) {
+            val current = _state.value
+            val refreshedMusicMessage = when {
+                current.musicFilterBlockedDomain != null -> MediaAudioHostBridge.getString(
+                    refreshContext,
+                    MediaAudioStringKey.WORLD_SOUND_MEDIA_FILTER_BLOCKED_STATUS,
+                    current.musicFilterBlockedDomain,
+                )
+
+                current.musicFilterPendingDomain != null -> MediaAudioHostBridge.getString(
+                    refreshContext,
+                    MediaAudioStringKey.WORLD_SOUND_MEDIA_FILTER_PENDING_STATUS,
+                    current.musicFilterPendingDomain,
+                )
+
+                current.musicMessage != null -> music.resolveCurrentMessage(refreshContext) ?: current.musicMessage
+
+                else -> null
+            }
+            val refreshedMediaMessage = when {
+                current.mediaFilterBlockedDomain != null -> MediaAudioHostBridge.getString(
+                    refreshContext,
+                    MediaAudioStringKey.WORLD_SOUND_MEDIA_FILTER_BLOCKED_STATUS,
+                    current.mediaFilterBlockedDomain,
+                )
+
+                current.mediaFilterPendingDomain != null -> MediaAudioHostBridge.getString(
+                    refreshContext,
+                    MediaAudioStringKey.WORLD_SOUND_MEDIA_FILTER_PENDING_STATUS,
+                    current.mediaFilterPendingDomain,
+                )
+
+                current.mediaMessage != null -> media.resolveCurrentMessage(refreshContext) ?: current.mediaMessage
+
+                else -> null
+            }
+            if (refreshedMusicMessage != current.musicMessage || refreshedMediaMessage != current.mediaMessage) {
+                _state.value = current.copy(
+                    musicMessage = refreshedMusicMessage,
+                    mediaMessage = refreshedMediaMessage,
+                )
+            }
             syncMediaSession(localeContext = refreshContext)
         }
     }

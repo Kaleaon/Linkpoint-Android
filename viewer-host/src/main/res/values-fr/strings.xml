@@ -17,6 +17,7 @@
     <string name="enum_build_studio_tab_array">Matrice</string>
     <string name="enum_build_studio_tab_create">Créer</string>
     <string name="enum_build_studio_tab_features">Fonctions</string>
+    <string name="enum_build_studio_tab_particles">Particules</string>
     <string name="enum_build_studio_tab_shape">Forme</string>
     <string name="enum_gamepad_preset_sl_camera_orbit">Caméra SL et Flycam</string>
     <string name="enum_gamepad_preset_sl_camera_orbit_summary">Stick G : déplacer/tourner, Croix : orbite caméra, LT/RT : zoom, LB : s\'asseoir/debout, RB : vue libre, R3 : réinit. caméra</string>
@@ -367,6 +368,7 @@
     <string name="shell_subview_build_contents_short">CONT</string>
     <string name="shell_subview_build_create_short">NOUV</string>
     <string name="shell_subview_build_features_short">FONC</string>
+    <string name="shell_subview_build_particles_short">PRT</string>
     <string name="shell_subview_build_perms_short">DROIT</string>
     <string name="shell_subview_build_shape_short">FORM</string>
     <string name="shell_subview_build_texture_short">TEXT</string>

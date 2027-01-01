@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -145,8 +146,10 @@ fun resolveThemedAccordionHeaderSurfaceContainerColor(
 
 /**
  * Resolves the horizontal padding for [ThemedAccordionSection] headers from the effective
- * surface color. Transparent [CardStyle.QUIET] (`LayoutPacks.PRESS`) headers align flush at
- * `0.dp`, while tinted danger headers and non-Press layouts retain [defaultHorizontalPadding].
+ * surface color. Transparent [CardStyle.RULE] (`LayoutPacks.SWISS`, `LayoutPacks.RULE_RAIL`)
+ * headers align at `2.dp` to match sibling ruled cards, transparent [CardStyle.QUIET]
+ * (`LayoutPacks.PRESS`) headers align flush at `0.dp`, and tinted danger or boxed headers retain
+ * [defaultHorizontalPadding].
  */
 fun resolveThemedAccordionHeaderHorizontalPadding(
     look: ResolvedLook,
@@ -166,11 +169,96 @@ fun resolveThemedAccordionHeaderHorizontalPadding(
             highContrast = highContrast,
         ),
     )
-    return resolveThemedCardHorizontalPadding(
+    return resolveThemedCardRuleAwareHorizontalPadding(
         look = look,
         defaultHorizontal = defaultHorizontalPadding,
         containerColor = effectiveContainer,
     )
+}
+
+/**
+ * Resolves the start indentation for expanded [ThemedAccordionSection] bodies.
+ * Transparent ruled and quiet layouts ([CardStyle.RULE], [CardStyle.QUIET]) stay flush (`0.dp`)
+ * with the modular grid; boxed packs preserve `look.densityTokens.compactSpacing`.
+ */
+fun resolveThemedAccordionBodyStartPadding(
+    look: ResolvedLook,
+): Dp = when (look.look.card) {
+    CardStyle.RULE, CardStyle.QUIET -> 0.dp
+    else -> look.densityTokens.compactSpacing
+}
+
+/**
+ * Returns `true` when [ThemedAccordionSection] bodies should render flat without a nested
+ * [ThemedSurfaceRole.CARD] wrapper so [CardStyle.RULE] and [CardStyle.QUIET] packs do not stack
+ * a second hairline rule below the accordion header.
+ */
+fun usesFlatThemedAccordionBody(
+    look: ResolvedLook,
+): Boolean = look.look.card == CardStyle.RULE || look.look.card == CardStyle.QUIET
+
+/**
+ * Resolves the inner content padding for [ThemedAccordionBodyContainer].
+ * Under [CardStyle.RULE] (`SWISS`, `RULE_RAIL`), horizontal padding uses `2.dp` to align with
+ * sibling ruled cards and headers; under [CardStyle.QUIET] (`PRESS`), horizontal padding is `0.dp`
+ * flush; boxed packs preserve [boxedContentPadding].
+ */
+fun resolveThemedAccordionBodyContentPadding(
+    look: ResolvedLook,
+    boxedContentPadding: PaddingValues,
+): PaddingValues = when (look.look.card) {
+    CardStyle.RULE -> PaddingValues(
+        start = 2.dp,
+        top = look.densityTokens.compactSpacing,
+        end = 2.dp,
+        bottom = look.densityTokens.compactSpacing,
+    )
+
+    CardStyle.QUIET -> PaddingValues(
+        start = 0.dp,
+        top = look.densityTokens.compactSpacing,
+        end = 0.dp,
+        bottom = look.densityTokens.compactSpacing,
+    )
+
+    else -> boxedContentPadding
+}
+
+/**
+ * Rule-aware body container for expanded [ThemedAccordionSection] content.
+ * On [CardStyle.RULE] and [CardStyle.QUIET] packs, renders a flat unruled container aligned to the
+ * modular grid (`2.dp` horizontal inset on `RULE`, `0.dp` on `QUIET`) instead of nesting a second
+ * [ThemedSurfaceRole.CARD] hairline rule. On boxed packs, preserves [ThemedSurface] card framing
+ * and [boxedContentPadding].
+ */
+@Composable
+fun ThemedAccordionBodyContainer(
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    boxedContentPadding: PaddingValues = PaddingValues(LocalLinkpointDensity.current.cardPadding),
+    content: @Composable (contentPadding: PaddingValues) -> Unit,
+) {
+    val look = LocalLinkpointLook.current
+    val resolvedPadding = resolveThemedAccordionBodyContentPadding(
+        look = look,
+        boxedContentPadding = boxedContentPadding,
+    )
+    if (usesFlatThemedAccordionBody(look)) {
+        Box(
+            modifier = modifier.fillMaxWidth(),
+            propagateMinConstraints = true,
+        ) {
+            content(resolvedPadding)
+        }
+    } else {
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            containerColor = containerColor,
+            modifier = modifier.fillMaxWidth(),
+        ) {
+            content(resolvedPadding)
+        }
+    }
 }
 
 /**
@@ -664,7 +752,7 @@ fun ThemedAccordionSection(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = density.compactSpacing),
+                    .padding(start = resolveThemedAccordionBodyStartPadding(look)),
                 verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                 content = content,
             )

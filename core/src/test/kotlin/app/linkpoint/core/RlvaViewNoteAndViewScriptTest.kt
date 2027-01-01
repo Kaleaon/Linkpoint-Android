@@ -2,6 +2,7 @@ package app.linkpoint.core
 
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.lsl.LslPreprocessorConfig
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -21,9 +22,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -124,9 +125,14 @@ class RlvaViewNoteAndViewScriptTest {
             val covenantText = session.fetchEstateCovenantText(assetId)
             assertEquals(covenantBody, covenantText)
 
-            // OxpExportCoordinator catches blocked task notecard reads cleanly and returns null.
+            // ViewerSessionOxpExportAdapter propagates RlvaViewRestrictedException so OxpExportCoordinator does not fall back to raw fetch.
             val oxpSession = ViewerSessionOxpExportAdapter(session)
-            assertNull(oxpSession.fetchTaskAssetBytes(taskId, itemId, assetType = 7, ownerId = null, assetId = null))
+            assertThrowsRlvaViewRestricted(SessionNoticeReason.RlvaViewNoteRestricted) {
+                val _ = oxpSession.fetchTaskAssetBytes(taskId, itemId, assetType = 7, ownerId = null, assetId = null)
+            }
+            assertThrowsRlvaViewRestricted(SessionNoticeReason.RlvaViewNoteRestricted) {
+                val _ = session.fetchRawAssetBytesForExport(assetId, assetType = 7)
+            }
         } finally {
             scope.cancel()
             val _ = cacheDir.deleteRecursively()
@@ -178,9 +184,14 @@ class RlvaViewNoteAndViewScriptTest {
                 .filter { it.typedReason == SessionNoticeReason.RlvaViewScriptRestricted }
             assertTrue("Expected RlvaViewScriptRestricted notices", viewScriptNotices.size >= 7)
 
-            // OxpExportCoordinator catches blocked task script reads cleanly and returns null.
+            // ViewerSessionOxpExportAdapter propagates RlvaViewRestrictedException so OxpExportCoordinator does not fall back to raw fetch.
             val oxpSession = ViewerSessionOxpExportAdapter(session)
-            assertNull(oxpSession.fetchTaskAssetBytes(taskId, itemId, assetType = 10, ownerId = null, assetId = null))
+            assertThrowsRlvaViewRestricted(SessionNoticeReason.RlvaViewScriptRestricted) {
+                val _ = oxpSession.fetchTaskAssetBytes(taskId, itemId, assetType = 10, ownerId = null, assetId = null)
+            }
+            assertThrowsRlvaViewRestricted(SessionNoticeReason.RlvaViewScriptRestricted) {
+                val _ = session.fetchRawAssetBytesForExport(assetId, assetType = 10)
+            }
         } finally {
             scope.cancel()
             val _ = cacheDir.deleteRecursively()
@@ -208,12 +219,94 @@ class RlvaViewNoteAndViewScriptTest {
         )
     }
 
+    @Test
+    fun `raw export fetchers block cached textures, notecards, and scripts under view locks while allowing unrestricted assets and resuming when RLVa is disabled`() = runBlocking {
+        val cacheDir = Files.createTempDirectory("rlva-raw-export-cache").toFile()
+        val cache = DiskByteCache(cacheDir, initialMaxBytes = 1024 * 1024)
+        val textureBytes = byteArrayOf(0x00, 0x00, 0x00, 0x0C, 0x6A, 0x50)
+        val noteBytes = "Secret cached notecard".toByteArray(Charsets.UTF_8)
+        val scriptBytes = "default { state_entry() {} }".toByteArray(Charsets.UTF_8)
+        val soundBytes = "OggS-sound".toByteArray(Charsets.UTF_8)
+        val animBytes = "anim-bytes".toByteArray(Charsets.UTF_8)
+        val materialBytes = "{\"asset\":{}}".toByteArray(Charsets.UTF_8)
+        val texId = UUID.fromString("21212121-2121-4212-8212-212121212121")
+        val soundId = UUID.fromString("31313131-3131-4313-8313-313131313131")
+        val animId = UUID.fromString("41414141-4141-4414-8414-414141414141")
+        val materialId = UUID.fromString("51515151-5151-4515-8515-515151515151")
+
+        val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+        val session = createTestViewerSession(
+            UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL),
+            scope,
+            assetDiskCache = cache,
+        )
+        cache.put(session.textureAssetCacheKey(texId), textureBytes)
+        cache.put("notecard_id_$assetId", noteBytes)
+        cache.put(session.scriptAssetCacheKey(assetId), scriptBytes)
+        cache.put("sound_id_$soundId", soundBytes)
+        cache.put("animatn_id_$animId", animBytes)
+        cache.put("material_id_$materialId", materialBytes)
+        session._state.value = ConnectionState.CONNECTED
+        val notices = session.notices.recordIn(scope)
+        try {
+            session.setRlvaEnabled(true)
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@viewtexture=n,viewnote=n,viewscript=n")
+
+            assertThrowsRlvaViewRestricted(SessionNoticeReason.RlvaViewTextureRestricted) {
+                val _ = session.fetchRawTextureBytesForExport(texId)
+            }
+            for (textureType in listOf(0, 12, 15, 18, 19)) {
+                assertThrowsRlvaViewRestricted(SessionNoticeReason.RlvaViewTextureRestricted) {
+                    val _ = session.fetchRawAssetBytesForExport(texId, textureType)
+                }
+            }
+            assertThrowsRlvaViewRestricted(SessionNoticeReason.RlvaViewNoteRestricted) {
+                val _ = session.fetchRawAssetBytesForExport(assetId, 7)
+            }
+            assertThrowsRlvaViewRestricted(SessionNoticeReason.RlvaViewScriptRestricted) {
+                val _ = session.fetchRawAssetBytesForExport(assetId, 10)
+            }
+
+            // Unrestricted sounds, animations, and PBR materials continue exporting normally from cache.
+            assertArrayEquals(soundBytes, session.fetchRawAssetBytesForExport(soundId, 1))
+            assertArrayEquals(animBytes, session.fetchRawAssetBytesForExport(animId, 20))
+            assertArrayEquals(materialBytes, session.fetchRawAssetBytesForExport(materialId, 57))
+
+            yield()
+            val textureNotices = notices.value.filterIsInstance<ViewerNotice.Error>()
+                .filter { it.typedReason == SessionNoticeReason.RlvaViewTextureRestricted }
+            assertEquals(6, textureNotices.size)
+
+            // Disabling RLVa immediately restores export access to cached textures, notecards, and scripts.
+            session.setRlvaEnabled(false)
+            assertArrayEquals(textureBytes, session.fetchRawTextureBytesForExport(texId))
+            assertArrayEquals(textureBytes, session.fetchRawAssetBytesForExport(texId, 0))
+            assertArrayEquals(noteBytes, session.fetchRawAssetBytesForExport(assetId, 7))
+            assertArrayEquals(scriptBytes, session.fetchRawAssetBytesForExport(assetId, 10))
+        } finally {
+            scope.cancel()
+            val _ = cacheDir.deleteRecursively()
+        }
+    }
+
     private suspend fun assertThrowsIllegalState(block: suspend () -> Unit) {
         try {
             block()
             throw AssertionError("Expected IllegalStateException to be thrown")
         } catch (_: IllegalStateException) {
             // Expected
+        }
+    }
+
+    private suspend fun assertThrowsRlvaViewRestricted(
+        expectedReason: SessionNoticeReason,
+        block: suspend () -> Unit,
+    ) {
+        try {
+            block()
+            throw AssertionError("Expected RlvaViewRestrictedException($expectedReason) to be thrown")
+        } catch (e: RlvaViewRestrictedException) {
+            assertEquals(expectedReason, e.reason)
         }
     }
 }

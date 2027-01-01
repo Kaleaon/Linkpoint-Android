@@ -1566,6 +1566,8 @@
     <string name="world_map_copied_slurl">已复制 SLurl：%1$s</string>
     <string name="world_map_destination_invalid">请输入有效的区域名称、Region/x/y/z 或 SLurl</string>
     <string name="world_map_destination_label">目的地：%1$s</string>
+    <string name="world_map_double_tap_teleport_summary">双击在线区域时立即传送</string>
+    <string name="world_map_double_tap_teleport_title">双击世界地图立即传送</string>
     <string name="world_map_enter_valid_destination">请输入有效的区域名称、Region/x/y/z 或 SLurl</string>
     <string name="world_map_find">查找</string>
     <string name="world_map_friend_dismiss">开除</string>

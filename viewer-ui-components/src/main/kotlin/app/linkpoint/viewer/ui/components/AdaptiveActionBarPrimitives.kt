@@ -975,26 +975,38 @@ fun AdaptiveActionButtonGroup(
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     content: @Composable (itemModifier: Modifier) -> Unit,
 ) {
-    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+    val currentContent = rememberUpdatedState(content)
+    val focusController = remember { MovableFocusController(null) }
+    val movableContent = remember {
+        movableContentOf<Modifier> { itemModifier ->
+            currentContent.value(itemModifier)
+        }
+    }
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .movableFocusPreserving(focusController),
+    ) {
         val isCompact = isCompactActionBarSpace(
             maxWidth = maxWidth,
             fontScale = currentEffectiveFontScale(),
             compactWidthThreshold = compactWidthThreshold,
         )
+        focusController.onTransitionKey(isCompact)
         if (!isCompact) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
                 verticalAlignment = verticalAlignment,
             ) {
-                content(Modifier.weight(1f))
+                movableContent(Modifier.weight(1f))
             }
         } else {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(verticalSpacing),
             ) {
-                content(Modifier.fillMaxWidth())
+                movableContent(Modifier.fillMaxWidth())
             }
         }
     }

@@ -412,7 +412,7 @@ private fun GroupRoleCard(
                         text = pluralStringResource(ViewerResourceBridge.pluralResByName("group_member_count", "%1\$d member", "%1\$d members"), role.memberCount, role.memberCount),
                         style = MaterialTheme.typography.labelSmall,
                         color = contentCs.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                     )
                 }
             }
@@ -444,7 +444,7 @@ private fun GroupRoleCard(
                                 .testTagForRoleId("group_role_edit", role.roleId),
                         ) {
                             Icon(LinkpointIcons.Action.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(stringResource(FeatureSocialR.string.group_role_action_edit))
                         }
                     }
@@ -458,7 +458,7 @@ private fun GroupRoleCard(
                                 .testTagForRoleId("group_role_delete", role.roleId),
                         ) {
                             Icon(LinkpointIcons.Action.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(stringResource(FeatureSocialR.string.group_role_action_delete))
                         }
                     }
@@ -551,7 +551,7 @@ fun LazyListScope.groupBansTabContent(
                         .testTag("group_ban_resident_button"),
                 ) {
                     Icon(LinkpointIcons.Action.BlockBan, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(FeatureSocialR.string.group_action_ban_resident), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
