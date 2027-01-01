@@ -61,6 +61,7 @@ import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.PrimMesh
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.StudioBuildSyncManifestStore
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.PfsAssetKind
 import app.linkpoint.core.sim.PfsBundledAsset
@@ -129,6 +130,7 @@ fun OfflineBuildStudioScreen(
     gridKey: String = GridCacheKey.DEFAULT,
     accountScope: String? = null,
     outboxStore: OfflineOutboxStore? = host?.offlineOutboxStore,
+    manifestStore: StudioBuildSyncManifestStore? = host?.studioBuildSyncManifestStore,
     preFlightEvaluator: ((Context, RenderEngineBackend, FilamentGraphicsApi) -> BuildStudioPreFlightDecision)? = null,
     rendererFactory: ((Context, BuildStudioPreFlightDecision) -> BuildStudioViewportRenderer)? = null,
     localAssetStore: StudioLocalAssetStore? = null,
@@ -385,6 +387,7 @@ fun OfflineBuildStudioScreen(
         },
         resolvedOfflineBaseMaterialLookup = resolvedOfflineBaseMaterialLookup,
         onStatusBannerChange = { screenState.statusBanner = it },
+        onExternalPfsImported = { screenState.importedFromExternalPfs = true },
     )
     val isProjectBusy = fileLaunchers.pfsWorking || persistenceState.isWorking || screenState.isQueueingToOutbox
 
@@ -556,6 +559,7 @@ fun OfflineBuildStudioScreen(
         tierDefaults = tierDefaults,
         outboxTierDefaults = outboxTierDefaults,
         outboxStore = outboxStore,
+        manifestStore = manifestStore,
         normalizedAccountScope = normalizedAccountScope,
         effectiveLocalAssetStore = effectiveLocalAssetStore,
         effectiveTextureStore = effectiveTextureStore,
@@ -787,6 +791,7 @@ private fun OfflineBuildStudioDialogs(
     tierDefaults: DeviceTierDefaults,
     outboxTierDefaults: DeviceTierDefaults?,
     outboxStore: OfflineOutboxStore?,
+    manifestStore: StudioBuildSyncManifestStore?,
     normalizedAccountScope: String?,
     effectiveLocalAssetStore: StudioLocalAssetStore,
     effectiveTextureStore: LocalTextureStore,
@@ -815,6 +820,7 @@ private fun OfflineBuildStudioDialogs(
         tierDefaults = tierDefaults,
         outboxTierDefaults = outboxTierDefaults,
         outboxStore = outboxStore,
+        manifestStore = manifestStore,
         normalizedAccountScope = normalizedAccountScope,
         effectiveTextureStore = effectiveTextureStore,
         resolvedOfflineBaseMaterialLookup = resolvedOfflineBaseMaterialLookup,
@@ -1001,6 +1007,7 @@ internal fun OfflineBuildStudioFloorplanOutboxDialogs(
     tierDefaults: DeviceTierDefaults,
     outboxTierDefaults: DeviceTierDefaults?,
     outboxStore: OfflineOutboxStore?,
+    manifestStore: StudioBuildSyncManifestStore? = host?.studioBuildSyncManifestStore,
     normalizedAccountScope: String?,
     effectiveTextureStore: LocalTextureStore,
     resolvedOfflineBaseMaterialLookup: suspend (UUID) -> GltfMaterial?,
@@ -1114,7 +1121,16 @@ internal fun OfflineBuildStudioFloorplanOutboxDialogs(
                                 ?: tierDefaults
                             val freeSpaceProvider: (File) -> Long = outboxStagingFreeSpaceBytesProvider
                                 ?: { dir -> allocatableSpaceBytesForStaging(ctx, dir) }
+                            val isExternalImport = projectToQueue == null &&
+                                ((controller?.isExternallyImportedProject() == true) || screenState.importedFromExternalPfs)
                             val enqueueResult = withContext(Dispatchers.IO) {
+                                val resolvedProvenanceToken = resolveOfflineLocalManifestProvenanceToken(
+                                    manifestStore = manifestStore,
+                                    accountScope = scopeKey,
+                                    projectId = project.manifest.projectId,
+                                    targetRegionName = request.targetRegionName,
+                                    isExternalImport = isExternalImport,
+                                )
                                 val writeArchive = prepareBoundedOfflineOutboxArchiveWriter(
                                     filesDir = ctx.filesDir,
                                     project = project,
@@ -1133,6 +1149,8 @@ internal fun OfflineBuildStudioFloorplanOutboxDialogs(
                                     uploadBundledAssets = request.uploadBundledAssets,
                                     approvedUploadFeeLinden = null,
                                     conflictResolution = request.conflictResolution,
+                                    manifestProvenanceToken = resolvedProvenanceToken,
+                                    allowInPlaceUpdates = request.allowInPlaceUpdates,
                                     writeArchive = writeArchive,
                                 )
                             }

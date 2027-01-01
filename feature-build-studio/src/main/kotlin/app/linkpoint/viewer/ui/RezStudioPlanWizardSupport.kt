@@ -274,7 +274,18 @@ internal suspend fun stageAndQueueOfflineBuild(
     resolvedTierDefaults: DeviceTierDefaults,
     queuedUploadLocalTextures: Boolean,
     queuedQuoteTotal: Int?,
-    callback: (project: PrimforgeProject, writeArchive: (FileOutputStream) -> Unit, uploadBundledAssets: Boolean, approvedUploadFeeLinden: Int?) -> OfflineOutboxResult<OfflineOutboxItem>,
+    queuedConflictResolution: StudioBuildConflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT,
+    queuedManifestProvenanceToken: String? = null,
+    queuedAllowInPlaceUpdates: Boolean = false,
+    callback: (
+        project: PrimforgeProject,
+        writeArchive: (FileOutputStream) -> Unit,
+        uploadBundledAssets: Boolean,
+        approvedUploadFeeLinden: Int?,
+        conflictResolution: StudioBuildConflictResolution,
+        manifestProvenanceToken: String?,
+        allowInPlaceUpdates: Boolean,
+    ) -> OfflineOutboxResult<OfflineOutboxItem>,
     onQueueError: (String) -> Unit,
     onQueued: (label: String) -> Unit,
 ) {
@@ -293,6 +304,9 @@ internal suspend fun stageAndQueueOfflineBuild(
                 writeArchive,
                 queuedUploadLocalTextures,
                 queuedQuoteTotal,
+                queuedConflictResolution,
+                queuedManifestProvenanceToken,
+                queuedAllowInPlaceUpdates,
             )
         }
     } catch (e: CancellationException) {

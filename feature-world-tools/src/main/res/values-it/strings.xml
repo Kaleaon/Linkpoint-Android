@@ -774,6 +774,7 @@
     <string name="offline_outbox_sync_error_build_fee_approval_required">Le tariffe superano il limite L$ approvato. Modifica l\'elemento per approvare.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Le tariffe di caricamento (L$%1$d) superano il limite L$ approvato. Modifica l\'elemento in coda per approvare.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">Impossibile leggere il file .pfs in coda.</string>
+    <string name="offline_outbox_sync_error_build_in_place_approval_required">Gli aggiornamenti sul posto ai prim esistenti richiedono approvazione. Apri Modifica per consentirli, quindi riprova.</string>
     <string name="offline_outbox_sync_error_build_interrupted">Sincronizzazione interrotta. Riprova per riprendere senza duplicare i prim.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">Permessi parcella, Land Impact o RLVa hanno bloccato questa costruzione.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">Non ti trovi nella regione di destinazione di questa costruzione.</string>
