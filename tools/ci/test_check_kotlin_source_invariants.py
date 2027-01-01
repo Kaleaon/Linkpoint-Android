@@ -22,7 +22,6 @@ from check_kotlin_source_invariants import (
     MAIN_KOTLIN_REL_PATH,
     MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH,
     NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS,
-    RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH,
     ROBOLECTRIC_NATIVE_GRAPHICS_ALLOWLIST_REL_PATH,
     STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS,
     UI_KOTLIN_REL_PATH,
@@ -58,7 +57,6 @@ from check_kotlin_source_invariants import (
     find_raw_run_catching_in_ui_coroutines_violations,
     find_robolectric_layout_invariant_native_graphics_violations,
     find_scaffold_insets_violations,
-    find_stale_raw_material_icons_allowlist_entries,
     find_stale_robolectric_native_graphics_allowlist_notices,
     find_themed_bottom_sheet_archetype_violations,
     find_unguarded_compose_focus_requester_violations,
@@ -67,11 +65,9 @@ from check_kotlin_source_invariants import (
     find_world_hud_pane_window_class_violations,
     is_package_level_wildcard,
     load_icon_registry_material_names,
-    load_raw_material_icons_allowlist,
     load_robolectric_native_graphics_allowlist,
     main as check_invariants_main,
     mask_kotlin_strings_and_comments,
-    raw_material_icons_allowlist_shard_name,
     should_enable_strict_manifest_checks,
 )
 from kotlin_lexing_helpers import (  # noqa: E402
@@ -907,161 +903,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             [],
         )
 
-    # --- Invariant 13: Shrinking raw Icons.* allowlist ---
-
-    def test_raw_material_icons_allowlist_blocks_unlisted_only_no_count_ceiling(self) -> None:
-        rel_path = "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt"
-        source_two = "val a = Icons.Filled.Folder\nval b = Icons.Filled.Star\n"
-
-        unlisted_violations, count = find_raw_material_icons_violations(source_two, rel_path, {})
-        self.assertEqual(count, 2)
-        self.assertEqual(len(unlisted_violations), 2)
-        self.assertIn("LinkpointIcons", unlisted_violations[0])
-
-        within_violations, count = find_raw_material_icons_violations(
-            source_two, rel_path, {rel_path: 2}
-        )
-        self.assertEqual(count, 2)
-        self.assertEqual(within_violations, [])
-
-        over_violations, count = find_raw_material_icons_violations(
-            source_two, rel_path, {rel_path: 1}
-        )
-        self.assertEqual(count, 2)
-        self.assertEqual(over_violations, [])
-
-        stale = find_stale_raw_material_icons_allowlist_entries({}, {rel_path: 1})
-        self.assertEqual(stale, [])
-
-    def test_raw_material_icons_allowlist_shard_name_is_deterministic_lowercase_ascii(self) -> None:
-        self.assertEqual(
-            raw_material_icons_allowlist_shard_name(
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt"
-            ),
-            "legacyscreen.txt",
-        )
-        self.assertEqual(
-            raw_material_icons_allowlist_shard_name(
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt"
-            ),
-            "components__accessiblecontrols.txt",
-        )
-
-    def test_load_raw_material_icons_allowlist_rejects_zero_or_invalid_entries(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            allowlist_dir = Path(tmp) / "raw_material_icons_allowlist"
-            allowlist_dir.mkdir()
-            (allowlist_dir / "a.txt").write_text(
-                "# Comment\n"
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/A.kt 2\n",
-                encoding="utf-8",
-            )
-            (allowlist_dir / "zero.txt").write_text(
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/Zero.kt 0\n",
-                encoding="utf-8",
-            )
-            (allowlist_dir / "bad.txt").write_text(
-                "bad-line\n",
-                encoding="utf-8",
-            )
-            (allowlist_dir / "dup.txt").write_text(
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/A.kt 1\n",
-                encoding="utf-8",
-            )
-            (allowlist_dir / "empty.txt").write_text(
-                "# only comments\n\n",
-                encoding="utf-8",
-            )
-            (allowlist_dir / "multi.txt").write_text(
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/Multi.kt 1\n"
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/Other.kt 1\n",
-                encoding="utf-8",
-            )
-            parsed, errors = load_raw_material_icons_allowlist(allowlist_dir)
-            self.assertEqual(
-                parsed,
-                {
-                    "app/src/main/kotlin/app/linkpoint/viewer/ui/A.kt": 2,
-                    "app/src/main/kotlin/app/linkpoint/viewer/ui/Multi.kt": 1,
-                    "app/src/main/kotlin/app/linkpoint/viewer/ui/Other.kt": 1,
-                },
-            )
-            joined = "\n".join(errors)
-            self.assertIn("must be > 0", joined)
-            self.assertIn("malformed allowlist entry", joined)
-            self.assertIn("duplicate allowlist entry", joined)
-            self.assertIn("empty allowlist shard file", joined)
-            self.assertIn("must contain exactly 1 entry", joined)
-            self.assertIn("does not match expected", joined)
-
-    def test_check_repo_enforces_raw_material_icons_allowlist_end_to_end(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            ui_dir = root / UI_KOTLIN_REL_PATH
-            ui_dir.mkdir(parents=True)
-            allowlist_dir = root / RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
-            allowlist_dir.mkdir(parents=True)
-            legacy_shard = allowlist_dir / raw_material_icons_allowlist_shard_name(
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt"
-            )
-            legacy_shard.write_text(
-                "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt 1\n",
-                encoding="utf-8",
-            )
-            (ui_dir / "LegacyScreen.kt").write_text(
-                "val a = Icons.Filled.Folder\n",
-                encoding="utf-8",
-            )
-            (ui_dir / "NewScreen.kt").write_text(
-                "val a = LinkpointIcons.Nav.ChevronRight\n",
-                encoding="utf-8",
-            )
-            violations, _, _ = check_repo(root)
-            self.assertEqual(violations, [])
-
-            # Adding raw Icons.* in a new unlisted file fails
-            (ui_dir / "NewScreen.kt").write_text(
-                "val a = Icons.Filled.Folder\n",
-                encoding="utf-8",
-            )
-            violations, _, _ = check_repo(root)
-            self.assertEqual(len(violations), 1)
-            self.assertIn("NewScreen.kt:1:", violations[0])
-            self.assertIn("LinkpointIcons", violations[0])
-
-            # Removing raw Icons.* without deleting the shard is fine (stale = informational).
-            (ui_dir / "NewScreen.kt").write_text(
-                "val a = LinkpointIcons.Nav.ChevronRight\n",
-                encoding="utf-8",
-            )
-            (ui_dir / "LegacyScreen.kt").write_text(
-                "val a = LinkpointIcons.Nav.ChevronRight\n",
-                encoding="utf-8",
-            )
-            violations, _, _ = check_repo(root)
-            self.assertEqual(violations, [])
-
-    def test_raw_material_icons_allowlist_slack_is_informational(self) -> None:
-        rel_path = "app/src/main/kotlin/app/linkpoint/viewer/ui/AdaptiveSplitCockpit.kt"
-        slack = find_stale_raw_material_icons_allowlist_entries({rel_path: 1}, {rel_path: 3})
-        self.assertEqual(slack, [])
-
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            ui_dir = root / UI_KOTLIN_REL_PATH
-            ui_dir.mkdir(parents=True)
-            allowlist_dir = root / RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
-            allowlist_dir.mkdir(parents=True)
-            (allowlist_dir / raw_material_icons_allowlist_shard_name(rel_path)).write_text(
-                f"{rel_path} 3\n",
-                encoding="utf-8",
-            )
-            (ui_dir / "AdaptiveSplitCockpit.kt").write_text(
-                "val a = Icons.Filled.SwapHoriz\n",
-                encoding="utf-8",
-            )
-            violations, _, _ = check_repo(root)
-            self.assertEqual(violations, [])
+    # --- Invariant 13: Unconditional raw Icons.* ban ---
 
     def test_check_repo_rejects_raw_material_icons_in_viewer_ui_state(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -1088,41 +930,39 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             )
             self.assertIn("LinkpointIcons", violations[0])
 
-    def test_raw_material_icons_rejects_registry_mapped_icons_even_when_allowlisted(self) -> None:
-        rel_path = "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt"
+    def test_raw_material_icons_rejects_all_raw_icons_and_suggests_registry_targets(self) -> None:
+        rel_path = "app/src/main/kotlin/app/linkpoint/viewer/ui/SampleScreen.kt"
         registry_names = {
             "Folder": ("LinkpointIcons.Inventory.Folder",),
             "Person": ("LinkpointIcons.Avatar.Profile", "LinkpointIcons.Avatar.ResidentRound"),
         }
         source_mixed = "val a = Icons.Filled.Folder\nval b = Icons.Filled.Place\n"
-        violations, count = find_raw_material_icons_violations(
+        violations = find_raw_material_icons_violations(
             source_mixed,
             rel_path,
-            {rel_path: 2},
             registry_material_names=registry_names,
         )
-        self.assertEqual(count, 2)
-        self.assertEqual(len(violations), 1)
+        self.assertEqual(len(violations), 2)
         self.assertIn("Icons.Filled.Folder", violations[0])
         self.assertIn("icon-registry.v1.json", violations[0])
         self.assertIn("LinkpointIcons.Inventory.Folder", violations[0])
+        self.assertIn("Icons.Filled.Place", violations[1])
+        self.assertIn("LinkpointIcons", violations[1])
 
-        source_unmapped = "val b = Icons.Filled.Place\n"
-        unmapped_violations, unmapped_count = find_raw_material_icons_violations(
-            source_unmapped,
-            rel_path,
-            {rel_path: 1},
-            registry_material_names=registry_names,
+        self.assertEqual(
+            find_raw_material_icons_violations(
+                "val a = LinkpointIcons.Inventory.Folder\n",
+                rel_path,
+                registry_material_names=registry_names,
+            ),
+            [],
         )
-        self.assertEqual(unmapped_count, 1)
-        self.assertEqual(unmapped_violations, [])
 
-    def test_check_repo_rejects_registry_mapped_raw_icon_in_allowlisted_file(self) -> None:
+    def test_check_repo_rejects_raw_material_icons_with_registry_suggestions(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             ui_dir = root / UI_KOTLIN_REL_PATH
             ui_dir.mkdir(parents=True)
-            (root / "tools/ci").mkdir(parents=True)
             registry_file = root / ICON_REGISTRY_REL_PATH
             registry_file.parent.mkdir(parents=True)
             registry_file.write_text(
@@ -1132,22 +972,24 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
                 "]}\n",
                 encoding="utf-8",
             )
-            allowlist_dir = root / RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
-            allowlist_dir.mkdir(parents=True)
-            rel_path = "app/src/main/kotlin/app/linkpoint/viewer/ui/LegacyScreen.kt"
-            (allowlist_dir / raw_material_icons_allowlist_shard_name(rel_path)).write_text(
-                f"{rel_path} 2\n",
+            (ui_dir / "SampleScreen.kt").write_text(
+                "val a = LinkpointIcons.Inventory.Folder\n",
                 encoding="utf-8",
             )
-            (ui_dir / "LegacyScreen.kt").write_text(
+            violations, _, _ = check_repo(root)
+            self.assertEqual(violations, [])
+
+            (ui_dir / "SampleScreen.kt").write_text(
                 "val a = Icons.Filled.Folder\nval b = Icons.Filled.Place\n",
                 encoding="utf-8",
             )
             violations, _, _ = check_repo(root)
-            self.assertEqual(len(violations), 1)
-            self.assertIn("LegacyScreen.kt:1:", violations[0])
+            self.assertEqual(len(violations), 2)
+            self.assertIn("SampleScreen.kt:1:", violations[0])
             self.assertIn("icon-registry.v1.json", violations[0])
             self.assertIn("LinkpointIcons.Inventory.Folder", violations[0])
+            self.assertIn("SampleScreen.kt:2:", violations[1])
+            self.assertIn("LinkpointIcons", violations[1])
 
     def test_load_icon_registry_material_names_reads_live_registry(self) -> None:
         repo_root = Path(__file__).resolve().parents[2]
@@ -7017,10 +6859,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 + "\n",
                 encoding="utf-8",
             )
-            violations, _, _ = check_repo(
-                root,
-                raw_material_icons_allowlist={},
-            )
+            violations, _, _ = check_repo(root)
             matching = [
                 v for v in violations if "UnannotatedInvariantRobolectricTest.kt" in v
             ]
@@ -7234,7 +7073,6 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             notices: list[str] = []
             violations, _, _ = check_repo(
                 root,
-                raw_material_icons_allowlist={},
                 stale_notices=notices,
             )
             self.assertEqual(violations, [])
@@ -7290,10 +7128,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 'package app.linkpoint.core\nfun demo() { system("Leak") }\n',
                 encoding="utf-8",
             )
-            repo_violations, _, _ = check_repo(
-                root,
-                raw_material_icons_allowlist={},
-            )
+            repo_violations, _, _ = check_repo(root)
             core_hits = [v for v in repo_violations if "SyntheticHandler.kt" in v]
             self.assertEqual(len(core_hits), 1)
             self.assertIn("SystemChatReason", core_hits[0])
