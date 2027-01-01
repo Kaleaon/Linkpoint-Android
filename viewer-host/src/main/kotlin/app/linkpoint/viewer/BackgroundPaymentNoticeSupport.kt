@@ -143,6 +143,7 @@ internal fun BackgroundNotificationManager.appendPrimaryPaymentNotice(
         entryKey = alertKey,
         replyPeerId = replyPeerId,
         overwriteReplyTarget = isLindenSale,
+        accountScope = activeAccountScopeProvider(),
     ) ?: return null
     return snapshot.copy(allowReply = replyPeerId != null)
 }
