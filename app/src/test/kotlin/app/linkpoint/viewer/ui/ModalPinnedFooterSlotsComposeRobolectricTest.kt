@@ -181,16 +181,32 @@ class ModalPinnedFooterSlotsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        assertActionVisibleWith48dpTarget("grid_search_event_save_calendar")
         assertActionVisibleWith48dpTarget("grid_search_event_remind_me")
-        assertActionVisibleWith48dpTarget("grid_search_event_host_profile")
-        assertActionVisibleWith48dpTarget("grid_search_event_show_on_map")
         assertActionVisibleWith48dpTarget("grid_search_event_teleport")
+        assertActionVisibleWith48dpTarget("grid_search_event_more_actions")
+        composeRule.onNodeWithTag("grid_search_event_save_calendar").assertDoesNotExist()
+        composeRule.onNodeWithTag("grid_search_event_host_profile").assertDoesNotExist()
+        composeRule.onNodeWithTag("grid_search_event_show_on_map").assertDoesNotExist()
 
+        val _ = composeRule.onNodeWithTag("grid_search_event_more_actions").performClick()
+        composeRule.waitForIdle()
+        assertActionVisibleWith48dpTarget("grid_search_event_save_calendar")
         val _ = composeRule.onNodeWithTag("grid_search_event_save_calendar").performClick()
-        val _ = composeRule.onNodeWithTag("grid_search_event_remind_me").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("grid_search_event_more_actions").performClick()
+        composeRule.waitForIdle()
+        assertActionVisibleWith48dpTarget("grid_search_event_host_profile")
         val _ = composeRule.onNodeWithTag("grid_search_event_host_profile").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("grid_search_event_more_actions").performClick()
+        composeRule.waitForIdle()
+        assertActionVisibleWith48dpTarget("grid_search_event_show_on_map")
         val _ = composeRule.onNodeWithTag("grid_search_event_show_on_map").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("grid_search_event_remind_me").performClick()
         val _ = composeRule.onNodeWithTag("grid_search_event_teleport").performClick()
         composeRule.waitForIdle()
 

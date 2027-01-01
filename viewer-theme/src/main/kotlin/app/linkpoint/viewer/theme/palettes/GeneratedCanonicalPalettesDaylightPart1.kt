@@ -337,13 +337,7 @@ internal fun paletteBauhaus(): PaletteDef =
                 panelRadius = 0.dp,
                 controlRadius = 0.dp,
                 borderWidth = 1.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                shadow = DesktopShadowSpec.NONE,
             ),
             menuBar = DesktopMenuBarTokens(
                 height = 28.dp,
@@ -368,13 +362,7 @@ internal fun paletteBauhaus(): PaletteDef =
             cameraHud = DesktopAdaptationCameraHudTokens(
                 panelRadius = 0.dp,
                 buttonRadius = 0.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                shadow = DesktopShadowSpec.NONE,
             ),
             sweep = DesktopSweepTokens(
                 elbowWidth = 26.dp,

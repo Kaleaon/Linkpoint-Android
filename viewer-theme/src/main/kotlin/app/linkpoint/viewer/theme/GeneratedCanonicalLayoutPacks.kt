@@ -264,13 +264,7 @@ object CanonicalLayoutPacks {
                 panelRadius = 0.dp,
                 controlRadius = 0.dp,
                 borderWidth = 1.5.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                shadow = DesktopShadowSpec.NONE,
             ),
             menuBar = DesktopMenuBarTokens(
                 height = 28.dp,
@@ -278,13 +272,7 @@ object CanonicalLayoutPacks {
                 letterSpacingEm = 0.02f,
                 textTransform = DesktopTextTransform.NONE,
                 dropdownRadius = 0.dp,
-                dropdownShadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                dropdownShadow = DesktopShadowSpec.NONE,
             ),
             taskbar = DesktopTaskbarTokens(
                 height = 40.dp,
@@ -295,13 +283,7 @@ object CanonicalLayoutPacks {
             cameraHud = DesktopAdaptationCameraHudTokens(
                 panelRadius = 0.dp,
                 buttonRadius = 0.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                shadow = DesktopShadowSpec.NONE,
             ),
             sweep = DesktopSweepTokens(
                 elbowWidth = 28.dp,
@@ -430,13 +412,7 @@ object CanonicalLayoutPacks {
                 panelRadius = 0.dp,
                 controlRadius = 0.dp,
                 borderWidth = 1.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                shadow = DesktopShadowSpec.NONE,
             ),
             menuBar = DesktopMenuBarTokens(
                 height = 28.dp,
@@ -444,13 +420,7 @@ object CanonicalLayoutPacks {
                 letterSpacingEm = 0.0f,
                 textTransform = DesktopTextTransform.UPPERCASE,
                 dropdownRadius = 0.dp,
-                dropdownShadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                dropdownShadow = DesktopShadowSpec.NONE,
             ),
             taskbar = DesktopTaskbarTokens(
                 height = 40.dp,
@@ -461,13 +431,7 @@ object CanonicalLayoutPacks {
             cameraHud = DesktopAdaptationCameraHudTokens(
                 panelRadius = 0.dp,
                 buttonRadius = 0.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                shadow = DesktopShadowSpec.NONE,
             ),
             sweep = DesktopSweepTokens(
                 elbowWidth = 26.dp,
@@ -596,13 +560,7 @@ object CanonicalLayoutPacks {
                 panelRadius = 22.dp,
                 controlRadius = 999.dp,
                 borderWidth = 0.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                shadow = DesktopShadowSpec.NONE,
             ),
             menuBar = DesktopMenuBarTokens(
                 height = 28.dp,
@@ -610,13 +568,7 @@ object CanonicalLayoutPacks {
                 letterSpacingEm = 0.12f,
                 textTransform = DesktopTextTransform.UPPERCASE,
                 dropdownRadius = 12.dp,
-                dropdownShadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                dropdownShadow = DesktopShadowSpec.NONE,
             ),
             taskbar = DesktopTaskbarTokens(
                 height = 40.dp,
@@ -627,13 +579,7 @@ object CanonicalLayoutPacks {
             cameraHud = DesktopAdaptationCameraHudTokens(
                 panelRadius = 16.dp,
                 buttonRadius = 999.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                shadow = DesktopShadowSpec.NONE,
             ),
             sweep = DesktopSweepTokens(
                 elbowWidth = 36.dp,
@@ -679,13 +625,7 @@ object CanonicalLayoutPacks {
                 panelRadius = 0.dp,
                 controlRadius = 0.dp,
                 borderWidth = 0.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                shadow = DesktopShadowSpec.NONE,
             ),
             menuBar = DesktopMenuBarTokens(
                 height = 28.dp,
@@ -693,13 +633,7 @@ object CanonicalLayoutPacks {
                 letterSpacingEm = 0.02f,
                 textTransform = DesktopTextTransform.LOWERCASE,
                 dropdownRadius = 0.dp,
-                dropdownShadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                dropdownShadow = DesktopShadowSpec.NONE,
             ),
             taskbar = DesktopTaskbarTokens(
                 height = 40.dp,
@@ -710,13 +644,7 @@ object CanonicalLayoutPacks {
             cameraHud = DesktopAdaptationCameraHudTokens(
                 panelRadius = 0.dp,
                 buttonRadius = 0.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                shadow = DesktopShadowSpec.NONE,
             ),
             sweep = DesktopSweepTokens(
                 elbowWidth = 26.dp,
@@ -1633,13 +1561,7 @@ object CanonicalLayoutPacks {
                 panelRadius = 2.dp,
                 controlRadius = 2.dp,
                 borderWidth = 1.5.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                shadow = DesktopShadowSpec.NONE,
             ),
             menuBar = DesktopMenuBarTokens(
                 height = 28.dp,
@@ -1647,13 +1569,7 @@ object CanonicalLayoutPacks {
                 letterSpacingEm = 0.06f,
                 textTransform = DesktopTextTransform.UPPERCASE,
                 dropdownRadius = 0.dp,
-                dropdownShadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                dropdownShadow = DesktopShadowSpec.NONE,
             ),
             taskbar = DesktopTaskbarTokens(
                 height = 40.dp,
@@ -1664,13 +1580,7 @@ object CanonicalLayoutPacks {
             cameraHud = DesktopAdaptationCameraHudTokens(
                 panelRadius = 0.dp,
                 buttonRadius = 0.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                shadow = DesktopShadowSpec.NONE,
             ),
             sweep = DesktopSweepTokens(
                 elbowWidth = 30.dp,

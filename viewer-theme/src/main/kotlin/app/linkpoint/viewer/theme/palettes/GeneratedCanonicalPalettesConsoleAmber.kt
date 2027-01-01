@@ -206,13 +206,7 @@ internal fun paletteLcars(): PaletteDef =
                 panelRadius = 22.dp,
                 controlRadius = 999.dp,
                 borderWidth = 1.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                shadow = DesktopShadowSpec.NONE,
             ),
             menuBar = DesktopMenuBarTokens(
                 height = 28.dp,
@@ -220,13 +214,7 @@ internal fun paletteLcars(): PaletteDef =
                 letterSpacingEm = 0.12f,
                 textTransform = DesktopTextTransform.UPPERCASE,
                 dropdownRadius = 12.dp,
-                dropdownShadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                dropdownShadow = DesktopShadowSpec.NONE,
             ),
             taskbar = DesktopTaskbarTokens(
                 height = 40.dp,
@@ -237,13 +225,7 @@ internal fun paletteLcars(): PaletteDef =
             cameraHud = DesktopAdaptationCameraHudTokens(
                 panelRadius = 16.dp,
                 buttonRadius = 999.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                shadow = DesktopShadowSpec.NONE,
             ),
             sweep = DesktopSweepTokens(
                 elbowWidth = 36.dp,
@@ -326,13 +308,7 @@ internal fun paletteLcarsBlue(): PaletteDef =
                 panelRadius = 22.dp,
                 controlRadius = 999.dp,
                 borderWidth = 1.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                shadow = DesktopShadowSpec.NONE,
             ),
             menuBar = DesktopMenuBarTokens(
                 height = 28.dp,
@@ -340,13 +316,7 @@ internal fun paletteLcarsBlue(): PaletteDef =
                 letterSpacingEm = 0.12f,
                 textTransform = DesktopTextTransform.UPPERCASE,
                 dropdownRadius = 12.dp,
-                dropdownShadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                dropdownShadow = DesktopShadowSpec.NONE,
             ),
             taskbar = DesktopTaskbarTokens(
                 height = 40.dp,
@@ -357,13 +327,7 @@ internal fun paletteLcarsBlue(): PaletteDef =
             cameraHud = DesktopAdaptationCameraHudTokens(
                 panelRadius = 16.dp,
                 buttonRadius = 999.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                shadow = DesktopShadowSpec.NONE,
             ),
             sweep = DesktopSweepTokens(
                 elbowWidth = 36.dp,
@@ -446,13 +410,7 @@ internal fun paletteLcarsTng(): PaletteDef =
                 panelRadius = 22.dp,
                 controlRadius = 999.dp,
                 borderWidth = 1.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                shadow = DesktopShadowSpec.NONE,
             ),
             menuBar = DesktopMenuBarTokens(
                 height = 28.dp,
@@ -460,13 +418,7 @@ internal fun paletteLcarsTng(): PaletteDef =
                 letterSpacingEm = 0.12f,
                 textTransform = DesktopTextTransform.UPPERCASE,
                 dropdownRadius = 12.dp,
-                dropdownShadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                dropdownShadow = DesktopShadowSpec.NONE,
             ),
             taskbar = DesktopTaskbarTokens(
                 height = 40.dp,
@@ -477,13 +429,7 @@ internal fun paletteLcarsTng(): PaletteDef =
             cameraHud = DesktopAdaptationCameraHudTokens(
                 panelRadius = 16.dp,
                 buttonRadius = 999.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                shadow = DesktopShadowSpec.NONE,
             ),
             sweep = DesktopSweepTokens(
                 elbowWidth = 36.dp,
@@ -936,13 +882,7 @@ internal fun paletteLcarsPicard(): PaletteDef =
                 panelRadius = 22.dp,
                 controlRadius = 999.dp,
                 borderWidth = 1.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                shadow = DesktopShadowSpec.NONE,
             ),
             menuBar = DesktopMenuBarTokens(
                 height = 28.dp,
@@ -950,13 +890,7 @@ internal fun paletteLcarsPicard(): PaletteDef =
                 letterSpacingEm = 0.12f,
                 textTransform = DesktopTextTransform.UPPERCASE,
                 dropdownRadius = 12.dp,
-                dropdownShadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                dropdownShadow = DesktopShadowSpec.NONE,
             ),
             taskbar = DesktopTaskbarTokens(
                 height = 40.dp,
@@ -967,13 +901,7 @@ internal fun paletteLcarsPicard(): PaletteDef =
             cameraHud = DesktopAdaptationCameraHudTokens(
                 panelRadius = 16.dp,
                 buttonRadius = 999.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                shadow = DesktopShadowSpec.NONE,
             ),
             sweep = DesktopSweepTokens(
                 elbowWidth = 36.dp,
