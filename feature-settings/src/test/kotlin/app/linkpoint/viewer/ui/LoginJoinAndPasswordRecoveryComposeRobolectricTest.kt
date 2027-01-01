@@ -34,8 +34,10 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.hasSavedPassword
 import app.linkpoint.viewer.data.savedPassword
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -232,7 +234,7 @@ class LoginJoinAndPasswordRecoveryComposeRobolectricTest {
         var dismissCount = 0
 
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.byKey("")) {
+            LinkpointTheme(palette = Palettes.byKey(""), layout = LayoutPacks.LCARS) {
                 if (sheetOpen) {
                     JoinAccountSheet(
                         host = host,
@@ -278,8 +280,14 @@ class LoginJoinAndPasswordRecoveryComposeRobolectricTest {
         }
 
         composeRule.onNodeWithTag("join_account_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("lcars_panel_spine").assertIsDisplayed()
+        composeRule.onNodeWithTag("tool_panel_chrome_header").assertIsDisplayed()
+        composeRule.onNodeWithTag("join_account_sheet_title").assertIsDisplayed()
+        composeRule.onNodeWithTag("join_account_sheet_origin").assertIsDisplayed()
         composeRule.onNodeWithTag("join_account_sheet_notice").assertIsDisplayed()
-        composeRule.onNodeWithTag("join_account_sheet_close_button").assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("join_account_sheet_close_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
         composeRule.onNodeWithTag("join_account_sheet_open_browser_button")
             .assertHeightIsAtLeast(48.dp)
             .performClick()
@@ -321,5 +329,35 @@ class LoginJoinAndPasswordRecoveryComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(1, dismissCount)
         composeRule.onNodeWithTag("join_account_sheet").assertDoesNotExist()
+    }
+
+    @Test
+    fun joinAccountSheetPreservesWebContentUnderCompactChromeUnifiedScroll() {
+        val (host, _) = createHost("join_account_sheet_unified_scroll_test")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(""), layout = LayoutPacks.LCARS) {
+                CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides true) {
+                    JoinAccountSheet(
+                        host = host,
+                        grid = Grid.AGNI,
+                        registerUrl = Grid.AGNI.registerUrl,
+                        onDismiss = {},
+                        onJoinComplete = { _, _ -> },
+                        webContentOverride = {
+                            Text(
+                                text = "Registration WebView Content",
+                                modifier = Modifier.testTag("test_unified_scroll_web_content"),
+                            )
+                        },
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("join_account_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("lcars_panel_spine").assertIsDisplayed()
+        composeRule.onNodeWithTag("tool_panel_chrome_header").assertIsDisplayed()
+        composeRule.onNodeWithTag("test_unified_scroll_web_content").assertIsDisplayed()
     }
 }

@@ -265,15 +265,15 @@ class ThemedToolPanelStyleTest {
             )
         }
 
-        // PSP XMB must honor its canonical ELEVATED shadowPolicy, PSP_DOT badge, and HeadStyle.PIVOT light typography
+        // PSP XMB must honor its canonical ELEVATED shadowPolicy, PSP_DOT badge, and semibold XMB typography
         val pspStyle = stylesByKey.getValue(LayoutPacks.PSP_XMB.key)
         assertEquals(ShadowPolicy.ELEVATED, pspStyle.shadowPolicy)
         assertTrue("PSP XMB must have elevatedChrome = true", pspStyle.elevatedChrome)
         assertEquals(PanelLeadingBadge.PSP_DOT, pspStyle.leadingBadge)
         assertEquals(
-            "PSP XMB HeadStyle.PIVOT must use headlineSmall light typography with 0.4.sp tracking",
-            typo.headlineSmall.copy(
-                fontWeight = FontWeight.Light,
+            "PSP XMB must use titleSmall SemiBold typography with 0.4.sp tracking",
+            typo.titleSmall.copy(
+                fontWeight = FontWeight.SemiBold,
                 letterSpacing = LayoutPacks.PSP_XMB.headerLetterSpacing.sp,
             ),
             pspStyle.titleStyle,
