@@ -53,6 +53,7 @@ import app.linkpoint.core.inventory.MarketplaceListingStatus
 import app.linkpoint.core.inventory.MarketplaceListingsState
 import app.linkpoint.core.inventory.MarketplaceMerchantStatus
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
@@ -148,7 +149,7 @@ fun MarketplaceListingsView(
         uiScope.launch {
             actionError = null
             inv.marketplaceListingsFolderId()?.let { folderId ->
-                val _ = runCatching { host.session.fetchInventoryFolder(folderId, force = true) }
+                val _ = runCatchingCancellable { host.session.fetchInventoryFolder(folderId, force = true) }
             }
             host.session.refreshMarketplaceListings(force = true)
         }

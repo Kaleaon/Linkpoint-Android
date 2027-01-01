@@ -824,7 +824,7 @@ class GlesPipelineHygieneTest {
         // Context-loss recovery and per-view camera scratch buffer.
         assertTrue(rendererSrc.contains("internal fun handleContextLost()"))
         assertTrue(rendererSrc.contains("GlesEglStatus.CONTEXT_LOST"))
-        assertTrue(rendererSrc.contains("glContext.attachWindowSurfaceStatus(holder.surface)"))
+        assertTrue(rendererSrc.contains("glContext.attachWindowSurfaceStatus(holder.surface,"))
         assertTrue(rendererSrc.contains("handleContextLost(holder.surface)"))
         assertTrue(rendererSrc.contains("uniformBuffers.resetAfterContextLoss()"))
         assertTrue(rendererSrc.contains("internal val viewCamPos = FloatArray(3)"))

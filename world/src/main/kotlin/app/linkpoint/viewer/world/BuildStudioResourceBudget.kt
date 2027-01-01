@@ -132,7 +132,9 @@ internal fun buildStudioColorSpaceForPbrSlot(
         TextureSlot.OCCLUSION,
         -> TextureColorSpace.LINEAR
 
-        TextureSlot.SHEEN_COLOR -> if (extendedEnabled) TextureColorSpace.SRGB else null
+        TextureSlot.SHEEN_COLOR,
+        TextureSlot.DIFFUSE_TRANSMISSION_COLOR,
+        -> if (extendedEnabled) TextureColorSpace.SRGB else null
 
         TextureSlot.CLEARCOAT,
         TextureSlot.CLEARCOAT_ROUGHNESS,
@@ -141,12 +143,10 @@ internal fun buildStudioColorSpaceForPbrSlot(
         TextureSlot.ANISOTROPY,
         TextureSlot.IRIDESCENCE,
         TextureSlot.IRIDESCENCE_THICKNESS,
+        TextureSlot.DIFFUSE_TRANSMISSION,
         -> if (extendedEnabled) TextureColorSpace.LINEAR else null
 
-        TextureSlot.SPECULAR,
-        TextureSlot.DIFFUSE_TRANSMISSION,
-        TextureSlot.DIFFUSE_TRANSMISSION_COLOR,
-        -> null
+        TextureSlot.SPECULAR -> null
     }
 }
 
@@ -272,6 +272,8 @@ internal fun collectActiveBuildStudioTextureColorSpaces(
                         record(extPlan.anisotropyId, TextureColorSpace.LINEAR)
                         record(extPlan.iridescenceId, TextureColorSpace.LINEAR)
                         record(extPlan.iridescenceThicknessId, TextureColorSpace.LINEAR)
+                        record(extPlan.diffuseTransmissionId, TextureColorSpace.LINEAR)
+                        record(extPlan.diffuseTransmissionColorId, TextureColorSpace.SRGB)
                     }
                 }
             }

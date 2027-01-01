@@ -317,6 +317,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             forceSync = true
         }
         val regionHandleForFrame = session.region.value?.handle ?: 0L
+        val _ = regionFirstFrameGate.onRegionHandleObserved(regionHandleForFrame)
         handleRegionChangeForFrame(regionHandleForFrame)
         val anyPendingStreams = hasPendingStreams || hudRenderer.hasPendingHudAssets || geometryWorker.hasPendingWork()
         val syncIntervalNs = WorldRenderOptimization.syncIntervalNanos(anyPendingStreams)

@@ -1228,6 +1228,15 @@ class ArtDecoChromeTest {
 
         val pipBoyCs = buildLinkpointColorScheme(decoPalette, LayoutPacks.PIP_BOY)
         val pipBoyBase = Modifier
+        assertNotEquals(
+            "Expected Pip-Boy chromeSurfaceFrame to attach brackets by default",
+            Modifier,
+            Modifier.chromeSurfaceFrame(
+                pack = LayoutPacks.PIP_BOY,
+                colorScheme = pipBoyCs,
+                containerColor = pipBoyCs.background,
+            ),
+        )
         assertSame(
             "Expected Pip-Boy chromeSurfaceFrame to be a no-op when includePipBoyBrackets=false",
             pipBoyBase,

@@ -431,6 +431,8 @@
     </plurals>
     <string name="im_merchant_redeliver_action">重新发货</string>
     <string name="im_merchant_redeliver_cd">重新发货 %1$s</string>
+    <string name="im_merchant_send_item_action">发送商品</string>
+    <string name="im_merchant_send_item_cd">为 %1$s 发送商品</string>
     <string name="im_merchant_template_body_hint">回复内容</string>
     <string name="im_merchant_template_delete_cd">删除模板 %1$s</string>
     <string name="im_merchant_template_edit_cd">编辑模板 %1$s</string>

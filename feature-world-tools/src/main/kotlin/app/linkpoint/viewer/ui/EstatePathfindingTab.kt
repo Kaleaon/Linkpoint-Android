@@ -45,6 +45,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveTileGrid
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
+import app.linkpoint.viewer.ui.components.CapabilityTechnicalDetailsDisclosure
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -216,6 +217,10 @@ fun EstatePathfindingTabContent(
                         text = stringResource(FeatureWorldToolsR.string.settings_estate_pathfinding_unavailable_body),
                         style = MaterialTheme.typography.bodySmall,
                         color = contentCs.onSurfaceVariant,
+                    )
+                    CapabilityTechnicalDetailsDisclosure(
+                        missingCapability = "RetrieveNavMeshSrc",
+                        testTagPrefix = "pathfinding_capability_details",
                     )
                 }
             }
