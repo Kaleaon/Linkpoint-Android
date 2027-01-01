@@ -123,20 +123,21 @@ internal fun LiquidGlassShell(
     // LiquidGlass compact-height book foldables use the floating start rail (canopy
     // constrained between rail and hinge) instead of a leading-pane bottom dock.
     // Shared compact-height policy stays unchanged for other shells.
-    val useBookCompactRail = shouldUseFloatingBookCompactRail(
+    val effectiveCompactPolicy = resolveEffectiveShellCompactHeightPolicy(
         effectiveNavChrome = effectiveNavChrome,
         keypadActive = keypadActive,
         hasBookLeadingPane = bookLeadingPaneWidthDp != null,
         isCompactHeight = state.isCompactHeight,
         compactPolicy = compactPolicy,
     )
-    val useStartRail = compactPolicy.useStartRail || useBookCompactRail
+    val useBookCompactRail = effectiveCompactPolicy.useStartRail && !compactPolicy.useStartRail
+    val useStartRail = effectiveCompactPolicy.useStartRail
     val renderedNavChromeMode = if (useStartRail) {
         RenderedNavChromeMode.START_RAIL
     } else {
         RenderedNavChromeMode.COMPACT_BAR
     }
-    val showBottomDock = !compactPolicy.hideBottomBar && !useBookCompactRail && !imeVisible
+    val showBottomDock = !effectiveCompactPolicy.hideBottomBar && !imeVisible
     val bookDockWidthDp = if (!useStartRail) bookLeadingPaneWidthDp else null
     val dockAvailableWidthDp = rememberFloatingDockAvailableWidthDp(
         outerHorizontalMarginDp = panelGap,
@@ -290,6 +291,7 @@ internal fun LiquidGlassShell(
             CompositionLocalProvider(
                 LocalShellOverlayInsets provides overlayInsets,
                 LocalShellLeadingPaneBottomDock provides (showBottomDock && bookDockWidthDp != null),
+                LocalShellCompactHeightPolicy provides effectiveCompactPolicy,
                 LocalRenderedNavChromeMode provides renderedNavChromeMode,
             ) {
                 content()
