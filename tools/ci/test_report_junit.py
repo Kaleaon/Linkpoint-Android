@@ -3404,6 +3404,82 @@ class SharedReportJunitTest(unittest.TestCase):
             self.assertEqual(len(failures), 1)
             self.assertEqual(failures[0]["name"], "filamentRegionCrossingPssSoakAndTrimReclamation")
 
+    def test_opensim_live_latency_refresh_workflow_decouples_candidate_generation_from_baseline_drift(self):
+        import json
+
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        workflow_path = os.path.join(
+            repo_root, ".github", "workflows", "opensim-live-latency-baseline-refresh.yml"
+        )
+        with open(workflow_path, encoding="utf-8") as fh:
+            workflow_text = fh.read()
+
+        # The candidate generation step must NOT pass --latency-baseline so stale/renamed
+        # metrics in the committed baseline cannot abort candidate artifact emission.
+        gen_marker = "name: Generate and validate candidate OpenSim live latency baseline JSON"
+        adv_marker = "name: Compare candidate samples against committed baseline (advisory)"
+        upload_marker = "name: Upload candidate OpenSim live latency baseline and raw reports"
+        self.assertIn(gen_marker, workflow_text)
+        self.assertIn(adv_marker, workflow_text)
+        self.assertIn(upload_marker, workflow_text)
+
+        gen_section = workflow_text.split(gen_marker, 1)[1].split(adv_marker, 1)[0]
+        self.assertIn("--write-latency-baseline", gen_section)
+        self.assertNotIn("--latency-baseline ", gen_section)
+
+        adv_section = workflow_text.split(adv_marker, 1)[1].split(upload_marker, 1)[0]
+        self.assertIn("continue-on-error: true", adv_section)
+        self.assertIn("--latency-baseline tools/ci/opensim_live_latency_baseline.json", adv_section)
+
+        # Behaviorally confirm report_junit.py --write-latency-baseline emits a valid
+        # candidate without --latency-baseline even when metrics differ from any old baseline.
+        with tempfile.TemporaryDirectory() as tmp:
+            xml_dir = os.path.join(tmp, "xml")
+            latency_dir = os.path.join(tmp, "latency", "sample-1")
+            os.makedirs(xml_dir, exist_ok=True)
+            os.makedirs(latency_dir, exist_ok=True)
+            with open(os.path.join(xml_dir, "TEST-OpenSimLiveSessionTest.xml"), "w", encoding="utf-8") as fh:
+                fh.write(
+                    '<?xml version="1.0" encoding="UTF-8"?>\n'
+                    '<testsuite name="app.linkpoint.core.OpenSimLiveSessionTest" tests="1" failures="0" errors="0" time="2.0">\n'
+                    '  <testcase classname="app.linkpoint.core.OpenSimLiveSessionTest" name="loginAndFetch" time="1.5"/>\n'
+                    '</testsuite>\n'
+                )
+            with open(os.path.join(latency_dir, "loginAndFetch.json"), "w", encoding="utf-8") as fh:
+                json.dump(
+                    {
+                        "suite": "OpenSimLiveSessionTest",
+                        "test": "loginAndFetch",
+                        "operations": [
+                            {"name": "login", "elapsedMs": 245.5, "budgetMs": 15000, "withinBudget": True}
+                        ],
+                        "budgetViolations": [],
+                    },
+                    fh,
+                )
+            candidate_path = os.path.join(tmp, "candidate.json")
+            stdout_buf = io.StringIO()
+            with contextlib.redirect_stdout(stdout_buf):
+                rc = report_junit.main([
+                    "--results-dir", xml_dir,
+                    "--latency-dir", os.path.join(tmp, "latency"),
+                    "--write-latency-baseline", candidate_path,
+                    "--soft-threshold-pct", "50",
+                    "--hard-threshold-pct", "150",
+                    "--min-delta-ms", "250",
+                    "--min-delta-rel-cap", "0.15",
+                    "--min-abs-noise-floor-ms", "50",
+                    "--commit-sha", "a" * 40,
+                    "--commit-branch", "main",
+                    "--provenance-workflow", "OpenSim Live Latency Baseline Refresh",
+                    "--provenance-run-id", "123456",
+                ])
+            self.assertEqual(rc, 0, stdout_buf.getvalue())
+            self.assertTrue(os.path.isfile(candidate_path))
+            doc = report_junit.load_json_strict(candidate_path)
+            self.assertIn("OpenSimLiveSessionTest.loginAndFetch::login", doc["metrics"])
+            self.assertEqual(doc["commit"]["workflow"], "OpenSim Live Latency Baseline Refresh")
+
 
 if __name__ == "__main__":
     unittest.main()

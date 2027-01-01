@@ -2854,6 +2854,16 @@ def compare_against_baseline(
                         f"expected a 40-character hexadecimal git commit SHA from a calibrated run."
                     ),
                 })
+            elif not is_valid_main_branch_ref(ref_raw):
+                failures.append({
+                    "key": "benchmark_baseline",
+                    "kind": "non_main_baseline_ref",
+                    "message": (
+                        f"Committed benchmark baseline records non-main branch ref "
+                        f"(sha={commit_info.get('sha')!r}, ref={commit_info.get('ref')!r}); "
+                        f"expected 'main' or 'refs/heads/main' from a calibrated CI refresh on main."
+                    ),
+                })
 
     for key in all_keys:
         rec = filtered_records.get(key)
