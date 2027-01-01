@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -94,6 +93,7 @@ import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -104,6 +104,8 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.defaultCameraXProviderLoader
 import app.linkpoint.viewer.ui.rememberCameraPermissionRequester
 import app.linkpoint.viewer.ui.safeLaunch
+import app.linkpoint.viewer.ui.toUserFacingError
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
@@ -125,6 +127,7 @@ internal class ThrottledDetectionErrorReporter(
     private val fallbackMessage: String,
     private val throttleMs: Long = DETECTION_ERROR_THROTTLE_MS,
     private val clockMs: () -> Long = { SystemClock.elapsedRealtime() },
+    private val formatError: (Throwable) -> String = { fallbackMessage },
     private val onReport: (String) -> Unit,
 ) {
     private val lastReportedAtMs = AtomicLong(Long.MIN_VALUE)
@@ -137,7 +140,7 @@ internal class ThrottledDetectionErrorReporter(
                 return
             }
             if (lastReportedAtMs.compareAndSet(prev, now)) {
-                val message = error.message?.takeIf { it.isNotBlank() } ?: fallbackMessage
+                val message = formatError(error).takeIf { it.isNotBlank() } ?: fallbackMessage
                 onReport(message)
                 return
             }
@@ -310,9 +313,16 @@ fun PoseCaptureDialog(
         }
     }
 
-    val detectionErrorReporter = remember(detectionFailedText, mainExecutor) {
+    val detectionErrorReporter = remember(context, detectionFailedText, mainExecutor) {
         ThrottledDetectionErrorReporter(
             fallbackMessage = detectionFailedText,
+            formatError = { err ->
+                err.toUserFacingError(
+                    context = context,
+                    fallbackMessage = detectionFailedText,
+                    logTag = "PoseCaptureDialog",
+                )
+            },
             onReport = { message ->
                 mainExecutor.execute {
                     statusMessage.value = message
@@ -435,7 +445,12 @@ fun PoseCaptureDialog(
                         }
                     },
                     onFailure = { err ->
-                        statusMessage.value = err.message ?: noFaceText
+                        if (err is CancellationException) throw err
+                        statusMessage.value = err.toUserFacingError(
+                            context = context,
+                            fallbackMessage = noFaceText,
+                            logTag = "PoseCaptureDialog",
+                        )
                     },
                 )
             } else {
@@ -458,10 +473,15 @@ fun PoseCaptureDialog(
                         }
                     },
                     onFailure = { err ->
+                        if (err is CancellationException) throw err
                         statusMessage.value = if (err.isPoseModelUnavailable()) {
                             modelMissingText
                         } else {
-                            err.message?.takeIf { it.isNotBlank() } ?: noPoseText
+                            err.toUserFacingError(
+                                context = context,
+                                fallbackMessage = noPoseText,
+                                logTag = "PoseCaptureDialog",
+                            )
                         }
                     },
                 )
@@ -655,7 +675,11 @@ fun PoseCaptureDialog(
                                             statusMessage.value = if (err.isPoseModelUnavailable()) {
                                                 modelMissingText
                                             } else {
-                                                err.message?.takeIf { it.isNotBlank() } ?: cameraUnavailableText
+                                                err.toUserFacingError(
+                                                    context = context,
+                                                    fallbackMessage = cameraUnavailableText,
+                                                    logTag = "PoseCaptureDialog",
+                                                )
                                             }
                                         },
                                         deviceTier = deviceTier,
@@ -745,33 +769,35 @@ fun PoseCaptureDialog(
 
                         if (isLive) {
                             if (actionMode == PoseCaptureActionMode.RECORD && canRecordClip) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("poser_capture_record_status_row"),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = stringResource(
-                                            R.string.world_poser_capture_record_timer,
-                                            LocaleFormatters.formatDecimal(recordedElapsedSecState.floatValue, decimals = 1),
-                                        ),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = if (isRecording) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.testTag("poser_capture_record_timer"),
-                                    )
-                                    Text(
-                                        text = pluralStringResource(
-                                            R.plurals.world_poser_capture_record_frames,
-                                            recordedFrameCountState.intValue,
-                                            recordedFrameCountState.intValue,
-                                        ),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.testTag("poser_capture_record_frames"),
-                                    )
-                                }
+                                ThemedAdaptiveKeyValueRow(
+                                    modifier = Modifier.testTag("poser_capture_record_status_row"),
+                                    labelWeight = 0.5f,
+                                    valueWeight = 0.5f,
+                                    rowVerticalAlignment = Alignment.CenterVertically,
+                                    label = { labelModifier ->
+                                        Text(
+                                            text = stringResource(
+                                                R.string.world_poser_capture_record_timer,
+                                                LocaleFormatters.formatDecimal(recordedElapsedSecState.floatValue, decimals = 1),
+                                            ),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = if (isRecording) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                                            modifier = labelModifier.testTag("poser_capture_record_timer"),
+                                        )
+                                    },
+                                    value = { valueModifier ->
+                                        Text(
+                                            text = pluralStringResource(
+                                                R.plurals.world_poser_capture_record_frames,
+                                                recordedFrameCountState.intValue,
+                                                recordedFrameCountState.intValue,
+                                            ),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = valueModifier.testTag("poser_capture_record_frames"),
+                                        )
+                                    },
+                                )
                                 ThemedSwitchRow(
                                     title = stringResource(R.string.world_poser_capture_record_seamless_loop),
                                     summary = stringResource(R.string.world_poser_capture_record_seamless_loop_summary),

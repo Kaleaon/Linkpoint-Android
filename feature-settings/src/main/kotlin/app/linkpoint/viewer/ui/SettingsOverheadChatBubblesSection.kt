@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -11,17 +8,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.SliderValueUnit
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSingleSelectChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import kotlin.math.roundToInt
@@ -70,34 +66,29 @@ fun SettingsOverheadChatBubblesSection(
         style = MaterialTheme.typography.labelLarge,
         color = if (showChatBubbles) cs.onSurface else cs.onSurfaceVariant,
     )
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-    ) {
-        for (seconds in Prefs.CHAT_BUBBLE_FADE_DURATION_OPTIONS_SECONDS) {
-            ThemedChip(
-                selected = chatBubbleFadeSeconds == seconds,
-                onClick = { host.setChatBubbleFadeSeconds(seconds) },
-                enabled = showChatBubbles,
-                label = {
-                    Text(
-                        viewerPluralStringResource(
-                            "settings_overhead_chat_bubbles_fade_seconds",
-                            "%1\$d second",
-                            "%1\$d seconds",
-                            seconds,
-                            seconds,
-                        ),
-                    )
-                },
-                modifier =
-                Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("settings_overhead_chat_bubbles_duration_${seconds}s"),
+    ThemedSingleSelectChipGroup(
+        options = Prefs.CHAT_BUBBLE_FADE_DURATION_OPTIONS_SECONDS,
+        isSelected = { chatBubbleFadeSeconds == it },
+        onSelect = { host.setChatBubbleFadeSeconds(it) },
+        optionLabel = { seconds ->
+            Text(
+                viewerPluralStringResource(
+                    "settings_overhead_chat_bubbles_fade_seconds",
+                    "%1\$d second",
+                    "%1\$d seconds",
+                    seconds,
+                    seconds,
+                ),
             )
-        }
-    }
+        },
+        modifier = Modifier.fillMaxWidth(),
+        enabled = showChatBubbles,
+        optionModifier = { seconds ->
+            Modifier.testTag("settings_overhead_chat_bubbles_duration_${seconds}s")
+        },
+        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+    )
     ThemedSwitchRow(
         title = stringResource(FeatureSettingsR.string.settings_overhead_chat_bubbles_object_title),
         summary =

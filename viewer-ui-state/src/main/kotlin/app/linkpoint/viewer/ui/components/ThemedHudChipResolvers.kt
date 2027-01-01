@@ -667,6 +667,37 @@ fun hudChipBorder(
     }
 }
 
+val HUD_CHIP_DUAL_RING_SEPARATOR_WIDTH: Dp = 1.5.dp
+
+/**
+ * Resolves the wider inner dark-gap separator [BorderStroke] for dual-ring HUD chips
+ * (such as active LCARS chips and the voice push-to-talk pill).
+ *
+ * Returns `null` when [enabled] is `false`, [effectiveBorder] is `null`, [separatorColor] is
+ * `null`, or [showStatefulActiveCue] is enabled for a non-LCARS [navChrome] layout.
+ */
+fun hudChipDualRingSeparatorBorder(
+    enabled: Boolean,
+    showStatefulActiveCue: Boolean,
+    navChrome: NavChrome,
+    resolvedLook: ResolvedLook,
+    effectiveBorder: BorderStroke?,
+    separatorColor: Color?,
+): BorderStroke? = if (
+    enabled &&
+    (!showStatefulActiveCue || navChrome == NavChrome.LCARS_SPLIT_FRAME) &&
+    effectiveBorder != null &&
+    separatorColor != null
+) {
+    resolvedLook.borderStroke(
+        color = separatorColor,
+        width = effectiveBorder.width + HUD_CHIP_DUAL_RING_SEPARATOR_WIDTH,
+        enforceContrast = false,
+    )
+} else {
+    null
+}
+
 /**
  * Resolves the corner radius passed to [resolveMacAquaHudChipGel] from a chip's [shape].
  *

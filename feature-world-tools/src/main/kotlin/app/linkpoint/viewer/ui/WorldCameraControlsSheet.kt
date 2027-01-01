@@ -44,12 +44,12 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedRadioChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -95,63 +95,53 @@ fun WorldCameraControlsSheetContent(
         title = stringResource(FeatureWorldToolsR.string.world_cam_section_mode),
         fillMaxWidth = true,
     )
-    ThemedFlowActionRow(
+    ThemedRadioChipGroup(
         horizontalSpacing = 6.dp,
     ) {
-        ThemedChip(
+        RadioChip(
             selected = camMode == CameraMode.ORBIT,
             onClick = {
                 performHaptic(HapticEffect.CHIP_TAP)
                 renderer.cameraRig.selectMode(CameraMode.ORBIT, host.session.bodyYawRadians)
             },
             label = { Text(stringResource(FeatureWorldToolsR.string.camera_mode_follow)) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("world_cam_mode_follow"),
+            modifier = Modifier.testTag("world_cam_mode_follow"),
         )
-        ThemedChip(
+        RadioChip(
             selected = camMode == CameraMode.FOCUS,
             onClick = {
                 performHaptic(HapticEffect.CHIP_TAP)
                 renderer.cameraRig.selectMode(CameraMode.FOCUS, host.session.bodyYawRadians)
             },
             label = { Text(stringResource(FeatureWorldToolsR.string.camera_mode_free_orbit)) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("world_cam_mode_free_orbit"),
+            modifier = Modifier.testTag("world_cam_mode_free_orbit"),
         )
-        ThemedChip(
+        RadioChip(
             selected = camMode == CameraMode.FREE_PAN,
             onClick = {
                 performHaptic(HapticEffect.CHIP_TAP)
                 renderer.cameraRig.selectMode(CameraMode.FREE_PAN, host.session.bodyYawRadians)
             },
             label = { Text(stringResource(FeatureWorldToolsR.string.camera_mode_pan_only)) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("world_cam_mode_pan_only"),
+            modifier = Modifier.testTag("world_cam_mode_pan_only"),
         )
-        ThemedChip(
+        RadioChip(
             selected = camMode == CameraMode.MOUSELOOK,
             onClick = {
                 performHaptic(HapticEffect.CHIP_TAP)
                 renderer.cameraRig.selectMode(CameraMode.MOUSELOOK, host.session.bodyYawRadians)
             },
             label = { Text(stringResource(ViewerResourceBridge.stringResByName("camera_mode_mouselook", "Mouselook"))) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("world_cam_mode_mouselook"),
+            modifier = Modifier.testTag("world_cam_mode_mouselook"),
         )
-        ThemedChip(
+        RadioChip(
             selected = camMode == CameraMode.FLYCAM,
             onClick = {
                 performHaptic(HapticEffect.CHIP_TAP)
                 renderer.cameraRig.selectMode(CameraMode.FLYCAM, host.session.bodyYawRadians)
             },
             label = { Text(stringResource(ViewerResourceBridge.stringResByName("camera_mode_flycam", "Flycam"))) },
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("world_cam_mode_flycam"),
+            modifier = Modifier.testTag("world_cam_mode_flycam"),
         )
     }
 

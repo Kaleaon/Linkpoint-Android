@@ -1299,4 +1299,26 @@ class DeviceTierTest {
         assertEquals(DeviceTierDefaults.STANDARD_METADATA_BATCH_CONCURRENCY, standard.metadataBatchConcurrency)
         assertEquals(DeviceTierDefaults.HIGH_END_METADATA_BATCH_CONCURRENCY, highEnd.metadataBatchConcurrency)
     }
+
+    @Test
+    fun `script revision, merchant reply template, and SAF pending action caps scale by device tier`() {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
+
+        assertEquals(8, constrained.scriptRevisionMaxRevisionsPerScript)
+        assertEquals(2L * 1024L * 1024L, constrained.scriptRevisionMaxBytes)
+        assertEquals(256L * 1024L, constrained.merchantReplyTemplateMaxBytes)
+        assertEquals(8L * 1024L * 1024L, constrained.safPendingActionMaxBytes)
+
+        assertEquals(20, standard.scriptRevisionMaxRevisionsPerScript)
+        assertEquals(16L * 1024L * 1024L, standard.scriptRevisionMaxBytes)
+        assertEquals(1L * 1024L * 1024L, standard.merchantReplyTemplateMaxBytes)
+        assertEquals(32L * 1024L * 1024L, standard.safPendingActionMaxBytes)
+
+        assertEquals(standard.scriptRevisionMaxRevisionsPerScript, highEnd.scriptRevisionMaxRevisionsPerScript)
+        assertEquals(standard.scriptRevisionMaxBytes, highEnd.scriptRevisionMaxBytes)
+        assertEquals(standard.merchantReplyTemplateMaxBytes, highEnd.merchantReplyTemplateMaxBytes)
+        assertEquals(standard.safPendingActionMaxBytes, highEnd.safPendingActionMaxBytes)
+    }
 }

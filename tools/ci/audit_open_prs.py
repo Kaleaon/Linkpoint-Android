@@ -5262,7 +5262,7 @@ def format_refresh_credential_readiness(
                 "  1. Create or install a repository-scoped GitHub App with **Contents: Read and write** and **Pull requests: Read and write**.",
                 "  2. Configure repository variable/secret `PR_AUDIT_APP_ID` and repository secret `PR_AUDIT_APP_PRIVATE_KEY` (or PAT fallback `BRANCH_UPDATE_TOKEN` / `PR_AUTOMATION_TOKEN`).",
                 "  3. Run **Actions → PR Conflict & Merge Queue Audit → Run workflow** on `main` with `dry_run: true` to verify `--verify-refresh-token`.",
-                "  4. Scheduled and manual `workflow_dispatch` runs enforce strict token checks by default; set repository variable `PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN=false` only to temporarily opt out during setup.",
+                "  4. Unconfigured repositories run in non-blocking triage-only mode by default, while configured credentials that fail verification enforce strict checks automatically on `schedule` and `workflow_dispatch`; once credentials are verified, set repository variable `PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN=true` to also catch accidental secret removal.",
             ]
         )
     lines.append("")
@@ -5973,9 +5973,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.require_branch_update_token and branch_update_client is None:
         print(
-            "audit_open_prs error: --require-branch-update-token is enabled, "
-            "but no non-GITHUB_TOKEN branch-update credential is configured. "
-            "Configure PR_AUDIT_APP_ID + PR_AUDIT_APP_PRIVATE_KEY (recommended), "
+            "audit_open_prs error: --require-branch-update-token is enabled "
+            "(either automatically after a configured credential failed verification "
+            "or via PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN=true), "
+            "but no valid non-GITHUB_TOKEN branch-update credential is available. "
+            "Configure or rotate PR_AUDIT_APP_ID + PR_AUDIT_APP_PRIVATE_KEY (recommended), "
             "BRANCH_UPDATE_TOKEN, or PR_AUTOMATION_TOKEN, or set repository variable "
             "PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN=false to temporarily opt out "
             "(see docs/AUTO-PUBLISH.md).",

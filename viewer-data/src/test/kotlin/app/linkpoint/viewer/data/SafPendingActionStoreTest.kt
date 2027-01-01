@@ -245,6 +245,64 @@ class SafPendingActionStoreTest {
         assertNull(ChatLogExportRequest.decodeMetadata("{invalid-json"))
     }
 
+    @Test
+    fun stageBytesEnforcesCapByEvictingOldestInactiveFilesWhilePreservingActiveTokens() {
+        SafPendingActionStore.updateMaxTotalBytes(256L)
+
+        val activeToken = SafPendingActionStore.stageBytes(context.cacheDir, ByteArray(100) { 1 })
+        val activeFile = requireNotNull(SafPendingActionStore.resolveStagedFile(context.cacheDir, activeToken))
+        assertTrue(activeFile.setLastModified(1_000L))
+
+        val oldestInactiveToken = SafPendingActionStore.stageBytes(context.cacheDir, ByteArray(100) { 2 })
+        SafPendingActionStore.unregisterActiveToken(oldestInactiveToken)
+        val oldestInactiveFile = requireNotNull(SafPendingActionStore.resolveStagedFile(context.cacheDir, oldestInactiveToken))
+        assertTrue(oldestInactiveFile.setLastModified(2_000L))
+
+        // Writing a third 100-byte payload pushes total to 300 > 256; oldest inactive must be evicted while active survives.
+        val newestToken = SafPendingActionStore.stageBytes(context.cacheDir, ByteArray(100) { 3 })
+        val newestFile = requireNotNull(SafPendingActionStore.resolveStagedFile(context.cacheDir, newestToken))
+
+        assertTrue("Active token must survive cap eviction", activeFile.exists())
+        assertFalse("Oldest inactive file must be evicted when cap is exceeded", oldestInactiveFile.exists())
+        assertTrue("Newly staged file must survive cap eviction", newestFile.exists())
+        assertEquals(200L, SafPendingActionStore.stagedBytesUsed(context.cacheDir))
+    }
+
+    @Test
+    fun updateMaxTotalBytesAndReclaimStaleBytesPreserveActiveTokens() {
+        val activeToken = SafPendingActionStore.stageBytes(context.cacheDir, ByteArray(128) { 1 })
+        val activeFile = requireNotNull(SafPendingActionStore.resolveStagedFile(context.cacheDir, activeToken))
+        assertTrue(activeFile.setLastModified(1_000L))
+
+        val inactiveOld = SafPendingActionStore.stageBytes(context.cacheDir, ByteArray(128) { 2 })
+        SafPendingActionStore.unregisterActiveToken(inactiveOld)
+        val inactiveOldFile = requireNotNull(SafPendingActionStore.resolveStagedFile(context.cacheDir, inactiveOld))
+        assertTrue(inactiveOldFile.setLastModified(2_000L))
+
+        val inactiveNew = SafPendingActionStore.stageBytes(context.cacheDir, ByteArray(128) { 3 })
+        SafPendingActionStore.unregisterActiveToken(inactiveNew)
+        val inactiveNewFile = requireNotNull(SafPendingActionStore.resolveStagedFile(context.cacheDir, inactiveNew))
+        assertTrue(inactiveNewFile.setLastModified(3_000L))
+
+        assertEquals(384L, SafPendingActionStore.stagedBytesUsed(context.cacheDir))
+
+        // Lowering cap with cacheDir immediately evicts oldest inactive file.
+        SafPendingActionStore.updateMaxTotalBytes(maxTotalBytes = 256L, cacheDir = context.cacheDir)
+        assertEquals(256L, SafPendingActionStore.maxTotalBytes)
+        assertTrue(activeFile.exists())
+        assertFalse(inactiveOldFile.exists())
+        assertTrue(inactiveNewFile.exists())
+        assertEquals(256L, SafPendingActionStore.stagedBytesUsed(context.cacheDir))
+
+        // Reclaiming more than remaining inactive bytes only deletes inactiveNew and preserves activeFile.
+        val purge = SafPendingActionStore.reclaimStaleBytes(context.cacheDir, bytesToFree = 1024L)
+        assertEquals(1, purge.filesRemoved)
+        assertEquals(128L, purge.bytesFreed)
+        assertTrue(activeFile.exists())
+        assertFalse(inactiveNewFile.exists())
+        assertEquals(128L, SafPendingActionStore.stagedBytesUsed(context.cacheDir))
+    }
+
     companion object {
         private const val TEST_AUTHORITY: String = "app.linkpoint.test.saf.pending"
         private val TEST_DOCUMENT_URI: Uri = DocumentsContract.buildDocumentUri(

@@ -68,6 +68,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -435,33 +436,39 @@ fun BuildStudioUvCanvasCard(
                     .padding(density.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(BuildStudioR.string.world_build_studio_uv_canvas_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = contentCs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = stringResource(
-                            if (enabled) {
-                                BuildStudioR.string.world_build_studio_uv_canvas_gesture_hint
-                            } else {
-                                BuildStudioR.string.world_build_studio_uv_canvas_readonly_hint
-                            },
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = contentCs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                ThemedAdaptiveKeyValueRow(
+                    labelWeight = 0.5f,
+                    valueWeight = 0.5f,
+                    rowVerticalAlignment = Alignment.CenterVertically,
+                    stackWidthThreshold = 260.dp,
+                    label = { labelModifier ->
+                        Text(
+                            text = stringResource(BuildStudioR.string.world_build_studio_uv_canvas_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = contentCs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = labelModifier,
+                        )
+                    },
+                    value = { valueModifier ->
+                        Text(
+                            text = stringResource(
+                                if (enabled) {
+                                    BuildStudioR.string.world_build_studio_uv_canvas_gesture_hint
+                                } else {
+                                    BuildStudioR.string.world_build_studio_uv_canvas_readonly_hint
+                                },
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = contentCs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = valueModifier,
+                        )
+                    },
+                )
 
                 val shaderMatrix = remember { Matrix() }
                 val shaderPaint = remember {

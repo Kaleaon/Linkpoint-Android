@@ -94,12 +94,14 @@ internal class WorldMeshRequestTracker {
             distanceMeters: Float,
             meshRadiusMeters: Float,
             foregroundDistanceMeters: Float = WorldRenderer.AVATAR_SKIN_DISTANCE,
+            fovDegrees: Float = app.linkpoint.core.scene.CameraRig.DEFAULT_FOV_DEGREES,
         ): MeshRequestPriority = MeshRequestPriority.forSceneObject(
             isSelfAvatar = false,
             isOtherAvatarOrHud = false,
             distanceMeters = distanceMeters,
             meshRadiusMeters = meshRadiusMeters,
             foregroundDistanceMeters = foregroundDistanceMeters,
+            fovDegrees = fovDegrees,
         )
 
         fun priorityForAvatarOrAnimesh(
@@ -109,6 +111,7 @@ internal class WorldMeshRequestTracker {
             distanceMeters: Float,
             meshRadiusMeters: Float,
             foregroundDistanceMeters: Float = WorldRenderer.AVATAR_SKIN_DISTANCE,
+            fovDegrees: Float = app.linkpoint.core.scene.CameraRig.DEFAULT_FOV_DEGREES,
         ): MeshRequestPriority {
             val isSelf = progressiveAvatarStreaming && isSelfAvatar
             val isOther = progressiveAvatarStreaming && isAvatarAttachment && !isSelfAvatar
@@ -118,6 +121,7 @@ internal class WorldMeshRequestTracker {
                 distanceMeters = distanceMeters,
                 meshRadiusMeters = meshRadiusMeters,
                 foregroundDistanceMeters = foregroundDistanceMeters,
+                fovDegrees = fovDegrees,
             )
         }
     }
