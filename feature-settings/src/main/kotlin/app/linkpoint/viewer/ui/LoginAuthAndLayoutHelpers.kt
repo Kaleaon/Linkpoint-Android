@@ -73,6 +73,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
+import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -463,24 +464,26 @@ fun LoginResponsiveLayout(
             val currentOnClearSplashDestination = rememberUpdatedState(onClearSplashDestination)
             val currentIsCompactSplashSelection = rememberUpdatedState(isCompactSplashSelection)
 
-            val movableLoginFormCard = remember {
-                movableContentOf<Modifier> { cardModifier ->
-                    currentLoginFormCard.value(cardModifier)
-                }
+            val loginLayoutTransitionKey = listOf(
+                splitMode,
+                wideLayout,
+                supportsGridSplash,
+                compactPane,
+            )
+            val movableLoginFormCard = rememberMovableSlot(transitionKey = loginLayoutTransitionKey) { cardModifier ->
+                currentLoginFormCard.value(cardModifier)
             }
-            val movableGridSplashPanel = remember {
-                movableContentOf<Modifier> { panelModifier ->
-                    GridSplashPanel(
-                        host = currentHost.value,
-                        grid = currentGrid.value,
-                        selectedDestination = currentSelectedDest.value,
-                        onSelectDestination = { dest ->
-                            currentOnSelectSplashDestination.value(dest, currentIsCompactSplashSelection.value)
-                        },
-                        onClearDestination = { currentOnClearSplashDestination.value() },
-                        modifier = panelModifier,
-                    )
-                }
+            val movableGridSplashPanel = rememberMovableSlot(transitionKey = loginLayoutTransitionKey) { panelModifier ->
+                GridSplashPanel(
+                    host = currentHost.value,
+                    grid = currentGrid.value,
+                    selectedDestination = currentSelectedDest.value,
+                    onSelectDestination = { dest ->
+                        currentOnSelectSplashDestination.value(dest, currentIsCompactSplashSelection.value)
+                    },
+                    onClearDestination = { currentOnClearSplashDestination.value() },
+                    modifier = panelModifier,
+                )
             }
 
             val renderFlatOrSinglePane: @Composable (Modifier) -> Unit = { paneModifier ->

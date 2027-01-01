@@ -1755,7 +1755,7 @@ internal fun PersistentRadarMapPane(
                                 )
                                 MovableTwoPaneContainer(
                                     useTwoPane = stackHorizontally,
-                                    layoutKey = stackHorizontally,
+                                    layoutKey = Pair(stackHorizontally, useScrollableBoth),
                                     twoPaneModifier = Modifier.fillMaxSize(),
                                     stackedModifier = Modifier
                                         .fillMaxSize()

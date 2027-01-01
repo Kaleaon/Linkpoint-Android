@@ -632,6 +632,7 @@ fun PoseCaptureDialog(
         ) {
             MovableTwoPaneContainer(
                 useTwoPane = useTwoPane,
+                layoutKey = Pair(useTwoPane, isUnifiedScroll),
                 twoPaneModifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false),

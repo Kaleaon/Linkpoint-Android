@@ -629,4 +629,93 @@ class ResponsiveTwoPaneMovableGuardrailTest {
             ResponsiveTwoPaneMovableScanner.scanUiSource("SingleBranchContainerScreen.kt", singleBranchContainerSwap).isEmpty(),
         )
     }
+
+    @Test
+    fun scannerFlagsStackedModifierScrollFlagMissingFromLayoutKeyAndAcceptsPairKey() {
+        val missingUnifiedScrollInKey =
+            """
+            @Composable
+            fun MissingScrollKeyDialog(twoColumn: Boolean, isUnifiedScroll: Boolean) {
+                val scrollState = rememberScrollState()
+                MovableTwoPaneContainer(
+                    useTwoPane = twoColumn,
+                    layoutKey = twoColumn,
+                    stackedModifier = if (isUnifiedScroll) {
+                        Modifier.fillMaxWidth()
+                    } else {
+                        Modifier.fillMaxWidth().verticalScroll(scrollState)
+                    },
+                    primaryContent = { mod -> Box(mod) },
+                    secondaryContent = { mod -> Box(mod) },
+                )
+            }
+            """.trimIndent()
+
+        val missingScrollableBothInKey =
+            """
+            @Composable
+            fun MissingScrollableBothPane(stackHorizontally: Boolean, useScrollableBoth: Boolean) {
+                val bothScrollState = rememberScrollState()
+                MovableTwoPaneContainer(
+                    useTwoPane = stackHorizontally,
+                    layoutKey = stackHorizontally,
+                    stackedModifier = Modifier.fillMaxSize().then(
+                        if (useScrollableBoth) {
+                            Modifier.verticalScroll(bothScrollState)
+                        } else {
+                            Modifier
+                        },
+                    ),
+                    primaryContent = { mod -> Box(mod) },
+                    secondaryContent = { mod -> Box(mod) },
+                )
+            }
+            """.trimIndent()
+
+        val validPairKey =
+            """
+            @Composable
+            fun ValidScrollKeyDialog(twoColumn: Boolean, isUnifiedScroll: Boolean) {
+                val scrollState = rememberScrollState()
+                MovableTwoPaneContainer(
+                    useTwoPane = twoColumn,
+                    layoutKey = Pair(twoColumn, isUnifiedScroll),
+                    stackedModifier = if (isUnifiedScroll) {
+                        Modifier.fillMaxWidth()
+                    } else {
+                        Modifier.fillMaxWidth().verticalScroll(scrollState)
+                    },
+                    primaryContent = { mod -> Box(mod) },
+                    secondaryContent = { mod -> Box(mod) },
+                )
+            }
+            """.trimIndent()
+
+        val unifiedViolations = ResponsiveTwoPaneMovableScanner.scanUiSource(
+            "MissingScrollKeyDialog.kt",
+            missingUnifiedScrollInKey,
+        )
+        assertTrue(
+            "Expected missing isUnifiedScroll flag in layoutKey violation, got: $unifiedViolations",
+            unifiedViolations.any { it.contains("isUnifiedScroll") && it.contains("layoutKey") },
+        )
+
+        val bothViolations = ResponsiveTwoPaneMovableScanner.scanUiSource(
+            "MissingScrollableBothPane.kt",
+            missingScrollableBothInKey,
+        )
+        assertTrue(
+            "Expected missing useScrollableBoth flag in layoutKey violation, got: $bothViolations",
+            bothViolations.any { it.contains("useScrollableBoth") && it.contains("layoutKey") },
+        )
+
+        val validViolations = ResponsiveTwoPaneMovableScanner.scanUiSource(
+            "ValidScrollKeyDialog.kt",
+            validPairKey,
+        )
+        assertTrue(
+            "Expected Pair(twoColumn, isUnifiedScroll) to satisfy guardrail, got: $validViolations",
+            validViolations.isEmpty(),
+        )
+    }
 }
