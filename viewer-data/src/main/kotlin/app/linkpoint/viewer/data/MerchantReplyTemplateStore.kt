@@ -154,6 +154,26 @@ class MerchantReplyTemplateStore(
     val maxTotalBytes: Long get() = effectiveMaxTotalBytes
 
     /**
+     * Updates the global byte cap in place and immediately evicts oldest account directories
+     * across all grids if total usage exceeds [maxTotalBytes].
+     */
+    fun updateLimits(maxTotalBytes: Long) {
+        val clampedBytes = maxTotalBytes.coerceAtLeast(0L)
+        synchronized(lock) {
+            effectiveMaxTotalBytes = clampedBytes
+            val _ = AccountGridStorageHelper.enforceGlobalByteCap(
+                rootDir = rootDir,
+                maxTotalBytes = clampedBytes,
+                protectedDir = null,
+                allowProtectedEviction = false,
+                onBeforeDeleteAccountDir = { victim ->
+                    accountClearEpochs[victim.dir.name] = (accountClearEpochs[victim.dir.name] ?: 0L) + 1L
+                },
+            )
+        }
+    }
+
+    /**
      * Snapshot of clear-epoch counters and the account's latest reserved write revision.
      */
     data class WriteEpoch(

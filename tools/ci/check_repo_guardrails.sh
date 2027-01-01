@@ -144,6 +144,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_test_shard_timings_manifest.py"
     "tools/ci/check_test_timeout_and_scope_guardrails.py"
     "tools/ci/check_trace_catalog_parity.py"
+    "tools/ci/check_unweighted_space_between_rows.py"
     "tools/ci/promote_device_baselines.py"
     "tools/ci/prune_merged_branches.py"
     "tools/ci/prune_merged_branches.sh"
@@ -940,6 +941,7 @@ run_scanners_parallel(
         ("check_revyl_config.py", ["--repo-root", repo_root_str]),
         ("check_source_scraping_tests.py", ["--repo-root", repo_root_str]),
         ("check_ime_branch_swaps.py", ["--repo-root", repo_root_str]),
+        ("check_unweighted_space_between_rows.py", ["--repo-root", repo_root_str]),
         ("check_kotlin_source_invariants.py", ["--repo-root", repo_root_str]),
         ("check_kotlin_file_size.py", ["--repo-root", repo_root_str]),
         ("check_compose_stability_conf.py", ["--repo-root", repo_root_str]),
@@ -2783,6 +2785,28 @@ else
       unless app_unit_run.match?(/(?:^|\s)--continue(?:\s|$)/)
         errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must pass --continue"
       end
+      app_unit_job_timeout = app_unit_tests_job["timeout-minutes"]
+      timeout_match = app_unit_run.match(/(?:^|\s)"?-Plinkpoint\.unitTestTimeoutMinutes=(\d+)"?(?:\s|$)/)
+      if timeout_match.nil?
+        errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must pass an explicit positive integer -Plinkpoint.unitTestTimeoutMinutes=<N>"
+      else
+        unit_timeout_minutes = timeout_match[1].to_i
+        if unit_timeout_minutes <= 0
+          errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): -Plinkpoint.unitTestTimeoutMinutes must be positive (got #{unit_timeout_minutes})"
+        elsif !app_unit_job_timeout.is_a?(Integer) || app_unit_job_timeout <= 0
+          errors << "reusable-verify.yml (job app-unit-tests): timeout-minutes must be a positive integer (got #{app_unit_job_timeout.inspect})"
+        elsif unit_timeout_minutes >= app_unit_job_timeout
+          errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): -Plinkpoint.unitTestTimeoutMinutes=#{unit_timeout_minutes} must be strictly below job timeout-minutes (#{app_unit_job_timeout})"
+        end
+      end
+      app_unit_restore_config_step = app_unit_steps.find { |s| s.is_a?(Hash) && s["id"] == "restore-config-cache" }
+      if app_unit_restore_config_step.is_a?(Hash) && timeout_match
+        restore_task_signature = (app_unit_restore_config_step["with"].is_a?(Hash) ? app_unit_restore_config_step["with"]["task-signature"] : nil).to_s
+        expected_timeout_flag = "-Plinkpoint.unitTestTimeoutMinutes=#{timeout_match[1]}"
+        unless restore_task_signature.include?(expected_timeout_flag)
+          errors << "reusable-verify.yml (job app-unit-tests, step restore-config-cache): task-signature must include #{expected_timeout_flag} to match step app-unit-tests"
+        end
+      end
     end
   end
 
@@ -2936,6 +2960,7 @@ else
 
   fast_wave_jobs = %w[
     ci-helper-tests
+    core-and-mockgrid
     android-spotless
     app-compile-debug
     app-checks
@@ -4477,6 +4502,40 @@ end
       leaked_vars = find_piped_tee_subshell_leaks.call(run_script)
       unless leaked_vars.empty?
         errors << "#{rel_path} (#{group_label}, #{step_label.inspect}): `{ ... } | tee` piped subshell assigns #{leaked_vars.join(", ")} inside the subshell and references it in the parent shell after the pipe; move initialization and exit inside the piped `{ ... }` block so `set -o pipefail` propagates failures"
+      end
+    end
+  end
+end
+
+# 8a-cache-save. Every actions/cache/save step in workflows and composite actions must set
+#                continue-on-error: true so transient cache service errors do not fail jobs.
+(workflow_paths + action_paths).each do |file_path|
+  rel_path = file_path.delete_prefix("#{repo_root}/")
+  doc = YAML.safe_load(File.read(file_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+  next unless doc.is_a?(Hash)
+
+  step_groups = []
+  if doc["jobs"].is_a?(Hash)
+    doc["jobs"].each do |job_id, job|
+      next unless job.is_a?(Hash) && job["steps"].is_a?(Array)
+
+      step_groups << ["job #{job_id}", job["steps"]]
+    end
+  end
+  if doc["runs"].is_a?(Hash) && doc["runs"]["steps"].is_a?(Array)
+    step_groups << ["composite", doc["runs"]["steps"]]
+  end
+
+  step_groups.each do |group_label, steps|
+    steps.each_with_index do |step, idx|
+      next unless step.is_a?(Hash)
+
+      uses = step["uses"].to_s.strip
+      next unless uses.start_with?("actions/cache/save@")
+
+      unless step["continue-on-error"] == true
+        step_label = step["name"] || "step ##{idx + 1}"
+        errors << "#{rel_path} (#{group_label}, #{step_label.inspect}): actions/cache/save step must set continue-on-error: true so transient cache API failures do not fail the job"
       end
     end
   end

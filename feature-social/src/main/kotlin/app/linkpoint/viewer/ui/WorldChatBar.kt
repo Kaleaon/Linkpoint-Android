@@ -1383,6 +1383,98 @@ private fun WorldChatBarLayoutContent(
                     (pillInnerGap * 2) +
                     pillDividerWidth +
                     12.dp
+                val topRowContentWidth = (barMaxWidth - (rowHorizontalPadding * 2)).coerceAtLeast(0.dp)
+                val minInlineRangeWidth = maxOf(resolvedTargetSize, stackedChipWidth)
+                val topRowHasRoomForInlineRange = topRowContentWidth >=
+                    (resolvedTargetSize * 2) + minInlineRangeWidth + (rowSpacing * 2)
+
+                val rangeTogglePill: @Composable (Modifier) -> Unit = { containerModifier ->
+                    BoxWithConstraints(
+                        modifier = containerModifier,
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val useHorizontalPillInTopRow = horizontalPillWidth <= maxWidth
+                        Box(
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = resolvedTargetSize, minHeight = resolvedTargetSize)
+                                .clip(LocalLinkpointLook.current.tileShape)
+                                .themedAudioClickable(shape = LocalLinkpointLook.current.tileShape, drawBorder = false, role = Role.Button, onClick = onCycleRange)
+                                .semantics { contentDescription = rangeChannelCd }
+                                .testTag("world_chat_range_toggle"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            ThemedSurface(
+                                role = ThemedSurfaceRole.BADGE,
+                                shape = if (useHorizontalPillInTopRow) look.badgeShape else look.tileShape,
+                                containerColor = rangeAccent,
+                                contentColor = rangeOnAccent,
+                                applySurfaceTreatment = WORLD_CHAT_NESTED_BADGE_APPLY_SURFACE_TREATMENT,
+                                modifier = Modifier.defaultMinSize(minWidth = resolvedTargetSize),
+                            ) {
+                                if (useHorizontalPillInTopRow) {
+                                    Row(
+                                        modifier = Modifier.padding(
+                                            horizontal = pillHorizontalPadding,
+                                            vertical = LocalLinkpointDensity.current.compactSpacing,
+                                        ),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(pillInnerGap),
+                                    ) {
+                                        Text(
+                                            text = rangeLabel,
+                                            style = rangeTextStyle,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .width(pillDividerWidth)
+                                                .height(14.dp)
+                                                .background(
+                                                    MaterialTheme.colorScheme.themedBorderTint(
+                                                        rangeOnAccent,
+                                                        alpha = 0.35f,
+                                                    ),
+                                                ),
+                                        )
+                                        Text(
+                                            text = activeChannelLabel,
+                                            style = channelTextStyle,
+                                            color = rangeOnAccent,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.testTag("world_chat_channel_label"),
+                                        )
+                                    }
+                                } else {
+                                    Column(
+                                        modifier = Modifier.padding(
+                                            horizontal = LocalLinkpointDensity.current.hudChipHorizontalPadding,
+                                            vertical = 3.dp,
+                                        ),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center,
+                                    ) {
+                                        Text(
+                                            text = rangeLabel,
+                                            style = rangeTextStyle,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = activeChannelLabel,
+                                            style = channelTextStyle,
+                                            color = rangeOnAccent,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.testTag("world_chat_channel_label"),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
 
                 Column(
                     modifier = Modifier
@@ -1393,87 +1485,15 @@ private fun WorldChatBarLayoutContent(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(rowSpacing),
+                        horizontalArrangement = if (topRowHasRoomForInlineRange) {
+                            Arrangement.spacedBy(rowSpacing)
+                        } else {
+                            Arrangement.SpaceBetween
+                        },
                     ) {
                         historyToggleButton()
-                        BoxWithConstraints(
-                            modifier = Modifier.weight(1f),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            val useHorizontalPillInTopRow = horizontalPillWidth <= maxWidth
-                            Box(
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = resolvedTargetSize, minHeight = resolvedTargetSize)
-                                    .clip(LocalLinkpointLook.current.tileShape)
-                                    .themedAudioClickable(shape = LocalLinkpointLook.current.tileShape, drawBorder = false, role = Role.Button, onClick = onCycleRange)
-                                    .semantics { contentDescription = rangeChannelCd }
-                                    .testTag("world_chat_range_toggle"),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                ThemedSurface(
-                                    role = ThemedSurfaceRole.BADGE,
-                                    shape = if (useHorizontalPillInTopRow) look.badgeShape else look.tileShape,
-                                    containerColor = rangeAccent,
-                                    contentColor = rangeOnAccent,
-                                    applySurfaceTreatment = WORLD_CHAT_NESTED_BADGE_APPLY_SURFACE_TREATMENT,
-                                    modifier = Modifier.defaultMinSize(minWidth = resolvedTargetSize),
-                                ) {
-                                    if (useHorizontalPillInTopRow) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = pillHorizontalPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(pillInnerGap),
-                                        ) {
-                                            Text(
-                                                text = rangeLabel,
-                                                style = rangeTextStyle,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            Box(
-                                                modifier = Modifier
-                                                    .width(pillDividerWidth)
-                                                    .height(14.dp)
-                                                    .background(
-                                                        MaterialTheme.colorScheme.themedBorderTint(
-                                                            rangeOnAccent,
-                                                            alpha = 0.35f,
-                                                        ),
-                                                    ),
-                                            )
-                                            Text(
-                                                text = activeChannelLabel,
-                                                style = channelTextStyle,
-                                                color = rangeOnAccent,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.testTag("world_chat_channel_label"),
-                                            )
-                                        }
-                                    } else {
-                                        Column(
-                                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.hudChipHorizontalPadding, vertical = 3.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.Center,
-                                        ) {
-                                            Text(
-                                                text = rangeLabel,
-                                                style = rangeTextStyle,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            Text(
-                                                text = activeChannelLabel,
-                                                style = channelTextStyle,
-                                                color = rangeOnAccent,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.testTag("world_chat_channel_label"),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                        if (topRowHasRoomForInlineRange) {
+                            rangeTogglePill(Modifier.weight(1f))
                         }
                         WorldChatCompactOverflowAction(
                             targetSize = resolvedTargetSize,
@@ -1496,6 +1516,9 @@ private fun WorldChatBarLayoutContent(
                             onRoleplayToggleClick = onRoleplayToggleClick,
                             onOverflowOpenHaptic = onOverflowOpenHaptic,
                         )
+                    }
+                    if (!topRowHasRoomForInlineRange) {
+                        rangeTogglePill(Modifier.fillMaxWidth())
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),

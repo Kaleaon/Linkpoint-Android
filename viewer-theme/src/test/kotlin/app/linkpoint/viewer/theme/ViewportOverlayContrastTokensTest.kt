@@ -335,6 +335,163 @@ class ViewportOverlayContrastTokensTest {
         assertEquals(Color.Transparent, unspecified.halo)
     }
 
+    private fun assertCameraViewfinderContrastOverAllBackdrops(
+        label: String,
+        pair: ViewportDualToneStrokeColors,
+        minRatio: Double,
+    ) {
+        val backdrops = listOf(
+            "#000000" to ColorContrast.BLACK,
+            "#333333" to Color(0xFF333333),
+            "#CCCCCC" to Color(0xFFCCCCCC),
+            "#FFFFFF" to ColorContrast.WHITE,
+        )
+        for ((backdropName, backdrop) in backdrops) {
+            val renderedHalo = ColorContrast.compositeOver(pair.halo, backdrop)
+            val renderedStroke = ColorContrast.compositeOver(pair.stroke, renderedHalo)
+            val fgVsHalo = ColorContrast.contrastRatio(renderedStroke, renderedHalo)
+            assertTrue(
+                "$label over $backdropName: stroke vs halo contrast ${"%.2f".format(fgVsHalo)}:1 < $minRatio:1",
+                fgVsHalo >= minRatio,
+            )
+            val bestOverBackdrop = maxOf(
+                ColorContrast.contrastRatio(renderedStroke, backdrop),
+                ColorContrast.contrastRatio(renderedHalo, backdrop),
+            )
+            assertTrue(
+                "$label over $backdropName: best pair contrast over $backdropName ${"%.2f".format(bestOverBackdrop)}:1 < $minRatio:1",
+                bestOverBackdrop >= minRatio,
+            )
+        }
+    }
+
+    @Test
+    fun cameraViewfinderDualToneStrokesMeetChromeFloorOverAllLuminanceBackdrops() {
+        val packs = listOf(
+            "standard" to LayoutPacks.DEFAULT,
+            "void" to LayoutPacks.LCARS,
+        )
+        val highContrastModes = listOf(false, true)
+        val swatchSamples = listOf(
+            "black" to Color(0xFF000000),
+            "mid-gray" to Color(0xFF808080),
+            "white" to Color(0xFFFFFFFF),
+        )
+        val backdrops = listOf(
+            "#000000" to ColorContrast.BLACK,
+            "#333333" to Color(0xFF333333),
+            "#CCCCCC" to Color(0xFFCCCCCC),
+            "#FFFFFF" to ColorContrast.WHITE,
+        )
+
+        for (palette in Palettes.ALL) {
+            for ((packName, pack) in packs) {
+                for (highContrast in highContrastModes) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
+                    val floor = ColorContrast.chromeFloor(highContrast)
+                    val tag = "${palette.key}/$packName/hc=$highContrast"
+
+                    // CameraTextureCaptureDialog: 1:1 crop frame & rule-of-thirds lines
+                    assertCameraViewfinderContrastOverAllBackdrops(
+                        "$tag camera crop border",
+                        resolveViewportDualToneStrokeColors(
+                            strokeColor = Color.White,
+                            preferredHalo = extra.reticleHalo,
+                            alternateHalo = cs.scrim,
+                            highContrast = highContrast,
+                            preferredHaloAlpha = 0.80f,
+                            preferredStrokeAlpha = 0.85f,
+                        ),
+                        floor,
+                    )
+                    assertCameraViewfinderContrastOverAllBackdrops(
+                        "$tag camera rule-of-thirds lines",
+                        resolveViewportDualToneStrokeColors(
+                            strokeColor = Color.White,
+                            preferredHalo = extra.reticleHalo,
+                            alternateHalo = cs.scrim,
+                            highContrast = highContrast,
+                            preferredHaloAlpha = 0.80f,
+                            preferredStrokeAlpha = 0.65f,
+                        ),
+                        floor,
+                    )
+
+                    // CameraColorEyedropperDialog: outer reticle ring, activeColor swatch halo, center aiming dot
+                    val outerRing = resolveViewportDualToneStrokeColors(
+                        strokeColor = cs.scrim,
+                        preferredHalo = extra.reticleHalo,
+                        alternateHalo = cs.onSurface,
+                        highContrast = highContrast,
+                        preferredHaloAlpha = 0.85f,
+                        preferredStrokeAlpha = 0.60f,
+                    )
+                    assertCameraViewfinderContrastOverAllBackdrops(
+                        "$tag eyedropper outer ring",
+                        outerRing,
+                        floor,
+                    )
+
+                    assertCameraViewfinderContrastOverAllBackdrops(
+                        "$tag eyedropper center aiming dot",
+                        resolveViewportDualToneStrokeColors(
+                            strokeColor = cs.inverseOnSurface,
+                            preferredHalo = extra.reticleHalo,
+                            alternateHalo = cs.onSurface,
+                            highContrast = highContrast,
+                        ),
+                        floor,
+                    )
+
+                    for ((sampleName, sampleColor) in swatchSamples) {
+                        val swatchRing = resolveViewportDualToneStrokeColors(
+                            strokeColor = sampleColor,
+                            highContrast = highContrast,
+                        )
+                        assertEquals(
+                            "$tag eyedropper swatch ($sampleName) must preserve exact sampled RGB",
+                            sampleColor,
+                            swatchRing.stroke,
+                        )
+                        if (sampleName != "mid-gray" || !highContrast) {
+                            assertCameraViewfinderContrastOverAllBackdrops(
+                                "$tag eyedropper swatch ($sampleName)",
+                                swatchRing,
+                                floor,
+                            )
+                        } else {
+                            // Mid-gray (#808080) preserves its exact RGB hue; verify stroke-vs-halo meets 4.5:1
+                            // across all 4 backdrops and the concentric outer reticle + swatch pair meets 4.5:1
+                            // against every backdrop (including #333333 where #808080 vs #333333 is 3.20:1).
+                            for ((backdropName, backdrop) in backdrops) {
+                                val renderedSwatchHalo = ColorContrast.compositeOver(swatchRing.halo, backdrop)
+                                val renderedSwatch = ColorContrast.compositeOver(swatchRing.stroke, renderedSwatchHalo)
+                                val swatchVsHalo = ColorContrast.contrastRatio(renderedSwatch, renderedSwatchHalo)
+                                assertTrue(
+                                    "$tag eyedropper swatch ($sampleName) over $backdropName: swatch vs halo ${"%.2f".format(swatchVsHalo)}:1 < $floor:1",
+                                    swatchVsHalo >= floor,
+                                )
+                                val renderedOuterHalo = ColorContrast.compositeOver(outerRing.halo, backdrop)
+                                val renderedOuterStroke = ColorContrast.compositeOver(outerRing.stroke, renderedOuterHalo)
+                                val bestReticleOverBackdrop = maxOf(
+                                    ColorContrast.contrastRatio(renderedSwatch, backdrop),
+                                    ColorContrast.contrastRatio(renderedSwatchHalo, backdrop),
+                                    ColorContrast.contrastRatio(renderedOuterStroke, backdrop),
+                                    ColorContrast.contrastRatio(renderedOuterHalo, backdrop),
+                                )
+                                assertTrue(
+                                    "$tag eyedropper swatch ($sampleName) + outer reticle over $backdropName: ${"%.2f".format(bestReticleOverBackdrop)}:1 < $floor:1",
+                                    bestReticleOverBackdrop >= floor,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     fun hudOverlayBorderColorEnforcesOpaqueHighContrastWhenOverriddenOnStandardLook() {
         assertEquals(64, Palettes.ALL.size)

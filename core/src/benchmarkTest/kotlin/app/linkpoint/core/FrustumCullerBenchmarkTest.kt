@@ -150,6 +150,48 @@ class FrustumCullerBenchmarkTest {
         assertTrue("Expected visible spheres across samples", visibleSpheresTotal > 0)
         assertTrue("Expected visible AABBs across samples", visibleAabbsTotal > 0)
 
+        val allocCullers = Array(poseCount) { idx ->
+            FrustumCuller.fromCamera(poses[idx], aspect = 16f / 9f, near = 0.1f, far = 256f)
+        }
+        BenchmarkReporter.recordAllocations(
+            suite = "FrustumCullerBenchmarkTest",
+            metric = "intersects_sphere_4000_bounds_alloc_bytes",
+            sampleCount = samples,
+            warmupPasses = 4,
+            maxAllowedBytes = 0L,
+        ) { pass ->
+            val activeCuller = allocCullers[pass % poseCount]
+            var vis = 0
+            for (i in 0 until objectCount) {
+                if (activeCuller.intersectsSphere(sphereX[i], sphereY[i], sphereZ[i], sphereR[i])) vis++
+            }
+            blackhole.consume(vis)
+        }
+        BenchmarkReporter.recordAllocations(
+            suite = "FrustumCullerBenchmarkTest",
+            metric = "intersects_aabb_4000_bounds_alloc_bytes",
+            sampleCount = samples,
+            warmupPasses = 4,
+            maxAllowedBytes = 0L,
+        ) { pass ->
+            val activeCuller = allocCullers[pass % poseCount]
+            var vis = 0
+            for (i in 0 until objectCount) {
+                if (activeCuller.intersectsAabb(
+                        aabbMinX[i],
+                        aabbMinY[i],
+                        aabbMinZ[i],
+                        aabbMaxX[i],
+                        aabbMaxY[i],
+                        aabbMaxZ[i],
+                    )
+                ) {
+                    vis++
+                }
+            }
+            blackhole.consume(vis)
+        }
+
         BenchmarkReporter.recordNanos(
             suite = "FrustumCullerBenchmarkTest",
             metric = "from_camera_2000_builds",

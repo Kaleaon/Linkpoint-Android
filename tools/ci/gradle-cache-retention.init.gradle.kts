@@ -13,7 +13,7 @@ beforeSettings {
             setRemoveUnusedEntriesAfterDays(3)
         }
         createdResources {
-            setRemoveUnusedEntriesAfterDays(7)
+            setRemoveUnusedEntriesAfterDays(3)
         }
     }
 }

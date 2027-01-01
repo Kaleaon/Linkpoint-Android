@@ -50,6 +50,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSingleSelectChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.themedAudioClickable
@@ -245,26 +246,24 @@ fun AoDanceDeckPane(
                 }
 
                 // Selectable Beat Interval Chips (4, 8, 16, 32 Beats)
-                ThemedFlowActionRow(horizontalSpacing = tokens.compactSpacing) {
-                    for (interval in DanceBarInterval.entries) {
-                        ThemedChip(
-                            selected = danceDeck.barInterval == interval,
-                            onClick = { onSelectBarInterval(interval) },
-                            label = {
-                                Text(
-                                    pluralStringResource(
-                                        FeatureWorldToolsR.plurals.world_ao_dance_beats_chip,
-                                        interval.beats,
-                                        interval.beats,
-                                    ),
-                                )
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("ao_dance_interval_${interval.beats}"),
+                ThemedSingleSelectChipGroup(
+                    options = DanceBarInterval.entries,
+                    isSelected = { danceDeck.barInterval == it },
+                    onSelect = onSelectBarInterval,
+                    optionLabel = { interval ->
+                        Text(
+                            pluralStringResource(
+                                FeatureWorldToolsR.plurals.world_ao_dance_beats_chip,
+                                interval.beats,
+                                interval.beats,
+                            ),
                         )
-                    }
-                }
+                    },
+                    optionModifier = { interval ->
+                        Modifier.testTag("ao_dance_interval_${interval.beats}")
+                    },
+                    horizontalSpacing = tokens.compactSpacing,
+                )
             }
         }
 

@@ -145,6 +145,7 @@ fun <T> ThemedSegmentedSelector(
     val isRetroBevel = tokens.isRetroBevel
     val isSkeuomorphBevel = tokens.isSkeuomorphBevel
     val isStargateCommand = tokens.isStargateCommand
+    val isCyberpunk = tokens.isCyberpunk
     val pipBoyRuleWidth = tokens.pipBoyRuleWidth
     val activeContainer = tokens.activeContainer
     val activeContent = tokens.activeContent
@@ -185,6 +186,18 @@ fun <T> ThemedSegmentedSelector(
                     colorScheme = cs,
                     chamferSize = layout.cornerSmall.coerceAtLeast(4.dp),
                     showChevronNotches = false,
+                    highContrast = look.highContrast,
+                )
+
+                isCyberpunk -> Modifier.cyberpunkTacticalFrameForSurface(
+                    accentColor = cs.primary,
+                    containerColor = if (!useHudScrim && containerColor.alpha > 0f) {
+                        containerColor.copy(alpha = 1f)
+                    } else {
+                        cs.surfaceContainer.copy(alpha = 1f)
+                    },
+                    colorScheme = cs,
+                    cutSize = layout.cornerSmall.coerceAtLeast(4.dp),
                     highContrast = look.highContrast,
                 )
 

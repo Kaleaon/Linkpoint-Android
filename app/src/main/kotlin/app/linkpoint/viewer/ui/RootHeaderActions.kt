@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -1432,7 +1433,7 @@ internal fun SubViewBarHost(
 ) {
     if (screenKey == null || !ScreenSubViewRegistry.hasLiveShellConsumer(screenKey)) return
     val isHostedByLcarsRail = LocalLcarsRailHostedSubViewKey.current == screenKey
-    if (hideOnLcars && isHostedByLcarsRail) return
+    val suppressSegmentedBarForLcarsRail = hideOnLcars && isHostedByLcarsRail
     val resolved = rememberResolvedSubViewState(host = host, screenKey = screenKey) ?: return
 
     val isInventoryScreen = screenKey.equals(ScreenSubViewRegistry.SCREEN_INVENTORY, ignoreCase = true)
@@ -1539,87 +1540,108 @@ internal fun SubViewBarHost(
 
         else -> null
     }
+    if (suppressSegmentedBarForLcarsRail && effectiveTrailingContent == null) return
     val renderBar: @Composable () -> Unit = {
         ResponsiveReadingChromeContainer(
             modifier = clampedModifier,
             widthPolicy = widthPolicy,
             maxWidth = Dp.Unspecified,
         ) {
-            ThemedSegmentedSubViewBar(
-                entries = resolved.entries,
-                selectedId = resolved.selectedId,
-                onSelect = resolved.onSelect,
-                hideOnLcars = hideOnLcars && isHostedByLcarsRail,
-                compact = compact,
-                labelProvider = { entry ->
-                    entry.labelRes?.let { stringResource(it) } ?: entry.label
-                },
-                badgeCountProvider = resolved::badgeCount,
-                badgeTagProvider = { entry ->
-                    when (screenKey) {
-                        ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
-                            "local" -> "chat_tab_local_badge"
-                            "im" -> "chat_tab_messages_badge"
-                            else -> "chat_tab_groups_badge"
+            if (suppressSegmentedBarForLcarsRail) {
+                val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("subview_rail_hosted_trailing_bar"),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .padding(horizontal = spacing)
+                            .testTag("themed_segmented_subview_bar_trailing"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(spacing / 2),
+                        content = checkNotNull(effectiveTrailingContent),
+                    )
+                }
+            } else {
+                ThemedSegmentedSubViewBar(
+                    entries = resolved.entries,
+                    selectedId = resolved.selectedId,
+                    onSelect = resolved.onSelect,
+                    hideOnLcars = false,
+                    compact = compact,
+                    labelProvider = { entry ->
+                        entry.labelRes?.let { stringResource(it) } ?: entry.label
+                    },
+                    badgeCountProvider = resolved::badgeCount,
+                    badgeTagProvider = { entry ->
+                        when (screenKey) {
+                            ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
+                                "local" -> "chat_tab_local_badge"
+                                "im" -> "chat_tab_messages_badge"
+                                else -> "chat_tab_groups_badge"
+                            }
+
+                            ScreenSubViewRegistry.SCREEN_INVENTORY -> if (entry.id == "inbox") {
+                                "inventory_tab_inbox_badge"
+                            } else {
+                                null
+                            }
+
+                            else -> null
                         }
+                    },
+                    testTagProvider = { entry ->
+                        when (screenKey) {
+                            ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
+                                "local" -> "chat_tab_local"
+                                "im" -> "chat_tab_messages"
+                                else -> "chat_tab_groups"
+                            }
 
-                        ScreenSubViewRegistry.SCREEN_INVENTORY -> if (entry.id == "inbox") {
-                            "inventory_tab_inbox_badge"
-                        } else {
-                            null
+                            ScreenSubViewRegistry.SCREEN_PEOPLE -> "people_tab_${entry.id}"
+
+                            ScreenSubViewRegistry.SCREEN_CONTACTS -> "contacts_tab_${entry.id}"
+
+                            ScreenSubViewRegistry.SCREEN_RADAR -> "radar_tab_${entry.id}"
+
+                            ScreenSubViewRegistry.SCREEN_MAP -> "map_tab_${entry.id}"
+
+                            ScreenSubViewRegistry.SCREEN_INVENTORY -> "inventory_tab_${entry.id}"
+
+                            ScreenSubViewRegistry.SCREEN_MUTE_LIST -> "blocked_filter_${entry.id}"
+
+                            ScreenSubViewRegistry.SCREEN_PARCEL -> "parcel_tab_${entry.id}"
+
+                            ScreenSubViewRegistry.SCREEN_SEARCH -> "grid_search_tab_${entry.id}"
+
+                            ScreenSubViewRegistry.SCREEN_PROFILE -> "profile_tab_${entry.id}"
+
+                            ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
+                                "outfits" -> "outfits_tab_outfits"
+                                "saved" -> "outfits_tab_saved"
+                                "starters" -> "outfits_tab_starters"
+                                else -> "outfits_tab_appearance"
+                            }
+
+                            ScreenSubViewRegistry.SCREEN_CALENDAR -> "calendar_tab_${entry.id}"
+
+                            ScreenSubViewRegistry.SCREEN_ASSET_BLACKLIST -> "blacklist_scope_${entry.id}"
+
+                            ScreenSubViewRegistry.SCREEN_ROUTINES_AND_RULES -> "automation_tab_${entry.id}"
+
+                            ScreenSubViewRegistry.SCREEN_SOUND -> "sound_screen_tab_${entry.id}"
+
+                            ScreenSubViewRegistry.SCREEN_DESTINATIONS -> "destinations_tab_${entry.id}"
+
+                            else -> "subview_tab_${screenKey.lowercase()}_${entry.id}"
                         }
-
-                        else -> null
-                    }
-                },
-                testTagProvider = { entry ->
-                    when (screenKey) {
-                        ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
-                            "local" -> "chat_tab_local"
-                            "im" -> "chat_tab_messages"
-                            else -> "chat_tab_groups"
-                        }
-
-                        ScreenSubViewRegistry.SCREEN_PEOPLE -> "people_tab_${entry.id}"
-
-                        ScreenSubViewRegistry.SCREEN_CONTACTS -> "contacts_tab_${entry.id}"
-
-                        ScreenSubViewRegistry.SCREEN_RADAR -> "radar_tab_${entry.id}"
-
-                        ScreenSubViewRegistry.SCREEN_MAP -> "map_tab_${entry.id}"
-
-                        ScreenSubViewRegistry.SCREEN_INVENTORY -> "inventory_tab_${entry.id}"
-
-                        ScreenSubViewRegistry.SCREEN_MUTE_LIST -> "blocked_filter_${entry.id}"
-
-                        ScreenSubViewRegistry.SCREEN_PARCEL -> "parcel_tab_${entry.id}"
-
-                        ScreenSubViewRegistry.SCREEN_SEARCH -> "grid_search_tab_${entry.id}"
-
-                        ScreenSubViewRegistry.SCREEN_PROFILE -> "profile_tab_${entry.id}"
-
-                        ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
-                            "outfits" -> "outfits_tab_outfits"
-                            "saved" -> "outfits_tab_saved"
-                            "starters" -> "outfits_tab_starters"
-                            else -> "outfits_tab_appearance"
-                        }
-
-                        ScreenSubViewRegistry.SCREEN_CALENDAR -> "calendar_tab_${entry.id}"
-
-                        ScreenSubViewRegistry.SCREEN_ASSET_BLACKLIST -> "blacklist_scope_${entry.id}"
-
-                        ScreenSubViewRegistry.SCREEN_ROUTINES_AND_RULES -> "automation_tab_${entry.id}"
-
-                        ScreenSubViewRegistry.SCREEN_SOUND -> "sound_screen_tab_${entry.id}"
-
-                        ScreenSubViewRegistry.SCREEN_DESTINATIONS -> "destinations_tab_${entry.id}"
-
-                        else -> "subview_tab_${screenKey.lowercase()}_${entry.id}"
-                    }
-                },
-                trailingContent = effectiveTrailingContent,
-            )
+                    },
+                    trailingContent = effectiveTrailingContent,
+                )
+            }
         }
     }
     if (shouldProvideAvailableWidth) {
