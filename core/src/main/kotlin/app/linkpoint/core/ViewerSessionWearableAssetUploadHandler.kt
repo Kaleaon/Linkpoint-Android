@@ -139,7 +139,11 @@ internal fun ViewerSession.commitWearableUpdateAndTransmit(
         invalidationPolicy = invalidationPolicy,
     ) { current, _ ->
         val next = transform(current)
-        WornWearablesStore.MutationDecision(nextWearables = next, result = next, commit = true, transmit = true)
+        if (WornWearablesStore.countWornWearables(next) > WearableType.MAX_WORN_WEARABLES) {
+            WornWearablesStore.MutationDecision(nextWearables = current, result = current, commit = false, transmit = false)
+        } else {
+            WornWearablesStore.MutationDecision(nextWearables = next, result = next, commit = true, transmit = true)
+        }
     }
 }
 
@@ -1456,6 +1460,25 @@ internal suspend fun ViewerSession.saveWearableAsCopyImpl(
             val _ = _notices.tryEmit(ViewerNotice.Error(wearDecision.reason, typedReason = wearDecision.typedReason))
             throw IllegalStateException(wearDecision.reason)
         }
+        val currentWearables = wornWearables.value
+        val currentSlotLayers = currentWearables[wearableType].orEmpty()
+        val replacedLayerCount = when {
+            !wearableType.allowsMultipleLayers -> currentSlotLayers.size
+            existingInSlot != null && currentSlotLayers.any { it.itemId == existingInSlot.itemId } -> 1
+            else -> 0
+        }
+        val projectedTotal = WornWearablesStore.countWornWearables(currentWearables) - replacedLayerCount + 1
+        if (projectedTotal > WearableType.MAX_WORN_WEARABLES) {
+            val msg = "Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once"
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES),
+                    expectedUserError = true,
+                ),
+            )
+            throw IllegalStateException(msg)
+        }
 
         val cleanName = newName.trim().ifBlank { "${wearable.name.ifBlank { wearableType.label }} (Copy)" }.take(63)
         val cleanDesc = wearable.description.ifBlank { "Saved from Linkpoint" }.take(127)
@@ -1509,6 +1532,27 @@ internal suspend fun ViewerSession.saveWearableAsCopyImpl(
             newWorn = newWorn,
             replacedItemId = existingInSlot?.itemId,
         )
+        if (WornWearablesStore.countWornWearables(preSyncWearables) > WearableType.MAX_WORN_WEARABLES) {
+            val msg = "Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once"
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES),
+                    expectedUserError = true,
+                ),
+            )
+            markTerminalState()
+            clearDirtyAppearanceSlot(wearableType, itemIds = savedItemIds)
+            _appearanceSyncState.value = AppearanceSyncState.Failed(
+                failureReason = AppearanceSyncFailureReason.SaveWearableFailed(
+                    isCopy = true,
+                    detail = msg,
+                ),
+                retryable = false,
+                persisted = true,
+            )
+            return@runSessionAppearanceSave newWorn
+        }
         val preSyncLayerPlan = WearableLayerOrderPlanner.plan(preSyncWearables)
         val preSyncSlotOrder = preSyncLayerPlan.orderedTargetIdsBySlot[wearableType]
         val replacedIds = existingInSlot?.itemId?.takeIf { it != newItem.id }?.let { setOf(it) } ?: emptySet()
@@ -1525,15 +1569,57 @@ internal suspend fun ViewerSession.saveWearableAsCopyImpl(
                     preSyncSlotOrder?.let { slot to it }
                 },
             )
-            val updatedWearables = commitWearableUpdateAndTransmit(
+            val updatedWearables = commitWearableMutation(
                 invalidationPolicy = WornWearablesStore.DirtyAppearanceInvalidationPolicy.Preserve,
-            ) { current ->
-                WearableLayerOrderPlanner.planReplacement(
+            ) { current, _ ->
+                val planned = WearableLayerOrderPlanner.planReplacement(
                     currentWearables = current,
                     slot = wearableType,
                     newWorn = newWorn,
                     replacedItemId = existingInSlot?.itemId,
                 )
+                if (WornWearablesStore.countWornWearables(planned) > WearableType.MAX_WORN_WEARABLES) {
+                    WornWearablesStore.MutationDecision(
+                        nextWearables = current,
+                        result = null,
+                        commit = false,
+                        transmit = false,
+                    )
+                } else {
+                    WornWearablesStore.MutationDecision(
+                        nextWearables = planned,
+                        result = planned,
+                        commit = true,
+                        transmit = true,
+                    )
+                }
+            }
+            if (updatedWearables == null) {
+                val cofId = _inventory.value.currentOutfitFolderId()
+                if (cofId != null) {
+                    val _ = appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
+                        cofCoordinator.removeLinksMatching(cofId, setOf(newItem.id))
+                    }
+                }
+                val msg = "Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once"
+                val _ = _notices.tryEmit(
+                    ViewerNotice.Error(
+                        text = msg,
+                        typedReason = SessionNoticeReason.MaxWornWearablesExceeded(WearableType.MAX_WORN_WEARABLES),
+                        expectedUserError = true,
+                    ),
+                )
+                markTerminalState()
+                clearDirtyAppearanceSlot(wearableType, itemIds = savedItemIds)
+                _appearanceSyncState.value = AppearanceSyncState.Failed(
+                    failureReason = AppearanceSyncFailureReason.SaveWearableFailed(
+                        isCopy = true,
+                        detail = msg,
+                    ),
+                    retryable = false,
+                    persisted = true,
+                )
+                return@runSessionAppearanceSave newWorn
             }
             if (wearableType.allowsMultipleLayers) {
                 val postSyncSlotOrder = WearableLayerOrderPlanner.plan(updatedWearables).orderedTargetIdsBySlot[wearableType]
