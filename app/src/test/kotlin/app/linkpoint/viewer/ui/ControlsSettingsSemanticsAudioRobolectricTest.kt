@@ -47,6 +47,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Behavioral Robolectric Compose tests verifying that Controls settings binding chips and
@@ -55,6 +56,7 @@ import org.robolectric.RobolectricTestRunner
  * audio (and haptics for controller hotspots) when activated through Compose semantics.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ControlsSettingsSemanticsAudioRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
