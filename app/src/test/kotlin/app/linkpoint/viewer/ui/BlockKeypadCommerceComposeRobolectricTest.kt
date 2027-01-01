@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.content.Intent
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -114,7 +113,7 @@ class BlockKeypadCommerceComposeRobolectricTest {
     }
 
     @Test
-    fun transactionsBuyAndWebHistoryLaunchGridPortalUrlsDirectlyOnSecondLife() {
+    fun transactionsBuyOpensInViewerSheetAndWebHistoryLaunchesGridPortalOnSecondLife() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val originalGridKey = app.host.prefs.gridKey
         app.host.prefs.gridKey = Grid.AGNI.key
@@ -135,7 +134,7 @@ class BlockKeypadCommerceComposeRobolectricTest {
                 .assertIsDisplayed()
                 .assertTextContains("web portal", substring = true)
 
-            // Open Buy L$ (collapsed into overflow menu on compact phone width) -> launches activeGrid.buyCurrencyUrl directly.
+            // Open Buy L$ (collapsed into overflow menu on compact phone width) -> opens in-viewer BuyLindenSheet on Second Life.
             composeRule.onNodeWithTag("transactions_actions_more_button").assertIsDisplayed().performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("transactions_buy_linden_button").assertIsDisplayed().performClick()
@@ -143,13 +142,25 @@ class BlockKeypadCommerceComposeRobolectricTest {
 
             composeRule.onNodeWithTag("transactions_buy_linden_sheet").assertDoesNotExist()
             composeRule.onNodeWithTag("block_keypad_dialog").assertDoesNotExist()
-            val buyIntent = shadowApp.nextStartedActivity
-            assertNotNull("Expected ACTION_VIEW intent for active grid buyCurrencyUrl", buyIntent)
-            assertEquals(Intent.ACTION_VIEW, buyIntent.action)
-            assertEquals(Grid.AGNI.buyCurrencyUrl, buyIntent.dataString)
-            val _ = composeRule.onNodeWithTag("transactions_status_banner")
-                .assertIsDisplayed()
-                .assertTextContains(Grid.AGNI.label, substring = true)
+            val _ = composeRule.onNodeWithTag("buy_linden_sheet").assertIsDisplayed()
+            composeRule.onNodeWithText("FIN-01-BUY", substring = true).assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("buy_linden_current_balance").assertTextContains("4,250", substring = true)
+            val _ = composeRule.onNodeWithTag("buy_linden_amount_input").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("buy_linden_quote_card").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("buy_linden_preset_500").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("buy_linden_preset_1000").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("buy_linden_preset_2500").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("buy_linden_preset_5000").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+
+            // Selecting a preset updates the in-viewer sheet without launching an external browser.
+            composeRule.onNodeWithTag("buy_linden_preset_2500").performClick()
+            composeRule.waitForIdle()
+            assertNull("In-viewer BuyLindenSheet must not launch a browser intent on preset tap", shadowApp.nextStartedActivity)
+
+            // Dismissing closes the in-viewer sheet cleanly.
+            composeRule.onNodeWithTag("buy_linden_cancel_button").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("buy_linden_sheet").assertDoesNotExist()
 
             // Open Web History -> launches activeGrid.transactionHistoryUrl directly.
             composeRule.onNodeWithTag("transactions_actions_more_button").assertIsDisplayed().performClick()

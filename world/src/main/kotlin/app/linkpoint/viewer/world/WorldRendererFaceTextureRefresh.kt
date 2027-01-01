@@ -144,6 +144,7 @@ internal fun WorldRendererMaterialTextureDelegate.refreshPrimTextures(
             avatarRevealCoordinator.isAttachmentDisplayGated(ownerAvatar.localId)
         val allowLitBlend = isLitBlendAllowed()
         val allowTwoPassBlend = !hud && isTwoPassBlendAllowed(allowLitBlend)
+        val allowLitRefraction = isLitRefractionAllowed()
         val resolvedLocalProbeId = sceneSyncDelegate.resolveObjectLocalProbeId(o, hud)
         val localProbeBucketChanged = !hud && d.appliedLocalProbeId != resolvedLocalProbeId
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
@@ -350,6 +351,8 @@ internal fun WorldRendererMaterialTextureDelegate.refreshPrimTextures(
                 tierPolicy = tierPolicy,
                 rawTransmissionId = rawTransmissionId,
                 rawThicknessId = rawThicknessId,
+                allowLitRefraction = allowLitRefraction,
+                allowExtendedPbrPasses = allowExtendedPbrPasses,
             ) { rawId ->
                 AvatarAppearanceResolver.resolveSecondaryTexture(
                     id = rawId,
@@ -494,10 +497,10 @@ internal fun WorldRendererMaterialTextureDelegate.refreshPrimTextures(
                 fullbright = app?.fullbright == true,
                 isUnlit = pbr?.unlit == true,
                 allowLit = litMaterialSupported,
-                transmissionFactor = pbr?.transmissionFactor ?: 0f,
+                transmissionFactor = if (allowExtendedPbrPasses) pbr?.transmissionFactor ?: 0f else 0f,
                 appliedShaderPath = d.appliedShaderPath[i],
-                allowLitRefraction = isLitRefractionAllowed(),
-                thicknessFactor = pbr?.thicknessFactor ?: 0f,
+                allowLitRefraction = allowLitRefraction && allowExtendedPbrPasses,
+                thicknessFactor = if (allowExtendedPbrPasses) pbr?.thicknessFactor ?: 0f else 0f,
             )
             val bomSkinSssEligible = isNonPbrBomSkinFace(
                 isBom = isBom,

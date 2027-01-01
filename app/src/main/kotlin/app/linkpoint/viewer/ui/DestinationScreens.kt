@@ -51,6 +51,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.BuyLindenSheet
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalEmbeddedInFloater
@@ -547,6 +548,10 @@ fun TransactionsScreen(
     val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val balance by session.balance.collectAsStateWithLifecycle()
+    val customGrids by host.customGrids.collectAsStateWithLifecycle()
+    val activeGrid = remember(host.prefs.gridKey, customGrids) {
+        Grid.byKey(host.prefs.gridKey, customGrids)
+    }
     val notices by rememberHydratedLindenLedgerEntries(host.lindenLedger)
     val sessionNoticeIds by host.lindenLedger.currentSessionNoticeIds.collectAsStateWithLifecycle()
     val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
@@ -565,6 +570,7 @@ fun TransactionsScreen(
     var showRecipientPicker by remember { mutableStateOf(false) }
     var showGuardrailsDialog by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
+    var showBuyLindenSheet by rememberSaveable { mutableStateOf(false) }
     var selectedReceipt by remember { mutableStateOf<PaymentNotice?>(null) }
     var statusBanner by remember { mutableStateOf<TransactionsStatusBanner?>(null) }
     val splitSelection = LocalNonWorldSplitSelection.current
@@ -755,8 +761,12 @@ fun TransactionsScreen(
                             }
                         },
                         onSendLinden = { showRecipientPicker = true },
-                        onBuyLinden = portalUrls.buyCurrencyUrl?.let { url ->
-                            { launchPortalUrl(url, buyPortalLaunchedText, buyPortalErrorText) }
+                        onBuyLinden = when {
+                            activeGrid.helperUri.isNotBlank() -> ({ showBuyLindenSheet = true })
+                            portalUrls.buyCurrencyUrl != null -> ({
+                                launchPortalUrl(portalUrls.buyCurrencyUrl, buyPortalLaunchedText, buyPortalErrorText)
+                            })
+                            else -> null
                         },
                         onWebHistory = portalUrls.transactionHistoryUrl?.let { url ->
                             { launchPortalUrl(url, webHistoryLaunchedText, webHistoryErrorText) }
@@ -897,6 +907,28 @@ fun TransactionsScreen(
         }
     }
 
+    if (showBuyLindenSheet) {
+        BuyLindenSheet(
+            activeGrid = activeGrid,
+            currentBalance = balance,
+            session = session,
+            onDismiss = { showBuyLindenSheet = false },
+            onPurchaseSuccess = { purchasedLinden ->
+                showBuyLindenSheet = false
+                statusBanner = TransactionsStatusBanner(
+                    message = ctx.getString(
+                        app.linkpoint.viewer.uicomponents.R.string.buy_linden_purchase_success,
+                        LocaleFormatters.formatLinden(purchasedLinden),
+                    ),
+                    isError = false,
+                )
+                val _ = runConnectedSessionAction(session) {
+                    session.refreshBalance()
+                }
+            },
+        )
+    }
+
     if (showRecipientPicker) {
         ResidentPickerDialog(
             target = null,
@@ -928,7 +960,7 @@ fun TransactionsScreen(
         ThemedAlertDialog(
             onDismissRequest = { showClearConfirm = false },
             icon = { Icon(LinkpointIcons.Action.ClearList, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text(stringResource(R.string.transactions_clear_history_title)) },
+            title = stringResource(R.string.transactions_clear_history_title),
             text = { Text(stringResource(R.string.transactions_clear_history_message)) },
             confirmButton = {
                 val contentCs = MaterialTheme.colorScheme
@@ -974,7 +1006,7 @@ fun TransactionsScreen(
         ThemedAlertDialog(
             onDismissRequest = { selectedReceipt = null },
             icon = { Icon(LinkpointIcons.World.TransactionReceipt, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            title = { Text(stringResource(R.string.transactions_receipt_title)) },
+            title = stringResource(R.string.transactions_receipt_title),
             text = {
                 val frostedCs = MaterialTheme.colorScheme
                 ThemedCard(

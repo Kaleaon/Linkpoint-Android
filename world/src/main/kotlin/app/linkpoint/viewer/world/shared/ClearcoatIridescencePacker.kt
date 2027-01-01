@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.image.TextureBlockCompressor
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
@@ -344,6 +345,8 @@ fun packClearcoatIridescence(
     iridescenceThicknessTransform: TextureTransform = TextureTransform(),
     maxDimension: Int = 1024,
     generateMipChain: Boolean = true,
+    targetPixelFormat: TexturePixelFormat = TexturePixelFormat.RGBA8,
+    blockCompressor: TextureBlockCompressor? = null,
 ): PackedClearcoatIridescenceResult? {
     if (clearcoatData == null && (iridescenceData == null || iridescenceThicknessData == null)) {
         return null
@@ -565,15 +568,40 @@ fun packClearcoatIridescence(
         }
     }
 
-    val levels = if (generateMipChain) {
-        buildLinearBoxMipChain(outBytes, outW, outH, outChannels)
+    val compressedLevels = if (generateMipChain && blockCompressor != null && isSupportedSyntheticPbrCompressedFormat(targetPixelFormat)) {
+        val topDownRgba = if (useRgba8) {
+            flipBottomUpRgbaToTopDown(outBytes, outW, outH)
+        } else {
+            expandBottomUpRg8ToTopDownRgba8(outBytes, outW, outH)
+        }
+        compressSyntheticPbrMipChain(
+            rgbaTopDown = topDownRgba,
+            width = outW,
+            height = outH,
+            targetFormat = targetPixelFormat,
+            usage = TextureUsage.LINEAR_DATA,
+            blockCompressor = blockCompressor,
+        )
     } else {
-        listOf(outBytes)
+        null
     }
-    var totalBytes = 0L
-    for (level in levels) {
-        totalBytes += level.size.toLong()
+    val levels: List<ByteArray>
+    val outputPixelFormat: TexturePixelFormat
+    val outputIsTopDown: Boolean
+    if (compressedLevels != null) {
+        levels = compressedLevels
+        outputPixelFormat = targetPixelFormat
+        outputIsTopDown = true
+    } else {
+        levels = if (generateMipChain) {
+            buildLinearBoxMipChain(outBytes, outW, outH, outChannels)
+        } else {
+            listOf(outBytes)
+        }
+        outputPixelFormat = if (useRgba8) TexturePixelFormat.RGBA8 else TexturePixelFormat.RG8
+        outputIsTopDown = false
     }
+    val totalBytes = computeMipChainBytes(levels)
     val packedData = TextureData(
         width = outW,
         height = outH,
@@ -582,9 +610,9 @@ fun packClearcoatIridescence(
         isFullyTransparent = false,
         isPreviewMip = false,
         targetMaxDimension = max(outW, outH),
-        pixelFormat = if (useRgba8) TexturePixelFormat.RGBA8 else TexturePixelFormat.RG8,
+        pixelFormat = outputPixelFormat,
         usage = TextureUsage.LINEAR_DATA,
-        isTopDown = false,
+        isTopDown = outputIsTopDown,
     )
     return PackedClearcoatIridescenceResult(
         data = packedData,
@@ -712,7 +740,13 @@ class ClearcoatIridescencePackCache(
     ownsScope: Boolean = true,
     initialMaxConcurrentWorkers: Int = SharedTextureStreamer.workerCountForDeviceTier(DeviceTier.STANDARD),
     workerPermitLimiter: SplitPackWorkerPermitLimiter = SplitPackWorkerPermitLimiter(initialMaxConcurrentWorkers),
+    targetPixelFormat: TexturePixelFormat = TexturePixelFormat.RGBA8,
+    blockCompressor: TextureBlockCompressor? = null,
 ) {
+    private val compressionLock = Any()
+    private var activeTargetPixelFormat: TexturePixelFormat = targetPixelFormat
+    private var activeBlockCompressor: TextureBlockCompressor? = blockCompressor
+
     private val delegate = AsyncSplitPackCache<ClearcoatIridescencePackKey, PackedClearcoatIridescenceResult>(
         maxEntries = maxEntries,
         maxBytes = maxBytes,
@@ -767,6 +801,9 @@ class ClearcoatIridescencePackCache(
         } else {
             null
         }
+        val (targetFormat, compressor) = synchronized(compressionLock) {
+            activeTargetPixelFormat to activeBlockCompressor
+        }
         packClearcoatIridescence(
             clearcoatData = ccData,
             clearcoatTransform = k.clearcoatTransform,
@@ -775,7 +812,38 @@ class ClearcoatIridescencePackCache(
             iridescenceThicknessData = thickData,
             iridescenceThicknessTransform = k.iridescenceThicknessTransform,
             maxDimension = k.targetMaxDimension,
+            targetPixelFormat = targetFormat,
+            blockCompressor = compressor,
         )
+    }
+
+    /**
+     * Configures background block compression for newly packed clearcoat+iridescence textures.
+     * Clears cached entries and cancels stale in-flight jobs whenever the effective output pixel
+     * format changes (e.g. across Filament <-> OpenGL ES backend swaps).
+     */
+    fun configureCompression(
+        targetPixelFormat: TexturePixelFormat,
+        blockCompressor: TextureBlockCompressor?,
+    ) {
+        val shouldClear = synchronized(compressionLock) {
+            val previousEffective = resolveEffectiveSyntheticPbrTargetFormat(
+                targetFormat = activeTargetPixelFormat,
+                blockCompressor = activeBlockCompressor,
+                fallbackUncompressedFormat = TexturePixelFormat.RGBA8,
+            )
+            val nextEffective = resolveEffectiveSyntheticPbrTargetFormat(
+                targetFormat = targetPixelFormat,
+                blockCompressor = blockCompressor,
+                fallbackUncompressedFormat = TexturePixelFormat.RGBA8,
+            )
+            activeTargetPixelFormat = targetPixelFormat
+            activeBlockCompressor = blockCompressor
+            previousEffective != nextEffective
+        }
+        if (shouldClear) {
+            clear()
+        }
     }
 
     fun evictBySourceTextureId(sourceId: UUID): Int = delegate.evictWhere { it.referencesSourceTexture(sourceId) }

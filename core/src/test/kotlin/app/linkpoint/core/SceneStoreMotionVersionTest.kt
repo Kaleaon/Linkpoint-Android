@@ -11,6 +11,7 @@ import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
@@ -597,6 +598,194 @@ class SceneStoreMotionVersionTest {
                     ObjectPackets.terse(localId = unknownId, pos = Vec3(10f, 10f, 25f), state = 0x32),
                 ),
             ),
+        )
+    }
+
+    @Test
+    fun terseAttachmentPointTransitionsReindexAnimeshAndPopulateMotionQueues() {
+        fun encodeState(pointId: Int): Int = ((pointId and 0x0F) shl 4) or ((pointId and 0xF0) shr 4)
+
+        val store = SceneStore()
+        val avatarLocalId = 42L
+        val animeshRootId = 2001L
+        val animeshChildId = 2002L
+        val meshAssetId = UUID(40, 1)
+
+        store.putForTest(
+            SimObject(
+                localId = avatarLocalId,
+                fullId = UUID(40, avatarLocalId),
+                pcode = PCode.AVATAR,
+                position = Vec3(128f, 128f, 25f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+            ),
+        )
+        store.putForTest(
+            SimObject(
+                localId = animeshRootId,
+                fullId = UUID(40, animeshRootId),
+                parentId = avatarLocalId,
+                attachmentPoint = 1, // Chest (body slot)
+                pcode = PCode.PRIM,
+                isAnimesh = true,
+                position = Vec3.ZERO,
+                rotation = Quat.IDENTITY,
+                scale = Vec3(0.5f, 0.5f, 0.5f),
+            ),
+        )
+        store.putForTest(
+            SimObject(
+                localId = animeshChildId,
+                fullId = UUID(40, animeshChildId),
+                parentId = animeshRootId,
+                attachmentPoint = 0,
+                pcode = PCode.PRIM,
+                isAnimesh = false,
+                sculpt = SculptInfo(meshAssetId, type = 5),
+                position = Vec3(0f, 0f, 0.25f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(0.5f, 0.5f, 0.5f),
+            ),
+        )
+        store.clearMotionDirty(SceneStore.MotionConsumer.FILAMENT)
+        store.clearMotionDirty(SceneStore.MotionConsumer.GLES)
+
+        assertTrue(store.isIndexedAnimeshRoot(animeshRootId))
+        assertEquals(listOf(animeshRootId), store.animeshObjects().map { it.localId })
+
+        // Terse body -> HUD transition removes root from animeshIds and records root + child in motion queues.
+        assertTrue(
+            store.process(
+                Received(
+                    Msg.ImprovedTerseObjectUpdate,
+                    ObjectPackets.terse(
+                        localId = animeshRootId,
+                        pos = Vec3(0.1f, 0f, 0f),
+                        state = encodeState(AttachmentPoint.HUD_CENTER),
+                    ),
+                ),
+            ).isEmpty(),
+        )
+        assertEquals(AttachmentPoint.HUD_CENTER, store.get(animeshRootId)?.attachmentPoint)
+        assertFalse(store.isIndexedAnimeshRoot(animeshRootId))
+        assertTrue(store.animeshObjects().isEmpty())
+        assertEquals(
+            setOf(animeshRootId, animeshChildId),
+            store.drainMotionDirty(SceneStore.MotionConsumer.FILAMENT).localIds.toSet(),
+        )
+        assertEquals(
+            setOf(animeshRootId, animeshChildId),
+            store.drainMotionDirty(SceneStore.MotionConsumer.GLES).localIds.toSet(),
+        )
+
+        // Terse HUD -> body transition adds root back to animeshIds and records root + child in motion queues.
+        assertTrue(
+            store.process(
+                Received(
+                    Msg.ImprovedTerseObjectUpdate,
+                    ObjectPackets.terse(
+                        localId = animeshRootId,
+                        pos = Vec3(0.2f, 0f, 0f),
+                        state = encodeState(4), // Right Shoulder
+                    ),
+                ),
+            ).isEmpty(),
+        )
+        assertEquals(4, store.get(animeshRootId)?.attachmentPoint)
+        assertTrue(store.isIndexedAnimeshRoot(animeshRootId))
+        assertEquals(listOf(animeshRootId), store.animeshObjects().map { it.localId })
+        assertEquals(
+            setOf(animeshRootId, animeshChildId),
+            store.drainMotionDirty(SceneStore.MotionConsumer.FILAMENT).localIds.toSet(),
+        )
+        assertEquals(
+            setOf(animeshRootId, animeshChildId),
+            store.drainMotionDirty(SceneStore.MotionConsumer.GLES).localIds.toSet(),
+        )
+    }
+
+    @Test
+    fun terseZeroAttachmentPointExcludesDetachedRootFromBodyAttachmentsWhileRetainingValidLinksetChildren() {
+        val store = SceneStore()
+        val avatarLocalId = 50L
+        val detachedRootId = 3001L
+        val detachedChildId = 3002L
+        val validRootId = 3011L
+        val validChildId = 3012L
+
+        store.putForTest(
+            SimObject(
+                localId = avatarLocalId,
+                fullId = UUID(50, avatarLocalId),
+                pcode = PCode.AVATAR,
+                position = Vec3(128f, 128f, 25f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+            ),
+        )
+        store.putForTest(
+            SimObject(
+                localId = detachedRootId,
+                fullId = UUID(50, detachedRootId),
+                parentId = avatarLocalId,
+                attachmentPoint = 1, // Chest
+                attachItemId = UUID(51, detachedRootId),
+                pcode = PCode.PRIM,
+            ),
+        )
+        store.putForTest(
+            SimObject(
+                localId = detachedChildId,
+                fullId = UUID(50, detachedChildId),
+                parentId = detachedRootId,
+                attachmentPoint = 0,
+                pcode = PCode.PRIM,
+            ),
+        )
+        store.putForTest(
+            SimObject(
+                localId = validRootId,
+                fullId = UUID(50, validRootId),
+                parentId = avatarLocalId,
+                attachmentPoint = 2, // Skull
+                attachItemId = UUID(51, validRootId),
+                pcode = PCode.PRIM,
+            ),
+        )
+        store.putForTest(
+            SimObject(
+                localId = validChildId,
+                fullId = UUID(50, validChildId),
+                parentId = validRootId,
+                attachmentPoint = 0,
+                pcode = PCode.PRIM,
+            ),
+        )
+
+        assertEquals(
+            setOf(detachedRootId, detachedChildId, validRootId, validChildId),
+            store.bodyAttachmentsOf(avatarLocalId).map { it.localId }.toSet(),
+        )
+
+        // Terse update clears attachmentPoint to 0 before KillObject arrives.
+        assertTrue(
+            store.process(
+                Received(
+                    Msg.ImprovedTerseObjectUpdate,
+                    ObjectPackets.terse(
+                        localId = detachedRootId,
+                        pos = Vec3.ZERO,
+                        state = 0,
+                    ),
+                ),
+            ).isEmpty(),
+        )
+
+        // Detached root and its linked child are immediately excluded, while valid body attachment root + child remain.
+        assertEquals(
+            setOf(validRootId, validChildId),
+            store.bodyAttachmentsOf(avatarLocalId).map { it.localId }.toSet(),
         )
     }
 }

@@ -68,7 +68,6 @@ import app.linkpoint.viewer.ui.components.MovableReflowRowOrColumn
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -399,16 +398,11 @@ internal fun SettingsControlsPanel(
             worldHapticsIntensity = worldHapticsIntensity,
             worldHapticsQuietMode = worldHapticsQuietMode,
         )
-        ThemedCard(
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            val contentCs = MaterialTheme.colorScheme
-            Text(
-                text = viewerStringResource("shell_more_controller_l_stick_move_r", "Controller: L-Stick Move · R-Stick Camera · Jump %1\$s · Fly %2\$s", jumpPad, flyPad),
-                style = MaterialTheme.typography.labelSmall,
-                color = contentCs.onSurfaceVariant,
-            )
-        }
+        Text(
+            text = viewerStringResource("shell_more_controller_l_stick_move_r", "Controller: L-Stick Move · R-Stick Camera · Jump %1\$s · Fly %2\$s", jumpPad, flyPad),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         ThemedButton(
             onClick = onOpenControls,
             shape = buttonShape,

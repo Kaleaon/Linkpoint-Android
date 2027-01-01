@@ -8,6 +8,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import app.linkpoint.core.audio.MediaFilterSnapshot
+import app.linkpoint.core.commerce.CurrencyQuote
+import app.linkpoint.core.commerce.CurrencyQuoteResult
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.AvatarClassifiedDetail
 import app.linkpoint.core.model.AvatarGroupEntry
 import app.linkpoint.core.model.EventDirectoryInfo
@@ -30,6 +33,7 @@ import app.linkpoint.viewer.input.GamepadButtonSpec
 import app.linkpoint.viewer.input.GamepadZone
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.theme.EditableThemeToken
+import app.linkpoint.viewer.ui.components.BuyLindenSheet
 import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.qr.QrPhotoPickerFallbackDialog
@@ -1439,6 +1443,34 @@ internal object OverlayRegistryEmbeddedEntries {
                     selectedCount = 3,
                     skippedProtectedCount = 1,
                     onConfirm = {},
+                    onDismiss = {},
+                )
+            },
+        ),
+        ConcreteOverlayEntry(
+            surfaceId = "buy_linden_sheet",
+            displayName = "Buy Linden Dollars Sheet",
+            relativeFilePath = "BuyLindenSheet.kt",
+            composableSymbol = "BuyLindenSheet",
+            archetype = OverlayArchetype.COMMERCE_CONFIRMATION_MODAL,
+            rootTag = "buy_linden_sheet",
+            rendersAsDialog = true,
+            content = { _ ->
+                BuyLindenSheet(
+                    activeGrid = Grid.AGNI,
+                    currentBalance = 1250,
+                    shortfallAmountLinden = 1250,
+                    purchaseContextLabel = "Sky Penthouse Parcel",
+                    quoteFetcher = { _, amount, _ ->
+                        CurrencyQuoteResult.Success(
+                            CurrencyQuote(
+                                estimatedCostCents = 532,
+                                currencyBuy = amount,
+                            ),
+                        )
+                    },
+                    quoteDebounceMs = 0L,
+                    onPurchaseSuccess = {},
                     onDismiss = {},
                 )
             },

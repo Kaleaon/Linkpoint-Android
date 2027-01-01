@@ -219,6 +219,13 @@ internal object DefaultGlesShadowPassGlOps : GlesShadowPassGlOps {
     override fun glBindTexture(target: Int, texture: Int) = GLES20.glBindTexture(target, texture)
 }
 
+/** Read-only redraw eligibility summary for GLES projector shadow arbitration. */
+internal data class GlesProjectorShadowEligibility(
+    val eligible: Boolean,
+    val slotCount: Int = 1,
+    val missingTarget: Boolean = false,
+)
+
 /**
  * Owns the dedicated tier-scaled (`2 * slotSize x slotSize`) OpenGL ES 3.0 depth-only shadow atlas
  * FBO/texture and dual-slot dirty-cache state for up to two active [SpotProjector]s.
@@ -263,6 +270,75 @@ internal class GlesProjectorShadowPass(
             depthBytesPerPixel = depthBytesPerPixel,
         )
     val viewProjMatrix: FloatArray get() = lightViewProj
+
+    /** Number of consecutive reuse/deferred frames since the last projector shadow atlas redraw. */
+    val framesSinceRedraw: Int get() = framesSinceLastRedraw
+
+    /**
+     * Read-only eligibility check for projector shadow atlas redraws without allocating targets,
+     * binding FBOs, or mutating cache counters.
+     */
+    fun evaluateRedrawEligibility(
+        depthProgram: GlesProgram?,
+        primaryProjector: SpotProjector?,
+        secondaryProjector: SpotProjector? = null,
+        shadowDetail: Int,
+        shadowResolutionScale: Float = 1f,
+        batterySaverEnabled: Boolean,
+        renderTerrain: Boolean,
+        allowSpotShadows: Boolean = true,
+        sunCascadeReduction: Int,
+        gpuOverloaded: Boolean,
+        deviceTier: DeviceTier,
+        structuralVersion: Long,
+        hasDynamicSceneMotion: Boolean,
+    ): GlesProjectorShadowEligibility {
+        if (!shouldRenderGlesProjectorShadowMap(
+                isEs3 = isEs3,
+                hasActiveProjector = primaryProjector != null,
+                shadowDetail = shadowDetail,
+                batterySaverEnabled = batterySaverEnabled,
+                gpuOverloaded = gpuOverloaded,
+                allowSpotShadows = allowSpotShadows,
+                sunCascadeReduction = sunCascadeReduction,
+                deviceTier = deviceTier,
+            ) || primaryProjector == null || depthProgram == null
+        ) {
+            return GlesProjectorShadowEligibility(eligible = false)
+        }
+        val targetSlotSize = resolveGlesProjectorShadowSlotSize(
+            deviceTier = deviceTier,
+            shadowDetail = shadowDetail,
+            shadowResolutionScale = shadowResolutionScale,
+            gpuOverloaded = gpuOverloaded,
+            batterySaverEnabled = batterySaverEnabled,
+        )
+        val slotCount = if (secondaryProjector != null) GlesShaderCatalog.MAX_SPOT_PROJECTORS else 1
+        val hasValidTarget = fbo != 0 && depthTex != 0
+        val targetNeedsRealloc = !hasValidTarget || allocatedSlotSize != targetSlotSize
+        val missingTarget = !slotCache.isValid || targetNeedsRealloc
+        val poseOrFrustumChanged = slotCache.hasChanged(
+            slotCount = slotCount,
+            primaryProjector = primaryProjector,
+            secondaryProjector = secondaryProjector,
+        )
+        val mustRedraw = shouldRedrawGlesProjectorShadowMap(
+            hasValidCachedShadow = slotCache.isValid && hasValidTarget,
+            targetReallocated = targetNeedsRealloc,
+            framesSinceLastRedraw = framesSinceLastRedraw + 1,
+            structuralVersionChanged = structuralVersion != lastStructuralVersion,
+            terrainVisibilityChanged = renderTerrain != lastRenderTerrain,
+            projectorPoseOrFrustumChanged = poseOrFrustumChanged,
+            hasDynamicSceneMotion = hasDynamicSceneMotion,
+            deviceTier = deviceTier,
+            sunCascadeReduction = sunCascadeReduction,
+        )
+        return GlesProjectorShadowEligibility(
+            eligible = mustRedraw,
+            slotCount = slotCount,
+            missingTarget = missingTarget,
+        )
+    }
 
     /**
      * Renders a dedicated tier-scaled `2 * slotSize x slotSize` perspective depth shadow atlas for
@@ -312,6 +388,7 @@ internal class GlesProjectorShadowPass(
         textureAnimFrameIndex: Long = 0L,
         textureAnimStepDivisor: Int = SharedTextureAnimPolicy.FULL_STEP_DIVISOR,
         maxTextureAnimDistanceMeters: Float = Float.POSITIVE_INFINITY,
+        allowRedraw: Boolean = true,
     ) {
         activeThisFrame = false
         redrawnThisFrame = false
@@ -335,6 +412,17 @@ internal class GlesProjectorShadowPass(
             return
         }
 
+        val slotCount = if (secondaryProjector != null) GlesShaderCatalog.MAX_SPOT_PROJECTORS else 1
+        if (!allowRedraw) {
+            if (slotCache.isValid && fbo != 0 && depthTex != 0) {
+                framesSinceLastRedraw++
+                val reusableSlots = minOf(slotCount, slotCache.slotCount).coerceAtLeast(0)
+                activeSlotCount = reusableSlots
+                activeThisFrame = reusableSlots > 0
+            }
+            return
+        }
+
         val targetSlotSize = resolveGlesProjectorShadowSlotSize(
             deviceTier = deviceTier,
             shadowDetail = shadowDetail,
@@ -351,7 +439,6 @@ internal class GlesProjectorShadowPass(
         }
         val targetReallocated = fbo != prevFbo || depthTex != prevTex || allocatedSlotSize != prevSlotSize
 
-        val slotCount = if (secondaryProjector != null) GlesShaderCatalog.MAX_SPOT_PROJECTORS else 1
         val elapsedFrames = framesSinceLastRedraw + 1
         val poseOrFrustumChanged = slotCache.hasChanged(
             slotCount = slotCount,

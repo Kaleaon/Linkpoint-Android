@@ -30,16 +30,21 @@ data class OutfitLinkPlan(
  * flows. Resolves COF entries with [InventoryState.validatedLinkTargetId] and filters out
  * `NULL_UUID`, null `assetId`, cyclic `AT_LINK` chains, [confirmedMissingItemIds], and resolved
  * read-only Library items (wearables, attachments, and gestures) without blocking on network
- * fetches for valid unloaded targets. Also reconciles COF gesture links against [activeGestures],
- * omitting inactive or Library gesture links and appending active non-Library gestures that lack
- * a COF link.
+ * fetches for valid unloaded targets. Also reconciles COF gesture links against [activeGestures]
+ * and, when [liveWornAttachments] is supplied, reconciles COF object/mesh attachment links against
+ * live permanent worn attachments, omitting detached links and appending worn non-Library
+ * attachments that lack a COF link.
  */
 object OutfitLinkPlanner {
     private const val ASSET_TYPE_LINK: Int = 24
     private const val ASSET_TYPE_LINK_FOLDER: Int = 25
     private const val ASSET_TYPE_CLOTHING: Int = 5
+    private const val ASSET_TYPE_OBJECT: Int = 6
     private const val ASSET_TYPE_BODYPART: Int = 13
     private const val ASSET_TYPE_GESTURE: Int = 21
+    private const val ASSET_TYPE_MESH: Int = 49
+    private const val INV_TYPE_OBJECT: Int = 6
+    private const val INV_TYPE_ATTACHMENT: Int = 17
     private const val INV_TYPE_WEARABLE: Int = 18
     private const val INV_TYPE_GESTURE: Int = 20
 
@@ -49,6 +54,7 @@ object OutfitLinkPlanner {
         wornWearables: Map<WearableType, List<WornWearable>>,
         confirmedMissingItemIds: Set<UUID>,
         activeGestures: List<ActiveGesture> = emptyList(),
+        liveWornAttachments: List<LiveWornAttachment>? = null,
         resolveWearableSlot: (InventoryItem, InventoryState) -> WearableType?,
     ): OutfitLinkPlan {
         val wornItems = if (cofId != null) inventory.items[cofId].orEmpty() else emptyList()
@@ -65,8 +71,25 @@ object OutfitLinkPlanner {
                 }
             }
         }
+        val liveAttachmentIds = if (liveWornAttachments != null) {
+            HashSet<UUID>(liveWornAttachments.size * 2).apply {
+                for (attachment in liveWornAttachments) {
+                    if (attachment.itemId != Messages.NULL_UUID) {
+                        this += attachment.itemId
+                        inventory.findItem(attachment.itemId)?.let { item ->
+                            val resolvedTargetId = inventory.validatedLinkTargetId(item)
+                            if (resolvedTargetId != null) {
+                                this += resolvedTargetId
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            null
+        }
         val desiredLinksByTarget = LinkedHashMap<UUID, AisLinkRequest>(
-            wornItems.size + wornWearables.size + activeGestures.size,
+            wornItems.size + wornWearables.size + activeGestures.size + (liveWornAttachments?.size ?: 0),
         )
         val desiredWearableDescriptions = HashMap<UUID, String>()
         var skippedBrokenLinkCount = 0
@@ -87,6 +110,15 @@ object OutfitLinkPlanner {
             ) {
                 continue
             }
+            val wearableSlot = resolveWearableSlot(item, inventory)
+            if (liveAttachmentIds != null &&
+                (effType == ASSET_TYPE_OBJECT || effType == ASSET_TYPE_MESH) &&
+                wearableSlot == null &&
+                targetId !in liveAttachmentIds &&
+                item.id !in liveAttachmentIds
+            ) {
+                continue
+            }
             if (inventory.isLibraryItem(resolved)) {
                 skippedLibraryTargetIds += targetId
                 continue
@@ -97,7 +129,6 @@ object OutfitLinkPlanner {
                 ASSET_TYPE_GESTURE -> INV_TYPE_GESTURE
                 else -> resolved.invType
             }
-            val wearableSlot = resolveWearableSlot(item, inventory)
             val linkDescription = WearableLayerOrderPlanner.resolveLinkDescription(
                 slot = wearableSlot,
                 targetId = targetId,
@@ -181,6 +212,43 @@ object OutfitLinkPlanner {
                 name = label,
                 description = resolved?.description ?: "",
             )
+        }
+
+        if (liveWornAttachments != null) {
+            for (attachment in liveWornAttachments) {
+                if (attachment.itemId == Messages.NULL_UUID) continue
+                val invItem = inventory.findItem(attachment.itemId)
+                val resolved = invItem?.let { inventory.resolveItem(it) }
+                if (resolved != null && inventory.isLibraryItem(resolved)) {
+                    skippedLibraryTargetIds += (inventory.validatedLinkTargetId(invItem) ?: attachment.itemId)
+                    continue
+                }
+                val targetId = if (invItem != null) {
+                    inventory.validatedLinkTargetId(invItem) ?: continue
+                } else {
+                    attachment.itemId
+                }
+                if (targetId == Messages.NULL_UUID ||
+                    (targetId in confirmedMissingItemIds && inventory.findItem(targetId) == null) ||
+                    targetId in desiredLinksByTarget
+                ) {
+                    continue
+                }
+                if (invItem != null && resolveWearableSlot(invItem, inventory) != null) continue
+                val linkInvType = when (resolved?.invType) {
+                    INV_TYPE_ATTACHMENT -> INV_TYPE_ATTACHMENT
+                    else -> INV_TYPE_OBJECT
+                }
+                val label = resolved?.name?.ifBlank { attachment.name }?.ifBlank { "Attachment" }
+                    ?: attachment.name.ifBlank { "Attachment" }
+                desiredLinksByTarget[targetId] = AisLinkRequest(
+                    targetId = targetId.toString(),
+                    assetType = ASSET_TYPE_LINK,
+                    invType = linkInvType,
+                    name = label,
+                    description = resolved?.description ?: "",
+                )
+            }
         }
 
         return OutfitLinkPlan(
