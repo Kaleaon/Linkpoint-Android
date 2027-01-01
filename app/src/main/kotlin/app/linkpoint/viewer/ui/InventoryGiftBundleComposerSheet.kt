@@ -29,7 +29,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -77,6 +76,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -801,7 +801,7 @@ internal fun InventoryGiftBundleComposerContent(
                         val rowModifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 52.dp)
-                            .alpha(if (entry.isBlocked) 0.55f else 1f)
+                            .themedEnabledState(!entry.isBlocked)
                             .then(
                                 if (entry.isShareable && !isDelivering) {
                                     Modifier.clickable(role = Role.Checkbox) {
@@ -1141,7 +1141,7 @@ internal fun InventoryGiftBundleComposerContent(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .alpha(if (isRowEnabled) 1f else 0.5f)
+                                        .themedEnabledState(isRowEnabled)
                                         .clickable(
                                             enabled = isRowEnabled,
                                             role = Role.Checkbox,
