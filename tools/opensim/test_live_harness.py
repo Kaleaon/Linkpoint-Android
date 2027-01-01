@@ -581,9 +581,23 @@ class ReportJunitTest(unittest.TestCase):
             self.assertIn("new_supported_op", out.getvalue())
 
     def test_report_junit_forwards_100ms_noise_floor_and_fails_multi_hundred_ms_regressions(self):
+        # Default MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS is 50.0ms (bounded by MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS).
         self.assertAlmostEqual(
             report_junit.resolve_latency_noise_floor(
                 29.0, default_min_delta=250.0, min_delta_rel_cap=0.15
+            ),
+            50.0,
+        )
+        # Explicit min_abs_floor is forwarded through the tools/opensim wrapper and bounded to 50.0ms.
+        self.assertAlmostEqual(
+            report_junit.resolve_latency_noise_floor(
+                29.0, default_min_delta=250.0, min_delta_rel_cap=0.15, min_abs_floor=0.0
+            ),
+            4.35,
+        )
+        self.assertAlmostEqual(
+            report_junit.resolve_latency_noise_floor(
+                29.0, default_min_delta=250.0, min_delta_rel_cap=0.15, min_abs_floor=100.0
             ),
             50.0,
         )

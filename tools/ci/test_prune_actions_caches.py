@@ -148,6 +148,20 @@ class PruneActionsCachesTest(unittest.TestCase):
         self.assertEqual(reasons[5], "superseded-gradle-build-cache:wear-test")
         self.assertEqual(reasons[7], "legacy-gradle-build-cache-scope")
 
+    def test_app_build_bench_and_publish_caches_share_canonical_app_build_scope(self) -> None:
+        caches = [
+            _cache(101, "gradle-build-cache-v2-Linux-app-build-aaa1111-1", created_at="2026-12-21T01:00:00Z"),
+            _cache(102, "gradle-build-cache-v2-Linux-app-build-bench-bbb2222-1", created_at="2026-12-22T01:00:00Z"),
+            _cache(103, "gradle-build-cache-v2-Linux-app-build-publish-ccc3333-1", created_at="2026-12-22T02:00:00Z"),
+        ]
+
+        candidates = select_caches_to_delete(caches)
+        deleted_ids = {c.cache_id for c in candidates}
+        self.assertEqual(deleted_ids, {101, 102})
+        reasons = {c.cache_id: c.reason for c in candidates}
+        self.assertEqual(reasons[101], "superseded-gradle-build-cache:app-build")
+        self.assertEqual(reasons[102], "superseded-gradle-build-cache:app-build")
+
     def test_prunes_legacy_zombie_and_superseded_gradle_home_and_subcaches(self) -> None:
         self.assertEqual(CANONICAL_SETUP_GRADLE_JOBS, ("app-checks",))
         self.assertEqual(CANONICAL_SETUP_GRADLE_JOB, "app-checks")

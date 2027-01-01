@@ -3145,7 +3145,8 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             self.assertEqual(live_outputs.get("benchmarks"), "false")
 
         audit_text = (self.REPO_ROOT / ".github/workflows/pr-audit.yml").read_text(encoding="utf-8")
-        self.assertIn("cron: '*/30 * * * *'", audit_text)
+        self.assertIn("cron: '25 * * * *'", audit_text)
+        self.assertNotIn("cron: '*/30 * * * *'", audit_text)
         self.assertNotIn("cron: '0 * * * *'", audit_text)
         self.assertNotIn("  pull_request:\n", audit_text)
         self.assertIn("  pull_request_review:\n", audit_text)
@@ -3479,13 +3480,22 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             for job_id in fast_wave_needs
         )
         self.assertIn("app-lint-release", jobs, "Expected dedicated Stage 2 'app-lint-release' job in reusable-verify.yml")
+        self.assertIn("lib-lint-release", jobs, "Expected dedicated Stage 2 'lib-lint-release' job in reusable-verify.yml")
         self.assertEqual(
             jobs["app-lint-release"].get("needs"),
             ["detect-changes", *fast_wave_needs, "app-build"],
         )
         self.assertEqual(
+            jobs["lib-lint-release"].get("needs"),
+            ["detect-changes", *fast_wave_needs, "app-build"],
+        )
+        self.assertEqual(
             jobs["app-lint-release"].get("if"),
             f"${{{{ !cancelled() && needs.detect-changes.result == 'success' && {fast_wave_if} && (needs.app-build.result == 'success' || needs.app-build.result == 'skipped') && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}}}",
+        )
+        self.assertEqual(
+            jobs["lib-lint-release"].get("if"),
+            jobs["app-lint-release"].get("if"),
         )
         release_lint_uses = [str(step.get("uses") or "") for step in jobs["app-lint-release"].get("steps", [])]
         self.assertIn("./.github/actions/setup-android-sdk", release_lint_uses)
@@ -3552,6 +3562,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn("lib-lint-debug", verify_gate_needs)
         self.assertIn("app-lint-debug", verify_gate_needs)
         self.assertIn("app-lint-release", verify_gate_needs)
+        self.assertIn("lib-lint-release", verify_gate_needs)
         self.assertIn("app-macrobenchmark", verify_gate_needs)
         verify_gate_steps = jobs["verify-gate"].get("steps", [])
         verify_gate_env = verify_gate_steps[0].get("env", {}) if verify_gate_steps else {}
@@ -3581,6 +3592,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn('check_job "lib-lint-debug"', verify_gate_runs)
         self.assertIn('check_job "app-lint-debug"', verify_gate_runs)
         self.assertIn('check_job "app-lint-release"', verify_gate_runs)
+        self.assertIn('check_job "lib-lint-release"', verify_gate_runs)
         self.assertIn('check_job "app-macrobenchmark"', verify_gate_runs)
         self.assertIn('check_job "ci-helper-tests"', verify_gate_runs)
 

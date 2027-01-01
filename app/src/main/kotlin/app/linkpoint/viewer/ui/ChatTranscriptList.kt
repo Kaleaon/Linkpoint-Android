@@ -633,7 +633,7 @@ internal fun TranscriptList(
                             onClick = openActions,
                             onLongClick = openActions,
                         )
-                        .padding(horizontal = 4.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.microSpacing)
                         .testTag("${rowTestTagPrefix}actions_${msg.id}"),
                 ) {
                     Text(
@@ -646,14 +646,14 @@ internal fun TranscriptList(
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     if (!isMuted && primarySet != null) {
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         ContactSetBadge(
                             set = primarySet,
                             modifier = Modifier.testTag("chat_set_badge_${msg.id}"),
                         )
                     }
                     if (time != null) {
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(
                             text = "· $time",
                             style = MaterialTheme.typography.labelSmall,
@@ -664,7 +664,7 @@ internal fun TranscriptList(
                         )
                     }
                     if (isKeywordMatch) {
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         KeywordAlertBadge(
                             style = resolvedAlertStyle,
                             modifier = Modifier.testTag("chat_keyword_alert_badge_${msg.id}"),
