@@ -1,13 +1,13 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/skin-contracts-schema.v2.json",
   "schemaVersion": 2,
-  "sourceCommit": "bc20458f12e6dc16cd959977c507f8ddc2514ddb",
-  "contentHash": "sha256:66c31d442dc0287a599b22029b4e6d629c5ca86858467ce781a3340af3aae4c8",
-  "sourceContentHash": "sha256:66c31d442dc0287a599b22029b4e6d629c5ca86858467ce781a3340af3aae4c8",
+  "sourceCommit": "a38cd4d073a87de4a88b343e044216b9b90a38c5",
+  "contentHash": "sha256:264b4be2cca775221b9c1e66f64bab263bb0721d6b9ee7e9eda2a82f2907431c",
+  "sourceContentHash": "sha256:264b4be2cca775221b9c1e66f64bab263bb0721d6b9ee7e9eda2a82f2907431c",
   "metadata": {
     "id": "linkpoint-skin-contracts-v2",
-    "name": "Linkpoint Canonical Skin-Control, Chamfer, Border-Floor, Contrast, Search-Preset, Adaptive Layout & AGSL Shader Contracts (v2)",
-    "description": "Canonical cross-platform behavioral contracts (v2) combining all 6 SkinControlProfile axes (96 interactive control variants), all 21 NavChrome per-pack control profiles, 3 ChamferMode geometry policies, controlBorderFloorPolicy, searchInputPreset, AGSL shader contracts, and declarative rules for ThemedInlineStatusBanner, tactile bevel forwarding surfaces, Mac Aqua / Liquid Glass / Pip-Boy contrast policies, ThemedButtonStateSemantics, ThemedTextFieldErrorPolicy, and adaptive layouts.",
+    "name": "Linkpoint Canonical Skin-Control, Chamfer, Contrast, Adaptive Layout & AGSL Shader Contracts (v2)",
+    "description": "Canonical cross-platform v2 contract modeling all 6 SkinControlProfile axes (96 interactive control variants), all 21 NavChrome per-pack control profiles (including LIQUID_GLASS high-contrast frosted downgrade), 3 ChamferMode geometry policies with cut/tick stroke bounds, controlBorderFloorPolicy, searchInputPreset, AGSL shader contracts, and declarative rules for ThemedInlineStatusBanner, tactile bevel forwarding surfaces, Mac Aqua / Liquid Glass / Pip-Boy contrast policies, ThemedButtonStateSemantics, ThemedTextFieldErrorPolicy, and adaptive layouts.",
     "version": "2.0.0",
     "references": {
       "layoutSchema": "docs/layout-schema.v3.json",
@@ -186,7 +186,7 @@
         {
           "name": "uHighlight",
           "glslType": "float4",
-          "colorRole": "specularHighlight",
+          "colorRole": "onSurface",
           "alphaMin": 0,
           "alphaMax": 1,
           "description": "Curved upper wet-glass specular horizon highlight RGBA."
@@ -942,7 +942,7 @@
       },
       {
         "name": "CHAMFERED_HUD",
-        "description": "45-degree chamfered Cyberpunk HUD progress bar."
+        "description": "45-degree chamfered Cyberpunk / Stargate HUD progress bar."
       },
       {
         "name": "STARGATE_CHEVRONS",
@@ -1240,7 +1240,7 @@
       "Role.Switch",
       "TalkBack contentDescription / stateDescription",
       "48dp minimum interactive touch target",
-      "Reduced-motion / glass-effects toggle fallback",
+      "Glass-effects toggle fallback (reduced-motion governed by docs/motion-contracts.v1.json#reducedMotionPolicy)",
       "Non-color disabled and error presentation"
     ]
   },
