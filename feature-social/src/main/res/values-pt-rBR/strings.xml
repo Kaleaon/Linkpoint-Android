@@ -591,6 +591,8 @@
         <item quantity="other">Mencionar %1$s, a %2$d metros</item>
     </plurals>
     <string name="social_chat_open_profile">Abrir perfil</string>
+    <string name="social_chat_remove_bookmark">Remover favorito</string>
+    <string name="social_chat_save_bookmark">Salvar favorito</string>
     <string name="social_chat_send_im">Enviar IM</string>
     <string name="social_chat_slash_command_chip_cd">Inserir comando %1$s (%2$s)</string>
     <string name="social_chat_slash_command_hint_cd">Sintaxe do comando %1$s (%2$s)</string>

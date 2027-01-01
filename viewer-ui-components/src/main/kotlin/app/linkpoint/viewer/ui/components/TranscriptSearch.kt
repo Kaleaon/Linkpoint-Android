@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,6 +15,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -45,6 +48,9 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -67,6 +73,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.searchHighlightColors
+import app.linkpoint.viewer.ui.ImInboxFilter
 import java.util.UUID
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
@@ -852,38 +859,108 @@ fun ImInboxFilterBar(
     worldInput: TextInputFocusController,
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = LocalLinkpointDensity.current.screenPadding,
+    selectedFilter: ImInboxFilter = ImInboxFilter.ALL,
+    onSelectFilter: ((ImInboxFilter) -> Unit)? = null,
+    unreadCount: Int = 0,
+    pinnedCount: Int = 0,
+    snoozedCount: Int = 0,
+    savedCount: Int = 0,
 ) {
+    val density = LocalLinkpointDensity.current
     val filterLabel = viewerStringResource("chat_im_inbox_filter_placeholder", "Filter conversations…")
-    ThemedSearchTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        placeholder = { Text(filterLabel) },
-        accessibilityLabel = filterLabel,
-        leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
-        trailingIcon = if (query.isNotEmpty()) {
-            {
-                ThemedIconButton(
-                    onClick = { onQueryChange("") },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("im_inbox_search_clear"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.ClearInput,
-                        contentDescription = stringResource(UiComponentsR.string.chat_im_inbox_filter_clear_cd),
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+    ) {
+        ThemedSearchTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            placeholder = { Text(filterLabel) },
+            accessibilityLabel = filterLabel,
+            leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
+            trailingIcon = if (query.isNotEmpty()) {
+                {
+                    ThemedIconButton(
+                        onClick = { onQueryChange("") },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("im_inbox_search_clear"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.ClearInput,
+                            contentDescription = stringResource(UiComponentsR.string.chat_im_inbox_filter_clear_cd),
+                        )
+                    }
+                }
+            } else {
+                null
+            },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = horizontalPadding, vertical = density.microSpacing)
+                .worldTextInputFocus(worldInput)
+                .testTag("im_inbox_search_input"),
+        )
+        if (onSelectFilter != null) {
+            val filtersCd = stringResource(UiComponentsR.string.chat_im_inbox_filters_cd)
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = filtersCd }
+                    .testTag("im_inbox_filter_chips"),
+                contentPadding = PaddingValues(horizontal = horizontalPadding),
+                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items(ImInboxFilter.entries, key = { it.wireKey }) { filter ->
+                    val isSelected = selectedFilter == filter
+                    val count = when (filter) {
+                        ImInboxFilter.ALL -> 0
+                        ImInboxFilter.UNREAD -> unreadCount
+                        ImInboxFilter.PINNED -> pinnedCount
+                        ImInboxFilter.SNOOZED -> snoozedCount
+                        ImInboxFilter.SAVED -> savedCount
+                    }
+                    val baseLabel = when (filter) {
+                        ImInboxFilter.ALL -> stringResource(UiComponentsR.string.chat_im_inbox_filter_all)
+                        ImInboxFilter.UNREAD -> stringResource(UiComponentsR.string.chat_im_inbox_filter_unread)
+                        ImInboxFilter.PINNED -> stringResource(UiComponentsR.string.chat_im_inbox_filter_pinned)
+                        ImInboxFilter.SNOOZED -> stringResource(UiComponentsR.string.chat_im_inbox_filter_snoozed)
+                        ImInboxFilter.SAVED -> stringResource(UiComponentsR.string.chat_im_inbox_filter_saved)
+                    }
+                    val chipText = if (count > 0) "$baseLabel ($count)" else baseLabel
+                    ThemedChip(
+                        onClick = { onSelectFilter(filter) },
+                        selected = isSelected,
+                        role = Role.Tab,
+                        contentDescription = chipText,
+                        leadingIcon = if (isSelected && filter == ImInboxFilter.ALL) {
+                            {
+                                Icon(
+                                    imageVector = LinkpointIcons.Status.Confirm,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        label = {
+                            Text(
+                                text = chipText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("im_inbox_filter_chip_${filter.wireKey}"),
                     )
                 }
             }
-        } else {
-            null
-        },
-        singleLine = true,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = horizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
-            .worldTextInputFocus(worldInput)
-            .testTag("im_inbox_search_input"),
-    )
+        }
+    }
 }
 
 @Composable
@@ -891,6 +968,7 @@ fun ImInboxEmptyFilterState(
     query: String,
     onReset: () -> Unit,
     modifier: Modifier = Modifier,
+    emptyMessageOverride: String? = null,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
     Column(
@@ -902,7 +980,7 @@ fun ImInboxEmptyFilterState(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = stringResource(UiComponentsR.string.chat_im_inbox_filter_empty, query.trim()),
+            text = emptyMessageOverride ?: stringResource(UiComponentsR.string.chat_im_inbox_filter_empty, query.trim()),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

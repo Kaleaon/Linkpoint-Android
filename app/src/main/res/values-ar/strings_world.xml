@@ -12,12 +12,16 @@
     <string name="automation_banner_fallback_parcel">قطعة الأرض</string>
     <string name="automation_banner_fallback_region">المنطقة</string>
     <string name="automation_banner_trigger_app_background">تم تشغيل %1$s عند انتقال التطبيق إلى الخلفية</string>
+    <string name="automation_banner_trigger_battery_at_least">تم تشغيل %1$s عند وصول البطارية إلى %2$d%%</string>
+    <string name="automation_banner_trigger_battery_below">تم تشغيل %1$s عند انخفاض البطارية إلى %2$d%%</string>
     <string name="automation_banner_trigger_battery_saver">تم تشغيل %1$s عند تفعيل موفّر البطارية</string>
     <string name="automation_banner_trigger_bt_connected">تم تشغيل %1$s عند توصيل صوت بلوتوث</string>
     <string name="automation_banner_trigger_bt_connected_device">تم تشغيل %1$s عند توصيل صوت بلوتوث (%2$s)</string>
     <string name="automation_banner_trigger_bt_disconnected">تم تشغيل %1$s عند فصل صوت بلوتوث</string>
     <string name="automation_banner_trigger_car_connected">تم تشغيل %1$s عند توصيل Android Auto</string>
     <string name="automation_banner_trigger_car_disconnected">تم تشغيل %1$s عند فصل Android Auto</string>
+    <string name="automation_banner_trigger_charger_connected">تم تشغيل %1$s عند توصيل الشاحن</string>
+    <string name="automation_banner_trigger_charger_disconnected">تم تشغيل %1$s عند فصل الشاحن</string>
     <plurals name="automation_banner_trigger_crowd_count_high">
         <item quantity="zero">تم تشغيل %1$s عندما بلغ الحشد القريب %2$d أفاتار</item>
         <item quantity="one">تم تشغيل %1$s عندما بلغ الحشد القريب أفاتارًا واحدًا (%2$d)</item>

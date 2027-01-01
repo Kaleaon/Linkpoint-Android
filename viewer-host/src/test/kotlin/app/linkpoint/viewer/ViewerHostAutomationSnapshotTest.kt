@@ -108,12 +108,43 @@ class ViewerHostAutomationSnapshotTest {
         val snapshot = buildAutomationContextSnapshot(regionName = "Home", regionHandle = 1L)
         assertEquals(RegionRatingKind.UNKNOWN, snapshot.regionMaturity)
         assertEquals(0, snapshot.nearbyAvatarCount)
+        assertEquals(100, snapshot.batteryPercent)
+        assertFalse(snapshot.isCharging)
         assertTrue(snapshot.nearbyFriendIds.isEmpty())
         assertTrue(snapshot.onlineFriendIds.isEmpty())
         assertTrue(snapshot.nearbyContactSetIds.isEmpty())
         assertTrue(snapshot.onlineContactSetIds.isEmpty())
         assertTrue(snapshot.nearbyContactSetMemberIds.isEmpty())
         assertTrue(snapshot.onlineContactSetMemberIds.isEmpty())
+    }
+
+    @Test
+    fun `buildAutomationContextSnapshot forwards batteryPercent and isCharging from DevicePowerState`() {
+        val snapshot = buildAutomationContextSnapshot(
+            regionName = "Home",
+            regionHandle = 1L,
+            powerState = DevicePowerState(
+                batteryPercent = 18,
+                isCharging = false,
+                osPowerSaveMode = true,
+            ),
+        )
+        assertEquals(18, snapshot.batteryPercent)
+        assertFalse(snapshot.isCharging)
+        assertTrue(snapshot.batterySaverActive)
+
+        val chargingSnapshot = buildAutomationContextSnapshot(
+            regionName = "Home",
+            regionHandle = 1L,
+            powerState = DevicePowerState(
+                batteryPercent = 82,
+                isCharging = true,
+                osPowerSaveMode = false,
+            ),
+        )
+        assertEquals(82, chargingSnapshot.batteryPercent)
+        assertTrue(chargingSnapshot.isCharging)
+        assertFalse(chargingSnapshot.batterySaverActive)
     }
 
     @Test

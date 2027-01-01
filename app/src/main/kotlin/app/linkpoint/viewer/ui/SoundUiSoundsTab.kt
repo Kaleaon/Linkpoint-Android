@@ -882,6 +882,7 @@ internal fun UiSoundInventoryPickerDialog(
         title = stringResource(R.string.sound_ui_picker_title),
         subtitle = subtitleOverride ?: effect?.let { stringResource(it.labelRes()) },
         scrollableBody = false,
+        compactBodyHeaderReserve = 96.dp,
         closeTestTag = "sound_ui_picker_close",
         dismissButton = {
             ThemedButton(

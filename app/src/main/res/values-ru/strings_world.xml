@@ -12,12 +12,16 @@
     <string name="automation_banner_fallback_parcel">участок</string>
     <string name="automation_banner_fallback_region">регион</string>
     <string name="automation_banner_trigger_app_background">Правило %1$s сработало при переходе приложения в фон</string>
+    <string name="automation_banner_trigger_battery_at_least">%1$s выполнен при достижении заряда батареи %2$d%%</string>
+    <string name="automation_banner_trigger_battery_below">%1$s выполнен при снижении заряда батареи до %2$d%%</string>
     <string name="automation_banner_trigger_battery_saver">Правило %1$s сработало при включении энергосбережения</string>
     <string name="automation_banner_trigger_bt_connected">Правило %1$s сработало при подключении Bluetooth-аудио</string>
     <string name="automation_banner_trigger_bt_connected_device">Правило %1$s сработало при подключении Bluetooth-аудио (%2$s)</string>
     <string name="automation_banner_trigger_bt_disconnected">Правило %1$s сработало при отключении Bluetooth-аудио</string>
     <string name="automation_banner_trigger_car_connected">Правило %1$s сработало при подключении Android Auto</string>
     <string name="automation_banner_trigger_car_disconnected">Правило %1$s сработало при отключении Android Auto</string>
+    <string name="automation_banner_trigger_charger_connected">%1$s выполнен при подключении зарядного устройства</string>
+    <string name="automation_banner_trigger_charger_disconnected">%1$s выполнен при отключении зарядного устройства</string>
     <plurals name="automation_banner_trigger_crowd_count_high">
         <item quantity="one">Правило %1$s сработало, когда рядом собрался %2$d аватар</item>
         <item quantity="few">Правило %1$s сработало, когда рядом собралось %2$d аватара</item>

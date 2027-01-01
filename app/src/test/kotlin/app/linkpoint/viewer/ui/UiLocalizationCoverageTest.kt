@@ -5142,8 +5142,8 @@ class UiLocalizationCoverageTest {
             record("SsaoQuality.${it.name}.short", it.shortLabelRes)
         }
 
-        // All 7 built-in Quick Routines + all 20 built-in steps
-        assertEquals(7, BuiltInRoutines.ALL.size)
+        // All 10 built-in Quick Routines + all 30 built-in steps
+        assertEquals(10, BuiltInRoutines.ALL.size)
         var totalBuiltInSteps = 0
         for (routine in BuiltInRoutines.ALL) {
             val nameRes = LocalizedQuickRoutines.nameResOrNull(routine.id)
@@ -5162,7 +5162,7 @@ class UiLocalizationCoverageTest {
                 assertTrue("Expected non-zero builtInStepLabelResOrNull", byToolAndLabel!! != 0)
             }
         }
-        assertEquals(20, totalBuiltInSteps)
+        assertEquals(30, totalBuiltInSteps)
         assertNull(LocalizedQuickRoutines.nameResOrNull("custom_user_routine"))
         assertNull(LocalizedQuickRoutines.summaryResOrNull("custom_user_routine"))
         assertNull(LocalizedQuickRoutines.stepLabelResOrNull("custom_user_routine", 0))

@@ -12,12 +12,16 @@
     <string name="automation_banner_fallback_parcel">地块</string>
     <string name="automation_banner_fallback_region">区域</string>
     <string name="automation_banner_trigger_app_background">应用切入后台时已运行 %1$s</string>
+    <string name="automation_banner_trigger_battery_at_least">电量达到 %2$d%% 时运行了 %1$s</string>
+    <string name="automation_banner_trigger_battery_below">电量降至 %2$d%% 时运行了 %1$s</string>
     <string name="automation_banner_trigger_battery_saver">省电模式开启时已运行 %1$s</string>
     <string name="automation_banner_trigger_bt_connected">蓝牙音频连接时已运行 %1$s</string>
     <string name="automation_banner_trigger_bt_connected_device">蓝牙音频（%2$s）连接时已运行 %1$s</string>
     <string name="automation_banner_trigger_bt_disconnected">蓝牙音频断开时已运行 %1$s</string>
     <string name="automation_banner_trigger_car_connected">Android Auto 连接时已运行 %1$s</string>
     <string name="automation_banner_trigger_car_disconnected">Android Auto 断开时已运行 %1$s</string>
+    <string name="automation_banner_trigger_charger_connected">连接充电器时运行了 %1$s</string>
+    <string name="automation_banner_trigger_charger_disconnected">断开充电器时运行了 %1$s</string>
     <plurals name="automation_banner_trigger_crowd_count_high">
         <item quantity="other">附近人群达到 %2$d 位化身时已运行 %1$s</item>
     </plurals>

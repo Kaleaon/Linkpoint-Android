@@ -12,12 +12,16 @@
     <string name="automation_banner_fallback_parcel">Parzelle</string>
     <string name="automation_banner_fallback_region">der Region</string>
     <string name="automation_banner_trigger_app_background">%1$s wurde beim Wechsel in den Hintergrund ausgeführt</string>
+    <string name="automation_banner_trigger_battery_at_least">%1$s wurde ausgeführt, als der Akku %2$d%% erreichte</string>
+    <string name="automation_banner_trigger_battery_below">%1$s wurde ausgeführt, als der Akku auf %2$d%% sank</string>
     <string name="automation_banner_trigger_battery_saver">%1$s wurde beim Aktivieren des Energiesparmodus ausgeführt</string>
     <string name="automation_banner_trigger_bt_connected">%1$s wurde beim Verbinden von Bluetooth-Audio ausgeführt</string>
     <string name="automation_banner_trigger_bt_connected_device">%1$s wurde beim Verbinden von Bluetooth-Audio (%2$s) ausgeführt</string>
     <string name="automation_banner_trigger_bt_disconnected">%1$s wurde beim Trennen von Bluetooth-Audio ausgeführt</string>
     <string name="automation_banner_trigger_car_connected">%1$s wurde beim Verbinden mit Android Auto ausgeführt</string>
     <string name="automation_banner_trigger_car_disconnected">%1$s wurde beim Trennen von Android Auto ausgeführt</string>
+    <string name="automation_banner_trigger_charger_connected">%1$s wurde beim Anschließen des Ladegeräts ausgeführt</string>
+    <string name="automation_banner_trigger_charger_disconnected">%1$s wurde beim Trennen des Ladegeräts ausgeführt</string>
     <plurals name="automation_banner_trigger_crowd_count_high">
         <item quantity="one">%1$s wurde ausgeführt, als die Menge in der Nähe %2$d Avatar erreichte</item>
         <item quantity="other">%1$s wurde ausgeführt, als die Menge in der Nähe %2$d Avatare erreichte</item>
