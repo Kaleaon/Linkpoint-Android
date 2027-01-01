@@ -114,12 +114,15 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      audited UI source roots (excluding Wear OS) must be listed in
      non_ui_root_composable_allowlist in
      tools/ci/ui_token_exemption_manifest.json, with stale-entry rejection.
- 28. Robolectric Compose layout-invariant test suites across TEST_KOTLIN_REL_PATHS:
-     every @RunWith(RobolectricTestRunner::class) class referencing
-     LayoutInvariantChecker, assertLayoutInvariants, or
-     Compact320dpLayoutInvariants must declare
-     @GraphicsMode(GraphicsMode.Mode.NATIVE) and must not override
-     @GraphicsMode to LEGACY.
+ 28. Robolectric Compose layout, bounds, TextLayoutResult, and fontScale test
+     suites across TEST_KOTLIN_REL_PATHS: every @RunWith(RobolectricTestRunner::class)
+     class referencing LayoutInvariantChecker/assertLayoutInvariants/Compact320dpLayoutInvariants,
+     or every Compose Robolectric suite asserting layout bounds/geometry, inspecting
+     TextLayoutResult/visual overflow, or configuring fontScale, must declare
+     class-level @GraphicsMode(GraphicsMode.Mode.NATIVE) and must not override
+     @GraphicsMode to LEGACY unless listed in the file-path-only legacy allowlist
+     at tools/ci/robolectric_native_graphics_allowlist.txt (zero numeric count
+     ceilings; stale allowlist entries emit informational notices only).
  29. Untyped system chat string literals under core/src/main/kotlin/:
      rejects system("..."), onSystemMessage("..."), and logSystem("...") calls
      so all :core system chat emissions use typed SystemChatReason values.
@@ -128,7 +131,7 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
 from __future__ import annotations
 
 import argparse
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 import json
 import re
 import sys
@@ -288,6 +291,9 @@ STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS = (
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
 VIEWER_THEME_UI_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui")
 _UI_MODULE_SUBPATH = Path("src/main/kotlin/app/linkpoint/viewer/ui")
+ROBOLECTRIC_NATIVE_GRAPHICS_ALLOWLIST_REL_PATH = Path(
+    "tools/ci/robolectric_native_graphics_allowlist.txt"
+)
 ICON_REGISTRY_REL_PATH = Path("app/src/main/design-tokens/icon-registry.v1.json")
 COMPOSE_STABILITY_CONF_REL_PATH = Path("compose_stability.conf")
 
@@ -2417,6 +2423,8 @@ def check_repo(
     *,
     registry_material_names: Mapping[str, tuple[str, ...]] | None = None,
     ui_token_manifest: UiTokenExemptionManifest | None = None,
+    robolectric_native_graphics_allowlist: Collection[str] | None = None,
+    stale_notices: list[str] | None = None,
 ) -> tuple[list[str], int, int]:
     """Run all static Kotlin source invariants.
 
@@ -2569,6 +2577,22 @@ def check_repo(
         violations.extend(find_unguarded_compose_focus_requester_violations(source, rel_repo))
         violations.extend(find_collect_as_state_violations(source, rel_repo))
 
+    effective_native_graphics_allowlist: frozenset[str]
+    if robolectric_native_graphics_allowlist is not None:
+        effective_native_graphics_allowlist = frozenset(robolectric_native_graphics_allowlist)
+    else:
+        native_graphics_allowlist_path = (
+            repo_root / ROBOLECTRIC_NATIVE_GRAPHICS_ALLOWLIST_REL_PATH
+        )
+        if native_graphics_allowlist_path.is_file():
+            parsed_native_allowlist, native_allowlist_errors = (
+                load_robolectric_native_graphics_allowlist(native_graphics_allowlist_path)
+            )
+            violations.extend(native_allowlist_errors)
+            effective_native_graphics_allowlist = parsed_native_allowlist
+        else:
+            effective_native_graphics_allowlist = frozenset()
+
     test_dirs = [
         repo_root / rel_path
         for rel_path in APP_TEST_KOTLIN_REL_PATHS
@@ -2578,13 +2602,27 @@ def check_repo(
         (p for d in test_dirs for p in d.rglob("*.kt") if p.is_file()),
         key=lambda p: p.relative_to(repo_root).as_posix(),
     )
+    test_sources: dict[str, str] = {}
     for kt_file in test_files:
         rel_repo = kt_file.relative_to(repo_root).as_posix()
         source = kt_file.read_text(encoding="utf-8")
+        test_sources[rel_repo] = source
         violations.extend(find_obsolete_compose_opt_in_violations(source, rel_repo))
         violations.extend(find_collect_as_state_violations(source, rel_repo))
         violations.extend(
-            find_robolectric_layout_invariant_native_graphics_violations(source, rel_repo)
+            find_robolectric_layout_invariant_native_graphics_violations(
+                source,
+                rel_repo,
+                legacy_allowlist=effective_native_graphics_allowlist,
+            )
+        )
+    if stale_notices is not None and effective_native_graphics_allowlist:
+        stale_notices.extend(
+            find_stale_robolectric_native_graphics_allowlist_notices(
+                repo_root,
+                test_sources,
+                effective_native_graphics_allowlist,
+            )
         )
 
     violations.extend(
@@ -2629,7 +2667,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     repo_root = args.repo_root.resolve()
 
-    violations, ui_count, main_count = check_repo(repo_root)
+    stale_notices: list[str] = []
+    violations, ui_count, main_count = check_repo(repo_root, stale_notices=stale_notices)
+    if stale_notices:
+        for notice in stale_notices:
+            print(f"[check_kotlin_source_invariants] info: {notice}")
     if violations:
         for err in violations:
             sys.stderr.write(f"check_kotlin_source_invariants error: {err}\n")
@@ -2717,6 +2759,25 @@ def find_unconfigured_search_text_field_violations(
 _LAYOUT_INVARIANT_SYMBOL_RE = re.compile(
     r"\b(?:LayoutInvariantChecker|assertLayoutInvariants|Compact320dpLayoutInvariants)\b"
 )
+_COMPOSE_TEST_SIGNAL_RE = re.compile(
+    r"\b(?:createComposeRule|createAndroidComposeRule|ComposeContentTestRule|ComposeTestRule|setContent)\b"
+)
+_COMPOSE_LAYOUT_BOUNDS_OR_FONT_SCALE_SIGNAL_RE = re.compile(
+    r"\b(?:"
+    r"getUnclippedBoundsInRoot|getBoundsInRoot|getBoundsInWindow|getAlignmentLinePosition|"
+    r"assertWidthIsEqualTo|assertWidthIsAtLeast|assertHeightIsEqualTo|assertHeightIsAtLeast|"
+    r"assertTouchHeightIsEqualTo|assertTouchWidthIsEqualTo|"
+    r"assertTopPositionInRootIsEqualTo|assertLeftPositionInRootIsEqualTo|"
+    r"assertRightPositionInRootIsEqualTo|assertBottomPositionInRootIsEqualTo|"
+    r"assertPositionInRootIsEqualTo|"
+    r"assertIsAbove|assertIsBelow|assertIsOnLeftOf|assertIsOnRightOf|"
+    r"boundsInRoot|boundsInWindow|boundsInParent|positionInRoot|positionInWindow|"
+    r"onGloballyPositioned|onSizeChanged|onPlaced|LayoutCoordinates|DpRect|"
+    r"TextLayoutResult|GetTextLayoutResult|hasVisualOverflow|didOverflowWidth|"
+    r"didOverflowHeight|isLineEllipsized|"
+    r"fontScale|setFontScale"
+    r")\b"
+)
 _ROBOLECTRIC_RUN_WITH_RE = re.compile(
     r"@(?:[\w.]+\.)?RunWith\s*\(\s*(?:[\w.]+\.)?(?:Parameterized)?RobolectricTestRunner::class\s*\)"
 )
@@ -2727,6 +2788,44 @@ _LEGACY_GRAPHICS_MODE_RE = re.compile(
     r"@(?:[\w.]+\.)?GraphicsMode\s*\([^)]*\bLEGACY\b[^)]*\)"
 )
 _CLASS_KEYWORD_RE = re.compile(r"\bclass\b")
+
+
+def load_robolectric_native_graphics_allowlist(
+    allowlist_path: Path,
+) -> tuple[frozenset[str], list[str]]:
+    """Load the file-path-only legacy allowlist for Robolectric native graphics mode."""
+    entries: set[str] = set()
+    errors: list[str] = []
+    rel_display = ROBOLECTRIC_NATIVE_GRAPHICS_ALLOWLIST_REL_PATH.as_posix()
+    for line_no, raw_line in enumerate(
+        allowlist_path.read_text(encoding="utf-8").splitlines(),
+        start=1,
+    ):
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if any(ch.isspace() for ch in stripped):
+            errors.append(
+                f"{rel_display}:{line_no}: allowlist entries must be repo-relative file paths "
+                f"only (no numeric count ceilings or whitespace): {stripped!r}"
+            )
+            continue
+        normalized = Path(stripped).as_posix()
+        if normalized in entries:
+            errors.append(f"{rel_display}:{line_no}: duplicate allowlist entry: {normalized}")
+            continue
+        entries.add(normalized)
+    return frozenset(entries), errors
+
+
+def _requires_robolectric_native_graphics(masked: str) -> bool:
+    """Return True if a masked Kotlin test source requires class-level NATIVE graphics mode."""
+    if _LAYOUT_INVARIANT_SYMBOL_RE.search(masked):
+        return True
+    return bool(
+        _COMPOSE_TEST_SIGNAL_RE.search(masked)
+        and _COMPOSE_LAYOUT_BOUNDS_OR_FONT_SCALE_SIGNAL_RE.search(masked)
+    )
 
 
 def _annotation_block_start_before(masked: str, pos: int) -> int:
@@ -2782,21 +2881,25 @@ def _annotation_block_start_before(masked: str, pos: int) -> int:
 def find_robolectric_layout_invariant_native_graphics_violations(
     source: str,
     rel_repo: str,
+    *,
+    legacy_allowlist: Collection[str] | None = None,
 ) -> list[str]:
-    """Require @GraphicsMode(GraphicsMode.Mode.NATIVE) on Robolectric layout-invariant suites."""
+    """Require class-level @GraphicsMode(GraphicsMode.Mode.NATIVE) on Robolectric layout/fontScale suites."""
     masked = mask_kotlin_strings_and_comments_fast(source)
-    if not _LAYOUT_INVARIANT_SYMBOL_RE.search(masked):
+    if not _requires_robolectric_native_graphics(masked):
         return []
     run_with_matches = list(_ROBOLECTRIC_RUN_WITH_RE.finditer(masked))
     if not run_with_matches:
+        return []
+    if legacy_allowlist and rel_repo in legacy_allowlist:
         return []
 
     violations: list[str] = []
     for legacy_match in _LEGACY_GRAPHICS_MODE_RE.finditer(masked):
         line_no = source.count("\n", 0, legacy_match.start()) + 1
         violations.append(
-            f"{rel_repo}:{line_no}: Robolectric layout-invariant test must not use "
-            "@GraphicsMode(GraphicsMode.Mode.LEGACY) (use @GraphicsMode(GraphicsMode.Mode.NATIVE) "
+            f"{rel_repo}:{line_no}: Robolectric layout/bounds/fontScale test must not use "
+            "@GraphicsMode(GraphicsMode.Mode.LEGACY) (use class-level @GraphicsMode(GraphicsMode.Mode.NATIVE) "
             "so real native font metrics are measured)"
         )
 
@@ -2811,12 +2914,43 @@ def find_robolectric_layout_invariant_native_graphics_violations(
             continue
         line_no = source.count("\n", 0, rw_match.start()) + 1
         violations.append(
-            f"{rel_repo}:{line_no}: Robolectric layout-invariant test class must declare "
-            "@GraphicsMode(GraphicsMode.Mode.NATIVE) (add 'import org.robolectric.annotation.GraphicsMode' "
+            f"{rel_repo}:{line_no}: Robolectric layout/bounds/fontScale test class must declare "
+            "class-level @GraphicsMode(GraphicsMode.Mode.NATIVE) (add 'import org.robolectric.annotation.GraphicsMode' "
             "and '@GraphicsMode(GraphicsMode.Mode.NATIVE)' so real native font metrics are measured)"
         )
 
     return violations
+
+
+def find_stale_robolectric_native_graphics_allowlist_notices(
+    repo_root: Path,
+    test_sources: Mapping[str, str],
+    allowlist: Collection[str],
+) -> list[str]:
+    """Return informational notices for allowlisted files that were migrated or deleted."""
+    notices: list[str] = []
+    allowlist_rel = ROBOLECTRIC_NATIVE_GRAPHICS_ALLOWLIST_REL_PATH.as_posix()
+    for rel_path in sorted(set(allowlist)):
+        source = test_sources.get(rel_path)
+        if source is None:
+            file_path = repo_root / rel_path
+            if not file_path.is_file():
+                notices.append(
+                    f"{rel_path}: stale native-graphics allowlist entry (file no longer exists); "
+                    f"prune from {allowlist_rel}"
+                )
+                continue
+            source = file_path.read_text(encoding="utf-8")
+        if not find_robolectric_layout_invariant_native_graphics_violations(
+            source,
+            rel_path,
+            legacy_allowlist=(),
+        ):
+            notices.append(
+                f"{rel_path}: stale native-graphics allowlist entry (already compliant with "
+                f"class-level @GraphicsMode(GraphicsMode.Mode.NATIVE)); prune from {allowlist_rel}"
+            )
+    return notices
 
 
 _UNTYPED_CORE_SYSTEM_CHAT_LITERAL_RE = re.compile(
