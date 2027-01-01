@@ -8642,8 +8642,8 @@
     <string name="world_phototools_precipitation_intensity">Precipitation Intensity</string>
     <string name="world_phototools_quality_aa_label">Anti-Aliasing</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA, and SSR are paused while Battery Saver is active.</string>
-    <string name="world_phototools_quality_es2_note">SSAO and SSR require OpenGL ES 3.0+; anti-aliasing requires Filament PBR.</string>
-    <string name="world_phototools_quality_gles_note">Anti-aliasing overrides require Filament PBR; SSAO and SSR remain active on OpenGL ES 3.0.</string>
+    <string name="world_phototools_quality_es2_note">SSAO, SSR, and FXAA require OpenGL ES 3.0+; 4x MSAA remains available on OpenGL ES 2.0.</string>
+    <string name="world_phototools_quality_gles_note">FXAA, 4x MSAA, SSAO, and SSR are active on OpenGL ES 3.0; TAA requires Filament PBR.</string>
     <string name="world_phototools_quality_overrides">Snapshot Quality Overrides</string>
     <string name="world_phototools_quality_ssao_label">Ambient Occlusion (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Boosts reflections for snapshots (requires Dynamic Sky IBL)</string>

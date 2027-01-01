@@ -10321,8 +10321,8 @@
     <string name="world_phototools_precipitation_intensity">كثافة التهطال</string>
     <string name="world_phototools_quality_aa_label">تنعيم الحواف</string>
     <string name="world_phototools_quality_battery_saver_note">يتم إيقاف SSAO وTAA وSSR مؤقتاً أثناء تفعيل موفر البطارية.</string>
-    <string name="world_phototools_quality_es2_note">يتطلب SSAO وSSR إصدار OpenGL ES 3.0+؛ ويتطلب تنعيم الحواف محرك Filament PBR.</string>
-    <string name="world_phototools_quality_gles_note">تتطلب إعدادات تنعيم الحواف محرك Filament PBR؛ ويبقى SSAO وSSR نشطين على OpenGL ES 3.0.</string>
+    <string name="world_phototools_quality_es2_note">يتطلب SSAO وSSR وFXAA إصدار OpenGL ES 3.0+؛ ويبقى 4x MSAA متاحًا على OpenGL ES 2.0.</string>
+    <string name="world_phototools_quality_gles_note">يبقى FXAA و4x MSAA وSSAO وSSR نشطين على OpenGL ES 3.0؛ ويتطلب TAA محرك Filament PBR.</string>
     <string name="world_phototools_quality_overrides">تخطي نوعية الطلقات</string>
     <string name="world_phototools_quality_ssao_label">الإطباق المحيطي (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">ازدهار للطلقات (يحتاج إلى سكاي ديناميكي IBL)</string>
