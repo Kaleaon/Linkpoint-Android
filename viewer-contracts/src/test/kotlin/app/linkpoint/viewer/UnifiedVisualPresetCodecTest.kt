@@ -240,9 +240,16 @@ class UnifiedVisualPresetCodecTest {
             sunAzimuthDeg = 265f,
             sunElevationDeg = 6f,
             activeAssetId = assetId,
+            activeWaterPreset = "Clear Tropical",
         )
         val decoded = PhototoolsSkyStateCodec.decode(PhototoolsSkyStateCodec.encode(state))
         assertEquals(state, decoded)
+
+        val legacyDecoded = PhototoolsSkyStateCodec.decode(
+            """{"v":1,"activePreset":"Golden Hour","sunAzimuthDeg":245.0,"sunElevationDeg":18.0}""",
+        )
+        assertEquals("Golden Hour", legacyDecoded.activePreset)
+        assertEquals("Region", legacyDecoded.activeWaterPreset)
 
         assertEquals(PhototoolsSkyState(), PhototoolsSkyStateCodec.decode(null))
         assertEquals(PhototoolsSkyState(), PhototoolsSkyStateCodec.decode("{corrupt"))
