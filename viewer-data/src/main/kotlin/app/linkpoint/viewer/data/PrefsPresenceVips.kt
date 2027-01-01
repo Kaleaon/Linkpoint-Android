@@ -675,6 +675,43 @@ fun Prefs.upsertSavedAccount(profile: SavedAccountProfile): List<SavedAccountPro
     return updated
 }
 
+/**
+ * Updates visual identity and per-account notification preferences for the saved account matching
+ * [gridKey] and [residentName], preserving its login metadata and saved credentials.
+ */
+fun Prefs.updateSavedAccountIdentity(
+    gridKey: String,
+    residentName: String,
+    accentColorKey: String?,
+    roleBadge: String?,
+    notificationToneUri: String?,
+    useDistinctNotificationGroup: Boolean,
+): List<SavedAccountProfile> {
+    val targetId = SavedAccountProfile.normalizedIdentity(gridKey, residentName)
+    val existing = loadSavedAccounts()
+    val cleanAccent = AccountAccentColor.fromKey(accentColorKey)?.key
+    val cleanBadge = SavedAccountProfile.normalizeRoleBadge(roleBadge)
+    val cleanTone = Prefs.normalizeNotificationToneUri(notificationToneUri)
+    if (cleanTone != null) SafReadGrantOwnership.process.retainForOtherConsumer(cleanTone)
+    var matched = false
+    val updated = existing.map { profile ->
+        if (profile.normalizedIdentity() == targetId) {
+            matched = true
+            profile.copy(
+                accentColorKey = cleanAccent,
+                roleBadge = cleanBadge,
+                notificationToneUri = cleanTone,
+                useDistinctNotificationGroup = useDistinctNotificationGroup,
+            )
+        } else {
+            profile
+        }
+    }
+    if (!matched) return existing
+    editPrefs { putString("saved_account_profiles", SavedAccountCodec.encode(updated)) }
+    return updated
+}
+
 fun Prefs.removeSavedAccount(gridKey: String, residentName: String): List<SavedAccountProfile> = synchronized(blobMigrationLock) {
     val targetId = SavedAccountProfile(gridKey, gridKey, residentName).normalizedIdentity()
     val updated = loadSavedAccounts().filterNot { it.normalizedIdentity() == targetId }

@@ -1,13 +1,17 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.ui.components.ParcelAudioBarLogic
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -64,6 +68,18 @@ class DeclutterContractsParityTest {
         val contract = loadContract()
         assertEquals(1, contract.getValue("schemaVersion").jsonPrimitive.int)
         assertEquals("linkpoint-declutter-contracts-v1", contract.getValue("id").jsonPrimitive.content)
+        val sourceCommit = contract.getValue("sourceCommit").jsonPrimitive.content
+        val contentHash = contract.getValue("contentHash").jsonPrimitive.content
+        val sourceContentHash = contract.getValue("sourceContentHash").jsonPrimitive.content
+        assertTrue(
+            "sourceCommit must be a 40-char lowercase hex SHA",
+            Regex("^[0-9a-f]{40}$").matches(sourceCommit),
+        )
+        assertTrue(
+            "contentHash must match sha256:<64-hex>",
+            Regex("^sha256:[0-9a-f]{64}$").matches(contentHash),
+        )
+        assertEquals("sourceContentHash must match contentHash", contentHash, sourceContentHash)
     }
 
     @Test
@@ -209,7 +225,13 @@ class DeclutterContractsParityTest {
     fun splitPaneDefaultVisibilityParityMatchesContract() {
         val cfg = loadContract().getValue("splitPane").jsonObject
         val defaultVisible = cfg.getValue("defaultVisible").jsonPrimitive.boolean
+        val shortcuts = cfg.getValue("preserveKeyboardShortcutsWhenOpen").jsonArray.map { it.jsonPrimitive.content }
         assertFalse("Canonical contract expects splitPane.defaultVisible == false", defaultVisible)
+        assertEquals(
+            "splitPane.preserveKeyboardShortcutsWhenOpen must match canonical v1 shortcuts",
+            listOf("Ctrl+Shift+K", "Ctrl+K", "Cmd+K"),
+            shortcuts,
+        )
         assertEquals(
             "Root.kt DEFAULT_SIDE_PANE_VISIBLE must match declutter-contracts.v1.json",
             defaultVisible,
@@ -220,6 +242,71 @@ class DeclutterContractsParityTest {
             defaultVisible,
             DEFAULT_WORLD_SPLIT_COCKPIT_ENABLED,
         )
+
+        val preservedShortcuts = cfg.getValue("preserveKeyboardShortcutsWhenOpen")
+            .jsonArray
+            .map { it.jsonPrimitive.content }
+        assertEquals(
+            "splitPane.preserveKeyboardShortcutsWhenOpen must match canonical linkpoint-design contract",
+            listOf("Ctrl+Shift+K", "Ctrl+K", "Cmd+K"),
+            preservedShortcuts,
+        )
+
+        val openGating = DesktopShortcutGatingState(
+            textInputFocused = false,
+            hasOpenShellModal = false,
+            hasOpenWorldOverlay = false,
+        )
+        preservedShortcuts.forEach { chord ->
+            val outcome = when (chord) {
+                "Ctrl+Shift+K" -> resolveShellPreviewShortcut(
+                    key = Key.K,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = true,
+                    isAltPressed = false,
+                    gating = openGating,
+                    isPersistentRadarMapVisible = true,
+                )
+
+                "Ctrl+K" -> resolveShellPreviewShortcut(
+                    key = Key.K,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    gating = openGating,
+                    isPersistentRadarMapVisible = true,
+                )
+
+                "Cmd+K" -> resolveShellPreviewShortcut(
+                    key = Key.K,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = false,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    gating = openGating,
+                    isPersistentRadarMapVisible = true,
+                    isMetaPressed = true,
+                )
+
+                else -> error("Unhandled splitPane.preserveKeyboardShortcutsWhenOpen entry: $chord")
+            }
+            val expectedOutcome = when (chord) {
+                "Ctrl+Shift+K" -> ShellPreviewShortcutOutcome.CyclePersistentSidePane
+
+                "Ctrl+K", "Cmd+K" -> ShellPreviewShortcutOutcome.DispatchDesktopAction(
+                    DesktopMenuAction.OpenCommandPalette,
+                )
+
+                else -> error("Unhandled splitPane.preserveKeyboardShortcutsWhenOpen entry: $chord")
+            }
+            assertEquals(
+                "Expected split-pane preserved shortcut $chord to resolve via resolveShellPreviewShortcut",
+                expectedOutcome,
+                outcome,
+            )
+        }
     }
 
     @Test
@@ -693,6 +780,78 @@ class DeclutterContractsParityTest {
     }
 
     @Test
+    fun buildStudioAccordionDisclosureParityMatchesContract() {
+        val cfg = loadContract().getValue("buildStudio").jsonObject
+        val maxDefaultExpanded = cfg.getValue("maxDefaultExpandedSectionsPerTab").jsonPrimitive.int
+        val showActiveBadgeWhenCollapsed = cfg.getValue("showActiveBadgeWhenCollapsed").jsonPrimitive.boolean
+        val preserveAcrossTabs = cfg.getValue("preserveExpandedStateAcrossTabSwitches").jsonPrimitive.boolean
+        val resetOnClose = cfg.getValue("resetExpandedStateOnSheetClose").jsonPrimitive.boolean
+        val contractTabs = cfg.getValue("tabs").jsonArray
+
+        val androidContract = BUILD_STUDIO_DISCLOSURE_CONTRACT
+        assertEquals(maxDefaultExpanded, androidContract.maxDefaultExpandedSectionsPerTab)
+        assertEquals(showActiveBadgeWhenCollapsed, androidContract.showActiveBadgeWhenCollapsed)
+        assertEquals(preserveAcrossTabs, androidContract.preserveExpandedStateAcrossTabSwitches)
+        assertEquals(resetOnClose, androidContract.resetExpandedStateOnSheetClose)
+
+        assertEquals(
+            "Build Studio contract tab count must match declutter-contracts.v1.json",
+            contractTabs.size,
+            androidContract.tabs.size,
+        )
+
+        val defaultState = BuildStudioSectionState()
+        contractTabs.forEachIndexed { tabIndex, tabElement ->
+            val tabJson = tabElement.jsonObject
+            val androidTab = androidContract.tabs[tabIndex]
+            val tabId = tabJson.getValue("id").jsonPrimitive.content
+            val tabLabel = tabJson.getValue("label").jsonPrimitive.content
+            val defaultExpandedSectionId = tabJson.getValue("defaultExpandedSectionId").let {
+                if (it is JsonNull) null else it.jsonPrimitive.contentOrNull
+            }
+            val sectionsJson = tabJson.getValue("sections").jsonArray
+
+            assertEquals("Tab[$tabIndex].id mismatch", tabId, androidTab.id)
+            assertEquals("Tab[$tabIndex].label mismatch", tabLabel, androidTab.label)
+            assertEquals(
+                "Tab '$tabId' defaultExpandedSectionId mismatch",
+                defaultExpandedSectionId,
+                androidTab.defaultExpandedSectionId,
+            )
+            assertEquals(
+                "Tab '$tabId' section count mismatch",
+                sectionsJson.size,
+                androidTab.sections.size,
+            )
+
+            var expandedCount = 0
+            sectionsJson.forEachIndexed { sectionIndex, sectionElement ->
+                val secJson = sectionElement.jsonObject
+                val androidSec = androidTab.sections[sectionIndex]
+                val secId = secJson.getValue("id").jsonPrimitive.content
+                val secLabel = secJson.getValue("label").jsonPrimitive.content
+                val defaultExpanded = secJson.getValue("defaultExpanded").jsonPrimitive.boolean
+                val activeBadgeRule = secJson.getValue("activeBadgeRule").jsonPrimitive.content
+
+                assertEquals("Tab '$tabId' section[$sectionIndex].id mismatch", secId, androidSec.id)
+                assertEquals("Section '$secId' label mismatch", secLabel, androidSec.label)
+                assertEquals("Section '$secId' defaultExpanded mismatch", defaultExpanded, androidSec.defaultExpanded)
+                assertEquals("Section '$secId' activeBadgeRule mismatch", activeBadgeRule, androidSec.activeBadgeRule)
+                assertEquals(
+                    "BuildStudioSectionState default expansion for '$secId' must match contract",
+                    defaultExpanded,
+                    defaultState.isExpanded(secId),
+                )
+                if (defaultExpanded) expandedCount += 1
+            }
+            assertTrue(
+                "Tab '$tabId' must have at most $maxDefaultExpanded default-expanded section",
+                expandedCount <= maxDefaultExpanded,
+            )
+        }
+    }
+
+    @Test
     fun appearanceEditorsParityMatchesContract() {
         val cfg = loadContract().getValue("appearanceEditors").jsonObject
         val defaultExpanded = cfg.getValue("defaultExpandedSections").jsonArray.map { it.jsonPrimitive.content }
@@ -775,5 +934,127 @@ class DeclutterContractsParityTest {
 
         assertTrue("Contract expects showCountBadges == true", showCountBadges)
         assertTrue("Contract expects showModifiedBadges == true", showModifiedBadges)
+    }
+
+    @Test
+    fun profileQuickActionsParityMatchesContract() {
+        val cfg = loadContract().getValue("profileQuickActions").jsonObject
+        val maxPrimary = cfg.getValue("maxPrimaryResidentActions").jsonPrimitive.int
+        val visiblePrimary = cfg.getValue("visiblePrimaryActions").jsonArray.map { it.jsonPrimitive.content }
+        val visibleChrome = cfg.getValue("visibleChromeActions").jsonArray.map { it.jsonPrimitive.content }
+        val overflowActions = cfg.getValue("overflowActions").jsonArray.map { it.jsonPrimitive.content }
+        val overflowModeration = cfg.getValue("overflowModerationActions").jsonArray.map { it.jsonPrimitive.content }
+        val moderationInOverflow = cfg.getValue("moderationInOverflowMenu").jsonPrimitive.boolean
+
+        assertEquals(maxPrimary, PROFILE_QUICK_ACTIONS_MAX_PRIMARY)
+        assertEquals(visiblePrimary, PROFILE_QUICK_ACTIONS_VISIBLE_PRIMARY)
+        assertEquals(visibleChrome, PROFILE_QUICK_ACTIONS_VISIBLE_CHROME)
+        assertEquals(overflowActions, PROFILE_QUICK_ACTIONS_OVERFLOW_ACTIONS)
+        assertEquals(overflowModeration, PROFILE_QUICK_ACTIONS_MODERATION_OVERFLOW)
+        assertTrue("Contract expects moderationInOverflowMenu == true", moderationInOverflow)
+        assertTrue(
+            "Visible primary actions must not exceed maxPrimaryResidentActions",
+            PROFILE_QUICK_ACTIONS_VISIBLE_PRIMARY.size <= PROFILE_QUICK_ACTIONS_MAX_PRIMARY,
+        )
+    }
+
+    @Test
+    fun friendDetailSheetParityMatchesContract() {
+        val cfg = loadContract().getValue("friendDetailSheet").jsonObject
+        val defaultExpanded = cfg.getValue("defaultExpandedSections").jsonArray.map { it.jsonPrimitive.content }
+        val defaultCollapsed = cfg.getValue("defaultCollapsedSections").jsonArray.map { it.jsonPrimitive.content }
+        val dangerSections = cfg.getValue("dangerSections").jsonArray.map { it.jsonPrimitive.content }
+        val dangerDefaultCollapsed = cfg.getValue("dangerSectionsDefaultCollapsed").jsonPrimitive.boolean
+        val showCountBadges = cfg.getValue("showCountBadges").jsonPrimitive.boolean
+        val showActiveBadges = cfg.getValue("showActiveBadges").jsonPrimitive.boolean
+
+        assertEquals(defaultExpanded, FRIEND_DETAIL_DEFAULT_EXPANDED_SECTIONS)
+        assertEquals(defaultCollapsed, FRIEND_DETAIL_DEFAULT_COLLAPSED_SECTIONS)
+        assertEquals(dangerSections, FRIEND_DETAIL_DANGER_SECTIONS)
+        assertTrue("Contract expects dangerSectionsDefaultCollapsed == true", dangerDefaultCollapsed)
+        assertTrue("Contract expects showCountBadges == true", showCountBadges)
+        assertTrue("Contract expects showActiveBadges == true", showActiveBadges)
+
+        defaultExpanded.forEach { sectionId ->
+            assertTrue(
+                "Expected $sectionId to default expanded",
+                isFriendDetailSectionDefaultExpanded(sectionId),
+            )
+        }
+        defaultCollapsed.forEach { sectionId ->
+            assertFalse(
+                "Expected $sectionId to default collapsed",
+                isFriendDetailSectionDefaultExpanded(sectionId),
+            )
+        }
+        dangerSections.forEach { sectionId ->
+            assertTrue(
+                "Expected $sectionId to be marked danger",
+                isFriendDetailDangerSection(sectionId),
+            )
+            assertFalse(
+                "Danger section $sectionId must default collapsed",
+                isFriendDetailSectionDefaultExpanded(sectionId),
+            )
+        }
+    }
+
+    @Test
+    fun groupNotificationRulesParityMatchesContract() {
+        val cfg = loadContract().getValue("groupNotificationRules").jsonObject
+        val defaultExpanded = cfg.getValue("defaultExpandedSections").jsonArray.map { it.jsonPrimitive.content }
+        val defaultCollapsed = cfg.getValue("defaultCollapsedSections").jsonArray.map { it.jsonPrimitive.content }
+        val showScheduleSummary = cfg.getValue("showScheduleSummaryWhenCollapsed").jsonPrimitive.boolean
+        val showKeywordCountBadges = cfg.getValue("showKeywordCountBadgesWhenCollapsed").jsonPrimitive.boolean
+
+        assertEquals(defaultExpanded, GROUP_NOTIF_RULES_DEFAULT_EXPANDED_SECTIONS)
+        assertEquals(defaultCollapsed, GROUP_NOTIF_RULES_DEFAULT_COLLAPSED_SECTIONS)
+        assertTrue("Contract expects showScheduleSummaryWhenCollapsed == true", showScheduleSummary)
+        assertTrue("Contract expects showKeywordCountBadgesWhenCollapsed == true", showKeywordCountBadges)
+
+        defaultExpanded.forEach { sectionId ->
+            assertTrue(
+                "Expected $sectionId to default expanded",
+                isGroupNotificationRuleSectionDefaultExpanded(sectionId),
+            )
+        }
+        defaultCollapsed.forEach { sectionId ->
+            assertFalse(
+                "Expected $sectionId to default collapsed",
+                isGroupNotificationRuleSectionDefaultExpanded(sectionId),
+            )
+        }
+    }
+
+    @Test
+    fun eventDetailDialogParityMatchesContract() {
+        val cfg = loadContract().getValue("eventDetailDialog").jsonObject
+        val singlePrimaryFooterRow = cfg.getValue("singlePrimaryFooterRow").jsonPrimitive.boolean
+        val maxPrimary = cfg.getValue("maxPrimaryFooterActions").jsonPrimitive.int
+        val primaryActions = cfg.getValue("primaryFooterActions").jsonArray.map { it.jsonPrimitive.content }
+        val overflowActions = cfg.getValue("overflowMenuActions").jsonArray.map { it.jsonPrimitive.content }
+
+        assertTrue("Contract expects singlePrimaryFooterRow == true", singlePrimaryFooterRow)
+        assertEquals(maxPrimary, EVENT_DETAIL_DIALOG_MAX_PRIMARY_FOOTER_ACTIONS)
+        assertEquals(primaryActions, EVENT_DETAIL_DIALOG_PRIMARY_FOOTER_ACTIONS)
+        assertEquals(overflowActions, EVENT_DETAIL_DIALOG_OVERFLOW_ACTIONS)
+        assertTrue(
+            "Primary footer actions must not exceed maxPrimaryFooterActions",
+            EVENT_DETAIL_DIALOG_PRIMARY_FOOTER_ACTIONS.size <= EVENT_DETAIL_DIALOG_MAX_PRIMARY_FOOTER_ACTIONS,
+        )
+    }
+
+    @Test
+    fun merchantReplyTemplatesParityMatchesContract() {
+        val cfg = loadContract().getValue("merchantReplyTemplates").jsonObject
+        val maxInline = cfg.getValue("maxInlineRowActionButtons").jsonPrimitive.int
+        val trigger = cfg.getValue("rowActionTrigger").jsonPrimitive.content
+        val overflowActions = cfg.getValue("overflowMenuActions").jsonArray.map { it.jsonPrimitive.content }
+        val minTouchTargetDp = cfg.getValue("minTouchTargetDp").jsonPrimitive.int
+
+        assertEquals(maxInline, MERCHANT_REPLY_TEMPLATE_MAX_INLINE_ACTIONS)
+        assertEquals(trigger, MERCHANT_REPLY_TEMPLATE_ROW_ACTION_TRIGGER)
+        assertEquals(overflowActions, MERCHANT_REPLY_TEMPLATE_OVERFLOW_ACTIONS)
+        assertEquals(minTouchTargetDp, MERCHANT_REPLY_TEMPLATE_MIN_TOUCH_TARGET_DP)
     }
 }

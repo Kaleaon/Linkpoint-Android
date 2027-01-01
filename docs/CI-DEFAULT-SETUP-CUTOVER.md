@@ -239,7 +239,7 @@ python3 tools/ci/prune_actions_caches.py --repo Kaleaon/Linkpoint-Android --chec
    ```
 
    `check-default-setup` (with `verify_post_cutover: true`) fails closed unless **all four** live checks pass:
-   - **Zero active `dynamic/*` workflows** (`dynamic/github-code-scanning/codeql` and `dynamic/dependency-graph/auto-submission` are disabled or not found).
+   - **CodeQL Default Setup not configured** (`GET repos/Kaleaon/Linkpoint-Android/code-scanning/default-setup` reports `state: not-configured`). Note: the `dynamic/github-code-scanning/codeql` and `dynamic/dependency-graph/auto-submission` workflow listings can remain `state: active` after both settings are disabled (verified live 2027-01-01, with no dynamic runs since 2026-12-31), so the listing state alone is not the gate; zero queued/in-progress dynamic runs below is the run-level signal.
    - **Zero queued and zero in-progress `dynamic/*` workflow runs**.
    - **GitHub Actions cache usage strictly below `7,168 MiB`** (with `0 MiB` in non-main `*-temurin-gradle-*` caches).
    - **Passing smoke runs** of both `.github/workflows/codeql.yml` and `.github/workflows/dependency-submission.yml` on `main`.
@@ -252,3 +252,4 @@ If an unexpected issue requires temporarily reverting to GitHub Default Setup:
 
 1. Disable `.github/workflows/codeql.yml` and/or `.github/workflows/dependency-submission.yml` in the **Actions** tab (or revert the PR on `main`).
 2. Re-enable **CodeQL Default Setup** and/or **Automatic dependency submission** under **Settings → Code security**.
+

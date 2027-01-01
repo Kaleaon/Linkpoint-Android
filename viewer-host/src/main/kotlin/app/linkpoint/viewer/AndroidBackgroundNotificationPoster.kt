@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import android.Manifest
 import android.app.NotificationChannel
+import android.app.NotificationChannelGroup
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -66,12 +67,86 @@ class AndroidBackgroundNotificationPoster(
 ) : BackgroundNotificationPoster {
 
     private val channelLock = Any()
+    private val activeAccountGroups = LinkedHashMap<String, AccountNotificationGroupSpec>()
+    private val nonDistinctAccountScopes = LinkedHashSet<String>()
 
     @Volatile
     var registeredLocaleTag: String? = null
         private set
 
     private fun activeChannelId(channel: BackgroundNotificationChannel): String = channel.versionedChannelId(channelConfigProvider(channel).normalizedRevision)
+
+    private fun resolveDeliveryChannelId(
+        channel: BackgroundNotificationChannel,
+        accountScope: String?,
+    ): String {
+        val cleanScope = accountScope?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanScope != null && channel.isAccountScopedHighSignal) {
+            val spec = synchronized(channelLock) { activeAccountGroups[cleanScope] }
+            if (spec != null && spec.useDistinctGroup) {
+                val revision = (
+                    spec.channelRevisions[channel]
+                        ?: runCatching { Prefs(context).accountNotificationChannelRevision(cleanScope, channel.channelId) }
+                            .getOrDefault(1)
+                    ).coerceAtLeast(1)
+                return channel.accountScopedChannelId(cleanScope, revision)
+            }
+        }
+        return activeChannelId(channel)
+    }
+
+    private fun resolveDirectReplyAccountScope(
+        request: DirectReplyRequest,
+        snapshot: UnreadConversationSnapshot? = null,
+    ): String? {
+        snapshot?.accountScope?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+        request.accountScope?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+        val token = extractAccountScopeTokenFromChannelId(request.channelId) ?: return null
+        return synchronized(channelLock) {
+            activeAccountGroups.entries
+                .firstOrNull { (scope, spec) ->
+                    spec.useDistinctGroup && BackgroundNotificationChannel.sanitizeAccountScopeToken(scope) == token
+                }
+                ?.key
+        }
+    }
+
+    private fun resolveDirectReplyDeliveryChannelId(
+        nm: NotificationManager,
+        channel: BackgroundNotificationChannel,
+        accountScope: String?,
+        fallbackChannelId: String?,
+    ): String {
+        val cleanScope = accountScope?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanScope != null && channel.isAccountScopedHighSignal) {
+            val spec = synchronized(channelLock) { activeAccountGroups[cleanScope] }
+            if (spec != null && spec.useDistinctGroup) {
+                return resolveDeliveryChannelId(channel, cleanScope)
+            }
+            val explicitlyDisabled = synchronized(channelLock) { cleanScope in nonDistinctAccountScopes }
+            if (explicitlyDisabled) {
+                return activeChannelId(channel)
+            }
+        }
+        if (channel.isAccountScopedHighSignal) {
+            val trimmedFallback = fallbackChannelId?.trim().orEmpty()
+            val fallbackToken = extractAccountScopeTokenForChannel(trimmedFallback, channel)
+            if (fallbackToken != null) {
+                val tokenDisabled = synchronized(channelLock) {
+                    nonDistinctAccountScopes.any { BackgroundNotificationChannel.sanitizeAccountScopeToken(it) == fallbackToken }
+                }
+                val scopeMatches = cleanScope == null ||
+                    BackgroundNotificationChannel.sanitizeAccountScopeToken(cleanScope) == fallbackToken
+                if (!tokenDisabled && scopeMatches) {
+                    val existing = runCatching { nm.getNotificationChannel(trimmedFallback) }.getOrNull()
+                    if (existing != null && !existing.group.isNullOrBlank()) {
+                        return existing.id
+                    }
+                }
+            }
+        }
+        return resolveDeliveryChannelId(channel, cleanScope)
+    }
 
     private fun notificationAudioAttributes(): AudioAttributes = Companion.notificationAudioAttributes()
 
@@ -85,6 +160,7 @@ class AndroidBackgroundNotificationPoster(
         toneUri: String?,
         priorChannel: NotificationChannel? = null,
         importanceOverride: Int? = null,
+        groupId: String? = null,
     ) {
         val existingChannel = if (priorChannel == null) {
             runCatching { nm.getNotificationChannel(versionedId) }.getOrNull()
@@ -98,6 +174,9 @@ class AndroidBackgroundNotificationPoster(
             importanceOverride ?: sourceChannel?.importance ?: channel.importance,
         ).apply {
             description = localized.getString(channel.descriptionRes)
+            if (!groupId.isNullOrBlank()) {
+                group = groupId
+            }
             if (sourceChannel != null) {
                 val shouldVibrate = sourceChannel.shouldVibrate()
                 enableVibration(shouldVibrate)
@@ -212,9 +291,42 @@ class AndroidBackgroundNotificationPoster(
             },
             configProvider = channelConfigProvider,
         )
+        val activeGroupIds = LinkedHashSet<String>()
+        for (spec in activeAccountGroups.values) {
+            if (!spec.useDistinctGroup || spec.accountScope.isBlank()) continue
+            val groupId = BackgroundNotificationChannel.accountGroupId(spec.accountScope)
+            val _ = activeGroupIds.add(groupId)
+            val _ = runCatching {
+                nm.createNotificationChannelGroup(
+                    NotificationChannelGroup(groupId, spec.displayName.ifBlank { spec.accountScope }),
+                )
+            }
+            for (ch in BackgroundNotificationChannel.ACCOUNT_SCOPED_CHANNELS) {
+                val revision = (
+                    spec.channelRevisions[ch]
+                        ?: runCatching { Prefs(effectiveContext).accountNotificationChannelRevision(spec.accountScope, ch.channelId) }
+                            .getOrDefault(1)
+                    ).coerceAtLeast(1)
+                val scopedId = ch.accountScopedChannelId(spec.accountScope, revision)
+                val _ = activeChannelIds.add(scopedId)
+                val effectiveTone = spec.toneUri ?: channelConfigProvider(ch).toneUri
+                createVersionedChannel(
+                    nm = nm,
+                    localized = localized,
+                    channel = ch,
+                    versionedId = scopedId,
+                    toneUri = effectiveTone,
+                    groupId = groupId,
+                )
+            }
+        }
         val _ = RetiredNotificationChannelCleanupQueue.drain(
             context = effectiveContext,
             protectedChannelIds = activeChannelIds,
+        )
+        val _ = RetiredNotificationChannelCleanupQueue.drainGroups(
+            context = effectiveContext,
+            protectedGroupIds = activeGroupIds,
         )
         registeredLocaleTag = currentLocaleTag
     }
@@ -272,6 +384,190 @@ class AndroidBackgroundNotificationPoster(
             previousRevision = previousRevision,
             newRevision = newRevision,
             toneUri = toneUri,
+        )
+    }
+
+    override fun syncAccountNotificationGroups(specs: List<AccountNotificationGroupSpec>) {
+        val localized = LocalizedContextProvider.wrap(context)
+        val nm = localized.getSystemService(NotificationManager::class.java) ?: return
+        val prefs = runCatching { Prefs(context) }.getOrNull()
+        synchronized(channelLock) {
+            val nextActive = LinkedHashMap<String, AccountNotificationGroupSpec>()
+            val nextNonDistinct = LinkedHashSet<String>()
+            val activeChannelIds = LinkedHashSet<String>()
+            val activeGroupIds = LinkedHashSet<String>()
+            for (ch in BackgroundNotificationChannel.entries) {
+                val _ = activeChannelIds.add(activeChannelId(ch))
+            }
+            for (spec in specs) {
+                val cleanScope = spec.accountScope.trim()
+                if (cleanScope.isEmpty()) continue
+                if (!spec.useDistinctGroup) {
+                    val _ = nextNonDistinct.add(cleanScope)
+                    continue
+                }
+                val resolvedRevisions = LinkedHashMap<BackgroundNotificationChannel, Int>()
+                for (ch in BackgroundNotificationChannel.ACCOUNT_SCOPED_CHANNELS) {
+                    val rev = (
+                        spec.channelRevisions[ch]
+                            ?: prefs?.accountNotificationChannelRevision(cleanScope, ch.channelId)
+                            ?: 1
+                        ).coerceAtLeast(1)
+                    resolvedRevisions[ch] = rev
+                }
+                val normalizedSpec = spec.copy(
+                    accountScope = cleanScope,
+                    displayName = spec.displayName.trim().ifBlank { cleanScope },
+                    channelRevisions = resolvedRevisions,
+                )
+                nextActive[cleanScope] = normalizedSpec
+                val groupId = BackgroundNotificationChannel.accountGroupId(cleanScope)
+                val _ = activeGroupIds.add(groupId)
+                val _ = runCatching {
+                    nm.createNotificationChannelGroup(NotificationChannelGroup(groupId, normalizedSpec.displayName))
+                }
+                for (ch in BackgroundNotificationChannel.ACCOUNT_SCOPED_CHANNELS) {
+                    val rev = resolvedRevisions[ch] ?: 1
+                    val scopedId = ch.accountScopedChannelId(cleanScope, rev)
+                    val _ = activeChannelIds.add(scopedId)
+                    val effectiveTone = normalizedSpec.toneUri ?: channelConfigProvider(ch).toneUri
+                    createVersionedChannel(
+                        nm = nm,
+                        localized = localized,
+                        channel = ch,
+                        versionedId = scopedId,
+                        toneUri = effectiveTone,
+                        groupId = groupId,
+                    )
+                }
+            }
+            val removedScopes = activeAccountGroups.keys.filter { it !in nextActive }
+            activeAccountGroups.clear()
+            activeAccountGroups.putAll(nextActive)
+            nonDistinctAccountScopes.clear()
+            val _ = nonDistinctAccountScopes.addAll(nextNonDistinct)
+            for (removedScope in removedScopes) {
+                retireAccountChannelsLocked(
+                    nm = nm,
+                    accountScope = removedScope,
+                    protectedGroupIds = activeGroupIds,
+                    prefs = prefs,
+                )
+            }
+            val _ = RetiredNotificationChannelCleanupQueue.drain(
+                context = context,
+                protectedChannelIds = activeChannelIds,
+                prefs = prefs,
+            )
+            val _ = RetiredNotificationChannelCleanupQueue.drainGroups(
+                context = context,
+                protectedGroupIds = activeGroupIds,
+                prefs = prefs,
+            )
+        }
+    }
+
+    override fun rotateAccountChannel(
+        accountScope: String,
+        channel: BackgroundNotificationChannel,
+        previousRevision: Int,
+        newRevision: Int,
+        toneUri: String?,
+        displayName: String,
+    ) {
+        val cleanScope = accountScope.trim()
+        if (cleanScope.isEmpty() || !channel.isAccountScopedHighSignal) return
+        val localized = LocalizedContextProvider.wrap(context)
+        val nm = localized.getSystemService(NotificationManager::class.java) ?: return
+        synchronized(channelLock) {
+            val groupId = BackgroundNotificationChannel.accountGroupId(cleanScope)
+            val label = displayName.trim().ifBlank {
+                activeAccountGroups[cleanScope]?.displayName ?: cleanScope
+            }
+            val _ = runCatching {
+                nm.createNotificationChannelGroup(NotificationChannelGroup(groupId, label))
+            }
+            val priorId = channel.accountScopedChannelId(cleanScope, previousRevision)
+            val nextId = channel.accountScopedChannelId(cleanScope, newRevision)
+            val priorChannel = runCatching { nm.getNotificationChannel(priorId) }.getOrNull()
+            val effectiveTone = toneUri ?: channelConfigProvider(channel).toneUri
+            createVersionedChannel(
+                nm = nm,
+                localized = localized,
+                channel = channel,
+                versionedId = nextId,
+                toneUri = effectiveTone,
+                priorChannel = priorChannel,
+                groupId = groupId,
+            )
+            if (priorId != nextId) {
+                RetiredNotificationChannelCleanupQueue.retireChannel(
+                    context = context,
+                    channelId = priorId,
+                    protectedChannelId = nextId,
+                )
+            }
+            val existingSpec = activeAccountGroups[cleanScope]
+            if (existingSpec != null) {
+                activeAccountGroups[cleanScope] = existingSpec.copy(
+                    displayName = label,
+                    toneUri = toneUri,
+                    channelRevisions = existingSpec.channelRevisions + (channel to newRevision.coerceAtLeast(1)),
+                )
+            }
+        }
+    }
+
+    override fun retireAccountChannels(accountScope: String) {
+        val cleanScope = accountScope.trim()
+        if (cleanScope.isEmpty()) return
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        val prefs = runCatching { Prefs(context) }.getOrNull()
+        synchronized(channelLock) {
+            val _ = activeAccountGroups.remove(cleanScope)
+            val protectedGroupIds = activeAccountGroups.keys
+                .map { BackgroundNotificationChannel.accountGroupId(it) }
+                .toSet()
+            retireAccountChannelsLocked(
+                nm = nm,
+                accountScope = cleanScope,
+                protectedGroupIds = protectedGroupIds,
+                prefs = prefs,
+            )
+        }
+    }
+
+    private fun retireAccountChannelsLocked(
+        nm: NotificationManager,
+        accountScope: String,
+        protectedGroupIds: Set<String>,
+        prefs: Prefs?,
+    ) {
+        val groupId = BackgroundNotificationChannel.accountGroupId(accountScope)
+        if (groupId in protectedGroupIds) return
+        val channelsInGroup = runCatching { nm.notificationChannels.orEmpty() }
+            .getOrDefault(emptyList())
+            .filter { it.group == groupId }
+            .map { it.id }
+            .toMutableSet()
+        for (ch in BackgroundNotificationChannel.ACCOUNT_SCOPED_CHANNELS) {
+            val currentRev = prefs?.accountNotificationChannelRevision(accountScope, ch.channelId) ?: 1
+            for (rev in 1..currentRev.coerceAtLeast(1)) {
+                val _ = channelsInGroup.add(ch.accountScopedChannelId(accountScope, rev))
+            }
+        }
+        for (channelId in channelsInGroup) {
+            RetiredNotificationChannelCleanupQueue.retireChannel(
+                context = context,
+                channelId = channelId,
+                prefs = prefs,
+            )
+        }
+        RetiredNotificationChannelCleanupQueue.retireChannelGroup(
+            context = context,
+            groupId = groupId,
+            protectedGroupIds = protectedGroupIds,
+            prefs = prefs,
         )
     }
 
@@ -441,7 +737,10 @@ class AndroidBackgroundNotificationPoster(
             else -> NotificationCompat.CATEGORY_MESSAGE
         }
 
-        val activeChannelId = activeChannelId(effectiveSnapshot.deliveryChannel)
+        val activeChannelId = resolveDeliveryChannelId(
+            channel = effectiveSnapshot.deliveryChannel,
+            accountScope = effectiveSnapshot.accountScope,
+        )
         val hasQueuedOutgoing = effectiveSnapshot.messages.any { it.queued }
         val latestMessage = effectiveSnapshot.messages.lastOrNull()
         val queuedStatus = if (hasQueuedOutgoing) {
@@ -521,6 +820,7 @@ class AndroidBackgroundNotificationPoster(
                     gridKey = sessionScope?.gridKey,
                     accountId = sessionScope?.accountId,
                     smartReplyChoices = smartReplyChoices,
+                    accountScope = effectiveSnapshot.accountScope,
                 )?.let { builder.addAction(it) }
             }
             ChatDirectReply.buildMarkAsReadAction(
@@ -531,6 +831,7 @@ class AndroidBackgroundNotificationPoster(
                 groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
                 gridKey = sessionScope?.gridKey,
                 accountId = sessionScope?.accountId,
+                accountScope = effectiveSnapshot.accountScope,
             )?.let { builder.addAction(it) }
         }
 
@@ -669,7 +970,13 @@ class AndroidBackgroundNotificationPoster(
             pushConversationShortcut(bubbleSpec, conversationPerson, conversationIcon)
         }
 
-        val targetChannelId = activeChannelId(resolveDirectReplyChannel(request))
+        val resolvedAccountScope = resolveDirectReplyAccountScope(request)
+        val targetChannelId = resolveDirectReplyDeliveryChannelId(
+            nm = nm,
+            channel = resolveDirectReplyChannel(request),
+            accountScope = resolvedAccountScope,
+            fallbackChannelId = request.channelId,
+        )
         val builder = NotificationCompat.Builder(localized, targetChannelId)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(conversationTitle)
@@ -707,6 +1014,7 @@ class AndroidBackgroundNotificationPoster(
                 groupKey = request.groupKey,
                 gridKey = sentScope?.gridKey,
                 accountId = sentScope?.accountId,
+                accountScope = resolvedAccountScope,
             )?.let { builder.addAction(it) }
         }
         ChatDirectReply.buildMarkAsReadAction(
@@ -717,6 +1025,7 @@ class AndroidBackgroundNotificationPoster(
             groupKey = request.groupKey,
             gridKey = sentScope?.gridKey,
             accountId = sentScope?.accountId,
+            accountScope = resolvedAccountScope,
         )?.let { builder.addAction(it) }
 
         safeNotify(nm, request.notificationId, builder.build())
@@ -803,7 +1112,13 @@ class AndroidBackgroundNotificationPoster(
                 .addMessage(queuedMessage, timestampMs, selfPerson)
         }
 
-        val targetChannelId = activeChannelId(resolveDirectReplyChannel(request, effectiveSnapshot))
+        val resolvedAccountScope = resolveDirectReplyAccountScope(request, effectiveSnapshot)
+        val targetChannelId = resolveDirectReplyDeliveryChannelId(
+            nm = nm,
+            channel = resolveDirectReplyChannel(request, effectiveSnapshot),
+            accountScope = resolvedAccountScope,
+            fallbackChannelId = request.channelId,
+        )
         val builder = NotificationCompat.Builder(localized, targetChannelId)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(conversationTitle)
@@ -842,6 +1157,7 @@ class AndroidBackgroundNotificationPoster(
                 groupKey = request.groupKey,
                 gridKey = queuedScope?.gridKey,
                 accountId = queuedScope?.accountId,
+                accountScope = resolvedAccountScope,
             )?.let { builder.addAction(it) }
         }
         ChatDirectReply.buildMarkAsReadAction(
@@ -852,6 +1168,7 @@ class AndroidBackgroundNotificationPoster(
             groupKey = request.groupKey,
             gridKey = queuedScope?.gridKey,
             accountId = queuedScope?.accountId,
+            accountScope = resolvedAccountScope,
         )?.let { builder.addAction(it) }
 
         safeNotify(nm, request.notificationId, builder.build())
@@ -870,7 +1187,12 @@ class AndroidBackgroundNotificationPoster(
         )
         val failureText = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIRECT_REPLY_DISCONNECTED_TEXT))
         val reconnectLabel = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIRECT_REPLY_DISCONNECTED_ACTION))
-        val targetChannelId = activeChannelId(resolveDirectReplyChannel(request))
+        val targetChannelId = resolveDirectReplyDeliveryChannelId(
+            nm = nm,
+            channel = resolveDirectReplyChannel(request),
+            accountScope = resolveDirectReplyAccountScope(request),
+            fallbackChannelId = request.channelId,
+        )
 
         val builder = NotificationCompat.Builder(localized, targetChannelId)
             .setSmallIcon(android.R.drawable.stat_notify_error)
@@ -904,7 +1226,12 @@ class AndroidBackgroundNotificationPoster(
         val privacy = resolveDirectReplyPrivacyState(localized)
 
         val staleText = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIRECT_REPLY_SESSION_CHANGED_TEXT))
-        val targetChannelId = activeChannelId(resolveDirectReplyChannel(request))
+        val targetChannelId = resolveDirectReplyDeliveryChannelId(
+            nm = nm,
+            channel = resolveDirectReplyChannel(request),
+            accountScope = resolveDirectReplyAccountScope(request),
+            fallbackChannelId = request.channelId,
+        )
 
         val builder = NotificationCompat.Builder(localized, targetChannelId)
             .setSmallIcon(android.R.drawable.stat_notify_error)
@@ -932,7 +1259,12 @@ class AndroidBackgroundNotificationPoster(
         val privacy = resolveDirectReplyPrivacyState(localized)
 
         val blockedText = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIRECT_REPLY_BLOCKED_TEXT))
-        val targetChannelId = activeChannelId(resolveDirectReplyChannel(request))
+        val targetChannelId = resolveDirectReplyDeliveryChannelId(
+            nm = nm,
+            channel = resolveDirectReplyChannel(request),
+            accountScope = resolveDirectReplyAccountScope(request),
+            fallbackChannelId = request.channelId,
+        )
         val contentTitle = privacy.resolveTitle(request.target.resolveConversationTitle(localized))
 
         val builder = NotificationCompat.Builder(localized, targetChannelId)
@@ -1315,6 +1647,27 @@ class AndroidBackgroundNotificationPoster(
         }
 
         fun reconnectRequestCodeFor(notificationId: Int): Int = RECONNECT_REQUEST_CODE_OFFSET + notificationId
+
+        internal fun extractAccountScopeTokenForChannel(
+            channelId: String?,
+            channel: BackgroundNotificationChannel,
+        ): String? {
+            val trimmed = channelId?.trim().orEmpty()
+            if (!trimmed.startsWith("acct_")) return null
+            val marker = "_${channel.channelId}_v"
+            val markerIndex = trimmed.lastIndexOf(marker)
+            if (markerIndex <= "acct_".length) return null
+            val revisionSuffix = trimmed.substring(markerIndex + marker.length)
+            if (revisionSuffix.isEmpty() || !revisionSuffix.all(Char::isDigit)) return null
+            return trimmed.substring("acct_".length, markerIndex)
+        }
+
+        internal fun extractAccountScopeTokenFromChannelId(channelId: String?): String? {
+            for (ch in BackgroundNotificationChannel.ACCOUNT_SCOPED_CHANNELS) {
+                extractAccountScopeTokenForChannel(channelId, ch)?.let { return it }
+            }
+            return null
+        }
 
         /**
          * Resolves the logical [BackgroundNotificationChannel] for an inline direct-reply update or

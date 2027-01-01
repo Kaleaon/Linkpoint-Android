@@ -2022,8 +2022,8 @@
     <string name="world_phototools_precipitation_intensity">妊娠の強度</string>
     <string name="world_phototools_quality_aa_label">アンチエイリアシング</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO、TAA、SSRは、バッテリーセーバーがアクティブにしている間、乱用しています。</string>
-    <string name="world_phototools_quality_es2_note">SSAO と SSR には OpenGL ES 3.0+ が必要です。アンチエイリアスには Filament PBR が必要です。</string>
-    <string name="world_phototools_quality_gles_note">アンチエイリアスの上書きには Filament PBR が必要です。SSAO と SSR は OpenGL ES 3.0 でも有効です。</string>
+    <string name="world_phototools_quality_es2_note">SSAO、SSR、FXAA には OpenGL ES 3.0+ が必要です。OpenGL ES 2.0 でも 4x MSAA は利用できます。</string>
+    <string name="world_phototools_quality_gles_note">OpenGL ES 3.0 では FXAA、4x MSAA、SSAO、SSR が有効です。TAA には Filament PBR が必要です。</string>
     <string name="world_phototools_quality_overrides">スナップショット品質オーバーライド</string>
     <string name="world_phototools_quality_ssao_label">包囲されたOcclusion (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">スナップショットの反射をブースト (ダイナミックスカイ IBL が必要です)</string>

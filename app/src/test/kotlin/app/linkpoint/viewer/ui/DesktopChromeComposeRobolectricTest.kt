@@ -279,7 +279,8 @@ class DesktopChromeComposeRobolectricTest {
             taskbarBounds.height >= expectedAdaptation.taskbar.height - 1.dp,
         )
 
-        // All 6 menus exist
+        // All 7 menus exist
+        assertEquals(7, DesktopMenuId.entries.size)
         DesktopMenuId.entries.forEach { menu ->
             val _ = composeRule.onNodeWithTag("desktop_menu_header_${menu.testTagKey}").assertIsDisplayed()
         }
@@ -11429,6 +11430,204 @@ class DesktopChromeComposeRobolectricTest {
         val _ = defaultCamHudLabel.assertIsDisplayed()
         val defaultCamHudStyle = readTextStyle(defaultCamHudLabel, "Default CAM HUD toggle")
         assertNotEquals(0.18.em, defaultCamHudStyle.letterSpacing)
+    }
+
+    @Test
+    fun metroTaskbarRendersLowercaseSansSerifLabelsAndBoldLightWeightsAcrossPillsCamHudAndDock() {
+        var currentLayout by mutableStateOf(LayoutPacks.METRO)
+        var currentPalette by mutableStateOf(Palettes.byKey("metro_cyan"))
+        var camHudActive by mutableStateOf(true)
+        var capturedLook: ResolvedLook? = null
+        val floaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "inventory" -> floater.copy(isOpen = true, isFocused = true, isMinimized = false, unreadCount = 2)
+                "friends" -> floater.copy(isOpen = true, isFocused = false, isMinimized = false)
+                "radar" -> floater.copy(isOpen = true, isFocused = false, isMinimized = true)
+                else -> floater.copy(isOpen = false, isFocused = false, isMinimized = false)
+            }
+        }
+        val dockButtons = defaultDesktopDockButtons().map { btn ->
+            when (btn.id) {
+                DesktopDockButtonId.FLY -> btn.copy(active = true, enabled = true)
+                DesktopDockButtonId.SIT -> btn.copy(active = false, enabled = true)
+                else -> btn
+            }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = currentPalette, layout = currentLayout) {
+                capturedLook = LocalLinkpointLook.current
+                Box(Modifier.size(width = 1024.dp, height = 120.dp)) {
+                    DesktopTaskbar(
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                floaters = floaters,
+                                camHudActive = camHudActive,
+                                dockButtons = dockButtons,
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val metroLook = requireNotNull(capturedLook)
+
+        // Window pills: lowercase, Bold active vs Light inactive, 48.dp min height
+        val activePill = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val activePillLabel = composeRule.onNode(
+            hasText("inventory") and hasAnyAncestor(hasTestTag("desktop_floater_pill_inventory_active")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        assertEquals(FontWeight.Bold, readTextStyle(activePillLabel, "Metro active window pill").fontWeight)
+        assertTrue(activePill.fetchSemanticsNode().boundsInRoot.width > 0f)
+
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_friends_unfocused", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val inactivePillLabel = composeRule.onNode(
+            hasText("friends") and hasAnyAncestor(hasTestTag("desktop_floater_pill_friends_unfocused")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        assertEquals(FontWeight.Light, readTextStyle(inactivePillLabel, "Metro inactive window pill").fontWeight)
+
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_radar_minimized", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val minimizedPillLabel = composeRule.onNode(
+            hasText("radar") and hasAnyAncestor(hasTestTag("desktop_floater_pill_radar_minimized")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        assertEquals(FontWeight.Light, readTextStyle(minimizedPillLabel, "Metro minimized window pill").fontWeight)
+
+        // CAM HUD toggle: lowercase, Bold when active -> Light when inactive
+        val camHudActiveLabel = composeRule.onNode(
+            hasText("cam hud") and hasAnyAncestor(hasTestTag("desktop_taskbar_cam_hud_toggle")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        assertEquals(FontWeight.Bold, readTextStyle(camHudActiveLabel, "Metro active CAM HUD toggle").fontWeight)
+
+        // Dock buttons: lowercase sans-serif (bodyFontFamily), Bold active vs Light inactive
+        val activeDockLabel = composeRule.onNode(
+            hasText("fly") and hasAnyAncestor(hasTestTag("desktop_dock_btn_fly")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        val activeDockStyle = readTextStyle(activeDockLabel, "Metro active dock button")
+        assertEquals(metroLook.bodyFontFamily, activeDockStyle.fontFamily)
+        assertEquals(FontWeight.Bold, activeDockStyle.fontWeight)
+
+        val inactiveDockLabel = composeRule.onNode(
+            hasText("sit") and hasAnyAncestor(hasTestTag("desktop_dock_btn_sit")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        val inactiveDockStyle = readTextStyle(inactiveDockLabel, "Metro inactive dock button")
+        assertEquals(metroLook.bodyFontFamily, inactiveDockStyle.fontFamily)
+        assertEquals(FontWeight.Light, inactiveDockStyle.fontWeight)
+
+        // Toggle CAM HUD inactive -> Light weight
+        composeRule.runOnIdle { camHudActive = false }
+        composeRule.waitForIdle()
+        val camHudInactiveLabel = composeRule.onNode(
+            hasText("cam hud") and hasAnyAncestor(hasTestTag("desktop_taskbar_cam_hud_toggle")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        assertEquals(FontWeight.Light, readTextStyle(camHudInactiveLabel, "Metro inactive CAM HUD toggle").fontWeight)
+
+        // Switch to Brutalist -> restores Title Case pills, SemiBold/Normal pill weights, and monospace dock labels
+        composeRule.runOnIdle {
+            currentLayout = LayoutPacks.BRUTALIST
+            currentPalette = Palettes.ALL.first()
+        }
+        composeRule.waitForIdle()
+        val brutalistLook = requireNotNull(capturedLook)
+        val _ = composeRule.onNodeWithTag("desktop_floater_pill_inventory_active", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val brutalistPillLabel = composeRule.onNode(
+            hasText("Inventory") and hasAnyAncestor(hasTestTag("desktop_floater_pill_inventory_active")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        assertEquals(FontWeight.SemiBold, readTextStyle(brutalistPillLabel, "Brutalist active window pill").fontWeight)
+        val _ = composeRule.onNodeWithTag("desktop_dock_btn_fly", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val brutalistDockLabel = composeRule.onNode(
+            hasText("FLY") and hasAnyAncestor(hasTestTag("desktop_dock_btn_fly")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        val brutalistDockStyle = readTextStyle(brutalistDockLabel, "Brutalist dock button")
+        assertEquals(brutalistLook.monoFontFamily, brutalistDockStyle.fontFamily)
+        assertEquals(FontWeight.Bold, brutalistDockStyle.fontWeight)
+    }
+
+    @Test
+    fun desktopMenuBar_avatarMenuDisplaysRecoveryCommandsDispatchesActionsAndReleasesFocus() {
+        val actions = mutableListOf<DesktopMenuAction>()
+        var focusReleases = 0
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.ALL.first(),
+            ) {
+                Box(Modifier.size(width = 1280.dp, height = 800.dp)) {
+                    DesktopMenuBar(
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                isConnected = true,
+                                onMenuAction = { actions += it },
+                                onReleaseMenuFocus = { focusReleases++ },
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_avatar").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_avatar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_avatar_appearance").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_avatar_force_rebake")
+            .assertIsDisplayed()
+            .assertTextContains("Ctrl+Alt+R")
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_avatar_reset_skeleton").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_avatar_force_rebake").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(DesktopMenuAction.ForceAppearanceRebake), actions)
+        assertEquals(1, focusReleases)
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_avatar").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_avatar_reset_skeleton").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(DesktopMenuAction.ForceAppearanceRebake, DesktopMenuAction.ResetSkeleton),
+            actions,
+        )
+        assertEquals(2, focusReleases)
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_avatar").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_item_avatar_appearance").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(
+                DesktopMenuAction.ForceAppearanceRebake,
+                DesktopMenuAction.ResetSkeleton,
+                DesktopMenuAction.OpenOutfits,
+            ),
+            actions,
+        )
     }
 
     private fun readTextStyle(

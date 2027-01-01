@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import android.provider.DocumentsContract
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,6 +8,8 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,6 +58,9 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
+import app.linkpoint.viewer.ui.components.LocalAdaptiveDialogSpec
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -103,6 +106,36 @@ fun decodeObjectBackupExportMetadata(metadata: String?): Pair<Long, Boolean>? {
         else -> return null
     }
     return localId to includeContents
+}
+
+/** Encodes compact Bundle-safe metadata for SAF COLLADA `.dae`/`.zip` exports across Activity recreation. */
+fun encodeColladaBackupExportMetadata(
+    targetLocalId: Long,
+    options: InWorldColladaExportOptions,
+): String = listOf(
+    targetLocalId.toString(),
+    options.outputFormat.name,
+    options.faceLimitPolicy.name,
+    options.centerLinksetAtRoot.toString(),
+    options.includePermittedTextures.toString(),
+).joinToString(":")
+
+/** Decodes compact SAF COLLADA export metadata, returning `null` if missing or malformed. */
+fun decodeColladaBackupExportMetadata(metadata: String?): Pair<Long, InWorldColladaExportOptions>? {
+    val raw = metadata?.takeIf { it.isNotBlank() } ?: return null
+    val parts = raw.split(':')
+    if (parts.size != 5) return null
+    val localId = parts[0].toLongOrNull() ?: return null
+    val outputFormat = InWorldColladaOutputFormat.entries.firstOrNull { it.name == parts[1] } ?: return null
+    val faceLimitPolicy = PrimToColladaExporter.FaceLimitPolicy.entries.firstOrNull { it.name == parts[2] } ?: return null
+    val centerAtRoot = parts[3].toBooleanStrictOrNull() ?: return null
+    val includeTextures = parts[4].toBooleanStrictOrNull() ?: return null
+    return localId to InWorldColladaExportOptions(
+        outputFormat = outputFormat,
+        faceLimitPolicy = faceLimitPolicy,
+        centerLinksetAtRoot = centerAtRoot,
+        includePermittedTextures = includeTextures,
+    )
 }
 
 /**
@@ -332,13 +365,13 @@ fun ObjectBackupExportDialog(
         suspend (suspend (OutputStream) -> InWorldColladaExportOutcome) -> InWorldColladaExportOutcome?,
         (suspend () -> Unit)?,
     ) -> Unit = { colladaOptions, withOutputStream, cleanupPartial ->
-        val currentAudit = auditReport
-        if (!isExporting && currentAudit != null) {
+        if (!isExporting) {
             isExporting = true
             outcome = null
             colladaOutcome = null
             writeError = null
-            val currentName = currentAudit.rootName.ifBlank { fallbackName }
+            val initialAudit = auditReport
+            val currentName = initialAudit?.rootName?.ifBlank { fallbackName } ?: fallbackName
             colladaProgress = InWorldColladaExportProgress(
                 phase = InWorldColladaExportPhase.GENERATING_COLLADA,
                 currentStep = 0,
@@ -346,32 +379,34 @@ fun ObjectBackupExportDialog(
                 activeLabel = currentName,
             )
             activeJob = scope.launch {
+                var completed = false
                 try {
+                    val currentAudit = initialAudit ?: coordinator.auditLinkset(
+                        targetLocalId = targetLocalId,
+                        includeContents = includeContents,
+                    ).also { refreshed ->
+                        auditReport = refreshed
+                        auditError = null
+                        isAuditing = false
+                    }
+                    if (!currentAudit.canExportAnything) {
+                        writeError = resources.getString(BuildStudioR.string.world_oxp_backup_open_output_error)
+                        return@launch
+                    }
                     val result = withContext(Dispatchers.IO) {
-                        var completed = false
-                        var openedStream = false
-                        try {
-                            withOutputStream { rawStream ->
-                                openedStream = true
-                                BufferedOutputStream(rawStream, 16 * 1024).use { buffered ->
-                                    val exportOutcome = colladaCoordinator.exportLinkset(
-                                        audit = currentAudit,
-                                        options = colladaOptions,
-                                        output = buffered,
-                                        onProgress = { snapshot -> colladaProgress = snapshot },
-                                    )
-                                    if (exportOutcome is InWorldColladaExportOutcome.Completed) {
-                                        buffered.flush()
-                                        completed = true
-                                    }
-                                    exportOutcome
+                        withOutputStream { rawStream ->
+                            BufferedOutputStream(rawStream, 16 * 1024).use { buffered ->
+                                val exportOutcome = colladaCoordinator.exportLinkset(
+                                    audit = currentAudit,
+                                    options = colladaOptions,
+                                    output = buffered,
+                                    onProgress = { snapshot -> colladaProgress = snapshot },
+                                )
+                                if (exportOutcome is InWorldColladaExportOutcome.Completed) {
+                                    buffered.flush()
+                                    completed = true
                                 }
-                            }
-                        } finally {
-                            if (openedStream && !completed && cleanupPartial != null) {
-                                withContext(NonCancellable + Dispatchers.IO) {
-                                    cleanupPartial()
-                                }
+                                exportOutcome
                             }
                         }
                     }
@@ -409,9 +444,20 @@ fun ObjectBackupExportDialog(
                 } catch (e: Exception) {
                     writeError = e.toUserFacingError(context = context, logTag = "ObjectBackupExportDialog")
                 } finally {
+                    if (!completed && cleanupPartial != null) {
+                        withContext(NonCancellable + Dispatchers.IO) {
+                            cleanupPartial()
+                        }
+                    }
                     colladaProgress = null
                     activeJob = null
                     isExporting = false
+                }
+            }
+        } else if (cleanupPartial != null) {
+            val _ = scope.launch {
+                withContext(NonCancellable + Dispatchers.IO) {
+                    cleanupPartial()
                 }
             }
         }
@@ -453,42 +499,41 @@ fun ObjectBackupExportDialog(
         )
     }
 
-    val createColladaDaeLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/xml"),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        runColladaExportToStream(
-            currentColladaOptions(),
-            { writeTo ->
-                context.contentResolver.openOutputStream(uri, SafDocumentWriter.WRITE_TRUNCATE_MODE)?.use { raw ->
-                    writeTo(raw)
+    val handleColladaDocumentCreated: (Uri, String?) -> Unit = { uri, metadata ->
+        val decoded = decodeColladaBackupExportMetadata(metadata)
+        if (decoded == null || decoded.first != targetLocalId) {
+            val _ = scope.launch {
+                withContext(NonCancellable + Dispatchers.IO) {
+                    val _ = SafPendingActionStore.deleteOrphanDocument(context, uri)
                 }
-            },
-            {
-                val _ = runCatching {
-                    DocumentsContract.deleteDocument(context.contentResolver, uri)
-                }
-            },
-        )
+                writeError = resources.getString(BuildStudioR.string.world_oxp_backup_open_output_error)
+            }
+        } else {
+            val (_, savedOptions) = decoded
+            runColladaExportToStream(
+                savedOptions,
+                { writeTo ->
+                    context.contentResolver.openOutputStream(uri, SafDocumentWriter.WRITE_TRUNCATE_MODE)?.use { raw ->
+                        writeTo(raw)
+                    }
+                },
+                {
+                    val _ = SafPendingActionStore.deleteOrphanDocument(context, uri)
+                },
+            )
+        }
     }
 
-    val createColladaZipLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/zip"),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        runColladaExportToStream(
-            currentColladaOptions(),
-            { writeTo ->
-                context.contentResolver.openOutputStream(uri, SafDocumentWriter.WRITE_TRUNCATE_MODE)?.use { raw ->
-                    writeTo(raw)
-                }
-            },
-            {
-                val _ = runCatching {
-                    DocumentsContract.deleteDocument(context.contentResolver, uri)
-                }
-            },
-        )
+    val createColladaDaeLauncher = rememberSafPendingCreateDocumentLauncher(
+        mimeType = "application/xml",
+    ) { uri, _, metadata ->
+        handleColladaDocumentCreated(uri, metadata)
+    }
+
+    val createColladaZipLauncher = rememberSafPendingCreateDocumentLauncher(
+        mimeType = "application/zip",
+    ) { uri, _, metadata ->
+        handleColladaDocumentCreated(uri, metadata)
     }
 
     val launchExport: () -> Unit = {
@@ -531,7 +576,10 @@ fun ObjectBackupExportDialog(
             )
         } else {
             val launcher = if (colladaOptions.producesZip) createColladaZipLauncher else createColladaDaeLauncher
-            val _ = launcher.safeLaunch(suggestedFileName) {
+            val _ = launcher.launchWithMetadataOnly(
+                suggestedFileName = suggestedFileName,
+                metadata = encodeColladaBackupExportMetadata(targetLocalId, colladaOptions),
+            ) {
                 writeError = resources.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
             }
         }
@@ -547,6 +595,7 @@ fun ObjectBackupExportDialog(
         showCloseButton = !isExporting,
         closeTestTag = "oxp_backup_close_icon",
         archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+        scrollableBody = false,
         modifier = Modifier.testTag("oxp_backup_export_dialog"),
         dismissButton = {
             if (isExporting) {
@@ -573,176 +622,341 @@ fun ObjectBackupExportDialog(
         },
         confirmButton = if (!isExporting && outcome == null && colladaOutcome == null) {
             {
-                if (selectedTab == ObjectExportTab.BACKUP_OXP) {
-                    ThemedButton(
-                        onClick = launchExport,
-                        variant = ThemedButtonVariant.PRIMARY,
-                        enabled = !isAuditing && auditReport?.canExportAnything == true,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("oxp_backup_export_button"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Inventory.Archive,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = stringResource(BuildStudioR.string.world_oxp_backup_export_button),
-                            modifier = Modifier.padding(start = LocalLinkpointDensity.current.compactSpacing),
-                        )
-                    }
-                } else {
-                    ThemedButton(
-                        onClick = launchColladaExport,
-                        variant = ThemedButtonVariant.PRIMARY,
-                        enabled = !isAuditing && auditReport?.canExportAnything == true,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("collada_export_button"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Download,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = stringResource(BuildStudioR.string.world_collada_export_button),
-                            modifier = Modifier.padding(start = LocalLinkpointDensity.current.compactSpacing),
-                        )
-                    }
-                }
+                ObjectBackupExportConfirmButton(
+                    selectedTab = selectedTab,
+                    exportEnabled = !isAuditing && auditReport?.canExportAnything == true,
+                    onLaunchExport = launchExport,
+                    onLaunchColladaExport = launchColladaExport,
+                )
             }
         } else {
             null
         },
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
+        ObjectBackupExportDialogBody(
+            isExporting = isExporting,
+            progress = progress,
+            colladaProgress = colladaProgress,
+            outcome = outcome,
+            colladaOutcome = colladaOutcome,
+            selectedTab = selectedTab,
+            onSelectTab = { tab ->
+                selectedTab = tab
+                writeError = null
+            },
+            writeError = writeError,
+            auditError = auditError,
+            isAuditing = isAuditing,
+            auditReport = auditReport,
+            fallbackName = fallbackName,
+            includeContents = includeContents,
+            onIncludeContentsChange = { includeContents = it },
+            colladaOutputFormat = colladaOutputFormat,
+            onColladaOutputFormatChange = { colladaOutputFormat = it },
+            colladaFaceLimitPolicy = colladaFaceLimitPolicy,
+            onColladaFaceLimitPolicyChange = { colladaFaceLimitPolicy = it },
+            colladaCenterAtRoot = colladaCenterAtRoot,
+            onColladaCenterAtRootChange = { colladaCenterAtRoot = it },
+            colladaIncludeTextures = colladaIncludeTextures,
+            onColladaIncludeTexturesChange = { colladaIncludeTextures = it },
+        )
+    }
+}
+
+@Composable
+private fun ObjectBackupExportConfirmButton(
+    selectedTab: ObjectExportTab,
+    exportEnabled: Boolean,
+    onLaunchExport: () -> Unit,
+    onLaunchColladaExport: () -> Unit,
+) {
+    if (selectedTab == ObjectExportTab.BACKUP_OXP) {
+        ThemedButton(
+            onClick = onLaunchExport,
+            variant = ThemedButtonVariant.PRIMARY,
+            enabled = exportEnabled,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("oxp_backup_export_button"),
         ) {
-            if (isExporting && progress != null) {
-                OxpBackupProgressCard(progress = progress!!)
-            } else if (isExporting && colladaProgress != null) {
-                ObjectExportColladaProgressCard(progress = colladaProgress!!)
-            } else if (outcome != null) {
-                OxpBackupOutcomeSection(outcome = outcome!!)
-            } else if (colladaOutcome != null) {
-                ObjectExportColladaOutcomeSection(outcome = colladaOutcome!!)
-            } else {
-                ThemedSegmentedSelector(
-                    options = listOf(
-                        ThemedSegmentedOption(
-                            value = ObjectExportTab.BACKUP_OXP,
-                            label = stringResource(BuildStudioR.string.world_object_export_tab_oxp),
-                            testTag = "object_export_tab_oxp",
-                        ),
-                        ThemedSegmentedOption(
-                            value = ObjectExportTab.COLLADA_DAE,
-                            label = stringResource(BuildStudioR.string.world_object_export_tab_collada),
-                            testTag = "object_export_tab_dae",
-                        ),
+            Icon(
+                imageVector = LinkpointIcons.Inventory.Archive,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = stringResource(BuildStudioR.string.world_oxp_backup_export_button),
+                modifier = Modifier.padding(start = LocalLinkpointDensity.current.compactSpacing),
+            )
+        }
+    } else {
+        ThemedButton(
+            onClick = onLaunchColladaExport,
+            variant = ThemedButtonVariant.PRIMARY,
+            enabled = exportEnabled,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("collada_export_button"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Action.Download,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = stringResource(BuildStudioR.string.world_collada_export_button),
+                modifier = Modifier.padding(start = LocalLinkpointDensity.current.compactSpacing),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ObjectBackupExportDialogBody(
+    isExporting: Boolean,
+    progress: OxpExportProgress?,
+    colladaProgress: InWorldColladaExportProgress?,
+    outcome: OxpExportOutcome?,
+    colladaOutcome: InWorldColladaExportOutcome?,
+    selectedTab: ObjectExportTab,
+    onSelectTab: (ObjectExportTab) -> Unit,
+    writeError: String?,
+    auditError: String?,
+    isAuditing: Boolean,
+    auditReport: OxpExportAuditReport?,
+    fallbackName: String,
+    includeContents: Boolean,
+    onIncludeContentsChange: (Boolean) -> Unit,
+    colladaOutputFormat: InWorldColladaOutputFormat,
+    onColladaOutputFormatChange: (InWorldColladaOutputFormat) -> Unit,
+    colladaFaceLimitPolicy: PrimToColladaExporter.FaceLimitPolicy,
+    onColladaFaceLimitPolicyChange: (PrimToColladaExporter.FaceLimitPolicy) -> Unit,
+    colladaCenterAtRoot: Boolean,
+    onColladaCenterAtRootChange: (Boolean) -> Unit,
+    colladaIncludeTextures: Boolean,
+    onColladaIncludeTexturesChange: (Boolean) -> Unit,
+) {
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    val cardStackSpacing = look.cardStackSpacing
+    val twoColumn = LocalAdaptiveDialogSpec.current.twoColumn
+    val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+    val primaryScrollState = rememberScrollState()
+    val secondaryScrollState = rememberScrollState()
+    val singleColumnScrollState = rememberScrollState()
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
+    ) {
+        if (isExporting && progress != null) {
+            Column(
+                modifier = if (isUnifiedScroll) {
+                    Modifier.fillMaxWidth()
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(singleColumnScrollState)
+                },
+                verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
+            ) {
+                OxpBackupProgressCard(progress = progress)
+            }
+        } else if (isExporting && colladaProgress != null) {
+            Column(
+                modifier = if (isUnifiedScroll) {
+                    Modifier.fillMaxWidth()
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(singleColumnScrollState)
+                },
+                verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
+            ) {
+                ObjectExportColladaProgressCard(progress = colladaProgress)
+            }
+        } else if (outcome != null) {
+            Column(
+                modifier = if (isUnifiedScroll) {
+                    Modifier.fillMaxWidth()
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(singleColumnScrollState)
+                },
+                verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
+            ) {
+                OxpBackupOutcomeSection(outcome = outcome)
+            }
+        } else if (colladaOutcome != null) {
+            Column(
+                modifier = if (isUnifiedScroll) {
+                    Modifier.fillMaxWidth()
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(singleColumnScrollState)
+                },
+                verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
+            ) {
+                ObjectExportColladaOutcomeSection(outcome = colladaOutcome)
+            }
+        } else {
+            ThemedSegmentedSelector(
+                options = listOf(
+                    ThemedSegmentedOption(
+                        value = ObjectExportTab.BACKUP_OXP,
+                        label = stringResource(BuildStudioR.string.world_object_export_tab_oxp),
+                        testTag = "object_export_tab_oxp",
                     ),
-                    selectedValue = selectedTab,
-                    onSelect = { tab ->
-                        selectedTab = tab
-                        writeError = null
-                    },
-                    minTouchTargetHeight = 48.dp,
-                    containerTestTag = "object_export_format_tabs",
+                    ThemedSegmentedOption(
+                        value = ObjectExportTab.COLLADA_DAE,
+                        label = stringResource(BuildStudioR.string.world_object_export_tab_collada),
+                        testTag = "object_export_tab_dae",
+                    ),
+                ),
+                selectedValue = selectedTab,
+                onSelect = onSelectTab,
+                minTouchTargetHeight = 48.dp,
+                containerTestTag = "object_export_format_tabs",
+            )
+            if (writeError != null) {
+                ThemedInlineStatusBanner(
+                    message = writeError,
+                    tone = StatusBadgeTone.ERROR,
+                    modifier = Modifier.testTag("oxp_backup_write_error"),
                 )
-                if (writeError != null) {
-                    ThemedInlineStatusBanner(
-                        message = writeError!!,
-                        tone = StatusBadgeTone.ERROR,
-                        modifier = Modifier.testTag("oxp_backup_write_error"),
-                    )
-                }
-                if (auditError != null) {
-                    ThemedInlineStatusBanner(
-                        message = auditError!!,
-                        tone = StatusBadgeTone.ERROR,
-                        modifier = Modifier.testTag("oxp_backup_audit_error"),
-                    )
-                }
-                if (isAuditing) {
-                    ThemedCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("oxp_backup_auditing_card"),
+            }
+            if (auditError != null) {
+                ThemedInlineStatusBanner(
+                    message = auditError,
+                    tone = StatusBadgeTone.ERROR,
+                    modifier = Modifier.testTag("oxp_backup_audit_error"),
+                )
+            }
+            if (isAuditing) {
+                ThemedCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("oxp_backup_auditing_card"),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            CrystalLoader(
-                                modifier = Modifier.size(20.dp),
-                                variant = CrystalLoaderVariant.Inline,
-                            )
-                            Text(
-                                text = stringResource(BuildStudioR.string.world_oxp_backup_auditing),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
-                } else if (auditReport != null) {
-                    val report = auditReport!!
-                    if (selectedTab == ObjectExportTab.BACKUP_OXP) {
-                        OxpBackupSummaryCard(
-                            report = report,
-                            fallbackName = fallbackName,
-                            includeContents = includeContents,
-                            onIncludeContentsChange = { includeContents = it },
+                        CrystalLoader(
+                            modifier = Modifier.size(20.dp),
+                            variant = CrystalLoaderVariant.Inline,
                         )
-                        if (report.inventoryLoadFailures.isNotEmpty()) {
-                            val failedPrimNames = report.inventoryLoadFailures.joinToString(", ") { it.primName }
-                            ThemedInlineStatusBanner(
-                                message = stringResource(
-                                    BuildStudioR.string.world_oxp_backup_inventory_load_warning,
-                                    failedPrimNames,
-                                ),
-                                tone = StatusBadgeTone.WARNING,
-                                modifier = Modifier.testTag("oxp_backup_inventory_warning_banner"),
-                            )
-                        }
-                        if (!report.canExportAnything) {
-                            ThemedInlineStatusBanner(
-                                message = stringResource(BuildStudioR.string.world_oxp_backup_blocked_banner),
-                                tone = StatusBadgeTone.ERROR,
-                                modifier = Modifier.testTag("oxp_backup_blocked_banner"),
-                            )
-                        }
-                        OxpBackupAuditChecklist(report = report)
-                    } else {
-                        ObjectExportColladaSummaryCard(
-                            report = report,
-                            fallbackName = fallbackName,
-                        )
-                        if (!report.canExportAnything) {
-                            ThemedInlineStatusBanner(
-                                message = stringResource(BuildStudioR.string.world_oxp_backup_blocked_banner),
-                                tone = StatusBadgeTone.ERROR,
-                                modifier = Modifier.testTag("collada_export_blocked_banner"),
-                            )
-                        }
-                        ObjectExportColladaOptionsCard(
-                            outputFormat = colladaOutputFormat,
-                            onOutputFormatChange = { colladaOutputFormat = it },
-                            faceLimitPolicy = colladaFaceLimitPolicy,
-                            onFaceLimitPolicyChange = { colladaFaceLimitPolicy = it },
-                            centerAtRoot = colladaCenterAtRoot,
-                            onCenterAtRootChange = { colladaCenterAtRoot = it },
-                            includePermittedTextures = colladaIncludeTextures,
-                            onIncludePermittedTexturesChange = { colladaIncludeTextures = it },
-                        )
-                        ObjectExportColladaAuditChecklist(
-                            report = report,
-                            denyReasonLabel = { reason -> exportDenyReasonLabel(reason) },
+                        Text(
+                            text = stringResource(BuildStudioR.string.world_oxp_backup_auditing),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                 }
+            } else if (auditReport != null) {
+                MovableTwoPaneContainer(
+                    useTwoPane = twoColumn,
+                    layoutKey = Pair(twoColumn, isUnifiedScroll),
+                    twoPaneModifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false),
+                    stackedModifier = if (isUnifiedScroll) {
+                        Modifier.fillMaxWidth()
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(singleColumnScrollState)
+                    },
+                    primaryTwoPaneModifier = {
+                        Modifier
+                            .weight(1f)
+                            .verticalScroll(primaryScrollState)
+                    },
+                    secondaryTwoPaneModifier = {
+                        Modifier
+                            .weight(1f)
+                            .verticalScroll(secondaryScrollState)
+                    },
+                    horizontalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+                    verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
+                    primaryContent = { paneModifier ->
+                        Column(
+                            modifier = paneModifier.testTag("object_export_summary_pane"),
+                            verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
+                        ) {
+                            if (selectedTab == ObjectExportTab.BACKUP_OXP) {
+                                OxpBackupSummaryCard(
+                                    report = auditReport,
+                                    fallbackName = fallbackName,
+                                    includeContents = includeContents,
+                                    onIncludeContentsChange = onIncludeContentsChange,
+                                )
+                                if (auditReport.inventoryLoadFailures.isNotEmpty()) {
+                                    val failedPrimNames = auditReport.inventoryLoadFailures.joinToString(", ") { it.primName }
+                                    ThemedInlineStatusBanner(
+                                        message = stringResource(
+                                            BuildStudioR.string.world_oxp_backup_inventory_load_warning,
+                                            failedPrimNames,
+                                        ),
+                                        tone = StatusBadgeTone.WARNING,
+                                        modifier = Modifier.testTag("oxp_backup_inventory_warning_banner"),
+                                    )
+                                }
+                                if (!auditReport.canExportAnything) {
+                                    ThemedInlineStatusBanner(
+                                        message = stringResource(BuildStudioR.string.world_oxp_backup_blocked_banner),
+                                        tone = StatusBadgeTone.ERROR,
+                                        modifier = Modifier.testTag("oxp_backup_blocked_banner"),
+                                    )
+                                }
+                            } else {
+                                ObjectExportColladaSummaryCard(
+                                    report = auditReport,
+                                    fallbackName = fallbackName,
+                                )
+                                if (!auditReport.canExportAnything) {
+                                    ThemedInlineStatusBanner(
+                                        message = stringResource(BuildStudioR.string.world_oxp_backup_blocked_banner),
+                                        tone = StatusBadgeTone.ERROR,
+                                        modifier = Modifier.testTag("collada_export_blocked_banner"),
+                                    )
+                                }
+                                ObjectExportColladaOptionsCard(
+                                    outputFormat = colladaOutputFormat,
+                                    onOutputFormatChange = onColladaOutputFormatChange,
+                                    faceLimitPolicy = colladaFaceLimitPolicy,
+                                    onFaceLimitPolicyChange = onColladaFaceLimitPolicyChange,
+                                    centerAtRoot = colladaCenterAtRoot,
+                                    onCenterAtRootChange = onColladaCenterAtRootChange,
+                                    includePermittedTextures = colladaIncludeTextures,
+                                    onIncludePermittedTexturesChange = onColladaIncludeTexturesChange,
+                                )
+                            }
+                        }
+                    },
+                    secondaryContent = { paneModifier ->
+                        Column(
+                            modifier = paneModifier.testTag("object_export_audit_pane"),
+                            verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
+                        ) {
+                            if (selectedTab == ObjectExportTab.BACKUP_OXP) {
+                                OxpBackupAuditChecklist(report = auditReport)
+                            } else {
+                                ObjectExportColladaAuditChecklist(
+                                    report = auditReport,
+                                    denyReasonLabel = { reason -> exportDenyReasonLabel(reason) },
+                                )
+                            }
+                        }
+                    },
+                )
             }
         }
     }

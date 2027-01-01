@@ -931,25 +931,10 @@ fun ChangeThumbnailSheet(
             val hasThumbnail = normalizeThumbnailTextureId(target.currentThumbnailId) != null ||
                 previewBitmap?.takeIf { !it.isRecycled } != null
             val clearEnabled = !busy && !quotingUpload && hasThumbnail
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                ThemedButton(
-                    variant = ThemedButtonVariant.TEXT,
-                    enabled = clearEnabled,
-                    onClick = { showClearConfirmation = true },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("change_thumbnail_clear"),
-                ) {
-                    Text(
-                        text = stringResource(FeatureInventoryR.string.thumbnail_sheet_clear_action),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (clearEnabled) contentCs.error else contentCs.onSurfaceVariant,
-                    )
-                }
-            }
+            ChangeThumbnailClearButton(
+                enabled = clearEnabled,
+                onClick = { showClearConfirmation = true },
+            )
         }
     }
 
@@ -1117,6 +1102,33 @@ fun ChangeThumbnailSheet(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun ChangeThumbnailClearButton(
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val contentCs = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+    ) {
+        ThemedButton(
+            variant = ThemedButtonVariant.TEXT,
+            enabled = enabled,
+            onClick = onClick,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("change_thumbnail_clear"),
+        ) {
+            Text(
+                text = stringResource(FeatureInventoryR.string.thumbnail_sheet_clear_action),
+                style = MaterialTheme.typography.labelLarge,
+                color = if (enabled) contentCs.error else contentCs.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -1350,6 +1362,7 @@ fun ChangeThumbnailActionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(density.sectionSpacing),
     ) {
+        // guardrail-allow-unforwarded-enabled: parent Row applies Modifier.themedEnabledState(enabled); forwarding would double-dim
         ThemedSurface(
             shape = look.badgeShape,
             containerColor = cs.surfaceContainer,

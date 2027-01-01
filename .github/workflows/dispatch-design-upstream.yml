@@ -7,6 +7,7 @@ on:
     paths:
       - "app/src/main/design-tokens/**"
       - "app/src/test/resources/navigation/navigation-taxonomy.v1.json"
+      - "app/src/test/resources/navigation/declutter-contracts.v1.json"
       - "app/src/test/resources/screen-catalog.json"
       - "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/**"
       - "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/LiquidGlassShaderSources.kt"
@@ -50,23 +51,99 @@ jobs:
           set -euo pipefail
           python3 tools/ci/sync_design_release.py check-echo-loop --commit HEAD
 
+      - name: Check GitHub App credentials
+        id: app-creds
+        if: steps.echo.outputs.skip != 'true'
+        env:
+          DESIGN_SYNC_APP_ID: ${{ vars.DESIGN_SYNC_APP_ID || secrets.DESIGN_SYNC_APP_ID }}
+          DESIGN_SYNC_APP_PRIVATE_KEY: ${{ secrets.DESIGN_SYNC_APP_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -n "${DESIGN_SYNC_APP_ID:-}" ] && [ -n "${DESIGN_SYNC_APP_PRIVATE_KEY:-}" ]; then
+            echo "configured=true" >> "${GITHUB_OUTPUT}"
+          elif [ -n "${DESIGN_SYNC_APP_ID:-}" ] || [ -n "${DESIGN_SYNC_APP_PRIVATE_KEY:-}" ]; then
+            echo "::error::Incomplete GitHub App configuration for upstream design dispatch; refusing credential fallback."
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo "### Upstream Design Dispatch Credential Error"
+                echo
+                echo "Incomplete GitHub App configuration: both \`DESIGN_SYNC_APP_ID\` and \`DESIGN_SYNC_APP_PRIVATE_KEY\` must be set together (refusing silent fallback to PAT or \`GITHUB_TOKEN\`)."
+                echo
+                echo "Configure both \`DESIGN_SYNC_APP_ID\` (repository variable or secret) and \`DESIGN_SYNC_APP_PRIVATE_KEY\` (repository secret) for a GitHub App with **Contents: Read and write** permission on \`Kaleaon/linkpoint-design\`, or remove the partial setting to use \`DESIGN_SYNC_DISPATCH_TOKEN\`."
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit 1
+          else
+            echo "configured=false" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Mint GitHub App installation token
+        id: app-token
+        if: steps.echo.outputs.skip != 'true' && steps.app-creds.outputs.configured == 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ vars.DESIGN_SYNC_APP_ID || secrets.DESIGN_SYNC_APP_ID }}
+          private-key: ${{ secrets.DESIGN_SYNC_APP_PRIVATE_KEY }}
+          owner: Kaleaon
+          repositories: linkpoint-design
+          permission-contents: write
+
       - name: Dispatch android-contracts-updated to linkpoint-design
         if: steps.echo.outputs.skip != 'true'
         env:
-          DISPATCH_TOKEN: ${{ secrets.DESIGN_SYNC_DISPATCH_TOKEN }}
+          APP_CONFIGURED: ${{ steps.app-creds.outputs.configured }}
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          FALLBACK_DISPATCH_TOKEN: ${{ secrets.DESIGN_SYNC_DISPATCH_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
           COMMIT_SHA: ${{ github.sha }}
           INPUT_REF: ${{ inputs.ref }}
         run: |
           set -euo pipefail
+          DISPATCH_TOKEN=""
+          if [ "${APP_CONFIGURED:-false}" = "true" ]; then
+            if [ -z "${APP_TOKEN:-}" ]; then
+              echo "::error::Configured GitHub App did not mint an installation token for Kaleaon/linkpoint-design; refusing credential fallback."
+              if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+                {
+                  echo "### Upstream Design Dispatch Failed"
+                  echo
+                  echo "Configured GitHub App (\`DESIGN_SYNC_APP_ID\` + \`DESIGN_SYNC_APP_PRIVATE_KEY\`) did not mint an installation token; refusing silent fallback to \`DESIGN_SYNC_DISPATCH_TOKEN\` or \`GITHUB_TOKEN\`."
+                  echo
+                  echo "Verify the GitHub App installation and **Contents: Read and write** permission on \`Kaleaon/linkpoint-design\`."
+                } >> "$GITHUB_STEP_SUMMARY"
+              fi
+              exit 1
+            fi
+            DISPATCH_TOKEN="${APP_TOKEN}"
+          elif [ -n "${FALLBACK_DISPATCH_TOKEN:-}" ]; then
+            DISPATCH_TOKEN="${FALLBACK_DISPATCH_TOKEN}"
+          fi
+          unset APP_TOKEN FALLBACK_DISPATCH_TOKEN
+
           if [ -z "${DISPATCH_TOKEN:-}" ]; then
-            echo "::error::DESIGN_SYNC_DISPATCH_TOKEN secret is not set; cannot dispatch android-contracts-updated to Kaleaon/linkpoint-design."
+            if [ "${EVENT_NAME:-}" = "push" ]; then
+              echo "::warning::No design sync dispatch credential configured (DESIGN_SYNC_APP_ID + DESIGN_SYNC_APP_PRIVATE_KEY or DESIGN_SYNC_DISPATCH_TOKEN); skipping immediate dispatch to Kaleaon/linkpoint-design (daily sync-android-contracts.yml runs at 07:00 UTC)."
+              if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+                {
+                  echo "### Upstream Design Dispatch Skipped"
+                  echo
+                  echo "No dispatch credential is configured in \`Kaleaon/Linkpoint-Android\`. Skipping immediate \`android-contracts-updated\` dispatch because \`Kaleaon/linkpoint-design\`'s \`sync-android-contracts.yml\` still runs daily at **07:00 UTC**."
+                  echo
+                  echo "To enable immediate upstream dispatches on \`main\` pushes, configure either:"
+                  echo "- **Preferred (GitHub App):** \`DESIGN_SYNC_APP_ID\` (repository variable or secret) and \`DESIGN_SYNC_APP_PRIVATE_KEY\` (repository secret) for an App installed on \`Kaleaon/linkpoint-design\` with **Contents: Read and write** permission."
+                  echo "- **Fallback (PAT):** \`DESIGN_SYNC_DISPATCH_TOKEN\` (repository secret) with **Contents: Read and write** permission on \`Kaleaon/linkpoint-design\`."
+                } >> "$GITHUB_STEP_SUMMARY"
+              fi
+              exit 0
+            fi
+            echo "::error::No design sync dispatch credential configured (DESIGN_SYNC_APP_ID + DESIGN_SYNC_APP_PRIVATE_KEY or DESIGN_SYNC_DISPATCH_TOKEN); cannot dispatch android-contracts-updated to Kaleaon/linkpoint-design."
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
               {
                 echo "### Upstream Design Dispatch Failed"
                 echo
-                echo "The \`DESIGN_SYNC_DISPATCH_TOKEN\` repository secret is not configured in \`Kaleaon/Linkpoint-Android\`."
+                echo "No dispatch credential is configured in \`Kaleaon/Linkpoint-Android\`."
                 echo
-                echo "Configure a fine-grained PAT or GitHub App token with **Contents: Read and write** permission on \`Kaleaon/linkpoint-design\` as the \`DESIGN_SYNC_DISPATCH_TOKEN\` repository secret, then re-run this workflow (or trigger it manually via \`workflow_dispatch\`)."
+                echo "Configure either a GitHub App (\`DESIGN_SYNC_APP_ID\` variable/secret + \`DESIGN_SYNC_APP_PRIVATE_KEY\` secret) or a fine-grained PAT (\`DESIGN_SYNC_DISPATCH_TOKEN\` secret) with **Contents: Read and write** permission on \`Kaleaon/linkpoint-design\`, then re-run this workflow via \`workflow_dispatch\`."
               } >> "$GITHUB_STEP_SUMMARY"
             fi
             exit 1

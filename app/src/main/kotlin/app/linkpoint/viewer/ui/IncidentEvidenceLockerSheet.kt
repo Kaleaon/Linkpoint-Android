@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,10 +24,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +43,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,6 +58,7 @@ import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.IncidentEvidenceDossier
 import app.linkpoint.viewer.IncidentEvidenceFormatting
+import app.linkpoint.viewer.IncidentEvidenceLockerStore
 import app.linkpoint.viewer.IncidentEvidenceSource
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -62,6 +67,8 @@ import app.linkpoint.viewer.submitEvidenceDossier
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.themedSurfaceTint
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -76,11 +83,17 @@ import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val EVIDENCE_DRAFT_PERSIST_DEBOUNCE_MS = 300L
 
 /**
  * Root-mounted Incident Evidence Locker modal sheet.
@@ -96,31 +109,18 @@ fun IncidentEvidenceLockerSheet(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val revision by host.incidentEvidenceLockerStore.revision.collectAsStateWithLifecycle()
     val initialSelectedId by host.evidenceLockerSelectedDossierId.collectAsStateWithLifecycle()
     val accountScope = host.activeEvidenceAccountScope()
-    val dossiers = remember(revision, accountScope) {
-        host.incidentEvidenceLockerStore.loadDossiers(accountScope)
-    }
-    var selectedDossierId by remember(initialSelectedId, accountScope) {
-        mutableStateOf(initialSelectedId)
-    }
-    val activeDossier = remember(dossiers, selectedDossierId) {
-        dossiers.firstOrNull { it.id == selectedDossierId } ?: dossiers.firstOrNull()
-    }
-    val thumbnailBytes = remember(activeDossier?.id, activeDossier?.screenshotThumbFileName, revision, accountScope) {
-        activeDossier?.id?.let { id ->
-            host.incidentEvidenceLockerStore.readScreenshotThumbBytes(accountScope, id)
-        }
-    }
-    var isSubmitting by remember(activeDossier?.id) { mutableStateOf(false) }
-    var errorMessage by remember(activeDossier?.id) { mutableStateOf<String?>(null) }
+    var isSubmitting by remember(accountScope) { mutableStateOf(false) }
+    var errorMessage by remember(accountScope) { mutableStateOf<String?>(null) }
     val submitFailedMsg = stringResource(R.string.report_abuse_error_submit_failed)
     val paneTitle = stringResource(R.string.evidence_locker_title)
+    var flushBeforeDismiss: () -> Unit by remember { mutableStateOf({}) }
 
     ThemedModalDialog(
         onDismissRequest = {
             if (!isSubmitting) {
+                flushBeforeDismiss()
                 onDismiss()
             }
         },
@@ -135,79 +135,29 @@ fun IncidentEvidenceLockerSheet(
         applySafeAreaInsets = true,
         applyImePadding = true,
     ) { dismiss ->
-        IncidentEvidenceLockerContent(
-            dossiers = dossiers,
-            activeDossier = activeDossier,
-            thumbnailBytes = thumbnailBytes,
+        IncidentEvidenceLockerSheetBody(
+            store = host.incidentEvidenceLockerStore,
+            accountScope = accountScope,
+            initialSelectedId = initialSelectedId,
             isSubmitting = isSubmitting,
             errorMessage = errorMessage,
-            onSelectDossier = { id ->
-                selectedDossierId = id
-                errorMessage = null
-            },
+            onClearError = { errorMessage = null },
+            onRegisterFlushHandler = { handler -> flushBeforeDismiss = handler },
             onCreateNewDraft = {
                 val region = host.session.region.value
-                val created = host.incidentEvidenceLockerStore.createDossier(
+                host.incidentEvidenceLockerStore.createDossier(
                     accountScope = accountScope,
                     source = IncidentEvidenceSource.MANUAL,
                     regionName = region?.name,
                     regionId = region?.regionId,
                     position = host.session.agentPosition.value,
-                )
-                if (created != null) {
-                    selectedDossierId = created.id
-                }
-            },
-            onDeleteDossier = { dossierId ->
-                val _ = host.incidentEvidenceLockerStore.deleteDossier(accountScope, dossierId)
-                if (selectedDossierId == dossierId) {
-                    selectedDossierId = null
-                }
-                errorMessage = null
-            },
-            onSelectTarget = { dossierId, targetId ->
-                val _ = host.incidentEvidenceLockerStore.updateDraft(accountScope, dossierId) { d ->
-                    d.copy(selectedTargetId = targetId)
-                }
-            },
-            onToggleChatClip = { dossierId, clipId, included ->
-                val _ = host.incidentEvidenceLockerStore.updateDraft(accountScope, dossierId) { d ->
-                    val nextClips = d.chatClips.map { c ->
-                        if (c.id == clipId) c.copy(includedInDetails = included) else c
-                    }
-                    d.copy(
-                        chatClips = nextClips,
-                        details = IncidentEvidenceFormatting.syncDetailsWithEvidence(
-                            currentDetails = d.details,
-                            chatClips = nextClips,
-                            griefGuardIncidents = d.griefGuardIncidents,
-                        ),
-                    )
-                }
-            },
-            onSelectCategory = { dossierId, category ->
-                errorMessage = null
-                val _ = host.incidentEvidenceLockerStore.updateDraft(accountScope, dossierId) { d ->
-                    d.copy(categoryId = category.id)
-                }
-            },
-            onUpdateSummary = { dossierId, value ->
-                errorMessage = null
-                val _ = host.incidentEvidenceLockerStore.updateDraft(accountScope, dossierId) { d ->
-                    d.copy(summary = value.take(254))
-                }
-            },
-            onUpdateDetails = { dossierId, value ->
-                errorMessage = null
-                val _ = host.incidentEvidenceLockerStore.updateDraft(accountScope, dossierId) { d ->
-                    d.copy(details = value.take(4096))
-                }
+                )?.id
             },
             onSubmitDossier = { dossierId ->
                 if (!isSubmitting) {
                     isSubmitting = true
                     errorMessage = null
-                    scope.launch {
+                    val _ = scope.launch {
                         val result: Result<AbuseReportResult> = try {
                             runCatchingCancellable {
                                 host.submitEvidenceDossier(
@@ -240,6 +190,193 @@ fun IncidentEvidenceLockerSheet(
                 .fillMaxSize(),
         )
     }
+}
+
+@Composable
+internal fun IncidentEvidenceLockerSheetBody(
+    store: IncidentEvidenceLockerStore,
+    accountScope: String,
+    initialSelectedId: String?,
+    isSubmitting: Boolean,
+    errorMessage: String?,
+    onClearError: () -> Unit,
+    onCreateNewDraft: () -> String?,
+    onSubmitDossier: (String) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    textInputModifier: Modifier = Modifier,
+    onRegisterFlushHandler: ((() -> Unit) -> Unit)? = null,
+    readThumbnailBytes: suspend (accountScope: String, dossierId: String) -> ByteArray? = { scope, id ->
+        withContext(Dispatchers.IO) {
+            store.readScreenshotThumbBytes(scope, id)
+        }
+    },
+    draftPersistDebounceMs: Long = EVIDENCE_DRAFT_PERSIST_DEBOUNCE_MS,
+) {
+    val dossiers by remember(store, accountScope) {
+        store.observeDossiers(accountScope)
+    }.collectAsStateWithLifecycle()
+    var selectedDossierId by remember(initialSelectedId, accountScope) {
+        mutableStateOf(initialSelectedId)
+    }
+    val activeDossier = remember(dossiers, selectedDossierId) {
+        dossiers.firstOrNull { it.id == selectedDossierId } ?: dossiers.firstOrNull()
+    }
+    val activeDossierId = activeDossier?.id
+    val activeThumbFileName = activeDossier?.screenshotThumbFileName
+    var thumbnailBytes by remember(activeDossierId, activeThumbFileName, accountScope) {
+        mutableStateOf<ByteArray?>(null)
+    }
+    LaunchedEffect(activeDossierId, activeThumbFileName, accountScope) {
+        thumbnailBytes = if (activeDossierId != null && !activeThumbFileName.isNullOrBlank()) {
+            readThumbnailBytes(accountScope, activeDossierId)
+        } else {
+            null
+        }
+    }
+
+    var draftSummary by remember(activeDossierId) {
+        mutableStateOf(activeDossier?.summary.orEmpty())
+    }
+    var draftDetails by remember(activeDossierId) {
+        mutableStateOf(activeDossier?.details.orEmpty())
+    }
+    var hasPendingDraftEdits by remember(activeDossierId) {
+        mutableStateOf(false)
+    }
+
+    LaunchedEffect(activeDossierId, activeDossier?.summary) {
+        if (!hasPendingDraftEdits && activeDossier != null) {
+            draftSummary = activeDossier.summary
+        }
+    }
+    LaunchedEffect(activeDossierId, activeDossier?.details) {
+        if (!hasPendingDraftEdits && activeDossier != null) {
+            draftDetails = activeDossier.details
+        }
+    }
+
+    val flushPendingDraft: () -> Unit = {
+        val dId = activeDossierId
+        if (hasPendingDraftEdits && dId != null) {
+            val summaryToSave = draftSummary
+            val detailsToSave = draftDetails
+            hasPendingDraftEdits = false
+            val _ = store.updateDraft(accountScope, dId) { d ->
+                d.copy(
+                    summary = summaryToSave.take(IncidentEvidenceLockerStore.MAX_SUMMARY_CHARS),
+                    details = detailsToSave.take(IncidentEvidenceLockerStore.MAX_DETAILS_CHARS),
+                )
+            }
+        }
+    }
+    val latestFlush by rememberUpdatedState(flushPendingDraft)
+
+    LaunchedEffect(onRegisterFlushHandler) {
+        onRegisterFlushHandler?.invoke { latestFlush() }
+    }
+
+    LaunchedEffect(activeDossierId, draftSummary, draftDetails, hasPendingDraftEdits) {
+        if (hasPendingDraftEdits && activeDossierId != null) {
+            delay(draftPersistDebounceMs)
+            flushPendingDraft()
+        }
+    }
+
+    DisposableEffect(activeDossierId, accountScope) {
+        onDispose {
+            latestFlush()
+        }
+    }
+
+    val displayedActiveDossier = remember(activeDossier, draftSummary, draftDetails, hasPendingDraftEdits) {
+        if (activeDossier != null && hasPendingDraftEdits) {
+            activeDossier.copy(summary = draftSummary, details = draftDetails)
+        } else {
+            activeDossier
+        }
+    }
+
+    IncidentEvidenceLockerContent(
+        dossiers = dossiers,
+        activeDossier = displayedActiveDossier,
+        thumbnailBytes = thumbnailBytes,
+        isSubmitting = isSubmitting,
+        errorMessage = errorMessage,
+        onSelectDossier = { id ->
+            flushPendingDraft()
+            selectedDossierId = id
+            onClearError()
+        },
+        onCreateNewDraft = {
+            flushPendingDraft()
+            val createdId = onCreateNewDraft()
+            if (createdId != null) {
+                selectedDossierId = createdId
+            }
+        },
+        onDeleteDossier = { dossierId ->
+            if (dossierId == activeDossierId) {
+                hasPendingDraftEdits = false
+            }
+            val _ = store.deleteDossier(accountScope, dossierId)
+            if (selectedDossierId == dossierId) {
+                selectedDossierId = null
+            }
+            onClearError()
+        },
+        onSelectTarget = { dossierId, targetId ->
+            flushPendingDraft()
+            val _ = store.updateDraft(accountScope, dossierId) { d ->
+                d.copy(selectedTargetId = targetId)
+            }
+        },
+        onToggleChatClip = { dossierId, clipId, included ->
+            flushPendingDraft()
+            val _ = store.updateDraft(accountScope, dossierId) { d ->
+                val nextClips = d.chatClips.map { c ->
+                    if (c.id == clipId) c.copy(includedInDetails = included) else c
+                }
+                d.copy(
+                    chatClips = nextClips,
+                    details = IncidentEvidenceFormatting.syncDetailsWithEvidence(
+                        currentDetails = d.details,
+                        chatClips = nextClips,
+                        griefGuardIncidents = d.griefGuardIncidents,
+                    ),
+                )
+            }
+        },
+        onSelectCategory = { dossierId, category ->
+            onClearError()
+            flushPendingDraft()
+            val _ = store.updateDraft(accountScope, dossierId) { d ->
+                d.copy(categoryId = category.id)
+            }
+        },
+        onUpdateSummary = { _, value ->
+            onClearError()
+            draftSummary = value.take(IncidentEvidenceLockerStore.MAX_SUMMARY_CHARS)
+            hasPendingDraftEdits = true
+        },
+        onUpdateDetails = { _, value ->
+            onClearError()
+            draftDetails = value.take(IncidentEvidenceLockerStore.MAX_DETAILS_CHARS)
+            hasPendingDraftEdits = true
+        },
+        onSubmitDossier = { dossierId ->
+            flushPendingDraft()
+            onSubmitDossier(dossierId)
+        },
+        onClose = {
+            if (!isSubmitting) {
+                flushPendingDraft()
+                onClose()
+            }
+        },
+        textInputModifier = textInputModifier,
+        modifier = modifier,
+    )
 }
 
 /**
@@ -300,6 +437,7 @@ internal fun IncidentEvidenceLockerContent(
         containerColor = cs.surface,
         contentColor = cs.onSurface,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
         modifier = modifier.testTag("incident_evidence_locker_sheet"),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -418,6 +556,7 @@ private fun IncidentEvidenceLockerTopBar(
         containerColor = cs.surfaceContainerLow,
         contentColor = cs.onSurface,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -538,10 +677,8 @@ private fun IncidentEvidenceDossierSwitcherStrip(
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
+    LinkpointHorizontalScrollStrip(
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
     ) {
         dossiers.forEachIndexed { index, dossier ->
@@ -555,6 +692,7 @@ private fun IncidentEvidenceDossierSwitcherStrip(
                 borderColor = if (selected) cs.primary else null,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
+                    .linkpointBringIntoViewOnFocus()
                     .testTag("evidence_locker_dossier_tab_${dossier.id}"),
             ) {
                 Row(
@@ -734,10 +872,8 @@ private fun IncidentEvidenceTargetsSection(
             fontWeight = FontWeight.SemiBold,
             color = cs.onSurface,
         )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+        LinkpointHorizontalScrollStrip(
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
         ) {
             activeDossier.targets.forEach { target ->
@@ -753,6 +889,7 @@ private fun IncidentEvidenceTargetsSection(
                     borderColor = if (isSelected) cs.error else null,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
+                        .linkpointBringIntoViewOnFocus()
                         .testTag("evidence_locker_target_chip_${target.id}"),
                 ) {
                     Box(
@@ -784,6 +921,7 @@ private fun IncidentEvidenceChatClipsSection(
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
+    val chatClipLabel = stringResource(R.string.evidence_locker_source_chat)
     Column(verticalArrangement = Arrangement.spacedBy(density.compactSpacing)) {
         Text(
             text = stringResource(
@@ -795,6 +933,11 @@ private fun IncidentEvidenceChatClipsSection(
             color = cs.onSurface,
         )
         activeDossier.chatClips.forEach { clip ->
+            val checkboxContentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+                action = chatClipLabel,
+                entity = clip.senderName,
+                fallbackEntity = clip.bodyText,
+            )
             ThemedSurface(
                 onClick = {
                     if (!activeDossier.isSubmitted && !isSubmitting) {
@@ -824,7 +967,9 @@ private fun IncidentEvidenceChatClipsSection(
                             onCheckedChange = { checked ->
                                 onToggleChatClip(activeDossier.id, clip.id, checked)
                             },
-                            modifier = Modifier.testTag("evidence_locker_chat_checkbox_${clip.id}"),
+                            modifier = Modifier
+                                .semantics { contentDescription = checkboxContentDescription }
+                                .testTag("evidence_locker_chat_checkbox_${clip.id}"),
                         )
                     }
                     Column(
@@ -1031,6 +1176,7 @@ private fun IncidentEvidenceBottomBar(
         containerColor = cs.surface,
         contentColor = cs.onSurface,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = true,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {

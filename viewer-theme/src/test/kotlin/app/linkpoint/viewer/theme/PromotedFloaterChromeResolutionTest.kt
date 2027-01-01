@@ -15,7 +15,7 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * Verifies dedicated [resolveFloaterChromeInternal] branches and [LayoutPackDesktopAdaptations]
+ * Verifies dedicated [resolveFloaterChromeInternal] branches and [CanonicalLayoutPacks]
  * token parity for `COMPACT_DOCK`, `PSP_XMB`, and `WINAMP_CLASSIC`, WCAG 2.2 AA contrast floors
  * across all 64 palettes (standard + high-contrast), and Win95 bevel non-regression.
  */
@@ -33,11 +33,11 @@ class PromotedFloaterChromeResolutionTest {
         val winamp = LayoutPacks.WINAMP.desktopAdaptation
         assertEquals(2.dp, winamp.windowChrome.panelRadius)
         assertEquals(2.dp, winamp.windowChrome.controlRadius)
-        assertEquals(2.dp, winamp.windowChrome.borderWidth)
+        assertEquals(1.5.dp, winamp.windowChrome.borderWidth)
 
         val pspXmb = LayoutPacks.PSP_XMB.desktopAdaptation
         assertEquals(999.dp, pspXmb.windowChrome.controlRadius)
-        assertEquals(1.dp, pspXmb.windowChrome.borderWidth)
+        assertEquals(0.dp, pspXmb.windowChrome.borderWidth)
     }
 
     @Test
@@ -126,8 +126,8 @@ class PromotedFloaterChromeResolutionTest {
                 assertEquals(2.dp, chrome.panelRadius)
                 assertEquals(2.dp, chrome.controlRadius)
                 assertEquals(RoundedCornerShape(2.dp), chrome.shape)
-                assertEquals(2.dp, chrome.borderWidth)
-                assertNotNull("WINAMP floater must render explicit 2dp frame border", chrome.border)
+                assertEquals(1.5.dp, chrome.borderWidth)
+                assertNotNull("WINAMP floater must render explicit 1.5dp frame border", chrome.border)
                 assertEquals(FloaterActionButtonStyle.OUTLINED, chrome.actionButtonStyle)
                 assertEquals(24.dp, chrome.actionButtonSize)
                 assertEquals(RoundedCornerShape(2.dp), chrome.actionButtonShape)

@@ -19,10 +19,19 @@ data class RenderBackendLabels(
     val dynamicSkyIblUnsupported: String =
         "Dynamic sky image-based lighting (IBL) requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)",
     val phototoolsNoticeEs2: String =
-        "OpenGL ES 2.0 active \u00b7 Dynamic resolution, spot projectors, Sky IBL, and post-FX require ES 3.0+; anti-aliasing requires Filament PBR",
+        "OpenGL ES 2.0 active \u00b7 Dynamic resolution, spot projectors, Sky IBL, FXAA, and post-FX require ES 3.0+; 4x MSAA remains available",
     val phototoolsNoticeGles: String =
-        "OpenGL ES active \u00b7 Anti-aliasing requires Filament PBR",
+        "OpenGL ES active \u00b7 FXAA and 4x MSAA available; TAA requires Filament PBR",
     val filamentOnlyBadge: String = "Filament only",
+    val gpuSkinningActiveSummaryFilament: String =
+        "Rigged avatars & Animesh skin on GPU via Filament's core prim materials",
+    val gpuSkinningActiveSummaryGles: String =
+        "Rigged avatars & Animesh skin on GPU via OpenGL ES 3.0+ vertex shaders",
+    val gpuSkinningUnsupportedEs2: String =
+        "Hardware GPU skinning requires OpenGL ES 3.0+ (using CPU skinning on OpenGL ES 2.0)",
+    val gpuSkinningUnsupportedDriver: String =
+        "Unavailable on this graphics driver or software renderer \u2014 using CPU vertex skinning fallback",
+    val gpuSkinningCpuFallbackBadge: String = "CPU fallback",
 )
 
 /**
@@ -46,11 +55,13 @@ data class RenderBackendCapabilities(
     val dynamicSkyIblEnabled: Boolean,
     val dynamicSkyIblBadge: String?,
     val dynamicSkyIblUnsupportedSummary: String?,
-    val auroraWeatherEnabled: Boolean,
-    val auroraWeatherBadge: String?,
     val cinematicLookEnabled: Boolean,
     val cinematicLookBadge: String?,
     val phototoolsGlesNotice: String?,
+    val gpuSkinningEnabled: Boolean,
+    val gpuSkinningBadge: String?,
+    val gpuSkinningActiveSummary: String,
+    val gpuSkinningUnsupportedSummary: String?,
 ) {
     fun effectiveSelectedDetail(rawDetail: Int): Int = when {
         !sunMoonEnabled -> 0
@@ -83,6 +94,22 @@ fun resolveRenderBackendCapabilities(
     } else {
         null
     }
+    val gpuSkinningEnabled = !isEs2Only && status.gpuSkinningSupported
+    val gpuSkinningBadge = when {
+        isEs2Only -> "ES 3.0+"
+        !status.gpuSkinningSupported -> labels.gpuSkinningCpuFallbackBadge
+        else -> null
+    }
+    val gpuSkinningActiveSummary = if (isGles) {
+        labels.gpuSkinningActiveSummaryGles
+    } else {
+        labels.gpuSkinningActiveSummaryFilament
+    }
+    val gpuSkinningUnsupportedSummary = when {
+        isEs2Only -> labels.gpuSkinningUnsupportedEs2
+        !status.gpuSkinningSupported -> labels.gpuSkinningUnsupportedDriver
+        else -> null
+    }
     return RenderBackendCapabilities(
         isGlesActive = isGles,
         isGles2Only = isEs2Only,
@@ -107,8 +134,6 @@ fun resolveRenderBackendCapabilities(
         } else {
             null
         },
-        auroraWeatherEnabled = true,
-        auroraWeatherBadge = null,
         cinematicLookEnabled = !isEs2Only,
         cinematicLookBadge = if (isEs2Only) "ES 3.0+" else null,
         phototoolsGlesNotice = when {
@@ -116,5 +141,9 @@ fun resolveRenderBackendCapabilities(
             isGles -> labels.phototoolsNoticeGles
             else -> null
         },
+        gpuSkinningEnabled = gpuSkinningEnabled,
+        gpuSkinningBadge = gpuSkinningBadge,
+        gpuSkinningActiveSummary = gpuSkinningActiveSummary,
+        gpuSkinningUnsupportedSummary = gpuSkinningUnsupportedSummary,
     )
 }

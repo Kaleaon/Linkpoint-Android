@@ -184,7 +184,8 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
         host.consumeAvatarSkeletonReset(reqId)
     }
     val vramBudgetMb by host.vramBudgetMb.collectAsStateWithLifecycle()
-    LaunchedEffect(renderer, vramBudgetMb) { renderer.setVramBudgetMb(vramBudgetMb) }
+    val effectiveVramBudgetMb by host.effectiveVramBudgetMb.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, vramBudgetMb, effectiveVramBudgetMb) { renderer.setVramBudgetMb(vramBudgetMb) }
     val assetBlacklist by host.assetBlacklist.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, assetBlacklist) { renderer.setAssetBlacklist(assetBlacklist) }
     val safeArrivalOverride by host.safeArrivalOverrideState.collectAsStateWithLifecycle()
@@ -333,7 +334,7 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     this.deviceTier = deviceTier
     this.safeArrivalOverride = safeArrivalOverride
     this.cinematicLook = cinematicLook
-    this.vramBudgetMb = vramBudgetMb
+    this.effectiveVramBudgetMb = effectiveVramBudgetMb
     this.stereoEnabled = stereoEnabled
     this.batterySaver = batterySaver
     this.isInPip = isInPip
@@ -948,6 +949,7 @@ internal fun WorldScreenState.SyncInspectorPromptAndIntegrationFlows() {
     val lovenseConfig by host.lovenseConfig.collectAsStateWithLifecycle()
     val lovenseStatus by host.lovenseStatus.collectAsStateWithLifecycle()
     val pendingTeleportPrompt by host.pendingTeleportPrompt.collectAsStateWithLifecycle()
+    val pendingLeasePrompt by host.landWatchdog.pendingLeasePrompt.collectAsStateWithLifecycle()
     val pendingChatCommandPrompt by host.pendingChatCommandPrompt.collectAsStateWithLifecycle()
     val pendingRoutineTrigger by host.pendingRoutineTrigger.collectAsStateWithLifecycle()
     val groupInspectorState by host.groupInspectorState.collectAsStateWithLifecycle()
@@ -966,6 +968,7 @@ internal fun WorldScreenState.SyncInspectorPromptAndIntegrationFlows() {
     this.lovenseConfig = lovenseConfig
     this.lovenseStatus = lovenseStatus
     this.pendingTeleportPrompt = pendingTeleportPrompt
+    this.pendingLeasePrompt = pendingLeasePrompt
     this.pendingChatCommandPrompt = pendingChatCommandPrompt
     this.pendingRoutineTrigger = pendingRoutineTrigger
     this.groupInspectorState = groupInspectorState

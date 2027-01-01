@@ -38,6 +38,15 @@ internal data class ViewportOverlayIsolationState(
                 !hudEditLayoutMode &&
                 !cameraPassthroughActive &&
                 !isInPip
+
+        ViewportOverlayTier.MODAL_SHEET ->
+            !zenMode &&
+                !hud2dEditLayoutMode &&
+                !capturingPhoto &&
+                !capturing360 &&
+                !isHidingCaptureOverlaysForSnapshot &&
+                !showSnapshotPreview &&
+                !isInPip
     }
 }
 
@@ -45,7 +54,42 @@ internal enum class ViewportOverlayTier {
     CAPTURE_CHROME,
     PROJECTED_WORLD_UI,
     VIEWPORT_LOOK_COMPARE,
+    MODAL_SHEET,
 }
+
+internal data class ViewportModalSheetState(
+    val hasSharedMediaTarget: Boolean = false,
+    val hasVisualLensTarget: Boolean = false,
+    val hasInspectAvatarAttachmentsTarget: Boolean = false,
+    val hasArSpatialInspectorSubject: Boolean = false,
+    val hasInspectedSpatialPin: Boolean = false,
+    val hasEditorSpatialPinDraft: Boolean = false,
+    val hasQuickBuyTarget: Boolean = false,
+    val hasToolbarButtonsPickerEdge: Boolean = false,
+    val showTextureConsoleSheet: Boolean = false,
+    val hasPendingLeasePrompt: Boolean = false,
+) {
+    val hasAnyOpenModalSheet: Boolean
+        get() = hasSharedMediaTarget ||
+            hasVisualLensTarget ||
+            hasInspectAvatarAttachmentsTarget ||
+            hasArSpatialInspectorSubject ||
+            hasInspectedSpatialPin ||
+            hasEditorSpatialPinDraft ||
+            hasQuickBuyTarget ||
+            hasToolbarButtonsPickerEdge ||
+            showTextureConsoleSheet ||
+            hasPendingLeasePrompt
+}
+
+internal fun shouldShowViewportModalSheets(
+    isolationState: ViewportOverlayIsolationState,
+): Boolean = isolationState.allows(ViewportOverlayTier.MODAL_SHEET)
+
+internal fun hasVisibleViewportModalSheet(
+    isolationState: ViewportOverlayIsolationState,
+    modalSheetState: ViewportModalSheetState,
+): Boolean = shouldShowViewportModalSheets(isolationState) && modalSheetState.hasAnyOpenModalSheet
 
 internal fun shouldShowProjectedWorldLabels(
     isolationState: ViewportOverlayIsolationState,

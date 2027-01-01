@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
@@ -112,8 +113,10 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.Win95TitlebarGradientColors
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceBackdropPolicy
+import app.linkpoint.viewer.ui.components.resolveWin95TitlebarGradientColors
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -4470,6 +4473,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         var isFocused by mutableStateOf(true)
         var isShaded by mutableStateOf(false)
         var capturedChrome: ResolvedFloaterChrome? = null
+        var capturedWin95Gradient: Win95TitlebarGradientColors? = null
         lateinit var rootView: View
 
         composeRule.setContent {
@@ -4479,10 +4483,22 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                     palette = Palettes.byKey(activePaletteKey),
                     layout = activeLayout,
                 ) {
-                    capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                    val look = LocalLinkpointLook.current
+                    val resolvedChrome = look.resolveFloaterChrome(
                         isActive = isFocused,
                         isShaded = isShaded,
                     )
+                    capturedChrome = resolvedChrome
+                    capturedWin95Gradient = if (activeLayout == LayoutPacks.WIN95) {
+                        resolveWin95TitlebarGradientColors(
+                            colorScheme = MaterialTheme.colorScheme,
+                            highContrast = look.highContrast,
+                            startColor = resolvedChrome.titleBarBackground,
+                            preferredContent = resolvedChrome.titleBarForeground,
+                        )
+                    } else {
+                        null
+                    }
                     Box(modifier = Modifier.fillMaxSize()) {
                         FloaterWindowFrame(
                             panelId = "sharp_bevel_inset",
@@ -4569,7 +4585,10 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                     val sampleX = (bitmap.width * 0.35f).roundToInt()
                     val titlebarHeightPx = (titlebarBounds.height.value * densityScale).roundToInt()
                     val titlebarMidY = insetPx + titlebarHeightPx / 2
-                    val expectedFlatTitlebarArgb = chrome.titleBarBackground.toArgb()
+                    val titlebarWidthPx = (bitmap.width - insetPx * 2).coerceAtLeast(2)
+                    val expectedGradient = requireNotNull(capturedWin95Gradient)
+                    val sampleFraction = ((sampleX - insetPx).toFloat() / (titlebarWidthPx - 1).toFloat()).coerceIn(0f, 1f)
+                    val expectedSampleColor = lerp(expectedGradient.start, expectedGradient.end, sampleFraction)
 
                     // Outer 3D bevel must remain raised: top edge brighter than bottom edge.
                     val outerTopLum = pixelLuminance(bitmap.getPixel(midX, 1))
@@ -4579,29 +4598,53 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                         outerTopLum > outerBottomLum,
                     )
 
-                    // Titlebar interior edges immediately inside the outer bevel band must render flat
-                    // (no inner 1.25dp titlebar bevel stroke along top, left, or bottom edges).
+                    // Titlebar interior edges immediately inside the outer bevel band must paint
+                    // the Win95 horizontal gradient without an embossed vertical inner bevel ridge.
                     val titlebarTopEdgePx = bitmap.getPixel(sampleX, insetPx + 1)
                     val titlebarBottomEdgePx = bitmap.getPixel(sampleX, insetPx + titlebarHeightPx - 2)
                     val titlebarLeftEdgePx = bitmap.getPixel(insetPx + 1, titlebarMidY)
-                    assertEquals(
-                        "$label titlebar top edge inside outer bevel must be flat titleBarBackground",
-                        expectedFlatTitlebarArgb,
-                        titlebarTopEdgePx,
+                    val titlebarRightEdgePx = bitmap.getPixel(bitmap.width - insetPx - 2, insetPx + 1)
+                    assertColorClose(
+                        "$label titlebar top and bottom edges at sampleX must match (no embossed inner bevel ridge)",
+                        Color(titlebarTopEdgePx),
+                        Color(titlebarBottomEdgePx),
+                        tolerance = 0.01f,
                     )
-                    assertEquals(
-                        "$label titlebar bottom edge must have no embossed inner bevel ridge",
-                        expectedFlatTitlebarArgb,
-                        titlebarBottomEdgePx,
+                    assertColorClose(
+                        "$label titlebar top edge at sampleX must match Win95 horizontal gradient stop",
+                        expectedSampleColor,
+                        Color(titlebarTopEdgePx),
                     )
-                    assertEquals(
-                        "$label titlebar left edge inside outer bevel must be flat titleBarBackground",
-                        expectedFlatTitlebarArgb,
-                        titlebarLeftEdgePx,
+                    assertColorClose(
+                        "$label titlebar left edge inside outer bevel must match Win95 gradient start",
+                        expectedGradient.start,
+                        Color(titlebarLeftEdgePx),
+                    )
+                    assertColorClose(
+                        "$label titlebar right edge inside outer bevel must match Win95 gradient end",
+                        expectedGradient.end,
+                        Color(titlebarRightEdgePx),
                     )
                 }
             }
         }
+
+        // Winamp titlebar must remain horizontally flat (no Win95 horizontal gradient).
+        composeRule.runOnIdle {
+            activeLayout = LayoutPacks.WINAMP
+            activePaletteKey = Palettes.ALL.first().key
+            isFocused = true
+            isShaded = false
+        }
+        composeRule.waitForIdle()
+        val winampBitmap = captureNodeBitmap(rootView, "floater_titlebar_sharp_bevel_inset")
+        val winampLeftPx = winampBitmap.getPixel(2, 2)
+        val winampRightPx = winampBitmap.getPixel(winampBitmap.width - 3, 2)
+        assertEquals(
+            "Winamp titlebar must keep horizontally flat fill without Win95 horizontal gradient",
+            winampLeftPx,
+            winampRightPx,
+        )
     }
 
     @Test
@@ -6090,5 +6133,116 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("floater_move_right_rtl_move").performClick()
         composeRule.waitForIdle()
         assertEquals(initialRect.xDp, currentRect.xDp)
+    }
+
+    @Test
+    fun metroFloaterRendersLowercaseLightTitleWhileBrutalistAndTerminalPreserveTheirChrome() {
+        var activeLayout by mutableStateOf(LayoutPacks.METRO)
+        var activePalette by mutableStateOf(Palettes.byKey("metro_cyan"))
+        var capturedLook: ResolvedLook? = null
+        var capturedChrome: ResolvedFloaterChrome? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = activePalette,
+                layout = activeLayout,
+            ) {
+                val look = LocalLinkpointLook.current
+                val chrome = look.resolveFloaterChrome(isActive = true, isShaded = false)
+                capturedLook = look
+                capturedChrome = chrome
+                Box(modifier = Modifier.size(width = 480.dp, height = 360.dp)) {
+                    FloaterWindowFrame(
+                        panelId = "metro_typo_test",
+                        title = "Inventory",
+                        rect = LpRect(xDp = 16, yDp = 16, widthDp = 320, heightDp = 220),
+                        viewport = LpViewport(widthDp = 480, heightDp = 360),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text(text = "Items")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Metro: lowercase title, Light weight, sans-serif (bodyFontFamily), WCAG AA contrast
+        val metroLook = requireNotNull(capturedLook)
+        val metroChrome = requireNotNull(capturedChrome)
+        val metroTitleNode = composeRule.onNodeWithTag("floater_title_metro_typo_test", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextEquals("inventory")
+        val metroTitleResults = mutableListOf<TextLayoutResult>()
+        val _ = metroTitleNode.fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult]
+            .action
+            ?.invoke(metroTitleResults)
+        val metroTitleStyle = requireNotNull(metroTitleResults.firstOrNull()?.layoutInput?.style)
+        assertEquals(FontWeight.Light, metroTitleStyle.fontWeight)
+        assertEquals(metroLook.bodyFontFamily, metroTitleStyle.fontFamily)
+        assertTrue(
+            "Metro titlebar foreground/background must satisfy WCAG AA >= 4.5:1",
+            ColorContrast.contrastRatio(metroChrome.titleBarForeground, metroChrome.titleBarBackground) >= ColorContrast.WCAG_AA_TEXT,
+        )
+
+        // Brutalist: uppercase title, SemiBold weight
+        composeRule.runOnIdle {
+            activeLayout = LayoutPacks.BRUTALIST
+            activePalette = Palettes.ALL.first()
+        }
+        composeRule.waitForIdle()
+        val brutalistTitleNode = composeRule.onNodeWithTag("floater_title_metro_typo_test", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextEquals("INVENTORY")
+        val brutalistTitleResults = mutableListOf<TextLayoutResult>()
+        val _ = brutalistTitleNode.fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult]
+            .action
+            ?.invoke(brutalistTitleResults)
+        val brutalistTitleStyle = requireNotNull(brutalistTitleResults.firstOrNull()?.layoutInput?.style)
+        assertEquals(FontWeight.SemiBold, brutalistTitleStyle.fontWeight)
+
+        // Terminal: "> INVENTORY" prefix, monospace font, SemiBold weight
+        composeRule.runOnIdle {
+            activeLayout = LayoutPacks.TERMINAL
+            activePalette = Palettes.byKey("ink")
+        }
+        composeRule.waitForIdle()
+        val terminalLook = requireNotNull(capturedLook)
+        val terminalTitleNode = composeRule.onNodeWithTag("floater_title_metro_typo_test", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextEquals("> INVENTORY")
+        val terminalTitleResults = mutableListOf<TextLayoutResult>()
+        val _ = terminalTitleNode.fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult]
+            .action
+            ?.invoke(terminalTitleResults)
+        val terminalTitleStyle = requireNotNull(terminalTitleResults.firstOrNull()?.layoutInput?.style)
+        assertEquals(FontWeight.SemiBold, terminalTitleStyle.fontWeight)
+        assertEquals(terminalLook.monoFontFamily, terminalTitleStyle.fontFamily)
+    }
+
+    private fun assertColorClose(
+        message: String,
+        expected: Color,
+        actual: Color,
+        tolerance: Float = 0.03f,
+    ) {
+        val dr = abs(expected.red - actual.red)
+        val dg = abs(expected.green - actual.green)
+        val db = abs(expected.blue - actual.blue)
+        assertTrue(
+            "$message: expected=$expected actual=$actual (dr=$dr dg=$dg db=$db)",
+            dr <= tolerance && dg <= tolerance && db <= tolerance,
+        )
     }
 }

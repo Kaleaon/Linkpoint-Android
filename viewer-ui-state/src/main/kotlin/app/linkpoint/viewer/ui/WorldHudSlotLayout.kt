@@ -354,6 +354,7 @@ object WorldHudSlotLayout {
         imeBottomInsetDp: Float = 0f,
         sideToolbarStartClearanceDp: Float = 0f,
         sideToolbarEndClearanceDp: Float = 0f,
+        isRtl: Boolean = false,
     ): HudRect {
         val safeW = viewportWidthDp.coerceAtLeast(1f)
         val safeH = viewportHeightDp.coerceAtLeast(1f)
@@ -365,12 +366,21 @@ object WorldHudSlotLayout {
         val sanitizedImeBottom = imeBottomInsetDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
         val sanitizedStartRail = sideToolbarStartClearanceDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
         val sanitizedEndRail = sideToolbarEndClearanceDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
-        val effectiveLeft = maxOf(padH, sanitizedStartRail).coerceAtMost(safeW * 0.48f)
+        val effectiveStartReserve = maxOf(padH, sanitizedStartRail).coerceAtMost(safeW * 0.48f)
         val effectiveTrailingReserve = maxOf(padH + sanitizedTrailingClearance, sanitizedEndRail)
+        val (left, right) = if (isRtl) {
+            val physicalRight = (safeW - effectiveStartReserve).coerceAtLeast(1f)
+            val physicalLeft = effectiveTrailingReserve.coerceAtMost((physicalRight - 1f).coerceAtLeast(0f))
+            physicalLeft to physicalRight
+        } else {
+            val physicalLeft = effectiveStartReserve
+            val physicalRight = (safeW - effectiveTrailingReserve).coerceAtLeast(physicalLeft + 1f)
+            physicalLeft to physicalRight
+        }
         return HudRect(
-            left = effectiveLeft,
+            left = left,
             top = padTop,
-            right = (safeW - effectiveTrailingReserve).coerceAtLeast(effectiveLeft + 1f),
+            right = right,
             bottom = (safeH - padBottom - sanitizedImeBottom).coerceAtLeast(padTop + 1f),
         )
     }
@@ -444,6 +454,7 @@ object WorldHudSlotLayout {
         voiceCaptionsBottomLayout: VoiceCaptionsBottomLayout? = null,
         sideToolbarStartClearanceDp: Float = 0f,
         sideToolbarEndClearanceDp: Float = 0f,
+        isRtl: Boolean = false,
     ): HudRect = computeHud2dDefaultClusterBounds(
         clusterId = clusterId,
         viewportWidthDp = viewportWidthDp,
@@ -468,6 +479,7 @@ object WorldHudSlotLayout {
         voiceCaptionsBottomLayout = voiceCaptionsBottomLayout,
         sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
         sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
+        isRtl = isRtl,
     )
 
     /**
@@ -481,14 +493,18 @@ object WorldHudSlotLayout {
         topBannerLayout: TopBannerSlotLayout,
         measuredBannerHeightDp: Float = 0f,
         edgeMarginDp: Float = 12f,
+        isRtl: Boolean = false,
     ): HudRect {
         val safeW = viewportWidthDp.coerceAtLeast(1f)
         val safeH = viewportHeightDp.coerceAtLeast(1f)
         val startMargin = maxOf(edgeMarginDp, topBannerLayout.startPaddingDp.value)
-        val clearSpanEnd = (safeW - topBannerLayout.endPaddingDp.value).coerceAtLeast(startMargin)
-        val clearSpanWidth = (clearSpanEnd - startMargin).coerceAtLeast(0f)
+        val endMargin = topBannerLayout.endPaddingDp.value
+        val leftMargin = if (isRtl) endMargin else startMargin
+        val rightMargin = if (isRtl) startMargin else endMargin
+        val clearSpanEnd = (safeW - rightMargin).coerceAtLeast(leftMargin)
+        val clearSpanWidth = (clearSpanEnd - leftMargin).coerceAtLeast(0f)
         val bannerWidth = topBannerLayout.maxWidthDp.value.coerceIn(0f, clearSpanWidth)
-        val bannerLeft = startMargin + ((clearSpanWidth - bannerWidth).coerceAtLeast(0f) * 0.5f)
+        val bannerLeft = leftMargin + ((clearSpanWidth - bannerWidth).coerceAtLeast(0f) * 0.5f)
         val bannerTop = hudTopClearanceDp.takeIf { it.isFinite() }?.coerceIn(0f, safeH) ?: 0f
         val bannerHeight = measuredBannerHeightDp
             .takeIf { it.isFinite() }
@@ -557,8 +573,15 @@ object WorldHudSlotLayout {
 
         if (protectedTopEndBounds != null && rect.overlaps(protectedTopEndBounds)) {
             val shiftedLeft = protectedTopEndBounds.left - gutterDp - effectiveW
+            val shiftedRight = protectedTopEndBounds.right + gutterDp
             val shiftedDown = protectedTopEndBounds.bottom + gutterDp
-            if (shiftedLeft >= safeArea.left) {
+            val protectedCenterX = (protectedTopEndBounds.left + protectedTopEndBounds.right) * 0.5f
+            val safeAreaCenterX = (safeArea.left + safeArea.right) * 0.5f
+            val prefersShiftRight = protectedCenterX < safeAreaCenterX
+            if (prefersShiftRight && shiftedRight <= maxLeft) {
+                left = shiftedRight.coerceIn(safeArea.left, maxLeft)
+                rect = HudRect(left = left, top = top, right = left + effectiveW, bottom = top + effectiveH)
+            } else if (!prefersShiftRight && shiftedLeft >= safeArea.left) {
                 left = shiftedLeft.coerceIn(safeArea.left, maxLeft)
                 rect = HudRect(left = left, top = top, right = left + effectiveW, bottom = top + effectiveH)
             } else if (shiftedDown <= maxTop) {
@@ -595,6 +618,7 @@ object WorldHudSlotLayout {
         hudTopClearanceDp: Float,
         measuredBannerHeightDp: Float = 0f,
         edgeMarginDp: Float = 12f,
+        isRtl: Boolean = false,
     ): HudRect? {
         if (!isTopBannerFixedObstacle(activeTopBanner) || isOneHandedActive || topBannerLayout == null) {
             return null
@@ -606,6 +630,7 @@ object WorldHudSlotLayout {
             topBannerLayout = topBannerLayout,
             measuredBannerHeightDp = measuredBannerHeightDp,
             edgeMarginDp = edgeMarginDp,
+            isRtl = isRtl,
         )
     }
 
@@ -626,6 +651,9 @@ object WorldHudSlotLayout {
         val trailingDrawerClearanceDp: Float = 0f,
         val imeBottomInsetDp: Float = 0f,
         val fixedObstacles: List<HudRect> = emptyList(),
+        val sideToolbarStartClearanceDp: Float = 0f,
+        val sideToolbarEndClearanceDp: Float = 0f,
+        val isRtl: Boolean = false,
     )
 
     /**
@@ -676,6 +704,7 @@ object WorldHudSlotLayout {
         fixedObstacles: List<HudRect> = emptyList(),
         sideToolbarStartClearanceDp: Float = 0f,
         sideToolbarEndClearanceDp: Float = 0f,
+        isRtl: Boolean = false,
     ): Map<Hud2dClusterId, Hud2dResolvedClusterPlacement> = solveHud2dClusterLayout(
         viewportWidthDp = viewportWidthDp,
         viewportHeightDp = viewportHeightDp,
@@ -689,6 +718,7 @@ object WorldHudSlotLayout {
         fixedObstacles = fixedObstacles,
         sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
         sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
+        isRtl = isRtl,
     )
 
     /**
@@ -730,6 +760,9 @@ object WorldHudSlotLayout {
         trailingDrawerClearanceDp: Float = 0f,
         imeBottomInsetDp: Float = 0f,
         fixedObstacles: List<HudRect> = emptyList(),
+        sideToolbarStartClearanceDp: Float = 0f,
+        sideToolbarEndClearanceDp: Float = 0f,
+        isRtl: Boolean = false,
     ): Hud2dDragPreviewResult = resolveHud2dDragPreview(
         clusterId = clusterId,
         candidatePosition = candidatePosition,
@@ -745,6 +778,9 @@ object WorldHudSlotLayout {
         trailingDrawerClearanceDp = trailingDrawerClearanceDp,
         imeBottomInsetDp = imeBottomInsetDp,
         fixedObstacles = fixedObstacles,
+        sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
+        sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
+        isRtl = isRtl,
     )
 
     /**

@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -29,6 +30,8 @@ import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -412,33 +415,54 @@ fun EstateToolsSection(
                 variant = ThemedButtonVariant.OUTLINED,
             ) { Text(stringResource(FeatureWorldToolsR.string.settings_estate_tools_top_colliders)) }
         }
-        AdaptiveActionButtonGroup(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-        ) { itemModifier ->
-            ThemedButton(
-                onClick = { confirmAction = "RESTART" },
-                enabled = isConnected && canManageEstate,
-                modifier = itemModifier.defaultMinSize(minHeight = 48.dp).testTag("estate_restart_btn"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Icon(LinkpointIcons.Action.Restart, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                Text(stringResource(FeatureWorldToolsR.string.settings_estate_tools_restart_2m))
-            }
-            ThemedButton(
-                onClick = {
-                    if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
-                            host.session.sendEstateOwnerMessage("restart", listOf("-1"))
-                        }
+        var dangerActionsExpanded by rememberSaveable {
+            mutableStateOf(isParcelEstateSectionDefaultExpanded(ParcelEstateSectionIds.ESTATE_DANGER_ACTIONS))
+        }
+        ThemedAccordionSection(
+            title = stringResource(FeatureWorldToolsR.string.settings_estate_tools_restart_title),
+            expanded = dangerActionsExpanded,
+            onToggle = { dangerActionsExpanded = !dangerActionsExpanded },
+            count = 2,
+            isDanger = isParcelEstateDangerSection(ParcelEstateSectionIds.ESTATE_DANGER_ACTIONS),
+            modifier = Modifier.testTag("estate_tools_danger_actions_accordion"),
+            containerModifier = Modifier.fillMaxWidth(),
+        ) {
+            ThemedAccordionBodyContainer(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                boxedContentPadding = PaddingValues(LocalLinkpointDensity.current.menuItemHorizontalPadding),
+                modifier = Modifier.fillMaxWidth(),
+            ) { contentPadding ->
+                AdaptiveActionButtonGroup(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(contentPadding),
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                ) { itemModifier ->
+                    ThemedButton(
+                        onClick = { confirmAction = "RESTART" },
+                        enabled = isConnected && canManageEstate,
+                        modifier = itemModifier.defaultMinSize(minHeight = 48.dp).testTag("estate_restart_btn"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) {
-                        onFeedback(AsyncActionFeedback.Success(context.getString(FeatureWorldToolsR.string.settings_estate_tools_restart_cancel_requested)))
+                        Icon(LinkpointIcons.Action.Restart, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                        Text(stringResource(FeatureWorldToolsR.string.settings_estate_tools_restart_2m))
                     }
-                },
-                enabled = isConnected && canManageEstate,
-                modifier = itemModifier.defaultMinSize(minHeight = 48.dp).testTag("estate_cancel_restart_btn"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) { Text(stringResource(FeatureWorldToolsR.string.settings_estate_tools_cancel_restart)) }
+                    ThemedButton(
+                        onClick = {
+                            if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                                    host.session.sendEstateOwnerMessage("restart", listOf("-1"))
+                                }
+                            ) {
+                                onFeedback(AsyncActionFeedback.Success(context.getString(FeatureWorldToolsR.string.settings_estate_tools_restart_cancel_requested)))
+                            }
+                        },
+                        enabled = isConnected && canManageEstate,
+                        modifier = itemModifier.defaultMinSize(minHeight = 48.dp).testTag("estate_cancel_restart_btn"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) { Text(stringResource(FeatureWorldToolsR.string.settings_estate_tools_cancel_restart)) }
+                }
+            }
         }
     }
 
@@ -541,131 +565,163 @@ fun EstateToolsSection(
     }
 
     confirmAction?.let { act ->
-        val passValidation = if (act == "BUY_PASS") {
-            ParcelPurchaseValidator.validatePassPurchase(parcel, balance)
-        } else {
-            null
-        }
-        val passPriceText = BuyLandModalDefaults.formatWholeNumber(parcel.passPrice)
-        val passDurationText = BuyLandModalDefaults.formatPassDuration(parcel.passHours)
-        val formattedBalance = balance?.let { LocaleFormatters.formatLinden(it) } ?: LocaleFormatters.lindenFallback()
-        val (title, body) = when (act) {
-            "BUY_PASS" -> stringResource(FeatureWorldToolsR.string.settings_estate_tools_buy_pass_title) to
-                stringResource(
-                    FeatureWorldToolsR.string.settings_estate_tools_buy_pass_body,
-                    parcel.name.ifBlank { parcelFallback },
-                    passPriceText,
-                    passDurationText,
-                    formattedBalance,
-                )
+        EstateToolsConfirmActionDialog(
+            act = act,
+            host = host,
+            parcel = parcel,
+            parcelFallback = parcelFallback,
+            balance = balance,
+            isConnected = isConnected,
+            disconnectedMsg = disconnectedMsg,
+            selectedDeedGroup = selectedDeedGroup,
+            landPurchaseRlvaBlockReason = landPurchaseRlvaBlockReason,
+            onStatus = onStatus,
+            onFeedback = onFeedback,
+            onDismiss = { confirmAction = null },
+        )
+    }
+}
 
-            "RECLAIM" -> stringResource(FeatureWorldToolsR.string.settings_estate_tools_reclaim_title) to
-                stringResource(FeatureWorldToolsR.string.settings_estate_tools_reclaim_body, parcel.name.ifBlank { parcelFallback })
+@Composable
+private fun EstateToolsConfirmActionDialog(
+    act: String,
+    host: ViewerHost,
+    parcel: app.linkpoint.core.model.ParcelInfo,
+    parcelFallback: String,
+    balance: Int?,
+    isConnected: Boolean,
+    disconnectedMsg: String,
+    selectedDeedGroup: java.util.UUID?,
+    landPurchaseRlvaBlockReason: app.linkpoint.core.model.SessionNoticeReason?,
+    onStatus: (String) -> Unit,
+    onFeedback: (AsyncActionFeedback) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val passValidation = if (act == "BUY_PASS") {
+        ParcelPurchaseValidator.validatePassPurchase(parcel, balance)
+    } else {
+        null
+    }
+    val passPriceText = BuyLandModalDefaults.formatWholeNumber(parcel.passPrice)
+    val passDurationText = BuyLandModalDefaults.formatPassDuration(parcel.passHours)
+    val formattedBalance = balance?.let { LocaleFormatters.formatLinden(it) } ?: LocaleFormatters.lindenFallback()
+    val (title, body) = when (act) {
+        "BUY_PASS" -> stringResource(FeatureWorldToolsR.string.settings_estate_tools_buy_pass_title) to
+            stringResource(
+                FeatureWorldToolsR.string.settings_estate_tools_buy_pass_body,
+                parcel.name.ifBlank { parcelFallback },
+                passPriceText,
+                passDurationText,
+                formattedBalance,
+            )
 
-            "DEED" -> stringResource(FeatureWorldToolsR.string.settings_estate_tools_deed_title) to
-                stringResource(FeatureWorldToolsR.string.settings_estate_tools_deed_body, parcel.name.ifBlank { parcelFallback })
+        "RECLAIM" -> stringResource(FeatureWorldToolsR.string.settings_estate_tools_reclaim_title) to
+            stringResource(FeatureWorldToolsR.string.settings_estate_tools_reclaim_body, parcel.name.ifBlank { parcelFallback })
 
-            else -> stringResource(FeatureWorldToolsR.string.settings_estate_tools_restart_title) to
-                stringResource(FeatureWorldToolsR.string.settings_estate_tools_restart_body)
-        }
-        val confirmEnabled = isConnected && (act != "BUY_PASS" || passValidation is ParcelPurchaseValidationResult.Valid)
-        val buyPassRlvaBlocked = act == "BUY_PASS" && landPurchaseRlvaBlockReason != null
-        ThemedDialog(
-            title = title,
-            onDismissRequest = { confirmAction = null },
-            confirmButton = {
-                ThemedButton(
-                    enabled = confirmEnabled && !buyPassRlvaBlocked,
-                    modifier = Modifier.testTag("estate_confirm_action_btn"),
-                    onClick = {
-                        when (act) {
-                            "BUY_PASS" -> {
-                                when (val res = host.session.buyParcelPass()) {
-                                    is ParcelPurchaseSubmissionResult.Sent -> onFeedback(
-                                        AsyncActionFeedback.Success(
-                                            context.getString(
-                                                FeatureWorldToolsR.string.settings_estate_tools_buy_pass_sent,
-                                                BuyLandModalDefaults.formatWholeNumber(res.notice.amount),
-                                            ),
+        "DEED" -> stringResource(FeatureWorldToolsR.string.settings_estate_tools_deed_title) to
+            stringResource(FeatureWorldToolsR.string.settings_estate_tools_deed_body, parcel.name.ifBlank { parcelFallback })
+
+        else -> stringResource(FeatureWorldToolsR.string.settings_estate_tools_restart_title) to
+            stringResource(FeatureWorldToolsR.string.settings_estate_tools_restart_body)
+    }
+    val confirmEnabled = isConnected && (act != "BUY_PASS" || passValidation is ParcelPurchaseValidationResult.Valid)
+    val buyPassRlvaBlocked = act == "BUY_PASS" && landPurchaseRlvaBlockReason != null
+    ThemedDialog(
+        title = title,
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            ThemedButton(
+                enabled = confirmEnabled && !buyPassRlvaBlocked,
+                modifier = Modifier.testTag("estate_confirm_action_btn"),
+                onClick = {
+                    when (act) {
+                        "BUY_PASS" -> {
+                            when (val res = host.session.buyParcelPass()) {
+                                is ParcelPurchaseSubmissionResult.Sent -> onFeedback(
+                                    AsyncActionFeedback.Success(
+                                        context.getString(
+                                            FeatureWorldToolsR.string.settings_estate_tools_buy_pass_sent,
+                                            BuyLandModalDefaults.formatWholeNumber(res.notice.amount),
                                         ),
-                                    )
+                                    ),
+                                )
 
-                                    is ParcelPurchaseSubmissionResult.Rejected -> onFeedback(
-                                        AsyncActionFeedback.Error(
-                                            context.getString(
-                                                FeatureWorldToolsR.string.commerce_buy_land_rejected,
-                                                BuyLandModalDefaults.validationSummary(context, res.reason),
-                                            ),
+                                is ParcelPurchaseSubmissionResult.Rejected -> onFeedback(
+                                    AsyncActionFeedback.Error(
+                                        context.getString(
+                                            FeatureWorldToolsR.string.commerce_buy_land_rejected,
+                                            BuyLandModalDefaults.validationSummary(context, res.reason),
                                         ),
-                                    )
+                                    ),
+                                )
 
-                                    is ParcelPurchaseSubmissionResult.BlockedByRlva -> onFeedback(
-                                        AsyncActionFeedback.Error(res.reason.formatLocalized(context)),
-                                    )
+                                is ParcelPurchaseSubmissionResult.BlockedByRlva -> onFeedback(
+                                    AsyncActionFeedback.Error(res.reason.formatLocalized(context)),
+                                )
 
-                                    ParcelPurchaseSubmissionResult.Disconnected -> onFeedback(
-                                        AsyncActionFeedback.Error(
-                                            context.getString(
-                                                FeatureWorldToolsR.string.commerce_buy_land_rejected,
-                                                context.getString(FeatureWorldToolsR.string.settings_estate_tools_not_connected),
-                                            ),
+                                ParcelPurchaseSubmissionResult.Disconnected -> onFeedback(
+                                    AsyncActionFeedback.Error(
+                                        context.getString(
+                                            FeatureWorldToolsR.string.commerce_buy_land_rejected,
+                                            context.getString(FeatureWorldToolsR.string.settings_estate_tools_not_connected),
                                         ),
-                                    )
-                                }
+                                    ),
+                                )
                             }
+                        }
 
-                            "RECLAIM" -> {
+                        "RECLAIM" -> {
+                            if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                                    host.session.reclaimCurrentParcel()
+                                }
+                            ) {
+                                onFeedback(AsyncActionFeedback.Success(context.getString(FeatureWorldToolsR.string.settings_estate_tools_reclaim_sent)))
+                            }
+                        }
+
+                        "DEED" -> {
+                            selectedDeedGroup?.let { gid ->
                                 if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
-                                        host.session.reclaimCurrentParcel()
+                                        host.session.deedCurrentParcelToGroup(gid)
                                     }
                                 ) {
-                                    onFeedback(AsyncActionFeedback.Success(context.getString(FeatureWorldToolsR.string.settings_estate_tools_reclaim_sent)))
-                                }
-                            }
-
-                            "DEED" -> {
-                                selectedDeedGroup?.let { gid ->
-                                    if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
-                                            host.session.deedCurrentParcelToGroup(gid)
-                                        }
-                                    ) {
-                                        onFeedback(AsyncActionFeedback.Success(context.getString(FeatureWorldToolsR.string.settings_estate_tools_deed_sent)))
-                                    }
-                                }
-                            }
-
-                            "RESTART" -> {
-                                if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
-                                        host.session.sendEstateOwnerMessage("restart", listOf("120"))
-                                    }
-                                ) {
-                                    onFeedback(AsyncActionFeedback.Success(context.getString(FeatureWorldToolsR.string.settings_estate_tools_restart_scheduled)))
+                                    onFeedback(AsyncActionFeedback.Success(context.getString(FeatureWorldToolsR.string.settings_estate_tools_deed_sent)))
                                 }
                             }
                         }
-                        confirmAction = null
-                    },
-                ) { Text(stringResource(FeatureWorldToolsR.string.settings_estate_tools_confirm)) }
-            },
-            dismissButton = {
-                ThemedButton(onClick = { confirmAction = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(ViewerResourceBridge.stringResByName("settings_cache_settings_cancel", "Cancel"))) }
-            },
-        ) {
-            Text(body)
-            if (buyPassRlvaBlocked) {
-                ThemedInlineStatusBanner(
-                    message = landPurchaseRlvaBlockReason.formatLocalized(context),
-                    tone = StatusBadgeTone.WARNING,
-                    modifier = Modifier.testTag("estate_buy_pass_rlva_warning_banner"),
-                )
-            }
-            if (act == "BUY_PASS" && passValidation != null && passValidation !is ParcelPurchaseValidationResult.Valid) {
-                Text(
-                    text = BuyLandModalDefaults.validationSummary(context, passValidation),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
+
+                        "RESTART" -> {
+                            if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                                    host.session.sendEstateOwnerMessage("restart", listOf("120"))
+                                }
+                            ) {
+                                onFeedback(AsyncActionFeedback.Success(context.getString(FeatureWorldToolsR.string.settings_estate_tools_restart_scheduled)))
+                            }
+                        }
+                    }
+                    onDismiss()
+                },
+            ) { Text(stringResource(FeatureWorldToolsR.string.settings_estate_tools_confirm)) }
+        },
+        dismissButton = {
+            ThemedButton(onClick = onDismiss, variant = ThemedButtonVariant.TEXT) { Text(stringResource(ViewerResourceBridge.stringResByName("settings_cache_settings_cancel", "Cancel"))) }
+        },
+    ) {
+        Text(body)
+        if (buyPassRlvaBlocked) {
+            ThemedInlineStatusBanner(
+                message = landPurchaseRlvaBlockReason.formatLocalized(context),
+                tone = StatusBadgeTone.WARNING,
+                modifier = Modifier.testTag("estate_buy_pass_rlva_warning_banner"),
+            )
+        }
+        if (act == "BUY_PASS" && passValidation != null && passValidation !is ParcelPurchaseValidationResult.Valid) {
+            Text(
+                text = BuyLandModalDefaults.validationSummary(context, passValidation),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
         }
     }
 }
