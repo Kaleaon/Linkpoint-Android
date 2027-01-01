@@ -1519,7 +1519,7 @@
     <string name="snapshot_preview_outfit_credits_empty">Nessun abito o accessorio indossato rilevato per questa istantanea.</string>
     <string name="snapshot_preview_outfit_credits_hide_huds">Nascondi HUD (%1$d)</string>
     <plurals name="snapshot_preview_outfit_credits_selected_count">
-        <item quantity="one">%1$d di %2$d elementi selezionati</item>
+        <item quantity="one">%1$d di %2$d elemento selezionato</item>
         <item quantity="many">%1$d di %2$d elementi selezionati</item>
         <item quantity="other">%1$d di %2$d elementi selezionati</item>
     </plurals>

@@ -1519,7 +1519,7 @@
     <string name="snapshot_preview_outfit_credits_empty">No se detectaron prendas ni accesorios para esta captura.</string>
     <string name="snapshot_preview_outfit_credits_hide_huds">Ocultar HUD (%1$d)</string>
     <plurals name="snapshot_preview_outfit_credits_selected_count">
-        <item quantity="one">%1$d de %2$d elementos seleccionados</item>
+        <item quantity="one">%1$d de %2$d elemento seleccionado</item>
         <item quantity="many">%1$d de %2$d elementos seleccionados</item>
         <item quantity="other">%1$d de %2$d elementos seleccionados</item>
     </plurals>
