@@ -514,9 +514,15 @@
     <string name="camera_permission_recovery_eep_lighting_title">Camera access for EEP lighting match</string>
     <string name="camera_permission_recovery_pose_body">Camera permission is turned off. Open Android Settings to allow camera access so you can capture live body poses and facial expressions.</string>
     <string name="camera_permission_recovery_texture_body">Camera permission is turned off. Open Android Settings to allow camera access so you can capture texture photos.</string>
+    <string name="chat_im_inbox_filter_all">All</string>
     <string name="chat_im_inbox_filter_clear_cd">Clear conversation filter</string>
     <string name="chat_im_inbox_filter_empty">No conversations match \"%1$s\".</string>
+    <string name="chat_im_inbox_filter_pinned">Pinned</string>
     <string name="chat_im_inbox_filter_reset">Clear filter</string>
+    <string name="chat_im_inbox_filter_saved">Saved</string>
+    <string name="chat_im_inbox_filter_snoozed">Snoozed</string>
+    <string name="chat_im_inbox_filter_unread">Unread</string>
+    <string name="chat_im_inbox_filters_cd">Conversation filters</string>
     <string name="chat_inline_search_clear_cd">Clear search query</string>
     <plurals name="chat_inline_search_match_announcement">
         <item quantity="one">Match %1$d of %2$d</item>

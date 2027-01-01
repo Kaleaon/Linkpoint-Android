@@ -1215,7 +1215,9 @@ object EventReminderScheduler {
         val hasFutureReminder = reminders.any { it.triggerAtUtcMs > nowMs }
         val hasFutureScheduledNotice = app.linkpoint.viewer.groups.ScheduledGroupNoticeWorkScheduler
             .hasFuturePendingNotices(appContext, nowMs)
-        val shouldEnable = hasFutureReminder || hasFutureScheduledNotice
+        val hasFutureImSnooze = app.linkpoint.viewer.notifications.ImSnoozeReminderScheduler
+            .hasFutureSnoozes(appContext, nowMs)
+        val shouldEnable = hasFutureReminder || hasFutureScheduledNotice || hasFutureImSnooze
         val pm = appContext.packageManager ?: return shouldEnable
         val component = ComponentName(appContext, EventReminderBootReceiver::class.java)
         val desiredState = if (shouldEnable) {

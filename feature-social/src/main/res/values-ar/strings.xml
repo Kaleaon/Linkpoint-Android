@@ -661,6 +661,8 @@
         <item quantity="other">الإشارة إلى %1$s، على بُعد %2$d متر</item>
     </plurals>
     <string name="social_chat_open_profile">نبذة مفتوحة</string>
+    <string name="social_chat_remove_bookmark">إزالة الإشارة المرجعية</string>
+    <string name="social_chat_save_bookmark">حفظ الإشارة المرجعية</string>
     <string name="social_chat_send_im">إرسال رسالة فورية</string>
     <string name="social_chat_unblock_resident">سكني غير مقفل</string>
     <string name="social_contact_set_color_swatch_cd">عينة اللون %1$d</string>

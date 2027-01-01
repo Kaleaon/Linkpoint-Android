@@ -137,6 +137,7 @@ interface ViewerHostChatDomain {
     val pendingChatDropPayload: MutableStateFlow<app.linkpoint.viewer.ui.InventoryDragPayload?>
     val chatSentHistory: ChatSentHistoryStore
     val dismissedImThreads: ImDismissedThreadStore
+    val imInboxTriage: ImInboxTriageController
     val chatNavigationState: ChatNavigationStateStore
     val chatTabTarget: MutableStateFlow<Pair<Long, Int>?>
     val pendingChatCommandPrompt: MutableStateFlow<PendingChatCommand?>
@@ -811,6 +812,9 @@ internal class ViewerHostChatDomainImpl(
 
     /** In-memory session-scoped map of dismissed 1-to-1 IM peers to dismissal timestamps. */
     override val dismissedImThreads = ImDismissedThreadStore()
+
+    /** Account-scoped persisted store and alarm coordinator for IM pins, snoozes, and bookmarks. */
+    override val imInboxTriage = ImInboxTriageController(appContext = runtime.app)
 
     /** In-memory session-scoped chat thread selection, filters, transcript search, and scroll anchors. */
     override val chatNavigationState = ChatNavigationStateStore()

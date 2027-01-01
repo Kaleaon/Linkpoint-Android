@@ -526,9 +526,15 @@
     <string name="camera_permission_recovery_eep_lighting_title">Доступ к камере для подбора света EEP</string>
     <string name="camera_permission_recovery_pose_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы захватывать позы и мимику в реальном времени.</string>
     <string name="camera_permission_recovery_texture_body">Разрешение на использование камеры отключено. Откройте настройки Android и разрешите доступ к камере, чтобы снимать фотографии текстур.</string>
+    <string name="chat_im_inbox_filter_all">Все</string>
     <string name="chat_im_inbox_filter_clear_cd">Очистить фильтр бесед</string>
     <string name="chat_im_inbox_filter_empty">Нет бесед, соответствующих \"%1$s\".</string>
+    <string name="chat_im_inbox_filter_pinned">Закрепленные</string>
     <string name="chat_im_inbox_filter_reset">Сбросить фильтр</string>
+    <string name="chat_im_inbox_filter_saved">Сохраненные</string>
+    <string name="chat_im_inbox_filter_snoozed">Отложенные</string>
+    <string name="chat_im_inbox_filter_unread">Непрочитанные</string>
+    <string name="chat_im_inbox_filters_cd">Фильтры входящих</string>
     <string name="chat_inline_search_clear_cd">Очистить поисковый запрос</string>
     <plurals name="chat_inline_search_match_announcement">
         <item quantity="one">Совпадение %1$d из %2$d</item>

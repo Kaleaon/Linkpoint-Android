@@ -980,6 +980,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     notecardEditorSessions.bindAccount(accountKey)
                     chatSentHistory.bindAccount(accountKey)
                     dismissedImThreads.bindAccount(accountKey)
+                    imInboxTriage.bindAccount(accountKey)
                     chatNavigationState.bindAccount(accountKey)
                     lindenLedger.bindAccount(accountKey)
                     merchantReplyTemplates.bindAccount(accountKey)

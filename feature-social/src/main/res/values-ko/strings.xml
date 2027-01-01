@@ -541,6 +541,8 @@
         <item quantity="other">%1$s 멘션, %2$d미터 거리</item>
     </plurals>
     <string name="social_chat_open_profile">공지사항</string>
+    <string name="social_chat_remove_bookmark">북마크 제거</string>
+    <string name="social_chat_save_bookmark">북마크 저장</string>
     <string name="social_chat_send_im">IM 보내기</string>
     <string name="social_chat_unblock_resident">자주 묻는 질문</string>
     <string name="social_contact_set_color_swatch_cd">색상 견본 %1$d</string>

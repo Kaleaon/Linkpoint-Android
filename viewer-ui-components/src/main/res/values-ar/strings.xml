@@ -538,9 +538,15 @@
     <string name="camera_permission_recovery_eep_lighting_title">الوصول إلى الكاميرا لمطابقة إضاءة EEP</string>
     <string name="camera_permission_recovery_pose_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من التقاط وضعيات الجسم وتعبيرات الوجه مباشرة.</string>
     <string name="camera_permission_recovery_texture_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من التقاط صور الخامات.</string>
+    <string name="chat_im_inbox_filter_all">الكل</string>
     <string name="chat_im_inbox_filter_clear_cd">مسح تصفية المحادثات</string>
     <string name="chat_im_inbox_filter_empty">لا توجد محادثات تطابق \"%1$s\".</string>
+    <string name="chat_im_inbox_filter_pinned">مثبتة</string>
     <string name="chat_im_inbox_filter_reset">مسح التصفية</string>
+    <string name="chat_im_inbox_filter_saved">محفوظة</string>
+    <string name="chat_im_inbox_filter_snoozed">مؤجلة</string>
+    <string name="chat_im_inbox_filter_unread">غير مقروءة</string>
+    <string name="chat_im_inbox_filters_cd">مرشحات صندوق الوارد</string>
     <string name="chat_inline_search_clear_cd">مسح نص البحث</string>
     <plurals name="chat_inline_search_match_announcement">
         <item quantity="zero">لا توجد نتائج (%1$d من %2$d)</item>

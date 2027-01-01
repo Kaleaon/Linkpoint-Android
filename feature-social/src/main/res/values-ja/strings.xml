@@ -541,6 +541,8 @@
         <item quantity="other">%1$s をメンション（%2$dメートル先）</item>
     </plurals>
     <string name="social_chat_open_profile">プロフィールを開く</string>
+    <string name="social_chat_remove_bookmark">ブックマークを削除</string>
+    <string name="social_chat_save_bookmark">ブックマークに保存</string>
     <string name="social_chat_send_im">IM を送信</string>
     <string name="social_chat_unblock_resident">住民のブロック解除</string>
     <string name="social_contact_set_color_swatch_cd">カラー見本 %1$d</string>

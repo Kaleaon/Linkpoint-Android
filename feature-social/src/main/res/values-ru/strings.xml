@@ -613,6 +613,8 @@
         <item quantity="other">Упомянуть %1$s, в %2$d м от вас</item>
     </plurals>
     <string name="social_chat_open_profile">Открыть профиль</string>
+    <string name="social_chat_remove_bookmark">Удалить закладку</string>
+    <string name="social_chat_save_bookmark">Сохранить в закладки</string>
     <string name="social_chat_send_im">Отправить ЛС</string>
     <string name="social_chat_unblock_resident">Разблокировать жителя</string>
     <string name="social_contact_set_color_swatch_cd">Образец цвета %1$d</string>

@@ -508,9 +508,15 @@
     <string name="camera_permission_recovery_eep_lighting_title">EEP 조명 일치를 위한 카메라 접근</string>
     <string name="camera_permission_recovery_pose_body">카메라 권한이 꺼져 있습니다. 실시간 포즈와 표정을 캡처하려면 Android 설정을 열어 카메라 접근을 허용하세요.</string>
     <string name="camera_permission_recovery_texture_body">카메라 권한이 꺼져 있습니다. 텍스처 사진을 촬영하려면 Android 설정을 열어 카메라 접근을 허용하세요.</string>
+    <string name="chat_im_inbox_filter_all">전체</string>
     <string name="chat_im_inbox_filter_clear_cd">대화 필터 지우기</string>
     <string name="chat_im_inbox_filter_empty">\"%1$s\"와 일치하는 대화가 없습니다.</string>
+    <string name="chat_im_inbox_filter_pinned">고정됨</string>
     <string name="chat_im_inbox_filter_reset">필터 지우기</string>
+    <string name="chat_im_inbox_filter_saved">저장됨</string>
+    <string name="chat_im_inbox_filter_snoozed">다시 알림</string>
+    <string name="chat_im_inbox_filter_unread">읽지 않음</string>
+    <string name="chat_im_inbox_filters_cd">받은편지함 필터</string>
     <string name="chat_inline_search_clear_cd">검색어 지우기</string>
     <plurals name="chat_inline_search_match_announcement">
         <item quantity="other">일치 %1$d / %2$d</item>

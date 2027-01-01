@@ -127,6 +127,8 @@ internal fun TranscriptList(
     chatTextColors: Map<ChatColorSource, Long> = emptyMap(),
     friendIds: Set<UUID> = emptySet(),
     onQuickReplyMirrored: ((MirroredReplyTarget) -> Unit)? = null,
+    isMessageBookmarked: ((TranscriptMessage) -> Boolean)? = null,
+    onToggleBookmark: ((ChatMessageActionTarget) -> Unit)? = null,
     clock: Clock = Clock.systemDefaultZone(),
 ) {
     ChatDraftRecompositionHooks.onTranscriptListComposed?.invoke()
@@ -189,6 +191,7 @@ internal fun TranscriptList(
                     { uri -> handler(uri, target.senderName) }
                 },
                 onCopyLink = { uri -> copyTextToClipboard(context, linkClipboardLabel, uri) },
+                onToggleBookmark = onToggleBookmark,
             )
         }
     }
@@ -282,6 +285,8 @@ internal fun TranscriptList(
                     canTranslate = canTranslate,
                     isTranslated = translatedEntry != null,
                     showingOriginal = translatedEntry?.showingOriginal == true,
+                    timestampMs = msg.timestampMs,
+                    isBookmarked = isMessageBookmarked?.invoke(msg) == true,
                 )
             }
         }

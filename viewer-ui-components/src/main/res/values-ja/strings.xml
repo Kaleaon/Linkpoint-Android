@@ -508,9 +508,15 @@
     <string name="camera_permission_recovery_eep_lighting_title">EEP 照明一致のためのカメラアクセス</string>
     <string name="camera_permission_recovery_pose_body">カメラの権限がオフになっています。ライブでボディポーズや表情をキャプチャするには、Androidの設定を開いてカメラへのアクセスを許可してください。</string>
     <string name="camera_permission_recovery_texture_body">カメラの権限がオフになっています。テクスチャ写真を撮影するには、Androidの設定を開いてカメラへのアクセスを許可してください。</string>
+    <string name="chat_im_inbox_filter_all">すべて</string>
     <string name="chat_im_inbox_filter_clear_cd">会話フィルターをクリア</string>
     <string name="chat_im_inbox_filter_empty">\"%1$s\" に一致する会話はありません。</string>
+    <string name="chat_im_inbox_filter_pinned">ピン留め</string>
     <string name="chat_im_inbox_filter_reset">フィルターをクリア</string>
+    <string name="chat_im_inbox_filter_saved">保存済み</string>
+    <string name="chat_im_inbox_filter_snoozed">スヌーズ中</string>
+    <string name="chat_im_inbox_filter_unread">未読</string>
+    <string name="chat_im_inbox_filters_cd">受信トレイのフィルター</string>
     <string name="chat_inline_search_clear_cd">検索クエリをクリア</string>
     <plurals name="chat_inline_search_match_announcement">
         <item quantity="other">%2$d件中%1$d件目の一致</item>
