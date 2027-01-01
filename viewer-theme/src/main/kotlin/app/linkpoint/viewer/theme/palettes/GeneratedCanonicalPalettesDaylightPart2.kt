@@ -157,12 +157,12 @@ internal fun paletteLiquidGlass(): PaletteDef =
             "gnd" to 0xFFF2F2F7,
             "gnd2" to 0xFFE5E5EA,
         ),
-        surfaceDim = 0xFFF2F2F7,
+        surfaceDim = 0xFFE5E5EA,
         surfaceContainerLowest = 0xFFFFFFFF,
-        surfaceContainerLow = 0xFFFFFFFF,
-        surfaceContainer = 0xFFFFFFFF,
-        surfaceContainerHigh = 0xFFF2F2F7,
-        surfaceContainerHighest = 0xFFF2F2F7,
+        surfaceContainerLow = 0xFFF9F9FC,
+        surfaceContainer = 0xFFF4F4F9,
+        surfaceContainerHigh = 0xFFECECF2,
+        surfaceContainerHighest = 0xFFE5E5EA,
         surfaceBright = 0xFFFFFFFF,
             effects = PaletteEffects(
                 shadows = ShadowEffect(
@@ -359,7 +359,7 @@ internal fun paletteFrost(): PaletteDef =
             onTertiaryContainer = 0xFF172A3A,
             errorContainer = 0xFFF3D6D6,
             onErrorContainer = 0xFF410002,
-            surfaceVariant = 0xFFDDE8F3,
+            surfaceVariant = 0xFFDEE9F1,
             outline = 0xFF728597,
         ),
     )
@@ -475,7 +475,7 @@ internal fun paletteParchment(): PaletteDef =
             onTertiaryContainer = 0xFF2A1F18,
             errorContainer = 0xFFF3D6D6,
             onErrorContainer = 0xFF410002,
-            surfaceVariant = 0xFFEBE1CE,
+            surfaceVariant = 0xFFF4EBD8,
             outline = 0xFF8B7E6D,
         ),
     )
@@ -633,9 +633,9 @@ internal fun paletteLiquidSky(): PaletteDef =
         ),
         surfaceDim = 0xFFD1DCE8,
         surfaceContainerLowest = 0xFFFFFFFF,
-        surfaceContainerLow = 0xFFFFFFFF,
-        surfaceContainer = 0xFFFFFFFF,
-        surfaceContainerHigh = 0xFFF1F6FB,
+        surfaceContainerLow = 0xFFFAFCFF,
+        surfaceContainer = 0xFFF5F9FE,
+        surfaceContainerHigh = 0xFFEBF3FC,
         surfaceContainerHighest = 0xFFE2ECF7,
         surfaceBright = 0xFFFFFFFF,
             effects = PaletteEffects(
@@ -717,7 +717,7 @@ internal fun paletteLiquidSky(): PaletteDef =
             onTertiaryContainer = 0xFF10243B,
             errorContainer = 0xFFF4D7DC,
             onErrorContainer = 0xFF410002,
-            surfaceVariant = 0xFFE2ECF7,
+            surfaceVariant = 0xFFE5F1FF,
             outline = 0xFF72859A,
         ),
     )
@@ -949,7 +949,7 @@ internal fun paletteAquaPinstripe(): PaletteDef =
             onTertiaryContainer = 0xFF141B26,
             errorContainer = 0xFFF2D6D9,
             onErrorContainer = 0xFF410002,
-            surfaceVariant = 0xFFDEE5F0,
+            surfaceVariant = 0xFFE1EAF8,
             outline = 0xFF535F6F,
         ),
     )
