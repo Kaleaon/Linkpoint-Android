@@ -173,6 +173,14 @@ class ProfileSocialActionsComposeRobolectricTest {
 
     private fun drainQueuedPackets(): List<Packet> = activeCircuit?.let(::drainProfileTestPackets).orEmpty()
 
+    private fun openProfileOverflowMenu() {
+        val _ = composeRule.onNodeWithTag("profile_overflow_btn")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+    }
+
     @Test
     fun nonFriendResidentProfileExposesRequestTpInviteToGroupAndGroupsTabInvite() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -184,12 +192,23 @@ class ProfileSocialActionsComposeRobolectricTest {
                     host = app.host,
                     id = residentId,
                     name = "Aria Resident",
+                    onSendIm = {},
                     onDismiss = {},
                 )
             }
         }
         composeRule.waitForIdle()
         val _ = drainQueuedPackets()
+
+        // Primary actions stay visible inline; secondary and moderation actions live in the overflow menu.
+        val _ = composeRule.onNodeWithTag("profile_im_btn").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("profile_offer_tp_btn").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("profile_close_btn").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("profile_request_tp_btn").assertDoesNotExist()
+        composeRule.onNodeWithTag("profile_block_btn").assertDoesNotExist()
+        composeRule.onNodeWithTag("profile_report_abuse_btn").assertDoesNotExist()
+
+        openProfileOverflowMenu()
 
         val requestTpBtn = composeRule.onNodeWithTag("profile_request_tp_btn")
         val _ = requestTpBtn.assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(48.dp)
@@ -244,6 +263,7 @@ class ProfileSocialActionsComposeRobolectricTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("profile_offer_tp_btn").assertDoesNotExist()
+        composeRule.onNodeWithTag("profile_overflow_btn").assertDoesNotExist()
         composeRule.onNodeWithTag("profile_request_tp_btn").assertDoesNotExist()
         composeRule.onNodeWithTag("profile_invite_group_btn").assertDoesNotExist()
         composeRule.onNodeWithTag("profile_add_friend_btn").assertDoesNotExist()
@@ -281,7 +301,8 @@ class ProfileSocialActionsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Friend profile hides Add Friend and shows Find on Map (disabled without MAP right) + Friend Controls
+        // Friend profile hides Add Friend and shows Find on Map (disabled without MAP right) + Friend Controls in overflow
+        openProfileOverflowMenu()
         composeRule.onNodeWithTag("profile_add_friend_btn").assertDoesNotExist()
         val findBtn = composeRule.onNodeWithTag("profile_find_on_map_btn")
         val _ = findBtn.assertIsDisplayed().assertIsNotEnabled().assertHeightIsAtLeast(48.dp)
@@ -338,7 +359,8 @@ class ProfileSocialActionsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Open Friend Controls sheet
+        // Open Friend Controls sheet from overflow menu
+        openProfileOverflowMenu()
         val _ = composeRule.onNodeWithTag("profile_friend_controls_btn").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("profile_friend_controls_dialog").assertIsDisplayed()
@@ -396,6 +418,7 @@ class ProfileSocialActionsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("profile_status_text")
             .assertIsDisplayed()
             .assertTextContains(app.getString(R.string.social_profile_friend_removed, "Aria Resident"))
+        openProfileOverflowMenu()
         val _ = composeRule.onNodeWithTag("profile_add_friend_btn").assertIsDisplayed()
         composeRule.onNodeWithTag("profile_find_on_map_btn").assertDoesNotExist()
         composeRule.onNodeWithTag("profile_friend_controls_btn").assertDoesNotExist()
@@ -464,7 +487,8 @@ class ProfileSocialActionsComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = drainQueuedPackets()
 
-        // Open Invite to Group dialog
+        // Open Invite to Group dialog from overflow menu
+        openProfileOverflowMenu()
         val _ = composeRule.onNodeWithTag("profile_invite_group_btn").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("profile_group_invite_dialog").assertIsDisplayed()
@@ -546,6 +570,7 @@ class ProfileSocialActionsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        openProfileOverflowMenu()
         val _ = composeRule.onNodeWithTag("profile_invite_group_btn").performClick()
         composeRule.waitForIdle()
 
@@ -584,15 +609,11 @@ class ProfileSocialActionsComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("profile_offer_tp_btn").assertIsNotEnabled()
+        openProfileOverflowMenu()
         val _ = composeRule.onNodeWithTag("profile_request_tp_btn").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("profile_invite_group_btn").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("profile_find_on_map_btn").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("profile_block_btn").assertIsNotEnabled()
-
-        // Groups tab invite button is also disabled while disconnected
-        val _ = composeRule.onNodeWithTag("profile_tab_groups").performClick()
-        composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("profile_groups_invite_btn").assertIsNotEnabled()
 
         // Friend Controls sheet opens read-only with all mutating controls disabled
         val _ = composeRule.onNodeWithTag("profile_friend_controls_btn").performClick()
@@ -601,6 +622,13 @@ class ProfileSocialActionsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("profile_friend_right_map_$residentId").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("profile_friend_right_modify_$residentId").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("profile_remove_friend_btn").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("profile_friend_controls_close_btn").performClick()
+        composeRule.waitForIdle()
+
+        // Groups tab invite button is also disabled while disconnected
+        val _ = composeRule.onNodeWithTag("profile_tab_groups").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("profile_groups_invite_btn").assertIsNotEnabled()
     }
 
     @Test
@@ -632,6 +660,7 @@ class ProfileSocialActionsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        openProfileOverflowMenu()
         val _ = composeRule.onNodeWithTag("profile_friend_controls_btn").performClick()
         composeRule.waitForIdle()
 
