@@ -250,7 +250,7 @@
     "HudOverlayLayoutControls.kt": 1,
     "components/SegmentedMeter.kt": 1,
     "components/SkinSliderControl.kt": 10,
-    "components/ThemedSurfacesAndCards.kt": 1
+    "components/ThemedCardsAndClickableSurfaces.kt": 1
   },
   "legacy_ad_hoc_max_width_breakpoint_allowlist": {},
   "legacy_fixed_height_container_allowlist": {},

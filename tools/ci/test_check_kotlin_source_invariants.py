@@ -3275,6 +3275,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         manifest_path = Path(__file__).resolve().parent / "ui_token_exemption_manifest.json"
         manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
         self.assertIn("components/ThemedHudChrome.kt", manifest_data["pip_boy_audited_shared_files"])
+        self.assertIn("components/ThemedHudChromeDecoration.kt", manifest_data["pip_boy_audited_shared_files"])
         self.assertEqual(
             len(
                 find_root_panel_surface_override_violations(

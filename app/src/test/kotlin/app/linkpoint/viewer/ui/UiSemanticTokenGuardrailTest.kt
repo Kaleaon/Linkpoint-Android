@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -720,13 +721,14 @@ class UiSemanticTokenGuardrailTest {
     private val coreChromeWrapperFiles = setOf(
         "components/ThemedControls.kt",
         "components/ThemedControlStateTokens.kt",
+        "components/ThemedCardsAndClickableSurfaces.kt",
+        "components/ThemedDockedSheetSurface.kt",
         "components/ThemedSurfacesAndCards.kt",
         "components/ThemedTextFields.kt",
         "components/SkinCheckboxControl.kt",
         "components/SkinRadioControl.kt",
         "components/SkinSliderControl.kt",
         "components/SkinSwitchControl.kt",
-        "components/ThemedBottomSheet.kt",
         "components/UndoSnackbar.kt",
         "components/ThemedDialog.kt",
     )
@@ -5132,18 +5134,22 @@ class UiSemanticTokenGuardrailTest {
 
     @Test
     fun desktopChromeControlsDoNotReferenceLocalIndicationCurrent() {
-        val controlsFile = resolveUiDirs()
-            .firstNotNullOfOrNull { File(it, "components/DesktopChromeControls.kt").takeIf(File::isFile) }
+        val desktopControlFiles = KotlinPackageSourceLookup.listPackageFiles(
+            moduleDir = "viewer-ui-components",
+            packageName = "app.linkpoint.viewer.ui.components",
+        ).filter { it.name.startsWith("Desktop") }
         assertTrue(
-            "Expected components/DesktopChromeControls.kt in manifest ui_kotlin_source_roots",
-            controlsFile != null,
+            "Expected Desktop*.kt control files in viewer-ui-components app.linkpoint.viewer.ui.components",
+            desktopControlFiles.isNotEmpty(),
         )
-        val violations = findDesktopChromeLocalIndicationViolations(
-            relPath = "components/DesktopChromeControls.kt",
-            lines = readSourceLines(requireNotNull(controlsFile)),
-        )
+        val violations = desktopControlFiles.flatMap { controlsFile ->
+            findDesktopChromeLocalIndicationViolations(
+                relPath = "components/${controlsFile.name}",
+                lines = readSourceLines(controlsFile),
+            )
+        }
         assertTrue(
-            "DesktopChromeControls.kt must not reference LocalIndication.current (which duplicates linkpointFocusRingIndicator):\n" +
+            "Desktop chrome control files must not reference LocalIndication.current (which duplicates linkpointFocusRingIndicator):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )

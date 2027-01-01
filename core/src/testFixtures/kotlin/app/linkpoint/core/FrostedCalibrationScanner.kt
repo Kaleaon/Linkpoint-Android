@@ -39,7 +39,7 @@ object FrostedCalibrationScanner {
     }
 
     val LIQUID_GLASS_ALLOWLIST: Set<String> = setOf(
-        "ThemedSurfacesAndCards.kt",
+        "ThemedFrostedGlassHost.kt",
         "ThemedTextFields.kt",
         "WorldRadialPieMenu.kt",
     )
