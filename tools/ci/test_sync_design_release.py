@@ -84,6 +84,23 @@ def _extract_run_blocks(workflow_text: str) -> list[str]:
     return blocks
 
 
+_GRADLEW_CMD_RE = re.compile(r"(?:^|[\s'\"(&|;])\./gradlew(?=$|[\s'\"])")
+_SPOTLESS_TASK_RE = re.compile(r"(?:^|[\s'\"(=:])spotless(?:Check|Apply)(?=$|[\s'\")])")
+
+
+def _extract_gradlew_invocations(workflow_text: str) -> list[str]:
+    invocations: list[str] = []
+    for block in _extract_run_blocks(workflow_text):
+        unfolded = re.sub(r"\\\r?\n", " ", block)
+        for raw_line in unfolded.splitlines():
+            stripped = raw_line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            if _GRADLEW_CMD_RE.search(stripped):
+                invocations.append(" ".join(stripped.split()))
+    return invocations
+
+
 class SyncDesignReleaseTest(unittest.TestCase):
     def _write_mock_bundle(self, bundle_dir: Path, tag: str = "v1.0.0", commit: str = "a" * 40):
         bundles = {}
@@ -404,9 +421,28 @@ class SyncDesignReleaseTest(unittest.TestCase):
         self.assertIn("app/src/test/resources/navigation/declutter-contracts.v1.json", drift_wf)
         self.assertIn("app/src/test/resources/navigation/declutter-contracts.v1.json", sync_wf)
 
-        # Sync design tokens formats with Spotless, mints verified PR token, uses GIT_ASKPASS,
+        # Sync design tokens keeps Spotless enabled on Spotless invocations while opting out on
+        # non-Spotless Gradle invocations, mints verified PR token, uses GIT_ASKPASS,
         # and keeps echo-loop prevention trailers intact.
-        self.assertNotIn("-Plinkpoint.enableSpotless=false", sync_wf)
+        sync_gradlew_invocations = _extract_gradlew_invocations(sync_wf)
+        spotless_invocations = [
+            inv for inv in sync_gradlew_invocations if _SPOTLESS_TASK_RE.search(inv)
+        ]
+        generate_invocations = [
+            inv for inv in sync_gradlew_invocations if ":app:generateDesignTokens" in inv
+        ]
+        self.assertTrue(
+            spotless_invocations,
+            "sync-design-tokens.yml must include Spotless ./gradlew invocations",
+        )
+        self.assertTrue(
+            generate_invocations,
+            "sync-design-tokens.yml must include :app:generateDesignTokens ./gradlew invocation",
+        )
+        for invocation in spotless_invocations:
+            self.assertNotIn("-Plinkpoint.enableSpotless=false", invocation)
+        for invocation in generate_invocations:
+            self.assertIn("-Plinkpoint.enableSpotless=false", invocation)
         self.assertIn(":viewer-theme:spotlessApply", sync_wf)
         self.assertIn(":wear:spotlessApply", sync_wf)
         self.assertIn(":viewer-theme:spotlessCheck", sync_wf)
