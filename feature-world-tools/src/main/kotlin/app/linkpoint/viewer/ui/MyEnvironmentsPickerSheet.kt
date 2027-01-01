@@ -173,7 +173,7 @@ fun MyEnvironmentsPickerSheet(
                     onClick = {
                         if (envLockedByRlva) return@ThemedButton
                         errorText = null
-                        host.auroraWeather.useSharedEnvironment()
+                        val _ = host.auroraWeather.useSharedEnvironment()
                     },
                     enabled = !envLockedByRlva && loadingItemId == null,
                     variant = ThemedButtonVariant.OUTLINED,

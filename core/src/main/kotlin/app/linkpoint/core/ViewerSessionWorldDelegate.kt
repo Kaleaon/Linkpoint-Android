@@ -130,7 +130,7 @@ internal class ViewerSessionWorldDelegate(
     override fun clearRegionDebugConsole() = with(session) { clearRegionDebugConsoleImpl() }
     override fun trimNavigationCaches(tier: MemoryTrimTier) = with(session) { trimNavigationCachesImpl(tier) }
     override fun setFixedEnvironment(sky: Sky, water: Water, sourceAssetId: UUID?) = with(session) { setFixedEnvironmentImpl(sky, water, sourceAssetId) }
-    override fun clearFixedEnvironment() = with(session) { clearFixedEnvironmentImpl() }
+    override fun clearFixedEnvironment(): Boolean = with(session) { clearFixedEnvironmentImpl() }
     override suspend fun switchToActiveCallResult(): app.linkpoint.core.voice.VoiceActionResult = with(session) { switchToActiveCallResultImpl() }
     override suspend fun switchToActiveCall(): Boolean = with(session) { switchToActiveCallResult().isSuccess }
     override suspend fun connect(result: LoginResult, grid: Grid?, isAutoReconnect: Boolean) = with(session) { connectImpl(result, grid, isAutoReconnect) }
@@ -377,7 +377,7 @@ internal class ViewerSessionWorldDelegate(
         dayCycleOverride: Map<String, Any?>?,
         dayOffset: Double,
         trackAltitudes: List<Double>,
-    ) = with(session) { applyEnvironmentToGridImpl(sky, water, parcelLocalId, dayLength, dayCycleOverride, dayOffset, trackAltitudes) }
+    ): Boolean = with(session) { applyEnvironmentToGridImpl(sky, water, parcelLocalId, dayLength, dayCycleOverride, dayOffset, trackAltitudes) }
     override suspend fun applySettingsAssetLocally(assetId: UUID): ParsedEnvironmentSettings? = with(session) { applySettingsAssetLocallyImpl(assetId) }
     override suspend fun applySettingsAssetToGrid(
         assetId: UUID,

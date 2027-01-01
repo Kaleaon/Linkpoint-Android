@@ -303,10 +303,18 @@ fun EepEditorDialog(
         }
     }
 
-    LaunchedEffect(isTimelinePlaying, activeTab) {
+    LaunchedEffect(isTimelinePlaying, activeTab, envLockedByRlva) {
+        if (envLockedByRlva) {
+            isTimelinePlaying = false
+            return@LaunchedEffect
+        }
         if (!isTimelinePlaying || activeTab != EepTab.DAY_CYCLE) return@LaunchedEffect
         while (true) {
             delay(80L)
+            if (envLockedByRlva || !host.session.rlva.canSetEnvironment()) {
+                isTimelinePlaying = false
+                return@LaunchedEffect
+            }
             val nextFrac = (draft.timeOfDayFraction + 0.008f) % 1f
             val next = draft.copy(timeOfDayFraction = nextFrac, useFourPhaseCycle = true)
             draft = next
@@ -496,7 +504,7 @@ fun EepEditorDialog(
                 } else {
                     null
                 }
-                host.session.applyEnvironmentToGrid(
+                val applied = host.session.applyEnvironmentToGrid(
                     sky = sky,
                     water = water,
                     parcelLocalId = parcelId,
@@ -505,11 +513,18 @@ fun EepEditorDialog(
                     dayOffset = snapshot.dayOffsetSeconds(),
                     trackAltitudes = snapshot.trackAltitudesMeters(),
                 )
-                baselineDraft = snapshot
-                statusText = if (applyScope == GridApplyScope.PARCEL) {
-                    eepContext.getString(FeatureWorldToolsR.string.world_eep_status_applied_parcel)
+                if (applied) {
+                    baselineDraft = snapshot
+                    statusText = if (applyScope == GridApplyScope.PARCEL) {
+                        eepContext.getString(FeatureWorldToolsR.string.world_eep_status_applied_parcel)
+                    } else {
+                        eepContext.getString(FeatureWorldToolsR.string.world_eep_status_applied_region)
+                    }
                 } else {
-                    eepContext.getString(FeatureWorldToolsR.string.world_eep_status_applied_region)
+                    statusText = null
+                    errorText = eepContext.getString(
+                        ViewerResourceBridge.stringResByName("social_info_notice_env_restricted_rlva", "Environment changes are restricted by RLVa."),
+                    )
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -698,7 +713,11 @@ fun EepEditorDialog(
                     isPlaying = isTimelinePlaying,
                     working = working,
                     envLockedByRlva = envLockedByRlva,
-                    onTogglePlay = { isTimelinePlaying = !isTimelinePlaying },
+                    onTogglePlay = {
+                        if (!working && !envLockedByRlva) {
+                            isTimelinePlaying = !isTimelinePlaying
+                        }
+                    },
                     onSelectTrack = { track ->
                         isTimelinePlaying = false
                         updateDraftAndPreview { d -> d.selectTrack(track) }
@@ -806,12 +825,18 @@ fun EepEditorDialog(
                 },
                 onRevert = {
                     isTimelinePlaying = false
-                    host.auroraWeather.useSharedEnvironment()
-                    val reverted = EepDraftState.fromEnvironment(host.session.environment.value)
-                    draft = reverted
-                    baselineDraft = reverted
-                    statusText = eepContext.getString(FeatureWorldToolsR.string.world_eep_status_reverted)
-                    errorText = null
+                    if (host.auroraWeather.useSharedEnvironment()) {
+                        val reverted = EepDraftState.fromEnvironment(host.session.environment.value)
+                        draft = reverted
+                        baselineDraft = reverted
+                        statusText = eepContext.getString(FeatureWorldToolsR.string.world_eep_status_reverted)
+                        errorText = null
+                    } else {
+                        statusText = null
+                        errorText = eepContext.getString(
+                            ViewerResourceBridge.stringResByName("social_info_notice_env_restricted_rlva", "Environment changes are restricted by RLVa."),
+                        )
+                    }
                 },
             )
         }

@@ -237,7 +237,7 @@ internal class WorldScreenState(
             sunElevationDeg = prior.sunElevationDeg,
         )
         if (restoredSky == null) {
-            host.session.clearFixedEnvironment()
+            val _ = host.session.clearFixedEnvironment()
         } else {
             host.session.setFixedEnvironment(restoredSky, Env.DEFAULT_WATER)
         }

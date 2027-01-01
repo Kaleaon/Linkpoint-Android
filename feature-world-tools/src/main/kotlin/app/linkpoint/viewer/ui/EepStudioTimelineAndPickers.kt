@@ -204,6 +204,7 @@ internal fun EepDayCycleTimelineCard(
             ) {
                 ThemedIconButton(
                     onClick = onTogglePlay,
+                    enabled = !working && !envLockedByRlva,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("eep_day_play_pause"),
@@ -217,7 +218,7 @@ internal fun EepDayCycleTimelineCard(
                                 FeatureWorldToolsR.string.world_eep_action_play_cycle
                             },
                         ),
-                        tint = cs.primary,
+                        tint = if (!working && !envLockedByRlva) cs.primary else cs.onSurfaceVariant,
                     )
                 }
                 Text(
