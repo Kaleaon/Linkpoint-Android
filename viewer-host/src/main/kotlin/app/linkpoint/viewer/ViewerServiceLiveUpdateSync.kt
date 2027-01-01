@@ -32,6 +32,7 @@ internal fun updateNotificationImpl(
     liveSetNotificationState: LiveSetNotificationState? = null,
     clearLiveSetNotificationState: Boolean = false,
     privacyPolicy: NotificationPrivacyPolicy? = null,
+    foregroundEligible: Boolean = true,
 ): Boolean {
     if (!ViewerService.isRunning) return false
     val instance = ViewerService.activeInstance
@@ -119,28 +120,33 @@ internal fun updateNotificationImpl(
         val wasMediaOnly = instance.mediaOnlyMode
         val sessionActive = instance.isSessionActive()
         if (!sessionActive && effectiveMedia) {
-            instance.cancelDisconnectFallback()
-            instance.mediaOnlyMode = true
             instance.lastVoiceActive = false
             instance.lastVoiceConnecting = false
             instance.lastVoiceCallLabel = null
             instance.syncMicrophoneForegroundServiceState()
-            instance.syncWifiLock()
             if (!wasMediaOnly || instance.currentFgsType != ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) {
                 val mediaNotification = instance.buildMediaOnlyNotification(
                     context = instance,
                     nowPlaying = effectiveNowPlaying,
                 )
-                val _ = instance.applyMediaOnlyForegroundNotification(mediaNotification)
-                instance.cancelSessionNotification()
+                val promoted = instance.applyMediaOnlyForegroundNotification(mediaNotification)
+                if (promoted) {
+                    instance.cancelDisconnectFallback()
+                    instance.mediaOnlyMode = true
+                    instance.cancelSessionNotification()
+                }
+            } else {
+                instance.cancelDisconnectFallback()
+                instance.mediaOnlyMode = true
             }
+            instance.syncWifiLock()
             instance.publishCurrentPresenceSnapshot()
             return true
         }
         if (sessionActive && wasMediaOnly) {
-            instance.mediaOnlyMode = false
-            instance.syncWifiLock()
             if (instance.incomingCallRinging) {
+                instance.mediaOnlyMode = false
+                instance.syncWifiLock()
                 instance.publishCurrentPresenceSnapshot(forceImmediate = true)
                 return true
             }
@@ -158,16 +164,20 @@ internal fun updateNotificationImpl(
                 voiceActive = effectiveVoice,
                 hasMicPerm = instance.hasRecordAudioPermission(),
                 mediaActive = effectiveMedia,
-                foregroundEligible = true,
+                foregroundEligible = foregroundEligible,
             ) and instance.timedOutFgsTypes.inv()
-            val _ = instance.applyForegroundNotification(
+            val promoted = instance.applyForegroundNotification(
                 notification = notification,
                 requestedFgsType = desiredType,
                 baseFgsType = baseType,
             )
-            if (effectiveMedia) {
-                ViewerService.clearMediaNotificationSyncCache()
+            if (promoted) {
+                instance.mediaOnlyMode = false
+                if (effectiveMedia) {
+                    instance.repostMediaNotificationAfterSessionPromotion()
+                }
             }
+            instance.syncWifiLock()
             instance.publishCurrentPresenceSnapshot(forceImmediate = true)
             return true
         }
@@ -412,6 +422,7 @@ internal fun syncMediaAndVoiceImpl(
     nowPlaying: String?,
     foregroundEligible: Boolean,
     allowBackgroundMicrophonePromotion: Boolean = false,
+    clearIncomingCallRinging: Boolean = false,
     masterMuted: Boolean? = null,
     voiceConnecting: Boolean = false,
     voiceMuted: Boolean = false,
@@ -434,6 +445,7 @@ internal fun syncMediaAndVoiceImpl(
             nowPlaying = resolvedNowPlaying,
             foregroundEligible = foregroundEligible,
             allowBackgroundMicrophonePromotion = allowBackgroundMicrophonePromotion,
+            clearIncomingCallRinging = clearIncomingCallRinging,
             masterMuted = masterMuted,
             voiceConnecting = voiceConnecting,
             voiceMuted = voiceMuted,
@@ -458,6 +470,7 @@ internal fun syncMediaAndVoiceImpl(
         voiceCallLabel = voiceCallLabel,
         clearVoiceCallLabel = voiceCallLabel.isNullOrBlank(),
         privacyPolicy = privacyPolicy,
+        foregroundEligible = foregroundEligible,
     )
 }
 

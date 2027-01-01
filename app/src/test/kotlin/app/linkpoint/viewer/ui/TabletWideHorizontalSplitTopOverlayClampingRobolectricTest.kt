@@ -267,13 +267,13 @@ class TabletWideHorizontalSplitTopOverlayClampingRobolectricTest {
                 .assertIsDisplayed()
                 .performClick()
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("split_pane_tab_voice")
+            val _ = composeRule.onNodeWithTag("split_pane_tab_sound")
                 .assertIsDisplayed()
                 .performClick()
             composeRule.waitForIdle()
             assertEquals(
                 "LiquidGlass ${viewportWidthInt}x$viewportHeightInt ($dir) cockpit tab switch must succeed",
-                SplitCockpitPane.VOICE,
+                SplitCockpitPane.SOUND,
                 selectedTab,
             )
 
@@ -567,13 +567,13 @@ class TabletWideHorizontalSplitTopOverlayClampingRobolectricTest {
                 .assertIsDisplayed()
                 .performClick()
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("split_pane_tab_voice")
+            val _ = composeRule.onNodeWithTag("split_pane_tab_sound")
                 .assertIsDisplayed()
                 .performClick()
             composeRule.waitForIdle()
             assertEquals(
                 "PipBoy ${viewportWidthInt}x$viewportHeightInt ($dir) cockpit tab switch must succeed",
-                SplitCockpitPane.VOICE,
+                SplitCockpitPane.SOUND,
                 selectedTab,
             )
 

@@ -187,6 +187,14 @@
     <string name="inventory_action_sheet_close_cd">Close %1$s</string>
     <string name="inventory_action_tags_and_label">Tags &amp; Label</string>
     <string name="inventory_action_tags_and_label_subtitle">Add local tags or a color label</string>
+    <string name="inventory_calling_card_conference_chat">Conference Chat</string>
+    <string name="inventory_calling_card_conference_chat_desc">Start a conference chat with calling cards in this folder</string>
+    <string name="inventory_calling_card_offer_teleport">Offer Teleport</string>
+    <string name="inventory_calling_card_request_teleport">Request Teleport</string>
+    <string name="inventory_calling_card_send_im">Send IM</string>
+    <string name="inventory_calling_card_status_offline">Offline</string>
+    <string name="inventory_calling_card_status_online">Online</string>
+    <string name="inventory_calling_card_view_profile">View Profile</string>
     <string name="inventory_copy_to_suitcase">Copy to My Suitcase</string>
     <string name="inventory_empty_marketplace">No Marketplace listings found.</string>
     <string name="inventory_favorite_wearable_add">Add to Favorite Wearables</string>
