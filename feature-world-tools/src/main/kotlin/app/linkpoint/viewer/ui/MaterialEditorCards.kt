@@ -245,6 +245,7 @@ fun MaterialSurfacePropertiesCard(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainer,
         shape = look.cardShape,
+        enabled = enabled,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("material_editor_surface_card"),
@@ -385,6 +386,7 @@ fun MaterialAlphaRenderingCard(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainer,
         shape = look.cardShape,
+        enabled = enabled,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("material_editor_alpha_card"),
@@ -460,6 +462,7 @@ fun MaterialTexturesCard(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainer,
         shape = look.cardShape,
+        enabled = enabled,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("material_editor_textures_card"),
@@ -497,6 +500,7 @@ fun MaterialTexturesCard(
                             role = ThemedSurfaceRole.TILE,
                             shape = look.tileShape,
                             containerColor = if (assetId != null) contentCs.primaryContainer else contentCs.surfaceContainerLowest,
+                            enabled = enabled,
                             modifier = Modifier.size(44.dp),
                         ) {
                             Box(
@@ -596,6 +600,7 @@ fun MaterialUvTransformsCard(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainer,
         shape = look.cardShape,
+        enabled = enabled,
         modifier = modifier
             .fillMaxWidth()
             .testTag("material_editor_uv_card"),

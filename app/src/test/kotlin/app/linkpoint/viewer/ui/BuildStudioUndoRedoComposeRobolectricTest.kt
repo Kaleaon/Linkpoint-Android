@@ -141,6 +141,10 @@ class BuildStudioUndoRedoComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("build_studio_redo_button").assertIsNotEnabled()
 
             // 1. Toggle Physical flag on Object tab.
+            val _ = composeRule.onNodeWithTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.OBJECT_METADATA))
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("build_flag_physical").performScrollTo().performClick()
             composeRule.waitForIdle()
             assertTrue(((app.host.session.scene.get(501L)?.updateFlags ?: 0L) and 0x1L) != 0L)
@@ -151,6 +155,10 @@ class BuildStudioUndoRedoComposeRobolectricTest {
             // 2. Switch to Texture tab, change Repeat U to 3.00, and apply.
             val _ = composeRule.onNodeWithTag("build_multiselect_bar").performScrollTo()
             val _ = composeRule.onNodeWithTag("build_tab_texture").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.TEXTURE_UV_OFFSETS))
+                .performScrollTo()
+                .performClick()
             composeRule.waitForIdle()
             val repU = composeRule.onNodeWithTag("build_repeat_u")
             val _ = repU.performScrollTo()
@@ -166,6 +174,10 @@ class BuildStudioUndoRedoComposeRobolectricTest {
             // 3. Switch to Features tab and enable Point Light.
             val _ = composeRule.onNodeWithTag("build_multiselect_bar").performScrollTo()
             val _ = composeRule.onNodeWithTag("build_tab_features").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.FEATURES_POINT_LIGHT))
+                .performScrollTo()
+                .performClick()
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("features_light_toggle").performScrollTo().performClick()
             composeRule.waitForIdle()
@@ -252,6 +264,10 @@ class BuildStudioUndoRedoComposeRobolectricTest {
             }
 
             // Edit root: toggle Phantom.
+            val _ = composeRule.onNodeWithTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.OBJECT_METADATA))
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("build_flag_phantom").performScrollTo().performClick()
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("build_studio_undo_button")
