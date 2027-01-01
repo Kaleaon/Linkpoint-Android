@@ -59,17 +59,20 @@ data class Win95TitlebarGradientColors(
 
 /**
  * Resolves opaque, contrast-verified horizontal titlebar gradient stops and foreground text color
- * for `Win95ClassicShell` so the titlebar preserves its classic subtle gradient while guaranteeing
- * WCAG AA (`>= 4.5:1`) or High-Contrast (`>= 7.0:1`) legibility across every horizontal position.
+ * for Classic Win95 titlebars (shells, floaters, tool panels, and dialogs) so active and inactive
+ * titlebars preserve their classic subtle gradient while guaranteeing WCAG AA (`>= 4.5:1`) or
+ * High-Contrast (`>= 7.0:1`) legibility across every horizontal position.
  */
 fun resolveWin95TitlebarGradientColors(
     colorScheme: ColorScheme,
     highContrast: Boolean,
+    startColor: Color = colorScheme.primary,
+    preferredContent: Color = colorScheme.onPrimary,
 ): Win95TitlebarGradientColors {
     val textFloor = ColorContrast.textFloor(highContrast)
-    val start = colorScheme.primary.copy(alpha = 1f)
+    val start = startColor.copy(alpha = 1f)
     val content = ColorContrast.ensureMinContrast(
-        fg = colorScheme.onPrimary.copy(alpha = 1f),
+        fg = preferredContent.copy(alpha = 1f),
         bg = start,
         minRatio = textFloor,
     )

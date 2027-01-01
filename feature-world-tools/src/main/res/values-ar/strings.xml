@@ -1637,6 +1637,46 @@
     <string name="upload_mic_status_recording">جارٍ التسجيل</string>
     <string name="upload_mic_stop">إيقاف</string>
     <string name="upload_mic_stop_play">إيقاف المعاينة</string>
+    <plurals name="upload_mic_studio_autosplit_summary">
+        <item quantity="zero">%1$d مقطع (%2$.1f ث) · إجمالي رسوم الرفع &#x2066;L$%3$d&#x2069;</item>
+        <item quantity="one">مقطع واحد (%1$d، %2$.1f ث) · إجمالي رسوم الرفع &#x2066;L$%3$d&#x2069;</item>
+        <item quantity="two">مقطعان (%1$d، %2$.1f ث لكل مقطع) · إجمالي رسوم الرفع &#x2066;L$%3$d&#x2069;</item>
+        <item quantity="few">%1$d مقاطع (%2$.1f ث لكل مقطع) · إجمالي رسوم الرفع &#x2066;L$%3$d&#x2069;</item>
+        <item quantity="many">%1$d مقطعًا (%2$.1f ث لكل مقطع) · إجمالي رسوم الرفع &#x2066;L$%3$d&#x2069;</item>
+        <item quantity="other">%1$d مقطع (%2$.1f ث لكل مقطع) · إجمالي رسوم الرفع &#x2066;L$%3$d&#x2069;</item>
+    </plurals>
+    <string name="upload_mic_studio_autosplit_title">التقسيم التلقائي لـ Second Life</string>
+    <string name="upload_mic_studio_chunk_label">مقطع %1$d · %2$.1f ث</string>
+    <string name="upload_mic_studio_copy_lsl">نسخ LSL</string>
+    <string name="upload_mic_studio_elapsed_max">%1$.1f ث / %2$.0f ث</string>
+    <string name="upload_mic_studio_fade_in">تلاشي دخول</string>
+    <string name="upload_mic_studio_fade_out">تلاشي خروج</string>
+    <string name="upload_mic_studio_loop">تكرار</string>
+    <string name="upload_mic_studio_lsl_done">تم</string>
+    <string name="upload_mic_studio_lsl_preview_title">مشغل LSL المتسلسل</string>
+    <string name="upload_mic_studio_lsl_toggle_label">إنشاء نص LSL للتشغيل المتسلسل</string>
+    <string name="upload_mic_studio_normalize">تطبيع الصوت</string>
+    <string name="upload_mic_studio_preview_lsl">معاينة LSL</string>
+    <plurals name="upload_mic_studio_queue_chunks">
+        <item quantity="zero">إضافة %1$d مقطع للقائمة</item>
+        <item quantity="one">إضافة مقطع واحد (%1$d) للقائمة</item>
+        <item quantity="two">إضافة مقطعين (%1$d) للقائمة</item>
+        <item quantity="few">إضافة %1$d مقاطع للقائمة</item>
+        <item quantity="many">إضافة %1$d مقطعًا للقائمة</item>
+        <item quantity="other">إضافة %1$d مقطع للقائمة</item>
+    </plurals>
+    <plurals name="upload_mic_studio_queue_chunks_lsl">
+        <item quantity="zero">إضافة %1$d مقطع + LSL للقائمة</item>
+        <item quantity="one">إضافة مقطع واحد (%1$d) + LSL للقائمة</item>
+        <item quantity="two">إضافة مقطعين (%1$d) + LSL للقائمة</item>
+        <item quantity="few">إضافة %1$d مقاطع + LSL للقائمة</item>
+        <item quantity="many">إضافة %1$d مقطعًا + LSL للقائمة</item>
+        <item quantity="other">إضافة %1$d مقطع + LSL للقائمة</item>
+    </plurals>
+    <string name="upload_mic_studio_selected_duration">المحدد %1$.1f ث</string>
+    <string name="upload_mic_studio_subtitle">صوت أحادي 44.1 كيلوهرتز PCM · Second Life / OpenSim</string>
+    <string name="upload_mic_studio_trim_end_a11y">مقبض قص النهاية</string>
+    <string name="upload_mic_studio_trim_start_a11y">مقبض قص البداية</string>
     <string name="upload_mic_use_clip">استخدام التسجيل</string>
     <string name="upload_pbr_apply_after_upload">تطبيق على الوجه المعاين بعد الرفع</string>
     <string name="upload_pbr_error_incomplete_texture_set">مجموعة الأنسجة المؤكدة غير مكتملة</string>
