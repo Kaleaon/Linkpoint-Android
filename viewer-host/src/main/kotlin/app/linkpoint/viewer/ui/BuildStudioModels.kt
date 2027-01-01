@@ -42,6 +42,7 @@ enum class BuildStudioTab(
     TEXTURE("Texture", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_TEXTURE)),
     CONTENTS("Contents", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_CONTENTS)),
     FEATURES("Features", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_FEATURES)),
+    PARTICLES("Particles", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_PARTICLES)),
     ALIGN("Align", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_ALIGN)),
     ARRAY("Array", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_ARRAY)),
 }

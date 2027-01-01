@@ -1385,7 +1385,7 @@ private fun AppearanceShapeHoverHeightPanel(
                     contentDescription = stringResource(ViewerResourceBridge.stringResByName("hover_height_decrease_cd")),
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(ViewerResourceBridge.stringResByName("appearance_grid_hover_step_minus")))
             }
             ThemedButton(
@@ -1402,7 +1402,7 @@ private fun AppearanceShapeHoverHeightPanel(
                     contentDescription = stringResource(ViewerResourceBridge.stringResByName("hover_height_increase_cd")),
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(ViewerResourceBridge.stringResByName("appearance_grid_hover_step_plus")))
             }
         }

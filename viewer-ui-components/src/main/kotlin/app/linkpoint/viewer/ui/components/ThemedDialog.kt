@@ -92,6 +92,7 @@ import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
+import app.linkpoint.viewer.ui.LocalHostImeVisible
 import app.linkpoint.viewer.ui.LocalKeypadMode
 import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
 import app.linkpoint.viewer.ui.ModalSoftKeyBar
@@ -99,7 +100,7 @@ import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.SoftKeyPriority
 import app.linkpoint.viewer.ui.dispatchComposeKeyEvent
-import app.linkpoint.viewer.ui.rememberImeVisible
+import app.linkpoint.viewer.ui.rememberEffectiveImeVisible
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import kotlinx.coroutines.CancellationException
 /**
@@ -763,6 +764,7 @@ fun ThemedModalDialog(
         null
     }
 
+    val hostImeVisible = rememberEffectiveImeVisible()
     if (dimBehind) {
         RegisterBackdropBlurOverlay()
     }
@@ -787,13 +789,14 @@ fun ThemedModalDialog(
         SyncDialogWindowDimBehind(dimBehind = dimBehind)
         CompositionLocalProvider(
             LocalDpadCaptureCoordinator provides dpadCaptureCoordinator,
+            LocalHostImeVisible provides hostImeVisible,
             LocalInsideModalWindow provides true,
             LocalEmbeddedInPanelSpine provides false,
             LocalPanelSpineHeaderHeightReporter provides null,
         ) {
             ProvideModalTransitionAudioScope(transitionAudio) {
                 val dialogView = LocalView.current
-                val imeVisible = rememberImeVisible()
+                val imeVisible = rememberEffectiveImeVisible()
                 val renderSoftKeyBar = showSoftKeyBar &&
                     LocalKeypadMode.current.isKeypadActive &&
                     !imeVisible
@@ -1314,6 +1317,7 @@ fun ThemedDialog(
         null
     }
 
+    val hostImeVisible = rememberEffectiveImeVisible()
     RegisterBackdropBlurOverlay()
     // ui-audio-primitive: ThemedAlertDialog wraps Compose Dialog with dialog open/close audio
     Dialog(
@@ -1333,6 +1337,7 @@ fun ThemedDialog(
         SyncDialogWindowSystemBars()
         CompositionLocalProvider(
             LocalDpadCaptureCoordinator provides dpadCaptureCoordinator,
+            LocalHostImeVisible provides hostImeVisible,
             LocalInsideModalWindow provides true,
             LocalEmbeddedInPanelSpine provides false,
             LocalPanelSpineHeaderHeightReporter provides null,
@@ -1400,7 +1405,7 @@ fun ThemedDialog(
                     )
                     val dialogPad = pack.spacingUnit.coerceIn(12.dp, 20.dp)
                     val dialogView = LocalView.current
-                    val imeVisible = rememberImeVisible()
+                    val imeVisible = rememberEffectiveImeVisible()
                     val baseModifier = modifier
                         .onFocusChanged { panelHasFocus = it.hasFocus }
                         .safeAreaChromePadding()
@@ -1527,6 +1532,8 @@ fun ThemedDialog(
                         SideEffect {
                             parentHeaderHeightReporter?.invoke(childReportedHeaderHeightPx ?: measuredHeaderHeightPx)
                         }
+                        val dialogTopStripBorderInset = ((tokens.border?.width ?: 0.dp) - style.outerPadding).coerceAtLeast(0.dp)
+                        val dialogTopStripSurfaceBg = resolvedSurfaceColor.takeIf { it.alpha > 0f } ?: frameContainerColor
                         val measuredHeaderSlot: @Composable () -> Unit = {
                             Column(
                                 modifier = Modifier
@@ -1540,6 +1547,10 @@ fun ThemedDialog(
                             ) {
                                 CompositionLocalProvider(
                                     LocalPanelSpineHeaderHeightReporter provides childHeaderHeightReporter,
+                                    LocalChromeTopStripHostMetrics provides ChromeTopStripHostMetrics(
+                                        outerBorderThickness = dialogTopStripBorderInset,
+                                        surfaceBackground = dialogTopStripSurfaceBg,
+                                    ),
                                 ) {
                                     headerContent(style, headerFocusRequester, handleDismiss)
                                 }

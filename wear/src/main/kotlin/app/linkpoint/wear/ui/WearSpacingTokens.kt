@@ -20,6 +20,7 @@ object WearSpacingTokens {
     )
     val ListItemSpacing: Dp = GeneratedWearDesignTokens.LIST_ITEM_SPACING_DP.dp
     val ActionRowSpacing: Dp = GeneratedWearDesignTokens.ACTION_ROW_SPACING_DP.dp
+    val OfferActionRowMinWidth: Dp = 180.dp
 
     val TilePillCornerRadius: DimensionBuilders.DpProp =
         DimensionBuilders.dp(GeneratedWearDesignTokens.TILE_PILL_CORNER_RADIUS_DP)

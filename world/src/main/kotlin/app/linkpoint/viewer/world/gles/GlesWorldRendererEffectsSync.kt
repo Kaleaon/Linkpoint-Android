@@ -430,6 +430,7 @@ internal fun GlesWorldRenderer.stepParticles(dt: Float) {
         griefGuard = griefGuard,
         wind = SharedParticleStepCoordinator.resolveParticleWind(latestWeatherFrame),
         mutedParticleIds = resolveMutedParticleIds(session.muteList.value),
+        previewOverride = particlePreviewOverride,
     )
     if (particleBatches.isNotEmpty) {
         sharedPool.pumpAsyncStreams(textureFetcher)

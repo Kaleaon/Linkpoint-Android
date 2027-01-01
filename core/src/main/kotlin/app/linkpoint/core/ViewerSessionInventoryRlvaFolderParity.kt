@@ -146,8 +146,7 @@ internal suspend fun ViewerSession.resolveSharedFolderPathsForTarget(
     val pointId = WornAttachmentTracker.pointIdForName(trimmed)
     if (pointId != null) {
         val selfId = agentIdBacking
-        val wornIds = wornAttachmentTracker.itemIdsAtPoint(pointId, scene, selfId)
-            .filterTo(LinkedHashSet()) { !attachmentStateReconciler.isRecentlyDetached(it) }
+        val wornIds = attachmentStateReconciler.itemIdsAtPoint(pointId, scene, selfId)
         if (wornIds.isEmpty()) return emptyList()
         val expandedIds = expandAttachmentItemIds(wornIds)
         return rlva.findSharedFolderPathsForItemIds(_inventory.value, expandedIds)

@@ -48,6 +48,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.util.Locale
 import app.linkpoint.feature.social.R as FeatureSocialR
@@ -331,10 +332,9 @@ class WinampClassicShellLedReadoutRobolectricTest {
         composeRule.onAllNodesWithText(expectedSubtitle).assertCountEquals(0)
 
         val stripBounds = composeRule.onNodeWithTag("shell_winamp_led_strip").getUnclippedBoundsInRoot()
-        val expectedMaxHeight = SHELL_COMPACT_HEADER_MAX_HEIGHT * 1.5f
         assertTrue(
-            "Expected collapsed LED strip height <= $expectedMaxHeight at 1.5x font scale, was ${stripBounds.height}",
-            stripBounds.height <= expectedMaxHeight + 0.5.dp,
+            "Expected collapsed LED strip height <= $SHELL_COMPACT_HEADER_MAX_HEIGHT at 1.5x font scale, was ${stripBounds.height}",
+            stripBounds.height <= SHELL_COMPACT_HEADER_MAX_HEIGHT + 0.5.dp,
         )
     }
 
@@ -353,10 +353,32 @@ class WinampClassicShellLedReadoutRobolectricTest {
         composeRule.onAllNodesWithText(expectedSubtitle).assertCountEquals(0)
 
         val stripBounds = composeRule.onNodeWithTag("shell_winamp_led_strip").getUnclippedBoundsInRoot()
-        val expectedMaxHeight = SHELL_COMPACT_HEADER_MAX_HEIGHT * 2.0f
         assertTrue(
-            "Expected collapsed LED strip height <= $expectedMaxHeight at 2.0x font scale, was ${stripBounds.height}",
-            stripBounds.height <= expectedMaxHeight + 0.5.dp,
+            "Expected collapsed LED strip height <= $SHELL_COMPACT_HEADER_MAX_HEIGHT at 2.0x font scale, was ${stripBounds.height}",
+            stripBounds.height <= SHELL_COMPACT_HEADER_MAX_HEIGHT + 0.5.dp,
+        )
+    }
+
+    @Test
+    fun landscape640x360AtFontScale20xKeepsCollapsedLedHeaderWithinCompactBounds() {
+        RuntimeEnvironment.setQualifiers("w640dp-h360dp-land")
+        val liveSubtitle = "Ahern · Resident"
+        val expectedSubtitle = liveSubtitle.uppercase(Locale.getDefault())
+        renderWinampShell(
+            viewportWidth = 640.dp,
+            viewportHeight = 360.dp,
+            title = "World",
+            subtitle = liveSubtitle,
+            fontScale = 2.0f,
+        )
+
+        composeRule.onNode(hasText("WORLD") and isHeading()).assertIsDisplayed()
+        composeRule.onAllNodesWithText(expectedSubtitle).assertCountEquals(0)
+
+        val stripBounds = composeRule.onNodeWithTag("shell_winamp_led_strip").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected collapsed LED strip height <= $SHELL_COMPACT_HEADER_MAX_HEIGHT on 640x360 landscape at 2.0x font scale, was ${stripBounds.height}",
+            stripBounds.height <= SHELL_COMPACT_HEADER_MAX_HEIGHT + 0.5.dp,
         )
     }
 

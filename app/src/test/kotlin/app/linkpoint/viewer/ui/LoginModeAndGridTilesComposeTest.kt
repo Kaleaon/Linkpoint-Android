@@ -441,10 +441,10 @@ class LoginModeAndGridTilesComposeTest {
             val frostedNode = composeRule.onNodeWithTag("login_card_shell_glass_toggle").assertIsDisplayed()
             val frostedModifiers = collectModifierStrings(frostedNode.fetchSemanticsNode())
             val liquidGlassShaderEntries = frostedModifiers.filter {
-                it.first == "DrawWithCacheElement" && it.second.contains("LiquidGlassShaderSources")
+                it.first == "LiquidGlassSurfaceElement"
             }
             assertEquals(
-                "Expected single frosted liquidGlassSurface DrawWithCacheElement on ${pack.key} LoginCardShell when glassEnabled=true, got $frostedModifiers",
+                "Expected single frosted LiquidGlassSurfaceElement on ${pack.key} LoginCardShell when glassEnabled=true, got $frostedModifiers",
                 1,
                 liquidGlassShaderEntries.size,
             )
@@ -477,7 +477,7 @@ class LoginModeAndGridTilesComposeTest {
                 "Expected ${pack.key} LoginCardShell not to attach frosted shader or ThemedLiquidGlassElement when glassEnabled=false",
                 opaqueModifiers.any {
                     it.first == "ThemedLiquidGlassElement" ||
-                        (it.first == "DrawWithCacheElement" && it.second.contains("LiquidGlassShaderSources"))
+                        it.first == "LiquidGlassSurfaceElement"
                 },
             )
             assertFalse(
@@ -502,7 +502,7 @@ class LoginModeAndGridTilesComposeTest {
                 "Expected ${pack.key} LoginCardShell not to attach frosted shader or ThemedLiquidGlassElement in High Contrast even when glassEnabled=true",
                 highContrastModifiers.any {
                     it.first == "ThemedLiquidGlassElement" ||
-                        (it.first == "DrawWithCacheElement" && it.second.contains("LiquidGlassShaderSources"))
+                        it.first == "LiquidGlassSurfaceElement"
                 },
             )
             assertFalse(
