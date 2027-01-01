@@ -432,6 +432,7 @@ private fun ViewerSession.handleChatAndScriptMessage(m: Incoming): Boolean {
 private fun ViewerSession.handleRegionAndMapMessage(m: Incoming, allowMovementRetry: Boolean): Boolean {
     when (m) {
         is Incoming.RegionHandshake -> {
+            lastRegionHandshake = rx
             lastRegionHandshakeAt = monotonicClock()
             val previousRegion = _region.value
             if (previousRegion != null && previousRegion.name != m.regionName) {
