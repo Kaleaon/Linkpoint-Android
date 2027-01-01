@@ -23,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -31,8 +32,41 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.env.RegionEnvironment
+import app.linkpoint.core.mock.ObjectPackets
+import app.linkpoint.core.mock.ObjectSpec
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.model.ParcelFlags
+import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.model.TaskInventoryItem
+import app.linkpoint.core.model.TaskInventoryLoadState
+import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Received
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.OxpArchive
+import app.linkpoint.core.scene.OxpArchiveCodec
+import app.linkpoint.core.scene.OxpBundledAsset
+import app.linkpoint.core.scene.OxpExportSession
+import app.linkpoint.core.scene.OxpImportSession
+import app.linkpoint.core.scene.OxpPermissionsMetadata
+import app.linkpoint.core.scene.OxpPrim
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.StudioPlan
+import app.linkpoint.core.scene.StudioPlanLocalTexture
+import app.linkpoint.core.scene.StudioPlanPrim
+import app.linkpoint.core.scene.StudioPlanRezSession
+import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.ViewerSessionOxpExportAdapter
+import app.linkpoint.core.scene.ViewerSessionOxpImportAdapter
+import app.linkpoint.core.scene.ViewerSessionStudioPlanAdapter
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.ScriptCompileOutcome
+import app.linkpoint.viewer.data.ScriptRevision
+import app.linkpoint.viewer.data.ScriptRevisionKind
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -44,6 +78,7 @@ import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.poser.PoseCaptureDialog
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -556,5 +591,432 @@ class CreativeStudioOverlayClassificationComposeRobolectricTest {
         assertEquals(0, trailingDisposals)
         assertEquals(42, observedLeadingCounter)
         assertEquals(99, observedTrailingCounter)
+    }
+
+    private fun sampleScriptRevisions(): List<ScriptRevision> = List(3) { idx ->
+        ScriptRevision(
+            id = "rev_$idx",
+            scriptKey = "script_1",
+            timestampMs = 1_700_000_000_000L + idx * 1000L,
+            kind = ScriptRevisionKind.PRE_SAVE,
+            compileOutcome = ScriptCompileOutcome.SUCCESS,
+            target = "mono",
+            source = "default {\n    state_entry() {\n        llSay(0, \"Rev $idx\");\n    }\n}",
+        )
+    }
+
+    private fun sampleOxpArchive(selfId: UUID): OxpArchive {
+        val texId = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        return OxpArchive(
+            name = "Skybridge Pavilion",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Deck",
+                    position = Vec3(0f, 0f, 0f),
+                    scale = Vec3(2f, 2f, 0.5f),
+                    permissions = OxpPermissionsMetadata(creatorId = selfId, ownerId = selfId),
+                ),
+            ),
+            assets = mapOf(
+                texId to OxpBundledAsset(texId, OxpArchiveCodec.ASSET_TYPE_TEXTURE, "stone.j2c", bytes = byteArrayOf(1, 2)),
+            ),
+        )
+    }
+
+    private fun sampleParcel(selfId: UUID): ParcelInfo = ParcelInfo(
+        localId = 1,
+        name = "Sandbox Island",
+        description = "",
+        ownerId = selfId,
+        groupId = null,
+        ownerIsGroup = false,
+        areaSqm = 4096,
+        musicUrl = "",
+        mediaUrl = "",
+        parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        maxPrims = 436,
+        totalPrims = 24,
+    )
+
+    private fun fakeOxpImportSession(app: TestLinkpointApp, selfId: UUID): OxpImportSession {
+        val delegate = ViewerSessionOxpImportAdapter(app.host.session)
+        return object : OxpImportSession by delegate {
+            override val state = MutableStateFlow(ConnectionState.CONNECTED)
+            override val parcel = MutableStateFlow<ParcelInfo?>(sampleParcel(selfId))
+            override val agentPosition = MutableStateFlow<Vec3?>(Vec3(128f, 128f, 25f))
+            override val selfId: UUID = selfId
+            override val rlvaAllowsRez: Boolean = true
+        }
+    }
+
+    private fun fakeStudioPlanRezSession(app: TestLinkpointApp, selfId: UUID): StudioPlanRezSession {
+        val delegate = ViewerSessionStudioPlanAdapter(app.host.session)
+        return object : StudioPlanRezSession by delegate {
+            override val state = MutableStateFlow(ConnectionState.CONNECTED)
+            override val parcel = MutableStateFlow<ParcelInfo?>(sampleParcel(selfId))
+            override val region = MutableStateFlow<RegionInfo?>(RegionInfo(name = "Sandbox", access = 0, handle = 123456L))
+            override val agentPosition = MutableStateFlow<Vec3?>(Vec3(128f, 128f, 25f))
+            override val selfId: UUID = selfId
+            override val rlvaAllowsRez: Boolean = true
+            override val rlvaAllowsEdit: Boolean = true
+        }
+    }
+
+    private fun sampleStudioPlanWithLocalTexture(): StudioPlan {
+        val localTexId = UUID.fromString("4c504c54-4c54-4000-8000-000000000011")
+        return StudioPlan(
+            name = "Signpost",
+            rootIndex = 0,
+            prims = listOf(
+                StudioPlanPrim(
+                    name = "Board",
+                    textures = TextureEntry(
+                        default = FaceAppearance(localTexId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = emptyMap(),
+                    ),
+                ),
+            ),
+            localTextures = listOf(
+                StudioPlanLocalTexture(
+                    localTextureId = localTexId,
+                    name = "wood.png",
+                    imageBytes = byteArrayOf(1, 2, 3, 4),
+                ),
+            ),
+        )
+    }
+
+    private fun fakeOxpExportSession(app: TestLinkpointApp, selfId: UUID, localId: Long): OxpExportSession {
+        val rootFullId = UUID.fromString("22222222-2222-4222-8222-222222222222")
+        val sceneStore = SceneStore()
+        sceneStore.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(
+                    ObjectSpec(
+                        localId = localId,
+                        fullId = rootFullId,
+                        position = Vec3(128f, 128f, 25f),
+                        scale = Vec3(1f, 1f, 1f),
+                    ),
+                ),
+            ),
+        )
+        val delegate = ViewerSessionOxpExportAdapter(app.host.session)
+        return object : OxpExportSession by delegate {
+            override val state = MutableStateFlow(ConnectionState.CONNECTED)
+            override val selfId: UUID = selfId
+            override val scene: SceneStore = sceneStore
+            override val objectProperties = MutableStateFlow(
+                mapOf(
+                    rootFullId to ObjectInspectInfo(
+                        objectId = rootFullId,
+                        name = "Skybridge Pavilion",
+                        creatorId = selfId,
+                        ownerId = selfId,
+                        baseMask = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS,
+                        ownerMask = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS,
+                    ),
+                ),
+            )
+            override val taskInventories = MutableStateFlow(mapOf(rootFullId to emptyList<TaskInventoryItem>()))
+            override val taskInventoryStates = MutableStateFlow(
+                mapOf<UUID, TaskInventoryLoadState>(rootFullId to TaskInventoryLoadState.Loaded(emptyList())),
+            )
+        }
+    }
+
+    @Test
+    fun lslScriptRevisionHistoryDialogPlacesRevisionsAndDiffSideBySideOnLargeTablet() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LslScriptRevisionHistoryDialog(
+                    scriptName = "DoorController.lsl",
+                    revisions = sampleScriptRevisions(),
+                    currentSource = "default {\n    state_entry() {\n        llSay(0, \"Current\");\n    }\n}",
+                    baselineSource = "default {\n    state_entry() {\n        llSay(0, \"Live\");\n    }\n}",
+                    readOnly = false,
+                    onRollback = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val revisionsPane = composeRule.onNodeWithTag("lsl_history_revisions_pane", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val diffPane = composeRule.onNodeWithTag("lsl_history_diff_pane", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertSideBySidePanes(revisionsPane, diffPane, "LslScriptRevisionHistoryDialog")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
+    fun lslScriptRevisionHistoryDialogStacksRevisionsAndDiffVerticallyOnPhone() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LslScriptRevisionHistoryDialog(
+                    scriptName = "DoorController.lsl",
+                    revisions = sampleScriptRevisions(),
+                    currentSource = "default {\n    state_entry() {\n        llSay(0, \"Current\");\n    }\n}",
+                    baselineSource = "default {\n    state_entry() {\n        llSay(0, \"Live\");\n    }\n}",
+                    readOnly = false,
+                    onRollback = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val revisionsPane = composeRule.onNodeWithTag("lsl_history_revisions_pane", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val diffPane = composeRule.onNodeWithTag("lsl_history_diff_pane", useUnmergedTree = true)
+            .assertExists()
+            .getUnclippedBoundsInRoot()
+        assertStackedPanes(revisionsPane, diffPane, "LslScriptRevisionHistoryDialog phone")
+    }
+
+    @Test
+    fun micSoundRecorderDialogPlacesStatusAndControlsSideBySideOnLargeTablet() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                MicSoundRecorderDialog(
+                    onRecorded = { _, _ -> },
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val statusPane = composeRule.onNodeWithTag("mic_record_status_pane", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val controlsPane = composeRule.onNodeWithTag("mic_record_controls_pane", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertSideBySidePanes(statusPane, controlsPane, "MicSoundRecorderDialog")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
+    fun micSoundRecorderDialogStacksStatusAndControlsVerticallyOnPhone() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                MicSoundRecorderDialog(
+                    onRecorded = { _, _ -> },
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val statusPane = composeRule.onNodeWithTag("mic_record_status_pane", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val controlsPane = composeRule.onNodeWithTag("mic_record_controls_pane", useUnmergedTree = true)
+            .assertExists()
+            .getUnclippedBoundsInRoot()
+        assertStackedPanes(statusPane, controlsPane, "MicSoundRecorderDialog phone")
+    }
+
+    @Test
+    fun oxpImportWizardDialogPlacesSummaryAndOptionsSideBySideOnLargeTablet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+        val fakeSession = fakeOxpImportSession(app, selfId)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                OxpImportWizardDialog(
+                    importSession = fakeSession,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialArchive = sampleOxpArchive(selfId),
+                    initialFileName = "Skybridge_Pavilion.oxp",
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val summaryPane = composeRule.onNodeWithTag("oxp_import_summary_pane", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val optionsPane = composeRule.onNodeWithTag("oxp_import_options_pane", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertSideBySidePanes(summaryPane, optionsPane, "OxpImportWizardDialog")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
+    fun oxpImportWizardDialogStacksSummaryAndOptionsVerticallyOnPhone() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+        val fakeSession = fakeOxpImportSession(app, selfId)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                OxpImportWizardDialog(
+                    importSession = fakeSession,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialArchive = sampleOxpArchive(selfId),
+                    initialFileName = "Skybridge_Pavilion.oxp",
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val summaryPane = composeRule.onNodeWithTag("oxp_import_summary_pane", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val optionsPane = composeRule.onNodeWithTag("oxp_import_options_pane", useUnmergedTree = true)
+            .assertExists()
+            .getUnclippedBoundsInRoot()
+        assertStackedPanes(summaryPane, optionsPane, "OxpImportWizardDialog phone")
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun oxpImportWizardDialogRespectsStandardMaxHeightOnPortraitTablet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+        val fakeSession = fakeOxpImportSession(app, selfId)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                OxpImportWizardDialog(
+                    importSession = fakeSession,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialArchive = sampleOxpArchive(selfId),
+                    initialFileName = "Skybridge_Pavilion.oxp",
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dialogBounds = composeRule.onNodeWithTag("oxp_import_wizard_dialog", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected OxpImportWizardDialog height (${dialogBounds.height}) to stay <= 680.dp on portrait tablet",
+            dialogBounds.height <= 680.dp + 1.dp,
+        )
+    }
+
+    @Test
+    fun rezStudioPlanWizardDialogPlacesSummaryAndOptionsSideBySideOnLargeTablet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")
+        val fakeSession = fakeStudioPlanRezSession(app, selfId)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = fakeSession,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialPlan = sampleStudioPlanWithLocalTexture(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val summaryPane = composeRule.onNodeWithTag("rez_studio_plan_summary_pane", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val optionsPane = composeRule.onNodeWithTag("rez_studio_plan_options_pane", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertSideBySidePanes(summaryPane, optionsPane, "RezStudioPlanWizardDialog")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
+    fun rezStudioPlanWizardDialogStacksSummaryAndOptionsVerticallyOnPhone() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")
+        val fakeSession = fakeStudioPlanRezSession(app, selfId)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = fakeSession,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialPlan = sampleStudioPlanWithLocalTexture(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val summaryPane = composeRule.onNodeWithTag("rez_studio_plan_summary_pane", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val optionsPane = composeRule.onNodeWithTag("rez_studio_plan_options_pane", useUnmergedTree = true)
+            .assertExists()
+            .getUnclippedBoundsInRoot()
+        assertStackedPanes(summaryPane, optionsPane, "RezStudioPlanWizardDialog phone")
+    }
+
+    @Test
+    fun objectBackupExportDialogPlacesSummaryAndAuditSideBySideOnLargeTablet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("cccccccc-cccc-4ccc-8ccc-cccccccccccc")
+        val fakeSession = fakeOxpExportSession(app, selfId, localId = 101L)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ObjectBackupExportDialog(
+                    exportSession = fakeSession,
+                    targetLocalId = 101L,
+                    fallbackName = "Skybridge Pavilion",
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val summaryPane = composeRule.onNodeWithTag("object_export_summary_pane", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val auditPane = composeRule.onNodeWithTag("object_export_audit_pane", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertSideBySidePanes(summaryPane, auditPane, "ObjectBackupExportDialog")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
+    fun objectBackupExportDialogStacksSummaryAndAuditVerticallyOnPhone() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("cccccccc-cccc-4ccc-8ccc-cccccccccccc")
+        val fakeSession = fakeOxpExportSession(app, selfId, localId = 101L)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ObjectBackupExportDialog(
+                    exportSession = fakeSession,
+                    targetLocalId = 101L,
+                    fallbackName = "Skybridge Pavilion",
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val summaryPane = composeRule.onNodeWithTag("object_export_summary_pane", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val auditPane = composeRule.onNodeWithTag("object_export_audit_pane", useUnmergedTree = true)
+            .assertExists()
+            .getUnclippedBoundsInRoot()
+        assertStackedPanes(summaryPane, auditPane, "ObjectBackupExportDialog phone")
     }
 }

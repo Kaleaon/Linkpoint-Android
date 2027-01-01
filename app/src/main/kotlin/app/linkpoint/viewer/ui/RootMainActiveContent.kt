@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
@@ -35,7 +36,9 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocalLcarsRailHostedSubViewKey
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.liquidGlassBackdropBlur
+import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 
 @Composable
 internal fun RootMainActiveContent(
@@ -197,13 +200,32 @@ internal fun RootMainActiveContent(
                     val splitMode = postRailSplitState.worldSplitMode
                     val canSplit = splitMode.isDockedSplitCockpit
                     val (baseWorldWeight, baseDockedWeight) = splitCockpitWeights(currentWindowClass)
-                    val (worldWeight, dockedWeight) = resolvePostRailSplitCockpitWeights(
-                        splitMode = splitMode,
-                        containerWidthDp = maxWidth.value,
-                        floatingStartInsetDp = floatingWorldStartInsetDp,
-                        baseWorldWeight = baseWorldWeight,
-                        baseDockedWeight = baseDockedWeight,
-                    )
+                    val splitDividerThicknessDp = resolveThemedDividerStyle(
+                        look = LocalLinkpointLook.current,
+                        style = ThemedDividerStyle.SINGLE,
+                        highContrast = LocalLinkpointLook.current.highContrast,
+                    ).thickness
+                    val wideHorizontalGeometry = if (splitMode == SplitCockpitMode.WIDE_HORIZONTAL) {
+                        resolveWideHorizontalSplitGeometry(
+                            containerWidthDp = maxWidth.value,
+                            floatingStartInsetDp = floatingWorldStartInsetDp,
+                            dividerWidthDp = splitDividerThicknessDp.value,
+                        )
+                    } else {
+                        null
+                    }
+                    val (worldWeight, dockedWeight) = if (wideHorizontalGeometry != null) {
+                        wideHorizontalGeometry.primaryWeight to wideHorizontalGeometry.secondaryWeight
+                    } else {
+                        resolvePostRailSplitCockpitWeights(
+                            splitMode = splitMode,
+                            containerWidthDp = maxWidth.value,
+                            floatingStartInsetDp = floatingWorldStartInsetDp,
+                            baseWorldWeight = baseWorldWeight,
+                            baseDockedWeight = baseDockedWeight,
+                            dividerWidthDp = splitDividerThicknessDp.value,
+                        )
+                    }
                     SideEffect {
                         if (activePostRailSplitState != postRailSplitState) {
                             onUpdatePostRailSplitState(postRailSplitState)
@@ -285,6 +307,10 @@ internal fun RootMainActiveContent(
                             containerMaxHeightPx = constraints.maxHeight.toFloat(),
                             worldWeight = worldWeight,
                             dockedWeight = dockedWeight,
+                            wideHorizontalSecondaryWidthDp = wideHorizontalGeometry
+                                ?.secondaryWidthDp
+                                ?.takeIf { it > 0f }
+                                ?.dp,
                             mountWorldViewport = mountWorldViewport,
                             splitPaneTab = splitPaneTab,
                             focusRequestNonce = splitCockpitFocusNonce,

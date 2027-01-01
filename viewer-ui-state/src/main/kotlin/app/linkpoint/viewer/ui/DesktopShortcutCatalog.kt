@@ -40,6 +40,7 @@ data class DesktopShortcutEntry(
     val pairedWorldAction: WorldAction? = null,
     val dispatchInCompose: Boolean = chord != null && action != null && pairedWorldAction == null,
     val reservesChord: Boolean = chord != null,
+    val composeMetaAlias: Boolean = false,
 ) {
     init {
         require(!(dispatchInCompose && pairedWorldAction != null)) {
@@ -80,6 +81,7 @@ object DesktopShortcutCatalog {
             chord = KeyChord(KeyEvent.KEYCODE_K, ctrl = true),
             sheetGroup = DesktopShortcutSheetGroup.DESKTOP_MENU,
             sheetLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_SHORTCUT_COMMAND_PALETTE),
+            composeMetaAlias = true,
         ),
         DesktopShortcutEntry(
             action = DesktopMenuAction.OpenPreferences,
@@ -361,21 +363,35 @@ object DesktopShortcutCatalog {
             if (entry.reservesChord && chord != null) chord to entry else null
         }.toMap()
 
-    private val composeDispatchByChord: Map<ComposeShortcutKey, DesktopMenuAction> =
-        ALL.mapNotNull { entry ->
+    private val composeDispatchByChord: Map<ComposeShortcutKey, DesktopMenuAction> = buildMap {
+        for (entry in ALL) {
             val chord = entry.chord
             val action = entry.action
             if (entry.dispatchInCompose && entry.pairedWorldAction == null && chord != null && action != null) {
-                ComposeShortcutKey(
-                    key = Key(chord.keyCode),
-                    ctrl = chord.ctrl,
-                    shift = chord.shift,
-                    alt = chord.alt,
-                ) to action
-            } else {
-                null
+                put(
+                    ComposeShortcutKey(
+                        key = Key(chord.keyCode),
+                        ctrl = chord.ctrl,
+                        shift = chord.shift,
+                        alt = chord.alt,
+                    ),
+                    action,
+                )
+                if (entry.composeMetaAlias && chord.ctrl && !chord.shift && !chord.alt) {
+                    put(
+                        ComposeShortcutKey(
+                            key = Key(chord.keyCode),
+                            ctrl = false,
+                            shift = false,
+                            alt = false,
+                            meta = true,
+                        ),
+                        action,
+                    )
+                }
             }
-        }.toMap()
+        }
+    }
 
     fun shortcutLabelFor(action: DesktopMenuAction): String? = byAction[action]?.displayLabel
 
@@ -386,12 +402,14 @@ object DesktopShortcutCatalog {
         isCtrlPressed: Boolean,
         isShiftPressed: Boolean,
         isAltPressed: Boolean,
+        isMetaPressed: Boolean = false,
     ): DesktopMenuAction? = composeDispatchByChord[
         ComposeShortcutKey(
             key = key,
             ctrl = isCtrlPressed,
             shift = isShiftPressed,
             alt = isAltPressed,
+            meta = isMetaPressed,
         ),
     ]
 
@@ -425,5 +443,6 @@ object DesktopShortcutCatalog {
         val ctrl: Boolean,
         val shift: Boolean,
         val alt: Boolean,
+        val meta: Boolean = false,
     )
 }
