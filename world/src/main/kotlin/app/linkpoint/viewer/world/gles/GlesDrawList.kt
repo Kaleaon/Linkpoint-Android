@@ -12,6 +12,7 @@ import app.linkpoint.core.scene.SpecularChannelMode
 import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.world.shared.ClearcoatChannelMask
+import app.linkpoint.viewer.world.shared.DiffuseTransmissionChannelMask
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.shared.SharedTextureAnimPolicy
 import app.linkpoint.viewer.world.shared.SheenChannelMask
@@ -280,6 +281,10 @@ data class GlesDrawItem<T>(
     val sheenChannelMask: Float = SheenChannelMask.NONE,
     /** Expected shader channel bitmask when a pending [sheenTextureId] binds in place. */
     val pendingSheenChannelMask: Float = sheenChannelMask,
+    /** Shader channel bitmask for `uExtChannelParams.w` (`0f` none, `1f` A factor, `2f` RGB color, `3f` RGBA both). */
+    val diffuseTransmissionChannelMask: Float = DiffuseTransmissionChannelMask.NONE,
+    /** Expected diffuse-transmission channel bitmask when a pending [sheenTextureId] binds in place. */
+    val pendingDiffuseTransmissionChannelMask: Float = diffuseTransmissionChannelMask,
     val baseKhr: TextureTransform? = null,
     val normalKhr: TextureTransform? = null,
     val mrKhr: TextureTransform? = null,

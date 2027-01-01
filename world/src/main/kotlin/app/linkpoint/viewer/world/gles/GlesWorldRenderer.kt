@@ -86,6 +86,7 @@ import app.linkpoint.viewer.world.effectiveWorldLodFactor
 import app.linkpoint.viewer.world.recomputeMemoryBudgetForDeviceTier
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
+import app.linkpoint.viewer.world.shared.DiffuseTransmissionPackCache
 import app.linkpoint.viewer.world.shared.FlexiScratchBuffers
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.FreezeFrameClock
@@ -184,6 +185,13 @@ class GlesWorldRenderer(
     internal val splitSheenPackCache: SplitSheenPackCache
         get() = sharedPool.splitSheenPackCache
     internal val splitSheenGpuCache = GlesSplitSheenCache(
+        maxEntries = memoryBudgetProfile.gpuSplitSpecularCacheEntries,
+        maxBytes = memoryBudgetProfile.gpuSplitSpecularCacheBytes,
+        stagingPool = sharedPool.textureStagingPool,
+    )
+    internal val diffuseTransmissionPackCache: DiffuseTransmissionPackCache
+        get() = sharedPool.diffuseTransmissionPackCache
+    internal val diffuseTransmissionGpuCache = GlesDiffuseTransmissionCache(
         maxEntries = memoryBudgetProfile.gpuSplitSpecularCacheEntries,
         maxBytes = memoryBudgetProfile.gpuSplitSpecularCacheBytes,
         stagingPool = sharedPool.textureStagingPool,
@@ -901,6 +909,7 @@ class GlesWorldRenderer(
     internal var lastSplitTransmissionThicknessReadyGeneration: Long = -1L
     internal var lastSplitClearcoatReadyGeneration: Long = -1L
     internal var lastSplitSheenReadyGeneration: Long = -1L
+    internal var lastDiffuseTransmissionReadyGeneration: Long = -1L
     internal val renderScaleController = GlesRenderScaleController()
 
     @Volatile internal var renderScaleDirty = true
