@@ -5,6 +5,9 @@ import app.linkpoint.core.model.AbuseReportCategory
 import app.linkpoint.core.model.AbuseReportResult
 import app.linkpoint.core.model.AbuseReportTransport
 import app.linkpoint.core.scene.Vec3
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -324,5 +327,147 @@ class IncidentEvidenceLockerStoreTest {
         assertEquals(savedParticleLimit, controller.state.value.effectiveMaxParticles(savedParticleLimit))
         assertEquals(1024, savedParticleLimit)
         assertFalse(savedAudioMuted)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun cacheCoherenceAcrossCreateUpdateDeleteClearAccountAndClearGrid() = runTest {
+        val root = tempFolder.newFolder("locker_cache_coherence")
+        val ioDispatcher = StandardTestDispatcher(testScheduler)
+        var nowMs = 1_700_000_000_000L
+        val store = IncidentEvidenceLockerStore(
+            rootDir = root,
+            clockMs = { nowMs },
+            ioDispatcher = ioDispatcher,
+        )
+
+        val accountA = "agni_${"a".repeat(64)}"
+        val accountB = "agni_${"b".repeat(64)}"
+        val otherGridAccount = "osgrid_${"c".repeat(64)}"
+
+        val flowA = store.observeDossiers(accountA)
+        val flowB = store.observeDossiers(accountB)
+        val flowOther = store.observeDossiers(otherGridAccount)
+        testScheduler.advanceUntilIdle()
+        assertTrue(flowA.value.isEmpty())
+
+        // createDossier populates cache & StateFlow immediately.
+        val d1 = requireNotNull(
+            store.createDossier(
+                accountScope = accountA,
+                source = IncidentEvidenceSource.PANIC_SHIELD,
+                summary = "Initial summary",
+            ),
+        )
+        assertEquals(1, flowA.value.size)
+        assertEquals("Initial summary", flowA.value.single().summary)
+        assertEquals(1, store.loadDossiers(accountA).size)
+
+        // Warm cache hit does not re-read dossiers.json from disk.
+        val indexFileA = root.walkTopDown().first { it.isFile && it.name == IncidentEvidenceLockerStore.INDEX_FILE_NAME }
+        assertTrue(indexFileA.delete())
+        val cachedRead = store.loadDossiers(accountA)
+        assertEquals(1, cachedRead.size)
+        assertEquals(d1.id, cachedRead.single().id)
+
+        // updateDraft updates in-memory cache and StateFlow immediately, persisting asynchronously on IO.
+        nowMs += 1_000L
+        val updated = requireNotNull(
+            store.updateDraft(accountA, d1.id) { it.copy(summary = "Edited draft", details = "Draft details") },
+        )
+        assertEquals("Edited draft", updated.summary)
+        assertEquals("Edited draft", flowA.value.single().summary)
+        assertEquals("Edited draft", store.getDossier(accountA, d1.id)?.summary)
+        // Before IO dispatcher runs, dossiers.json has not been rewritten yet.
+        assertFalse(indexFileA.exists())
+        testScheduler.advanceUntilIdle()
+        store.awaitPendingWrites()
+        assertTrue(indexFileA.isFile)
+        val reopenedAfterUpdate = IncidentEvidenceLockerStore(rootDir = root, clockMs = { nowMs })
+        assertEquals("Edited draft", reopenedAfterUpdate.getDossier(accountA, d1.id)?.summary)
+
+        // deleteDossier invalidates pending updateDraft write so deleted dossier never reappears.
+        nowMs += 1_000L
+        val _ = store.updateDraft(accountA, d1.id) { it.copy(summary = "Stale pre-delete edit") }
+        assertTrue(store.deleteDossier(accountA, d1.id))
+        testScheduler.advanceUntilIdle()
+        store.awaitPendingWrites()
+        assertTrue(flowA.value.isEmpty())
+        assertTrue(store.loadDossiers(accountA).isEmpty())
+        assertTrue(IncidentEvidenceLockerStore(rootDir = root, clockMs = { nowMs }).loadDossiers(accountA).isEmpty())
+
+        // clearAccount invalidates cache & cancels pending updateDraft writes so cleared dossiers never reappear.
+        val d2 = requireNotNull(
+            store.createDossier(
+                accountScope = accountA,
+                source = IncidentEvidenceSource.MANUAL,
+                summary = "Before clearAccount",
+            ),
+        )
+        val _ = store.updateDraft(accountA, d2.id) { it.copy(summary = "Stale pre-clearAccount edit") }
+        assertTrue(store.clearAccount(accountA))
+        testScheduler.advanceUntilIdle()
+        store.awaitPendingWrites()
+        assertTrue(flowA.value.isEmpty())
+        assertTrue(store.loadDossiers(accountA).isEmpty())
+        assertTrue(IncidentEvidenceLockerStore(rootDir = root, clockMs = { nowMs }).loadDossiers(accountA).isEmpty())
+
+        // clearGrid invalidates all cached accounts on that grid without touching other grids.
+        val dB = requireNotNull(
+            store.createDossier(
+                accountScope = accountB,
+                source = IncidentEvidenceSource.RADAR_CLIP,
+                summary = "Grid agni dossier",
+            ),
+        )
+        val dOther = requireNotNull(
+            store.createDossier(
+                accountScope = otherGridAccount,
+                source = IncidentEvidenceSource.CHAT_CLIP,
+                summary = "Other grid dossier",
+            ),
+        )
+        assertEquals(1, flowB.value.size)
+        assertEquals(1, flowOther.value.size)
+
+        val _ = store.updateDraft(accountB, dB.id) { it.copy(summary = "Stale pre-clearGrid edit") }
+        assertTrue(store.clearGrid("agni"))
+        testScheduler.advanceUntilIdle()
+        store.awaitPendingWrites()
+        assertTrue(flowB.value.isEmpty())
+        assertTrue(store.loadDossiers(accountB).isEmpty())
+        assertTrue(IncidentEvidenceLockerStore(rootDir = root, clockMs = { nowMs }).loadDossiers(accountB).isEmpty())
+        assertEquals(listOf(dOther.id), flowOther.value.map { it.id })
+        assertEquals(listOf(dOther.id), store.loadDossiers(otherGridAccount).map { it.id })
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun observeDossiersHydratesAsynchronouslyOnIoDispatcher() = runTest {
+        val root = tempFolder.newFolder("locker_async_hydrate")
+        val nowMs = 1_700_000_000_000L
+        val seedStore = IncidentEvidenceLockerStore(rootDir = root, clockMs = { nowMs })
+        val seeded = requireNotNull(
+            seedStore.createDossier(
+                accountScope = "secondlife_alice",
+                source = IncidentEvidenceSource.PANIC_SHIELD,
+                summary = "Seeded on disk",
+            ),
+        )
+
+        val ioDispatcher = StandardTestDispatcher(testScheduler)
+        val freshStore = IncidentEvidenceLockerStore(
+            rootDir = root,
+            clockMs = { nowMs },
+            ioDispatcher = ioDispatcher,
+        )
+        val observed = freshStore.observeDossiers("secondlife_alice")
+        // Before IO dispatcher runs, observeDossiers returns immediately without blocking on disk.
+        assertTrue(observed.value.isEmpty())
+
+        testScheduler.advanceUntilIdle()
+        freshStore.awaitPendingWrites()
+        assertEquals(listOf(seeded.id), observed.value.map { it.id })
+        assertEquals("Seeded on disk", observed.value.single().summary)
     }
 }

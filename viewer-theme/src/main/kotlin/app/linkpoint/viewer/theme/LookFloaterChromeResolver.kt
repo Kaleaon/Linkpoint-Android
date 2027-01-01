@@ -8,6 +8,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.ceil
@@ -620,6 +621,12 @@ fun resolveFloaterChromeInternal(
         Color.Unspecified
     }
     val useMonospaceTitle = headerStyle == DesktopHeaderStyle.TERMINAL_BAR
+    val titleCasing = resolveHeadStyleTitleCasing(layout)
+    val titleFontWeight = if (layout.look.head == HeadStyle.PIVOT && layout.look.card == CardStyle.FLAT) {
+        FontWeight.Light
+    } else {
+        FontWeight.SemiBold
+    }
 
     val titleBarGap = when {
         isTitlebarChrome || isCompactDockChrome -> 4.dp
@@ -782,6 +789,8 @@ fun resolveFloaterChromeInternal(
         stargateTacticalDividerColor = stargateTacticalDividerColor,
         orbitalBeaconColor = orbitalBeaconColor,
         useMonospaceTitle = useMonospaceTitle,
+        titleCasing = titleCasing,
+        titleFontWeight = titleFontWeight,
         showElbowBar = showElbowBar,
         elbowWidth = sweep.elbowWidth,
         titleCapRadius = effectiveTitleCapRadius,

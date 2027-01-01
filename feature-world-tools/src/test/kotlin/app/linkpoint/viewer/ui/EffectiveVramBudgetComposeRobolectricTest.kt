@@ -4,6 +4,9 @@ import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertRangeInfoEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -16,10 +19,10 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
-import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.TelemetryVerbosity
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.WorldStats
@@ -27,18 +30,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
-import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-class EffectiveVramBudgetWorldPerfComposeRobolectricTest {
+class EffectiveVramBudgetComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
@@ -46,6 +48,20 @@ class EffectiveVramBudgetWorldPerfComposeRobolectricTest {
     val composeRule = createComposeRule()
 
     private val createdHosts = mutableListOf<ViewerHost>()
+
+    @Before
+    fun installResourceBridge() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        ViewerResourceBridge.installNamedProviders(
+            stringProvider = { name ->
+                val id = app.resources.getIdentifier(name, "string", app.packageName)
+                if (id != 0) id else FeatureWorldToolsR.string.world_perf_overlay_mobile_health_title
+            },
+            pluralProvider = { 0 },
+            drawableProvider = { 0 },
+            mipmapProvider = { 0 },
+        )
+    }
 
     @After
     fun tearDown() {
@@ -88,9 +104,38 @@ class EffectiveVramBudgetWorldPerfComposeRobolectricTest {
     }
 
     @Test
-    fun statsPerformanceAndLagMeterOverlaysUseEffectiveVramBudgetAndRaiseClientHighVram() {
+    fun textureConsoleHostSheetUsesEffectiveVramBudgetAndReportsCriticalAtFull256MbCap() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        assertTrue(app.getString(R.string.world_world_performance_memory_gpu_pss, 256, 256, 220, 28, 8, "0", "0", "0").contains("256/256MB"))
+        val criticalLabel = app.getString(FeatureWorldToolsR.string.texture_console_vram_tier_critical)
+        val host = createHost(tier = DeviceTier.CONSTRAINED, totalRamGb = 8L)
+        host.setVramBudgetMb(1024)
+        host.latestWorldStats.value = WorldStats(
+            trackedGpuMemoryMb = 256,
+            vramUsedMb = 256,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("material_design_dark")) {
+                TextureConsoleHostSheet(
+                    host = host,
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("texture_console_vram_bar")
+            .assertIsDisplayed()
+            .assertRangeInfoEquals(ProgressBarRangeInfo(current = 1f, range = 0f..1f))
+        val _ = composeRule.onNodeWithTag("texture_console_vram_tier_badge")
+            .assertIsDisplayed()
+            .assertTextContains(criticalLabel)
+        val _ = composeRule.onNodeWithText("100%", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("256 / 256 MB", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun statsPerformanceAndLagMeterOverlaysUseEffectiveVramBudgetAndRaiseClientHighVram() {
         val host = createHost(tier = DeviceTier.STANDARD, totalRamGb = 4L)
         host.setVramBudgetMb(1024)
         assertEquals(256, host.effectiveVramBudgetMb.value)

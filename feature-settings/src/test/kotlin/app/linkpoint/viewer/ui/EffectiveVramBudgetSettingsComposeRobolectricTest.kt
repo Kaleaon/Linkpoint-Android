@@ -25,26 +25,21 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.vramBudgetMb
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
-import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
-import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-class EffectiveVramBudgetGraphicsSettingsComposeRobolectricTest {
+class EffectiveVramBudgetSettingsComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
@@ -52,24 +47,6 @@ class EffectiveVramBudgetGraphicsSettingsComposeRobolectricTest {
     val composeRule = createComposeRule()
 
     private val createdHosts = mutableListOf<ViewerHost>()
-
-    @Before
-    fun installResourceBridge() {
-        val app = ApplicationProvider.getApplicationContext<Application>()
-        ViewerResourceBridge.installNamedProviders(
-            stringProvider = { name ->
-                if (name == "settings_graphics_slider_effective_value") {
-                    0
-                } else {
-                    val id = app.resources.getIdentifier(name, "string", app.packageName)
-                    if (id != 0) id else FeatureSettingsR.string.theme_studio_sheet_title
-                }
-            },
-            pluralProvider = { name -> app.resources.getIdentifier(name, "plurals", app.packageName) },
-            drawableProvider = { name -> app.resources.getIdentifier(name, "drawable", app.packageName) },
-            mipmapProvider = { name -> app.resources.getIdentifier(name, "mipmap", app.packageName) },
-        )
-    }
 
     @After
     fun tearDown() {
@@ -101,7 +78,7 @@ class EffectiveVramBudgetGraphicsSettingsComposeRobolectricTest {
     ): ViewerHost {
         val app = ApplicationProvider.getApplicationContext<Application>()
         configureDeviceMemory(app = app, totalRamGb = totalRamGb, isLowRam = isLowRam)
-        val sp = app.getSharedPreferences("effective_vram_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val sp = app.getSharedPreferences("effective_vram_settings_${UUID.randomUUID()}", Context.MODE_PRIVATE)
         val _ = sp.edit().clear().commit()
         val host = ViewerHost(app, Prefs(sp, DeviceTierDefaults.forTier(tier)))
         val _ = createdHosts.add(host)

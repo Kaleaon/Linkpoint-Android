@@ -275,6 +275,87 @@ class ChatDirectReplyTest {
         )
     }
 
+    @Test
+    fun isVipFriendChannelIdMatchesGlobalAndAccountScopedFormats() {
+        val longScope = "agni_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        val scopedVip = BackgroundNotificationChannel.VIP_FRIEND_IM.accountScopedChannelId(longScope, revision = 3)
+        val scopedVipLogical = BackgroundNotificationChannel.VIP_FRIEND_IM.accountScopedLogicalKey(longScope)
+        val scopedPrivate = BackgroundNotificationChannel.PRIVATE_IM.accountScopedChannelId(longScope, revision = 1)
+
+        assertTrue(ChatDirectReply.isVipFriendChannelId("vip_friend_im"))
+        assertTrue(ChatDirectReply.isVipFriendChannelId("vip_friend_im_v1"))
+        assertTrue(ChatDirectReply.isVipFriendChannelId("vip_friend_im_v12"))
+        assertTrue(ChatDirectReply.isVipFriendChannelId(scopedVip))
+        assertTrue(ChatDirectReply.isVipFriendChannelId(scopedVipLogical))
+
+        assertFalse(ChatDirectReply.isVipFriendChannelId(null))
+        assertFalse(ChatDirectReply.isVipFriendChannelId(""))
+        assertFalse(ChatDirectReply.isVipFriendChannelId("private_im_v1"))
+        assertFalse(ChatDirectReply.isVipFriendChannelId(scopedPrivate))
+        assertFalse(ChatDirectReply.isVipFriendChannelId("acct__vip_friend_im_v1"))
+        assertFalse(ChatDirectReply.isVipFriendChannelId("acct_vip_friend_im_v1"))
+        assertFalse(ChatDirectReply.isVipFriendChannelId("acct_maya_vip_friend_im_v"))
+        assertFalse(ChatDirectReply.isVipFriendChannelId("acct_maya_vip_friend_im_v1_private_im_v1"))
+    }
+
+    @Test
+    fun extrasRoundTripPreservesFullAccountScopeAndInfersVipFromScopedChannelId() {
+        val peerId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val canonicalScope = "agni_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        val scopedVipChannelId = BackgroundNotificationChannel.VIP_FRIEND_IM.accountScopedChannelId(canonicalScope, revision = 2)
+        val target = DirectReplyTarget.PrivateIm(peerId = peerId, sessionId = sessionId, peerName = "Starred VIP")
+
+        val extras = ChatDirectReply.toExtrasMap(
+            target = target,
+            notificationId = 2150,
+            channelId = scopedVipChannelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+            accountScope = "  $canonicalScope  ",
+        )
+        assertEquals(canonicalScope, extras[ChatDirectReply.EXTRA_ACCOUNT_SCOPE])
+
+        val parsedReply = ChatDirectReply.parseExtras(
+            targetType = extras[ChatDirectReply.EXTRA_TARGET_TYPE] as? String,
+            peerId = extras[ChatDirectReply.EXTRA_PEER_ID] as? String,
+            sessionId = extras[ChatDirectReply.EXTRA_SESSION_ID] as? String,
+            groupId = extras[ChatDirectReply.EXTRA_GROUP_ID] as? String,
+            conversationTitle = extras[ChatDirectReply.EXTRA_CONVERSATION_TITLE] as? String,
+            notificationId = extras[ChatDirectReply.EXTRA_NOTIFICATION_ID] as Int,
+            channelId = extras[ChatDirectReply.EXTRA_CHANNEL_ID] as? String,
+            groupKey = extras[ChatDirectReply.EXTRA_GROUP_KEY] as? String,
+            rawReplyText = "Be right there",
+            accountScope = extras[ChatDirectReply.EXTRA_ACCOUNT_SCOPE] as? String,
+        )
+        assertNotNull(parsedReply)
+        assertEquals(canonicalScope, parsedReply!!.accountScope)
+        assertTrue((parsedReply.target as DirectReplyTarget.PrivateIm).isVipFriend)
+
+        val parsedMarkRead = ChatDirectReply.parseMarkAsReadExtras(
+            targetType = extras[ChatDirectReply.EXTRA_TARGET_TYPE] as? String,
+            peerId = extras[ChatDirectReply.EXTRA_PEER_ID] as? String,
+            sessionId = extras[ChatDirectReply.EXTRA_SESSION_ID] as? String,
+            groupId = extras[ChatDirectReply.EXTRA_GROUP_ID] as? String,
+            conversationTitle = extras[ChatDirectReply.EXTRA_CONVERSATION_TITLE] as? String,
+            notificationId = extras[ChatDirectReply.EXTRA_NOTIFICATION_ID] as Int,
+            channelId = extras[ChatDirectReply.EXTRA_CHANNEL_ID] as? String,
+            groupKey = extras[ChatDirectReply.EXTRA_GROUP_KEY] as? String,
+            accountScope = extras[ChatDirectReply.EXTRA_ACCOUNT_SCOPE] as? String,
+        )
+        assertNotNull(parsedMarkRead)
+        assertEquals(canonicalScope, parsedMarkRead!!.accountScope)
+        assertTrue((parsedMarkRead.target as DirectReplyTarget.PrivateIm).isVipFriend)
+
+        val blankScopeExtras = ChatDirectReply.toExtrasMap(
+            target = target,
+            notificationId = 2151,
+            channelId = BackgroundNotificationChannel.PRIVATE_IM.versionedChannelId(1),
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+            accountScope = "   ",
+        )
+        assertFalse(ChatDirectReply.EXTRA_ACCOUNT_SCOPE in blankScopeExtras)
+    }
+
     // --- 2. Target Routing (1-on-1 IM vs Group Chat Session UUID) ---
 
     @Test

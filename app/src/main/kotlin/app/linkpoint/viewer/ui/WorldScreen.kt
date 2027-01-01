@@ -299,6 +299,14 @@ fun WorldScreen(
     composedRendererHolder[0] = renderer
     LaunchedEffect(renderer, initialBackendStatus) {
         host.updateRenderBackendStatus(initialBackendStatus)
+        renderer.gpuSkinningSupportedState.collect { supported ->
+            if (supported != null) {
+                val current = host.renderBackendStatus.value
+                if (current.gpuSkinningSupported != supported) {
+                    host.updateRenderBackendStatus(current.copy(gpuSkinningSupported = supported))
+                }
+            }
+        }
     }
     WorldScreenActiveContent(
         host = host,

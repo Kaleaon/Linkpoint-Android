@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.ParticlePreviewOverride
 import app.linkpoint.core.scene.ProceduralArrayGhostPreview
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.PfsBundledAsset
@@ -39,6 +40,7 @@ internal class OfflineBuildStudioScreenState(
     activeAssetPickerState: MutableState<OfflineAssetPickerRequest?>,
     activeTabState: MutableState<BuildStudioTab>,
     arrayGhostPreviewState: MutableState<ProceduralArrayGhostPreview?>,
+    particlePreviewOverrideState: MutableState<ParticlePreviewOverride?>,
     createPresetState: MutableState<OfflinePrimShapePreset>,
     showWeightBreakdownState: MutableState<Boolean>,
     showBudgetControlsState: MutableState<Boolean>,
@@ -74,6 +76,7 @@ internal class OfflineBuildStudioScreenState(
     var activeAssetPicker by activeAssetPickerState
     var activeTab by activeTabState
     var arrayGhostPreview by arrayGhostPreviewState
+    var particlePreviewOverride by particlePreviewOverrideState
     var createPreset by createPresetState
     var showWeightBreakdown by showWeightBreakdownState
     var showBudgetControls by showBudgetControlsState
@@ -135,6 +138,7 @@ internal fun rememberOfflineBuildStudioScreenState(
     }
     val activeTabState = rememberSaveable { mutableStateOf(BuildStudioTab.OBJECT) }
     val arrayGhostPreviewState = remember { mutableStateOf<ProceduralArrayGhostPreview?>(null) }
+    val particlePreviewOverrideState = remember { mutableStateOf<ParticlePreviewOverride?>(null) }
     val createPresetState = rememberSaveable { mutableStateOf(OfflinePrimShapePreset.BOX) }
     val showWeightBreakdownState = rememberSaveable { mutableStateOf(false) }
     val showBudgetControlsState = rememberSaveable { mutableStateOf(false) }
@@ -187,6 +191,7 @@ internal fun rememberOfflineBuildStudioScreenState(
             activeAssetPickerState = activeAssetPickerState,
             activeTabState = activeTabState,
             arrayGhostPreviewState = arrayGhostPreviewState,
+            particlePreviewOverrideState = particlePreviewOverrideState,
             createPresetState = createPresetState,
             showWeightBreakdownState = showWeightBreakdownState,
             showBudgetControlsState = showBudgetControlsState,

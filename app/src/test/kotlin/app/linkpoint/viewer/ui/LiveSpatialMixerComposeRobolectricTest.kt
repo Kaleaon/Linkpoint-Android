@@ -92,6 +92,13 @@ class LiveSpatialMixerComposeRobolectricTest {
         }
 
         val _ = composeRule.onNodeWithTag("live_spatial_mixer_section").assertIsDisplayed()
+        // Live Spatial Mixer accordion starts collapsed by default with an active-override badge.
+        composeRule.onNodeWithTag("live_spatial_mixer_reset_all").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("sound_live_mixer_accordion_override_badge", useUnmergedTree = true)
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("sound_live_mixer_accordion").performClick()
+        composeRule.waitForIdle()
+
         val _ = composeRule.onNodeWithText("Gesture Boombox").assertIsDisplayed()
         val _ = composeRule.onNodeWithText("Fountain Ambience").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("live_mixer_percent_$boomboxId").assertIsDisplayed()
@@ -133,6 +140,8 @@ class LiveSpatialMixerComposeRobolectricTest {
         }
 
         val _ = composeRule.onNodeWithTag("live_spatial_mixer_section").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("sound_live_mixer_accordion").performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("live_spatial_mixer_empty").assertIsDisplayed()
         composeRule.onNodeWithTag("live_spatial_mixer_reset_all").assertDoesNotExist()
     }

@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.mcp.AutomationBatteryThreshold
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -40,58 +41,57 @@ fun BatteryThresholdEditor(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-            ) {
-                ThemedIconButton(
-                    onClick = {
-                        onValueChange((clamped - 5).coerceAtLeast(AutomationBatteryThreshold.MIN_PERCENT))
-                    },
-                    enabled = clamped > AutomationBatteryThreshold.MIN_PERCENT,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("${tagPrefix}_minus"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Decrease,
-                        contentDescription = stringResource(UiComponentsR.string.automation_battery_decrease_cd),
-                    )
-                }
+        AdaptiveContentActionRow(
+            content = {
                 Text(
-                    text = stringResource(UiComponentsR.string.automation_battery_percent_value, clamped),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.primary,
-                    modifier = Modifier.testTag("${tagPrefix}_value"),
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurface,
                 )
-                ThemedIconButton(
-                    onClick = {
-                        onValueChange((clamped + 5).coerceAtMost(AutomationBatteryThreshold.MAX_PERCENT))
-                    },
-                    enabled = clamped < AutomationBatteryThreshold.MAX_PERCENT,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("${tagPrefix}_plus"),
+            },
+            actions = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Add,
-                        contentDescription = stringResource(UiComponentsR.string.automation_battery_increase_cd),
+                    ThemedIconButton(
+                        onClick = {
+                            onValueChange((clamped - 5).coerceAtLeast(AutomationBatteryThreshold.MIN_PERCENT))
+                        },
+                        enabled = clamped > AutomationBatteryThreshold.MIN_PERCENT,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("${tagPrefix}_minus"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Decrease,
+                            contentDescription = stringResource(UiComponentsR.string.automation_battery_decrease_cd),
+                        )
+                    }
+                    Text(
+                        text = stringResource(UiComponentsR.string.automation_battery_percent_value, clamped),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.primary,
+                        modifier = Modifier.testTag("${tagPrefix}_value"),
                     )
+                    ThemedIconButton(
+                        onClick = {
+                            onValueChange((clamped + 5).coerceAtMost(AutomationBatteryThreshold.MAX_PERCENT))
+                        },
+                        enabled = clamped < AutomationBatteryThreshold.MAX_PERCENT,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("${tagPrefix}_plus"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Add,
+                            contentDescription = stringResource(UiComponentsR.string.automation_battery_increase_cd),
+                        )
+                    }
                 }
-            }
-        }
+            },
+        )
         ThemedFlowActionRow(horizontalSpacing = 6.dp) {
             for (preset in presets) {
                 ThemedChip(
