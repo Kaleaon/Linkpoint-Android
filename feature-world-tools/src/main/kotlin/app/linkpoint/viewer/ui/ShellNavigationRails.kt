@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -414,6 +415,7 @@ fun DecoratedScrollableShellRail(
     pinnedPrimaryItemCount: Int = 0,
     labelLineHeight: Dp = currentRailLabelLineHeight(),
     overflowFadeColor: Color = color,
+    fillMaxHeight: Boolean = true,
     content: @Composable AdaptiveShellRailScope.() -> Unit,
 ) {
     DecoratedChromeSurface(
@@ -426,10 +428,22 @@ fun DecoratedScrollableShellRail(
         shadowElevation = shadowElevation,
         applySurfaceTreatment = applySurfaceTreatment,
         glassAlpha = glassAlpha,
-        modifier = modifier.fillMaxHeight(),
+        modifier = modifier.then(
+            if (fillMaxHeight) {
+                Modifier.fillMaxHeight()
+            } else {
+                Modifier.wrapContentHeight()
+            },
+        ),
     ) {
         ScrollableShellRail(
-            modifier = railModifier.fillMaxHeight(),
+            modifier = railModifier.then(
+                if (fillMaxHeight) {
+                    Modifier.fillMaxHeight()
+                } else {
+                    Modifier
+                },
+            ),
             baseWidth = baseWidth,
             packGeometry = packGeometry,
             applySystemBarPadding = applySystemBarPadding,
@@ -451,6 +465,7 @@ fun DecoratedScrollableShellRail(
             pinnedPrimaryItemCount = pinnedPrimaryItemCount,
             labelLineHeight = labelLineHeight,
             overflowFadeColor = overflowFadeColor,
+            fillMaxHeight = fillMaxHeight,
             content = content,
         )
     }

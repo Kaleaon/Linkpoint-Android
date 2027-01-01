@@ -46,7 +46,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
     val m = Messages.parse(rx.id, rx.body)
     if (m is Incoming.Unhandled) return
     if (handleChatAndScriptMessage(m)) return
-    if (handleRegionAndMapMessage(m, allowMovementRetry)) return
+    if (handleRegionAndMapMessage(m, rx, allowMovementRetry)) return
     if (handleAvatarAndMediaMessage(m, sourceCircuit)) return
     handleWorldSocialAndInventoryMessage(m)
 }
@@ -429,9 +429,10 @@ private fun ViewerSession.handleChatAndScriptMessage(m: Incoming): Boolean {
     return true
 }
 
-private fun ViewerSession.handleRegionAndMapMessage(m: Incoming, allowMovementRetry: Boolean): Boolean {
+private fun ViewerSession.handleRegionAndMapMessage(m: Incoming, rx: Received, allowMovementRetry: Boolean): Boolean {
     when (m) {
         is Incoming.RegionHandshake -> {
+            lastRegionHandshake = rx
             lastRegionHandshakeAt = monotonicClock()
             val previousRegion = _region.value
             if (previousRegion != null && previousRegion.name != m.regionName) {
@@ -1788,3 +1789,4 @@ private fun ViewerSession.handleGroupSocialInventoryAndCameraMessage(m: Incoming
         else -> Unit
     }
 }
+

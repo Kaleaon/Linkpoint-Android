@@ -1352,8 +1352,10 @@ class OverlayMatrixCompletenessTest {
             // Newly discovered AlertDialog/ThemedAlertDialog, receiver-type/inline, and singular-file secondary modals:
             "ChatIntelligenceUi.kt#PausedAiThreadsSection" to
                 "Chat intelligence settings section with inline ThemedAlertDialog confirmation; covered via ChatScreen.",
-            "DestinationScreens.kt#TransactionsScreen" to
-                "Screen root composable with inline ThemedAlertDialog confirmation; covered via screen matrix.",
+            "DestinationScreens.kt#TransactionReceiptDialog" to
+                "Private inline transaction receipt ThemedAlertDialog helper scoped to TransactionsScreen; covered via screen matrix.",
+            "DestinationScreens.kt#TransactionsClearHistoryDialog" to
+                "Private inline clear-history ThemedAlertDialog helper scoped to TransactionsScreen; covered via screen matrix.",
             "HopItineraryPanel.kt#HopItineraryPanel" to
                 "Panel root composable with inline ConfirmDestructiveDialog; covered via screen matrix.",
             "ParcelAdminStateUi.kt#ConfirmationDialogs" to
@@ -1378,6 +1380,8 @@ class OverlayMatrixCompletenessTest {
                 "Private inline thumbnail source chooser dialog helper scoped to ChangeThumbnailSheet.",
             "CombatSettingsDialog.kt#CombatSettingsDialogContent" to
                 "Internal dialog body helper rendered inside CombatSettingsDialog.",
+            "InventoryGiftBundleComposerSheet.kt#InventoryGiftBundleComposerContent" to
+                "Internal sheet body helper rendered inside InventoryGiftBundleComposerSheet.",
             "EepEditorDialog.kt#EepSaveToInventoryDialog" to
                 "Internal save-to-inventory sub-dialog helper scoped to EepEditorDialog.",
             "EventReminderDialog.kt#ReadyKitFriendsPickerDialog" to
@@ -1449,11 +1453,14 @@ class OverlayMatrixCompletenessTest {
         private val CANONICAL_OVERLAY_SOURCE_ALIASES: Map<String, String> = mapOf(
             "NotecardViewerSheet.kt" to "NotecardReaderSheet.kt",
             "TexturePreviewSheet.kt" to "InventoryMediaPreviewSheet.kt",
+            "InventoryTexturePreviewDialog.kt" to "InventoryMediaPreviewSheet.kt",
             "LandmarkDetailSheet.kt" to "InventoryLandmarkInspectorSheet.kt",
             "ScriptOutputSheet.kt" to "ScriptDebugConsoleSheet.kt",
             "ObjectInspectSheet.kt" to "ObjectInspectorCards.kt",
+            "ObjectsDetailInspector.kt" to "ObjectInspectorCards.kt",
             "GroupNoticeReaderSheet.kt" to "GroupNoticeCard.kt",
             "ParcelInfoSheet.kt" to "UriParcelInspectorDialog.kt",
+            "ParcelBudgetInspectorSheet.kt" to "UriParcelInspectorDialog.kt",
         )
     }
 }

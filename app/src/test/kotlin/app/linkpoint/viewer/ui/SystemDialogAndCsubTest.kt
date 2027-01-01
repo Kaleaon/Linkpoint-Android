@@ -905,6 +905,7 @@ class SystemDialogAndCsubTest {
             "app/linkpoint/viewer/ui/RootModalAndOverlayHosts.kt",
             "app/linkpoint/viewer/ui/RootDestinationRouting.kt",
             "app/linkpoint/viewer/ui/RootHeaderActions.kt",
+            "app/linkpoint/viewer/ui/RootSubViewBarHost.kt",
             "app/linkpoint/viewer/ui/RootLcarsShell.kt",
             "app/linkpoint/viewer/ui/LcarsSplitFrameSections.kt",
         ).joinToString("\n", transform = ::readAppSource)
@@ -1107,7 +1108,10 @@ class SystemDialogAndCsubTest {
         assertFalse("SoundScreen must not render duplicate inline SoundScreenTabStrip", soundScreen.contains("SoundScreenTabStrip("))
 
         // Verify Root hosts the live Inventory Inbox badge and gates shell bar on hasLiveShellConsumer (excluding WORLD/BUILD)
-        val root = readAppSource("app/linkpoint/viewer/ui/RootHeaderActions.kt")
+        val root = listOf(
+            "app/linkpoint/viewer/ui/RootHeaderActions.kt",
+            "app/linkpoint/viewer/ui/RootSubViewBarHost.kt",
+        ).joinToString("\n", transform = ::readAppSource)
         assertTrue("Root must wire live inbox unread badge tag", root.contains("inventory_tab_inbox_badge"))
         assertTrue("Root must gate shell sub-view bar on hasLiveShellConsumer", root.contains("ScreenSubViewRegistry.hasLiveShellConsumer("))
         assertFalse("SCREEN_WORLD must be excluded from top shell bar", ScreenSubViewRegistry.hasLiveShellConsumer(ScreenSubViewRegistry.SCREEN_WORLD))
@@ -2301,6 +2305,7 @@ class SystemDialogAndCsubTest {
             "McpHudOverlays.kt",
             "ViewportGizmoOverlay.kt",
             "WorldCamFlyActionCluster.kt",
+            "WorldHudTopEssentialsChips.kt",
             "WorldHudTopOverlay.kt",
             "WorldHudWayfindingChips.kt",
             "WorldInlineSubViewOverlay.kt",
