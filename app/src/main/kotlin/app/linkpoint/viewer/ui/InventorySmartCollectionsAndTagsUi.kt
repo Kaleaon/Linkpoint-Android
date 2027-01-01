@@ -169,6 +169,7 @@ internal fun InventorySmartCollectionsStrip(
                         containerColor = colors?.container ?: cs.surfaceContainerHigh,
                         contentColor = colors?.content ?: cs.onSurface,
                         borderColor = if (selected) cs.primary else null,
+                        enabled = enabled,
                         modifier = chipModifier,
                     ) {
                         Row(

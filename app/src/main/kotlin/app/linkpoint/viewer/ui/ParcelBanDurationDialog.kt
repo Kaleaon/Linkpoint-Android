@@ -923,6 +923,7 @@ private fun ParcelFlagStatusTile(
     val stateLabel = stringResource(
         if (enabled) R.string.parcel_flag_state_enabled else R.string.parcel_flag_state_disabled,
     )
+    // guardrail-allow-unforwarded-enabled: enabled reflects read-only parcel flag state, not interactive enablement
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
         containerColor = cs.surfaceContainer,

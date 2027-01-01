@@ -391,6 +391,7 @@ internal fun SnapshotPreviewFlickrSection(
         if (account != null) {
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
+                enabled = controlsEnabled,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("snapshot_preview_flickr_account_card"),
@@ -448,6 +449,7 @@ internal fun SnapshotPreviewFlickrSection(
         } else {
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
+                enabled = controlsEnabled,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("snapshot_preview_flickr_unlinked_card"),
