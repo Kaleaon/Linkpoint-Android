@@ -1153,7 +1153,7 @@
     <string name="settings_outfits_appearance_editable_title">%1$s (قابل للتحرير)</string>
     <string name="settings_outfits_appearance_expand_sheet">ورقة موسعة للتشكيل</string>
     <string name="settings_outfits_appearance_favorites">المفضلة</string>
-    <string name="settings_outfits_appearance_live_3d_preview">مباشرة 3D Preview</string>
+    <string name="settings_outfits_appearance_live_3d_preview">معاينة ثلاثية الأبعاد مباشرة</string>
     <string name="settings_outfits_appearance_live_shape_morphs">تعديلات الشكل المباشرة</string>
     <string name="settings_outfits_appearance_live_shape_subtitle">يحدّث أحجام التصادم للشبكة المتلائمة محلياً ويزامن VisualParams مع الشبكة</string>
     <string name="settings_outfits_appearance_no_inventory_textures">لم يتم تحميل أي خامات في المخزون بعد. افتح مجلد الخامات أو الصق معرّف UUID للخامة أدناه.</string>

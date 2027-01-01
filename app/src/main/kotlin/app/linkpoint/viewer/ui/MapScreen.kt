@@ -1069,11 +1069,12 @@ internal fun MapScreen(
                                             Modifier
                                         },
                                     )
-                                    // guardrail-allow-literal-padding: portrait bottom chrome snackbar clearance
                                     .padding(
                                         horizontal = LocalLinkpointDensity.current.screenPadding,
                                         vertical = if (!isMiniMap && showPortraitBottomChrome) {
-                                            72.dp
+                                            LocalLinkpointDensity.current.minTouchTarget +
+                                                LocalLinkpointDensity.current.sectionSpacing +
+                                                LocalLinkpointDensity.current.menuItemVerticalPadding
                                         } else {
                                             LocalLinkpointDensity.current.menuItemVerticalPadding
                                         },

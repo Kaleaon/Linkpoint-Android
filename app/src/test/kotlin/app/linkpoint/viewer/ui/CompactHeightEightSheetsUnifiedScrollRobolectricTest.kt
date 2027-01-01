@@ -45,6 +45,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 /**
@@ -53,6 +54,7 @@ import java.util.UUID
  * scroll primitives so none throw `IllegalStateException` under `LocalCompactChromeUnifiedScroll`.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w640dp-h360dp-land")
 class CompactHeightEightSheetsUnifiedScrollRobolectricTest {
     @get:Rule
@@ -281,8 +283,8 @@ class CompactHeightEightSheetsUnifiedScrollRobolectricTest {
         val _ = composeRule.onNodeWithTag("shape_import_preview_list")
             .performScrollToNode(hasTestTag("shape_import_cat_card_$firstCategory"))
         val _ = composeRule.onNodeWithTag("shape_import_cat_card_$firstCategory").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("shape_import_preview_apply").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("shape_import_preview_cancel").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("shape_import_preview_apply").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("shape_import_preview_cancel").performScrollTo().assertIsDisplayed()
     }
 
     @Test

@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
@@ -22,6 +23,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,6 +71,7 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointAutofill
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.requestFocusSafely
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -267,31 +271,46 @@ fun ColumnScope.LoginCredentialsFieldsSection(
     onSubmitLogin: () -> Unit,
     onRequestCredentialManager: (Boolean) -> Unit,
     onRequestBiometricUnlock: (String, String) -> Unit,
+    nameFocusRequester: FocusRequester = remember { FocusRequester() },
+    mfaFocusRequester: FocusRequester = remember { FocusRequester() },
+    onFieldFocusChanged: ((LoginCredentialFocusField, Boolean) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val postureKind = LocalWindowPosture.current.kind
-    val nameFocusRequester = remember { FocusRequester() }
-    var activeFocusedField by remember { mutableStateOf<LoginCredentialFocusField?>(null) }
+    var localActiveFocusedField by remember { mutableStateOf<LoginCredentialFocusField?>(null) }
     var lastSettledPostureKind by remember { mutableStateOf(postureKind) }
     val isPostureTransitioning = remember { mutableStateOf(false) }
-    if (lastSettledPostureKind != postureKind) {
+    if (onFieldFocusChanged == null && lastSettledPostureKind != postureKind) {
         isPostureTransitioning.value = true
     }
-    LaunchedEffect(postureKind) {
-        if (lastSettledPostureKind != postureKind) {
-            when (activeFocusedField) {
+    LaunchedEffect(postureKind, onFieldFocusChanged) {
+        if (onFieldFocusChanged == null && lastSettledPostureKind != postureKind) {
+            when (localActiveFocusedField) {
                 LoginCredentialFocusField.NAME -> {
-                    val _ = runCatching { nameFocusRequester.requestFocus() }
+                    val _ = nameFocusRequester.requestFocusSafely()
                 }
 
                 LoginCredentialFocusField.PASSWORD -> requestPasswordFocusSafely(passwordFocusRequester)
 
-                null -> Unit
+                LoginCredentialFocusField.MFA -> {
+                    val _ = mfaFocusRequester.requestFocusSafely()
+                }
+
+                LoginCredentialFocusField.CUSTOM_START, null -> Unit
             }
             lastSettledPostureKind = postureKind
             isPostureTransitioning.value = false
+        }
+    }
+    val notifyFieldFocusChanged: (LoginCredentialFocusField, Boolean) -> Unit = { field, isFocused ->
+        if (onFieldFocusChanged != null) {
+            onFieldFocusChanged(field, isFocused)
+        } else if (isFocused) {
+            localActiveFocusedField = field
+        } else if (localActiveFocusedField == field && !isPostureTransitioning.value) {
+            localActiveFocusedField = null
         }
     }
     ThemedTextField(
@@ -301,17 +320,15 @@ fun ColumnScope.LoginCredentialsFieldsSection(
         singleLine = true,
         keyboardOptions = LoginCredentialInputDefaults.usernameKeyboardOptions,
         keyboardActions = KeyboardActions(
-            onNext = { focusManager.moveFocus(FocusDirection.Next) },
+            onNext = {
+                val _ = passwordFocusRequester.requestFocusSafely()
+            },
         ),
         modifier = Modifier
             .fillMaxWidth()
             .focusRequester(nameFocusRequester)
             .onFocusChanged { focusState ->
-                if (focusState.isFocused) {
-                    activeFocusedField = LoginCredentialFocusField.NAME
-                } else if (activeFocusedField == LoginCredentialFocusField.NAME && !isPostureTransitioning.value) {
-                    activeFocusedField = null
-                }
+                notifyFieldFocusChanged(LoginCredentialFocusField.NAME, focusState.isFocused)
             }
             .linkpointAutofill(ContentType.Username)
             .testTag("login_name_input"),
@@ -332,7 +349,13 @@ fun ColumnScope.LoginCredentialsFieldsSection(
         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
         keyboardOptions = LoginCredentialInputDefaults.passwordKeyboardOptions(showMfaField),
         keyboardActions = KeyboardActions(
-            onNext = { focusManager.moveFocus(FocusDirection.Next) },
+            onNext = {
+                if (showMfaField) {
+                    val _ = mfaFocusRequester.requestFocusSafely()
+                } else {
+                    focusManager.moveFocus(FocusDirection.Next)
+                }
+            },
             onDone = {
                 if (canSubmit) onSubmitLogin()
             },
@@ -358,11 +381,7 @@ fun ColumnScope.LoginCredentialsFieldsSection(
             .fillMaxWidth()
             .focusRequester(passwordFocusRequester)
             .onFocusChanged { focusState ->
-                if (focusState.isFocused) {
-                    activeFocusedField = LoginCredentialFocusField.PASSWORD
-                } else if (activeFocusedField == LoginCredentialFocusField.PASSWORD && !isPostureTransitioning.value) {
-                    activeFocusedField = null
-                }
+                notifyFieldFocusChanged(LoginCredentialFocusField.PASSWORD, focusState.isFocused)
             }
             .linkpointAutofill(ContentType.Password)
             .testTag("login_password_input"),
@@ -488,6 +507,10 @@ fun ColumnScope.LoginCredentialsFieldsSection(
             ),
             modifier = Modifier
                 .fillMaxWidth()
+                .focusRequester(mfaFocusRequester)
+                .onFocusChanged { focusState ->
+                    notifyFieldFocusChanged(LoginCredentialFocusField.MFA, focusState.isFocused)
+                }
                 .linkpointAutofill(ContentType.SmsOtpCode)
                 .linkpointFieldError(mfaError)
                 .testTag("login_mfa_input"),
@@ -516,6 +539,10 @@ fun ColumnScope.LoginStartLocationSection(
     onCustomStartInputChange: (String) -> Unit,
     onApplyScannedSlurl: (SlurlDestination?, String) -> Unit,
     onConfirmScannedLocalRegion: (PairingPayload.LocalRegion) -> Unit,
+    customStartFocusRequester: FocusRequester = remember { FocusRequester() },
+    canSubmit: Boolean = false,
+    onSubmitLogin: () -> Unit = {},
+    onCustomStartFocusChanged: (Boolean) -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val startLabel = LoginStartSelectorLogic.resolveStartLabel(
@@ -936,6 +963,16 @@ fun ColumnScope.LoginStartLocationSection(
             singleLine = true,
             enabled = !working,
             isError = customStartError != null,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Text,
+                autoCorrectEnabled = false,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(
+                onDone = {
+                    if (canSubmit) onSubmitLogin()
+                },
+            ),
             supportingText = {
                 when {
                     customStartError != null ->
@@ -947,6 +984,10 @@ fun ColumnScope.LoginStartLocationSection(
             },
             modifier = Modifier
                 .fillMaxWidth()
+                .focusRequester(customStartFocusRequester)
+                .onFocusChanged { focusState ->
+                    onCustomStartFocusChanged(focusState.isFocused)
+                }
                 .linkpointFieldError(customStartError)
                 .testTag("login_custom_start_input"),
         )
