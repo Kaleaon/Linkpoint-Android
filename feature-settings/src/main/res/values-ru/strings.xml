@@ -770,6 +770,7 @@
     <string name="settings_controls_scan_controllers_cd">Поиск геймпадов</string>
     <string name="settings_controls_sensitivity_axes_title">Чувствительность и оси</string>
     <string name="settings_controls_settings_bind_esc">Назначить Esc</string>
+    <string name="settings_controls_settings_bind_shift_esc">Назначить Shift+Esc</string>
     <string name="settings_controls_settings_bind_tab">Назначить Tab</string>
     <string name="settings_controls_settings_binding_conflict">Конфликт привязки</string>
     <string name="settings_controls_settings_camera_look_sensitivity">Чувствительность камеры: %1$s</string>

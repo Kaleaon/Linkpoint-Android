@@ -770,6 +770,7 @@
     <string name="settings_controls_scan_controllers_cd">Cerca controller</string>
     <string name="settings_controls_sensitivity_axes_title">Sensibilità e assi</string>
     <string name="settings_controls_settings_bind_esc">Assegna Esc</string>
+    <string name="settings_controls_settings_bind_shift_esc">Assegna Shift+Esc</string>
     <string name="settings_controls_settings_bind_tab">Assegna Tab</string>
     <string name="settings_controls_settings_binding_conflict">Conflitto assegnazione</string>
     <string name="settings_controls_settings_camera_look_sensitivity">Sensibilità visuale camera: %1$s</string>

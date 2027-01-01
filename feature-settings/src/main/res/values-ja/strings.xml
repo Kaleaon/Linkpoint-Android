@@ -770,6 +770,7 @@
     <string name="settings_controls_scan_controllers_cd">コントローラーをスキャン</string>
     <string name="settings_controls_sensitivity_axes_title">感度と軸</string>
     <string name="settings_controls_settings_bind_esc">ビンドエスク</string>
+    <string name="settings_controls_settings_bind_shift_esc">Shift+Esc を割り当て</string>
     <string name="settings_controls_settings_bind_tab">ビンタブ</string>
     <string name="settings_controls_settings_binding_conflict">結合の紛争</string>
     <string name="settings_controls_settings_camera_look_sensitivity">カメラの一見の感受性: %1$s</string>

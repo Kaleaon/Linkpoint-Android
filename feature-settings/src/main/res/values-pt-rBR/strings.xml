@@ -770,6 +770,7 @@
     <string name="settings_controls_scan_controllers_cd">Procurar controles</string>
     <string name="settings_controls_sensitivity_axes_title">Sensibilidade e eixos</string>
     <string name="settings_controls_settings_bind_esc">Vincular Esc</string>
+    <string name="settings_controls_settings_bind_shift_esc">Vincular Shift+Esc</string>
     <string name="settings_controls_settings_bind_tab">Vincular Tab</string>
     <string name="settings_controls_settings_binding_conflict">Conflito de ligação</string>
     <string name="settings_controls_settings_camera_look_sensitivity">Sensitividade da câmera %1$s</string>

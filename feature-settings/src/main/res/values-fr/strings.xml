@@ -770,6 +770,7 @@
     <string name="settings_controls_scan_controllers_cd">Rechercher des manettes</string>
     <string name="settings_controls_sensitivity_axes_title">Sensibilité et axes</string>
     <string name="settings_controls_settings_bind_esc">Associer Échap</string>
+    <string name="settings_controls_settings_bind_shift_esc">Associer Maj+Échap</string>
     <string name="settings_controls_settings_bind_tab">Onglet de reliure</string>
     <string name="settings_controls_settings_binding_conflict">Conflit contraignant</string>
     <string name="settings_controls_settings_camera_look_sensitivity">Sensibilité de l\'appareil photo: %1$s</string>
