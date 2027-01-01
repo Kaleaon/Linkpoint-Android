@@ -86,11 +86,18 @@
         { type : float,  name : uIridescenceChannelMask, default : 0.0 },
         { type : float4, name : uKhrIridescenceXform },
         { type : float,  name : uKhrIridescenceRotation, default : 0.0 },
-        // KHR_materials_diffuse_transmission scalar parameters (Filament 1.82.0 lit shading model
-        // native diffuseTransmission / diffuseTransmissionColor; zero extra samplers).
+        // KHR_materials_diffuse_transmission (Filament 1.82.0 lit shading model native
+        // diffuseTransmission / diffuseTransmissionColor + optional factor/color maps sharing
+        // uSheenMap: bit 0 = linear A factor, bit 1 = sRGB RGB color; zero extra samplers).
         { type : float,  name : uDiffuseTransmissionFactor, default : 0.0 },
         { type : float3, name : uDiffuseTransmissionColor },
+        { type : float,  name : uDiffuseTransmissionChannelMask, default : 0.0 },
+        { type : float4, name : uKhrDiffuseTransmissionXform },
+        { type : float,  name : uKhrDiffuseTransmissionRotation, default : 0.0 },
 //!ifdef PBR_LIT_EXT_FEATURE_LEVEL_2
+//!define PBR_LIT_EXT_HAS_ANISOTROPY_MAP
+//!endif
+//!ifdef PBR_LIT_EXT_FEATURE_LEVEL_3
 //!define PBR_LIT_EXT_HAS_ANISOTROPY_MAP
 //!endif
 //!ifndef PBR_LIT_EXT_LOCAL_PROBE
@@ -144,6 +151,13 @@
         { type : float,  name : uProjSize },
         { type : float3, name : uProjCenter },
         { type : float,  name : uProjShadow, default : 1.0 },
+//!ifndef PBR_PROJECTOR_NO_SHADOW_MAP
+        { type : float,  name : uUseProjShadowMap },
+        { type : float4, name : uProjShadowTexelSize, precision : high },
+        { type : mat4,   name : uProjLightSpaceMatrix, precision : high },
+        { type : mat4,   name : uProjLightSpaceMatrix1, precision : high },
+        { type : sampler2d, name : uProjShadowMap, precision : high },
+//!endif
 //!ifdef PBR_LIT_EXT_PROJECTOR
         // Sampler 9/9: 2-slot projector gobo atlas (replaces uAnisotropyMap to stay within 9 FL1 samplers)
         { type : sampler2d, name : uProjMap },

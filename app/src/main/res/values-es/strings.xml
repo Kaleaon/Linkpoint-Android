@@ -639,6 +639,7 @@
     <string name="inventory_bulk_verb_sharing">Compartir</string>
     <string name="inventory_bulk_verb_wearing">Poniendo</string>
     <string name="inventory_bulk_wear_add">Usar / Añadir</string>
+    <string name="inventory_calling_card_conference_unavailable">No hay contactos válidos en las tarjetas de presentación para iniciar un chat de conferencia.</string>
     <string name="inventory_clear_filters">Borrar filtros</string>
     <string name="inventory_clipboard_clear">Vaciar</string>
     <string name="inventory_clipboard_copied">«%1$s» copiado: abre una carpeta y elige Pegar.</string>
@@ -1597,6 +1598,7 @@
     <string name="system_dialog_anonymous_resident">Un residente</string>
     <string name="system_dialog_block_object">Bloquear objeto</string>
     <string name="system_dialog_block_owner">Bloquear propietario</string>
+    <string name="system_dialog_category_calling_card_offer">OFERTA DE TARJETA DE PRESENTACIÓN</string>
     <string name="system_dialog_category_conference_invitation">INVITACIÓN A CONFERENCIA</string>
     <string name="system_dialog_category_estate_message">MENSAJE DE ESTATE</string>
     <string name="system_dialog_category_experience_permission">PERMISO DE EXPERIENCIA</string>
@@ -1617,6 +1619,7 @@
     <string name="system_dialog_group_enrollment_fee_paid">Cuota de inscripción: %1$s (se cobra al unirse)</string>
     <string name="system_dialog_object_fallback">Objeto</string>
     <string name="system_dialog_offer_accept">Aceptar</string>
+    <string name="system_dialog_offer_action_calling_card">te ofreció una tarjeta de presentación</string>
     <string name="system_dialog_offer_action_friend">envió una solicitud de amistad</string>
     <string name="system_dialog_offer_action_lure">ofreció un teletransporte</string>
     <string name="system_dialog_offer_action_tp_request">solicitó un teletransporte</string>

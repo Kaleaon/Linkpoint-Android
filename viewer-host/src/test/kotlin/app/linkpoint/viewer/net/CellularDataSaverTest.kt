@@ -561,4 +561,135 @@ class CellularDataSaverTest {
         assertEquals(CellularDataSaverPreset.BALANCED, restored.effectivePreset)
         assertEquals(ThermalStepDownReason.NONE, restored.reason)
     }
+
+    @Test
+    fun `ThermalPresetCoordinator handles DevicePowerDisplayMonitor ELEVATED and THROTTLING telemetry and preserves Wi-Fi prefs`() {
+        assertEquals(15_000L, ThermalPresetCoordinator.DEFAULT_STEP_DOWN_HOLD_MS)
+        assertEquals(45_000L, ThermalPresetCoordinator.DEFAULT_COOLDOWN_HOLD_MS)
+
+        val coordinator = ThermalPresetCoordinator()
+        val nominalTelemetry = app.linkpoint.core.diagnostics.ThermalGovernorTelemetry(
+            budgetTier = "FULL",
+            emaFrameTimeMs = 14.0f,
+            targetFrameTimeMs = 16.7f,
+            thermalPressure = "NONE",
+            thermalHeadroom = 0.25f,
+            thermalHeadroomTier = "NORMAL",
+            effectiveBatterySaver = false,
+            androidGameMode = "STANDARD",
+            preferPowerEfficiency = false,
+            gpuOverloaded = false,
+        )
+        val elevatedTelemetry = nominalTelemetry.copy(
+            budgetTier = "BALANCED",
+            thermalPressure = "ELEVATED",
+            thermalHeadroom = 0.82f,
+            thermalHeadroomTier = "PRE_THROTTLE",
+            preferPowerEfficiency = true,
+        )
+        val throttlingTelemetry = nominalTelemetry.copy(
+            budgetTier = "CONSERVE",
+            thermalPressure = "THROTTLING",
+            thermalHeadroom = 0.96f,
+            thermalHeadroomTier = "THROTTLED",
+            preferPowerEfficiency = true,
+        )
+
+        assertEquals(ThermalHealthLevel.COOL, ThermalPresetCoordinator.classifyHealthLevel(nominalTelemetry))
+        assertEquals(ThermalHealthLevel.WARM, ThermalPresetCoordinator.classifyHealthLevel(elevatedTelemetry))
+        assertEquals(ThermalHealthLevel.HOT, ThermalPresetCoordinator.classifyHealthLevel(throttlingTelemetry))
+
+        // Start elevated pressure, then sustain into throttling across 15s hold without user saver active.
+        val startElevated = coordinator.evaluate(
+            telemetry = elevatedTelemetry,
+            nowMs = 10_000L,
+            thermalCoordinationEnabled = true,
+            userSaverActive = false,
+            userPreset = CellularDataSaverPreset.BALANCED,
+        )
+        assertFalse(startElevated.thermalStepDownActive)
+
+        val engagedHot = coordinator.evaluate(
+            telemetry = throttlingTelemetry,
+            nowMs = 25_000L,
+            thermalCoordinationEnabled = true,
+            userSaverActive = false,
+            userPreset = CellularDataSaverPreset.BALANCED,
+        )
+        assertTrue(engagedHot.thermalStepDownActive)
+        assertTrue(engagedHot.effectiveSaverActive)
+        assertEquals(CellularDataSaverPreset.STRICT, engagedHot.effectivePreset)
+        assertEquals(ThermalStepDownReason.THERMAL_PRESSURE, engagedHot.reason)
+
+        val strictRuntime = CellularDataSaverPolicy.resolveRuntime(
+            savedMaxTextureDimension = 1024,
+            savedPredictivePreloading = true,
+            baseMeshMaxConcurrent = 6,
+            baseMeshMaxDecodeConcurrent = 3,
+            saverActive = engagedHot.effectiveSaverActive,
+            preset = engagedHot.effectivePreset,
+        )
+        assertEquals(256, strictRuntime.maxTextureDimension)
+        assertFalse(strictRuntime.predictivePreloadingEnabled)
+        assertEquals(2, strictRuntime.meshMaxConcurrent)
+        assertEquals(1, strictRuntime.meshMaxDecodeConcurrent)
+        assertTrue(strictRuntime.parcelAudioGated)
+        assertEquals(24_000, strictRuntime.maxVoiceBitrateBps)
+
+        // With user saver active on STRICT, steps down to ULTRA.
+        val ultraState = coordinator.evaluate(
+            telemetry = throttlingTelemetry,
+            nowMs = 26_000L,
+            thermalCoordinationEnabled = true,
+            userSaverActive = true,
+            userPreset = CellularDataSaverPreset.STRICT,
+        )
+        assertTrue(ultraState.thermalStepDownActive)
+        assertEquals(CellularDataSaverPreset.ULTRA, ultraState.effectivePreset)
+
+        // Cool down for < 45s holds step-down; >= 45s restores saved Wi-Fi preferences.
+        val coolStart = coordinator.evaluate(
+            telemetry = nominalTelemetry,
+            nowMs = 30_000L,
+            thermalCoordinationEnabled = true,
+            userSaverActive = false,
+            userPreset = CellularDataSaverPreset.BALANCED,
+        )
+        assertTrue(coolStart.thermalStepDownActive)
+
+        val beforeCooldown = coordinator.evaluate(
+            telemetry = nominalTelemetry,
+            nowMs = 74_999L,
+            thermalCoordinationEnabled = true,
+            userSaverActive = false,
+            userPreset = CellularDataSaverPreset.BALANCED,
+        )
+        assertTrue(beforeCooldown.thermalStepDownActive)
+
+        val recovered = coordinator.evaluate(
+            telemetry = nominalTelemetry,
+            nowMs = 75_000L,
+            thermalCoordinationEnabled = true,
+            userSaverActive = false,
+            userPreset = CellularDataSaverPreset.BALANCED,
+        )
+        assertFalse(recovered.thermalStepDownActive)
+        assertFalse(recovered.effectiveSaverActive)
+        assertEquals(CellularDataSaverPreset.BALANCED, recovered.effectivePreset)
+
+        val restoredWifiRuntime = CellularDataSaverPolicy.resolveRuntime(
+            savedMaxTextureDimension = 1024,
+            savedPredictivePreloading = true,
+            baseMeshMaxConcurrent = 6,
+            baseMeshMaxDecodeConcurrent = 3,
+            saverActive = recovered.effectiveSaverActive,
+            preset = recovered.effectivePreset,
+        )
+        assertEquals(1024, restoredWifiRuntime.maxTextureDimension)
+        assertTrue(restoredWifiRuntime.predictivePreloadingEnabled)
+        assertEquals(6, restoredWifiRuntime.meshMaxConcurrent)
+        assertEquals(3, restoredWifiRuntime.meshMaxDecodeConcurrent)
+        assertFalse(restoredWifiRuntime.parcelAudioGated)
+        assertEquals(null, restoredWifiRuntime.maxVoiceBitrateBps)
+    }
 }

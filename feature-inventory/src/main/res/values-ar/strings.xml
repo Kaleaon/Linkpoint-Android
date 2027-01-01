@@ -207,6 +207,14 @@
     <string name="inventory_action_sheet_close_cd">إغلاق %1$s</string>
     <string name="inventory_action_tags_and_label">الوسوم والتسمية</string>
     <string name="inventory_action_tags_and_label_subtitle">أضف وسومًا محلية أو تسمية لونية</string>
+    <string name="inventory_calling_card_conference_chat">محادثة جماعية</string>
+    <string name="inventory_calling_card_conference_chat_desc">بدء محادثة جماعية مع بطاقات التعريف في هذا المجلد</string>
+    <string name="inventory_calling_card_offer_teleport">عرض الانتقال الفوري</string>
+    <string name="inventory_calling_card_request_teleport">طلب الانتقال الفوري</string>
+    <string name="inventory_calling_card_send_im">إرسال رسالة فورية</string>
+    <string name="inventory_calling_card_status_offline">غير متصل</string>
+    <string name="inventory_calling_card_status_online">متصل</string>
+    <string name="inventory_calling_card_view_profile">عرض الملف الشخصي</string>
     <string name="inventory_copy_to_suitcase">نسخ إلى حقيبتي</string>
     <string name="inventory_empty_marketplace">لم يتم العثور على قوائم Marketplace.</string>
     <string name="inventory_favorite_wearable_add">إضافة إلى الملابس المفضلة</string>

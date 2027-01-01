@@ -691,6 +691,20 @@ sealed interface SystemChatReason {
         override fun toDiagnosticEnglish(): String = "Friend request sent"
     }
 
+    data object CallingCardOffered : SystemChatReason {
+        override fun toDiagnosticEnglish(): String = "Calling card offered"
+    }
+
+    data class CallingCardOfferAccepted(val fromName: String) : SystemChatReason {
+        override fun toDiagnosticEnglish(): String = "$fromName accepted your calling card."
+        override fun redactResidentNames(fallback: String): SystemChatReason = copy(fromName = fallback)
+    }
+
+    data class CallingCardOfferDeclined(val fromName: String) : SystemChatReason {
+        override fun toDiagnosticEnglish(): String = "$fromName declined your calling card."
+        override fun redactResidentNames(fallback: String): SystemChatReason = copy(fromName = fallback)
+    }
+
     data object TeleportOfferSent : SystemChatReason {
         override fun toDiagnosticEnglish(): String = "Teleport offer sent"
     }

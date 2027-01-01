@@ -3574,6 +3574,67 @@ class WorldInputTest {
     }
 
     @Test
+    fun actionWheelResolveSliceIndexCoversAll8CompassDirectionsAndDeadzone() {
+        val deadzone = 0.20f
+        assertNull(WorldInputController.resolveActionWheelSliceIndex(0f, 0f, deadzone))
+        assertNull(WorldInputController.resolveActionWheelSliceIndex(0.10f, -0.10f, deadzone))
+
+        // 0 = North (0, -1), clockwise in 45° steps
+        assertEquals(0, WorldInputController.resolveActionWheelSliceIndex(0f, -1f, deadzone))
+        assertEquals(1, WorldInputController.resolveActionWheelSliceIndex(0.75f, -0.75f, deadzone))
+        assertEquals(2, WorldInputController.resolveActionWheelSliceIndex(1f, 0f, deadzone))
+        assertEquals(3, WorldInputController.resolveActionWheelSliceIndex(0.75f, 0.75f, deadzone))
+        assertEquals(4, WorldInputController.resolveActionWheelSliceIndex(0f, 1f, deadzone))
+        assertEquals(5, WorldInputController.resolveActionWheelSliceIndex(-0.75f, 0.75f, deadzone))
+        assertEquals(6, WorldInputController.resolveActionWheelSliceIndex(-1f, 0f, deadzone))
+        assertEquals(7, WorldInputController.resolveActionWheelSliceIndex(-0.75f, -0.75f, deadzone))
+    }
+
+    @Test
+    fun actionWheelHoldModeOpensAimsConfirmsOnReleaseAndCancelsInDeadzone() {
+        val config = InputConfig.DEFAULT.copy(
+            actionWheelMode = ActionWheelActivationMode.HOLD,
+            stickDeadzone = 0.20f,
+        )
+        val controller = WorldInputController(config)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        val events = mutableListOf<ActionWheelEvent>()
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        val job = scope.launch { controller.actionWheelEvents.collect { events += it } }
+        try {
+            // Hold Select opens the wheel
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_SELECT, down = true, isGamepad = true))
+            assertTrue(controller.actionWheelState.value.isOpen)
+            assertNull(controller.actionWheelState.value.highlightedSliceIndex)
+
+            // Aim East -> slice 2
+            controller.applyAnalogAxes(lx = 0f, ly = 0f, rx = 0.9f, ry = 0f)
+            assertEquals(2, controller.actionWheelState.value.highlightedSliceIndex)
+
+            // Release Select while aiming East -> emits Confirm(sliceIndex = 2, fromHoldRelease = true)
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_SELECT, down = false, isGamepad = true))
+            assertEquals(
+                listOf(ActionWheelEvent.Confirm(categoryIndex = null, sliceIndex = 2, fromHoldRelease = true)),
+                events,
+            )
+
+            // Close wheel, then reopen and release inside deadzone -> cancels without Confirm
+            controller.closeActionWheel()
+            events.clear()
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_SELECT, down = true, isGamepad = true))
+            controller.applyAnalogAxes(lx = 0f, ly = 0f, rx = 0.05f, ry = -0.05f)
+            assertNull(controller.actionWheelState.value.highlightedSliceIndex)
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_SELECT, down = false, isGamepad = true))
+            assertFalse(controller.actionWheelState.value.isOpen)
+            assertEquals(listOf(ActionWheelEvent.Dismissed), events)
+        } finally {
+            job.cancel()
+        }
+    }
+
+    @Test
     fun negativeRestingTriggersDoNotHijackGamepadModalityOrTelemetry() {
         val controller = WorldInputController(InputConfig.DEFAULT)
         controller.worldActive = true
@@ -3733,6 +3794,59 @@ class WorldInputTest {
             // Releasing back below 0.55f clears rightTriggerPressed.
             assertTrue(controller.dispatchMotionDirect(rawRightTrigger = 0.54f, gamepadDeviceId = 7))
             assertFalse(controller.axes.value.rightTriggerPressed)
+        }
+    }
+
+    @Test
+    fun actionWheelToggleModeSupportsDpadConfirmAndSubRingBackWithB() {
+        val config = InputConfig.DEFAULT.copy(
+            actionWheelMode = ActionWheelActivationMode.TOGGLE,
+            stickDeadzone = 0.16f,
+        )
+        val controller = WorldInputController(config)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        val events = mutableListOf<ActionWheelEvent>()
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        val job = scope.launch { controller.actionWheelEvents.collect { events += it } }
+        try {
+            // Tap Select opens wheel and stays open on key-up
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_SELECT, down = true, isGamepad = true))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_SELECT, down = false, isGamepad = true))
+            assertTrue(controller.actionWheelState.value.isOpen)
+
+            // D-pad steps highlight clockwise
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_RIGHT, down = true, isGamepad = true))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_RIGHT, down = false, isGamepad = true))
+            assertEquals(0, controller.actionWheelState.value.highlightedSliceIndex)
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_RIGHT, down = true, isGamepad = true))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_RIGHT, down = false, isGamepad = true))
+            assertEquals(1, controller.actionWheelState.value.highlightedSliceIndex)
+
+            // A confirms slice 1
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = true, isGamepad = true))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = false, isGamepad = true))
+            assertEquals(
+                listOf(ActionWheelEvent.Confirm(categoryIndex = null, sliceIndex = 1, fromHoldRelease = false)),
+                events,
+            )
+
+            // Enter sub-ring; first B backs out to top level, second B closes wheel
+            controller.openActionWheelSubRing(categoryIndex = 1)
+            assertTrue(controller.actionWheelState.value.isInSubRing)
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_B, down = true, isGamepad = true))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_B, down = false, isGamepad = true))
+            assertTrue(controller.actionWheelState.value.isOpen)
+            assertFalse(controller.actionWheelState.value.isInSubRing)
+
+            events.clear()
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_B, down = true, isGamepad = true))
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_B, down = false, isGamepad = true))
+            assertFalse(controller.actionWheelState.value.isOpen)
+            assertEquals(listOf(ActionWheelEvent.Dismissed), events)
+        } finally {
+            job.cancel()
         }
     }
 
@@ -3939,6 +4053,57 @@ class WorldInputTest {
         } finally {
             collectJob.cancel()
         }
+    }
+
+    @Test
+    fun actionWheelKeepsLeftStickLocomotionActiveWhileSuppressingCameraLook() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_SELECT, down = true, isGamepad = true))
+        assertTrue(controller.actionWheelState.value.isOpen)
+        assertFalse("Action Wheel must not mark overlayOpen=true", controller.overlayOpen)
+        assertTrue("Action Wheel must preserve viewportFocused=true", controller.viewportFocused)
+
+        // Move forward-right with left stick while aiming right stick at North slice
+        controller.applyAnalogAxes(lx = 0.5f, ly = -1.0f, rx = 0.0f, ry = -0.95f)
+        assertTrue("Left-stick forward locomotion must continue while wheel is open", controller.axes.value.moveForward > 0.5f)
+        assertTrue("Left-stick strafe locomotion must continue while wheel is open", controller.axes.value.moveStrafe < -0.2f)
+        assertEquals("Right-stick camera yaw must be suppressed while wheel is open", 0f, controller.axes.value.lookYaw, 1e-4f)
+        assertEquals("Right-stick camera pitch must be suppressed while wheel is open", 0f, controller.axes.value.lookPitch, 1e-4f)
+        assertEquals(0, controller.actionWheelState.value.highlightedSliceIndex)
+    }
+
+    @Test
+    fun inputConfigRoundTripsActionWheelModeSlotsAndMigratesV4SelectBinding() {
+        val customSlots = listOf(
+            ActionWheelCategory.AUDIO_MUTE,
+            ActionWheelCategory.SIT_STAND,
+            ActionWheelCategory.VOICE,
+            ActionWheelCategory.QUICK_TOOLS,
+            ActionWheelCategory.LANDMARKS,
+            ActionWheelCategory.CAMERA_PRESETS,
+            ActionWheelCategory.OUTFITS,
+            ActionWheelCategory.GESTURES,
+        )
+        val original = InputConfig.DEFAULT
+            .copy(actionWheelMode = ActionWheelActivationMode.TOGGLE)
+            .withActionWheelSlots(customSlots)
+        val parsed = InputConfig.parse(original.serialize())
+        assertEquals(ActionWheelActivationMode.TOGGLE, parsed.actionWheelMode)
+        assertEquals(customSlots, parsed.actionWheelSlots)
+
+        // Legacy v4 config with TOGGLE_ZEN_HUD bound to SELECT and no OPEN_ACTION_WHEEL key
+        val v4Serialized = """
+            v=4
+            g.TOGGLE_ZEN_HUD=${KeyEvent.KEYCODE_BUTTON_SELECT}
+            g.OPEN_QUICK_MENU=${KeyEvent.KEYCODE_BUTTON_START}
+        """.trimIndent()
+        val migrated = InputConfig.parse(v4Serialized)
+        assertEquals(KeyEvent.KEYCODE_BUTTON_SELECT, migrated.gamepadBindings[WorldAction.OPEN_ACTION_WHEEL])
+        assertEquals(0, migrated.gamepadBindings[WorldAction.TOGGLE_ZEN_HUD])
+        assertEquals(KeyEvent.KEYCODE_BUTTON_START, migrated.gamepadBindings[WorldAction.OPEN_QUICK_MENU])
     }
 
     @Test

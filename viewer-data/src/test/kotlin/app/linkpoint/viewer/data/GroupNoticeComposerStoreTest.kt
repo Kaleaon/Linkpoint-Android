@@ -337,4 +337,116 @@ class GroupNoticeComposerStoreTest {
         assertEquals("Raw English legacy error", legacyLoaded.lastError)
         assertNull(legacyLoaded.lastErrorCode)
     }
+
+    @Test
+    fun warmReadsHitInMemoryCacheEvictLruAndInvalidateOnClearAndReclaim() {
+        val dir = tempFolder.newFolder("group_notice_cache")
+        val store = GroupNoticeComposerStore(dir)
+        val agniScopes = (0..15).map { idx ->
+            val hex = idx.toString(16)
+            "agni_${hex.repeat(64)}"
+        }
+        val osgridScope = "osgrid_${"f".repeat(64)}"
+
+        val _ = store.saveDraft(agniScopes[0], groupA, "Cached Subject", "Cached Body", null, null)
+        val _ = store.saveTemplate(agniScopes[0], groupA, "Tpl", "Sub", "Body", null, null, templateId = "tpl-cache")
+        val readsAfterWrite = store.diskReadCountForTest
+
+        assertEquals("Cached Subject", store.loadDraft(agniScopes[0], groupA)?.subject)
+        assertEquals(listOf("tpl-cache"), store.loadTemplates(agniScopes[0], groupA).map { it.id })
+        assertTrue(store.loadScheduledNotices(agniScopes[0], groupA).isEmpty())
+        assertEquals("Warm reads should hit in-memory cache", readsAfterWrite, store.diskReadCountForTest)
+
+        // Fill 16 additional accounts so agniScopes[0] is evicted from the 16-entry LRU cache.
+        for (idx in 1..15) {
+            val _ = store.saveDraft(agniScopes[idx], groupA, "Sub $idx", "Body $idx", null, null)
+        }
+        val _ = store.saveDraft(osgridScope, groupA, "Sub OS", "Body OS", null, null)
+        val readsBeforeEvictedReload = store.diskReadCountForTest
+        assertEquals("Cached Subject", store.loadDraft(agniScopes[0], groupA)?.subject)
+        assertEquals(
+            "Evicted account should reload from disk",
+            readsBeforeEvictedReload + 1,
+            store.diskReadCountForTest,
+        )
+
+        // clearAccount, clearGrid, reclaimBytes, and clearAllGrids all invalidate cached snapshots.
+        assertTrue(store.clearAccount(agniScopes[0]))
+        assertNull(store.loadDraft(agniScopes[0], groupA))
+
+        assertTrue(store.clearGrid("agni"))
+        assertNull(store.loadDraft(agniScopes[1], groupA))
+        assertNull(store.loadDraft(agniScopes[15], groupA))
+        assertEquals("Sub OS", store.loadDraft(osgridScope, groupA)?.subject)
+
+        val reclaimed = store.reclaimBytes(Long.MAX_VALUE)
+        assertTrue(reclaimed.bytesFreed > 0L)
+        assertNull(store.loadDraft(osgridScope, groupA))
+
+        val _ = store.saveDraft(osgridScope, groupA, "Sub 5", "Body 5", null, null)
+        assertTrue(store.clearAllGrids())
+        assertNull(store.loadDraft(osgridScope, groupA))
+    }
+
+    @Test
+    fun routineDraftWritesAvoidFullDirectoryScanUntilGlobalCapIsExceeded() {
+        val dir = tempFolder.newFolder("group_notice_dir_scan")
+        var now = 1_000L
+        val store = GroupNoticeComposerStore(
+            rootDir = dir,
+            maxTotalBytes = 32L * 1024L,
+            clockMs = { now },
+        )
+
+        // Seed 6 accounts.
+        val scopes = (1..6).map { idx -> "agni_${idx.toString().repeat(64)}" }
+        for (scope in scopes) {
+            now += 10L
+            val _ = store.saveDraft(scope, groupA, "Seed $scope", "Initial body", null, null)
+        }
+
+        val scansAfterSeed = store.directoryScanCountForTest
+        // 20 routine draft updates well under the 32 KiB cap should not rescan all directories.
+        repeat(20) { iteration ->
+            now += 10L
+            val _ = store.saveDraft(
+                accountScope = scopes.first(),
+                groupId = groupA,
+                subject = "Update $iteration",
+                body = "Typing update $iteration",
+                attachmentItemId = null,
+                attachmentName = null,
+            )
+        }
+        assertEquals(
+            "Routine writes below maxTotalBytes should not rescan all account directories",
+            scansAfterSeed,
+            store.directoryScanCountForTest,
+        )
+
+        // Now exceed maxTotalBytes with a smaller-cap store pointing at the same directory and verify eviction still works.
+        val tightStore = GroupNoticeComposerStore(
+            rootDir = dir,
+            maxTotalBytes = 1024L,
+            clockMs = { now },
+        )
+        now += 10L
+        val _ = tightStore.saveDraft(
+            accountScope = scopes.last(),
+            groupId = groupB,
+            subject = "Overflow Trigger",
+            body = "x".repeat(900),
+            attachmentItemId = null,
+            attachmentName = null,
+        )
+        assertTrue(
+            "Exceeding maxTotalBytes should trigger global cap directory scan",
+            tightStore.directoryScanCountForTest > 0,
+        )
+        val totalBytesAfterCap = tightStore.perGridBytesOnDisk().values.sum() + tightStore.sharedLegacyBytesOnDisk()
+        assertTrue(
+            "Global byte cap enforcement should trim oldest drafts to fit or near cap",
+            totalBytesAfterCap <= 2048L,
+        )
+    }
 }
