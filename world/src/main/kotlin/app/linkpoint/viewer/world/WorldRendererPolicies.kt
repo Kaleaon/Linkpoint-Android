@@ -43,6 +43,8 @@ internal object CameraInsideAlphaPolicy {
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND,
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND_2PASS,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND_2PASS,
     )
 
     fun shouldHide(
@@ -288,6 +290,8 @@ object StaticInstancingPolicy {
         shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK ||
         shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2 ||
         shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK ||
+        shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3 ||
+        shaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_MASK ||
         shaderPath == "prim" ||
         shaderPath == "prim_mask"
 
@@ -1195,6 +1199,10 @@ internal data class ExtendedPbrPlan(
     val iridescenceKhr: TextureTransform? = null,
     val iridescenceThicknessId: UUID? = null,
     val iridescenceThicknessKhr: TextureTransform? = null,
+    val diffuseTransmissionId: UUID? = null,
+    val diffuseTransmissionKhr: TextureTransform? = null,
+    val diffuseTransmissionColorId: UUID? = null,
+    val diffuseTransmissionColorKhr: TextureTransform? = null,
 ) {
     val hasAnyId: Boolean
         get() = clearcoatId != null ||
@@ -1204,12 +1212,15 @@ internal data class ExtendedPbrPlan(
             sheenRoughnessId != null ||
             anisotropyId != null ||
             iridescenceId != null ||
-            iridescenceThicknessId != null
+            iridescenceThicknessId != null ||
+            diffuseTransmissionId != null ||
+            diffuseTransmissionColorId != null
 }
 
 /**
- * Resolves the packed extended PBR texture plan (clearcoat, sheen, anisotropy, and iridescence)
- * for a face using [resolveSlotId] to map each [TextureSlot] to a resolved texture [UUID].
+ * Resolves the packed extended PBR texture plan (clearcoat, sheen, anisotropy, iridescence, and
+ * diffuse transmission) for a face using [resolveSlotId] to map each [TextureSlot] to a resolved
+ * texture [UUID].
  *
  * Short-circuits before invoking [resolveSlotId] when [pbr] is `null`, [allowExtendedPbr] is
  * `false`, [ResolvedPbr.hasExtendedPbrTextures] is `false`, or [ResolvedPbr.legacySpecular] is
@@ -1350,6 +1361,10 @@ internal inline fun resolveExtendedPbrPlan(
     }
     val anisoId = resolveSlotId(pbr, TextureSlot.ANISOTROPY)
     val anisoKhr = if (anisoId != null) pbr.transforms[TextureSlot.ANISOTROPY] else null
+    val dtId = resolveSlotId(pbr, TextureSlot.DIFFUSE_TRANSMISSION)
+    val dtKhr = if (dtId != null) pbr.transforms[TextureSlot.DIFFUSE_TRANSMISSION] else null
+    val dtColorId = resolveSlotId(pbr, TextureSlot.DIFFUSE_TRANSMISSION_COLOR)
+    val dtColorKhr = if (dtColorId != null) pbr.transforms[TextureSlot.DIFFUSE_TRANSMISSION_COLOR] else null
     return ExtendedPbrPlan(
         clearcoatId = clearcoatId,
         clearcoatKhr = clearcoatKhr,
@@ -1372,6 +1387,10 @@ internal inline fun resolveExtendedPbrPlan(
         iridescenceKhr = iridKhr,
         iridescenceThicknessId = iridThickId,
         iridescenceThicknessKhr = iridThickKhr,
+        diffuseTransmissionId = dtId,
+        diffuseTransmissionKhr = dtKhr,
+        diffuseTransmissionColorId = dtColorId,
+        diffuseTransmissionColorKhr = dtColorKhr,
     )
 }
 
@@ -1399,6 +1418,11 @@ internal data class ResolvedExtendedPbrTextures(
     val clearcoatIridescencePacked: Boolean = false,
     val iridescenceRawTex: GpuTexture? = null,
     val iridescenceThicknessRawTex: GpuTexture? = null,
+    val diffuseTransmissionKhr: TextureTransform? = null,
+    val diffuseTransmissionChannelMask: Float = 0f,
+    val diffuseTransmissionPacked: Boolean = false,
+    val diffuseTransmissionRawTex: GpuTexture? = null,
+    val diffuseTransmissionColorRawTex: GpuTexture? = null,
 ) {
     val hasAnyTexture: Boolean
         get() = clearcoatTex != null ||
@@ -1414,7 +1438,9 @@ internal data class ResolvedExtendedPbrTextures(
             sheenTex?.isPreviewMip == true ||
             anisotropyTex?.isPreviewMip == true ||
             iridescenceRawTex?.isPreviewMip == true ||
-            iridescenceThicknessRawTex?.isPreviewMip == true
+            iridescenceThicknessRawTex?.isPreviewMip == true ||
+            diffuseTransmissionRawTex?.isPreviewMip == true ||
+            diffuseTransmissionColorRawTex?.isPreviewMip == true
 }
 
 /**

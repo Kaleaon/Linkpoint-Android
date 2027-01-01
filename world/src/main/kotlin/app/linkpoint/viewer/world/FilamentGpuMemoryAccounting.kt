@@ -68,6 +68,12 @@ internal fun WorldRenderer.computeGpuMemoryBreakdown(
     } else {
         0L
     }
+    val diffuseTransLazy: Lazy<FilamentDiffuseTransmissionCache>? = diffuseTransmissionGpuCacheLazy
+    val diffuseTransBytes = if (diffuseTransLazy != null && diffuseTransLazy.isInitialized()) {
+        diffuseTransLazy.value.estimatedGpuBytes
+    } else {
+        0L
+    }
 
     val sharedGeometryBytes =
         ((primCache as BoundedGpuGeometryCache<*, *>?)?.totalEstimatedBytes ?: 0L) +
@@ -132,7 +138,7 @@ internal fun WorldRenderer.computeGpuMemoryBreakdown(
         mediaTextureBytes = tex?.mediaTextureBytesUsed ?: 0L,
         legacyBumpTextureBytes = legacyBumpBytes,
         skyIblTextureBytes = refl?.estimatedGpuBytes ?: 0L,
-        splitSpecularTextureBytes = splitSpecBytes,
+        splitSpecularTextureBytes = splitSpecBytes + diffuseTransBytes,
         splitTransmissionThicknessTextureBytes = splitTransBytes,
         ormRepackTextureBytes = ormRepackBytes + clearcoatIridBytes,
         splitClearcoatTextureBytes = splitClearcoatBytes,

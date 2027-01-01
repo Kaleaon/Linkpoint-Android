@@ -30,7 +30,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +59,8 @@ import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlinx.coroutines.CoroutineScope
@@ -85,33 +86,50 @@ private fun VoiceChannelSwitcherSection(
 ) {
     val cs = MaterialTheme.colorScheme
     if (state == VoiceSessionState.CONNECTED || state == VoiceSessionState.CONNECTING || activeMultiagentCall != null) {
-        ThemedFlowActionRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup(),
-            horizontalSpacing = 8.dp,
-            verticalSpacing = 8.dp,
-        ) {
-            ThemedChip(
-                label = stringResource(R.string.social_voice_channel_nearby_spatial),
-                icon = LinkpointIcons.Comms.VoiceSpeaking,
-                selected = state == VoiceSessionState.CONNECTED && isSpatialChannel,
-                enabled = isConnected && !busy,
-                role = Role.Tab,
-                onClick = onSwitchToSpatial,
-                modifier = Modifier.testTag("voice_channel_spatial_chip"),
+        val selectedVoiceChannel: String? = when {
+            state == VoiceSessionState.CONNECTED && isSpatialChannel -> "spatial"
+            state == VoiceSessionState.CONNECTED && !isSpatialChannel -> "call"
+            else -> null
+        }
+        val channelOptions = buildList {
+            add(
+                ThemedSegmentedOption<String?>(
+                    value = "spatial",
+                    label = stringResource(R.string.social_voice_channel_nearby_spatial),
+                    icon = LinkpointIcons.Comms.VoiceSpeaking,
+                    enabled = isConnected && !busy,
+                    testTag = "voice_channel_spatial_chip",
+                ),
             )
             if (activeMultiagentCall != null) {
-                ThemedChip(
-                    label = activeCallLabel?.takeIf { !isSpatialChannel } ?: activeMultiagentCall.label,
-                    icon = LinkpointIcons.Comms.VoiceCall,
-                    selected = state == VoiceSessionState.CONNECTED && !isSpatialChannel,
-                    enabled = isConnected && !busy,
-                    role = Role.Tab,
-                    onClick = onSwitchToActiveCall,
-                    modifier = Modifier.testTag("voice_channel_call_chip"),
+                add(
+                    ThemedSegmentedOption<String?>(
+                        value = "call",
+                        label = activeCallLabel?.takeIf { !isSpatialChannel } ?: activeMultiagentCall.label,
+                        icon = LinkpointIcons.Comms.VoiceCall,
+                        enabled = isConnected && !busy,
+                        testTag = "voice_channel_call_chip",
+                    ),
                 )
             }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.listSpacing),
+        ) {
+            ThemedSegmentedSelector(
+                options = channelOptions,
+                selectedValue = selectedVoiceChannel,
+                onSelect = { channel ->
+                    when (channel) {
+                        "spatial" -> onSwitchToSpatial()
+                        "call" -> onSwitchToActiveCall()
+                    }
+                },
+                compact = true,
+                modifier = Modifier.weight(1f),
+            )
             if (state == VoiceSessionState.CONNECTED || state == VoiceSessionState.CONNECTING) {
                 ThemedChip(
                     label = stringResource(R.string.social_voice_action_leave),

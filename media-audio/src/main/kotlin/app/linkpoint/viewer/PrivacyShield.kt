@@ -278,6 +278,7 @@ object PrivacyShieldPolicy {
                 NotificationOfferSubtype.LURE,
                 NotificationOfferSubtype.TELEPORT_REQUEST,
                 NotificationOfferSubtype.FRIEND,
+                NotificationOfferSubtype.CALLING_CARD,
                 -> cleanResident
 
                 NotificationOfferSubtype.GROUP_INVITATION,
@@ -359,6 +360,7 @@ object PrivacyShieldPolicy {
                 NotificationOfferSubtype.TELEPORT_REQUEST -> return teleportRequestFallback
 
                 NotificationOfferSubtype.FRIEND,
+                NotificationOfferSubtype.CALLING_CARD,
                 NotificationOfferSubtype.INVENTORY,
                 NotificationOfferSubtype.GROUP_INVITATION,
                 NotificationOfferSubtype.CONFERENCE_INVITATION,

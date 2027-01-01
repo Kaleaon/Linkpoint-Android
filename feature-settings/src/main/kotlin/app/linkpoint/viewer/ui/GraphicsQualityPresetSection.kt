@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -9,11 +8,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.world.GraphicsPreset
@@ -24,7 +22,7 @@ import app.linkpoint.feature.settings.R as FeatureSettingsR
 internal fun GraphicsQualityPresetSection(
     host: ViewerHost,
     state: GraphicsSettingsState,
-    panelAccent: Color,
+    @Suppress("UNUSED_PARAMETER") panelAccent: Color,
     detectedTierLabel: String,
     recommendedPreset: GraphicsPreset,
     exactPreset: GraphicsPreset?,
@@ -53,26 +51,24 @@ internal fun GraphicsQualityPresetSection(
         onApplyPreset = { preset -> host.applyGraphicsPreset(preset, scope = presetApplyScope) },
     )
 
-    ThemedFlowActionRow(
-        modifier = Modifier.selectableGroup(),
-        horizontalSpacing = 6.dp,
-    ) {
-        for (preset in GraphicsPreset.entries) {
-            val chipSelected = if (state.preserveAvatarSettings) {
-                worldPreset == preset
-            } else {
-                exactPreset == preset
-            }
-            ThemedChip(
+    ThemedSegmentedSelector(
+        options = GraphicsPreset.entries.map { preset ->
+            ThemedSegmentedOption<GraphicsPreset?>(
+                value = preset,
                 label = stringResource(preset.shortLabelRes),
-                selected = chipSelected,
-                accent = panelAccent,
-                role = Role.RadioButton,
-                onClick = { host.applyGraphicsPreset(preset, scope = presetApplyScope) },
-                modifier = Modifier.testTag("settings_graphics_preset_${preset.key}"),
+                testTag = "settings_graphics_preset_${preset.key}",
             )
-        }
-    }
+        },
+        selectedValue = if (state.preserveAvatarSettings) worldPreset else exactPreset,
+        onSelect = { preset ->
+            if (preset != null) {
+                host.applyGraphicsPreset(preset, scope = presetApplyScope)
+            }
+        },
+        role = Role.RadioButton,
+        wrapContentRows = true,
+        compact = true,
+    )
 
     if (worldPreset != null && exactPreset == null) {
         Text(

@@ -1278,6 +1278,9 @@
         <item quantity="other">[صحة الصورة الرمزية] تم إيقاف %1$d حركة وإلغاء %2$s</item>
     </plurals>
     <string name="core_syschat_bought_parcel_access_pass">تم شراء تصريح دخول للقطعة \"%1$s\" (%2$s)</string>
+    <string name="core_syschat_calling_card_accepted">قبل %1$s بطاقة الاتصال الخاصة بك.</string>
+    <string name="core_syschat_calling_card_declined">رفض %1$s بطاقة الاتصال الخاصة بك.</string>
+    <string name="core_syschat_calling_card_offered">تم تقديم بطاقة الاتصال</string>
     <string name="core_syschat_canceled_parcel_sale">تم إلغاء بيع القطعة \"%1$s\"</string>
     <string name="core_syschat_cof_sync_failed">فشلت مزامنة مجلد الزي الحالي لـ \"%1$s\".</string>
     <string name="core_syschat_conference_closed">تم إغلاق المؤتمر \"%1$s\"</string>

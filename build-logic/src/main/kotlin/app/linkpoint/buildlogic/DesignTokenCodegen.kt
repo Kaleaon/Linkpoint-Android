@@ -124,7 +124,17 @@ object DesignTokenCodegen {
 
     private val validShadowPolicies = setOf("NONE", "BEVEL", "ELEVATED")
     private val validDesktopHeaderStyles =
-        setOf("STANDARD", "GEOMETRIC_STEPPED", "RULE", "GLASS", "TERMINAL_BAR", "LCARS_ELBOW", "FLAT", "EDITORIAL")
+        setOf(
+            "STANDARD",
+            "GEOMETRIC_STEPPED",
+            "RULE",
+            "GLASS",
+            "TERMINAL_BAR",
+            "LCARS_ELBOW",
+            "FLAT",
+            "EDITORIAL",
+            "STARGATE_TACTICAL",
+        )
     private val validDesktopCornerStyles = setOf("ROUNDED", "SHARP", "PILL", "QUIET")
     private val validDesktopTextTransforms = setOf("UPPERCASE", "NONE", "LOWERCASE")
     private val validDesktopDockAlignments = setOf("LEFT", "CENTER", "RIGHT")
@@ -259,6 +269,64 @@ object DesignTokenCodegen {
         appendLine("$indent    accentBand = DesktopAccentBand.$accentBand,")
         appendLine("$indent    showElbowBar = ${sw["showElbowBar"] as Boolean},")
         appendLine("$indent),")
+    }
+
+    private fun StringBuilder.appendStargateTelemetry(
+        indent: String,
+        telemetry: Map<String, Any?>,
+        ownerLabel: String,
+    ) {
+        fun reqInt(key: String): Int = requireNotNull((telemetry[key] as? Number)?.toInt()) {
+            "Missing integer '$ownerLabel.stargateTelemetry.$key' in canonical-tokens.json"
+        }
+        fun reqDp(key: String): String = formatDp(
+            requireNotNull(telemetry[key] as? Number) {
+                "Missing dp number '$ownerLabel.stargateTelemetry.$key' in canonical-tokens.json"
+            },
+        )
+        fun reqFloat(key: String): String = formatFloat(
+            requireNotNull(telemetry[key] as? Number) {
+                "Missing float number '$ownerLabel.stargateTelemetry.$key' in canonical-tokens.json"
+            },
+        )
+        appendLine("${indent}chevronCount = ${reqInt("chevronCount")},")
+        appendLine("${indent}chevronNarrowWidthThreshold = ${reqDp("chevronNarrowWidthThresholdDp")},")
+        appendLine("${indent}chevronFullPreferredGap = ${reqDp("chevronFullPreferredGapDp")},")
+        appendLine("${indent}chevronNarrowMinGap = ${reqDp("chevronNarrowMinGapDp")},")
+        appendLine("${indent}chevronNarrowMaxGap = ${reqDp("chevronNarrowMaxGapDp")},")
+        appendLine("${indent}chevronTipMaxWidthRatio = ${reqFloat("chevronTipMaxWidthRatio")},")
+        appendLine("${indent}chevronTipMaxHeightRatio = ${reqFloat("chevronTipMaxHeightRatio")},")
+        appendLine("${indent}chevronMaxTip = ${reqDp("chevronMaxTipDp")},")
+        appendLine("${indent}chevronMinStripHeight = ${reqDp("chevronMinStripHeightDp")},")
+        appendLine("${indent}chevronAccentPreferredGap = ${reqDp("chevronAccentPreferredGapDp")},")
+        appendLine("${indent}chevronAccentMaxTip = ${reqDp("chevronAccentMaxTipDp")},")
+        appendLine("${indent}chevronAccentTipMaxWidthRatio = ${reqFloat("chevronAccentTipMaxWidthRatio")},")
+        appendLine("${indent}notchCount = ${reqInt("notchCount")},")
+        appendLine("${indent}notchMinSurfaceWidth = ${reqDp("notchMinSurfaceWidthDp")},")
+        appendLine("${indent}notchMinSurfaceHeight = ${reqDp("notchMinSurfaceHeightDp")},")
+        appendLine("${indent}notchWidth = ${reqDp("notchWidthDp")},")
+        appendLine("${indent}notchHeight = ${reqDp("notchHeightDp")},")
+        appendLine("${indent}notchGap = ${reqDp("notchGapDp")},")
+        appendLine("${indent}notchTipInset = ${reqDp("notchTipInsetDp")},")
+        appendLine("${indent}notchCenterAlpha = ${reqFloat("notchCenterAlpha")},")
+        appendLine("${indent}notchSideAlpha = ${reqFloat("notchSideAlpha")},")
+        appendLine("${indent}headerCompactInlineMinWidth = ${reqDp("headerCompactInlineMinWidthDp")},")
+        appendLine("${indent}headerCompactInlineWideWidth = ${reqDp("headerCompactInlineWideWidthDp")},")
+        appendLine("${indent}headerCompactInlineStripWideWidth = ${reqDp("headerCompactInlineStripWideWidthDp")},")
+        appendLine("${indent}headerCompactInlineStripCompactWidth = ${reqDp("headerCompactInlineStripCompactWidthDp")},")
+        appendLine("${indent}headerCompactInlineStripHeight = ${reqDp("headerCompactInlineStripHeightDp")},")
+        appendLine("${indent}headerCompactInlineReadoutMaxWidth = ${reqDp("headerCompactInlineReadoutMaxWidthDp")},")
+        appendLine("${indent}headerCompactHairlineStripMaxWidth = ${reqDp("headerCompactHairlineStripMaxWidthDp")},")
+        appendLine("${indent}headerCompactHairlineStripHeight = ${reqDp("headerCompactHairlineStripHeightDp")},")
+        appendLine("${indent}headerFullStripMaxWidth = ${reqDp("headerFullStripMaxWidthDp")},")
+        appendLine("${indent}headerFullStripHeight = ${reqDp("headerFullStripHeightDp")},")
+        appendLine("${indent}desktopMenuStripWideWidth = ${reqDp("desktopMenuStripWideWidthDp")},")
+        appendLine("${indent}desktopMenuReadoutBreakpoint = ${reqDp("desktopMenuReadoutBreakpointDp")},")
+        appendLine("${indent}desktopMenuMediumBreakpoint = ${reqDp("desktopMenuMediumBreakpointDp")},")
+        appendLine("${indent}desktopMenuStripMinBreakpoint = ${reqDp("desktopMenuStripMinBreakpointDp")},")
+        appendLine("${indent}desktopMenuStripMediumWidth = ${reqDp("desktopMenuStripMediumWidthDp")},")
+        appendLine("${indent}desktopMenuStripCompactWidth = ${reqDp("desktopMenuStripCompactWidthDp")},")
+        appendLine("${indent}desktopMenuReadoutMaxWidth = ${reqDp("desktopMenuReadoutMaxWidthDp")},")
     }
 
     private val validFontTokens =
@@ -843,8 +911,27 @@ object DesignTokenCodegen {
                 appendLine("            measure = $lookMeasure,")
             }
             appendLine("        ),")
-            appendLine("        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,")
+            val layoutDesktopAdaptation = layout["desktopAdaptation"] as? Map<String, Any?>
+            if (layoutDesktopAdaptation != null) {
+                appendLine("        desktopAdaptation = DesktopAdaptation(")
+                appendDesktopAdaptation("            ", layoutDesktopAdaptation, "layouts.$androidKey.desktopAdaptation")
+                appendLine("        ),")
+            } else {
+                appendLine("        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,")
+            }
+            val layoutStargateTelemetry = layout["stargateTelemetry"] as? Map<String, Any?>
+            if (layoutStargateTelemetry != null) {
+                appendLine("        stargateTelemetry = StargateTelemetryTokens(")
+                appendStargateTelemetry("            ", layoutStargateTelemetry, "layouts.$androidKey")
+                appendLine("        ),")
+            }
             appendLine("    )")
+            appendLine()
+        }
+        val hasStargateTelemetry =
+            layouts.any { it["constName"] == "STARGATE" && it["stargateTelemetry"] is Map<*, *> }
+        if (hasStargateTelemetry) {
+            appendLine("    val STARGATE_TELEMETRY: StargateTelemetryTokens = requireNotNull(STARGATE.stargateTelemetry)")
             appendLine()
         }
         appendLine("    val ALL: List<LayoutPack> = listOf(")
