@@ -432,6 +432,7 @@ internal fun PhototoolsEnvironmentTabContent(
         }
     }
 
+    val weatherControlsEnabled = controlCap.auroraWeatherEnabled && !envLockedByRlva
     ThemedAccordionSection(
         title = stringResource(R.string.world_phototools_aurora_dynamic_weather),
         icon = LinkpointIcons.World.Compass,
@@ -439,11 +440,46 @@ internal fun PhototoolsEnvironmentTabContent(
         onToggle = { onToggleAccordion("env_weather") },
         hasActiveOverride = weatherSettings.preset != WeatherPreset.CLEAR,
         activeBadgeTestTag = "phototools_accordion_active_env_weather",
-        headerAccessory = backendCap.auroraWeatherBadge?.let { badge ->
-            { BackendCapabilityBadge(badge) }
+        headerAccessory = controlCap.auroraWeatherBadgeKey?.let { badgeKey ->
+            {
+                BackendCapabilityBadge(
+                    label = badgeKey.localizedLabel(),
+                    mergeSemantics = true,
+                    modifier = Modifier.testTag("phototools_weather_capability_badge"),
+                )
+            }
         },
         modifier = Modifier.testTag("phototools_accordion_env_weather"),
     ) {
+        val weatherNoticeMessage = when (controlCap.auroraWeatherSummaryKey) {
+            AuroraWeatherSummaryKey.BATTERY_SAVER ->
+                stringResource(R.string.settings_graphics_phototools_weather_battery_saver_notice)
+
+            AuroraWeatherSummaryKey.OS_POWER_SAVER ->
+                stringResource(R.string.settings_graphics_phototools_weather_os_power_saver_notice)
+
+            AuroraWeatherSummaryKey.GAME_MODE_BATTERY ->
+                stringResource(R.string.settings_graphics_phototools_weather_game_mode_battery_notice)
+
+            AuroraWeatherSummaryKey.THERMAL_THROTTLING ->
+                stringResource(R.string.settings_graphics_phototools_weather_thermal_notice)
+
+            AuroraWeatherSummaryKey.CONSTRAINED_TIER ->
+                stringResource(
+                    R.string.settings_graphics_phototools_weather_constrained_notice,
+                    controlCap.auroraWeatherMaxDrops,
+                )
+
+            AuroraWeatherSummaryKey.AVAILABLE -> null
+        }
+        weatherNoticeMessage?.let { noticeMessage ->
+            ThemedInlineStatusBanner(
+                message = noticeMessage,
+                tone = StatusBadgeTone.NEUTRAL,
+                icon = LinkpointIcons.Status.Info,
+                modifier = Modifier.testTag("phototools_weather_cap_notice"),
+            )
+        }
         ThemedFlowActionRow(
             modifier = Modifier.selectableGroup(),
             horizontalSpacing = 6.dp,
@@ -451,9 +487,9 @@ internal fun PhototoolsEnvironmentTabContent(
             for (preset in WeatherPreset.entries) {
                 ThemedChip(
                     selected = weatherSettings.preset == preset,
-                    enabled = !envLockedByRlva,
+                    enabled = weatherControlsEnabled,
                     onClick = {
-                        if (!envLockedByRlva) {
+                        if (weatherControlsEnabled) {
                             host.auroraWeather.setWeatherPreset(preset)
                         }
                     },
@@ -466,9 +502,9 @@ internal fun PhototoolsEnvironmentTabContent(
             ThemedLabeledSlider(
                 label = stringResource(R.string.world_phototools_precipitation_intensity),
                 value = weatherSettings.intensity,
-                enabled = !envLockedByRlva,
+                enabled = weatherControlsEnabled,
                 onValueChange = {
-                    if (!envLockedByRlva) {
+                    if (weatherControlsEnabled) {
                         host.auroraWeather.updateWeatherSettings(weatherSettings.copy(intensity = it))
                     }
                 },
@@ -479,9 +515,9 @@ internal fun PhototoolsEnvironmentTabContent(
             ThemedLabeledSlider(
                 label = stringResource(R.string.world_phototools_wind_strength),
                 value = weatherSettings.windSpeed,
-                enabled = !envLockedByRlva,
+                enabled = weatherControlsEnabled,
                 onValueChange = {
-                    if (!envLockedByRlva) {
+                    if (weatherControlsEnabled) {
                         host.auroraWeather.updateWeatherSettings(weatherSettings.copy(windSpeed = it))
                     }
                 },
@@ -492,9 +528,9 @@ internal fun PhototoolsEnvironmentTabContent(
             ThemedLabeledSlider(
                 label = stringResource(R.string.world_phototools_lightning_activity),
                 value = weatherSettings.lightningFrequency,
-                enabled = !envLockedByRlva,
+                enabled = weatherControlsEnabled,
                 onValueChange = {
-                    if (!envLockedByRlva) {
+                    if (weatherControlsEnabled) {
                         host.auroraWeather.updateWeatherSettings(weatherSettings.copy(lightningFrequency = it))
                     }
                 },
@@ -506,9 +542,9 @@ internal fun PhototoolsEnvironmentTabContent(
                 title = stringResource(R.string.world_phototools_indoor_shelter_title),
                 summary = stringResource(R.string.world_phototools_indoor_shelter_summary),
                 checked = weatherSettings.shelterCullingEnabled,
-                enabled = !envLockedByRlva,
+                enabled = weatherControlsEnabled,
                 onCheckedChange = {
-                    if (!envLockedByRlva) {
+                    if (weatherControlsEnabled) {
                         host.auroraWeather.updateWeatherSettings(weatherSettings.copy(shelterCullingEnabled = it))
                     }
                 },

@@ -609,11 +609,11 @@ fun resolveControlThumbShape(layout: LayoutPack): Shape = when (layout.navChrome
 
     NavChrome.STARGATE_COMMAND -> CutCornerShape(3.dp)
 
-    NavChrome.BOTTOM_TERMINAL -> RoundedCornerShape(2.dp)
-
-    NavChrome.PIP_BOY,
+    NavChrome.BOTTOM_TERMINAL,
     NavChrome.BOTTOM_EDITORIAL,
-    -> RoundedCornerShape(1.dp)
+    -> RoundedCornerShape(2.dp)
+
+    NavChrome.PIP_BOY -> RoundedCornerShape(1.dp)
 
     NavChrome.SKEUOMORPH,
     NavChrome.LCARS_SPLIT_FRAME,
