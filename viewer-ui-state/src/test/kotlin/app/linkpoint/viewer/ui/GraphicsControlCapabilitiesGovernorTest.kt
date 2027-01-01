@@ -354,4 +354,75 @@ class GraphicsControlCapabilitiesGovernorTest {
             assertEquals(1.125f, cap.effectiveLodFactor(1.5f, 0.75f), 0.001f)
         }
     }
+
+    @Test
+    fun `auroraWeather capability gates hard throttling and surfaces constrained drop cap across backends`() {
+        val gles3Status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+        val gles2Status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 2,
+            detectedGlesMinor = 0,
+        )
+        for (status in listOf(filamentStatus, gles3Status, gles2Status)) {
+            val standard = resolveGraphicsControlCapabilities(
+                status = status,
+                deviceTier = DeviceTier.STANDARD,
+            )
+            assertTrue(standard.auroraWeatherEnabled)
+            assertNull(standard.auroraWeatherBadgeKey)
+            assertEquals(AuroraWeatherSummaryKey.AVAILABLE, standard.auroraWeatherSummaryKey)
+            assertEquals(640, standard.auroraWeatherMaxDrops)
+
+            val constrained = resolveGraphicsControlCapabilities(
+                status = status,
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
+            assertTrue(constrained.auroraWeatherEnabled)
+            assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, constrained.auroraWeatherBadgeKey)
+            assertEquals(AuroraWeatherSummaryKey.CONSTRAINED_TIER, constrained.auroraWeatherSummaryKey)
+            assertEquals(256, constrained.auroraWeatherMaxDrops)
+
+            val appBatterySaver = resolveGraphicsControlCapabilities(
+                status = status,
+                deviceTier = DeviceTier.STANDARD,
+                batterySaverEnabled = true,
+            )
+            assertFalse(appBatterySaver.auroraWeatherEnabled)
+            assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, appBatterySaver.auroraWeatherBadgeKey)
+            assertEquals(AuroraWeatherSummaryKey.BATTERY_SAVER, appBatterySaver.auroraWeatherSummaryKey)
+
+            val osPowerSaver = resolveGraphicsControlCapabilities(
+                status = status,
+                deviceTier = DeviceTier.STANDARD,
+                osPowerSaveMode = true,
+            )
+            assertFalse(osPowerSaver.auroraWeatherEnabled)
+            assertEquals(GraphicsCapabilityBadgeKey.OS_POWER_SAVER, osPowerSaver.auroraWeatherBadgeKey)
+            assertEquals(AuroraWeatherSummaryKey.OS_POWER_SAVER, osPowerSaver.auroraWeatherSummaryKey)
+
+            val gameModeBattery = resolveGraphicsControlCapabilities(
+                status = status,
+                deviceTier = DeviceTier.STANDARD,
+                gameModeBattery = true,
+            )
+            assertFalse(gameModeBattery.auroraWeatherEnabled)
+            assertEquals(GraphicsCapabilityBadgeKey.GAME_MODE_BATTERY, gameModeBattery.auroraWeatherBadgeKey)
+            assertEquals(AuroraWeatherSummaryKey.GAME_MODE_BATTERY, gameModeBattery.auroraWeatherSummaryKey)
+
+            val thermal = resolveGraphicsControlCapabilities(
+                status = status,
+                deviceTier = DeviceTier.CONSTRAINED,
+                thermalProtectionActive = true,
+            )
+            assertFalse(thermal.auroraWeatherEnabled)
+            assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, thermal.auroraWeatherBadgeKey)
+            assertEquals(AuroraWeatherSummaryKey.THERMAL_THROTTLING, thermal.auroraWeatherSummaryKey)
+        }
+    }
 }

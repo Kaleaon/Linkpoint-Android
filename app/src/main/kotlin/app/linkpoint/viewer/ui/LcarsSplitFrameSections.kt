@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -38,6 +39,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -61,6 +63,7 @@ import app.linkpoint.viewer.ui.components.LcarsElbowHeader
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.fitLcarsElbowLabelStyle
 import app.linkpoint.viewer.ui.components.rememberLcarsWorldBadgeReservedWidth
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.themedBorder
@@ -710,6 +713,82 @@ private fun LcarsRailDestinationItem(
                     verticalPadding = itemVerticalPadding,
                 ),
             )
+            val itemHorizontalGap = if (isSlimRail) {
+                (density.microSpacing * 0.5f).coerceAtMost(lcars.slimRailItemHorizontalPadding)
+            } else {
+                density.compactSpacing
+            }
+            val activeIndicatorWidth = if (isSlimRail) {
+                lcars.railActiveIndicatorSlimWidth
+            } else {
+                lcars.railActiveIndicatorWideWidth
+            }
+            val labelText = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true)
+            val compactRowSpacing = LocalLinkpointLook.current.densityTokens.microSpacing
+            val baseLabelStyle = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                letterSpacing = if (isCompactSingleRow) lcars.slimRailLabelLetterSpacing else labelLetterSpacing,
+            )
+            val localDensity = LocalDensity.current
+            val textMeasurer = rememberTextMeasurer()
+            val resolvedLabelStyle = if (isSlimRail && labelText.isNotEmpty()) {
+                val activeIndicatorReservedWidth = if (active) {
+                    activeIndicatorWidth + itemHorizontalGap
+                } else {
+                    0.dp
+                }
+                val columnAvailableWidth = (
+                    spineWidth - itemHorizontalPadding - itemEndPadding - activeIndicatorReservedWidth
+                    ).coerceAtLeast(0.dp)
+                val availableLabelWidthDp = if (isCompactSingleRow) {
+                    val badgeReservedWidth = if (badgeCount > 0) {
+                        lcars.subViewBadgeMinSize + compactRowSpacing
+                    } else {
+                        0.dp
+                    }
+                    (columnAvailableWidth - itemIconSize - compactRowSpacing - badgeReservedWidth)
+                        .coerceAtLeast(0.dp)
+                } else {
+                    columnAvailableWidth
+                }
+                val labelMeasureBuffer = lcars.slimRailItemHorizontalPadding
+                val measuredPx = textMeasurer.measure(
+                    text = labelText,
+                    style = baseLabelStyle,
+                    maxLines = 1,
+                    softWrap = false,
+                ).size.width
+                val measuredWidthDp = ceil(measuredPx / localDensity.density).dp + labelMeasureBuffer
+                val fitted = fitLcarsElbowLabelStyle(
+                    style = baseLabelStyle,
+                    measuredWidth = measuredWidthDp,
+                    availableWidth = availableLabelWidthDp,
+                    fontScale = fontScale,
+                )
+                if (fitted != baseLabelStyle && availableLabelWidthDp > 0.dp) {
+                    val remeasuredPx = textMeasurer.measure(
+                        text = labelText,
+                        style = fitted,
+                        maxLines = 1,
+                        softWrap = false,
+                    ).size.width
+                    val remeasuredWidthDp = ceil(remeasuredPx / localDensity.density).dp + labelMeasureBuffer
+                    if (remeasuredWidthDp > availableLabelWidthDp) {
+                        fitLcarsElbowLabelStyle(
+                            style = fitted,
+                            measuredWidth = remeasuredWidthDp,
+                            availableWidth = availableLabelWidthDp,
+                            fontScale = fontScale,
+                        )
+                    } else {
+                        fitted
+                    }
+                } else {
+                    fitted
+                }
+            } else {
+                baseLabelStyle
+            }
             Row(
                 modifier =
                 Modifier
@@ -743,13 +822,7 @@ private fun LcarsRailDestinationItem(
                     )
                     .testTag("nav_tab_${dest.testTagKey}"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(
-                    if (isSlimRail) {
-                        density.microSpacing
-                    } else {
-                        density.compactSpacing
-                    },
-                ),
+                horizontalArrangement = Arrangement.spacedBy(itemHorizontalGap),
             ) {
                 if (active) {
                     val activeIndicatorHeight = if (isCompactSingleRow) {
@@ -759,7 +832,7 @@ private fun LcarsRailDestinationItem(
                     }
                     Box(
                         modifier = Modifier
-                            .width(if (isSlimRail) lcars.railActiveIndicatorSlimWidth else lcars.railActiveIndicatorWideWidth)
+                            .width(activeIndicatorWidth)
                             .heightIn(min = activeIndicatorHeight, max = activeIndicatorHeight)
                             .clip(look.badgeShape)
                             .background(fg)
@@ -776,7 +849,7 @@ private fun LcarsRailDestinationItem(
                     if (isCompactSingleRow) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.End),
+                            horizontalArrangement = Arrangement.spacedBy(compactRowSpacing, Alignment.End),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             ShellTabBadge(
@@ -786,10 +859,8 @@ private fun LcarsRailDestinationItem(
                             )
                             Icon(dest.icon, contentDescription = null, tint = fg, modifier = Modifier.size(itemIconSize))
                             Text(
-                                text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                letterSpacing = lcars.slimRailLabelLetterSpacing,
+                                text = labelText,
+                                style = resolvedLabelStyle,
                                 color = fg,
                                 maxLines = 1,
                                 softWrap = false,
@@ -800,7 +871,7 @@ private fun LcarsRailDestinationItem(
                     } else {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                            horizontalArrangement = Arrangement.spacedBy(compactRowSpacing),
                         ) {
                             ShellTabBadge(
                                 count = badgeCount,
@@ -831,10 +902,8 @@ private fun LcarsRailDestinationItem(
                             )
                         }
                         Text(
-                            text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            letterSpacing = labelLetterSpacing,
+                            text = labelText,
+                            style = resolvedLabelStyle,
                             color = fg,
                             textAlign = TextAlign.End,
                             maxLines = 1,

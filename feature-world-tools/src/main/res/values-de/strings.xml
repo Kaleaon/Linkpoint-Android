@@ -1501,6 +1501,34 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="upload_mic_status_recording">Aufnahme</string>
     <string name="upload_mic_stop">Stopp</string>
     <string name="upload_mic_stop_play">Vorschau stoppen</string>
+    <plurals name="upload_mic_studio_autosplit_summary">
+        <item quantity="one">%1$d Teil (%2$.1f s) · Gesamte Upload-Gebühr L$%3$d</item>
+        <item quantity="other">%1$d Teile (je %2$.1f s) · Gesamte Upload-Gebühr L$%3$d</item>
+    </plurals>
+    <string name="upload_mic_studio_autosplit_title">Automatisches Teilen für Second Life</string>
+    <string name="upload_mic_studio_chunk_label">Teil %1$d · %2$.1f s</string>
+    <string name="upload_mic_studio_copy_lsl">LSL kopieren</string>
+    <string name="upload_mic_studio_elapsed_max">%1$.1f s / %2$.0f s</string>
+    <string name="upload_mic_studio_fade_in">Einblenden</string>
+    <string name="upload_mic_studio_fade_out">Ausblenden</string>
+    <string name="upload_mic_studio_loop">Schleife</string>
+    <string name="upload_mic_studio_lsl_done">Fertig</string>
+    <string name="upload_mic_studio_lsl_preview_title">LSL-Sequenzplayer</string>
+    <string name="upload_mic_studio_lsl_toggle_label">LSL-Sequenzplayer-Skript erzeugen</string>
+    <string name="upload_mic_studio_normalize">Normalisieren</string>
+    <string name="upload_mic_studio_preview_lsl">LSL-Vorschau</string>
+    <plurals name="upload_mic_studio_queue_chunks">
+        <item quantity="one">%1$d Teil einreihen</item>
+        <item quantity="other">%1$d Teile einreihen</item>
+    </plurals>
+    <plurals name="upload_mic_studio_queue_chunks_lsl">
+        <item quantity="one">%1$d Teil + LSL einreihen</item>
+        <item quantity="other">%1$d Teile + LSL einreihen</item>
+    </plurals>
+    <string name="upload_mic_studio_selected_duration">%1$.1f s ausgewählt</string>
+    <string name="upload_mic_studio_subtitle">44,1 kHz Mono-PCM · Second Life / OpenSim</string>
+    <string name="upload_mic_studio_trim_end_a11y">End-Trimmgriff</string>
+    <string name="upload_mic_studio_trim_start_a11y">Start-Trimmgriff</string>
     <string name="upload_mic_use_clip">Aufnahme verwenden</string>
     <string name="upload_pbr_apply_after_upload">Nach dem Hochladen auf die Vorschaufläche anwenden</string>
     <string name="upload_pbr_error_incomplete_texture_set">Unvollständiger bestätigter Textursatz</string>
