@@ -123,69 +123,93 @@ class CatalogVisualSnapshotCompletenessTest {
 
     @Test
     fun sub1440dpDesktopSnapshotSuitesEnforceStrictDesktopThreshold() {
-        val uiTestDir = File(resolveTestKotlinSourceDirectory(), "app/linkpoint/viewer/ui")
-
-        val registrySource = File(uiTestDir, "VisualSnapshotSuiteRegistry.kt").readText()
-        assertTrue(
-            "VisualSnapshotTestSupport.captureAndCollectCatalogViolations must default roborazziOptions to defaultSnapshotOptionsForViewport(config.viewportWidthDp)",
-            registrySource.contains(
-                "roborazziOptions: RoborazziOptions = defaultSnapshotOptionsForViewport(config.viewportWidthDp)",
-            ),
+        assertSame(
+            "1440dp desktop viewports must default to DESKTOP_COMPARE_OPTIONS",
+            VisualSnapshotTestSupport.DESKTOP_COMPARE_OPTIONS,
+            VisualSnapshotTestSupport.defaultCompareOptionsForViewport(1440f),
+        )
+        assertSame(
+            "Sub-1440dp non-desktop viewports must default to DEFAULT_COMPARE_OPTIONS",
+            VisualSnapshotTestSupport.DEFAULT_COMPARE_OPTIONS,
+            VisualSnapshotTestSupport.defaultCompareOptionsForViewport(1280f),
         )
 
-        val layoutPackSource = File(uiTestDir, "LayoutPackMatrixVisualSnapshotTest.kt").readText()
-        val desktop1280Block = layoutPackSource.substringAfter("fun all21LayoutPacksDesktop1280dpChatSnapshotsAndInvariants()")
-        assertTrue(
-            "LayoutPackMatrixVisualSnapshotTest.all21LayoutPacksDesktop1280dpChatSnapshotsAndInvariants must pass DESKTOP_SNAPSHOT_OPTIONS",
-            desktop1280Block.contains("roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS"),
+        val expectedLayoutPackDesktopSnapshots = LayoutPacks.ALL.map { pack ->
+            LayoutPackVisualSnapshotSpec.snapshotFileName(
+                packKey = pack.key,
+                bucket = LayoutPackVisualSnapshotSpec.BUCKET_DESKTOP_1280DP_CHAT,
+            )
+        }
+        assertEquals(21, expectedLayoutPackDesktopSnapshots.size)
+        for (fileName in expectedLayoutPackDesktopSnapshots) {
+            assertSame(
+                "LayoutPackVisualSnapshotSpec.$fileName must resolve to DESKTOP_COMPARE_OPTIONS at 1280dp",
+                VisualSnapshotTestSupport.DESKTOP_COMPARE_OPTIONS,
+                LayoutPackVisualSnapshotSpec.compareOptionsForSnapshot(fileName, viewportWidthDp = 1280f),
+            )
+        }
+        val phoneLayoutPackFile = LayoutPackVisualSnapshotSpec.snapshotFileName(
+            packKey = LayoutPacks.ALL.first().key,
+            bucket = LayoutPackVisualSnapshotSpec.BUCKET_PHONE_360DP,
+        )
+        assertSame(
+            "Non-desktop layout-pack snapshot $phoneLayoutPackFile must keep DEFAULT_COMPARE_OPTIONS",
+            VisualSnapshotTestSupport.DEFAULT_COMPARE_OPTIONS,
+            LayoutPackVisualSnapshotSpec.compareOptionsForSnapshot(phoneLayoutPackFile, viewportWidthDp = 360f),
         )
 
-        val overlaySource = File(uiTestDir, "OverlayAndDesktopVisualSnapshotTest.kt").readText()
         val overlayDesktopSnapshots = listOf(
-            "SNAPSHOT_DESKTOP_DARK",
-            "SNAPSHOT_DESKTOP_LIGHT",
-            "SNAPSHOT_DESKTOP_MAC_AQUA_LIGHT",
-            "SNAPSHOT_DESKTOP_MAC_AQUA_DARK",
-            "SNAPSHOT_DESKTOP_STARGATE",
+            OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_DESKTOP_DARK,
+            OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_DESKTOP_LIGHT,
+            OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_DESKTOP_MAC_AQUA_LIGHT,
+            OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_DESKTOP_MAC_AQUA_DARK,
+            OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_DESKTOP_STARGATE,
         )
-        for (snapshotConst in overlayDesktopSnapshots) {
-            val callSite = overlaySource.substringAfter("fileName = OverlayAndDesktopVisualSnapshotSpec.$snapshotConst").substringBefore(")")
-            assertTrue(
-                "OverlayAndDesktopVisualSnapshotTest.$snapshotConst must pass DESKTOP_SNAPSHOT_OPTIONS",
-                callSite.contains("roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS"),
+        for (fileName in overlayDesktopSnapshots) {
+            assertSame(
+                "OverlayAndDesktopVisualSnapshotSpec.$fileName must resolve to DESKTOP_COMPARE_OPTIONS at 1024dp",
+                VisualSnapshotTestSupport.DESKTOP_COMPARE_OPTIONS,
+                OverlayAndDesktopVisualSnapshotSpec.compareOptionsForSnapshot(fileName, viewportWidthDp = 1024f),
             )
         }
 
-        val lcarsSource = File(uiTestDir, "LcarsVisualSnapshotTest.kt").readText()
         val lcarsDesktopSnapshots = listOf(
-            "SNAPSHOT_TABLET_TNG_DESKTOP_WORKSPACE",
-            "SNAPSHOT_TABLET_TNG_DESKTOP_WORKSPACE_RTL_SCALED",
-            "SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER",
-            "SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER_FONT_SCALE_150",
-            "SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER_FONT_SCALE_200",
-            "SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER_RTL",
-            "SNAPSHOT_TABLET_TNG_DESKTOP_CAMERA_HUD",
-            "SNAPSHOT_TABLET_TNG_DESKTOP_CAMERA_HUD_HIGH_CONTRAST",
+            LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_WORKSPACE,
+            LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_WORKSPACE_RTL_SCALED,
+            LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER,
+            LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER_FONT_SCALE_150,
+            LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER_FONT_SCALE_200,
+            LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER_RTL,
+            LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_CAMERA_HUD,
+            LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_CAMERA_HUD_HIGH_CONTRAST,
         )
-        for (snapshotConst in lcarsDesktopSnapshots) {
-            val callSite = lcarsSource.substringAfter("fileName = LcarsVisualSnapshotSpec.$snapshotConst").substringBefore(")")
-            assertTrue(
-                "LcarsVisualSnapshotTest.$snapshotConst must pass DESKTOP_SNAPSHOT_OPTIONS",
-                callSite.contains("roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS"),
+        for (fileName in lcarsDesktopSnapshots) {
+            assertSame(
+                "LcarsVisualSnapshotSpec.$fileName must resolve to DESKTOP_COMPARE_OPTIONS at 1024dp",
+                VisualSnapshotTestSupport.DESKTOP_COMPARE_OPTIONS,
+                LcarsVisualSnapshotSpec.compareOptionsForSnapshot(fileName, viewportWidthDp = 1024f),
             )
         }
 
-        val m3Source = File(uiTestDir, "M3ExpressiveVisualSnapshotTest.kt").readText()
         val m3DesktopSnapshots = listOf(
-            "SNAPSHOT_TABLET_MATERIAL_DARK_DESKTOP_WORKSPACE",
-            "SNAPSHOT_TABLET_MATERIAL_DARK_HIGH_CONTRAST_DESKTOP_WORKSPACE",
-            "SNAPSHOT_TABLET_MATERIAL_LIGHT_DESKTOP_WORKSPACE",
+            M3ExpressiveVisualSnapshotSpec.SNAPSHOT_TABLET_MATERIAL_DARK_DESKTOP_WORKSPACE,
+            M3ExpressiveVisualSnapshotSpec.SNAPSHOT_TABLET_MATERIAL_DARK_HIGH_CONTRAST_DESKTOP_WORKSPACE,
+            M3ExpressiveVisualSnapshotSpec.SNAPSHOT_TABLET_MATERIAL_LIGHT_DESKTOP_WORKSPACE,
         )
-        for (snapshotConst in m3DesktopSnapshots) {
-            val callSite = m3Source.substringAfter("fileName = M3ExpressiveVisualSnapshotSpec.$snapshotConst").substringBefore(")")
+        for (fileName in m3DesktopSnapshots) {
+            assertSame(
+                "M3ExpressiveVisualSnapshotSpec.$fileName must resolve to DESKTOP_COMPARE_OPTIONS at 1024dp",
+                VisualSnapshotTestSupport.DESKTOP_COMPARE_OPTIONS,
+                M3ExpressiveVisualSnapshotSpec.compareOptionsForSnapshot(fileName, viewportWidthDp = 1024f),
+            )
+        }
+
+        for (suite in VisualSnapshotSuiteRegistry.ALL_SUITES) {
+            val expectedSet = suite.expectedSnapshotFileNames.toSet()
+            val invalidStrictEntries = suite.strictDesktopSnapshotFileNames.filter { it !in expectedSet }
             assertTrue(
-                "M3ExpressiveVisualSnapshotTest.$snapshotConst must pass DESKTOP_SNAPSHOT_OPTIONS",
-                callSite.contains("roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS"),
+                "Suite '${suite.suiteClassName}' declared unknown strictDesktopSnapshotFileNames: $invalidStrictEntries",
+                invalidStrictEntries.isEmpty(),
             )
         }
     }
@@ -1307,7 +1331,7 @@ class CatalogVisualSnapshotCompletenessTest {
             val suites = files.mapTo(linkedSetOf()) { resolveSnapshotSuiteName(it.name) }
             if (suites.size < 2) continue
             val fileNames = files.mapTo(linkedSetOf()) { it.name }
-            if (fileNames in allowedCanonicalAnchors) continue
+            if (allowedCanonicalAnchors.any { anchor -> fileNames.all { it in anchor } }) continue
             val details = files.joinToString(", ") { "${resolveSnapshotSuiteName(it.name)}:${it.name}" }
             issues += "cross-suite duplicate sha256=${hash.take(12)}: $details"
         }

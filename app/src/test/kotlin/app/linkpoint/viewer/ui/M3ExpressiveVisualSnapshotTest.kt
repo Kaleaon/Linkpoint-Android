@@ -192,6 +192,12 @@ object M3ExpressiveVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     override val expectedSnapshotFileNames: List<String>
         get() = REQUIRED_SNAPSHOTS
 
+    override val strictDesktopSnapshotFileNames: Set<String> = linkedSetOf(
+        SNAPSHOT_TABLET_MATERIAL_DARK_DESKTOP_WORKSPACE,
+        SNAPSHOT_TABLET_MATERIAL_DARK_HIGH_CONTRAST_DESKTOP_WORKSPACE,
+        SNAPSHOT_TABLET_MATERIAL_LIGHT_DESKTOP_WORKSPACE,
+    )
+
     override fun ownsSnapshotFile(fileName: String): Boolean = fileName.startsWith("m3_expressive_")
 }
 
@@ -291,7 +297,8 @@ class M3ExpressiveVisualSnapshotTest {
             filePath = snapshotOutputPath(fileName),
             useDialogRootIfPresent = useDialogRootIfPresent,
             fontScale = fontScale,
-            roborazziOptions = roborazziOptions,
+            roborazziOptions = roborazziOptions
+                ?: M3ExpressiveVisualSnapshotSpec.strictDesktopRoborazziOptionsOrNull(fileName),
         )
     }
 

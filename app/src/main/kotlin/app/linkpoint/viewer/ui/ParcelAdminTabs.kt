@@ -230,6 +230,7 @@ internal fun ParcelAdminScreenState.MediaTabContent(
                     containerColor = if (isMusicActive) contentCs.primaryContainer else contentCs.surfaceContainerHigh,
                     contentColor = if (isMusicActive) contentCs.onPrimaryContainer else contentCs.onSurfaceVariant,
                     useDefaultBorder = false,
+                    allowBorderlessInBrutalist = false,
                     modifier = Modifier
                         .semantics(mergeDescendants = true) {}
                         .testTag("parcel_audio_status_badge"),
@@ -362,100 +363,120 @@ internal fun ParcelAdminScreenState.MediaTabContent(
         }
     }
 
-    ParcelSharedMediaCard(
-        host = host,
-        parcel = p,
-        activeDraft = activeDraft,
-        canManage = canManage,
-        isMediaObscuredForVisitor = isMediaObscuredForVisitor,
-        canReloadMedia = canReloadMedia,
-        externalMediaUrl = externalMediaUrl,
-        onMediaUrlChange = { draft = activeDraft.withMediaUrl(it) },
-        onReloadMedia = {
-            host.parcelAudio.reloadMedia()
-            if (isConnected) {
-                val bounds = parcelRetryBoundsForPosition(host.session.agentPosition.value)
-                val _ = runCatching {
-                    host.session.requestParcelProperties(
-                        west = bounds.west,
-                        south = bounds.south,
-                        east = bounds.east,
-                        north = bounds.north,
-                        snapSelection = false,
-                        intent = ParcelPropertiesRequestIntent.CURRENT_PARCEL_REFRESH,
-                    )
-                }
-            }
-            retryAction = null
-            actionFeedback = AsyncActionFeedback.Success(
-                ctx.getString(R.string.parcel_media_reloaded_feedback),
-            )
-        },
-        onOpenSharedMedia = {
-            val safeUrl =
-                if (isMediaObscuredForVisitor) {
-                    null
-                } else {
-                    validatedExternalParcelMediaUrl(activeDraft.mediaUrl)
-                }
-            if (safeUrl != null) {
-                val _ =
-                    runCatching {
-                        ctx.startActivity(
-                            Intent(
-                                Intent.ACTION_VIEW,
-                                safeUrl.toUri(),
-                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    var sharedMediaExpanded by rememberSaveable {
+        mutableStateOf(isParcelEstateSectionDefaultExpanded(ParcelEstateSectionIds.PARCEL_SHARED_MEDIA))
+    }
+    val hasSharedMediaOverride =
+        activeDraft.mediaUrl.isNotBlank() ||
+            activeDraft.mediaTextureId != null ||
+            activeDraft.obscureMedia ||
+            activeDraft.obscureMusic
+    ThemedAccordionSection(
+        title = stringResource(R.string.parcel_shared_media_title),
+        expanded = sharedMediaExpanded,
+        onToggle = { sharedMediaExpanded = !sharedMediaExpanded },
+        count = if (canManage) 3 else 1,
+        hasActiveOverride = hasSharedMediaOverride,
+        modifier = Modifier.testTag("parcel_shared_media_accordion"),
+        containerModifier = Modifier
+            .fillMaxWidth()
+            .testTag("parcel_shared_media_card"),
+    ) {
+        ParcelSharedMediaCard(
+            host = host,
+            parcel = p,
+            activeDraft = activeDraft,
+            canManage = canManage,
+            isMediaObscuredForVisitor = isMediaObscuredForVisitor,
+            canReloadMedia = canReloadMedia,
+            externalMediaUrl = externalMediaUrl,
+            onMediaUrlChange = { draft = activeDraft.withMediaUrl(it) },
+            onReloadMedia = {
+                host.parcelAudio.reloadMedia()
+                if (isConnected) {
+                    val bounds = parcelRetryBoundsForPosition(host.session.agentPosition.value)
+                    val _ = runCatching {
+                        host.session.requestParcelProperties(
+                            west = bounds.west,
+                            south = bounds.south,
+                            east = bounds.east,
+                            north = bounds.north,
+                            snapSelection = false,
+                            intent = ParcelPropertiesRequestIntent.CURRENT_PARCEL_REFRESH,
                         )
                     }
-            }
-        },
-    )
-
-    if (canManage) {
-        ParcelMediaConfigCard(
-            host = host,
-            draft = activeDraft,
-            canManage = canManage,
-            hasParcelPropertiesUpdateCap = hasParcelPropertiesUpdateCap,
-            onDraftChange = { draft = it },
-            onChooseTexture = { activeTexturePickerTarget = ParcelTexturePickerTarget.MEDIA_TEXTURE },
-        )
-        ParcelAudioPrivacyCard(
-            draft = activeDraft,
-            canManage = canManage,
-            hasParcelPropertiesUpdateCap = hasParcelPropertiesUpdateCap,
-            onDraftChange = { draft = it },
-        )
-        ThemedButton(
-            onClick = {
-                saveParcelProperties(
-                    action = ParcelSaveAction.MEDIA,
-                    updateFlags =
-                    ParcelUpdateFlags.MUSIC_URL or
-                        ParcelUpdateFlags.MEDIA_URL or
-                        ParcelUpdateFlags.MEDIA_ID or
-                        ParcelUpdateFlags.MEDIA_AUTO_SCALE or
-                        ParcelUpdateFlags.PARCEL_FLAGS,
-                    confirmedMessageRes = R.string.settings_parcel_admin_saved_confirmed,
+                }
+                retryAction = null
+                actionFeedback = AsyncActionFeedback.Success(
+                    ctx.getString(R.string.parcel_media_reloaded_feedback),
                 )
             },
-            enabled = !saving,
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("parcel_save_media"),
-        ) {
-            if (savingAction == ParcelSaveAction.MEDIA) {
-                CrystalLoader(
-                    modifier = Modifier.size(16.dp).testTag("parcel_save_media_progress"),
-                    variant = CrystalLoaderVariant.Inline,
-                    bounded = true,
-                )
-                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+            onOpenSharedMedia = {
+                val safeUrl =
+                    if (isMediaObscuredForVisitor) {
+                        null
+                    } else {
+                        validatedExternalParcelMediaUrl(activeDraft.mediaUrl)
+                    }
+                if (safeUrl != null) {
+                    val _ =
+                        runCatching {
+                            ctx.startActivity(
+                                Intent(
+                                    Intent.ACTION_VIEW,
+                                    safeUrl.toUri(),
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }
+                }
+            },
+        )
+
+        if (canManage) {
+            ParcelMediaConfigCard(
+                host = host,
+                draft = activeDraft,
+                canManage = canManage,
+                hasParcelPropertiesUpdateCap = hasParcelPropertiesUpdateCap,
+                onDraftChange = { draft = it },
+                onChooseTexture = { activeTexturePickerTarget = ParcelTexturePickerTarget.MEDIA_TEXTURE },
+            )
+            ParcelAudioPrivacyCard(
+                draft = activeDraft,
+                canManage = canManage,
+                hasParcelPropertiesUpdateCap = hasParcelPropertiesUpdateCap,
+                onDraftChange = { draft = it },
+            )
+            ThemedButton(
+                onClick = {
+                    saveParcelProperties(
+                        action = ParcelSaveAction.MEDIA,
+                        updateFlags =
+                        ParcelUpdateFlags.MUSIC_URL or
+                            ParcelUpdateFlags.MEDIA_URL or
+                            ParcelUpdateFlags.MEDIA_ID or
+                            ParcelUpdateFlags.MEDIA_AUTO_SCALE or
+                            ParcelUpdateFlags.PARCEL_FLAGS,
+                        confirmedMessageRes = R.string.settings_parcel_admin_saved_confirmed,
+                    )
+                },
+                enabled = !saving,
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("parcel_save_media"),
+            ) {
+                if (savingAction == ParcelSaveAction.MEDIA) {
+                    CrystalLoader(
+                        modifier = Modifier.size(16.dp).testTag("parcel_save_media_progress"),
+                        variant = CrystalLoaderVariant.Inline,
+                        bounded = true,
+                    )
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+                }
+                Text(stringResource(R.string.settings_parcel_admin_save_parcel_changes))
             }
-            Text(stringResource(R.string.settings_parcel_admin_save_parcel_changes))
         }
     }
 }

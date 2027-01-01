@@ -11,118 +11,51 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 object LayoutPacks {
     // Build-time generated canonical layout packs from linkpoint-design (21)
 
-    val POLISHED: LayoutPack = CanonicalLayoutPacks.POLISHED.copy(
-        desktopAdaptation = POLISHED_DESKTOP_ADAPTATION,
-    )
+    val POLISHED: LayoutPack = CanonicalLayoutPacks.POLISHED
 
-    val ORBITAL: LayoutPack = CanonicalLayoutPacks.ORBITAL.copy(
-        desktopAdaptation = ORBITAL_DESKTOP_ADAPTATION,
-    )
+    val ORBITAL: LayoutPack = CanonicalLayoutPacks.ORBITAL
 
-    val COMPACT: LayoutPack = CanonicalLayoutPacks.COMPACT.copy(
-        desktopAdaptation = COMPACT_DESKTOP_ADAPTATION,
-    )
+    val COMPACT: LayoutPack = CanonicalLayoutPacks.COMPACT
 
     val STARGATE: LayoutPack = CanonicalLayoutPacks.STARGATE
 
-    val WINAMP: LayoutPack = CanonicalLayoutPacks.WINAMP.copy(
-        desktopAdaptation = WINAMP_DESKTOP_ADAPTATION,
-    )
+    val WINAMP: LayoutPack = CanonicalLayoutPacks.WINAMP
 
-    val PSP_XMB: LayoutPack = CanonicalLayoutPacks.PSP_XMB.copy(
-        desktopAdaptation = PSP_XMB_DESKTOP_ADAPTATION,
-    )
+    val PSP_XMB: LayoutPack = CanonicalLayoutPacks.PSP_XMB
 
-    val MAC_AQUA: LayoutPack = CanonicalLayoutPacks.MAC_AQUA.copy(
-        desktopAdaptation = MAC_AQUA_DESKTOP_ADAPTATION,
-    )
+    val MAC_AQUA: LayoutPack = CanonicalLayoutPacks.MAC_AQUA
 
-    val TERMINAL: LayoutPack = CanonicalLayoutPacks.TERMINAL.copy(
-        desktopAdaptation = TERMINAL_DESKTOP_ADAPTATION,
-    )
+    val TERMINAL: LayoutPack = CanonicalLayoutPacks.TERMINAL
 
-    val PIP_BOY: LayoutPack = CanonicalLayoutPacks.PIP_BOY.copy(
-        desktopAdaptation = PIP_BOY_DESKTOP_ADAPTATION,
-    )
+    val PIP_BOY: LayoutPack = CanonicalLayoutPacks.PIP_BOY
 
-    val SWISS: LayoutPack = CanonicalLayoutPacks.SWISS.copy(
-        desktopAdaptation = SWISS_DESKTOP_ADAPTATION,
-    )
+    val SWISS: LayoutPack = CanonicalLayoutPacks.SWISS
 
-    val BRUTALIST: LayoutPack = CanonicalLayoutPacks.BRUTALIST.copy(
-        desktopAdaptation = BRUTALIST_DESKTOP_ADAPTATION,
-    )
+    val BRUTALIST: LayoutPack = CanonicalLayoutPacks.BRUTALIST
 
-    val SKEUOMORPH: LayoutPack = CanonicalLayoutPacks.SKEUOMORPH.copy(
-        desktopAdaptation = SKEUOMORPH_DESKTOP_ADAPTATION,
-    )
+    val SKEUOMORPH: LayoutPack = CanonicalLayoutPacks.SKEUOMORPH
 
-    val LCARS: LayoutPack = CanonicalLayoutPacks.LCARS.copy(
-        desktopAdaptation = LCARS_DESKTOP_ADAPTATION,
-    )
+    val LCARS: LayoutPack = CanonicalLayoutPacks.LCARS
 
-    val METRO: LayoutPack = CanonicalLayoutPacks.METRO.copy(
-        desktopAdaptation = METRO_DESKTOP_ADAPTATION,
-    )
+    val METRO: LayoutPack = CanonicalLayoutPacks.METRO
 
-    val FRUTIGER_AERO: LayoutPack = CanonicalLayoutPacks.FRUTIGER_AERO.copy(
-        desktopAdaptation = FRUTIGER_AERO_DESKTOP_ADAPTATION,
-    )
+    val FRUTIGER_AERO: LayoutPack = CanonicalLayoutPacks.FRUTIGER_AERO
 
-    val RULE_RAIL: LayoutPack = CanonicalLayoutPacks.RULE_RAIL.copy(
-        desktopAdaptation = ART_DECO_DESKTOP_ADAPTATION,
-    )
+    val RULE_RAIL: LayoutPack = CanonicalLayoutPacks.RULE_RAIL
 
-    val PRESS: LayoutPack = CanonicalLayoutPacks.PRESS.copy(
-        desktopAdaptation = PRESS_DESKTOP_ADAPTATION,
-    )
+    val PRESS: LayoutPack = CanonicalLayoutPacks.PRESS
 
-    val LIQUID_GLASS: LayoutPack = CanonicalLayoutPacks.LIQUID_GLASS.copy(
-        desktopAdaptation = requireNotNull(paletteLiquidGlass().desktopAdaptation) {
-            "Canonical liquid_glass palette must define desktopAdaptation"
-        },
-    )
+    val LIQUID_GLASS: LayoutPack = CanonicalLayoutPacks.LIQUID_GLASS
 
-    val M3_EXPRESSIVE: LayoutPack = CanonicalLayoutPacks.M3_EXPRESSIVE.copy(
-        desktopAdaptation = M3_EXPRESSIVE_DESKTOP_ADAPTATION,
-    )
+    val M3_EXPRESSIVE: LayoutPack = CanonicalLayoutPacks.M3_EXPRESSIVE
 
-    val CYBERPUNK: LayoutPack = CanonicalLayoutPacks.CYBERPUNK.copy(
-        desktopAdaptation = CYBERPUNK_DESKTOP_ADAPTATION,
-    )
+    val CYBERPUNK: LayoutPack = CanonicalLayoutPacks.CYBERPUNK
 
-    val WIN95: LayoutPack = CanonicalLayoutPacks.WIN95.copy(
-        desktopAdaptation = WIN95_DESKTOP_ADAPTATION,
-    )
+    val WIN95: LayoutPack = CanonicalLayoutPacks.WIN95
     val RETRO_OS: LayoutPack = WIN95
 
     /** All 21 canonical layout packs from linkpoint-design. */
-    val ALL: List<LayoutPack> = CanonicalLayoutPacks.ALL.map { pack ->
-        when (pack.key) {
-            POLISHED.key -> POLISHED
-            ORBITAL.key -> ORBITAL
-            COMPACT.key -> COMPACT
-            STARGATE.key -> STARGATE
-            WINAMP.key -> WINAMP
-            PSP_XMB.key -> PSP_XMB
-            MAC_AQUA.key -> MAC_AQUA
-            TERMINAL.key -> TERMINAL
-            PIP_BOY.key -> PIP_BOY
-            SWISS.key -> SWISS
-            BRUTALIST.key -> BRUTALIST
-            SKEUOMORPH.key -> SKEUOMORPH
-            LCARS.key -> LCARS
-            METRO.key -> METRO
-            FRUTIGER_AERO.key -> FRUTIGER_AERO
-            RULE_RAIL.key -> RULE_RAIL
-            PRESS.key -> PRESS
-            LIQUID_GLASS.key -> LIQUID_GLASS
-            M3_EXPRESSIVE.key -> M3_EXPRESSIVE
-            CYBERPUNK.key -> CYBERPUNK
-            WIN95.key -> WIN95
-            else -> pack
-        }
-    }
+    val ALL: List<LayoutPack> = CanonicalLayoutPacks.ALL
     val DEFAULT: LayoutPack = M3_EXPRESSIVE
 
     /** Canonical layout keys sourced from linkpoint-design. */

@@ -289,6 +289,39 @@ fun Prefs.setNotificationChannelRevision(channelId: String, revision: Int) {
     editPrefs { putInt("${Prefs.KEY_NOTIFY_REVISION_PREFIX}$channelId", revision.coerceAtLeast(1)) }
 }
 
+/** Per-account notification channel revision map (`channelId -> revision >= 1`) stored under [Prefs.KEY_ACCOUNT_NOTIFY_REVISION_PREFIX]. */
+fun Prefs.accountNotificationChannelRevisions(accountScope: String): Map<String, Int> {
+    val safeScope = ChatLogStore.sanitizeKey(accountScope)
+    if (safeScope.isEmpty()) return emptyMap()
+    val raw = sp.getString("${Prefs.KEY_ACCOUNT_NOTIFY_REVISION_PREFIX}$safeScope", null).orEmpty()
+    if (raw.isBlank()) return emptyMap()
+    val out = LinkedHashMap<String, Int>()
+    for (entry in raw.split(',')) {
+        val idx = entry.indexOf('=')
+        if (idx <= 0) continue
+        val channelId = entry.substring(0, idx).trim()
+        val rev = entry.substring(idx + 1).trim().toIntOrNull()?.coerceAtLeast(1) ?: continue
+        if (channelId.isNotEmpty()) {
+            out[channelId] = rev
+        }
+    }
+    return out
+}
+
+/** Active Android NotificationChannel revision counter (>= 1) for [channelId] within [accountScope]. */
+fun Prefs.accountNotificationChannelRevision(accountScope: String, channelId: String): Int = accountNotificationChannelRevisions(accountScope)[channelId.trim()] ?: 1
+
+/** Persists the active Android NotificationChannel revision counter (>= 1) for [channelId] within [accountScope]. */
+fun Prefs.setAccountNotificationChannelRevision(accountScope: String, channelId: String, revision: Int) {
+    val safeScope = ChatLogStore.sanitizeKey(accountScope)
+    val cleanChannel = channelId.trim()
+    if (safeScope.isEmpty() || cleanChannel.isEmpty()) return
+    val updated = LinkedHashMap(accountNotificationChannelRevisions(accountScope))
+    updated[cleanChannel] = revision.coerceAtLeast(1)
+    val encoded = updated.entries.joinToString(",") { "${it.key}=${it.value}" }
+    editPrefs { putString("${Prefs.KEY_ACCOUNT_NOTIFY_REVISION_PREFIX}$safeScope", encoded) }
+}
+
 /**
  * Device-local set of superseded Android `NotificationChannel` IDs awaiting deferred deletion
  * once `NotificationManager.getActiveNotifications()` shows no active alert or bubble using them.
@@ -312,6 +345,33 @@ fun Prefs.setRetiredNotificationChannelIds(channelIds: Set<String>) {
             remove(Prefs.KEY_RETIRED_NOTIFICATION_CHANNELS)
         } else {
             putStringSet(Prefs.KEY_RETIRED_NOTIFICATION_CHANNELS, cleaned)
+        }
+    }
+}
+
+/**
+ * Device-local set of retired Android `NotificationChannelGroup` IDs awaiting deferred deletion
+ * once no active notification references any channel belonging to that group.
+ * Excluded from Auto Backup and manual settings exports via [PrefsKeyRegistry.EXCLUDED_EXACT_KEYS].
+ */
+fun Prefs.retiredNotificationChannelGroupIds(): Set<String> = sp.getStringSet(Prefs.KEY_RETIRED_NOTIFICATION_CHANNEL_GROUPS, emptySet())
+    ?.asSequence()
+    ?.map { it.trim() }
+    ?.filter { it.isNotEmpty() }
+    ?.toSet()
+    .orEmpty()
+
+/** Replaces the device-local queue of retired Android `NotificationChannelGroup` IDs. */
+fun Prefs.setRetiredNotificationChannelGroupIds(groupIds: Set<String>) {
+    val cleaned = groupIds.asSequence()
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .toCollection(LinkedHashSet())
+    editPrefs {
+        if (cleaned.isEmpty()) {
+            remove(Prefs.KEY_RETIRED_NOTIFICATION_CHANNEL_GROUPS)
+        } else {
+            putStringSet(Prefs.KEY_RETIRED_NOTIFICATION_CHANNEL_GROUPS, cleaned)
         }
     }
 }

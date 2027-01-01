@@ -1879,6 +1879,37 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
+    fun pressControlThumbShapeMatchesTwoDpMicroRadiusWhilePipBoyRemainsOneDp() {
+        val palette = Palettes.ALL.first()
+        val press = LayoutPacks.PRESS
+        val pipBoy = LayoutPacks.PIP_BOY
+
+        val resolvedPress = LookResolver.resolve(
+            press,
+            buildLinkpointColorScheme(palette, press),
+            buildLinkpointExtraColors(palette, press),
+        )
+        val resolvedPipBoy = LookResolver.resolve(
+            pipBoy,
+            buildLinkpointColorScheme(palette, pipBoy),
+            buildLinkpointExtraColors(palette, pipBoy),
+        )
+
+        assertEquals(RoundedCornerShape(2.dp), LookResolver.controlThumbShapeFor(press))
+        assertEquals(RoundedCornerShape(2.dp), resolvedPress.controlThumbShape)
+        assertEquals(RoundedCornerShape(2.dp), LookResolver.controlTrackShapeFor(press))
+        assertEquals(RoundedCornerShape(2.dp), resolvedPress.controlTrackShape)
+        assertEquals(RoundedCornerShape(2.dp), LookResolver.checkboxShapeFor(press))
+        assertEquals(RoundedCornerShape(2.dp), resolvedPress.checkboxShape)
+        assertEquals(RoundedCornerShape(2.dp), LookResolver.radioShapeFor(press))
+        assertEquals(RoundedCornerShape(2.dp), resolvedPress.radioShape)
+        assertEquals(CircleShape, LookResolver.avatarClipShapeFor(press))
+
+        assertEquals(RoundedCornerShape(1.dp), LookResolver.controlThumbShapeFor(pipBoy))
+        assertEquals(RoundedCornerShape(1.dp), resolvedPipBoy.controlThumbShape)
+    }
+
+    @Test
     fun terminalAndPipBoySegmentedBlockStrokeScalesWithControlBorderWidth() {
         val palette = Palettes.ALL.first()
         val terminal = LayoutPacks.TERMINAL
@@ -3330,8 +3361,10 @@ class LookTokenAndControlContractTest {
                 assertEquals("$tag cardSurface must match FROSTED", frostedLook.cardSurface, softLook.cardSurface)
                 assertEquals("$tag tileSurface must match FROSTED", frostedLook.tileSurface, softLook.tileSurface)
                 assertEquals("$tag panelSurface must match FROSTED", frostedLook.panelSurface, softLook.panelSurface)
-                assertEquals("$tag cardElevation must be 6.dp", 6.dp, softLook.cardElevation)
-                assertEquals("$tag cardElevation must match FROSTED", frostedLook.cardElevation, softLook.cardElevation)
+                val expectedSoftElevation = if (pack.navChrome == NavChrome.ORBITAL_HUD) 8.dp else 4.dp
+                assertEquals("$tag cardElevation must be $expectedSoftElevation", expectedSoftElevation, softLook.cardElevation)
+                assertEquals("$tag FROSTED cardElevation must remain 6.dp", 6.dp, frostedLook.cardElevation)
+                assertEquals("$tag CardStyle.SOFT cardAccentBarWidth must be 3.dp", 3.dp, softLook.cardAccentBarWidth)
                 assertNotNull("$tag CardStyle.SOFT must enforce >= 1.dp cardBorder floor", softLook.cardBorder)
                 assertNotNull("$tag CardStyle.SOFT must enforce >= 1.dp panelBorder floor", softLook.panelBorder)
                 assertTrue(
@@ -3376,8 +3409,10 @@ class LookTokenAndControlContractTest {
                 assertTrue("$tag panelBorder.width must enforce >= 1.dp floor", panelBorder.width >= 1.dp)
                 assertEquals("$tag cardBorder.width must equal FROSTED", frostedCardBorder.width, cardBorder.width)
                 assertEquals("$tag panelBorder.width must equal FROSTED", frostedPanelBorder.width, panelBorder.width)
-                assertEquals("$tag cardElevation must be 6.dp", 6.dp, softLook.cardElevation)
-                assertEquals("$tag cardElevation must equal FROSTED", frostedLook.cardElevation, softLook.cardElevation)
+                val expectedSoftElevation = if (pack.navChrome == NavChrome.ORBITAL_HUD) 8.dp else 4.dp
+                assertEquals("$tag cardElevation must be $expectedSoftElevation", expectedSoftElevation, softLook.cardElevation)
+                assertEquals("$tag FROSTED cardElevation must remain 6.dp", 6.dp, frostedLook.cardElevation)
+                assertEquals("$tag cardAccentBarWidth must be 3.dp", 3.dp, softLook.cardAccentBarWidth)
             }
         }
     }

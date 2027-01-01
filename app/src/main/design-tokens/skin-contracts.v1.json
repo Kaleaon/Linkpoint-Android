@@ -1,16 +1,16 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/skin-contracts-schema.v1.json",
   "schemaVersion": 1,
-  "sourceCommit": "bc20458f12e6dc16cd959977c507f8ddc2514ddb",
-  "contentHash": "sha256:a9c96669ff07a8810f6f1da8931f80063f1778abd508d91336652b1af8cc44f5",
-  "sourceContentHash": "sha256:a9c96669ff07a8810f6f1da8931f80063f1778abd508d91336652b1af8cc44f5",
+  "sourceCommit": "4a4430d3aebebea7f17fdf27ef47d46a77f883b9",
+  "contentHash": "sha256:6b4344cfcbae0dbf7120d6cad651d1775bfa788fceed71ddc25ca95ced82bc12",
+  "sourceContentHash": "sha256:6b4344cfcbae0dbf7120d6cad651d1775bfa788fceed71ddc25ca95ced82bc12",
   "metadata": {
     "id": "linkpoint-skin-contracts",
     "name": "Linkpoint Canonical Skin-Control & AGSL Shader Contracts",
-    "description": "Canonical parameter ranges for Android 13+ AGSL RuntimeShaders, all 21 NavChrome values, and all 44 chrome enum values across SliderTrackStyle, LoginHeaderStyle, and PreviewCardChrome, paired with docs/layout-schema.v3.json and docs/shared/look.js.",
-    "version": "1.0.0",
+    "description": "Canonical parameter ranges for Android 13+ AGSL RuntimeShaders (with explicit wearable shader-disable policies), all 21 NavChrome values, and all 146 chrome enum values across 15 chrome enums (SliderTrackStyle, LoginHeaderStyle, PreviewCardChrome, and 12 Android skin chrome enums), paired with docs/layout-schema.v4.json and docs/shared/look.js.",
+    "version": "1.1.0",
     "references": {
-      "layoutSchema": "docs/layout-schema.v3.json",
+      "layoutSchema": "docs/layout-schema.v4.json",
       "webLookHelpers": "docs/shared/look.js",
       "androidShaders": "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/LiquidGlassShaderSources.kt",
       "androidLookResolver": "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LookResolver.kt",
@@ -26,6 +26,16 @@
       "fallbackMinApiLevel": 26,
       "fallbackStrategy": "Multi-stop translucent vertical gradient fill + top specular cap brush + 1dp hairline border stroke",
       "defaultCornerRadiusDp": 22,
+      "wearablePolicy": {
+        "enabledOnWearable": false,
+        "enabledInAmbientAod": false,
+        "flatSurfaceFallback": {
+          "surfaceTreatment": "STANDARD",
+          "canvasColor": "#000000",
+          "borderStrokeDp": 1,
+          "description": "Disable refractive glass AGSL runtime shader on Wear OS and companion widgets; render flat OLED-safe #000000 canvas with 1dp outline border."
+        }
+      },
       "uniforms": [
         {
           "name": "uResolution",
@@ -146,6 +156,16 @@
       "fallbackMinApiLevel": 26,
       "fallbackStrategy": "Solid base round-rect fill + 4-stop vertical wet-glass horizon gradient overlay",
       "defaultCornerRadiusDp": 12,
+      "wearablePolicy": {
+        "enabledOnWearable": false,
+        "enabledInAmbientAod": false,
+        "flatSurfaceFallback": {
+          "surfaceTreatment": "STANDARD",
+          "canvasColor": "#000000",
+          "borderStrokeDp": 1,
+          "description": "Disable Frutiger Aero gloss AGSL runtime shader on Wear OS and companion widgets; render flat OLED-safe #000000 canvas with solid derived accent highlight."
+        }
+      },
       "uniforms": [
         {
           "name": "uResolution",
@@ -180,7 +200,7 @@
         {
           "name": "uHighlight",
           "glslType": "float4",
-          "colorRole": "specularHighlight",
+          "colorRole": "onSurface",
           "alphaMin": 0,
           "alphaMax": 1,
           "description": "Curved upper wet-glass specular horizon highlight RGBA."
@@ -203,6 +223,9 @@
       "name": "BOTTOM_DOCK",
       "surfaceTreatment": "FROSTED",
       "webCardLook": "soft",
+      "sliderTrackStyle": "ROUNDED",
+      "loginHeaderStyle": "DOCK_PILL",
+      "previewCardChrome": "STANDARD",
       "requiresExplicitControlBranch": true,
       "description": "Standard floating or docked bottom navigation bar."
     },
@@ -210,6 +233,9 @@
       "name": "BOTTOM_EDITORIAL",
       "surfaceTreatment": "STANDARD",
       "webCardLook": "quiet",
+      "sliderTrackStyle": "HAIRLINE",
+      "loginHeaderStyle": "EDITORIAL_RULES",
+      "previewCardChrome": "SWISS_HAIRLINE",
       "requiresExplicitControlBranch": true,
       "description": "Editorial typography-forward bottom navigation with hairline underlines."
     },
@@ -217,6 +243,9 @@
       "name": "BOTTOM_TERMINAL",
       "surfaceTreatment": "STANDARD",
       "webCardLook": "box",
+      "sliderTrackStyle": "SEGMENTED_BLOCKS",
+      "loginHeaderStyle": "TERMINAL_BANNER",
+      "previewCardChrome": "CRT_TERMINAL",
       "requiresExplicitControlBranch": true,
       "description": "Monospace CRT/terminal bottom command bar."
     },
@@ -224,6 +253,9 @@
       "name": "BRUTALIST",
       "surfaceTreatment": "STANDARD",
       "webCardLook": "box",
+      "sliderTrackStyle": "SHARP",
+      "loginHeaderStyle": "BRUTALIST_BLOCK",
+      "previewCardChrome": "BRUTALIST_FRAME",
       "requiresExplicitControlBranch": true,
       "description": "High-contrast sharp 1dp-bordered brutalist chrome with zero border radius."
     },
@@ -231,6 +263,9 @@
       "name": "COMPACT_DOCK",
       "surfaceTreatment": "STANDARD",
       "webCardLook": "box",
+      "sliderTrackStyle": "ROUNDED",
+      "loginHeaderStyle": "COMPACT_STRIP",
+      "previewCardChrome": "STANDARD",
       "requiresExplicitControlBranch": true,
       "description": "Dense compact bottom dock for information-heavy layouts."
     },
@@ -238,6 +273,9 @@
       "name": "CYBERPUNK",
       "surfaceTreatment": "STANDARD",
       "webCardLook": "chamfer",
+      "sliderTrackStyle": "CHAMFERED",
+      "loginHeaderStyle": "CYBERPUNK_HUD",
+      "previewCardChrome": "CYBERPUNK_CHAMFER",
       "requiresExplicitControlBranch": true,
       "description": "Chamfered neon HUD navigation chrome."
     },
@@ -245,6 +283,9 @@
       "name": "FRUTIGER_AERO",
       "surfaceTreatment": "GLOSS",
       "webCardLook": "gloss",
+      "sliderTrackStyle": "ROUNDED",
+      "loginHeaderStyle": "FRUTIGER_AERO_GLOSS",
+      "previewCardChrome": "FRUTIGER_AERO_GLOSS",
       "requiresExplicitControlBranch": true,
       "description": "Wet-glass glossy Frutiger Aero chrome backed by FRUTIGER_AERO_GLOSS_AGSL."
     },
@@ -252,6 +293,9 @@
       "name": "LCARS_SPLIT_FRAME",
       "surfaceTreatment": "STANDARD",
       "webCardLook": "cap",
+      "sliderTrackStyle": "SEGMENTED_PILLS",
+      "loginHeaderStyle": "LCARS_ELBOW",
+      "previewCardChrome": "LCARS_CAP",
       "requiresExplicitControlBranch": true,
       "description": "LCARS Sweep split-frame rail and elbowed header/footer chrome."
     },
@@ -259,6 +303,9 @@
       "name": "LEFT_RAIL",
       "surfaceTreatment": "STANDARD",
       "webCardLook": "rule",
+      "sliderTrackStyle": "HAIRLINE",
+      "loginHeaderStyle": "ART_DECO_RULE",
+      "previewCardChrome": "ART_DECO_STEPPED",
       "requiresExplicitControlBranch": true,
       "description": "Vertical left navigation rail (Art Deco / structured console)."
     },
@@ -266,6 +313,9 @@
       "name": "LIQUID_GLASS",
       "surfaceTreatment": "FROSTED",
       "webCardLook": "frosted",
+      "sliderTrackStyle": "ROUNDED",
+      "loginHeaderStyle": "LIQUID_GLASS_PILL",
+      "previewCardChrome": "LIQUID_GLASS",
       "requiresExplicitControlBranch": true,
       "description": "Refractive frosted Liquid Glass chrome backed by REFRACTIVE_GLASS_AGSL."
     },
@@ -273,6 +323,9 @@
       "name": "M3_EXPRESSIVE",
       "surfaceTreatment": "STANDARD",
       "webCardLook": "tonal",
+      "sliderTrackStyle": "ROUNDED",
+      "loginHeaderStyle": "M3_EXPRESSIVE_PILL",
+      "previewCardChrome": "STANDARD",
       "requiresExplicitControlBranch": true,
       "description": "Material 3 Expressive tonal pill navigation chrome."
     },
@@ -280,6 +333,9 @@
       "name": "MAC_AQUA",
       "surfaceTreatment": "AQUA_PORCELAIN",
       "webCardLook": "soft",
+      "sliderTrackStyle": "TACTILE_GROOVE",
+      "loginHeaderStyle": "MAC_AQUA_TITLEBAR",
+      "previewCardChrome": "MAC_AQUA_PINSTRIPE",
       "requiresExplicitControlBranch": true,
       "description": "Classic Mac Aqua brushed porcelain containers with pinstripe titlebar and gel pill chrome."
     },
@@ -287,6 +343,9 @@
       "name": "ORBITAL_HUD",
       "surfaceTreatment": "FROSTED",
       "webCardLook": "soft",
+      "sliderTrackStyle": "SEGMENTED_PILLS",
+      "loginHeaderStyle": "ORBITAL_BEACON",
+      "previewCardChrome": "LIQUID_GLASS",
       "requiresExplicitControlBranch": true,
       "description": "Translucent orbital telemetry HUD navigation chrome."
     },
@@ -294,6 +353,9 @@
       "name": "PIP_BOY",
       "surfaceTreatment": "STANDARD",
       "webCardLook": "crt",
+      "sliderTrackStyle": "SEGMENTED_BLOCKS",
+      "loginHeaderStyle": "PIP_BOY_CONSOLE",
+      "previewCardChrome": "CRT_TERMINAL",
       "requiresExplicitControlBranch": true,
       "description": "Phosphor-monochrome Pip-Boy wrist console navigation chrome."
     },
@@ -301,6 +363,9 @@
       "name": "PSP_XMB",
       "surfaceTreatment": "FROSTED",
       "webCardLook": "soft",
+      "sliderTrackStyle": "HAIRLINE",
+      "loginHeaderStyle": "PSP_XMB_DOT",
+      "previewCardChrome": "PSP_XMB_FROSTED",
       "requiresExplicitControlBranch": true,
       "description": "Cross Media Bar (XMB) horizontal/vertical axis dot navigation chrome."
     },
@@ -308,6 +373,9 @@
       "name": "SKEUOMORPH",
       "surfaceTreatment": "BEVEL",
       "webCardLook": "bevel",
+      "sliderTrackStyle": "TACTILE_GROOVE",
+      "loginHeaderStyle": "SKEUOMORPH_BEZEL",
+      "previewCardChrome": "SKEUOMORPH_TACTILE",
       "requiresExplicitControlBranch": true,
       "description": "Tactile stitched/beveled skeuomorphic control chrome."
     },
@@ -315,6 +383,9 @@
       "name": "STARGATE_COMMAND",
       "surfaceTreatment": "STANDARD",
       "webCardLook": "chamfer",
+      "sliderTrackStyle": "CHAMFERED",
+      "loginHeaderStyle": "STARGATE_CHEVRONS",
+      "previewCardChrome": "STARGATE_COMMAND",
       "requiresExplicitControlBranch": true,
       "description": "Chevron-accented tactical command console chrome."
     },
@@ -322,6 +393,9 @@
       "name": "SWISS_GRID",
       "surfaceTreatment": "STANDARD",
       "webCardLook": "rule",
+      "sliderTrackStyle": "HAIRLINE",
+      "loginHeaderStyle": "SWISS_GRID_RULE",
+      "previewCardChrome": "SWISS_HAIRLINE",
       "requiresExplicitControlBranch": true,
       "description": "International Typographic Style hairline grid chrome."
     },
@@ -329,6 +403,9 @@
       "name": "TOP_PIVOT",
       "surfaceTreatment": "STANDARD",
       "webCardLook": "flat",
+      "sliderTrackStyle": "SHARP",
+      "loginHeaderStyle": "METRO_PIVOT",
+      "previewCardChrome": "METRO_FLAT",
       "requiresExplicitControlBranch": true,
       "description": "Windows Phone Metro lowercase top pivot navigation chrome."
     },
@@ -336,6 +413,9 @@
       "name": "WIN95_CLASSIC",
       "surfaceTreatment": "BEVEL",
       "webCardLook": "bevel",
+      "sliderTrackStyle": "TACTILE_GROOVE",
+      "loginHeaderStyle": "WIN95_TITLEBAR",
+      "previewCardChrome": "BEVEL_3D",
       "requiresExplicitControlBranch": true,
       "description": "Windows 95/98 directional 3D raised/inset bevel chrome."
     },
@@ -343,6 +423,9 @@
       "name": "WINAMP_CLASSIC",
       "surfaceTreatment": "BEVEL",
       "webCardLook": "bevel",
+      "sliderTrackStyle": "TACTILE_GROOVE",
+      "loginHeaderStyle": "WINAMP_DECK",
+      "previewCardChrome": "BEVEL_3D",
       "requiresExplicitControlBranch": true,
       "description": "Classic Winamp media deck chrome with recessed LCD track wells."
     }
@@ -961,6 +1044,28 @@
         "name": "STANDARD",
         "description": "Standard concentric radar rings."
       }
+    ],
+    "ScreenHeaderDividerStyle": [
+      {
+        "name": "NONE",
+        "description": "No divider rule beneath the screen header (LCARS sweep, desktop titlebars, flat/tonal cards)."
+      },
+      {
+        "name": "SINGLE",
+        "description": "Standard single hairline divider rule beneath the screen header."
+      },
+      {
+        "name": "DOUBLE_EDITORIAL",
+        "description": "Double-rule editorial divider for Press / BOTTOM_EDITORIAL headers."
+      },
+      {
+        "name": "ART_DECO_RULE",
+        "description": "Architectural stepped rule divider for Art Deco RULE headers."
+      },
+      {
+        "name": "STARGATE_TACTICAL_RULE",
+        "description": "Tactical chevron-flanked rule divider for Stargate Command headers."
+      }
     ]
   },
   "surfaceTreatments": [
@@ -1021,7 +1126,17 @@
       "Role.Switch",
       "TalkBack contentDescription / stateDescription",
       "48dp minimum interactive touch target",
-      "Reduced-motion / glass-effects toggle fallback"
-    ]
+      "Glass-effects toggle fallback (reduced-motion governed by docs/motion-contracts.v1.json#reducedMotionPolicy)"
+    ],
+    "wearableAod": {
+      "lowBitColorBudget": 4,
+      "maxOnPixelLuminanceRatio": 0.15,
+      "maxRelativeLuminance": 0.45,
+      "minTextContrastRatio": 4.5,
+      "minChromeContrastRatio": 3,
+      "requirePureBlackCanvas": true,
+      "burnInShiftPx": 4,
+      "disableRuntimeShaders": true
+    }
   }
 }

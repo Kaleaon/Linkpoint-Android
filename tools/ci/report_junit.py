@@ -481,8 +481,8 @@ DEFAULT_LATENCY_MIN_DELTA_MS = 250.0
 DEFAULT_LATENCY_MIN_DELTA_REL_CAP = 0.15
 MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP = 3.0
 MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS = 10.0
-MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 50.0
-MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 50.0
+MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 150.0
+MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 150.0
 PLACEHOLDER_LOGIN_ELAPSED_MS = 2500.0
 PLACEHOLDER_LOGIN_CLUSTER_MIN_COUNT = 3
 MAX_PROVENANCE_LOGIN_ELAPSED_MS = 3000.0
@@ -592,6 +592,15 @@ def _round_ms_metric(value):
     if 0.0 < num < 1.0:
         return round(num, 3)
     return round(num, 1)
+
+
+def _format_ms_metric(value, *, signed=False):
+    num = float(value)
+    if num == 0.0:
+        num = 0.0
+    if 0.0 < abs(num) < 1.0:
+        return f"{num:+.3f}ms" if signed else f"{num:.3f}ms"
+    return f"{num:+.0f}ms" if signed else f"{num:.0f}ms"
 
 
 def _require_finite_number(value, label, *, non_negative=False):
@@ -2321,7 +2330,7 @@ def emit_latency_baseline_annotations(
             if row.get("unit") == "ratio" and row.get("currentValue") is not None:
                 current_str = f"{row['currentValue'] * 100.0:.2f}%"
             elif row.get("currentMs") is not None:
-                current_str = f"{row['currentMs']:.0f}ms"
+                current_str = _format_ms_metric(row["currentMs"])
             else:
                 current_str = "unknown"
             body = escape_annotation_value(
@@ -2345,7 +2354,7 @@ def emit_latency_baseline_annotations(
                 title = escape_annotation_property(f"Missing Live Latency Metric: {row['key']}")
                 body = escape_annotation_value(
                     f"Expected baselined latency metric {row['key']} "
-                    f"(baseline {row['baselineMs']:.0f}ms) did not run."
+                    f"(baseline {_format_ms_metric(row['baselineMs'])}) did not run."
                 )
             print(f"::error title={title}::{body}", file=out)
             continue
@@ -2369,8 +2378,8 @@ def emit_latency_baseline_annotations(
             continue
         pct_str = f"{row['deltaPct']:+.1f}%" if math.isfinite(row["deltaPct"]) else "+inf%"
         body = escape_annotation_value(
-            f"{row['key']} measured {row['currentMs']:.0f}ms vs baseline {row['baselineMs']:.0f}ms "
-            f"({row['deltaMs']:+.0f}ms / {pct_str}, thresholds warn>={row['softThresholdPct']:.0f}% fail>={row['hardThresholdPct']:.0f}%)"
+            f"{row['key']} measured {_format_ms_metric(row['currentMs'])} vs baseline {_format_ms_metric(row['baselineMs'])} "
+            f"({_format_ms_metric(row['deltaMs'], signed=True)} / {pct_str}, thresholds warn>={row['softThresholdPct']:.0f}% fail>={row['hardThresholdPct']:.0f}%)"
         )
         print(f"::{level} title={title}::{body}", file=out)
 

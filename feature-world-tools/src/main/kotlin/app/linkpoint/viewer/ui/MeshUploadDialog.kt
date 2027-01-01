@@ -333,7 +333,7 @@ fun AssetUploadFilePickerControls(
                     } else {
                         stringResource(FeatureWorldToolsR.string.upload_selected_file, fileName)
                     },
-                    maxLines = 1,
+                    maxLines = if (fileName.isBlank()) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

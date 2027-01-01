@@ -1,9 +1,9 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/screen-catalog.schema.json",
   "schemaVersion": 1,
-  "sourceCommit": "a250016dae3a31a716fe24e545733d8beaf63a70",
-  "contentHash": "sha256:52901d596604dce4a273e9295050b252d5602c244421681126d2f4b3d18924dc",
-  "sourceContentHash": "sha256:52901d596604dce4a273e9295050b252d5602c244421681126d2f4b3d18924dc",
+  "sourceCommit": "a38cd4d073a87de4a88b343e044216b9b90a38c5",
+  "contentHash": "sha256:9c3c58e92457ad95ef22eae3ec5a24ca47ae1cc5d7a30155a79a69ac91d78954",
+  "sourceContentHash": "sha256:9c3c58e92457ad95ef22eae3ec5a24ca47ae1cc5d7a30155a79a69ac91d78954",
   "screens": [
     {
       "id": "Chat",
@@ -36,7 +36,8 @@
           "label": "GROUP",
           "code": "· 03"
         }
-      ]
+      ],
+      "appleSource": "ChatScreenView.swift"
     },
     {
       "id": "Friends",
@@ -66,10 +67,11 @@
           "code": "· 02"
         },
         {
-          "label": "NEARBY",
+          "label": "OFFLINE",
           "code": "· 03"
         }
-      ]
+      ],
+      "appleSource": "FriendsScreenView.swift"
     },
     {
       "id": "Radar",
@@ -98,7 +100,8 @@
           "label": "OBJECT",
           "code": "· 02"
         }
-      ]
+      ],
+      "appleSource": "RadarParity.swift"
     },
     {
       "id": "Map",
@@ -127,7 +130,8 @@
           "label": "MINI",
           "code": "· 02"
         }
-      ]
+      ],
+      "appleSource": "WorldMapView.swift"
     },
     {
       "id": "3D View",
@@ -156,7 +160,8 @@
           "label": "GFX",
           "code": "· 02"
         }
-      ]
+      ],
+      "appleSource": "WorldViewportHostView.swift"
     },
     {
       "id": "Inventory",
@@ -188,8 +193,21 @@
         {
           "label": "WORN",
           "code": "· 03"
+        },
+        {
+          "label": "INBOX",
+          "code": "· 04"
+        },
+        {
+          "label": "MARKETPLACE",
+          "code": "· 05"
+        },
+        {
+          "label": "LIBRARY",
+          "code": "· 06"
         }
-      ]
+      ],
+      "appleSource": "InventoryView.swift"
     },
     {
       "id": "Profile",
@@ -218,7 +236,8 @@
           "label": "PICKS",
           "code": "· 02"
         }
-      ]
+      ],
+      "appleSource": "ResidentProfileSheet.swift"
     },
     {
       "id": "Groups",
@@ -246,8 +265,13 @@
         {
           "label": "ROLES",
           "code": "· 02"
+        },
+        {
+          "label": "NOTICES",
+          "code": "· 03"
         }
-      ]
+      ],
+      "appleSource": "GroupInfoHubView.swift"
     },
     {
       "id": "Notices",
@@ -276,7 +300,8 @@
           "label": "SYSTEM",
           "code": "· 02"
         }
-      ]
+      ],
+      "appleSource": "NotificationCenterViews.swift"
     },
     {
       "id": "Teleport",
@@ -305,7 +330,8 @@
           "label": "HISTORY",
           "code": "· 02"
         }
-      ]
+      ],
+      "appleSource": "PlacesDrawerView.swift"
     },
     {
       "id": "Outfits",
@@ -320,11 +346,19 @@
         "design"
       ],
       "reactComponent": "docs/react/src/screens/Outfits.jsx",
+      "androidSource": "OutfitsTab.kt, AppearanceEditorTab.kt, OutfitsDetailInspector.kt",
       "inScreenRegistry": true,
       "inTabs": false,
       "inRail": false,
       "inMoreHub": true,
       "desktopMode": "floater",
+      "presentationModel": {
+        "mobile": "Single-column Outfits hub with compact header overflow, AccordionSection worn groups (Body & Clothing expanded, Attachments collapsed), and collapsible Appearance slider/tint/texture accordions.",
+        "foldable": "Adaptive single-column or split master-detail with compact overflow actions and progressive-disclosure accordion sections so the active slider group stays above the fold.",
+        "tablet": "Split master-detail Outfits workspace with OutfitsDetailInspector grouping secondary actions into an overflow menu and wrapping multi-item lists in ThemedAccordionSection.",
+        "desktop": "Resizable floater with full WORN, SAVED, and APPEARANCE sub-views following appearanceEditors declutter-contracts.v1.json rules.",
+        "canonicalLayout": "Tab-switched Outfits & Appearance workspace governed by declutter-contracts.v1.json appearanceEditors rules."
+      },
       "subViews": [
         {
           "label": "WORN",
@@ -333,8 +367,22 @@
         {
           "label": "SAVED",
           "code": "· 02"
+        },
+        {
+          "label": "FAVORITES",
+          "code": "· 03"
+        },
+        {
+          "label": "STARTERS",
+          "code": "· 04"
+        },
+        {
+          "label": "APPEARANCE",
+          "code": "· 05"
         }
-      ]
+      ],
+      "notes": "WORN groups and APPEARANCE editor sections adopt AccordionSection / ThemedAccordionSection with count and modified badges, Hover Height collapsed when zero, search auto-expand with manual override, and compact header action overflow.",
+      "appleSource": "OutfitsView.swift"
     },
     {
       "id": "Objects",
@@ -363,7 +411,8 @@
           "label": "INSPECT",
           "code": "· 02"
         }
-      ]
+      ],
+      "appleSource": "ObjectContentsWorkspaceView.swift"
     },
     {
       "id": "Parcel",
@@ -391,8 +440,33 @@
         {
           "label": "MEDIA",
           "code": "· 02"
+        },
+        {
+          "label": "PERMISSIONS",
+          "code": "· 03"
+        },
+        {
+          "label": "OBJECTS",
+          "code": "· 04"
+        },
+        {
+          "label": "ACCESS",
+          "code": "· 05"
+        },
+        {
+          "label": "TERRAFORM",
+          "code": "· 06"
+        },
+        {
+          "label": "ESTATE",
+          "code": "· 07"
+        },
+        {
+          "label": "EXPERIENCES",
+          "code": "· 08"
         }
-      ]
+      ],
+      "appleSource": "ParcelInfoView.swift"
     },
     {
       "id": "Transactions",
@@ -420,8 +494,13 @@
         {
           "label": "PAYMENTS",
           "code": "· 02"
+        },
+        {
+          "label": "RECEIPTS",
+          "code": "· 03"
         }
-      ]
+      ],
+      "appleSource": "LindenPaymentModal.swift"
     },
     {
       "id": "Mute List",
@@ -443,14 +522,23 @@
       "desktopMode": "floater",
       "subViews": [
         {
-          "label": "AVATARS",
+          "label": "ALL",
           "code": "· 01"
         },
         {
-          "label": "OBJECTS",
+          "label": "RESIDENTS",
           "code": "· 02"
+        },
+        {
+          "label": "OBJECTS",
+          "code": "· 03"
+        },
+        {
+          "label": "SOUNDS",
+          "code": "· 04"
         }
-      ]
+      ],
+      "appleSource": "MuteAndBlacklistView.swift"
     },
     {
       "id": "Settings",
@@ -479,7 +567,8 @@
           "label": "CACHE",
           "code": "· 02"
         }
-      ]
+      ],
+      "appleSource": "AppearanceViews.swift"
     },
     {
       "id": "Cache",
@@ -508,7 +597,8 @@
           "label": "CACHE",
           "code": "· 02"
         }
-      ]
+      ],
+      "appleSource": "CacheSettingsView.swift"
     },
     {
       "id": "Diagnostics",
@@ -537,7 +627,8 @@
           "label": "ADITI",
           "code": "· 02"
         }
-      ]
+      ],
+      "appleSource": "DiagnosticsViews.swift"
     },
     {
       "id": "Offline Grid",
@@ -578,7 +669,8 @@
           "label": "CACHE",
           "code": "· 05"
         }
-      ]
+      ],
+      "appleSource": "OfflineCompanionHubView.swift"
     },
     {
       "id": "Grid Console",
@@ -607,7 +699,8 @@
           "label": "ERRORS",
           "code": "· 02"
         }
-      ]
+      ],
+      "appleSource": "ScriptDebugConsoleView.swift"
     },
     {
       "id": "Login",
@@ -627,7 +720,8 @@
       "inRail": false,
       "inMoreHub": true,
       "desktopMode": "overlay",
-      "subViews": []
+      "subViews": [],
+      "appleSource": "LoginView.swift"
     },
     {
       "id": "Search",
@@ -649,18 +743,35 @@
       "desktopMode": "floater",
       "subViews": [
         {
-          "label": "FRIENDS",
+          "label": "DESTINATIONS",
           "code": "· 01"
         },
         {
-          "label": "NEARBY",
+          "label": "PLACES",
           "code": "· 02"
         },
         {
-          "label": "SEARCH",
+          "label": "LAND SALES",
           "code": "· 03"
+        },
+        {
+          "label": "EVENTS",
+          "code": "· 04"
+        },
+        {
+          "label": "GROUPS",
+          "code": "· 05"
+        },
+        {
+          "label": "PEOPLE",
+          "code": "· 06"
+        },
+        {
+          "label": "CLASSIFIEDS",
+          "code": "· 07"
         }
-      ]
+      ],
+      "appleSource": "GridSearchView.swift"
     },
     {
       "id": "More",
@@ -681,7 +792,8 @@
       "inMoreHub": false,
       "desktopMode": "hub",
       "subViews": [],
-      "notes": "Canonical 23rd route rendered by MoreHub.jsx; exported via MORE_HUB_ID / MORE_HUB_ENTRY / CANONICAL_ROUTES in constants.js while SCREEN_REGISTRY preserves the 22 resident and tooling screen IDs."
+      "notes": "Canonical 23rd route rendered by MoreHub.jsx; exported via MORE_HUB_ID / MORE_HUB_ENTRY / CANONICAL_ROUTES in constants.js while SCREEN_REGISTRY preserves the 22 resident and tooling screen IDs.",
+      "appleSource": "MoreHubStyle.swift"
     }
   ],
   "extendedScreens": [
@@ -853,13 +965,22 @@
       "reactComponent": "docs/react/src/screens/Gestures.jsx",
       "inIndexHtml": false,
       "presentationModel": {
-        "mobile": "searchable list screen with active toggle switches, quick Play trigger, and trigger-phrase badges",
-        "tablet": "two-column gesture catalog with active filter and soundboard preview",
-        "desktop": "compact Gestures floater with hotkey/trigger bindings",
-        "canonicalLayout": "Searchable gesture list with Active-only filter, trigger-word badge, play preview action, and activation toggle."
+        "mobile": "searchable list screen with New Gesture action, row Edit buttons, active toggle switches, quick Play trigger, and modal v2 Gesture Step Editor sheet",
+        "tablet": "two-column gesture catalog with active filter, New Gesture creation, and v2 Gesture Step Editor sheet",
+        "desktop": "compact Gestures floater with hotkey/trigger bindings, New Gesture creation, and v2 Gesture Step Editor sheet",
+        "canonicalLayout": "Searchable gesture list with Active-only filter, New Gesture button, trigger-word and step-count badges, Play/Edit/Activation controls, and a v2 Gesture Step Editor sheet supporting trigger phrase, shortcut key picker, replace-with text, and ordered Animation, Sound, Chat, and Wait steps."
       },
-      "subViews": [],
-      "summary": "Activate, preview, and bind avatar animation and chat gestures."
+      "subViews": [
+        {
+          "label": "GESTURE LIST",
+          "code": "· 01"
+        },
+        {
+          "label": "STEP EDITOR",
+          "code": "· 02"
+        }
+      ],
+      "summary": "Create, edit v2 steps, activate, preview, and bind avatar animation, sound, wait, and chat gestures."
     },
     {
       "id": "ASSET_UPLOAD",
@@ -976,7 +1097,16 @@
         "desktop": "Events Calendar floater with reminder scheduling",
         "canonicalLayout": "Filterable in-world event feed with maturity badges (G/M/A), local/SLT timestamps, reminder toggles, and Teleport/Create Event actions."
       },
-      "subViews": [],
+      "subViews": [
+        {
+          "label": "EVENTS",
+          "code": "· 01"
+        },
+        {
+          "label": "WATCHDOG",
+          "code": "· 02"
+        }
+      ],
       "summary": "View upcoming in-world events, maturity filters, and teleport reminders."
     },
     {
@@ -1238,7 +1368,7 @@
       "id": "world-hud-drawer",
       "name": "World HUD Drawer",
       "summary": "Non-blocking floating side or bottom drawer anchored over the live 3D viewport so residents can adjust camera, lighting, pose, AO, or quick preferences while watching changes in real time.",
-      "referenceComponent": "docs/react/src/components/WorldHudDrawer.jsx",
+      "referenceComponent": "docs/react/src/components/WorldHudDrawerShell.jsx",
       "slots": [
         "header-title",
         "live-viewport-peek",
@@ -1649,25 +1779,32 @@
       "id": "body-shape-studio",
       "label": "Body Shape Studio",
       "androidSource": "BodyShapeStudio.kt",
+      "reactComponent": "docs/react/src/screens/Outfits.jsx",
       "archetype": "creative-studio-sheet",
       "parentScreen": "Outfits",
       "tier": "secondary",
       "platforms": [
-        "android"
+        "android",
+        "web",
+        "design"
       ],
       "slots": [
         "studio-header",
+        "header-overflow-menu",
+        "history-bar",
         "mode-tabs",
-        "inspector-body",
+        "accordion-inspector-body",
         "preview-canvas",
         "commit-toolbar"
       ],
       "dismissal": "Explicit close/save action or Escape key with unsaved-changes guard",
       "breakpointBehavior": {
-        "phone": "Full-height modal sheet with avatar parameter sliders",
-        "tablet": "Two-column 720px studio sheet",
-        "desktop": "Resizable floater studio window"
-      }
+        "phone": "Full-height modal sheet with compact primary header (Undo/Redo/Compare, Sync, Revert, Overflow menu), Pose Stand collapsed, and active slider category AccordionSection above the fold",
+        "foldable": "Tabletop or book-posture split sheet keeping live 3D avatar preview visible alongside compact header overflow and search auto-expanding slider accordions",
+        "tablet": "Two-column 720px studio sheet with collapsible slider categories, count and modified badges, and overflow secondary utilities",
+        "desktop": "Resizable floater studio window with Outfits APPEARANCE prototype parity and collapsible slider categories"
+      },
+      "progressiveDisclosure": "Governed by declutter-contracts.v1.json appearanceEditors: active category expanded by default, secondary categories and Hover Height (when 0.00m) collapsed, search auto-expands matching categories with manual toggle override, secondary utilities in overflow menu."
     },
     {
       "id": "bom-layer-manager",
@@ -1723,7 +1860,8 @@
       "parentScreen": "3D View",
       "tier": "secondary",
       "platforms": [
-        "android"
+        "android",
+        "design"
       ],
       "slots": [
         "studio-header",
@@ -1882,7 +2020,7 @@
     {
       "id": "texture-preview-sheet",
       "label": "Texture & Snapshot Preview",
-      "androidSource": "InventoryMediaPreviewSheet.kt",
+      "androidSource": "InventoryTexturePreviewDialog.kt",
       "archetype": "content-reader-sheet",
       "parentScreen": "Inventory",
       "tier": "secondary",
@@ -1951,7 +2089,7 @@
     {
       "id": "object-inspect-sheet",
       "label": "Object Inspection Sheet",
-      "androidSource": "ObjectInspectorCards.kt",
+      "androidSource": "ObjectsDetailInspector.kt",
       "archetype": "content-reader-sheet",
       "parentScreen": "Objects",
       "tier": "secondary",
@@ -1997,7 +2135,7 @@
     {
       "id": "parcel-info-sheet",
       "label": "Parcel Info & Media Sheet",
-      "androidSource": "UriParcelInspectorDialog.kt",
+      "androidSource": "ParcelBudgetInspectorSheet.kt",
       "archetype": "content-reader-sheet",
       "parentScreen": "Parcel",
       "tier": "secondary",
@@ -2015,6 +2153,602 @@
         "phone": "Expandable 88vh bottom sheet with covenant and media stream URL",
         "tablet": "480px trailing detail sheet",
         "desktop": "560px centered reader modal"
+      }
+    }
+  ],
+  "appleUnmodeledScreens": [
+    {
+      "id": "AppleAccountCreationView",
+      "label": "Account Creation",
+      "sourceKind": "standalone-screen",
+      "appleSource": "AccountCreationView.swift",
+      "tier": "secondary",
+      "category": "System and Account",
+      "platforms": [
+        "apple"
+      ],
+      "status": "apple-only",
+      "subViews": [],
+      "summary": "Native Apple onboarding flow for creating and verifying new grid accounts."
+    },
+    {
+      "id": "AppleDockedSessionWindow",
+      "label": "Docked Session Window",
+      "sourceKind": "standalone-screen",
+      "appleSource": "DockedSessionWindow.swift",
+      "tier": "secondary",
+      "category": "System and Account",
+      "platforms": [
+        "apple"
+      ],
+      "status": "apple-only",
+      "subViews": [],
+      "summary": "Multi-pane docked workspace host for iPadOS, macOS, and visionOS sessions."
+    },
+    {
+      "id": "AppleExperiencesView",
+      "label": "Experiences",
+      "sourceKind": "more-route",
+      "appleSource": "ExperiencesViews.swift",
+      "tier": "secondary",
+      "category": "World and Assets",
+      "platforms": [
+        "apple"
+      ],
+      "status": "apple-only",
+      "subViews": [],
+      "summary": "Inspect and manage Second Life Experience permissions and active grid experiences."
+    },
+    {
+      "id": "AppleLocalRegionView",
+      "label": "Local Region",
+      "sourceKind": "standalone-screen",
+      "appleSource": "LocalRegionView.swift",
+      "tier": "tooling",
+      "category": "World and Assets",
+      "platforms": [
+        "apple"
+      ],
+      "status": "apple-only",
+      "subViews": [],
+      "summary": "Standalone local region inspection and offline sandbox simulation controls."
+    },
+    {
+      "id": "AppleOnboardingView",
+      "label": "Onboarding",
+      "sourceKind": "standalone-screen",
+      "appleSource": "OnboardingViews.swift",
+      "tier": "secondary",
+      "category": "System and Account",
+      "platforms": [
+        "apple"
+      ],
+      "status": "apple-only",
+      "subViews": [],
+      "summary": "First-run Apple welcome, grid selection, and accessibility setup flow."
+    },
+    {
+      "id": "AppleRegionEstateView",
+      "label": "Region & Estate",
+      "sourceKind": "more-route",
+      "appleSource": "RegionEstateView.swift",
+      "tier": "secondary",
+      "category": "World and Assets",
+      "platforms": [
+        "apple"
+      ],
+      "status": "apple-only",
+      "subViews": [],
+      "summary": "Region and estate administration tools including terrain, access, and restart controls."
+    },
+    {
+      "id": "AppleSettingsBackupView",
+      "label": "Settings Backup",
+      "sourceKind": "standalone-screen",
+      "appleSource": "SettingsBackupView.swift",
+      "tier": "secondary",
+      "category": "System and Account",
+      "platforms": [
+        "apple"
+      ],
+      "status": "apple-only",
+      "subViews": [],
+      "summary": "Export and restore viewer settings, themes, and keybinding profiles."
+    },
+    {
+      "id": "AppleSoundExplorerView",
+      "label": "Sound Explorer",
+      "sourceKind": "standalone-screen",
+      "appleSource": "SoundExplorerView.swift",
+      "tier": "tooling",
+      "category": "World and Assets",
+      "platforms": [
+        "apple"
+      ],
+      "status": "apple-only",
+      "subViews": [],
+      "summary": "Inspect, preview, and mute active in-world spatial audio sources."
+    },
+    {
+      "id": "AppleTextModeView",
+      "label": "Text Mode",
+      "sourceKind": "standalone-screen",
+      "appleSource": "TextModeView.swift",
+      "tier": "secondary",
+      "category": "Social and Grid",
+      "platforms": [
+        "apple"
+      ],
+      "status": "apple-only",
+      "subViews": [],
+      "summary": "Low-bandwidth accessible text-only viewer shell for chat, radar, and nearby actions."
+    },
+    {
+      "id": "AppleVoiceMixerView",
+      "label": "Voice Mixer",
+      "sourceKind": "standalone-screen",
+      "appleSource": "VoiceMixerView.swift",
+      "tier": "secondary",
+      "category": "World and Assets",
+      "platforms": [
+        "apple"
+      ],
+      "status": "apple-only",
+      "subViews": [],
+      "summary": "Per-participant voice volume mixer, mute toggles, and spatial audio balance."
+    }
+  ],
+  "appleOverlays": [
+    {
+      "id": "apple-places-drawer",
+      "label": "Places Drawer",
+      "appleSource": "PlacesDrawerView.swift",
+      "archetype": "world-hud-drawer",
+      "parentScreen": "3D View",
+      "tier": "secondary",
+      "platforms": [
+        "apple"
+      ],
+      "slots": [
+        "header-title",
+        "control-strip",
+        "preset-footer"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Half-height bottom sheet for landmarks, history, and destination guide",
+        "tablet": "Trailing HUD drawer preserving 3D viewport",
+        "desktop": "Floating non-modal HUD panel"
+      }
+    },
+    {
+      "id": "apple-phototools-drawer",
+      "label": "Phototools Look Controls",
+      "appleSource": "PhotoToolsLookControlsView.swift",
+      "archetype": "world-hud-drawer",
+      "parentScreen": "3D View",
+      "tier": "secondary",
+      "platforms": [
+        "apple"
+      ],
+      "slots": [
+        "header-title",
+        "live-viewport-peek",
+        "control-strip",
+        "preset-footer"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Half-height bottom sheet over 3D viewport",
+        "tablet": "Trailing HUD drawer preserving 3D canvas",
+        "desktop": "Floating non-modal HUD panel"
+      }
+    },
+    {
+      "id": "apple-quick-prefs-drawer",
+      "label": "Quick Prefs Drawer",
+      "appleSource": "QuickPrefsViews.swift",
+      "archetype": "world-hud-drawer",
+      "parentScreen": "3D View",
+      "tier": "secondary",
+      "platforms": [
+        "apple"
+      ],
+      "slots": [
+        "header-title",
+        "control-strip",
+        "preset-footer"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Half-height bottom sheet for draw distance, LOD, and quick toggles",
+        "tablet": "Trailing HUD drawer preserving 3D viewport",
+        "desktop": "Floating non-modal HUD panel"
+      }
+    },
+    {
+      "id": "apple-animation-explorer-drawer",
+      "label": "Animation Explorer Drawer",
+      "appleSource": "AnimationExplorerDrawerView.swift",
+      "archetype": "world-hud-drawer",
+      "parentScreen": "3D View",
+      "tier": "secondary",
+      "platforms": [
+        "apple"
+      ],
+      "slots": [
+        "header-title",
+        "live-viewport-peek",
+        "control-strip"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Half-height bottom sheet listing active avatar animations",
+        "tablet": "Trailing HUD drawer preserving 3D viewport",
+        "desktop": "Floating non-modal HUD panel"
+      }
+    },
+    {
+      "id": "apple-eep-editor-drawer",
+      "label": "EEP Environment Editor",
+      "appleSource": "EepEditorDrawerView.swift",
+      "archetype": "creative-studio-sheet",
+      "parentScreen": "3D View",
+      "tier": "secondary",
+      "platforms": [
+        "apple"
+      ],
+      "slots": [
+        "studio-header",
+        "mode-tabs",
+        "inspector-body",
+        "preview-canvas",
+        "commit-toolbar"
+      ],
+      "dismissal": "Explicit close/apply action or Escape key",
+      "breakpointBehavior": {
+        "phone": "Full-height modal sheet for sky, water, and day-cycle tracks",
+        "tablet": "Two-column studio sheet",
+        "desktop": "Resizable floater studio window"
+      }
+    },
+    {
+      "id": "apple-build-studio-sheet",
+      "label": "Build Studio",
+      "appleSource": "BuildStudioSheetView.swift",
+      "archetype": "creative-studio-sheet",
+      "parentScreen": "Objects",
+      "tier": "secondary",
+      "platforms": [
+        "apple"
+      ],
+      "slots": [
+        "studio-header",
+        "mode-tabs",
+        "inspector-body",
+        "preview-canvas",
+        "commit-toolbar"
+      ],
+      "dismissal": "Explicit close/save action or Escape key with unsaved-changes guard",
+      "breakpointBehavior": {
+        "phone": "Full-height modal sheet with prim transform and texture tabs",
+        "tablet": "Two-column studio sheet",
+        "desktop": "Resizable floater studio window"
+      }
+    },
+    {
+      "id": "apple-shape-studio-sheet",
+      "label": "Body Shape Studio",
+      "appleSource": "ShapeStudioSheet.swift",
+      "archetype": "creative-studio-sheet",
+      "parentScreen": "Outfits",
+      "tier": "secondary",
+      "platforms": [
+        "apple"
+      ],
+      "slots": [
+        "studio-header",
+        "mode-tabs",
+        "inspector-body",
+        "preview-canvas",
+        "commit-toolbar"
+      ],
+      "dismissal": "Explicit close/save action or Escape key with unsaved-changes guard",
+      "breakpointBehavior": {
+        "phone": "Full-height modal sheet with avatar parameter sliders",
+        "tablet": "Two-column studio sheet",
+        "desktop": "Resizable floater studio window"
+      }
+    },
+    {
+      "id": "apple-lsl-editor-sheet",
+      "label": "LSL Script Editor",
+      "appleSource": "LSLEditorSheetView.swift",
+      "archetype": "creative-studio-sheet",
+      "parentScreen": "Objects",
+      "tier": "tooling",
+      "platforms": [
+        "apple"
+      ],
+      "slots": [
+        "studio-header",
+        "mode-tabs",
+        "inspector-body",
+        "commit-toolbar"
+      ],
+      "dismissal": "Explicit close/compile action or Escape key with unsaved-changes guard",
+      "breakpointBehavior": {
+        "phone": "Full-height monospace code editor sheet",
+        "tablet": "Two-column editor + compiler log sheet",
+        "desktop": "Resizable floater studio window"
+      }
+    },
+    {
+      "id": "apple-custom-theme-studio",
+      "label": "Custom Theme Studio",
+      "appleSource": "CustomThemeStudioView.swift",
+      "archetype": "creative-studio-sheet",
+      "parentScreen": "Settings",
+      "tier": "secondary",
+      "platforms": [
+        "apple"
+      ],
+      "slots": [
+        "studio-header",
+        "mode-tabs",
+        "inspector-body",
+        "preview-canvas",
+        "commit-toolbar"
+      ],
+      "dismissal": "Explicit close/apply action or Escape key",
+      "breakpointBehavior": {
+        "phone": "Full-height modal sheet for palette and layout customization",
+        "tablet": "Two-column studio sheet",
+        "desktop": "Resizable floater studio window"
+      }
+    },
+    {
+      "id": "apple-linden-payment-modal",
+      "label": "Linden Dollar Payment",
+      "appleSource": "LindenPaymentModal.swift",
+      "archetype": "commerce-confirmation-modal",
+      "parentScreen": "Transactions",
+      "tier": "secondary",
+      "platforms": [
+        "apple"
+      ],
+      "slots": [
+        "risk-header",
+        "item-summary",
+        "ledger-breakdown",
+        "confirmation-actions"
+      ],
+      "dismissal": "Explicit Cancel or Pay L$ button, or Escape key",
+      "breakpointBehavior": {
+        "phone": "Modal confirmation sheet with recipient and balance delta",
+        "tablet": "Centered confirmation dialog",
+        "desktop": "Centered modal dialog with focus trap"
+      }
+    },
+    {
+      "id": "apple-paid-group-invite-modal",
+      "label": "Paid Group Invite Confirmation",
+      "appleSource": "PaidGroupInviteConfirmationSheet.swift",
+      "archetype": "commerce-confirmation-modal",
+      "parentScreen": "Groups",
+      "tier": "secondary",
+      "platforms": [
+        "apple"
+      ],
+      "slots": [
+        "risk-header",
+        "item-summary",
+        "ledger-breakdown",
+        "confirmation-actions"
+      ],
+      "dismissal": "Explicit Cancel or Join Group button, or Escape key",
+      "breakpointBehavior": {
+        "phone": "Modal confirmation sheet with enrollment fee and balance impact",
+        "tablet": "Centered confirmation dialog",
+        "desktop": "Centered modal dialog with focus trap"
+      }
+    },
+    {
+      "id": "apple-shopping-confirmation-sheets",
+      "label": "Object & Marketplace Purchase Confirmation",
+      "appleSource": "ShoppingSheetsViews.swift",
+      "archetype": "commerce-confirmation-modal",
+      "parentScreen": "Objects",
+      "tier": "secondary",
+      "platforms": [
+        "apple"
+      ],
+      "slots": [
+        "risk-header",
+        "item-summary",
+        "ledger-breakdown",
+        "confirmation-actions"
+      ],
+      "dismissal": "Explicit Cancel or Buy button, or Escape key",
+      "breakpointBehavior": {
+        "phone": "Modal confirmation sheet with itemized L$ price",
+        "tablet": "Centered confirmation dialog",
+        "desktop": "Centered modal dialog with focus trap"
+      }
+    },
+    {
+      "id": "apple-landmark-inspector-sheet",
+      "label": "Landmark Inspector Sheet",
+      "appleSource": "InventoryLandmarkInspectorSheet.swift",
+      "archetype": "content-reader-sheet",
+      "parentScreen": "Inventory",
+      "tier": "secondary",
+      "platforms": [
+        "apple"
+      ],
+      "slots": [
+        "reader-header",
+        "metadata-bar",
+        "scrollable-content",
+        "utility-actions"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Expandable bottom sheet with SLURL and Teleport action",
+        "tablet": "Trailing detail sheet",
+        "desktop": "Centered reader modal"
+      }
+    },
+    {
+      "id": "apple-inventory-item-properties-sheet",
+      "label": "Inventory Item Properties Sheet",
+      "appleSource": "InventoryItemPropertiesSheetView.swift",
+      "archetype": "content-reader-sheet",
+      "parentScreen": "Inventory",
+      "tier": "secondary",
+      "platforms": [
+        "apple"
+      ],
+      "slots": [
+        "reader-header",
+        "metadata-bar",
+        "scrollable-content",
+        "utility-actions"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Expandable bottom sheet for permissions, creator, and description",
+        "tablet": "Trailing detail sheet",
+        "desktop": "Centered reader modal"
+      }
+    },
+    {
+      "id": "apple-snapshot-preview-sheet",
+      "label": "Snapshot Preview Sheet",
+      "appleSource": "SnapshotPreviewSheetView.swift",
+      "archetype": "content-reader-sheet",
+      "parentScreen": "3D View",
+      "tier": "secondary",
+      "platforms": [
+        "apple"
+      ],
+      "slots": [
+        "reader-header",
+        "metadata-bar",
+        "scrollable-content",
+        "utility-actions"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Expandable bottom sheet with share and save actions",
+        "tablet": "Trailing detail sheet",
+        "desktop": "Centered reader modal"
+      }
+    },
+    {
+      "id": "apple-script-info-sheet",
+      "label": "Script Info & Telemetry Sheet",
+      "appleSource": "ScriptInfoView.swift",
+      "archetype": "content-reader-sheet",
+      "parentScreen": "Objects",
+      "tier": "tooling",
+      "platforms": [
+        "apple"
+      ],
+      "slots": [
+        "reader-header",
+        "metadata-bar",
+        "scrollable-content",
+        "utility-actions"
+      ],
+      "dismissal": "Backdrop tap, Escape key, close button, or phone swipe-down",
+      "breakpointBehavior": {
+        "phone": "Expandable bottom sheet for memory and script runtime stats",
+        "tablet": "Trailing detail sheet",
+        "desktop": "Centered reader modal"
+      }
+    },
+    {
+      "id": "apple-viewer-notice-banner",
+      "label": "Viewer Notice Banner",
+      "appleSource": "ViewerNoticeBannerView.swift",
+      "archetype": "top-overlay-notifications",
+      "parentScreen": "3D View",
+      "tier": "core",
+      "platforms": [
+        "apple"
+      ],
+      "slots": [
+        "sticky-restart-banner",
+        "countdown-capsule-badge",
+        "unified-toast-stack"
+      ],
+      "dismissal": "Swipe to dismiss, close button, or auto-dismiss timer",
+      "breakpointBehavior": {
+        "phone": "Top-center non-layout-shifting overlay stack above 3D viewport",
+        "tablet": "Top-center overlay stack above 3D viewport",
+        "desktop": "Top-center floating toast stack"
+      }
+    },
+    {
+      "id": "apple-session-recovery-banner",
+      "label": "Session Recovery Banner",
+      "appleSource": "SessionRecoveryBannerView646.swift",
+      "archetype": "top-overlay-notifications",
+      "parentScreen": "3D View",
+      "tier": "core",
+      "platforms": [
+        "apple"
+      ],
+      "slots": [
+        "sticky-restart-banner",
+        "unified-toast-stack"
+      ],
+      "dismissal": "Explicit reconnect or dismiss button",
+      "breakpointBehavior": {
+        "phone": "Top-center recovery banner above 3D viewport",
+        "tablet": "Top-center recovery banner",
+        "desktop": "Top-center floating recovery banner"
+      }
+    },
+    {
+      "id": "apple-chat-autoreplace-undo-banner",
+      "label": "Chat Auto-Replace Undo Banner",
+      "appleSource": "ChatAutoReplaceUndoBanner.swift",
+      "archetype": "top-overlay-notifications",
+      "parentScreen": "Chat",
+      "tier": "secondary",
+      "platforms": [
+        "apple"
+      ],
+      "slots": [
+        "unified-toast-stack"
+      ],
+      "dismissal": "Undo tap, dismiss button, or auto-dismiss timer",
+      "breakpointBehavior": {
+        "phone": "Compact non-blocking toast above chat composer",
+        "tablet": "Compact non-blocking toast above chat composer",
+        "desktop": "Compact non-blocking toast above chat composer"
+      }
+    },
+    {
+      "id": "apple-voice-live-caption-overlay",
+      "label": "Voice Live Caption Overlay",
+      "appleSource": "VoiceLiveCaptionOverlayView.swift",
+      "archetype": "top-overlay-notifications",
+      "parentScreen": "3D View",
+      "tier": "secondary",
+      "platforms": [
+        "apple"
+      ],
+      "slots": [
+        "unified-toast-stack"
+      ],
+      "dismissal": "Toggle captions off or close button",
+      "breakpointBehavior": {
+        "phone": "Non-blocking caption overlay over 3D viewport",
+        "tablet": "Non-blocking caption overlay over 3D viewport",
+        "desktop": "Non-blocking caption overlay over 3D viewport"
       }
     }
   ]

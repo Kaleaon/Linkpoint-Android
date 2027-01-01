@@ -21,11 +21,29 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import java.util.UUID
+
+internal const val PROFILE_QUICK_ACTIONS_MAX_PRIMARY = 2
+internal val PROFILE_QUICK_ACTIONS_VISIBLE_PRIMARY = listOf("im", "offerTeleport")
+internal val PROFILE_QUICK_ACTIONS_VISIBLE_CHROME = listOf("close", "overflowMenu")
+internal val PROFILE_QUICK_ACTIONS_OVERFLOW_ACTIONS = listOf(
+    "pay",
+    "inventoryShare",
+    "requestTeleport",
+    "inviteToGroup",
+    "offerCallingCard",
+    "addFriend",
+    "findOnMap",
+    "friendControls",
+)
+internal val PROFILE_QUICK_ACTIONS_MODERATION_OVERFLOW = listOf("blockToggle", "reportAbuse")
 
 @Composable
 internal fun ProfileExtrasDialogState.QuickActionsBar(
@@ -44,7 +62,10 @@ internal fun ProfileExtrasDialogState.QuickActionsBar(
 ) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
-    // Resident quick actions bar (desktop parity: IM, Pay L$, Offer TP, Add Friend, Block/Unblock)
+    var overflowExpanded by remember(id) { mutableStateOf(false) }
+
+    // Resident quick actions bar (declutter-contracts.v1.json profileQuickActions:
+    // at most 2 primary resident actions visible alongside Close and one overflow menu).
     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
     ThemedFlowActionRow {
         if (!isOwnProfile && showSocialQuickActions) {
@@ -52,33 +73,11 @@ internal fun ProfileExtrasDialogState.QuickActionsBar(
                 ThemedButton(
                     onClick = imAction,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_im_btn"),
-                    variant = ThemedButtonVariant.OUTLINED,
+                    variant = ThemedButtonVariant.PRIMARY,
                 ) {
                     Icon(LinkpointIcons.Comms.ChatThread, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(R.string.social_profile_action_im))
-                }
-            }
-            onPayResident?.let { payAction ->
-                ThemedButton(
-                    onClick = payAction,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_pay_btn"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) {
-                    Icon(LinkpointIcons.World.PayLinden, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Text(stringResource(R.string.social_people_pay_l))
-                }
-            }
-            if (id != Messages.NULL_UUID) {
-                ThemedButton(
-                    enabled = isConnected,
-                    onClick = { host.openInventorySharePicker(id, resolvedTitle) },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_share_btn"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) {
-                    Icon(LinkpointIcons.Action.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                    Text(stringResource(R.string.inventory_share_action_short))
                 }
             }
             ThemedButton(
@@ -98,146 +97,265 @@ internal fun ProfileExtrasDialogState.QuickActionsBar(
                 Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(stringResource(R.string.social_profile_extras_offer_tp))
             }
-            ThemedButton(
-                enabled = isConnected,
-                onClick = {
-                    pendingTeleportPrompt = PendingTeleportPrompt(
-                        targetId = id,
-                        recipientName = resolvedTitle,
-                        mode = TeleportMessageMode.REQUEST,
-                        isFriend = friendRecord != null,
+            Box {
+                ThemedIconButton(
+                    onClick = { overflowExpanded = true },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("profile_overflow_btn"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.MoreVertical,
+                        contentDescription = stringResource(R.string.social_profile_more_actions_cd),
                     )
-                },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_request_tp_btn"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Icon(LinkpointIcons.Comms.Send, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                Text(stringResource(R.string.social_profile_request_tp))
-            }
-            if (id != Messages.NULL_UUID) {
-                ThemedButton(
-                    enabled = isConnected,
-                    onClick = { showGroupInviteDialog = true },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_invite_group_btn"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) {
-                    Icon(LinkpointIcons.Avatar.GroupAdd, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                    Text(stringResource(R.string.social_profile_invite_to_group))
                 }
-                ThemedButton(
-                    enabled = isConnected,
-                    onClick = {
-                        val res = runCatching { host.session.offerCallingCard(id) }
-                        if (res.isSuccess) {
-                            setStatus(context.getString(R.string.social_profile_status_calling_card_offered, resolvedTitle))
-                        } else {
-                            setStatus(
-                                res.toProfileUserFacingError(context, fallbackResId = R.string.social_profile_error_offer_calling_card),
-                                isError = true,
-                            )
-                        }
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_offer_calling_card_btn"),
-                    variant = ThemedButtonVariant.OUTLINED,
+
+                ThemedDropdownMenu(
+                    expanded = overflowExpanded,
+                    onDismissRequest = { overflowExpanded = false },
+                    modifier = Modifier.testTag("profile_overflow_menu"),
                 ) {
-                    Icon(LinkpointIcons.Avatar.ContactCard, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                    Text(stringResource(R.string.social_profile_offer_calling_card))
-                }
-            }
-            if (friendRecord == null) {
-                ProfileAddFriendActionButton(
-                    host = host,
-                    id = id,
-                    isConnected = isConnected,
-                    isFriendOfferSent = isFriendOfferSent,
-                    resolvedTitle = resolvedTitle,
-                    setStatus = { msg, err -> setStatus(msg, isError = err) },
-                )
-            } else {
-                ThemedButton(
-                    enabled = isConnected && canLocateFriendOnMap(friendRecord, host.session.selfId),
-                    onClick = {
-                        onDismiss()
-                        host.locateFriendOnMap(friendRecord.id)
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_find_on_map_btn"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) {
-                    Icon(LinkpointIcons.World.TargetCrosshair, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                    Text(stringResource(R.string.social_profile_find_on_map))
-                }
-                ThemedButton(
-                    onClick = { showFriendControlsDialog = true },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_friend_controls_btn"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) {
-                    Icon(LinkpointIcons.Avatar.ManageAccounts, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                    Text(stringResource(R.string.social_profile_friend_controls))
-                }
-            }
-            ThemedButton(
-                enabled = isConnected,
-                onClick = {
-                    val res = runCatching {
-                        if (isBlocked) {
-                            host.session.unmuteEntity(id, resolvedTitle)
-                        } else {
-                            host.session.muteEntity(id, resolvedTitle, isObject = false)
-                        }
+                    onPayResident?.let { payAction ->
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.social_people_pay_l)) },
+                            leadingIcon = {
+                                Icon(LinkpointIcons.World.PayLinden, contentDescription = null, modifier = Modifier.size(18.dp))
+                            },
+                            onClick = {
+                                overflowExpanded = false
+                                payAction()
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("profile_pay_btn"),
+                        )
                     }
-                    if (res.isSuccess) {
-                        setStatus(
-                            context.getString(
-                                if (isBlocked) {
-                                    R.string.social_profile_status_unblocked_resident
+                    if (id != Messages.NULL_UUID) {
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.inventory_share_action_short)) },
+                            leadingIcon = {
+                                Icon(LinkpointIcons.Action.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                            },
+                            enabled = isConnected,
+                            onClick = {
+                                overflowExpanded = false
+                                host.openInventorySharePicker(id, resolvedTitle)
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("profile_share_btn"),
+                        )
+                    }
+                    ThemedDropdownMenuItem(
+                        text = { Text(stringResource(R.string.social_profile_request_tp)) },
+                        leadingIcon = {
+                            Icon(LinkpointIcons.Comms.Send, contentDescription = null, modifier = Modifier.size(18.dp))
+                        },
+                        enabled = isConnected,
+                        onClick = {
+                            overflowExpanded = false
+                            pendingTeleportPrompt = PendingTeleportPrompt(
+                                targetId = id,
+                                recipientName = resolvedTitle,
+                                mode = TeleportMessageMode.REQUEST,
+                                isFriend = friendRecord != null,
+                            )
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("profile_request_tp_btn"),
+                    )
+                    if (id != Messages.NULL_UUID) {
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.social_profile_invite_to_group)) },
+                            leadingIcon = {
+                                Icon(LinkpointIcons.Avatar.GroupAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                            },
+                            enabled = isConnected,
+                            onClick = {
+                                overflowExpanded = false
+                                showGroupInviteDialog = true
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("profile_invite_group_btn"),
+                        )
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.social_profile_offer_calling_card)) },
+                            leadingIcon = {
+                                Icon(LinkpointIcons.Avatar.ContactCard, contentDescription = null, modifier = Modifier.size(18.dp))
+                            },
+                            enabled = isConnected,
+                            onClick = {
+                                overflowExpanded = false
+                                val res = runCatching { host.session.offerCallingCard(id) }
+                                if (res.isSuccess) {
+                                    setStatus(context.getString(R.string.social_profile_status_calling_card_offered, resolvedTitle))
                                 } else {
-                                    R.string.social_profile_status_blocked_resident
-                                },
-                                resolvedTitle,
-                            ),
+                                    setStatus(
+                                        res.toProfileUserFacingError(context, fallbackResId = R.string.social_profile_error_offer_calling_card),
+                                        isError = true,
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("profile_offer_calling_card_btn"),
+                        )
+                    }
+                    if (friendRecord == null) {
+                        ThemedDropdownMenuItem(
+                            text = {
+                                Text(
+                                    stringResource(
+                                        if (isFriendOfferSent) {
+                                            R.string.commerce_grid_search_badge_offered
+                                        } else {
+                                            R.string.social_profile_extras_add_friend
+                                        },
+                                    ),
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    if (isFriendOfferSent) LinkpointIcons.Status.PresenceAway else LinkpointIcons.Avatar.AddFriend,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            enabled = isConnected && !isFriendOfferSent,
+                            onClick = {
+                                overflowExpanded = false
+                                val res = runCatching { host.session.sendFriendRequest(id) }
+                                if (res.isSuccess) {
+                                    setStatus(
+                                        context.getString(R.string.social_profile_status_sent_friend_request, resolvedTitle),
+                                        isError = false,
+                                    )
+                                } else {
+                                    setStatus(
+                                        res.toProfileUserFacingError(context, fallbackResId = R.string.social_profile_error_send_friend_request),
+                                        isError = true,
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("profile_add_friend_btn"),
                         )
                     } else {
-                        setStatus(
-                            res.toProfileUserFacingError(context, fallbackResId = R.string.social_profile_error_update_block_status),
-                            isError = true,
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.social_profile_find_on_map)) },
+                            leadingIcon = {
+                                Icon(LinkpointIcons.World.TargetCrosshair, contentDescription = null, modifier = Modifier.size(18.dp))
+                            },
+                            enabled = isConnected && canLocateFriendOnMap(friendRecord, host.session.selfId),
+                            onClick = {
+                                overflowExpanded = false
+                                onDismiss()
+                                host.locateFriendOnMap(friendRecord.id)
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("profile_find_on_map_btn"),
+                        )
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.social_profile_friend_controls)) },
+                            leadingIcon = {
+                                Icon(LinkpointIcons.Avatar.ManageAccounts, contentDescription = null, modifier = Modifier.size(18.dp))
+                            },
+                            onClick = {
+                                overflowExpanded = false
+                                showFriendControlsDialog = true
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("profile_friend_controls_btn"),
                         )
                     }
-                },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_block_btn"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Icon(LinkpointIcons.Action.BlockBan, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                Text(
-                    stringResource(
-                        if (isBlocked) {
-                            R.string.chat_action_unblock
-                        } else {
-                            R.string.shell_more_block
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                    ThemedDropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(
+                                    if (isBlocked) {
+                                        R.string.chat_action_unblock
+                                    } else {
+                                        R.string.shell_more_block
+                                    },
+                                ),
+                                color = if (isBlocked) cs.onSurface else cs.error,
+                            )
                         },
-                    ),
-                )
-            }
-            ThemedButton(
-                onClick = {
-                    host.openAbuseReport(
-                        ViewerHost.AbuseReportTarget(
-                            abuserId = id,
-                            abuserName = resolvedTitle,
-                        ),
+                        leadingIcon = {
+                            Icon(
+                                LinkpointIcons.Action.BlockBan,
+                                contentDescription = null,
+                                tint = if (isBlocked) cs.onSurfaceVariant else cs.error,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        enabled = isConnected,
+                        onClick = {
+                            overflowExpanded = false
+                            val res = runCatching {
+                                if (isBlocked) {
+                                    host.session.unmuteEntity(id, resolvedTitle)
+                                } else {
+                                    host.session.muteEntity(id, resolvedTitle, isObject = false)
+                                }
+                            }
+                            if (res.isSuccess) {
+                                setStatus(
+                                    context.getString(
+                                        if (isBlocked) {
+                                            R.string.social_profile_status_unblocked_resident
+                                        } else {
+                                            R.string.social_profile_status_blocked_resident
+                                        },
+                                        resolvedTitle,
+                                    ),
+                                )
+                            } else {
+                                setStatus(
+                                    res.toProfileUserFacingError(context, fallbackResId = R.string.social_profile_error_update_block_status),
+                                    isError = true,
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("profile_block_btn"),
                     )
-                },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_report_abuse_btn"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Icon(LinkpointIcons.Status.ReportAbuse, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                Text(stringResource(R.string.report_abuse_title))
+                    ThemedDropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.report_abuse_title),
+                                color = cs.error,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                LinkpointIcons.Status.ReportAbuse,
+                                contentDescription = null,
+                                tint = cs.error,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        onClick = {
+                            overflowExpanded = false
+                            host.openAbuseReport(
+                                ViewerHost.AbuseReportTarget(
+                                    abuserId = id,
+                                    abuserName = resolvedTitle,
+                                ),
+                            )
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("profile_report_abuse_btn"),
+                    )
+                }
             }
         }
         ThemedButton(

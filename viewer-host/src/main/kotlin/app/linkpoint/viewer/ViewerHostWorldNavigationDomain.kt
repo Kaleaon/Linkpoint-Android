@@ -231,6 +231,13 @@ interface ViewerHostWorldNavigationDomain {
     fun announceCurrentTrackNow(): Boolean
     fun pushPerformanceBookmarkToParcel(bookmark: StreamBookmark): Boolean
     fun removeSavedAccount(profile: SavedAccountProfile, alsoClearPassword: Boolean = true)
+    fun updateSavedAccountIdentity(
+        profile: SavedAccountProfile,
+        accentColorKey: String? = profile.accentColorKey,
+        roleBadge: String? = profile.roleBadge,
+        notificationToneUri: String? = profile.notificationToneUri,
+        useDistinctNotificationGroup: Boolean = profile.useDistinctNotificationGroup,
+    )
     fun queueOfflineStudioBuildSync(
         projectId: String,
         projectName: String,
@@ -1432,6 +1439,22 @@ internal class ViewerHostWorldNavigationDomainImpl(
 
     override fun removeSavedAccount(profile: SavedAccountProfile, alsoClearPassword: Boolean) = with(host) {
         removeSavedAccountImpl(profile, alsoClearPassword)
+    }
+
+    override fun updateSavedAccountIdentity(
+        profile: SavedAccountProfile,
+        accentColorKey: String?,
+        roleBadge: String?,
+        notificationToneUri: String?,
+        useDistinctNotificationGroup: Boolean,
+    ) = with(host) {
+        updateSavedAccountIdentityImpl(
+            profile = profile,
+            accentColorKey = accentColorKey,
+            roleBadge = roleBadge,
+            notificationToneUri = notificationToneUri,
+            useDistinctNotificationGroup = useDistinctNotificationGroup,
+        )
     }
 
     override fun queueOfflineStudioBuildSync(

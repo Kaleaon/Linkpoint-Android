@@ -143,6 +143,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
                 frustumCuller = frustumCuller,
                 batterySaverEnabled = effectiveBatterySaver,
                 governorTier = budget.tier,
+                degradationPriority = budget.degradationPriority,
                 maxSkinDistanceMeters = skinDistances.activeDistanceMeters(effectiveGpuSkinningEnabled),
                 nameLookup = attachmentNameLookup,
                 effectiveMaxAvatarComplexity = effectiveMaxArc,
@@ -167,6 +168,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
                     selfLocalId = ownLocalId,
                     ownAvatarId = me,
                 ),
+                worldDrawDistanceMeters = drawDist,
             )
         }
         val keep = HashSet<Long>()

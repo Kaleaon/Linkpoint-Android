@@ -2,6 +2,10 @@
 <resources>
     <string name="a11y_state_collapsed">Свёрнуто</string>
     <string name="a11y_state_expanded">Развёрнуто</string>
+    <string name="a11y_state_not_selected">Не выбрано</string>
+    <string name="a11y_state_off">Выкл.</string>
+    <string name="a11y_state_on">Вкл.</string>
+    <string name="a11y_state_selected">Выбрано</string>
     <string name="action_cancel">Отмена</string>
     <string name="action_close">Закрыть</string>
     <string name="action_retry">Повторить</string>
@@ -61,6 +65,8 @@
     <string name="chat_composer_hint_shout">Кричать региону (или /tp, /home…)</string>
     <string name="chat_composer_hint_whisper">Шептать рядом (или /tp, /home…)</string>
     <string name="chat_composer_send_cd">Отправить</string>
+    <string name="chat_composer_sending_as">Отправка от имени %1$s</string>
+    <string name="chat_composer_sending_as_with_role">Отправка от имени %1$s (%2$s)</string>
     <string name="chat_im_switcher_more_cd">Другие беседы (%1$d)</string>
     <string name="chat_keyword_alert_state_a11y">Найдено ключевое слово</string>
     <string name="chat_link_clipboard_link_label">Ссылка</string>
@@ -72,6 +78,7 @@
     <string name="chat_link_open_link">Открыть ссылку</string>
     <string name="chat_link_open_specific_link">Открыть ссылку: %1$s</string>
     <string name="combat_settings_validation_error">Перед применением введите корректные числовые значения в допустимых пределах.</string>
+    <string name="commerce_linden_payment_paying_from">Оплата с аккаунта</string>
     <string name="contact_sheet_action_confirm_upload_sl">Подтвердить загрузку (L$%1$d)</string>
     <plurals name="contact_sheet_action_save_all_frames">
         <item quantity="one">Сохранить %1$d кадр</item>
@@ -897,7 +904,14 @@
     <string name="inventory_quick_recents_collapse_cd">Свернуть недавние объекты</string>
     <string name="inventory_quick_recents_expand_cd">Развернуть недавние объекты</string>
     <string name="inventory_redo_target_missing">Невозможно повторить: объект или папка больше не существуют.</string>
+    <string name="inventory_search_match_creator">Создатель: %1$s</string>
+    <string name="inventory_search_match_uuid">UUID: %1$s</string>
     <string name="inventory_search_placeholder">Поиск по всему инвентарю…</string>
+    <string name="inventory_search_scope_all">Все</string>
+    <string name="inventory_search_scope_creator">Создатель</string>
+    <string name="inventory_search_scope_description">Описание</string>
+    <string name="inventory_search_scope_name">Имя</string>
+    <string name="inventory_search_scope_uuid">UUID</string>
     <string name="inventory_secondary_pane_label">Другая панель</string>
     <string name="inventory_section_library">Библиотека</string>
     <string name="inventory_section_marketplace">Объявления Marketplace</string>
@@ -1850,6 +1864,7 @@
     <string name="thumbnail_upload_confirm_btn_fee">Загрузить за L$%1$d</string>
     <string name="thumbnail_upload_confirm_btn_free">Загрузить (Бесплатно)</string>
     <string name="thumbnail_upload_confirm_insufficient">Недостаточно средств L$ (не хватает L$%1$d).</string>
+    <string name="topbar_account_identity_cd">Активный аккаунт: %1$s (%2$s)</string>
     <string name="transactions_buy_linden">Купить L$</string>
     <string name="transactions_no_matches">Нет переводов, соответствующих текущему фильтру.</string>
     <string name="transactions_receipt_amount">Сумма: %1$s</string>

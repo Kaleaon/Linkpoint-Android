@@ -337,6 +337,7 @@ private fun InventoryActionSheetHeaderThumbnail(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
         shape = LocalLinkpointLook.current.tileShape,
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier
