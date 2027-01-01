@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -948,6 +949,8 @@ data class ResolvedFloaterChrome(
     val stargateTacticalDividerColor: Color = Color.Unspecified,
     val orbitalBeaconColor: Color = Color.Unspecified,
     val useMonospaceTitle: Boolean = false,
+    val titleCasing: ScreenHeaderCasing = ScreenHeaderCasing.NONE,
+    val titleFontWeight: FontWeight = FontWeight.SemiBold,
     val showElbowBar: Boolean = false,
     val elbowWidth: Dp = 30.dp,
     val titleCapRadius: Dp = 10.dp,
@@ -1013,6 +1016,10 @@ data class ResolvedDesktopTaskbarChrome(
     val titleCapShape: Shape = RectangleShape,
     val accentBand: DesktopAccentBand = DesktopAccentBand.PRIMARY,
     val showElbowBar: Boolean = false,
+    val labelTextTransform: DesktopTextTransform = DesktopTextTransform.NONE,
+    val useMonospaceDockLabels: Boolean = true,
+    val activeLabelFontWeight: FontWeight = FontWeight.SemiBold,
+    val inactiveLabelFontWeight: FontWeight = FontWeight.Normal,
 )
 
 /**
@@ -1272,6 +1279,32 @@ data class ResolvedLook(
                 -> Unit
             }
         }.distinct()
+
+    /**
+     * Resolves the treatment-aware list of opaque contrast backdrop stops for [baseSurface] under
+     * this look's [surfaceTreatment].
+     *
+     * Delegates to [ColorContrast.surfaceContrastBackdrops] so every [SurfaceTreatment] (including
+     * [SurfaceTreatment.AQUA_PORCELAIN]) is handled exhaustively without a wildcard `else` branch.
+     */
+    fun contrastBackdropsFor(
+        baseSurface: Color,
+        colorScheme: ColorScheme,
+        highContrast: Boolean = this.highContrast,
+        specularHighlight: Color = this.specularHighlight,
+        frostedBackdrops: List<Color> = frostedCardEnvelope,
+        extraGlossBackdrops: List<Color> = emptyList(),
+        extraAquaPorcelainBackdrops: List<Color> = emptyList(),
+    ): List<Color> = ColorContrast.surfaceContrastBackdrops(
+        baseSurface = baseSurface,
+        surfaceTreatment = surfaceTreatment,
+        colorScheme = colorScheme,
+        highContrast = highContrast,
+        specularHighlight = specularHighlight,
+        frostedBackdrops = frostedBackdrops,
+        extraGlossBackdrops = extraGlossBackdrops,
+        extraAquaPorcelainBackdrops = extraAquaPorcelainBackdrops,
+    )
 
     /**
      * Alias for [cardShadowElevation] for shell/chrome callers that read drop-shadow elevation.

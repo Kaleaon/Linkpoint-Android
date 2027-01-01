@@ -3,11 +3,14 @@ package app.linkpoint.viewer
 import android.media.RingtoneManager
 import android.provider.Settings
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.accountNotificationChannelRevision
 import app.linkpoint.viewer.data.appUpdatesToneUri
 import app.linkpoint.viewer.data.incomingVoiceCallRingtoneUri
 import app.linkpoint.viewer.data.missedVoiceCallToneUri
 import app.linkpoint.viewer.data.notificationChannelRevision
 import app.linkpoint.viewer.data.notificationToneUri
+import app.linkpoint.viewer.data.setAccountNotificationChannelRevision
 import app.linkpoint.viewer.data.setNotificationToneUri
 import app.linkpoint.viewer.update.UpdateNotifications
 import app.linkpoint.viewer.voice.VoiceCallNotifications
@@ -89,25 +92,96 @@ internal class NotificationToneRequestCoordinator(
                 host: ViewerHost,
                 revision: Int,
                 expectedToneUri: String?,
-            ): Boolean = host.backgroundNotifications.currentChannelSoundMatches(
-                channel = channel,
-                revision = revision,
-                expectedToneUri = expectedToneUri,
-            )
+            ): Boolean {
+                if (
+                    !host.backgroundNotifications.currentChannelSoundMatches(
+                        channel = channel,
+                        revision = revision,
+                        expectedToneUri = expectedToneUri,
+                    )
+                ) {
+                    return false
+                }
+                if (!channel.isAccountScopedHighSignal) return true
+                for (profile in host.savedAccounts.value) {
+                    if (!profile.useDistinctNotificationGroup || profile.notificationToneUri != null) continue
+                    val accountScope = host.prefs.canonicalAccountScope(profile.gridKey, profile.residentName)
+                    if (accountScope.isBlank()) continue
+                    val accountRevision = host.prefs.accountNotificationChannelRevision(accountScope, channel.channelId)
+                        .coerceAtLeast(1)
+                    if (
+                        !host.backgroundNotifications.currentAccountChannelSoundMatches(
+                            accountScope = accountScope,
+                            channel = channel,
+                            revision = accountRevision,
+                            expectedToneUri = expectedToneUri,
+                        )
+                    ) {
+                        return false
+                    }
+                }
+                return true
+            }
 
             override fun rotateChannel(
                 host: ViewerHost,
                 previousRevision: Int,
                 toneUri: String?,
-            ): NotificationChannelRotationCoordinator.ChannelRotationResult = NotificationChannelRotationCoordinator.rotateBackgroundChannel(
-                context = host.app,
-                prefs = host.prefs,
-                channel = channel,
-                previousRevision = previousRevision,
-                toneUri = toneUri,
-                rotateChannel = host.backgroundNotifications::rotateChannelTone,
-                onDndOverrideLost = host::recordDndOverrideLostChannelIds,
-            )
+            ): NotificationChannelRotationCoordinator.ChannelRotationResult {
+                val result = NotificationChannelRotationCoordinator.rotateBackgroundChannel(
+                    context = host.app,
+                    prefs = host.prefs,
+                    channel = channel,
+                    previousRevision = previousRevision,
+                    toneUri = toneUri,
+                    rotateChannel = host.backgroundNotifications::rotateChannelTone,
+                    onDndOverrideLost = host::recordDndOverrideLostChannelIds,
+                )
+                if (channel.isAccountScopedHighSignal) {
+                    for (profile in host.savedAccounts.value) {
+                        if (!profile.useDistinctNotificationGroup || profile.notificationToneUri != null) continue
+                        val accountScope = host.prefs.canonicalAccountScope(profile.gridKey, profile.residentName)
+                        if (accountScope.isBlank()) continue
+                        val prevAccountRev = host.prefs.accountNotificationChannelRevision(accountScope, channel.channelId)
+                            .coerceAtLeast(1)
+                        if (
+                            host.backgroundNotifications.currentAccountChannelSoundMatches(
+                                accountScope = accountScope,
+                                channel = channel,
+                                revision = prevAccountRev,
+                                expectedToneUri = toneUri,
+                            )
+                        ) {
+                            continue
+                        }
+                        val badge = profile.sanitizedRoleBadge()
+                        val displayName = if (badge != null) "${profile.residentName} ($badge)" else profile.residentName
+                        val _ = NotificationChannelRotationCoordinator.rotateAccountBackgroundChannel(
+                            context = host.app,
+                            prefs = host.prefs,
+                            accountScope = accountScope,
+                            channel = channel,
+                            previousRevision = prevAccountRev,
+                            toneUri = toneUri,
+                            rotateChannel = { scopeKey, ch, prevRev, nextRev, uri ->
+                                host.backgroundNotifications.rotateAccountChannelTone(
+                                    accountScope = scopeKey,
+                                    channel = ch,
+                                    previousRevision = prevRev,
+                                    newRevision = nextRev,
+                                    toneUri = uri,
+                                    displayName = displayName,
+                                )
+                            },
+                            persistRevision = { nextRev ->
+                                host.prefs.setAccountNotificationChannelRevision(accountScope, channel.channelId, nextRev)
+                            },
+                            onDndOverrideLost = host::recordDndOverrideLostChannelIds,
+                        )
+                    }
+                }
+                return result
+            }
         }
 
         data object IncomingVoiceCall : ChannelTarget() {
@@ -343,6 +417,81 @@ internal class NotificationToneRequestCoordinator(
             target = ChannelTarget.AppUpdates,
             rawToneUri = toneUri,
         )
+    }
+
+    /**
+     * Serializes per-account notification channel rotations and group sync onto
+     * [ViewerHost.toneRotationDispatcher] with latest-wins coalescing per [accountScope] so
+     * [ViewerHost.updateSavedAccountIdentity] never performs `NotificationManager` IPC on the
+     * main thread.
+     */
+    fun enqueueAccountIdentityToneSync(
+        accountScope: String,
+        updatedProfile: SavedAccountProfile,
+        displayName: String,
+        previousToneUri: String?,
+        toneChanged: Boolean,
+    ) {
+        val cleanScope = accountScope.trim()
+        if (cleanScope.isEmpty()) return
+        val jobKey = "account:$cleanScope"
+        val job = synchronized(toneRotationLock) {
+            val seq = incrementSeqLocked(jobKey)
+            enqueueToneRotationLocked(jobKey) {
+                if (!isLatestToneRequest(jobKey, seq)) {
+                    releaseDiscardedGrants(
+                        cleanUri = updatedProfile.notificationToneUri,
+                        cleanPreviousHint = null,
+                    )
+                    return@enqueueToneRotationLocked
+                }
+                if (updatedProfile.useDistinctNotificationGroup && toneChanged) {
+                    for (channel in BackgroundNotificationChannel.ACCOUNT_SCOPED_CHANNELS) {
+                        val prevRevision = host.prefs.accountNotificationChannelRevision(cleanScope, channel.channelId)
+                            .coerceAtLeast(1)
+                        val effectiveTone = updatedProfile.notificationToneUri
+                            ?: host.prefs.notificationToneUri(channel.channelId)
+                        if (
+                            host.backgroundNotifications.currentAccountChannelSoundMatches(
+                                accountScope = cleanScope,
+                                channel = channel,
+                                revision = prevRevision,
+                                expectedToneUri = effectiveTone,
+                            )
+                        ) {
+                            continue
+                        }
+                        val _ = NotificationChannelRotationCoordinator.rotateAccountBackgroundChannel(
+                            context = host.app,
+                            prefs = host.prefs,
+                            accountScope = cleanScope,
+                            channel = channel,
+                            previousRevision = prevRevision,
+                            toneUri = effectiveTone,
+                            rotateChannel = { scopeKey, ch, prevRev, nextRev, uri ->
+                                host.backgroundNotifications.rotateAccountChannelTone(
+                                    accountScope = scopeKey,
+                                    channel = ch,
+                                    previousRevision = prevRev,
+                                    newRevision = nextRev,
+                                    toneUri = uri,
+                                    displayName = displayName,
+                                )
+                            },
+                            persistRevision = { nextRev ->
+                                host.prefs.setAccountNotificationChannelRevision(cleanScope, channel.channelId, nextRev)
+                            },
+                            onDndOverrideLost = host::recordDndOverrideLostChannelIds,
+                        )
+                    }
+                }
+                host.syncAccountNotificationGroupsImpl()
+                if (toneChanged && previousToneUri != updatedProfile.notificationToneUri) {
+                    val _ = host.safUriGrantReleaser.releaseIfUnreferenced(previousToneUri)
+                }
+            }
+        }
+        val _ = job.start()
     }
 
     /**

@@ -25,6 +25,12 @@ import app.linkpoint.viewer.world.shared.SplitSheenKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import com.google.android.filament.Engine
 import com.google.android.filament.Texture
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 internal val BUILD_STUDIO_EXTENDED_PBR_MATERIAL_NAMES: List<String> = listOf(
@@ -1262,6 +1268,7 @@ internal interface FilamentBuildStudioTrimHost<T : Any> {
     fun flushAndWait(reason: String): Boolean
     fun onBeforeDestroyTexture(texture: T)
     fun destroyTexture(texture: T)
+    fun evictAuxiliaryGpuTextures(): Int = 0
     fun trimMaterials(aggressive: Boolean)
     fun reclaimRetiredMaterials()
     fun clearStagingPool()
@@ -1284,6 +1291,7 @@ internal class FilamentEngineBuildStudioTrimHost(
     private val textureLoadQueue: BuildStudioTextureLoadQueue,
     private val onCancelTextureLoadJobs: () -> Unit,
     private val onClearSceneGeometry: () -> Unit,
+    private val onEvictAuxiliaryGpuTextures: () -> Int = { 0 },
     private val onReclaimRetiredMaterials: () -> Unit,
     private val onClearSessionCaches: () -> Unit = {},
     private val onMarkSceneGeometryDirty: () -> Unit,
@@ -1312,6 +1320,8 @@ internal class FilamentEngineBuildStudioTrimHost(
     }
 
     override fun destroyTexture(texture: Texture) = engine.destroyTexture(texture)
+
+    override fun evictAuxiliaryGpuTextures(): Int = onEvictAuxiliaryGpuTextures()
 
     override fun trimMaterials(aggressive: Boolean) {
         materialsProvider()?.trimCaches(aggressive = aggressive)
@@ -1355,10 +1365,12 @@ internal class BuildStudioTrimCoordinator<T : Any>(
             return BuildStudioTrimResult(completed = false, evictedTextures = 0)
         }
         host.clearSceneGeometry()
-        val evictedCount = textureController.evictAll(
+        val evictedMainCount = textureController.evictAll(
             onBeforeDestroyTexture = host::onBeforeDestroyTexture,
             destroyTexture = host::destroyTexture,
         )
+        val evictedAuxiliaryCount = host.evictAuxiliaryGpuTextures().coerceAtLeast(0)
+        val evictedCount = evictedMainCount + evictedAuxiliaryCount
         host.trimMaterials(aggressive = aggressive)
         host.reclaimRetiredMaterials()
         host.clearStagingPool()
@@ -1430,10 +1442,12 @@ internal class BuildStudioTrimCoordinator<T : Any>(
                 return BuildStudioTrimResult(completed = false, evictedTextures = 0)
             }
             host.clearSceneGeometry()
-            val evictedCount = textureController.evictAll(
+            val evictedMainCount = textureController.evictAll(
                 onBeforeDestroyTexture = host::onBeforeDestroyTexture,
                 destroyTexture = host::destroyTexture,
             )
+            val evictedAuxiliaryCount = host.evictAuxiliaryGpuTextures().coerceAtLeast(0)
+            val evictedCount = evictedMainCount + evictedAuxiliaryCount
             host.trimMaterials(aggressive = false)
             host.reclaimRetiredMaterials()
             host.clearStagingPool()
@@ -1506,5 +1520,178 @@ internal class BuildStudioTrimCoordinator<T : Any>(
 
     fun onTexturesUploaded() {
         texturesEvictedByTrim = false
+    }
+}
+
+/**
+ * Pure-Kotlin ordering contract for device-tier transitions in [OfflineBuildStudioRenderer]:
+ * when extended PBR disables, clears split clearcoat/sheen caches BEFORE reclaiming retired
+ * `MaterialInstance` objects so newly retired materials reclaim in the same pass.
+ */
+internal fun applyBuildStudioTierTransitionCleanup(
+    evictedTextures: Int,
+    coreLitSwapped: Boolean,
+    nextExtendedPbrEnabled: Boolean,
+    clearSplitExtendedPbr: () -> Int,
+    reclaimRetiredMaterials: () -> Unit,
+    scheduleExtendedPbrAttachment: () -> Unit,
+) {
+    val clearedSplitTextures = if (!nextExtendedPbrEnabled) {
+        clearSplitExtendedPbr().coerceAtLeast(0)
+    } else {
+        0
+    }
+    if (evictedTextures > 0 || coreLitSwapped || clearedSplitTextures > 0) {
+        reclaimRetiredMaterials()
+    }
+    if (nextExtendedPbrEnabled) {
+        scheduleExtendedPbrAttachment()
+    }
+}
+
+internal data class BuildStudioSplitExtendedPbrPackBatch<C : Any, S : Any>(
+    val packedClearcoat: Map<SplitClearcoatKey, C> = emptyMap(),
+    val packedSheen: Map<SplitSheenKey, S> = emptyMap(),
+)
+
+/**
+ * Pure-Kotlin coalescing scheduler for background split clearcoat/sheen PBR packing.
+ *
+ * Tracks a monotonic [currentGeneration] and a pending-reschedule flag so concurrent schedule
+ * requests during an active pack job trigger one coalesced follow-up pass for any remaining
+ * missing active keys, while trims, GPU cache flushes, grid changes, and extended PBR tier
+ * downgrades invalidate in-flight results before upload.
+ */
+internal class BuildStudioSplitExtendedPbrPackScheduler<C : Any, S : Any>(
+    private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
+) {
+    private var generation: Long = 0L
+    private var activeJob: Job? = null
+    private var reschedulePending: Boolean = false
+    private var lastGridKey: String? = null
+
+    val currentGeneration: Long
+        get() = generation
+
+    val isActive: Boolean
+        get() = activeJob?.isActive == true
+
+    val hasPendingReschedule: Boolean
+        get() = reschedulePending
+
+    /**
+     * Increments [currentGeneration], cancels any in-flight pack job, and clears pending
+     * reschedules (unless [clearPendingReschedule] is false).
+     */
+    fun invalidate(clearPendingReschedule: Boolean = true) {
+        generation++
+        activeJob?.cancel()
+        activeJob = null
+        if (clearPendingReschedule) {
+            reschedulePending = false
+        }
+    }
+
+    fun schedule(
+        scope: CoroutineScope,
+        gridKey: () -> String,
+        isDestroyed: () -> Boolean,
+        isExtendedPbrEnabled: () -> Boolean,
+        collectActiveKeys: () -> BuildStudioSplitExtendedPbrKeys,
+        isClearcoatMissing: (SplitClearcoatKey) -> Boolean,
+        isSheenMissing: (SplitSheenKey) -> Boolean,
+        packWork: suspend (
+            missingClearcoat: List<SplitClearcoatKey>,
+            missingSheen: List<SplitSheenKey>,
+            effectiveGridKey: String,
+        ) -> BuildStudioSplitExtendedPbrPackBatch<C, S>,
+        onClearcoatAttempted: (SplitClearcoatKey) -> Unit,
+        onSheenAttempted: (SplitSheenKey) -> Unit,
+        uploadClearcoat: (SplitClearcoatKey, C) -> Boolean,
+        uploadSheen: (SplitSheenKey, S) -> Boolean,
+        onUploadedAny: () -> Unit,
+    ) {
+        if (isDestroyed()) return
+        val effectiveGrid = gridKey()
+        val previousGrid = lastGridKey
+        if (previousGrid != null && previousGrid != effectiveGrid) {
+            invalidate(clearPendingReschedule = true)
+        }
+        lastGridKey = effectiveGrid
+        if (!isExtendedPbrEnabled()) return
+        if (activeJob?.isActive == true) {
+            reschedulePending = true
+            return
+        }
+        val activeKeys = collectActiveKeys()
+        if (activeKeys.isEmpty) return
+        val missingClearcoat = activeKeys.clearcoatKeys.filter(isClearcoatMissing)
+        val missingSheen = activeKeys.sheenKeys.filter(isSheenMissing)
+        if (missingClearcoat.isEmpty() && missingSheen.isEmpty()) return
+
+        val launchGeneration = generation
+        val launchGridKey = effectiveGrid
+        var launchedJob: Job? = null
+        launchedJob = scope.launch {
+            val batch = packWork(missingClearcoat, missingSheen, launchGridKey)
+            withContext(mainDispatcher) {
+                val thisJob = launchedJob
+                if (activeJob === thisJob) {
+                    activeJob = null
+                }
+                val currentGrid = gridKey()
+                val gridChanged = currentGrid != launchGridKey
+                if (gridChanged && generation == launchGeneration) {
+                    generation++
+                    lastGridKey = currentGrid
+                }
+                val generationMatches = generation == launchGeneration
+                if (!isDestroyed() && generationMatches && isExtendedPbrEnabled()) {
+                    val currentActiveKeys = collectActiveKeys()
+                    var uploadedAny = false
+                    for (key in missingClearcoat) {
+                        if (key !in currentActiveKeys.clearcoatKeys) continue
+                        onClearcoatAttempted(key)
+                        val packed = batch.packedClearcoat[key] ?: continue
+                        if (uploadClearcoat(key, packed)) {
+                            uploadedAny = true
+                        }
+                    }
+                    for (key in missingSheen) {
+                        if (key !in currentActiveKeys.sheenKeys) continue
+                        onSheenAttempted(key)
+                        val packed = batch.packedSheen[key] ?: continue
+                        if (uploadSheen(key, packed)) {
+                            uploadedAny = true
+                        }
+                    }
+                    if (uploadedAny) {
+                        onUploadedAny()
+                    }
+                }
+                val shouldReschedule = (generationMatches && reschedulePending) || gridChanged
+                if (generationMatches || gridChanged) {
+                    reschedulePending = false
+                }
+                if (shouldReschedule && !isDestroyed() && isExtendedPbrEnabled()) {
+                    schedule(
+                        scope = scope,
+                        gridKey = gridKey,
+                        isDestroyed = isDestroyed,
+                        isExtendedPbrEnabled = isExtendedPbrEnabled,
+                        collectActiveKeys = collectActiveKeys,
+                        isClearcoatMissing = isClearcoatMissing,
+                        isSheenMissing = isSheenMissing,
+                        packWork = packWork,
+                        onClearcoatAttempted = onClearcoatAttempted,
+                        onSheenAttempted = onSheenAttempted,
+                        uploadClearcoat = uploadClearcoat,
+                        uploadSheen = uploadSheen,
+                        onUploadedAny = onUploadedAny,
+                    )
+                }
+            }
+        }
+        activeJob = launchedJob
     }
 }

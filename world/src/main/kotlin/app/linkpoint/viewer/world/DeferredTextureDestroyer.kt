@@ -101,6 +101,18 @@ class DeferredTextureDestroyQueue<T : Any>(
         return true
     }
 
+    /**
+     * Drops all pending texture references without invoking [destroy].
+     * Intended for CPU-only abandonment when the Filament backend thread is wedged and native
+     * `Engine.destroyTexture` calls must not be enqueued.
+     */
+    fun clearCpuOnly(): Int {
+        val droppedCount = pendingSet.size
+        queue.clear()
+        pendingSet.clear()
+        return droppedCount
+    }
+
     companion object {
         /**
          * Wait for 3 completed frames (matching Android's triple-buffered swapchain + Filament's
@@ -152,5 +164,10 @@ class FilamentTextureDestroyer(
     /** Destroy [texture] immediately with double-destroy protection (teardown / never-bound cleanup). */
     fun destroyImmediately(texture: Texture) {
         val _ = queue.destroyImmediately(texture)
+    }
+
+    /** Drop all pending texture references without invoking native `engine.destroyTexture` (CPU-only abandonment). */
+    fun clearCpuOnly() {
+        val _ = queue.clearCpuOnly()
     }
 }

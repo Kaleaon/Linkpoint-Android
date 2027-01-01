@@ -22,14 +22,26 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.WardrobeHygieneReport
 import app.linkpoint.viewer.lens.NormalizedCropRect
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AudioPredictiveBackHandler
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
@@ -37,6 +49,7 @@ import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
 import app.linkpoint.viewer.ui.components.PredictiveBackSheetContainer
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.lens.VisualLensCropOverlay
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -45,6 +58,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class PredictiveBackComposeRobolectricTest {
@@ -171,6 +185,243 @@ class PredictiveBackComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         assertFalse("Discrete fallback back press must dismiss sheet", open)
+    }
+
+    @Test
+    fun sheetContainerRegistersSoftKeysWhenEnabledAndRestoresParentWhenDisabled() {
+        val owner = TestBackOwner()
+        val softKeyHost = SoftKeyHost()
+        var sheetOpen by mutableStateOf(true)
+        var parentOptionsInvoked = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalOnBackPressedDispatcherOwner provides owner,
+                LocalSoftKeyRegistry provides softKeyHost,
+            ) {
+                RegisterSoftKeys(
+                    left = SoftKeyAction("Options") { parentOptionsInvoked++ },
+                    center = SoftKeyAction("Select", legendOnly = true),
+                    right = null,
+                )
+                PredictiveBackSheetContainer(
+                    enabled = sheetOpen,
+                    onDismiss = { sheetOpen = false },
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    Box(Modifier.testTag("test_soft_key_sheet")) {
+                        Text(if (sheetOpen) "Upload Sheet" else "Closed")
+                    }
+                }
+            }
+        }
+
+        val activeWhileOpen = softKeyHost.activeEntry.value
+        assertNull(activeWhileOpen?.left)
+        assertEquals("Select", activeWhileOpen?.center?.label)
+        assertTrue(activeWhileOpen?.center?.legendOnly == true)
+        assertEquals("Back", activeWhileOpen?.right?.label)
+        assertTrue(activeWhileOpen?.right?.allowDuringTextInput == true)
+
+        composeRule.runOnUiThread {
+            assertTrue(
+                softKeyHost.dispatchKeyEvent(
+                    keyCode = KeyEvent.KEYCODE_SOFT_RIGHT,
+                    action = KeyEvent.ACTION_DOWN,
+                    isTextEditorFocused = true,
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+
+        assertFalse("Right soft key must invoke PredictiveBackSheetContainer onDismiss", sheetOpen)
+        val restoredParent = softKeyHost.activeEntry.value
+        assertEquals("Options", restoredParent?.left?.label)
+        assertNull(restoredParent?.right)
+        assertEquals(0, parentOptionsInvoked)
+    }
+
+    @Test
+    fun sheetContainerRespectsSoftKeyOptOutAndCustomOverrides() {
+        val owner = TestBackOwner()
+        val softKeyHost = SoftKeyHost()
+        var enabled by mutableStateOf(false)
+        var registerSoftKeys by mutableStateOf(false)
+        var customLeftInvoked = 0
+        var dismissInvoked = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalOnBackPressedDispatcherOwner provides owner,
+                LocalSoftKeyRegistry provides softKeyHost,
+            ) {
+                RegisterSoftKeys(
+                    left = SoftKeyAction("ParentLeft") {},
+                    right = SoftKeyAction("ParentRight") {},
+                )
+                PredictiveBackSheetContainer(
+                    enabled = enabled,
+                    onDismiss = { dismissInvoked++ },
+                    registerSoftKeys = registerSoftKeys,
+                    softKeyLeft = SoftKeyAction("Menu") { customLeftInvoked++ },
+                    softKeyCenter = SoftKeyAction("Inspect", legendOnly = true),
+                    softKeyRightLabel = "Close",
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    Text("Custom Sheet")
+                }
+            }
+        }
+
+        assertEquals("ParentLeft", softKeyHost.activeEntry.value?.left?.label)
+        assertEquals("ParentRight", softKeyHost.activeEntry.value?.right?.label)
+
+        // When enabled is false (e.g. MoreScreen.ASSET_UPLOAD with onClose = null), soft keys stay with parent.
+        composeRule.runOnUiThread {
+            registerSoftKeys = true
+        }
+        composeRule.waitForIdle()
+        assertEquals("ParentLeft", softKeyHost.activeEntry.value?.left?.label)
+        assertEquals("ParentRight", softKeyHost.activeEntry.value?.right?.label)
+
+        // When enabled is true but registerSoftKeys is false, opt-out keeps soft keys with parent.
+        composeRule.runOnUiThread {
+            enabled = true
+            registerSoftKeys = false
+        }
+        composeRule.waitForIdle()
+        assertEquals("ParentLeft", softKeyHost.activeEntry.value?.left?.label)
+        assertEquals("ParentRight", softKeyHost.activeEntry.value?.right?.label)
+
+        composeRule.runOnUiThread {
+            registerSoftKeys = true
+        }
+        composeRule.waitForIdle()
+
+        assertEquals("Menu", softKeyHost.activeEntry.value?.left?.label)
+        assertEquals("Inspect", softKeyHost.activeEntry.value?.center?.label)
+        assertTrue(softKeyHost.activeEntry.value?.center?.legendOnly == true)
+        assertEquals("Close", softKeyHost.activeEntry.value?.right?.label)
+
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN))
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(1, customLeftInvoked)
+        assertEquals(1, dismissInvoked)
+    }
+
+    @Test
+    fun inventoryInlineAssetUploadRightSoftKeyDismissesUploadWithoutExitingInventory() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val previousState = host.session.state.value
+        val previousInventory = host.session.inventory.value
+        val previousBalance = host.session.balance.value
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
+        val sampleInventory = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+            ),
+            items = linkedMapOf(),
+            loaded = setOf(rootId),
+        )
+        setSessionState(host.session, ConnectionState.CONNECTED)
+        setSessionBalance(host.session, 100)
+        setSessionInventory(host.session, sampleInventory)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        val owner = TestBackOwner()
+        val softKeyHost = SoftKeyHost()
+        var shellBackInvoked = 0
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(
+                    LocalOnBackPressedDispatcherOwner provides owner,
+                    LocalSoftKeyRegistry provides softKeyHost,
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        RegisterSoftKeys(
+                            left = SoftKeyAction("Options") {},
+                            center = SoftKeyAction("Select", legendOnly = true),
+                            right = SoftKeyAction(
+                                label = "Back",
+                                allowDuringTextInput = true,
+                                onInvoke = { shellBackInvoked++ },
+                            ),
+                        )
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("inventory_folder_actions_menu")
+                .assertIsDisplayed()
+                .performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("inventory_create_menu")
+                .assertIsDisplayed()
+                .performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("inventory_upload_asset")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .performClick()
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithText("Local Asset Upload Studio").assertIsDisplayed()
+
+            composeRule.runOnUiThread {
+                assertTrue(
+                    softKeyHost.dispatchKeyEvent(
+                        keyCode = KeyEvent.KEYCODE_SOFT_RIGHT,
+                        action = KeyEvent.ACTION_DOWN,
+                        isTextEditorFocused = true,
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+
+            assertEquals(
+                "Right soft key while AssetUploadScreen is open inline must not exit Inventory via shell",
+                0,
+                shellBackInvoked,
+            )
+            composeRule.onNodeWithText("Local Asset Upload Studio").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("inventory_folder_actions_menu").assertIsDisplayed()
+            assertEquals("Options", softKeyHost.activeEntry.value?.left?.label)
+            assertEquals("Back", softKeyHost.activeEntry.value?.right?.label)
+        } finally {
+            setSessionState(host.session, previousState)
+            setSessionBalance(host.session, previousBalance)
+            setSessionInventory(host.session, previousInventory)
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setSessionBalance(session: ViewerSession, balance: Int?) {
+        val field = ViewerSession::class.java.getDeclaredField("_balance")
+        field.isAccessible = true
+        (field.get(session) as MutableStateFlow<Int?>).value = balance
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setSessionInventory(session: ViewerSession, state: InventoryState) {
+        val field = ViewerSession::class.java.getDeclaredField("_inventory")
+        field.isAccessible = true
+        (field.get(session) as MutableStateFlow<InventoryState>).value = state
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setSessionState(session: ViewerSession, state: ConnectionState) {
+        val field = ViewerSession::class.java.getDeclaredField("_state")
+        field.isAccessible = true
+        (field.get(session) as MutableStateFlow<ConnectionState>).value = state
     }
 
     @Test
