@@ -300,6 +300,7 @@ fun EepCameraLightingCaptureDialog(
         ) {
             MovableTwoPaneContainer(
                 useTwoPane = twoColumn,
+                layoutKey = twoColumn,
                 twoPaneModifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false),

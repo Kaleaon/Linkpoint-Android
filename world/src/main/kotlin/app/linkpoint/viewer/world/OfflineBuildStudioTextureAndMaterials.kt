@@ -296,6 +296,58 @@ internal class BuildStudioTextureLoadQueue {
     }
 }
 
+internal data class BuildStudioBatchDecodeResult(
+    val decodedMap: Map<UUID, TextureData>,
+    val missedIds: List<UUID>,
+)
+
+/**
+ * Pure-Kotlin background batch decode helper for [OfflineBuildStudioRenderer].
+ *
+ * Iterates through [batchIds], enforcing copy-adjusted slot and decoded-byte budgets across all
+ * required [TextureColorSpace] copies. Entries that exceed remaining slots or copy-adjusted bytes
+ * are skipped so smaller queued textures behind them can still decode and upload.
+ */
+internal fun decodeBuildStudioTextureLoadBatch(
+    batchIds: Iterable<UUID>,
+    batchRequiredColorSpaces: Map<UUID, Set<TextureColorSpace>>,
+    remainingSlots: Int,
+    remainingBytes: Long,
+    decodeTexture: (UUID) -> TextureData?,
+): BuildStudioBatchDecodeResult {
+    val decodedMap = LinkedHashMap<UUID, TextureData>()
+    val missedIds = ArrayList<UUID>()
+    if (remainingSlots <= 0 || remainingBytes <= 0L) {
+        return BuildStudioBatchDecodeResult(
+            decodedMap = decodedMap,
+            missedIds = missedIds,
+        )
+    }
+    var plannedSlots = 0
+    var decodedBytes = 0L
+    for (id in batchIds) {
+        if (plannedSlots >= remainingSlots || decodedBytes >= remainingBytes) break
+        val spaces = batchRequiredColorSpaces[id].orEmpty().ifEmpty { setOf(TextureColorSpace.SRGB) }
+        val neededCopies = spaces.size.coerceAtLeast(1)
+        if (neededCopies > remainingSlots - plannedSlots) continue
+        val decoded = decodeTexture(id)
+        if (decoded == null) {
+            val _ = missedIds.add(id)
+            continue
+        }
+        val texBytes = decoded.levels.sumOf { it.size.toLong() }
+        val requiredBytes = texBytes * neededCopies.toLong()
+        if (requiredBytes > remainingBytes - decodedBytes) continue
+        decodedMap[id] = decoded
+        plannedSlots += neededCopies
+        decodedBytes += requiredBytes
+    }
+    return BuildStudioBatchDecodeResult(
+        decodedMap = decodedMap,
+        missedIds = missedIds,
+    )
+}
+
 internal data class BuildStudioBatchCommitResult(
     val uploadedCount: Int,
     val completedIds: Set<UUID>,
