@@ -9,8 +9,10 @@ import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.blurHappySize
 import app.linkpoint.viewer.world.AntiAliasingMode
+import app.linkpoint.viewer.world.EffectsBudgetTier
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.RenderBackendStatus
+import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.BudgetTier
@@ -182,6 +184,34 @@ data class ShadowResolutionState(
     val capReason: ShadowResolutionCapReason,
 )
 
+enum class EffectsBudgetSummaryKey {
+    BATTERY_SAVER,
+    THERMAL_THROTTLING,
+    CONSTRAINED_TIER,
+    GOVERNOR_CONSERVE,
+    GOVERNOR_BALANCED,
+    GLES_LIGHT_CAP,
+    UNRESTRICTED,
+}
+
+data class LocalLightsControlState(
+    val requestedMaxLocalLights: Int,
+    val hardwareLocalLightsCeiling: Int,
+    val effectiveMaxLocalLights: Int,
+    val isCapped: Boolean,
+    val badgeKey: GraphicsCapabilityBadgeKey?,
+)
+
+data class EffectsBudgetControlState(
+    val requestedTier: EffectsBudgetTier,
+    val maxAllowedTier: EffectsBudgetTier,
+    val effectiveTier: EffectsBudgetTier,
+    val effectiveMaxLocalLights: Int,
+    val isTierCapped: Boolean,
+    val badgeKey: GraphicsCapabilityBadgeKey?,
+    val summaryKey: EffectsBudgetSummaryKey,
+)
+
 /**
  * Pure-Kotlin policy-driven capability model unifying backend, [RenderTierPolicy],
  * Battery Saver, and thermal protection gating across [GraphicsSettingsPanel] and [PhototoolsDrawer].
@@ -283,6 +313,151 @@ data class GraphicsControlCapabilities(
     fun isTextureDimensionEnabled(dimension: Int): Boolean = dimension <= maxAllowedTextureDimension
 
     fun effectiveMaxTextureDimension(rawDimension: Int): Int = rawDimension.coerceAtMost(maxAllowedTextureDimension)
+
+    val maxAllowedEffectsBudgetTier: EffectsBudgetTier
+        get() = when {
+            batterySaverEnabled ||
+                thermalProtectionActive ||
+                tierPolicy.tier == DeviceTier.CONSTRAINED ||
+                governorBudgetTier == BudgetTier.CONSERVE -> EffectsBudgetTier.LOW
+
+            governorBudgetTier == BudgetTier.BALANCED -> EffectsBudgetTier.MEDIUM
+
+            else -> EffectsBudgetTier.ULTRA
+        }
+
+    fun isEffectsBudgetTierEnabled(tier: EffectsBudgetTier): Boolean = tier.ordinal <= maxAllowedEffectsBudgetTier.ordinal
+
+    fun effectiveEffectsBudgetTier(rawTier: EffectsBudgetTier): EffectsBudgetTier = if (rawTier.ordinal > maxAllowedEffectsBudgetTier.ordinal) {
+        maxAllowedEffectsBudgetTier
+    } else {
+        rawTier
+    }
+
+    private fun defaultLocalLightScale(): Float = when (governorBudgetTier) {
+        BudgetTier.CONSERVE -> RenderSettingBounds.HARD_THROTTLE_LOCAL_LIGHT_SCALE
+        BudgetTier.BALANCED -> 0.5f
+        BudgetTier.FULL, null -> 1.0f
+    }
+
+    /**
+     * Resolves the active local-light hardware ceiling and effective light cap for [effectsBudgetTier]
+     * and [userMaxLocalLights], matching `SharedEffectsBudgetResolver.resolve` across constrained
+     * device tier, Battery Saver, thermal throttling, governor scale, and Filament vs OpenGL ES.
+     */
+    fun resolveLocalLightsControlState(
+        effectsBudgetTier: EffectsBudgetTier,
+        userMaxLocalLights: Int,
+        localLightScale: Float = defaultLocalLightScale(),
+    ): LocalLightsControlState {
+        val tierDefaults = DeviceTierDefaults.forTier(tierPolicy.tier)
+        val applyTierCeiling = tierPolicy.tier == DeviceTier.CONSTRAINED
+        val requestedTierLights = if (backend.isGlesActive) {
+            effectsBudgetTier.maxGlesLocalLights
+        } else {
+            effectsBudgetTier.maxFilamentLocalLights
+        }
+        val tierLimitLights = if (backend.isGlesActive) {
+            tierDefaults.maxGlesLocalLights
+        } else {
+            tierDefaults.maxFilamentLocalLights
+        }
+        val baseLights = if (applyTierCeiling) {
+            minOf(requestedTierLights, tierLimitLights)
+        } else {
+            requestedTierLights
+        }
+        val safeScale = if (localLightScale.isNaN()) 1.0f else localLightScale
+        val hardThrottle = batterySaverEnabled || thermalProtectionActive
+        val effectiveScale = if (hardThrottle) {
+            minOf(safeScale, RenderSettingBounds.HARD_THROTTLE_LOCAL_LIGHT_SCALE)
+        } else {
+            safeScale
+        }.coerceIn(0f, 1f)
+        val hardwareCeiling = if (baseLights <= 0) {
+            0
+        } else {
+            (baseLights * effectiveScale)
+                .roundToInt()
+                .coerceIn(
+                    RenderSettingBounds.MIN_ACTIVE_LOCAL_LIGHTS,
+                    RenderSettingBounds.MAX_MAX_LOCAL_LIGHTS,
+                )
+        }
+        val clampedUser = RenderSettingBounds.clampMaxLocalLights(userMaxLocalLights)
+        val effectiveLights = when {
+            clampedUser == RenderSettingBounds.MAX_LOCAL_LIGHTS_OFF -> 0
+            clampedUser > 0 -> minOf(hardwareCeiling, clampedUser)
+            else -> hardwareCeiling
+        }
+        val glesLowerThanFilament = backend.isGlesActive &&
+            effectsBudgetTier.maxGlesLocalLights < effectsBudgetTier.maxFilamentLocalLights
+        val reducedByRuntimePolicy = hardThrottle ||
+            effectiveScale < 0.999f ||
+            (applyTierCeiling && tierLimitLights < requestedTierLights) ||
+            glesLowerThanFilament
+        val isCapped = when {
+            clampedUser == RenderSettingBounds.MAX_LOCAL_LIGHTS_OFF -> false
+            clampedUser > 0 -> effectiveLights < clampedUser
+            else -> reducedByRuntimePolicy
+        }
+        val badgeKey = if (!isCapped) {
+            null
+        } else {
+            when {
+                batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+                thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
+                governorBadgeKey != null && effectiveScale < 0.999f -> governorBadgeKey
+                applyTierCeiling -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+                glesLowerThanFilament -> GraphicsCapabilityBadgeKey.HARDWARE_LIMIT
+                else -> null
+            }
+        }
+        return LocalLightsControlState(
+            requestedMaxLocalLights = clampedUser,
+            hardwareLocalLightsCeiling = hardwareCeiling,
+            effectiveMaxLocalLights = effectiveLights,
+            isCapped = isCapped,
+            badgeKey = badgeKey,
+        )
+    }
+
+    /**
+     * Resolves the effective [EffectsBudgetTier], active local-light ceiling, badge, and summary
+     * key for [requestedTier] without mutating saved user preferences.
+     */
+    fun resolveEffectsBudgetControlState(
+        requestedTier: EffectsBudgetTier,
+        localLightScale: Float = defaultLocalLightScale(),
+    ): EffectsBudgetControlState {
+        val maxTier = maxAllowedEffectsBudgetTier
+        val effectiveTier = effectiveEffectsBudgetTier(requestedTier)
+        val lightsState = resolveLocalLightsControlState(
+            effectsBudgetTier = requestedTier,
+            userMaxLocalLights = RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO,
+            localLightScale = localLightScale,
+        )
+        val glesLightCapActive = backend.isGlesActive &&
+            requestedTier.maxGlesLocalLights < requestedTier.maxFilamentLocalLights
+        val summaryKey = when {
+            batterySaverEnabled -> EffectsBudgetSummaryKey.BATTERY_SAVER
+            thermalProtectionActive -> EffectsBudgetSummaryKey.THERMAL_THROTTLING
+            tierPolicy.tier == DeviceTier.CONSTRAINED -> EffectsBudgetSummaryKey.CONSTRAINED_TIER
+            governorBudgetTier == BudgetTier.CONSERVE -> EffectsBudgetSummaryKey.GOVERNOR_CONSERVE
+            governorBudgetTier == BudgetTier.BALANCED -> EffectsBudgetSummaryKey.GOVERNOR_BALANCED
+            glesLightCapActive -> EffectsBudgetSummaryKey.GLES_LIGHT_CAP
+            else -> EffectsBudgetSummaryKey.UNRESTRICTED
+        }
+        return EffectsBudgetControlState(
+            requestedTier = requestedTier,
+            maxAllowedTier = maxTier,
+            effectiveTier = effectiveTier,
+            effectiveMaxLocalLights = lightsState.effectiveMaxLocalLights,
+            isTierCapped = effectiveTier != requestedTier,
+            badgeKey = effectsBudgetBadgeKey,
+            summaryKey = summaryKey,
+        )
+    }
 
     fun effectiveBatterySaverChecked(rawEnabled: Boolean): Boolean = batterySaverEnabled || rawEnabled
 
@@ -780,10 +955,16 @@ fun resolveGraphicsControlCapabilities(
 
         else -> null
     }
+    val effectiveGovernorTier = when {
+        effectiveBatterySaver || thermalProtectionActive -> BudgetTier.CONSERVE
+        else -> governorBudgetTier
+    }
     val effectsBudgetBadgeKey = when {
         effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         isConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        effectiveGovernorTier == BudgetTier.CONSERVE -> GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE
+        effectiveGovernorTier == BudgetTier.BALANCED -> GraphicsCapabilityBadgeKey.GOVERNOR_BALANCED
         else -> null
     }
 
@@ -801,10 +982,6 @@ fun resolveGraphicsControlCapabilities(
         optionalPostFxBadgeKey
     }
 
-    val effectiveGovernorTier = when {
-        effectiveBatterySaver || thermalProtectionActive -> BudgetTier.CONSERVE
-        else -> governorBudgetTier
-    }
     val governorBadgeKey = when {
         effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING

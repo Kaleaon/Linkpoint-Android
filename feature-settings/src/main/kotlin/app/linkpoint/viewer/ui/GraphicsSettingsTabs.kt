@@ -429,6 +429,7 @@ internal fun GraphicsGeneralTabSection(
     GraphicsGeneralPromotedControls(
         host = host,
         controlCap = controlCap,
+        runtimePolicy = runtimePolicy,
     )
 }
 
@@ -695,6 +696,7 @@ internal fun GraphicsMeshAvatarsTabSection(
 private fun LocalAndAttachedLightsBlock(
     renderAttachedLights: Boolean,
     maxLocalLights: Int,
+    localLightsState: LocalLightsControlState,
     onRenderAttachedLightsChange: (Boolean) -> Unit,
     onMaxLocalLightsChange: (Int) -> Unit,
 ) {
@@ -703,6 +705,22 @@ private fun LocalAndAttachedLightsBlock(
     val autoLabel = viewerStringResource("settings_graphics_max_local_lights_auto", "Auto")
     val offLabel = viewerStringResource("settings_graphics_max_local_lights_off", "Off (0)")
     val maxLabel = LocaleFormatters.formatInteger(RenderSettingBounds.MAX_MAX_LOCAL_LIGHTS)
+    val currentTargetLabel = when (clampedMaxLocalLights) {
+        RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO -> autoLabel
+        RenderSettingBounds.MAX_LOCAL_LIGHTS_OFF -> offLabel
+        else -> LocaleFormatters.formatInteger(clampedMaxLocalLights)
+    }
+    val capBadgeLabel = localLightsState.badgeKey?.localizedLabel()
+    val effectiveValueLabel = if (localLightsState.isCapped) {
+        viewerStringResource(
+            "settings_graphics_slider_effective_value",
+            "%1\$s (active %2\$s)",
+            currentTargetLabel,
+            LocaleFormatters.formatInteger(localLightsState.effectiveMaxLocalLights),
+        )
+    } else {
+        null
+    }
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         modifier = Modifier
@@ -767,19 +785,36 @@ private fun LocalAndAttachedLightsBlock(
                 steps = RenderSettingBounds.MAX_MAX_LOCAL_LIGHTS - RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO - 1,
                 unit = SliderValueUnit.INTEGER,
                 valueFormatter = { v ->
-                    when (val mapped = RenderSettingBounds.clampMaxLocalLights(v.roundToInt())) {
-                        RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO -> autoLabel
-                        RenderSettingBounds.MAX_LOCAL_LIGHTS_OFF -> offLabel
-                        else -> LocaleFormatters.formatInteger(mapped)
+                    val mapped = RenderSettingBounds.clampMaxLocalLights(v.roundToInt())
+                    if (mapped == clampedMaxLocalLights && effectiveValueLabel != null) {
+                        effectiveValueLabel
+                    } else {
+                        when (mapped) {
+                            RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO -> autoLabel
+                            RenderSettingBounds.MAX_LOCAL_LIGHTS_OFF -> offLabel
+                            else -> LocaleFormatters.formatInteger(mapped)
+                        }
                     }
                 },
                 titleAccessory = {
-                    ThemedChip(
-                        selected = clampedMaxLocalLights == RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO,
-                        onClick = { onMaxLocalLightsChange(RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO) },
-                        label = { Text(autoLabel) },
-                        modifier = Modifier.testTag("settings_max_local_lights_auto_chip"),
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                    ) {
+                        capBadgeLabel?.let { activeBadge ->
+                            BackendCapabilityBadge(
+                                label = activeBadge,
+                                modifier = Modifier.testTag("settings_max_local_lights_cap_badge"),
+                                mergeSemantics = true,
+                            )
+                        }
+                        ThemedChip(
+                            selected = clampedMaxLocalLights == RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO,
+                            onClick = { onMaxLocalLightsChange(RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO) },
+                            label = { Text(autoLabel) },
+                            modifier = Modifier.testTag("settings_max_local_lights_auto_chip"),
+                        )
+                    }
                 },
                 sliderModifier = Modifier.testTag("settings_max_local_lights_slider"),
             )
@@ -867,6 +902,7 @@ internal fun GraphicsLightingTabSection(
     LocalAndAttachedLightsBlock(
         renderAttachedLights = renderAttachedLights,
         maxLocalLights = maxLocalLights,
+        localLightsState = runtimePolicy.localLights,
         onRenderAttachedLightsChange = host::setRenderAttachedLights,
         onMaxLocalLightsChange = host::setMaxLocalLights,
     )
