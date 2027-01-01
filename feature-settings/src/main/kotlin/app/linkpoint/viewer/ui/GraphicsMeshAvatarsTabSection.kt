@@ -54,6 +54,7 @@ internal fun GraphicsMeshAvatarsTabSection(
     val auroraSettings by host.auroraSettings.collectAsStateWithLifecycle()
 
     val controlCap = runtimePolicy.capabilities
+    val backendCap = controlCap.backend
     val effectiveBatterySaver = controlCap.batterySaverEnabled
     val thermalProtectionActive = controlCap.thermalProtectionActive
     val activeGovernorBudget = runtimePolicy.governorBudget
@@ -318,7 +319,6 @@ internal fun GraphicsMeshAvatarsTabSection(
             },
         )
     }
-    val backendCap = controlCap.backend
     ThemedSwitchRow(
         title = viewerStringResource("settings_graphics_hw_bone_skinning", "Hardware Bone Skinning (GPU)"),
         summary = when {

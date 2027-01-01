@@ -23,15 +23,15 @@ data class RenderBackendLabels(
     val phototoolsNoticeGles: String =
         "OpenGL ES active \u00b7 FXAA and 4x MSAA available; TAA requires Filament PBR",
     val filamentOnlyBadge: String = "Filament only",
-    val gpuSkinningSummaryFilament: String =
+    val gpuSkinningActiveSummaryFilament: String =
         "Rigged avatars & Animesh skin on GPU via Filament's core prim materials",
-    val gpuSkinningSummaryGles: String =
-        "Rigged avatars & Animesh skin on GPU via OpenGL ES 3.0+ bone palette",
+    val gpuSkinningActiveSummaryGles: String =
+        "Rigged avatars & Animesh skin on GPU via OpenGL ES 3.0+ vertex shaders",
     val gpuSkinningUnsupportedEs2: String =
-        "Hardware bone skinning requires OpenGL ES 3.0+ (using CPU fallback on OpenGL ES 2.0)",
+        "Hardware GPU skinning requires OpenGL ES 3.0+ (using CPU skinning on OpenGL ES 2.0)",
     val gpuSkinningUnsupportedDriver: String =
-        "Unavailable on this GPU driver or software renderer (using CPU vertex skinning fallback)",
-    val cpuFallbackBadge: String = "CPU fallback",
+        "Unavailable on this graphics driver or software renderer \u2014 using CPU vertex skinning fallback",
+    val gpuSkinningCpuFallbackBadge: String = "CPU fallback",
 )
 
 /**
@@ -58,10 +58,10 @@ data class RenderBackendCapabilities(
     val cinematicLookEnabled: Boolean,
     val cinematicLookBadge: String?,
     val phototoolsGlesNotice: String?,
-    val gpuSkinningEnabled: Boolean = true,
-    val gpuSkinningBadge: String? = null,
-    val gpuSkinningActiveSummary: String = RenderBackendLabels().gpuSkinningSummaryFilament,
-    val gpuSkinningUnsupportedSummary: String? = null,
+    val gpuSkinningEnabled: Boolean,
+    val gpuSkinningBadge: String?,
+    val gpuSkinningActiveSummary: String,
+    val gpuSkinningUnsupportedSummary: String?,
 ) {
     fun effectiveSelectedDetail(rawDetail: Int): Int = when {
         !sunMoonEnabled -> 0
@@ -97,13 +97,13 @@ fun resolveRenderBackendCapabilities(
     val gpuSkinningEnabled = !isEs2Only && status.gpuSkinningSupported
     val gpuSkinningBadge = when {
         isEs2Only -> "ES 3.0+"
-        !status.gpuSkinningSupported -> labels.cpuFallbackBadge
+        !status.gpuSkinningSupported -> labels.gpuSkinningCpuFallbackBadge
         else -> null
     }
     val gpuSkinningActiveSummary = if (isGles) {
-        labels.gpuSkinningSummaryGles
+        labels.gpuSkinningActiveSummaryGles
     } else {
-        labels.gpuSkinningSummaryFilament
+        labels.gpuSkinningActiveSummaryFilament
     }
     val gpuSkinningUnsupportedSummary = when {
         isEs2Only -> labels.gpuSkinningUnsupportedEs2

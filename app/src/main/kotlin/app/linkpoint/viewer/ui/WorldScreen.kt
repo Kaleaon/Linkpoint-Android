@@ -297,13 +297,16 @@ fun WorldScreen(
     val renderer: WorldRenderEngine = selection.first
     val initialBackendStatus = selection.second
     composedRendererHolder[0] = renderer
-    val rendererGpuSkinningSupported by renderer.gpuSkinningSupportedState.collectAsStateWithLifecycle()
-    LaunchedEffect(renderer, initialBackendStatus, rendererGpuSkinningSupported) {
-        host.updateRenderBackendStatus(
-            initialBackendStatus.copy(
-                gpuSkinningSupported = initialBackendStatus.gpuSkinningSupported && rendererGpuSkinningSupported,
-            ),
-        )
+    LaunchedEffect(renderer, initialBackendStatus) {
+        host.updateRenderBackendStatus(initialBackendStatus)
+        renderer.gpuSkinningSupportedState.collect { supported ->
+            if (supported != null) {
+                val current = host.renderBackendStatus.value
+                if (current.gpuSkinningSupported != supported) {
+                    host.updateRenderBackendStatus(current.copy(gpuSkinningSupported = supported))
+                }
+            }
+        }
     }
     WorldScreenActiveContent(
         host = host,
