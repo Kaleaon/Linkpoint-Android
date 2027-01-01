@@ -340,6 +340,64 @@ class ThemedScreenHeaderComposeRobolectricTest {
     }
 
     @Test
+    fun adaptiveHeaderActionBarAppliesArtDecoRuleChromeOnlyWhenOptedIn() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.RULE_RAIL) {
+                AdaptiveHeaderActionBar(
+                    modifier = Modifier.testTag("rule_action_bar"),
+                    applyHeaderChrome = true,
+                    title = {
+                        Text(
+                            text = "GROUP CHAT",
+                            modifier = Modifier
+                                .testTag("rule_action_bar_title")
+                                .linkpointHeaderTitleSemantics(
+                                    rawTitle = "Group Chat",
+                                    formattedTitle = "GROUP CHAT",
+                                ),
+                        )
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("rule_action_bar", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("themed_screen_header_rule_top_bar", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("themed_screen_header_single_divider", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("themed_screen_header_art_deco_divider", useUnmergedTree = true).assertDoesNotExist()
+        val titleNode = composeRule.onNodeWithTag("rule_action_bar_title", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertTrue(
+            "Expected TalkBack heading semantics on transformed title",
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading).matches(titleNode),
+        )
+        assertEquals(
+            listOf("Group Chat"),
+            titleNode.config[SemanticsProperties.Text].map { it.text },
+        )
+    }
+
+    @Test
+    fun adaptiveHeaderActionBarOmitsHeaderChromeByDefault() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.RULE_RAIL) {
+                AdaptiveHeaderActionBar(
+                    modifier = Modifier.testTag("plain_action_bar"),
+                    title = { Text("Plain Bar") },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("plain_action_bar", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("themed_screen_header_rule_top_bar", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("themed_screen_header_single_divider", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("themed_screen_header_art_deco_divider", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
     fun resolveCompactScreenHeaderHeightBoundsStaysUnscaledWhenTextFitsAndExpandsWhenNeeded() {
         // Standard labelMedium line height (16sp): 16dp at 1.0x, 24dp at 1.5x, 32dp at 2.0x.
         for (scaledLineHeight in listOf(16.dp, 24.dp, 32.dp)) {

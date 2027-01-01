@@ -308,10 +308,20 @@ fun McpControlCenterScreen(
             }
         items(filteredTools, key = { it.name }) { tool ->
             val currentPerm = permissions[tool.name] ?: tool.defaultPermission
+            val localizedToolTitle = LocalizedCommandPalette.localizedToolTitle(
+                context = context,
+                toolName = tool.name,
+                fallbackTitle = tool.title,
+            )
+            val localizedToolDescription = LocalizedCommandPalette.localizedToolDescription(
+                context = context,
+                toolName = tool.name,
+                fallbackDescription = tool.description,
+            )
             McpToolPermissionCard(
                 toolName = tool.name,
-                toolTitle = tool.title,
-                toolDescription = tool.description,
+                toolTitle = localizedToolTitle,
+                toolDescription = localizedToolDescription,
                 toolCategory = tool.category,
                 requireConfirmationFloor = tool.requireConfirmationFloor,
                 currentPerm = currentPerm,
