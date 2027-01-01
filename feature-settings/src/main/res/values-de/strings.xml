@@ -911,6 +911,7 @@
     <string name="settings_graphics_predictive_preload_summary_active">Aktiv — lädt niedrigauflösende Mipmaps (32–128px) im erweiterten Sichtkegel vor, bevor Objekte ins Bild kommen%1$s</string>
     <string name="settings_graphics_predictive_preload_summary_battery_saver">Pausiert bei aktivem Energiesparmodus, um Textur-Uploads im Hintergrund zu reduzieren</string>
     <string name="settings_graphics_predictive_preload_summary_constrained">Auf leistungsschwachen Geräten deaktiviert, um Textur-Uploads im Hintergrund im Budget zu halten</string>
+    <string name="settings_graphics_predictive_preload_summary_governor_conserve">Im sparsamen Bildraten-Modus pausiert, um Textur-Uploads im Hintergrund zu reduzieren</string>
     <string name="settings_graphics_predictive_preload_summary_off">Aus — Texturen werden erst geladen, nachdem Objekte den aktiven Sichtbereich betreten</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">Bei aktivem Überhitzungsschutz pausiert, um Textur-Uploads im Hintergrund zu reduzieren</string>
     <string name="settings_graphics_preserve_avatar_summary_off">Voreinstellungsregler und Chips wenden alle Welt- und Avatar-Einstellungen gemeinsam an.</string>
@@ -951,6 +952,7 @@
     <string name="settings_graphics_shadow_option_sun_moon_projectors">Sonne / Mond + Projektoren</string>
     <string name="settings_graphics_shadow_projectors_summary_battery_saver">Spot-Projektor-Schatten sind bei aktivem Energiesparmodus pausiert</string>
     <string name="settings_graphics_shadow_projectors_summary_constrained">Spot-Projektor-Schatten sind auf leistungsschwachen Geräten zum Schutz der Bildrate deaktiviert</string>
+    <string name="settings_graphics_shadow_projectors_summary_governor_conserve">Projektor-Spot-Schatten werden im sparsamen Bildraten-Modus pausiert</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">Spot-Projektor-Schatten sind bei aktivem Überhitzungsschutz pausiert</string>
     <string name="settings_graphics_shadow_scale_cap_badge">%1$dpx-Limit</string>
     <string name="settings_graphics_shadow_scale_label">Schattenkarten-Auflösungsskala</string>
@@ -964,6 +966,7 @@
     <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">Sonnen-/Mondschatten werden im Energiesparmodus pausiert</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">OpenGL ES Sonne/Mond-Schatten sind auf leistungsschwachen Geräten zum Schutz der Bildrate deaktiviert</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">Sonnen-/Mondschatten sind auf leistungsschwachen Geräten zum Schutz der Bildrate auf 1 Kaskade begrenzt</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_governor_conserve">Sonnen-/Mondschatten werden im sparsamen Bildraten-Modus pausiert</string>
     <string name="settings_graphics_shadow_sun_moon_summary_thermal">Sonnen-/Mondschatten werden bei aktivem Hitzeschutz pausiert</string>
     <string name="settings_graphics_shadows_title">Schatten</string>
     <string name="settings_graphics_sky_aurora">Nacht- &amp; Dämmerungs-Polarlichter</string>

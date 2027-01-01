@@ -2438,10 +2438,12 @@
     <string name="settings_graphics_aa_summary_battery_saver">在电池保护程序启动时, TAA 和 MSAA 暂停</string>
     <string name="settings_graphics_aa_summary_constrained">受限设备已禁用 TAA 与 4x MSAA；无抗锯齿和 FXAA 仍可使用</string>
     <string name="settings_graphics_aa_summary_gles">OpenGL ES 支持 FXAA 和 4x MSAA（ES 2.0 支持 4x MSAA）；TAA 需要 Filament PBR</string>
+    <string name="settings_graphics_aa_summary_governor_conserve">帧率调控器处于节能模式时已暂停 TAA 和 MSAA</string>
     <string name="settings_graphics_aa_summary_thermal">温控保护生效期间已暂停 TAA 和 MSAA</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">省电模式开启时暂停以保护电池续航</string>
     <string name="settings_graphics_adaptive_exposure_summary_constrained">性能受限设备在可选后处理受限时禁用</string>
     <string name="settings_graphics_adaptive_exposure_summary_es2">需要 OpenGL ES 3.0+（OpenGL ES 2.0 不支持）</string>
+    <string name="settings_graphics_adaptive_exposure_summary_governor_conserve">帧率调控器处于节能模式期间已暂停以保护帧节奏</string>
     <string name="settings_graphics_adaptive_exposure_summary_off">关闭 — 将相机曝光固定在当前环境</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">在明亮室外与阴暗室内之间平滑调整相机曝光</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">温控保护开启时暂停以降低 GPU 发热</string>
@@ -2495,6 +2497,7 @@
     <string name="settings_graphics_effects_budget_summary_thermal">温控保护开启时限制为 %1$s（%2$d 个本地灯光）。已保存的偏好设置会保留。</string>
     <string name="settings_graphics_glow_summary_battery_saver">省电模式开启时已暂停以延长续航</string>
     <string name="settings_graphics_glow_summary_constrained">受限设备已禁用以控制 GPU 填充率开销</string>
+    <string name="settings_graphics_glow_summary_governor_conserve">帧率调控器处于节能模式期间已暂停以保护帧节奏</string>
     <string name="settings_graphics_glow_summary_off">关闭 — 禁用泛光后处理通道</string>
     <string name="settings_graphics_glow_summary_on">发光表面呈现泛光 — 明亮自发光会柔和融入场景</string>
     <string name="settings_graphics_glow_summary_thermal">温控保护生效期间已暂停以降低 GPU 发热</string>
@@ -2540,6 +2543,7 @@
     <string name="settings_graphics_ssao_summary_battery_saver">在电池保护程序激活时暂停保护帧间隔</string>
     <string name="settings_graphics_ssao_summary_constrained">受限设备已禁用以控制 GPU 帧时间开销</string>
     <string name="settings_graphics_ssao_summary_gles">屏幕空间环境光遮蔽需要 OpenGL ES 3.0+（OpenGL ES 2.0 不可用）</string>
+    <string name="settings_graphics_ssao_summary_governor_conserve">帧率调控器处于节能模式期间已暂停以保护帧节奏</string>
     <string name="settings_graphics_ssao_summary_thermal">温控保护生效期间已暂停以保持设备温度安全</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">启用上方的大气/ 动态天光来激活 SSR</string>
     <string name="settings_graphics_ssr_summary_off">关闭 – 只使用天空 IBL 反射( 在移动 GPU 上更快)</string>

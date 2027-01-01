@@ -911,6 +911,7 @@
     <string name="settings_graphics_predictive_preload_summary_active">Actif — précharge des mipmaps basse résolution (32–128px) dans le frustum élargi avant l\'entrée en vue%1$s</string>
     <string name="settings_graphics_predictive_preload_summary_battery_saver">En pause pendant l’économie d’énergie pour réduire les chargements de textures en arrière-plan</string>
     <string name="settings_graphics_predictive_preload_summary_constrained">Désactivé sur les appareils limités pour garder les chargements de textures dans le budget</string>
+    <string name="settings_graphics_predictive_preload_summary_governor_conserve">En pause lorsque le régulateur d\'images est en mode Économie pour réduire les chargements de textures en arrière-plan</string>
     <string name="settings_graphics_predictive_preload_summary_off">Désactivé — les textures se chargent uniquement lorsque les objets entrent dans la vue active</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">En pause lorsque la protection thermique est active pour réduire les chargements de textures en arrière-plan</string>
     <string name="settings_graphics_preserve_avatar_summary_off">Le curseur et les puces de préréglage appliquent ensemble tous les paramètres du monde et d’avatar.</string>
@@ -951,6 +952,7 @@
     <string name="settings_graphics_shadow_option_sun_moon_projectors">Soleil / Lune + projecteurs</string>
     <string name="settings_graphics_shadow_projectors_summary_battery_saver">Les ombres des projecteurs ponctuels sont en pause pendant l’économie d’énergie</string>
     <string name="settings_graphics_shadow_projectors_summary_constrained">Les ombres des projecteurs ponctuels sont désactivées sur les appareils limités pour préserver la fluidité</string>
+    <string name="settings_graphics_shadow_projectors_summary_governor_conserve">Les ombres des projecteurs sont suspendues lorsque le régulateur d\'images est en mode Économie</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">Les ombres des projecteurs ponctuels sont en pause lorsque la protection thermique est active</string>
     <string name="settings_graphics_shadow_scale_cap_badge">Plafond %1$dpx</string>
     <string name="settings_graphics_shadow_scale_label">Échelle de résolution des ombres</string>
@@ -964,6 +966,7 @@
     <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">Les ombres Soleil/Lune sont suspendues lorsque l\'économiseur de batterie est actif</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">Les ombres Soleil/Lune OpenGL ES sont désactivées sur les appareils limités pour préserver la fluidité</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">Les ombres Soleil/Lune sont limitées à 1 cascade sur les appareils contraints pour préserver la fluidité</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_governor_conserve">Les ombres Soleil/Lune sont suspendues lorsque le régulateur d\'images est en mode Économie</string>
     <string name="settings_graphics_shadow_sun_moon_summary_thermal">Les ombres Soleil/Lune sont suspendues lorsque la protection thermique est active</string>
     <string name="settings_graphics_shadows_title">Ombres</string>
     <string name="settings_graphics_sky_aurora">Aurores nocturnes et crépusculaires</string>

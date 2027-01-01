@@ -2540,10 +2540,12 @@
     <string name="settings_graphics_aa_summary_battery_saver">TAA and MSAA paused while Battery Saver is active</string>
     <string name="settings_graphics_aa_summary_constrained">TAA and 4x MSAA are disabled on constrained devices; None and FXAA remain available</string>
     <string name="settings_graphics_aa_summary_gles">OpenGL ES supports FXAA and 4x MSAA (ES 2.0 supports 4x MSAA); TAA requires Filament PBR</string>
+    <string name="settings_graphics_aa_summary_governor_conserve">TAA and MSAA paused while the frame governor is in Conserve mode</string>
     <string name="settings_graphics_aa_summary_thermal">TAA and MSAA paused while thermal protection is active</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">Paused while Battery Saver is active to protect battery life</string>
     <string name="settings_graphics_adaptive_exposure_summary_constrained">Disabled on constrained devices while optional post-FX are capped off</string>
     <string name="settings_graphics_adaptive_exposure_summary_es2">Requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)</string>
+    <string name="settings_graphics_adaptive_exposure_summary_governor_conserve">Paused while the frame governor is in Conserve mode to protect frame pacing</string>
     <string name="settings_graphics_adaptive_exposure_summary_off">Off — keeps camera exposure fixed to the current environment</string>
     <string name="settings_graphics_adaptive_exposure_summary_on">Smoothly adapts camera exposure between bright exteriors and shaded interiors</string>
     <string name="settings_graphics_adaptive_exposure_summary_thermal">Paused while thermal protection is active to reduce GPU heat</string>
@@ -2597,6 +2599,7 @@
     <string name="settings_graphics_effects_budget_summary_thermal">Capped at %1$s (%2$d local lights) while thermal protection is active. Saved preference is preserved.</string>
     <string name="settings_graphics_glow_summary_battery_saver">Paused while Battery Saver is active to protect battery life</string>
     <string name="settings_graphics_glow_summary_constrained">Disabled on constrained devices to keep GPU fill-rate within budget</string>
+    <string name="settings_graphics_glow_summary_governor_conserve">Paused while the frame governor is in Conserve mode to protect frame pacing</string>
     <string name="settings_graphics_glow_summary_off">Off — disables bloom post-processing pass</string>
     <string name="settings_graphics_glow_summary_on">Glowing faces bloom — bright emissives soften into the scene</string>
     <string name="settings_graphics_glow_summary_thermal">Paused while thermal protection is active to reduce GPU heat</string>
@@ -2644,6 +2647,7 @@
     <string name="settings_graphics_ssao_summary_battery_saver">Paused while Battery Saver is active to protect frame pacing</string>
     <string name="settings_graphics_ssao_summary_constrained">Disabled on constrained devices to keep GPU frame times within budget</string>
     <string name="settings_graphics_ssao_summary_gles">Screen-space ambient occlusion requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)</string>
+    <string name="settings_graphics_ssao_summary_governor_conserve">Paused while the frame governor is in Conserve mode to protect frame pacing</string>
     <string name="settings_graphics_ssao_summary_thermal">Paused while thermal protection is active to keep device temperatures safe</string>
     <string name="settings_graphics_ssr_summary_needs_ibl">Enable Atmospheric / Dynamic Sky Lighting above to activate SSR</string>
     <string name="settings_graphics_ssr_summary_off">Off — uses sky IBL reflections only (faster on mobile GPUs)</string>

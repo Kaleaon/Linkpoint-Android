@@ -684,6 +684,8 @@ private fun predictivePreloadSummaryText(
 
     PredictivePreloadSummaryKey.CONSTRAINED_TIER -> viewerStringResource("settings_graphics_predictive_preload_summary_constrained", "Disabled on constrained devices to keep background texture uploads within budget")
 
+    PredictivePreloadSummaryKey.GOVERNOR_CONSERVE -> viewerStringResource("settings_graphics_predictive_preload_summary_governor_conserve", "Paused while the frame governor is in Conserve mode to reduce background texture uploads")
+
     PredictivePreloadSummaryKey.ENABLED -> {
         val statsSuffix = predictivePreloadStatsSuffix(totalMipsDecoded, totalMipsUpgraded)
         viewerStringResource("settings_graphics_predictive_preload_summary_active", "Active — preloads low-res mipmaps (32–128px) in the expanded frustum before objects enter view%1\$s", statsSuffix)

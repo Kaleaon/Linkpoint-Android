@@ -732,6 +732,7 @@
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">متوقف مؤقتاً أثناء تفعيل موفر البطارية</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">معطّل على الأجهزة المحدودة أثناء إيقاف التوهج</string>
+    <string name="settings_graphics_bloom_strength_summary_governor_conserve">متوقف مؤقتاً أثناء عمل منظم الإطارات في وضع التوفير</string>
     <string name="settings_graphics_bloom_strength_summary_needs_glow">فعّل التوهج / Bloom أعلاه لتطبيق شدة التوهج</string>
     <string name="settings_graphics_bloom_strength_summary_thermal">متوقف مؤقتاً أثناء تفعيل الحماية الحرارية</string>
     <string name="settings_graphics_bounce_light_off">إيقاف</string>
@@ -747,6 +748,7 @@
     <string name="settings_graphics_glow_bloom">توهّج / إشعاع</string>
     <string name="settings_graphics_god_rays_summary_battery_saver">متوقف مؤقتاً أثناء تفعيل موفر البطارية للحفاظ على عمر البطارية</string>
     <string name="settings_graphics_god_rays_summary_constrained">معطّل على الأجهزة المحدودة أثناء إيقاف المؤثرات اللاحقة الاختيارية</string>
+    <string name="settings_graphics_god_rays_summary_governor_conserve">متوقف مؤقتاً أثناء عمل منظم الإطارات في وضع التوفير لحماية وتيرة الإطارات</string>
     <string name="settings_graphics_god_rays_summary_thermal">متوقف مؤقتاً أثناء تفعيل الحماية الحرارية لتقليل حرارة معالج الرسوميات</string>
     <string name="settings_graphics_governor_priority_title">أولوية الحمل</string>
     <string name="settings_graphics_local_attached_lights_synced">متزامن مع الإعدادات السريعة وأدوات التصوير</string>
@@ -769,11 +771,13 @@
     <string name="settings_graphics_panel_title">الرسومات والجودة</string>
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">موفر البطارية نشط — تم إيقاف عناصر تحكم أشعة الشمس وشفق السماء والتوهج مؤقتاً حتى إيقاف موفر البطارية.</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">فئة الجهاز المحدودة نشطة — تم تعطيل عناصر تحكم أشعة الشمس وشفق السماء والتوهج لحماية معدل الإطارات.</string>
+    <string name="settings_graphics_phototools_postfx_governor_conserve_notice">منظم الإطارات في وضع التوفير — تم إيقاف عناصر تحكم أشعة الشمس وشفق السماء والتوهج مؤقتاً لحماية وتيرة الإطارات.</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">الحماية الحرارية نشطة — عناصر تحكم أشعة الشمس وشفق السماء والتوهج متوقفة مؤقتاً حتى يبرد الجهاز.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">فئة الجهاز المحدودة نشطة — تم تعطيل TAA و4x MSAA وSSAO وSSR؛ ويظل خيار بلا وFXAA متاحين على Filament.</string>
     <string name="settings_graphics_phototools_weather_battery_saver_notice">موفر البطارية نشط — تم إيقاف عناصر تحكم الهطول والرياح والبرق والمأوى مؤقتاً حتى إيقاف موفر البطارية.</string>
     <string name="settings_graphics_phototools_weather_constrained_notice">فئة الجهاز المحدودة نشطة — تبقى عناصر تحكم الطقس متاحة مع تقييد الهطول إلى %1$d قطرة لحماية معدل الإطارات.</string>
     <string name="settings_graphics_phototools_weather_game_mode_battery_notice">وضع اللعب (البطارية) نشط — تم إيقاف عناصر تحكم الهطول والرياح والبرق والمأوى مؤقتاً حتى الخروج من وضع البطارية.</string>
+    <string name="settings_graphics_phototools_weather_governor_conserve_notice">منظم الإطارات في وضع التوفير — تم إيقاف عناصر تحكم الهطول والرياح والبرق والمأوى مؤقتاً لحماية وتيرة الإطارات.</string>
     <string name="settings_graphics_phototools_weather_os_power_saver_notice">موفر طاقة النظام نشط — تم إيقاف عناصر تحكم الهطول والرياح والبرق والمأوى مؤقتاً حتى إيقاف موفر طاقة النظام.</string>
     <string name="settings_graphics_phototools_weather_thermal_notice">الحماية الحرارية نشطة — عناصر تحكم الهطول والرياح والبرق والمأوى متوقفة مؤقتاً حتى يبرد الجهاز.</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
@@ -791,11 +795,13 @@
     <string name="settings_graphics_render_attached_lights_title">الأضواء المرفقة (أضواء الوجه)</string>
     <string name="settings_graphics_sky_aurora_summary_battery_saver">متوقف مؤقتاً أثناء تفعيل موفر البطارية للحفاظ على عمر البطارية</string>
     <string name="settings_graphics_sky_aurora_summary_constrained">معطّل على الأجهزة المحدودة أثناء إيقاف المؤثرات اللاحقة الاختيارية</string>
+    <string name="settings_graphics_sky_aurora_summary_governor_conserve">متوقف مؤقتاً أثناء عمل منظم الإطارات في وضع التوفير لحماية وتيرة الإطارات</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">متوقف مؤقتاً أثناء تفعيل الحماية الحرارية لتقليل حرارة معالج الرسوميات</string>
     <string name="settings_graphics_slider_effective_value">%1$s (النشط %2$s)</string>
     <string name="settings_graphics_ssr_summary_battery_saver">متوقف مؤقتًا أثناء تفعيل موفّر البطارية للحفاظ على سلاسة الإطارات</string>
     <string name="settings_graphics_ssr_summary_constrained">معطّل على الأجهزة المحدودة لإبقاء زمن إطارات وحدة الرسوميات ضمن الميزانية</string>
     <string name="settings_graphics_ssr_summary_gles">تتطلب الانعكاسات بمساحة الشاشة OpenGL ES 3.0+ (غير متاحة على OpenGL ES 2.0)</string>
+    <string name="settings_graphics_ssr_summary_governor_conserve">متوقف مؤقتاً أثناء عمل منظم الإطارات في وضع التوفير لحماية وتيرة الإطارات</string>
     <string name="settings_graphics_ssr_summary_thermal">متوقف مؤقتاً أثناء تفعيل الحماية الحرارية للحفاظ على حرارة آمنة للجهاز</string>
     <string name="settings_graphics_status_custom">مخصص (~%1$s)</string>
     <string name="settings_graphics_tier_budget">اقتصادي</string>

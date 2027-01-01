@@ -911,6 +911,7 @@
     <string name="settings_graphics_predictive_preload_summary_active">Activo — precarga mipmaps de baja resolución (32–128px) en el frustum ampliado antes de que los objetos entren en vista%1$s</string>
     <string name="settings_graphics_predictive_preload_summary_battery_saver">En pausa mientras el ahorro de batería está activo para reducir cargas de texturas en segundo plano</string>
     <string name="settings_graphics_predictive_preload_summary_constrained">Desactivado en dispositivos con recursos limitados para mantener las cargas de texturas dentro del presupuesto</string>
+    <string name="settings_graphics_predictive_preload_summary_governor_conserve">En pausa mientras el regulador de fotogramas está en modo Ahorro para reducir las cargas de texturas en segundo plano</string>
     <string name="settings_graphics_predictive_preload_summary_off">Desactivado — las texturas solo se cargan después de que los objetos entran en la vista activa</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">En pausa mientras la protección térmica está activa para reducir las cargas de texturas en segundo plano</string>
     <string name="settings_graphics_preserve_avatar_summary_off">El control deslizante y los chips de preajuste aplican juntos todos los ajustes del mundo y de avatar.</string>
@@ -951,6 +952,7 @@
     <string name="settings_graphics_shadow_option_sun_moon_projectors">Sol / Luna + proyectores</string>
     <string name="settings_graphics_shadow_projectors_summary_battery_saver">Las sombras de proyectores focales están en pausa mientras el ahorro de batería está activo</string>
     <string name="settings_graphics_shadow_projectors_summary_constrained">Las sombras de proyectores focales están desactivadas en dispositivos con recursos limitados para proteger los FPS</string>
+    <string name="settings_graphics_shadow_projectors_summary_governor_conserve">Las sombras de proyectores se pausan mientras el regulador de fotogramas está en modo Ahorro</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">Las sombras de proyectores focales están en pausa mientras la protección térmica está activa</string>
     <string name="settings_graphics_shadow_scale_cap_badge">Límite %1$dpx</string>
     <string name="settings_graphics_shadow_scale_label">Escala de resolución del mapa de sombras</string>
@@ -964,6 +966,7 @@
     <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">Las sombras de Sol/Luna se pausan mientras el Ahorro de batería está activo</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">Las sombras de Sol/Luna en OpenGL ES están desactivadas en dispositivos con recursos limitados para proteger los FPS</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">Las sombras de Sol/Luna se limitan a 1 cascada en dispositivos limitados para proteger los FPS</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_governor_conserve">Las sombras de Sol/Luna se pausan mientras el regulador de fotogramas está en modo Ahorro</string>
     <string name="settings_graphics_shadow_sun_moon_summary_thermal">Las sombras de Sol/Luna se pausan mientras la protección térmica está activa</string>
     <string name="settings_graphics_shadows_title">Sombras</string>
     <string name="settings_graphics_sky_aurora">Aurora nocturna y crepuscular</string>

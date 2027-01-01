@@ -567,6 +567,7 @@
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">バッテリーセーバー有効中は一時停止しています</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">制約端末でブルームが制限されているため無効です</string>
+    <string name="settings_graphics_bloom_strength_summary_governor_conserve">フレームガバナーが節約モードの間は一時停止しています</string>
     <string name="settings_graphics_bloom_strength_summary_needs_glow">ブルーム強度を適用するには上のグロー / ブルームを有効にしてください</string>
     <string name="settings_graphics_bloom_strength_summary_thermal">熱保護が有効な間は一時停止しています</string>
     <string name="settings_graphics_bounce_light_off">オフ</string>
@@ -582,6 +583,7 @@
     <string name="settings_graphics_glow_bloom">グロー / ブルーム</string>
     <string name="settings_graphics_god_rays_summary_battery_saver">バッテリー保護のためバッテリーセーバー有効中は一時停止しています</string>
     <string name="settings_graphics_god_rays_summary_constrained">制約端末で任意ポストエフェクトが制限されているため無効です</string>
+    <string name="settings_graphics_god_rays_summary_governor_conserve">フレームペーシングを保護するため、フレームガバナーが節約モードの間は一時停止しています</string>
     <string name="settings_graphics_god_rays_summary_thermal">GPU の発熱を抑えるため熱保護が有効な間は一時停止しています</string>
     <string name="settings_graphics_governor_priority_title">負荷優先度</string>
     <string name="settings_graphics_local_attached_lights_synced">クイック設定およびフォトツールと同期</string>
@@ -599,11 +601,13 @@
     <string name="settings_graphics_panel_title">グラフィックと品質</string>
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">バッテリーセーバーが有効です — 無効にするまでゴッドレイ、オーロラ、ブルーム操作は一時停止します。</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">制約端末ティアが有効です — フレームレート保護のためゴッドレイ、オーロラ、ブルーム操作は無効です。</string>
+    <string name="settings_graphics_phototools_postfx_governor_conserve_notice">フレームガバナーが節約モードです — フレームペーシングを保護するため、ゴッドレイ、オーロラ、ブルームの操作は一時停止しています。</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">熱保護が有効です — 端末が冷めるまでゴッドレイ、オーロラ、ブルーム操作は一時停止します。</string>
     <string name="settings_graphics_phototools_quality_constrained_note">制約端末ティアが有効です — TAA、4x MSAA、SSAO、SSR は無効ですが、Filament ではなしと FXAA を選択できます。</string>
     <string name="settings_graphics_phototools_weather_battery_saver_notice">バッテリーセーバーが有効です — 無効にするまで降水・風・雷・屋内シェルター操作は一時停止します。</string>
     <string name="settings_graphics_phototools_weather_constrained_notice">制約端末ティアが有効です — 天候操作は利用可能ですが、フレームレート保護のため降水は最大 %1$d 滴に制限されます。</string>
     <string name="settings_graphics_phototools_weather_game_mode_battery_notice">ゲームモード（バッテリー）が有効です — バッテリーモードを解除するまで降水・風・雷・屋内シェルター操作は一時停止します。</string>
+    <string name="settings_graphics_phototools_weather_governor_conserve_notice">フレームガバナーが節約モードです — フレームペーシングを保護するため、降水、風、雷、シェルターの操作は一時停止しています。</string>
     <string name="settings_graphics_phototools_weather_os_power_saver_notice">OS省電力モードが有効です — 無効にするまで降水・風・雷・屋内シェルター操作は一時停止します。</string>
     <string name="settings_graphics_phototools_weather_thermal_notice">熱保護が有効です — 端末が冷めるまで降水・風・雷・屋内シェルター操作は一時停止します。</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
@@ -616,11 +620,13 @@
     <string name="settings_graphics_render_attached_lights_title">装着ライト（フェイスライト）</string>
     <string name="settings_graphics_sky_aurora_summary_battery_saver">バッテリー保護のためバッテリーセーバー有効中は一時停止しています</string>
     <string name="settings_graphics_sky_aurora_summary_constrained">制約端末で任意ポストエフェクトが制限されているため無効です</string>
+    <string name="settings_graphics_sky_aurora_summary_governor_conserve">フレームペーシングを保護するため、フレームガバナーが節約モードの間は一時停止しています</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">GPU の発熱を抑えるため熱保護が有効な間は一時停止しています</string>
     <string name="settings_graphics_slider_effective_value">%1$s (有効 %2$s)</string>
     <string name="settings_graphics_ssr_summary_battery_saver">フレームペーシングを保護するため、バッテリーセーバー有効時は一時停止します</string>
     <string name="settings_graphics_ssr_summary_constrained">GPU フレーム時間を予算内に収めるため制約端末では無効です</string>
     <string name="settings_graphics_ssr_summary_gles">スクリーンスペース反射には OpenGL ES 3.0+ が必要です（OpenGL ES 2.0 では利用不可）</string>
+    <string name="settings_graphics_ssr_summary_governor_conserve">フレームペーシングを保護するため、フレームガバナーが節約モードの間は一時停止しています</string>
     <string name="settings_graphics_ssr_summary_thermal">端末温度を安全に保つため熱保護が有効な間は一時停止しています</string>
     <string name="settings_graphics_status_custom">カスタム (~%1$s)</string>
     <string name="settings_graphics_tier_budget">エントリー</string>

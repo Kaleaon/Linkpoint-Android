@@ -911,6 +911,7 @@
     <string name="settings_graphics_predictive_preload_summary_active">Attivo — precarica mipmap a bassa risoluzione (32–128px) nel frustum esteso prima che gli oggetti entrino in vista%1$s</string>
     <string name="settings_graphics_predictive_preload_summary_battery_saver">In pausa mentre il risparmio energetico è attivo per ridurre i caricamenti di texture in background</string>
     <string name="settings_graphics_predictive_preload_summary_constrained">Disattivato sui dispositivi con risorse limitate per mantenere i caricamenti di texture entro il budget</string>
+    <string name="settings_graphics_predictive_preload_summary_governor_conserve">In pausa mentre il regolatore di frame è in modalità Risparmio per ridurre i caricamenti di texture in background</string>
     <string name="settings_graphics_predictive_preload_summary_off">Disattivato — le texture si caricano solo dopo che gli oggetti entrano nella vista attiva</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">In pausa mentre la protezione termica è attiva per ridurre i caricamenti di texture in background</string>
     <string name="settings_graphics_preserve_avatar_summary_off">Il cursore e i chip dei profili applicano insieme tutte le impostazioni del mondo e degli avatar.</string>
@@ -951,6 +952,7 @@
     <string name="settings_graphics_shadow_option_sun_moon_projectors">Sole / Luna + proiettori</string>
     <string name="settings_graphics_shadow_projectors_summary_battery_saver">Le ombre dei proiettori spot sono in pausa mentre il risparmio energetico è attivo</string>
     <string name="settings_graphics_shadow_projectors_summary_constrained">Le ombre dei proiettori spot sono disattivate sui dispositivi con risorse limitate per preservare il framerate</string>
+    <string name="settings_graphics_shadow_projectors_summary_governor_conserve">Le ombre dei proiettori spot sono in pausa mentre il regolatore di frame è in modalità Risparmio</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">Le ombre dei proiettori spot sono in pausa mentre la protezione termica è attiva</string>
     <string name="settings_graphics_shadow_scale_cap_badge">Limite %1$dpx</string>
     <string name="settings_graphics_shadow_scale_label">Scala risoluzione mappa ombre</string>
@@ -964,6 +966,7 @@
     <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">Le ombre di Sole/Luna sono in pausa mentre il Risparmio energetico è attivo</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">Le ombre Sole/Luna OpenGL ES sono disattivate sui dispositivi con risorse limitate per preservare il framerate</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">Le ombre di Sole/Luna sono limitate a 1 cascata sui dispositivi con risorse limitate per proteggere il framerate</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_governor_conserve">Le ombre di Sole/Luna sono in pausa mentre il regolatore di frame è in modalità Risparmio</string>
     <string name="settings_graphics_shadow_sun_moon_summary_thermal">Le ombre di Sole/Luna sono in pausa mentre la protezione termica è attiva</string>
     <string name="settings_graphics_shadows_title">Ombre</string>
     <string name="settings_graphics_sky_aurora">Aurora notturna e crepuscolare</string>

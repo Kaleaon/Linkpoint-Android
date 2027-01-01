@@ -666,6 +666,7 @@
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">Приостановлено при активной экономии заряда</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">Отключено на ограниченных устройствах, пока свечение ограничено</string>
+    <string name="settings_graphics_bloom_strength_summary_governor_conserve">Приостановлено в экономном режиме регулятора кадров</string>
     <string name="settings_graphics_bloom_strength_summary_needs_glow">Включите Свечение / Bloom выше, чтобы применить силу свечения</string>
     <string name="settings_graphics_bloom_strength_summary_thermal">Приостановлено при активной тепловой защите</string>
     <string name="settings_graphics_bounce_light_off">Выкл.</string>
@@ -681,6 +682,7 @@
     <string name="settings_graphics_glow_bloom">Свечение / блум</string>
     <string name="settings_graphics_god_rays_summary_battery_saver">Приостановлено в режиме экономии заряда для продления работы батареи</string>
     <string name="settings_graphics_god_rays_summary_constrained">Отключено на ограниченных устройствах, пока дополнительные постэффекты ограничены</string>
+    <string name="settings_graphics_god_rays_summary_governor_conserve">Приостановлено в экономном режиме регулятора кадров для стабильной частоты кадров</string>
     <string name="settings_graphics_god_rays_summary_thermal">Приостановлено при активной тепловой защите для снижения нагрева GPU</string>
     <string name="settings_graphics_governor_priority_title">Приоритет нагрузки</string>
     <string name="settings_graphics_local_attached_lights_synced">Синхронизировано с быстрыми настройками и Phototools</string>
@@ -701,11 +703,13 @@
     <string name="settings_graphics_panel_title">Графика и качество</string>
     <string name="settings_graphics_phototools_postfx_battery_saver_notice">Включена экономия заряда — управление лучами, полярным сиянием и свечением приостановлено до её отключения.</string>
     <string name="settings_graphics_phototools_postfx_constrained_notice">Активен ограниченный уровень устройства — управление лучами, полярным сиянием и свечением отключено для защиты частоты кадров.</string>
+    <string name="settings_graphics_phototools_postfx_governor_conserve_notice">Регулятор кадров в экономном режиме — управление лучами, полярным сиянием и свечением приостановлено для защиты частоты кадров.</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">Активна тепловая защита — управление лучами, полярным сиянием и свечением приостановлено до остывания устройства.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Активен ограниченный уровень устройства — TAA, 4x MSAA, SSAO и SSR отключены; Без сглаживания и FXAA доступны в Filament.</string>
     <string name="settings_graphics_phototools_weather_battery_saver_notice">Включена экономия заряда — управление осадками, ветром, молниями и укрытием приостановлено до её отключения.</string>
     <string name="settings_graphics_phototools_weather_constrained_notice">Активен ограниченный уровень устройства — настройки погоды доступны, но число капель осадков ограничено до %1$d для защиты FPS.</string>
     <string name="settings_graphics_phototools_weather_game_mode_battery_notice">Активен игровой режим (экономия заряда) — управление осадками, ветром, молниями и укрытием приостановлено до смены режима.</string>
+    <string name="settings_graphics_phototools_weather_governor_conserve_notice">Регулятор кадров в экономном режиме — управление осадками, ветром, молниями и укрытиями приостановлено для защиты частоты кадров.</string>
     <string name="settings_graphics_phototools_weather_os_power_saver_notice">Включено системное энергосбережение — управление осадками, ветром, молниями и укрытием приостановлено до его отключения.</string>
     <string name="settings_graphics_phototools_weather_thermal_notice">Активна тепловая защита — управление осадками, ветром, молниями и укрытием приостановлено до остывания устройства.</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
@@ -721,11 +725,13 @@
     <string name="settings_graphics_render_attached_lights_title">Прикреплённые источники света (подсветка лица)</string>
     <string name="settings_graphics_sky_aurora_summary_battery_saver">Приостановлено в режиме экономии заряда для продления работы батареи</string>
     <string name="settings_graphics_sky_aurora_summary_constrained">Отключено на ограниченных устройствах, пока дополнительные постэффекты ограничены</string>
+    <string name="settings_graphics_sky_aurora_summary_governor_conserve">Приостановлено в экономном режиме регулятора кадров для стабильной частоты кадров</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">Приостановлено при активной тепловой защите для снижения нагрева GPU</string>
     <string name="settings_graphics_slider_effective_value">%1$s (активно %2$s)</string>
     <string name="settings_graphics_ssr_summary_battery_saver">Приостановлено в режиме экономии заряда для стабильности кадров</string>
     <string name="settings_graphics_ssr_summary_constrained">Отключено на ограниченных устройствах для соблюдения бюджета времени кадра GPU</string>
     <string name="settings_graphics_ssr_summary_gles">Отражения в экранном пространстве (SSR) требуют OpenGL ES 3.0+ (недоступны в OpenGL ES 2.0)</string>
+    <string name="settings_graphics_ssr_summary_governor_conserve">Приостановлено в экономном режиме регулятора кадров для стабильной частоты кадров</string>
     <string name="settings_graphics_ssr_summary_thermal">Приостановлено при активной тепловой защите для поддержания безопасной температуры устройства</string>
     <string name="settings_graphics_status_custom">Свои (~%1$s)</string>
     <string name="settings_graphics_tier_budget">Бюджетный</string>
