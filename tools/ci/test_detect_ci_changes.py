@@ -3145,7 +3145,8 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             self.assertEqual(live_outputs.get("benchmarks"), "false")
 
         audit_text = (self.REPO_ROOT / ".github/workflows/pr-audit.yml").read_text(encoding="utf-8")
-        self.assertIn("cron: '*/30 * * * *'", audit_text)
+        self.assertIn("cron: '25 * * * *'", audit_text)
+        self.assertNotIn("cron: '*/30 * * * *'", audit_text)
         self.assertNotIn("cron: '0 * * * *'", audit_text)
         self.assertNotIn("  pull_request:\n", audit_text)
         self.assertIn("  pull_request_review:\n", audit_text)
