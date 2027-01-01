@@ -519,6 +519,10 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             AgentUpdateCoordinator.lookAtToYaw(m.lookAt)?.let(::applySessionBodyYaw)
             agentUpdateCoordinator.clearCameraPose()
             seedCurrentRegionMapBlock()
+            if (pendingFlyAfterTeleportArrival) {
+                pendingFlyAfterTeleportArrival = false
+                engageFlightOnTeleportArrivalIfAllowed()
+            }
             sendAgentUpdate()
             val selfId = agentIdBacking
             val sid = sessionIdBacking
@@ -680,6 +684,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             lastTeleportProgressMessage = ""
             AgentUpdateCoordinator.lookAtToYaw(m.lookAt)?.let(::applySessionBodyYaw)
             agentUpdateCoordinator.clearCameraPose()
+            pendingFlyAfterTeleportArrival = false
             resetNavigationAndSitState(clearFlight = true, clearSeatedState = true)
             advanceSimulatorAnimationEpoch()
             val newPos = if (m.position.size >= 3) Vec3(m.position[0], m.position[1], m.position[2]) else null
@@ -688,6 +693,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                 _agentPosition.value = newPos
                 updateRegionBorderMonitor(newPos)
             }
+            engageFlightOnTeleportArrivalIfAllowed()
             syncSimulatorAlwaysRun()
             sendAgentUpdate()
             if (_teleportSession.value != null) {

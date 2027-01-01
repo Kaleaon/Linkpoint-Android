@@ -735,6 +735,8 @@
     <string name="settings_controls_action_wheel_slots_summary">أعد ترتيب الفئات الثماني حول العجلة.</string>
     <string name="settings_controls_action_wheel_subtitle">قائمة دائرية سريعة من 8 أقسام للإيماءات والأزياء وإعدادات الكاميرا والمعالم والأدوات والصوت والجلوس وكتم الصوت.</string>
     <string name="settings_controls_action_wheel_title">عجلة إجراءات ذراع التحكم</string>
+    <string name="settings_controls_always_fly_after_teleport_summary">بدء الطيران تلقائيًا عند الوصول من انتقال فوري. يحترم قيود RLVa وقواعد القطعة.</string>
+    <string name="settings_controls_always_fly_after_teleport_title">الطيران دائمًا بعد الانتقال الفوري</string>
     <string name="settings_controls_camera_look_sensitivity">حساسية توجيه الكاميرا</string>
     <string name="settings_controls_clear_pad_undo">تم تطهير جميع الملزمات</string>
     <string name="settings_controls_hardware_input_connected">متصل: %1$s</string>

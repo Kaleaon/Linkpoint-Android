@@ -44,6 +44,7 @@ internal data class PendingPostRezPermissions(
  */
 internal class ViewerSessionWorldState(
     private val session: ViewerSession,
+    initialAlwaysFlyAfterTeleport: Boolean = false,
 ) {
     val pendingPostRezLock = Any()
     val pendingPostRezPermissions = ArrayDeque<PendingPostRezPermissions>()
@@ -155,6 +156,10 @@ internal class ViewerSessionWorldState(
     @Volatile var transientRunActive = false
 
     @Volatile var lastSentAlwaysRun = false
+
+    @Volatile var alwaysFlyAfterTeleport: Boolean = initialAlwaysFlyAfterTeleport
+
+    @Volatile var pendingFlyAfterTeleportArrival: Boolean = false
     val _isSeated = MutableStateFlow(false)
     val _cameraConstraintPlane = MutableStateFlow<Vec4?>(null)
     val _locomotion = MutableStateFlow(AoLocomotionState())
@@ -432,6 +437,16 @@ internal var ViewerSession.lastSentAlwaysRun: Boolean
     get() = worldState.lastSentAlwaysRun
     set(value) {
         worldState.lastSentAlwaysRun = value
+    }
+internal var ViewerSession.alwaysFlyAfterTeleport: Boolean
+    get() = worldState.alwaysFlyAfterTeleport
+    set(value) {
+        worldState.alwaysFlyAfterTeleport = value
+    }
+internal var ViewerSession.pendingFlyAfterTeleportArrival: Boolean
+    get() = worldState.pendingFlyAfterTeleportArrival
+    set(value) {
+        worldState.pendingFlyAfterTeleportArrival = value
     }
 internal val ViewerSession._cameraConstraintPlane get() = worldState._cameraConstraintPlane
 internal val ViewerSession._locomotion get() = worldState._locomotion

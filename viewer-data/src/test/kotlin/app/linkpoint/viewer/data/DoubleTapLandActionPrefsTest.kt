@@ -111,4 +111,23 @@ class DoubleTapLandActionPrefsTest {
         assertEquals(SettingsCategory.CONTROLS_AUDIO, resolved!!.category)
         assertEquals(PrefValueType.STRING, resolved.valueType)
     }
+
+    @Test
+    fun alwaysFlyAfterTeleportDefaultsFalsePersistsAndRegistersUnderControlsAudio() {
+        val backing = DoubleTapInMemoryPrefs()
+        val prefs = Prefs(backing)
+
+        assertFalse("alwaysFlyAfterTeleport must default to false", prefs.alwaysFlyAfterTeleport)
+
+        prefs.alwaysFlyAfterTeleport = true
+        assertTrue(Prefs(backing).alwaysFlyAfterTeleport)
+
+        prefs.alwaysFlyAfterTeleport = false
+        assertFalse(Prefs(backing).alwaysFlyAfterTeleport)
+
+        val resolved = PrefsKeyRegistry.resolve("always_fly_after_teleport")
+        assertNotNull("always_fly_after_teleport must be registered in PrefsKeyRegistry", resolved)
+        assertEquals(SettingsCategory.CONTROLS_AUDIO, resolved!!.category)
+        assertEquals(PrefValueType.BOOLEAN, resolved.valueType)
+    }
 }

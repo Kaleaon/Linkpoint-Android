@@ -735,6 +735,8 @@
     <string name="settings_controls_action_wheel_slots_summary">调整轮盘上 8 个分类的排列顺序。</string>
     <string name="settings_controls_action_wheel_subtitle">用于手势、穿搭、镜头预设、地标、工具、语音、坐下/站起和静音的 8 格快捷轮盘。</string>
     <string name="settings_controls_action_wheel_title">手柄动作轮盘</string>
+    <string name="settings_controls_always_fly_after_teleport_summary">传送到达时自动开始飞行。遵守 RLVa 和地块规则。</string>
+    <string name="settings_controls_always_fly_after_teleport_title">传送后始终飞行</string>
     <string name="settings_controls_camera_look_sensitivity">镜头视角灵敏度</string>
     <string name="settings_controls_clear_pad_undo">清除所有游戏纸绑定</string>
     <string name="settings_controls_hardware_input_connected">已连接：%1$s</string>

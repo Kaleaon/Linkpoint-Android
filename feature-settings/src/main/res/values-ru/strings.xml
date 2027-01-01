@@ -735,6 +735,8 @@
     <string name="settings_controls_action_wheel_slots_summary">Измените порядок 8 категорий на колесе.</string>
     <string name="settings_controls_action_wheel_subtitle">Быстрое радиальное меню из 8 секторов для жестов, нарядов, камеры, закладок, инструментов, голоса, посадки и звука.</string>
     <string name="settings_controls_action_wheel_title">Колесо действий геймпада</string>
+    <string name="settings_controls_always_fly_after_teleport_summary">Автоматически начинать полёт после телепортации. Учитывает ограничения RLVa и правила участка.</string>
+    <string name="settings_controls_always_fly_after_teleport_title">Всегда летать после телепортации</string>
     <string name="settings_controls_camera_look_sensitivity">Чувствительность обзора камеры</string>
     <string name="settings_controls_clear_pad_undo">Все привязки геймпада очищены</string>
     <string name="settings_controls_hardware_input_connected">Подключено: %1$s</string>

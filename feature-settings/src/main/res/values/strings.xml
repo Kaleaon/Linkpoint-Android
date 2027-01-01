@@ -739,6 +739,8 @@
     <string name="settings_controls_action_wheel_slots_summary">Reorder the 8 categories around the wheel.</string>
     <string name="settings_controls_action_wheel_subtitle">Quick 8-slice radial menu for gestures, outfits, camera presets, landmarks, tools, voice, sit/stand, and audio mute.</string>
     <string name="settings_controls_action_wheel_title">Gamepad Action Wheel</string>
+    <string name="settings_controls_always_fly_after_teleport_summary">Start flying automatically when arriving from a teleport. Respects RLVa and parcel rules.</string>
+    <string name="settings_controls_always_fly_after_teleport_title">Always fly after teleporting</string>
     <string name="settings_controls_camera_look_sensitivity">Camera Look Sensitivity</string>
     <string name="settings_controls_clear_pad_undo">Cleared all gamepad bindings</string>
     <string name="settings_controls_hardware_input_connected">Connected: %1$s</string>

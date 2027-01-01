@@ -735,6 +735,8 @@
     <string name="settings_controls_action_wheel_slots_summary">휠 주변의 8개 카테고리 순서를 변경합니다.</string>
     <string name="settings_controls_action_wheel_subtitle">제스처, 의상, 카메라 프리셋, 랜드마크, 도구, 음성, 앉기/서기, 음소거를 위한 8분할 방사형 메뉴.</string>
     <string name="settings_controls_action_wheel_title">게임패드 액션 휠</string>
+    <string name="settings_controls_always_fly_after_teleport_summary">텔레포트에 도착하면 자동으로 비행을 시작합니다. RLVa 및 구획 규칙을 따릅니다.</string>
+    <string name="settings_controls_always_fly_after_teleport_title">텔레포트 후 항상 비행</string>
     <string name="settings_controls_camera_look_sensitivity">카메라 시점 감도</string>
     <string name="settings_controls_clear_pad_undo">모든 gamepad 바인딩을 정리</string>
     <string name="settings_controls_hardware_input_connected">연결됨: %1$s</string>

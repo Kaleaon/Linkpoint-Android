@@ -655,6 +655,7 @@ internal class ViewerSessionWorldDelegate(
     override fun clearPointAtTarget(force: Boolean): Boolean = with(session) { clearPointAtTargetImpl(force) }
     override fun updateDrawDistance(meters: Float) = with(session) { updateDrawDistanceImpl(meters) }
     override fun setFlying(enabled: Boolean) = with(session) { setFlyingImpl(enabled) }
+    override fun setAlwaysFlyAfterTeleport(enabled: Boolean) = with(session) { setAlwaysFlyAfterTeleportImpl(enabled) }
     override fun setMouselook(active: Boolean) = with(session) { setMouselookImpl(active) }
     override fun haltMovement() = with(session) { haltMovementImpl() }
     override fun setMovement(

@@ -735,6 +735,8 @@
     <string name="settings_controls_action_wheel_slots_summary">Réorganisez les 8 catégories autour de la roue.</string>
     <string name="settings_controls_action_wheel_subtitle">Menu radial rapide à 8 sections pour gestes, tenues, caméras, repères, outils, voix, s\'asseoir et couper le son.</string>
     <string name="settings_controls_action_wheel_title">Roue d\'actions manette</string>
+    <string name="settings_controls_always_fly_after_teleport_summary">Commencer à voler automatiquement à l\'arrivée d\'une téléportation. Respecte les règles RLVa et de la parcelle.</string>
+    <string name="settings_controls_always_fly_after_teleport_title">Toujours voler après une téléportation</string>
     <string name="settings_controls_camera_look_sensitivity">Sensibilité de rotation de caméra</string>
     <string name="settings_controls_clear_pad_undo">Effacé toutes les fixations du gamepad</string>
     <string name="settings_controls_hardware_input_connected">Connecté : %1$s</string>

@@ -65,6 +65,7 @@ internal fun createViewerHostSession(runtime: ViewerHostRuntime): ViewerSession 
             sendLocalTypingIndicators = prefs.sendLocalTypingIndicators,
             sendImTypingIndicators = prefs.sendImTypingIndicators,
         ),
+        initialAlwaysFlyAfterTeleport = prefs.alwaysFlyAfterTeleport,
         studioLocalAssets = studioLocalAssetStore,
         onBeforeInventoryReset = { resetSnapshot ->
             with(runtime.host) {

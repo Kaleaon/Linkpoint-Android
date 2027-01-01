@@ -735,6 +735,8 @@
     <string name="settings_controls_action_wheel_slots_summary">Reordena las 8 categorías alrededor de la rueda.</string>
     <string name="settings_controls_action_wheel_subtitle">Menú radial rápido de 8 sectores para gestos, atuendos, cámara, hitos, herramientas, voz, sentarse y silenciar audio.</string>
     <string name="settings_controls_action_wheel_title">Rueda de acciones del mando</string>
+    <string name="settings_controls_always_fly_after_teleport_summary">Empezar a volar automáticamente al llegar de un teletransporte. Respeta las reglas de RLVa y de la parcela.</string>
+    <string name="settings_controls_always_fly_after_teleport_title">Volar siempre al teletransportarse</string>
     <string name="settings_controls_camera_look_sensitivity">Sensibilidad de giro de cámara</string>
     <string name="settings_controls_clear_pad_undo">Borrar todos los acoplamientos del juego</string>
     <string name="settings_controls_hardware_input_connected">Conectado: %1$s</string>

@@ -367,4 +367,65 @@ class ControlsSettingsSemanticsAudioRobolectricTest {
         )
         assertEquals(listOf(UiInteractionSound.TOGGLE_ON), capturedSounds)
     }
+
+    @Test
+    fun hardwareInputAlwaysFlyAfterTeleportToggleUpdatesHostPrefsSessionAndSemantics() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setAlwaysFlyAfterTeleport(false)
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    ControlsSettingsScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val onLabel = app.getString(R.string.world_always_run_state_on)
+        val offLabel = app.getString(R.string.world_always_run_state_off)
+
+        val autoFlyBounds = composeRule.onNodeWithTag("controls_automatic_fly_toggle")
+            .fetchSemanticsNode().boundsInRoot
+        val flyAfterTpNode = composeRule.onNodeWithTag("controls_always_fly_after_teleport_toggle")
+        val flyAfterTpBounds = flyAfterTpNode.fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Always fly after teleporting must be positioned below Hold jump or crouch to fly",
+            flyAfterTpBounds.top >= autoFlyBounds.bottom,
+        )
+
+        // Starts Off by default and toggles On -> Off.
+        assertEquals(
+            offLabel,
+            flyAfterTpNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        assertEquals(false, host.alwaysFlyAfterTeleport.value)
+        assertEquals(false, host.prefs.alwaysFlyAfterTeleport)
+
+        capturedSounds.clear()
+        val _ = flyAfterTpNode.performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.alwaysFlyAfterTeleport.value)
+        assertTrue(host.prefs.alwaysFlyAfterTeleport)
+        assertEquals(
+            onLabel,
+            composeRule.onNodeWithTag("controls_always_fly_after_teleport_toggle")
+                .fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON), capturedSounds)
+
+        capturedSounds.clear()
+        val _ = composeRule.onNodeWithTag("controls_always_fly_after_teleport_toggle").performClick()
+        composeRule.waitForIdle()
+        assertEquals(false, host.alwaysFlyAfterTeleport.value)
+        assertEquals(false, host.prefs.alwaysFlyAfterTeleport)
+        assertEquals(
+            offLabel,
+            composeRule.onNodeWithTag("controls_always_fly_after_teleport_toggle")
+                .fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), capturedSounds)
+    }
 }

@@ -46,6 +46,9 @@ interface PrefsHudAndOverlayLayouts {
     /** 3D viewport double-tap land action (`NONE`, `AUTO_PILOT_WALK`, or `LOCAL_TELEPORT`). */
     var doubleTapLandAction: DoubleTapLandAction
 
+    /** Automatically engage avatar flight on local and cross-region teleport arrivals when allowed. */
+    var alwaysFlyAfterTeleport: Boolean
+
     /** Global 3D HUD scale (0.50..1.75), viewport edge padding (0.00..0.30), per-cluster 2D HUD scale (0.75..1.40), and custom 2D cluster grid coordinates. */
     var hudOverlayLayoutSettings: HudOverlayLayoutSettings
 
@@ -152,6 +155,10 @@ internal class PrefsHudAndOverlayLayoutsDelegate(
     override var doubleTapLandAction: DoubleTapLandAction
         get() = DoubleTapLandAction.fromKey(host.sp.getString("double_tap_land_action", null))
         set(v) = host.editPrefs { putString("double_tap_land_action", v.name) }
+
+    override var alwaysFlyAfterTeleport: Boolean
+        get() = host.sp.getBoolean("always_fly_after_teleport", false)
+        set(v) = host.editPrefs { putBoolean("always_fly_after_teleport", v) }
 
     override var hudOverlayLayoutSettings: HudOverlayLayoutSettings
         get() = HudOverlayLayoutSettings(

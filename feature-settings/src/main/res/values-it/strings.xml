@@ -735,6 +735,8 @@
     <string name="settings_controls_action_wheel_slots_summary">Riordina le 8 categorie attorno alla ruota.</string>
     <string name="settings_controls_action_wheel_subtitle">Menu radiale rapido a 8 spicchi per gesti, completi, fotocamera, segnalibri, strumenti, voce, siediti/alzati e audio.</string>
     <string name="settings_controls_action_wheel_title">Ruota azioni controller</string>
+    <string name="settings_controls_always_fly_after_teleport_summary">Inizia a volare automaticamente all\'arrivo da un teletrasporto. Rispetta le regole RLVa e della parcella.</string>
+    <string name="settings_controls_always_fly_after_teleport_title">Vola sempre dopo il teletrasporto</string>
     <string name="settings_controls_camera_look_sensitivity">Sensibilità visuale fotocamera</string>
     <string name="settings_controls_clear_pad_undo">Tutte le assegnazioni del controller rimosse</string>
     <string name="settings_controls_hardware_input_connected">Connesso: %1$s</string>

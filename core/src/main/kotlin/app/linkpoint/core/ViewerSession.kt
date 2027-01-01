@@ -96,6 +96,7 @@ class ViewerSession private constructor(
     internal val eventQueueHttp: Http,
     initialChatOutboundOptions: ChatOutboundOptions,
     initialTypingSettings: OutgoingTypingSettings,
+    initialAlwaysFlyAfterTeleport: Boolean,
     val studioLocalAssets: app.linkpoint.core.image.StudioLocalAssetStore?,
     internal val onBeforeInventoryReset: ((InventoryResetSnapshot) -> Unit)?,
     internal val onNotecardCached: ((NotecardCachedEvent) -> Unit)?,
@@ -191,6 +192,7 @@ class ViewerSession private constructor(
         eventQueueHttp: Http = http,
         initialChatOutboundOptions: ChatOutboundOptions = ChatOutboundOptions.DEFAULT,
         initialTypingSettings: OutgoingTypingSettings = OutgoingTypingSettings.DEFAULT,
+        initialAlwaysFlyAfterTeleport: Boolean = false,
         studioLocalAssets: app.linkpoint.core.image.StudioLocalAssetStore? = null,
         onBeforeInventoryReset: ((InventoryResetSnapshot) -> Unit)? = null,
         onNotecardCached: ((NotecardCachedEvent) -> Unit)? = null,
@@ -269,6 +271,7 @@ class ViewerSession private constructor(
         eventQueueHttp = eventQueueHttp,
         initialChatOutboundOptions = initialChatOutboundOptions,
         initialTypingSettings = initialTypingSettings,
+        initialAlwaysFlyAfterTeleport = initialAlwaysFlyAfterTeleport,
         studioLocalAssets = studioLocalAssets,
         onBeforeInventoryReset = onBeforeInventoryReset,
         onNotecardCached = onNotecardCached,
@@ -290,7 +293,7 @@ class ViewerSession private constructor(
 
     internal val mediaState = ViewerSessionMediaState()
 
-    internal val worldState = ViewerSessionWorldState(this)
+    internal val worldState = ViewerSessionWorldState(this, initialAlwaysFlyAfterTeleport)
 
     internal val inventoryState = ViewerSessionInventoryState(this, tierDefaults.confirmedMissingInventoryItemIdsCap)
 

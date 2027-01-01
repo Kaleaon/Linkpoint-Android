@@ -735,6 +735,8 @@
     <string name="settings_controls_action_wheel_slots_summary">Ordne die 8 Kategorien rund um das Rad neu an.</string>
     <string name="settings_controls_action_wheel_subtitle">Schnelles 8-teiliges Radialmenü für Gesten, Outfits, Kamerapresets, Landmarken, Werkzeuge, Sprache, Sitzen/Stehen und Stummschaltung.</string>
     <string name="settings_controls_action_wheel_title">Gamepad-Aktionsrad</string>
+    <string name="settings_controls_always_fly_after_teleport_summary">Nach dem Eintreffen per Teleport automatisch mit dem Fliegen beginnen. Berücksichtigt RLVa- und Parzellenregeln.</string>
+    <string name="settings_controls_always_fly_after_teleport_title">Nach dem Teleportieren immer fliegen</string>
     <string name="settings_controls_camera_look_sensitivity">Kamera-Umschaueempfindlichkeit</string>
     <string name="settings_controls_clear_pad_undo">Alle Gamepad-Bindungen gelöscht</string>
     <string name="settings_controls_hardware_input_connected">Verbunden: %1$s</string>
