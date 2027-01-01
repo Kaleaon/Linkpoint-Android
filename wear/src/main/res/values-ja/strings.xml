@@ -2,7 +2,6 @@
 <resources>
     <string name="wear_action_accept">承認</string>
     <string name="wear_action_away">離席中</string>
-    <string name="wear_action_back">戻る</string>
     <string name="wear_action_busy">取り込み中</string>
     <string name="wear_action_cancel">キャンセル</string>
     <string name="wear_action_confirm_tp">テレポート</string>
@@ -53,6 +52,19 @@
     <string name="wear_complication_offline_cd">Linkpoint オフライン</string>
     <string name="wear_complication_offline_long">Linkpoint オフライン</string>
     <string name="wear_complication_offline_short">オフ</string>
+    <string name="wear_emote_clap">拍手</string>
+    <string name="wear_emote_dance">ダンス</string>
+    <string name="wear_emote_laugh">笑う</string>
+    <string name="wear_emote_wave">手を振る</string>
+    <string name="wear_emotes_kind_gesture">ジェスチャー</string>
+    <string name="wear_emotes_no_gestures">ジェスチャーがありません</string>
+    <string name="wear_emotes_title">エモート</string>
+    <string name="wear_freshness_age_days">%1$d日</string>
+    <string name="wear_freshness_age_hours">%1$d時間</string>
+    <string name="wear_freshness_age_minutes">%1$d分</string>
+    <string name="wear_freshness_aging">%1$s前に更新</string>
+    <string name="wear_freshness_fresh">たった今更新</string>
+    <string name="wear_freshness_stale">古い情報 · %1$s前に更新</string>
     <plurals name="wear_friends_count">
         <item quantity="other">フレンド %1$d 人</item>
     </plurals>
@@ -65,10 +77,28 @@
     <string name="wear_im_reply_dictate">音声で返信</string>
     <string name="wear_im_reply_prompt">%1$sに返信</string>
     <string name="wear_im_title">未読IM</string>
+    <string name="wear_local_chat_dictate">音声入力</string>
+    <string name="wear_local_chat_dictate_prompt_say">ローカルチャットで発言</string>
+    <string name="wear_local_chat_dictate_prompt_whisper">ローカルチャットでささやく</string>
+    <string name="wear_local_chat_empty">最近のローカルチャットはありません</string>
+    <string name="wear_local_chat_mode_say">モード: 発言</string>
+    <string name="wear_local_chat_mode_whisper">モード: ささやき</string>
+    <string name="wear_local_chat_quick_great_set">最高のセット！</string>
+    <string name="wear_local_chat_quick_hi">みなさんこんにちは！</string>
+    <string name="wear_local_chat_title">ローカルチャット</string>
+    <string name="wear_local_chat_whisper_badge">ささやき</string>
     <string name="wear_nav_camera">カメラ</string>
+    <string name="wear_nav_emotes">エモート</string>
+    <plurals name="wear_nav_emotes_count_summary">
+        <item quantity="other">%1$d件のジェスチャー</item>
+    </plurals>
     <string name="wear_nav_im_reply">IM</string>
     <plurals name="wear_nav_im_unread_summary">
         <item quantity="other">未読 %1$d件</item>
+    </plurals>
+    <string name="wear_nav_local_chat">ローカルチャット</string>
+    <plurals name="wear_nav_local_chat_count_summary">
+        <item quantity="other">%1$d件のメッセージ</item>
     </plurals>
     <string name="wear_nav_offers">オファー</string>
     <plurals name="wear_nav_offers_count_summary">
@@ -86,6 +116,12 @@
     <plurals name="wear_nav_routines_count_summary">
         <item quantity="other">%1$d件利用可能</item>
     </plurals>
+    <string name="wear_off_wrist_away_no_sensor_hint">装着センサーなし</string>
+    <string name="wear_off_wrist_away_off">自動離席 · オフ</string>
+    <string name="wear_off_wrist_away_on">自動離席 · 外した時オン</string>
+    <string name="wear_off_wrist_away_tap_to_disable">タップしてオフにする</string>
+    <string name="wear_off_wrist_away_tap_to_enable">時計を外すと自動で離席</string>
+    <string name="wear_off_wrist_away_unavailable">自動離席は利用不可</string>
     <string name="wear_offer_accept_cd">%2$sからの%1$sを承認</string>
     <string name="wear_offer_confirm_group_fee_body">L$%2$dで%1$sに参加しますか？</string>
     <string name="wear_offer_confirm_group_fee_title">有料グループに参加しますか？</string>
@@ -105,6 +141,8 @@
     <string name="wear_outfits_empty">保存済みアウトフィットがありません</string>
     <string name="wear_outfits_title">保存済みアウトフィット</string>
     <string name="wear_outfits_wearing_hint">現在着用中のアウトフィット</string>
+    <string name="wear_overview_empty_body">スマホを接続してリージョン、ステータス、クイック操作を同期してください。</string>
+    <string name="wear_overview_empty_headline">ワールド情報がまだありません</string>
     <string name="wear_presence_away">離席中</string>
     <string name="wear_presence_busy">取り込み中</string>
     <string name="wear_presence_offline">オフライン</string>
@@ -118,10 +156,16 @@
     <string name="wear_routines_failed">ルーチン失敗</string>
     <string name="wear_routines_running">実行中 %1$d/%2$d</string>
     <string name="wear_routines_title">クイックルーチン</string>
-    <string name="wear_status_disconnected_hint">スマホで接続してセッションを操作</string>
+<string name="wear_section_companion">コンパニオン</string>
+<string name="wear_section_presence_voice">プレゼンスと音声</string>
+<string name="wear_section_safety_watch">安全とウォッチ</string>
+    <string name="wear_status_disconnected_hint">スマホ未接続 — 再接続まで操作を一時停止中</string>
     <string name="wear_teleport_confirm_body">現在のリージョンを離れてホームへテレポートしますか？</string>
     <string name="wear_teleport_confirm_title">ホームへテレポートしますか？</string>
+    <string name="wear_tile_action_open_companion">コンパニオンを開く</string>
     <string name="wear_tile_description">Second Life の状態を確認し、ボイスミュートや離席中を切り替えます。</string>
+    <string name="wear_tile_empty_body">スマホでLinkpointを開く</string>
+    <string name="wear_tile_empty_headline">同期待ち</string>
     <string name="wear_tile_label">Linkpoint プレゼンス</string>
     <plurals name="wear_tile_offers_count">
         <item quantity="other">オファー%1$d件</item>

@@ -126,6 +126,26 @@ internal fun ProfileExtrasDialogState.QuickActionsBar(
                     Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(R.string.social_profile_invite_to_group))
                 }
+                ThemedButton(
+                    enabled = isConnected,
+                    onClick = {
+                        val res = runCatching { host.session.offerCallingCard(id) }
+                        if (res.isSuccess) {
+                            setStatus(context.getString(R.string.social_profile_status_calling_card_offered, resolvedTitle))
+                        } else {
+                            setStatus(
+                                res.toProfileUserFacingError(context, fallbackResId = R.string.social_profile_error_offer_calling_card),
+                                isError = true,
+                            )
+                        }
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_offer_calling_card_btn"),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Icon(LinkpointIcons.Avatar.ContactCard, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                    Text(stringResource(R.string.social_profile_offer_calling_card))
+                }
             }
             if (friendRecord == null) {
                 ProfileAddFriendActionButton(

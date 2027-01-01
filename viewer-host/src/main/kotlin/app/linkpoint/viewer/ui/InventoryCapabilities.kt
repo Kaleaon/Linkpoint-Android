@@ -11,7 +11,15 @@ import app.linkpoint.viewer.host.ViewerHostStringKey
 import java.util.UUID
 
 /** Primary single-tap behavior on an [InventoryItem]. */
-internal fun InventoryActionLogic.primaryTapDecisionImpl(item: InventoryItem): InventoryPrimaryTapDecision = primaryTapDecisionForType(item.assetType)
+internal fun InventoryActionLogic.primaryTapDecisionImpl(item: InventoryItem): InventoryPrimaryTapDecision {
+    if (item.assetType == ASSET_CALLING_CARD) {
+        val creatorId = item.creatorId
+        if (creatorId.mostSignificantBits == 0L && creatorId.leastSignificantBits == 0L) {
+            return InventoryPrimaryTapDecision.OPEN_ACTION_SHEET
+        }
+    }
+    return primaryTapDecisionForType(item.assetType)
+}
 
 /** Primary single-tap behavior on an [InventoryItem], following loaded `AT_LINK` and `AT_LINK_FOLDER` targets. */
 internal fun InventoryActionLogic.primaryTapDecisionImpl(state: InventoryState, item: InventoryItem): InventoryPrimaryTapDecision {
@@ -21,7 +29,11 @@ internal fun InventoryActionLogic.primaryTapDecisionImpl(state: InventoryState, 
     if (state.resolveLinkedFolderId(item) != null) {
         return InventoryPrimaryTapDecision.OPEN_LINKED_FOLDER
     }
-    return primaryTapDecisionForType(state.resolveItem(item).assetType)
+    val resolved = state.resolveItem(item)
+    if (resolved.assetType == ASSET_CALLING_CARD && callingCardRecipientId(state, item) == null) {
+        return InventoryPrimaryTapDecision.OPEN_ACTION_SHEET
+    }
+    return primaryTapDecisionForType(resolved.assetType)
 }
 
 internal fun InventoryActionLogic.primaryTapDecisionForType(assetType: Int): InventoryPrimaryTapDecision = when (assetType) {
@@ -32,6 +44,7 @@ internal fun InventoryActionLogic.primaryTapDecisionForType(assetType: Int): Inv
     ASSET_MATERIAL -> InventoryPrimaryTapDecision.OPEN_MATERIAL_EDITOR
     ASSET_SOUND -> InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW
     ASSET_ANIMATION -> InventoryPrimaryTapDecision.OPEN_ANIMATION_PREVIEW
+    ASSET_CALLING_CARD -> InventoryPrimaryTapDecision.OPEN_CALLING_CARD_PROFILE
     else -> InventoryPrimaryTapDecision.OPEN_ACTION_SHEET
 }
 
@@ -433,6 +446,7 @@ internal fun InventoryActionLogic.bulkCapabilitiesForImpl(
     var canWearOrAdd = true
     var canDetach = true
     var canShare = rlvaAllowsShare
+    var hasAnyShareable = false
     var canEditPermissions = false
     var requiresNoCopy = false
     var hasUnloadedShareSubtree = false
@@ -459,13 +473,17 @@ internal fun InventoryActionLogic.bulkCapabilitiesForImpl(
         if (target is InventoryTarget.Item && state.isLibraryItem(target.item)) {
             hasProtected = true
         }
-        if (target is InventoryTarget.Folder && isProtectedForBulkDelete(state, target.folder)) {
+        val isBulkDeleteProtectedFolder = target is InventoryTarget.Folder && isProtectedForBulkDelete(state, target.folder)
+        if (isBulkDeleteProtectedFolder) {
             hasProtected = true
             canMove = false
             canMoveToTrash = false
             canRestoreFromTrash = false
             canDeletePermanently = false
             canShare = false
+        }
+        if (caps.canShare && !isBulkDeleteProtectedFolder) {
+            hasAnyShareable = true
         }
         if (!caps.canMove) canMove = false
         if (!caps.canMoveToTrash) canMoveToTrash = false
@@ -522,6 +540,7 @@ internal fun InventoryActionLogic.bulkCapabilitiesForImpl(
         canWearOrAdd = canWearOrAdd,
         canDetach = canDetach,
         canShare = canShare,
+        canShareAny = rlvaAllowsShare && hasAnyShareable,
         canEditPermissions = canEditPermissions,
         requiresNoCopyTransferConfirm = canShare && requiresNoCopy,
         hasUnloadedShareSubtree = canShare && hasUnloadedShareSubtree,
@@ -759,6 +778,78 @@ internal fun InventoryActionLogic.bulkShareValidationErrorImpl(
         if (reason != null) return reason
     }
     return null
+}
+
+/**
+ * Classifies each selected target in [targets] as [GiftBundlePreflightStatus.COPYABLE_TRANSFERABLE],
+ * [GiftBundlePreflightStatus.NO_COPY_TRANSFERABLE], or [GiftBundlePreflightStatus.BLOCKED] with a
+ * typed [InventoryShareBlockedReason] so the Gift Bundle Composer can display per-item permission
+ * badges and let residents exclude blocked entries in one tap.
+ */
+internal fun InventoryActionLogic.resolveGiftBundlePreflightImpl(
+    state: InventoryState,
+    targets: List<InventoryTarget>,
+    rlvaAllowsShare: Boolean = true,
+    activeWornItemIds: Set<UUID> = state.activeWornItemIds(),
+): GiftBundlePreflightResult {
+    if (targets.isEmpty()) {
+        return GiftBundlePreflightResult(
+            entries = emptyList(),
+            rlvaRestricted = !rlvaAllowsShare,
+        )
+    }
+    val entries = targets.map { target ->
+        val blockedReason = shareValidationError(
+            state = state,
+            target = target,
+            rlvaAllowsShare = rlvaAllowsShare,
+            activeWornItemIds = activeWornItemIds,
+        )
+        if (blockedReason != null) {
+            GiftBundlePreflightEntry(
+                target = target,
+                status = GiftBundlePreflightStatus.BLOCKED,
+                blockedReason = blockedReason,
+                hasUnloadedSubtree = false,
+            )
+        } else {
+            val caps = capabilitiesFor(
+                state = state,
+                target = target,
+                rlvaAllowsShare = rlvaAllowsShare,
+                activeWornItemIds = activeWornItemIds,
+            )
+            when {
+                !caps.canShare -> GiftBundlePreflightEntry(
+                    target = target,
+                    status = GiftBundlePreflightStatus.BLOCKED,
+                    blockedReason = when (target) {
+                        is InventoryTarget.Folder -> InventoryShareBlockedReason.FOLDER_CANNOT_BE_SHARED
+                        is InventoryTarget.Item -> InventoryShareBlockedReason.ITEM_CANNOT_BE_SHARED
+                    },
+                    hasUnloadedSubtree = false,
+                )
+
+                caps.requiresNoCopyTransferConfirm -> GiftBundlePreflightEntry(
+                    target = target,
+                    status = GiftBundlePreflightStatus.NO_COPY_TRANSFERABLE,
+                    blockedReason = null,
+                    hasUnloadedSubtree = caps.hasUnloadedShareSubtree,
+                )
+
+                else -> GiftBundlePreflightEntry(
+                    target = target,
+                    status = GiftBundlePreflightStatus.COPYABLE_TRANSFERABLE,
+                    blockedReason = null,
+                    hasUnloadedSubtree = caps.hasUnloadedShareSubtree,
+                )
+            }
+        }
+    }
+    return GiftBundlePreflightResult(
+        entries = entries,
+        rlvaRestricted = !rlvaAllowsShare,
+    )
 }
 
 /**

@@ -4,6 +4,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
+import app.linkpoint.viewer.data.ClockDisplayMode
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LookResolver
@@ -284,6 +285,62 @@ fun computeSecondaryHudOverlayScaleTokens(
     )
 }
 
+const val HUD_CHIP_ICON_ONLY_SIZE_DP: Float = 20f
+const val HUD_CHIP_ACTIVE_CONFIRMATION_ICON_SIZE_DP: Float = 14f
+const val HUD_CHIP_WINAMP_LED_SIZE_DP: Float = 6f
+
+/**
+ * Shared scale-aware tokens for [ThemedHudChip] and sibling primary HUD cluster controls so icons,
+ * labels, internal padding, icon-to-label gap, and visible pill height scale proportionally across
+ * `0.75x..1.40x` while preserving the `48.dp` minimum touch-target floor on the outer interactive
+ * container.
+ */
+data class HudChipScaleTokens(
+    val clampedScale: Float,
+    val labeledIconSize: Dp,
+    val iconOnlySize: Dp,
+    val activeConfirmationIconSize: Dp,
+    val winampLedSize: Dp,
+    val visualPillMinHeight: Dp,
+    val touchTargetMinSize: Dp,
+    val horizontalPadding: Dp,
+    val verticalPadding: Dp,
+    val iconGap: Dp,
+    val minMetadataDp: Int = 0,
+) {
+    /** Scales [style] proportionally using [clampedScale] and [minMetadataDp]. */
+    fun scaleTextStyle(style: TextStyle): TextStyle = style.scaledForHudOverlay(
+        scale = clampedScale,
+        minMetadataDp = minMetadataDp,
+    )
+}
+
+/**
+ * Computes [HudChipScaleTokens] from a raw HUD cluster [scale] and [densityTokens], clamping to
+ * the supported range (`0.75f..1.40f`), preserving the `48.dp` touch-target floor, and scaling
+ * visual pill height, icon sizes, padding, and icon gap proportionally.
+ */
+fun computeHudChipScaleTokens(
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    densityTokens: ResolvedDensityTokens = LookResolver.densityTokensFor(DensityProfile.STANDARD),
+    minMetadataDp: Int = 0,
+): HudChipScaleTokens {
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
+    return HudChipScaleTokens(
+        clampedScale = clampedScale,
+        labeledIconSize = (HUD_CHIP_ICON_SIZE_DP * clampedScale).dp,
+        iconOnlySize = (HUD_CHIP_ICON_ONLY_SIZE_DP * clampedScale).dp,
+        activeConfirmationIconSize = (HUD_CHIP_ACTIVE_CONFIRMATION_ICON_SIZE_DP * clampedScale).dp,
+        winampLedSize = (HUD_CHIP_WINAMP_LED_SIZE_DP * clampedScale).dp,
+        visualPillMinHeight = (HUD_MIN_TOUCH_TARGET.value * clampedScale).dp,
+        touchTargetMinSize = computeScaledTouchTargetDp(scale = clampedScale),
+        horizontalPadding = (densityTokens.hudChipHorizontalPadding.value * clampedScale).dp,
+        verticalPadding = (densityTokens.menuItemVerticalPadding.value * clampedScale).dp,
+        iconGap = (densityTokens.hudChipIconGap.value * clampedScale).dp,
+        minMetadataDp = minMetadataDp,
+    )
+}
+
 /**
  * Computes the available width inside Slot 1 (Top-Start) so overlays such as
  * [WorldPerformanceMonitorOverlay] respect [perfOverlayScale] while never colliding with
@@ -504,9 +561,10 @@ fun computeMinimapBudget(
  * rather than wrapping into multiple rows.
  *
  * All non-tablet viewports (portrait and landscape phones), compact phones, scaled bars
- * (`topEssentialsScale > 1.0f`), narrow/short viewports, and enlarged font scales stay single-row
- * so the 3D viewport center is never squeezed by multi-row chip wrapping. Wide tablet viewports
- * (`isTabletViewport`) at default/compact scale remain eligible for `ThemedFlowActionRow`.
+ * (`topEssentialsScale > 1.0f`), narrow/short viewports, enlarged font scales, and tablet bars
+ * whose modeled chip strip exceeds available top-start width stay single-row so the 3D viewport
+ * center is never squeezed by multi-row chip wrapping. Wide tablet viewports (`isTabletViewport`)
+ * with sufficient top-start width remain eligible for `ThemedFlowActionRow`.
  */
 fun shouldUseSingleRowTopEssentials(
     viewportWidthDp: Dp,
@@ -516,10 +574,34 @@ fun shouldUseSingleRowTopEssentials(
     topEssentialsScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     effectiveFontScale: Float = 1f,
     densityProfile: DensityProfile = DensityProfile.STANDARD,
-): Boolean = !isTabletViewport ||
-    isCompactPhone ||
-    topEssentialsScale > HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE ||
-    viewportWidthDp <= 360.dp ||
-    viewportHeightDp < 520.dp ||
-    effectiveFontScale >= 1.2f ||
-    (!isTabletViewport && densityProfile == DensityProfile.COMFORTABLE)
+    clockDisplayMode: ClockDisplayMode = ClockDisplayMode.LOCAL,
+    availableTopStartWidthDp: Dp? = null,
+    chipSpacingDp: Dp = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = topEssentialsScale),
+): Boolean {
+    if (!isTabletViewport ||
+        isCompactPhone ||
+        topEssentialsScale > HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE ||
+        viewportWidthDp <= 360.dp ||
+        viewportHeightDp < 520.dp ||
+        effectiveFontScale >= 1.2f
+    ) {
+        return true
+    }
+    val effectiveAvailableWidthDp = availableTopStartWidthDp ?: run {
+        val densityTokens = LookResolver.densityTokensFor(densityProfile)
+        val insets = resolveTopEssentialsContainerInsets(densityTokens = densityTokens)
+        computeTopStartAvailableWidth(
+            viewportWidthDp = viewportWidthDp,
+            topStartEndPadding = computeHudTopStartEndPadding(measuredTopEndWidth = HUD_MIN_TOP_END_WIDTH),
+            startPadding = insets.startPadding,
+        )
+    }
+    val modeledStripWidthDp = estimateDefaultTopEssentialsStripWidthDp(
+        isTabletViewport = isTabletViewport,
+        densityProfile = densityProfile,
+        fontScale = effectiveFontScale,
+        clockDisplayMode = clockDisplayMode,
+        spacingDp = chipSpacingDp,
+    )
+    return modeledStripWidthDp > effectiveAvailableWidthDp
+}

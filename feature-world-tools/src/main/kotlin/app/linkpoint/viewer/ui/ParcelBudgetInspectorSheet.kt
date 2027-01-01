@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -10,16 +11,16 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -30,9 +31,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
@@ -53,23 +54,29 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableReflowRowOrColumn
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.shared.ObjectBudgetBadgeData
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.UUID
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
@@ -127,9 +134,6 @@ fun SyncObjectBudgetXRayBadges(
     context: Context,
 ) {
     val objectBudgetXRayEnabled by host.objectBudgetXRayEnabled.collectAsStateWithLifecycle()
-    val objectBudgetMetric by host.objectBudgetMetric.collectAsStateWithLifecycle()
-    val scopedParcelLandResourcesReport by host.parcelLandResourcesReport.collectAsStateWithLifecycle()
-    val currentParcelForBudget by host.session.parcel.collectAsStateWithLifecycle()
     val budgetLocales = LocalConfiguration.current.locales
     val budgetLocaleTags = budgetLocales.toLanguageTags()
     val budgetActiveLocale = budgetLocales.get(0) ?: LocaleFormatters.defaultLocale()
@@ -140,45 +144,35 @@ fun SyncObjectBudgetXRayBadges(
         }
     }
     LaunchedEffect(
+        host,
         renderer,
         objectBudgetXRayEnabled,
-        objectBudgetMetric,
-        scopedParcelLandResourcesReport,
-        currentParcelForBudget,
         budgetLocaleTags,
     ) {
         if (!objectBudgetXRayEnabled) {
             renderer.objectBudgetBadges = emptyMap()
             return@LaunchedEffect
         }
-        var lastVersion = -1L
-        var lastScope: app.linkpoint.core.model.ParcelBudgetScope? = null
         renderer.objectBudgetBadges = emptyMap()
-        while (true) {
-            val scope = host.session.currentParcelBudgetScope()
-            val currentVersion = host.session.scene.version
-            if (scope == null) {
-                renderer.objectBudgetBadges = emptyMap()
-            } else if (currentVersion != lastVersion || scope != lastScope) {
-                lastVersion = currentVersion
-                val snapshot = ParcelBudgetAggregator.buildSnapshot(
-                    scene = host.session.scene,
-                    referencePos = host.session.agentPosition.value,
-                    landResourcesReport = scopedParcelLandResourcesReport?.takeIf { it.first == scope }?.second,
-                    residentTextureBytesLookup = renderer::residentBytesForTexture,
-                    sortMetric = objectBudgetMetric,
-                    includeRoot = scope::containsRoot,
-                )
-                renderer.objectBudgetBadges = buildObjectBudgetBadges(
-                    snapshot = snapshot,
-                    metric = objectBudgetMetric,
-                    context = context,
-                    locale = budgetActiveLocale,
-                )
+        combine(
+            host.parcelBudgetSnapshotState,
+            host.objectBudgetMetric,
+        ) { state, metric -> state to metric }
+            .collectLatest { (state, metric) ->
+                if (state.scope == null || state.snapshot.rows.isEmpty()) {
+                    renderer.objectBudgetBadges = emptyMap()
+                } else {
+                    val badges = withContext(Dispatchers.Default) {
+                        buildObjectBudgetBadges(
+                            snapshot = state.snapshot,
+                            metric = metric,
+                            context = context,
+                            locale = budgetActiveLocale,
+                        )
+                    }
+                    renderer.objectBudgetBadges = badges
+                }
             }
-            lastScope = scope
-            delay(500L)
-        }
     }
 }
 
@@ -429,18 +423,37 @@ fun ParcelBudgetInspectorSheet(
     val capabilities by host.session.capabilities.collectAsStateWithLifecycle()
     val activeMetric by host.objectBudgetMetric.collectAsStateWithLifecycle()
     val xrayEnabled by host.objectBudgetXRayEnabled.collectAsStateWithLifecycle()
-    val scopedLandResourcesReport by host.parcelLandResourcesReport.collectAsStateWithLifecycle()
-    val region by host.session.region.collectAsStateWithLifecycle()
-    val position by host.session.agentPosition.collectAsStateWithLifecycle()
-    val parcelRevision by host.session.parcelPropertiesRevision.collectAsStateWithLifecycle()
+    val snapshotState by host.parcelBudgetSnapshotState.collectAsStateWithLifecycle()
     val highlightedLocalId by host.parcelBudgetFocusLocalId.collectAsStateWithLifecycle()
     val activeBeacon by host.activeBeacon.collectAsStateWithLifecycle()
 
-    val parcelKey = remember(parcel, connectionState, region, position, parcelRevision) {
-        host.session.currentParcelBudgetScope()
+    val parcelKey = snapshotState.scope
+    val snapshot = snapshotState.snapshot
+    var lastValidParcelKey by remember { mutableStateOf(parcelKey) }
+    val parcelKeyChanged = parcelKey != null && lastValidParcelKey != null && parcelKey != lastValidParcelKey
+    val effectiveHighlightedLocalId = highlightedLocalId?.takeIf {
+        parcelKey != null && !parcelKeyChanged
     }
-    val landResourcesReport = scopedLandResourcesReport?.takeIf { it.first == parcelKey }?.second
-    val canManage = parcelKey?.let(host.session::canReturnParcelBudgetObjects) == true
+    LaunchedEffect(parcelKey, snapshotState.initialized) {
+        if (parcelKey == null) {
+            if (snapshotState.initialized) {
+                lastValidParcelKey = null
+                if (host.parcelBudgetFocusLocalId.value != null) {
+                    host.clearParcelBudgetFocusLocalId()
+                }
+            }
+        } else {
+            if (lastValidParcelKey != null && lastValidParcelKey != parcelKey) {
+                if (host.parcelBudgetFocusLocalId.value != null) {
+                    host.clearParcelBudgetFocusLocalId()
+                }
+            }
+            lastValidParcelKey = parcelKey
+        }
+    }
+    val canManage = remember(parcelKey, parcel) {
+        parcelKey?.let(host.session::canReturnParcelBudgetObjects) == true
+    }
     val hasObjectCostCap = remember(capabilities) {
         capabilities.containsKey("GetObjectCost")
     }
@@ -453,20 +466,8 @@ fun ParcelBudgetInspectorSheet(
     var costScanFeedback by remember(parcelKey) { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
     var landResourcesFeedback by remember(parcelKey) { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
     var returnFeedback by remember(parcelKey) { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
-    var observedSceneVersion by remember { mutableLongStateOf(host.session.scene.version) }
     var pendingReturnRow by remember(parcelKey) { mutableStateOf<ParcelBudgetObjectRow?>(null) }
     var returnRejected by remember { mutableStateOf(false) }
-
-    // Periodically observe scene.version so newly streamed objects or cached cost updates appear live.
-    LaunchedEffect(host.session.scene) {
-        while (true) {
-            val v = host.session.scene.version
-            if (v != observedSceneVersion) {
-                observedSceneVersion = v
-            }
-            delay(400L)
-        }
-    }
 
     // Cancellable batch GetObjectCost scan for all currently loaded parcel root objects.
     LaunchedEffect(parcelKey, isConnected, hasObjectCostCap, scanGeneration) {
@@ -475,13 +476,15 @@ fun ParcelBudgetInspectorSheet(
             costScanFeedback = AsyncActionFeedback.Idle
             return@LaunchedEffect
         }
-        val rootIds = ArrayList<UUID>()
-        host.session.scene.forEachObject { obj ->
-            if (parcelKey.containsRoot(obj) && host.session.scene.attachmentRoot(obj) == null) {
-                obj.fullId?.let { rootIds.add(it) }
+        val distinctIds = withContext(Dispatchers.Default) {
+            val rootIds = ArrayList<UUID>()
+            host.session.scene.forEachObject { obj ->
+                if (parcelKey.containsRoot(obj) && host.session.scene.attachmentRoot(obj) == null) {
+                    obj.fullId?.let { rootIds.add(it) }
+                }
             }
+            rootIds.distinct()
         }
-        val distinctIds = rootIds.distinct()
         if (distinctIds.isEmpty()) {
             scanProgress = null
             costScanFeedback = AsyncActionFeedback.Idle
@@ -499,10 +502,9 @@ fun ParcelBudgetInspectorSheet(
             },
             onProgress = { progress ->
                 scanProgress = progress
-                observedSceneVersion = host.session.scene.version
             },
             onCompleted = {
-                observedSceneVersion = host.session.scene.version
+                host.requestParcelBudgetRefresh()
             },
             onClearProgress = {
                 scanProgress = null
@@ -525,21 +527,6 @@ fun ParcelBudgetInspectorSheet(
         )
     }
 
-    val snapshot = remember(observedSceneVersion, parcelKey, landResourcesReport, activeMetric) {
-        if (parcelKey == null) {
-            ParcelBudgetSnapshot.EMPTY
-        } else {
-            ParcelBudgetAggregator.buildSnapshot(
-                scene = host.session.scene,
-                referencePos = host.session.agentPosition.value,
-                landResourcesReport = landResourcesReport,
-                residentTextureBytesLookup = host::residentBytesForTexture,
-                sortMetric = activeMetric,
-                includeRoot = parcelKey::containsRoot,
-            )
-        }
-    }
-
     val unnamedLabel = stringResource(ViewerResourceBridge.stringResByName("world_parcel_budget_unnamed_object", "Unnamed object"))
     fun currentRow(row: ParcelBudgetObjectRow): Boolean {
         val scope = host.session.currentParcelBudgetScope() ?: return false
@@ -547,98 +534,107 @@ fun ParcelBudgetInspectorSheet(
         return scope == parcelKey && row.fullId != null && obj.fullId == row.fullId && scope.containsRoot(obj)
     }
 
-    Column(
-        modifier = if (LocalCompactChromeUnifiedScroll.current) {
-            modifier.fillMaxWidth()
-        } else {
-            modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-        },
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+    BoxWithConstraints(
+        modifier = modifier.fillMaxWidth(),
     ) {
-        if (returnRejected) {
-            Text(
-                text = stringResource(FeatureWorldToolsR.string.world_parcel_budget_return_rejected),
-                modifier = Modifier.linkpointPoliteStatus(),
-            )
-        }
-        if (isConnected && parcelKey == null) {
-            Text(
-                text = stringResource(FeatureWorldToolsR.string.world_parcel_budget_membership_unavailable),
-                modifier = Modifier.linkpointPoliteStatus(),
-            )
-        }
-
-        ParcelBudgetInspectorContent(
-            snapshot = snapshot,
-            parcelName = parcel?.name.orEmpty(),
-            parcelMaxPrims = parcel?.maxPrims?.takeIf { parcelKey != null },
-            parcelTotalPrims = parcel?.totalPrims?.takeIf { parcelKey != null },
-            activeMetric = activeMetric,
-            onSelectMetric = host::setObjectBudgetMetric,
-            xrayEnabled = xrayEnabled,
-            onToggleXRay = host::setObjectBudgetXRayEnabled,
-            isConnected = isConnected,
-            canManage = canManage,
-            scanProgress = scanProgress,
-            getObjectCostAvailable = hasObjectCostCap,
-            landResourcesAvailable = hasLandResourcesCap,
-            activeBeacon = activeBeacon,
-            highlightedLocalId = highlightedLocalId,
-            onRefresh = {
-                costScanFeedback = AsyncActionFeedback.Idle
-                landResourcesFeedback = AsyncActionFeedback.Idle
-                scanGeneration += 1
-            },
-            onFocusObject = onFocusObject?.let { focus ->
-                { row ->
-                    if (currentRow(row)) {
-                        focus(row)
-                        onClose()
-                    }
-                }
-            },
-            onToggleBeacon = { row ->
-                if (!currentRow(row)) return@ParcelBudgetInspectorContent
-                val isSame = activeBeacon?.localId == row.localId
-                if (isSame) {
-                    host.setActiveBeacon(null)
-                } else {
-                    val pos = row.worldPos ?: return@ParcelBudgetInspectorContent
-                    val label = row.name.ifBlank { unnamedLabel }
-                    host.setActiveBeacon(
-                        WorldBeacon(
-                            label = label,
-                            position = pos,
-                            localId = row.localId,
-                        ),
-                    )
-                }
-            },
-            onInspectObject = onInspectObject?.let { inspect ->
-                { row ->
-                    if (currentRow(row)) {
-                        inspect(row)
-                        onClose()
-                    }
-                }
-            },
-            onRequestReturn = { row -> if (currentRow(row)) pendingReturnRow = row },
-            costScanFeedback = costScanFeedback,
-            onRetryCostScan = {
-                costScanFeedback = AsyncActionFeedback.Idle
-                scanGeneration += 1
-            },
-            onDismissCostScan = { costScanFeedback = AsyncActionFeedback.Idle },
-            landResourcesFeedback = landResourcesFeedback,
-            onRetryLandResources = {
-                landResourcesFeedback = AsyncActionFeedback.Idle
-                scanGeneration += 1
-            },
-            onDismissLandResources = { landResourcesFeedback = AsyncActionFeedback.Idle },
-            returnFeedback = returnFeedback,
-            onDismissReturnFeedback = { returnFeedback = AsyncActionFeedback.Idle },
+        val useBoundedContentWeight = !unifiedScroll && constraints.hasBoundedHeight
+        Column(
             modifier = Modifier.fillMaxWidth(),
-        )
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            if (returnRejected) {
+                Text(
+                    text = stringResource(FeatureWorldToolsR.string.world_parcel_budget_return_rejected),
+                    modifier = Modifier.linkpointPoliteStatus(),
+                )
+            }
+            if (isConnected && snapshotState.initialized && parcelKey == null) {
+                Text(
+                    text = stringResource(FeatureWorldToolsR.string.world_parcel_budget_membership_unavailable),
+                    modifier = Modifier.linkpointPoliteStatus(),
+                )
+            }
+
+            ParcelBudgetInspectorContent(
+                snapshot = snapshot,
+                parcelName = parcel?.name.orEmpty(),
+                parcelMaxPrims = parcel?.maxPrims?.takeIf { parcelKey != null },
+                parcelTotalPrims = parcel?.totalPrims?.takeIf { parcelKey != null },
+                activeMetric = activeMetric,
+                onSelectMetric = host::setObjectBudgetMetric,
+                xrayEnabled = xrayEnabled,
+                onToggleXRay = host::setObjectBudgetXRayEnabled,
+                isConnected = isConnected,
+                canManage = canManage,
+                scanProgress = scanProgress,
+                getObjectCostAvailable = hasObjectCostCap,
+                landResourcesAvailable = hasLandResourcesCap,
+                activeBeacon = activeBeacon,
+                highlightedLocalId = effectiveHighlightedLocalId,
+                onRefresh = {
+                    costScanFeedback = AsyncActionFeedback.Idle
+                    landResourcesFeedback = AsyncActionFeedback.Idle
+                    scanGeneration += 1
+                    host.requestParcelBudgetRefresh()
+                },
+                onFocusObject = onFocusObject?.let { focus ->
+                    { row ->
+                        if (currentRow(row)) {
+                            focus(row)
+                            onClose()
+                        }
+                    }
+                },
+                onToggleBeacon = { row ->
+                    if (!currentRow(row)) return@ParcelBudgetInspectorContent
+                    val isSame = activeBeacon?.localId == row.localId
+                    if (isSame) {
+                        host.setActiveBeacon(null)
+                    } else {
+                        val pos = row.worldPos ?: return@ParcelBudgetInspectorContent
+                        val label = row.name.ifBlank { unnamedLabel }
+                        host.setActiveBeacon(
+                            WorldBeacon(
+                                label = label,
+                                position = pos,
+                                localId = row.localId,
+                            ),
+                        )
+                    }
+                },
+                onInspectObject = onInspectObject?.let { inspect ->
+                    { row ->
+                        if (currentRow(row)) {
+                            inspect(row)
+                            onClose()
+                        }
+                    }
+                },
+                onRequestReturn = { row -> if (currentRow(row)) pendingReturnRow = row },
+                costScanFeedback = costScanFeedback,
+                onRetryCostScan = {
+                    costScanFeedback = AsyncActionFeedback.Idle
+                    scanGeneration += 1
+                    host.requestParcelBudgetRefresh()
+                },
+                onDismissCostScan = { costScanFeedback = AsyncActionFeedback.Idle },
+                landResourcesFeedback = landResourcesFeedback,
+                onRetryLandResources = {
+                    landResourcesFeedback = AsyncActionFeedback.Idle
+                    scanGeneration += 1
+                    host.requestParcelBudgetRefresh()
+                },
+                onDismissLandResources = { landResourcesFeedback = AsyncActionFeedback.Idle },
+                returnFeedback = returnFeedback,
+                onDismissReturnFeedback = { returnFeedback = AsyncActionFeedback.Idle },
+                modifier = if (useBoundedContentWeight) {
+                    Modifier.fillMaxWidth().weight(1f, fill = false)
+                } else {
+                    Modifier.fillMaxWidth()
+                },
+            )
+        }
     }
 
     val returnTarget = pendingReturnRow
@@ -710,249 +706,457 @@ fun ParcelBudgetInspectorContent(
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
     val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    val unifiedScroll = LocalCompactChromeUnifiedScroll.current
     val sortedRows = remember(snapshot.rows, activeMetric) {
         ParcelBudgetAggregator.sortRows(snapshot.rows, activeMetric)
     }
+    val showScanProgress = scanProgress != null &&
+        scanProgress.completedCount < scanProgress.totalCount &&
+        scanProgress.totalCount > 0
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("parcel_budget_inspector_content"),
-        verticalArrangement = Arrangement.spacedBy(spacing),
+    BoxWithConstraints(
+        modifier = modifier.fillMaxWidth(),
     ) {
-        if (!isConnected) {
-            Text(
-                text = stringResource(FeatureWorldToolsR.string.world_parcel_budget_offline),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier
-                    .linkpointPoliteStatus()
-                    .testTag("parcel_budget_offline_notice"),
-            )
-        }
-
-        // Parcel budget totals card
-        ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
-            containerColor = cs.surfaceContainerLow,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("parcel_budget_summary_card"),
-        ) {
-            val contentCs = MaterialTheme.colorScheme
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(density.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(density.microSpacing),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = parcelName.ifBlank { stringResource(ViewerResourceBridge.stringResByName("world_parcel_budget_title", "Parcel Budget Inspector")) },
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = contentCs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = pluralStringResource(
-                            FeatureWorldToolsR.plurals.world_parcel_budget_summary_objects,
-                            sortedRows.size,
-                            sortedRows.size,
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = contentCs.onSurfaceVariant,
-                    )
-                }
-                val context = LocalContext.current
-                val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
-                val totalLiStr = if (snapshot.costScannedCount > 0) {
-                    LocaleFormatters.formatInteger(snapshot.totalLandImpact, activeLocale)
-                } else {
-                    parcelTotalPrims?.let { LocaleFormatters.formatInteger(it, activeLocale) } ?: PARCEL_BUDGET_METRIC_UNKNOWN
-                }
-                val maxPrimsStr = parcelMaxPrims?.let { LocaleFormatters.formatInteger(it, activeLocale) } ?: PARCEL_BUDGET_METRIC_UNKNOWN
-                val totalScriptStr = formatParcelBudgetScriptKb(context, snapshot.totalScriptMemoryKb, activeLocale)
-                val totalUrlsStr = snapshot.totalScriptUrls?.let { LocaleFormatters.formatInteger(it, activeLocale) }
-                    ?: PARCEL_BUDGET_METRIC_UNKNOWN
-                val totalVramStr = formatParcelBudgetBytesCompact(
-                    context = context,
-                    bytes = snapshot.totalEstimatedTextureVramBytes,
-                    locale = activeLocale,
-                )
-
-                Text(
-                    text = stringResource(FeatureWorldToolsR.string.world_parcel_budget_summary_li, totalLiStr, maxPrimsStr),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = contentCs.onSurface,
-                )
-                Text(
-                    text = stringResource(FeatureWorldToolsR.string.world_parcel_budget_summary_scripts, totalScriptStr, totalUrlsStr),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = contentCs.onSurfaceVariant,
-                )
-                Text(
-                    text = stringResource(ViewerResourceBridge.stringResByName("world_parcel_budget_summary_vram", "Resident GPU est. %1\$s"), totalVramStr),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = contentCs.onSurfaceVariant,
-                )
-                Text(
-                    text = stringResource(FeatureWorldToolsR.string.world_parcel_budget_subtitle_vram_note),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = contentCs.onSurfaceVariant,
-                    modifier = Modifier.testTag("parcel_budget_vram_disclaimer"),
-                )
-            }
-        }
-
-        // Batch GetObjectCost scan progress
-        if (scanProgress != null && scanProgress.completedCount < scanProgress.totalCount && scanProgress.totalCount > 0) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("parcel_budget_scan_progress"),
-                verticalArrangement = Arrangement.spacedBy(density.microSpacing),
-            ) {
-                Text(
-                    text = stringResource(
-                        FeatureWorldToolsR.string.world_parcel_budget_scan_progress,
-                        scanProgress.completedCount,
-                        scanProgress.totalCount,
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
-                )
-                ThemedLinearTrack(
-                    progress = scanProgress.fraction,
-                    fillColor = cs.primary,
-                    contentDescription = stringResource(FeatureWorldToolsR.string.world_parcel_budget_scan_progress_cd),
+        val useLazyList = !unifiedScroll && constraints.hasBoundedHeight
+        if (useLazyList) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(6.dp),
-                )
-            }
-        }
-
-        // Explicit unavailable capability notices (while keeping local prim + VRAM ranking functional)
-        if (isConnected && !getObjectCostAvailable) {
-            Text(
-                text = stringResource(FeatureWorldToolsR.string.world_parcel_budget_cap_object_cost_unavailable),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier
-                    .linkpointPoliteStatus()
-                    .testTag("parcel_budget_cap_cost_unavailable"),
-            )
-        }
-        if (isConnected && !landResourcesAvailable) {
-            Text(
-                text = stringResource(FeatureWorldToolsR.string.world_parcel_budget_cap_land_resources_unavailable),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier
-                    .linkpointPoliteStatus()
-                    .testTag("parcel_budget_cap_land_resources_unavailable"),
-            )
-        }
-
-        // Inline async feedback banners for cost scan, land resources, and object return actions
-        LinkpointInlineStatusBanner(
-            feedback = costScanFeedback,
-            onRetry = onRetryCostScan,
-            onDismiss = onDismissCostScan,
-            testTag = "parcel_budget_cost_scan_banner",
-        )
-        LinkpointInlineStatusBanner(
-            feedback = landResourcesFeedback,
-            onRetry = onRetryLandResources,
-            onDismiss = onDismissLandResources,
-            testTag = "parcel_budget_land_resources_banner",
-        )
-        LinkpointInlineStatusBanner(
-            feedback = returnFeedback,
-            onDismiss = onDismissReturnFeedback,
-            testTag = "parcel_budget_return_feedback_banner",
-        )
-
-        // 3D Budget X-Ray toggle + Refresh
-        AdaptiveCompactActionRow(
-            spacing = spacing,
-            primaryAction = { buttonModifier ->
-                ThemedButton(
-                    onClick = { onToggleXRay(!xrayEnabled) },
-                    variant = if (xrayEnabled) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
-                    checked = xrayEnabled,
-                    modifier = buttonModifier.testTag("parcel_budget_xray_toggle"),
+                        .weight(1f, fill = false)
+                        .testTag("parcel_budget_inspector_content"),
+                    verticalArrangement = Arrangement.spacedBy(spacing),
                 ) {
-                    Text(stringResource(FeatureWorldToolsR.string.world_parcel_budget_xray_toggle))
+                    if (!isConnected) {
+                        item(key = "parcel_budget_offline_notice") {
+                            ParcelBudgetOfflineNotice(cs = cs)
+                        }
+                    }
+                    item(key = "parcel_budget_summary_card") {
+                        ParcelBudgetSummaryCard(
+                            snapshot = snapshot,
+                            sortedRowCount = sortedRows.size,
+                            parcelName = parcelName,
+                            parcelMaxPrims = parcelMaxPrims,
+                            parcelTotalPrims = parcelTotalPrims,
+                            cs = cs,
+                        )
+                    }
+                    if (showScanProgress) {
+                        item(key = "parcel_budget_scan_progress") {
+                            ParcelBudgetScanProgressSection(
+                                scanProgress = scanProgress,
+                                cs = cs,
+                            )
+                        }
+                    }
+                    if (isConnected && !getObjectCostAvailable) {
+                        item(key = "parcel_budget_cap_cost_unavailable") {
+                            ParcelBudgetUnavailableCapabilityNotice(
+                                textRes = FeatureWorldToolsR.string.world_parcel_budget_cap_object_cost_unavailable,
+                                tag = "parcel_budget_cap_cost_unavailable",
+                                cs = cs,
+                            )
+                        }
+                    }
+                    if (isConnected && !landResourcesAvailable) {
+                        item(key = "parcel_budget_cap_land_resources_unavailable") {
+                            ParcelBudgetUnavailableCapabilityNotice(
+                                textRes = FeatureWorldToolsR.string.world_parcel_budget_cap_land_resources_unavailable,
+                                tag = "parcel_budget_cap_land_resources_unavailable",
+                                cs = cs,
+                            )
+                        }
+                    }
+                    if (costScanFeedback !is AsyncActionFeedback.Idle) {
+                        item(key = "parcel_budget_cost_scan_banner") {
+                            LinkpointInlineStatusBanner(
+                                feedback = costScanFeedback,
+                                onRetry = onRetryCostScan,
+                                onDismiss = onDismissCostScan,
+                                testTag = "parcel_budget_cost_scan_banner",
+                            )
+                        }
+                    }
+                    if (landResourcesFeedback !is AsyncActionFeedback.Idle) {
+                        item(key = "parcel_budget_land_resources_banner") {
+                            LinkpointInlineStatusBanner(
+                                feedback = landResourcesFeedback,
+                                onRetry = onRetryLandResources,
+                                onDismiss = onDismissLandResources,
+                                testTag = "parcel_budget_land_resources_banner",
+                            )
+                        }
+                    }
+                    if (returnFeedback !is AsyncActionFeedback.Idle) {
+                        item(key = "parcel_budget_return_feedback_banner") {
+                            LinkpointInlineStatusBanner(
+                                feedback = returnFeedback,
+                                onDismiss = onDismissReturnFeedback,
+                                testTag = "parcel_budget_return_feedback_banner",
+                            )
+                        }
+                    }
+                    item(key = "parcel_budget_actions_row") {
+                        ParcelBudgetActionsRow(
+                            spacing = spacing,
+                            xrayEnabled = xrayEnabled,
+                            isConnected = isConnected,
+                            onToggleXRay = onToggleXRay,
+                            onRefresh = onRefresh,
+                        )
+                    }
+                    item(key = "parcel_budget_metric_tabs") {
+                        ParcelBudgetMetricTabsRow(
+                            activeMetric = activeMetric,
+                            spacing = spacing,
+                            cs = cs,
+                            onSelectMetric = onSelectMetric,
+                        )
+                    }
+                    if (sortedRows.isEmpty()) {
+                        item(key = "parcel_budget_empty") {
+                            ParcelBudgetEmptyNotice(cs = cs, verticalPadding = density.itemSpacing)
+                        }
+                    } else {
+                        items(
+                            items = sortedRows,
+                            key = { it.localId },
+                        ) { row ->
+                            ParcelBudgetObjectRowCard(
+                                row = row,
+                                activeMetric = activeMetric,
+                                isHighlighted = highlightedLocalId == row.localId,
+                                hasActiveBeacon = activeBeacon?.localId == row.localId,
+                                canReturn = canManage && isConnected && row.fullId != null,
+                                onFocus = onFocusObject?.let { { it(row) } },
+                                onToggleBeacon = { onToggleBeacon(row) },
+                                onInspect = onInspectObject?.let { { it(row) } },
+                                onRequestReturn = { onRequestReturn(row) },
+                            )
+                        }
+                    }
                 }
-            },
-            secondaryAction = { buttonModifier ->
-                ThemedButton(
-                    onClick = onRefresh,
-                    enabled = isConnected,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = buttonModifier.testTag("parcel_budget_refresh_button"),
-                ) {
-                    Text(stringResource(FeatureWorldToolsR.string.world_parcel_budget_refresh))
-                }
-            },
-        )
-
-        // Metric sort tabs
-        FlowRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("parcel_budget_metric_tabs"),
-            horizontalArrangement = Arrangement.spacedBy(spacing),
-            verticalArrangement = Arrangement.spacedBy(spacing),
-        ) {
-            for (metric in ParcelBudgetMetric.entries) {
-                val selected = metric == activeMetric
-                ThemedChip(
-                    label = parcelBudgetMetricLabel(metric),
-                    checked = selected,
-                    accent = cs.primary,
-                    onClick = { onSelectMetric(metric) },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("parcel_budget_tab_${metric.name.lowercase()}"),
-                )
             }
-        }
-
-        // Ranked object rows
-        if (sortedRows.isEmpty()) {
-            Text(
-                text = stringResource(FeatureWorldToolsR.string.world_parcel_budget_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier
-                    .padding(vertical = density.itemSpacing)
-                    .testTag("parcel_budget_empty"),
-            )
         } else {
-            for (row in sortedRows) {
-                ParcelBudgetObjectRowCard(
-                    row = row,
-                    activeMetric = activeMetric,
-                    isHighlighted = highlightedLocalId == row.localId,
-                    hasActiveBeacon = activeBeacon?.localId == row.localId,
-                    canReturn = canManage && isConnected && row.fullId != null,
-                    onFocus = onFocusObject?.let { { it(row) } },
-                    onToggleBeacon = { onToggleBeacon(row) },
-                    onInspect = onInspectObject?.let { { it(row) } },
-                    onRequestReturn = { onRequestReturn(row) },
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("parcel_budget_inspector_content"),
+                verticalArrangement = Arrangement.spacedBy(spacing),
+            ) {
+                if (!isConnected) {
+                    ParcelBudgetOfflineNotice(cs = cs)
+                }
+                ParcelBudgetSummaryCard(
+                    snapshot = snapshot,
+                    sortedRowCount = sortedRows.size,
+                    parcelName = parcelName,
+                    parcelMaxPrims = parcelMaxPrims,
+                    parcelTotalPrims = parcelTotalPrims,
+                    cs = cs,
                 )
+                if (showScanProgress) {
+                    ParcelBudgetScanProgressSection(
+                        scanProgress = scanProgress,
+                        cs = cs,
+                    )
+                }
+                if (isConnected && !getObjectCostAvailable) {
+                    ParcelBudgetUnavailableCapabilityNotice(
+                        textRes = FeatureWorldToolsR.string.world_parcel_budget_cap_object_cost_unavailable,
+                        tag = "parcel_budget_cap_cost_unavailable",
+                        cs = cs,
+                    )
+                }
+                if (isConnected && !landResourcesAvailable) {
+                    ParcelBudgetUnavailableCapabilityNotice(
+                        textRes = FeatureWorldToolsR.string.world_parcel_budget_cap_land_resources_unavailable,
+                        tag = "parcel_budget_cap_land_resources_unavailable",
+                        cs = cs,
+                    )
+                }
+                LinkpointInlineStatusBanner(
+                    feedback = costScanFeedback,
+                    onRetry = onRetryCostScan,
+                    onDismiss = onDismissCostScan,
+                    testTag = "parcel_budget_cost_scan_banner",
+                )
+                LinkpointInlineStatusBanner(
+                    feedback = landResourcesFeedback,
+                    onRetry = onRetryLandResources,
+                    onDismiss = onDismissLandResources,
+                    testTag = "parcel_budget_land_resources_banner",
+                )
+                LinkpointInlineStatusBanner(
+                    feedback = returnFeedback,
+                    onDismiss = onDismissReturnFeedback,
+                    testTag = "parcel_budget_return_feedback_banner",
+                )
+                ParcelBudgetActionsRow(
+                    spacing = spacing,
+                    xrayEnabled = xrayEnabled,
+                    isConnected = isConnected,
+                    onToggleXRay = onToggleXRay,
+                    onRefresh = onRefresh,
+                )
+                ParcelBudgetMetricTabsRow(
+                    activeMetric = activeMetric,
+                    spacing = spacing,
+                    cs = cs,
+                    onSelectMetric = onSelectMetric,
+                )
+                if (sortedRows.isEmpty()) {
+                    ParcelBudgetEmptyNotice(cs = cs, verticalPadding = density.itemSpacing)
+                } else {
+                    for (row in sortedRows) {
+                        key(row.localId) {
+                            ParcelBudgetObjectRowCard(
+                                row = row,
+                                activeMetric = activeMetric,
+                                isHighlighted = highlightedLocalId == row.localId,
+                                hasActiveBeacon = activeBeacon?.localId == row.localId,
+                                canReturn = canManage && isConnected && row.fullId != null,
+                                onFocus = onFocusObject?.let { { it(row) } },
+                                onToggleBeacon = { onToggleBeacon(row) },
+                                onInspect = onInspectObject?.let { { it(row) } },
+                                onRequestReturn = { onRequestReturn(row) },
+                            )
+                        }
+                    }
+                }
             }
         }
     }
+}
+
+@Composable
+private fun ParcelBudgetOfflineNotice(cs: ColorScheme) {
+    Text(
+        text = stringResource(FeatureWorldToolsR.string.world_parcel_budget_offline),
+        style = MaterialTheme.typography.bodySmall,
+        color = cs.onSurfaceVariant,
+        modifier = Modifier
+            .linkpointPoliteStatus()
+            .testTag("parcel_budget_offline_notice"),
+    )
+}
+
+@Composable
+private fun ParcelBudgetSummaryCard(
+    snapshot: ParcelBudgetSnapshot,
+    sortedRowCount: Int,
+    parcelName: String,
+    parcelMaxPrims: Int?,
+    parcelTotalPrims: Int?,
+    cs: ColorScheme,
+) {
+    val density = LocalLinkpointDensity.current
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerLow,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("parcel_budget_summary_card"),
+    ) {
+        val contentCs = MaterialTheme.colorScheme
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = parcelName.ifBlank {
+                        stringResource(ViewerResourceBridge.stringResByName("world_parcel_budget_title", "Parcel Budget Inspector"))
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = contentCs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = pluralStringResource(
+                        FeatureWorldToolsR.plurals.world_parcel_budget_summary_objects,
+                        sortedRowCount,
+                        sortedRowCount,
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = contentCs.onSurfaceVariant,
+                )
+            }
+            val context = LocalContext.current
+            val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
+            val totalLiStr = if (snapshot.costScannedCount > 0) {
+                LocaleFormatters.formatInteger(snapshot.totalLandImpact, activeLocale)
+            } else {
+                parcelTotalPrims?.let { LocaleFormatters.formatInteger(it, activeLocale) } ?: PARCEL_BUDGET_METRIC_UNKNOWN
+            }
+            val maxPrimsStr = parcelMaxPrims?.let { LocaleFormatters.formatInteger(it, activeLocale) } ?: PARCEL_BUDGET_METRIC_UNKNOWN
+            val totalScriptStr = formatParcelBudgetScriptKb(context, snapshot.totalScriptMemoryKb, activeLocale)
+            val totalUrlsStr = snapshot.totalScriptUrls?.let { LocaleFormatters.formatInteger(it, activeLocale) }
+                ?: PARCEL_BUDGET_METRIC_UNKNOWN
+            val totalVramStr = formatParcelBudgetBytesCompact(
+                context = context,
+                bytes = snapshot.totalEstimatedTextureVramBytes,
+                locale = activeLocale,
+            )
+
+            Text(
+                text = stringResource(FeatureWorldToolsR.string.world_parcel_budget_summary_li, totalLiStr, maxPrimsStr),
+                style = MaterialTheme.typography.labelLarge,
+                color = contentCs.onSurface,
+            )
+            Text(
+                text = stringResource(FeatureWorldToolsR.string.world_parcel_budget_summary_scripts, totalScriptStr, totalUrlsStr),
+                style = MaterialTheme.typography.bodySmall,
+                color = contentCs.onSurfaceVariant,
+            )
+            Text(
+                text = stringResource(ViewerResourceBridge.stringResByName("world_parcel_budget_summary_vram", "Resident GPU est. %1\$s"), totalVramStr),
+                style = MaterialTheme.typography.bodySmall,
+                color = contentCs.onSurfaceVariant,
+            )
+            Text(
+                text = stringResource(FeatureWorldToolsR.string.world_parcel_budget_subtitle_vram_note),
+                style = MaterialTheme.typography.labelSmall,
+                color = contentCs.onSurfaceVariant,
+                modifier = Modifier.testTag("parcel_budget_vram_disclaimer"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ParcelBudgetScanProgressSection(
+    scanProgress: BatchObjectCostProgress,
+    cs: ColorScheme,
+) {
+    val density = LocalLinkpointDensity.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("parcel_budget_scan_progress"),
+        verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+    ) {
+        Text(
+            text = stringResource(
+                FeatureWorldToolsR.string.world_parcel_budget_scan_progress,
+                scanProgress.completedCount,
+                scanProgress.totalCount,
+            ),
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onSurfaceVariant,
+        )
+        ThemedLinearTrack(
+            progress = scanProgress.fraction,
+            fillColor = cs.primary,
+            contentDescription = stringResource(FeatureWorldToolsR.string.world_parcel_budget_scan_progress_cd),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp),
+        )
+    }
+}
+
+@Composable
+private fun ParcelBudgetUnavailableCapabilityNotice(
+    @StringRes textRes: Int,
+    tag: String,
+    cs: ColorScheme,
+) {
+    Text(
+        text = stringResource(textRes),
+        style = MaterialTheme.typography.bodySmall,
+        color = cs.onSurfaceVariant,
+        modifier = Modifier
+            .linkpointPoliteStatus()
+            .testTag(tag),
+    )
+}
+
+@Composable
+private fun ParcelBudgetActionsRow(
+    spacing: Dp,
+    xrayEnabled: Boolean,
+    isConnected: Boolean,
+    onToggleXRay: (Boolean) -> Unit,
+    onRefresh: () -> Unit,
+) {
+    AdaptiveCompactActionRow(
+        spacing = spacing,
+        primaryAction = { buttonModifier ->
+            ThemedButton(
+                onClick = { onToggleXRay(!xrayEnabled) },
+                variant = if (xrayEnabled) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                checked = xrayEnabled,
+                modifier = buttonModifier.testTag("parcel_budget_xray_toggle"),
+            ) {
+                Text(stringResource(FeatureWorldToolsR.string.world_parcel_budget_xray_toggle))
+            }
+        },
+        secondaryAction = { buttonModifier ->
+            ThemedButton(
+                onClick = onRefresh,
+                enabled = isConnected,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = buttonModifier.testTag("parcel_budget_refresh_button"),
+            ) {
+                Text(stringResource(FeatureWorldToolsR.string.world_parcel_budget_refresh))
+            }
+        },
+    )
+}
+
+@Composable
+private fun ParcelBudgetMetricTabsRow(
+    activeMetric: ParcelBudgetMetric,
+    spacing: Dp,
+    cs: ColorScheme,
+    onSelectMetric: (ParcelBudgetMetric) -> Unit,
+) {
+    FlowRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("parcel_budget_metric_tabs"),
+        horizontalArrangement = Arrangement.spacedBy(spacing),
+        verticalArrangement = Arrangement.spacedBy(spacing),
+    ) {
+        for (metric in ParcelBudgetMetric.entries) {
+            val selected = metric == activeMetric
+            ThemedChip(
+                label = parcelBudgetMetricLabel(metric),
+                checked = selected,
+                accent = cs.primary,
+                onClick = { onSelectMetric(metric) },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("parcel_budget_tab_${metric.name.lowercase()}"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ParcelBudgetEmptyNotice(
+    cs: ColorScheme,
+    verticalPadding: Dp,
+) {
+    Text(
+        text = stringResource(FeatureWorldToolsR.string.world_parcel_budget_empty),
+        style = MaterialTheme.typography.bodyMedium,
+        color = cs.onSurfaceVariant,
+        modifier = Modifier
+            .padding(vertical = verticalPadding)
+            .testTag("parcel_budget_empty"),
+    )
 }
 
 @Composable
@@ -1003,35 +1207,48 @@ private fun ParcelBudgetObjectRowCard(
                 .padding(density.cardPadding),
             verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = displayName,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = contentCs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val useRow = !isCompactActionBarSpace(
+                    maxWidth = maxWidth,
+                    fontScale = currentEffectiveFontScale(),
                 )
-                ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
-                    shape = LocalLinkpointLook.current.tileShape,
-                    containerColor = badgeColors.containerColor,
-                    borderColor = badgeColors.borderColor,
-                    modifier = Modifier.testTag("parcel_budget_severity_${row.localId}"),
-                ) {
-                    Text(
-                        text = stringResource(FeatureWorldToolsR.string.world_parcel_budget_badge_format, badgeMetricText, severityLabel),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = badgeColors.textColor,
-                        modifier = Modifier.padding(horizontal = density.itemSpacing, vertical = density.microSpacing),
-                    )
-                }
+                MovableReflowRowOrColumn(
+                    useRow = useRow,
+                    horizontalSpacing = density.compactSpacing,
+                    verticalSpacing = density.microSpacing,
+                    primaryRowModifier = { Modifier.weight(1f) },
+                    secondaryRowModifier = { Modifier },
+                    primaryColumnModifier = { Modifier.fillMaxWidth() },
+                    secondaryColumnModifier = { Modifier },
+                    primaryContent = { slotModifier ->
+                        Text(
+                            text = displayName,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = contentCs.onSurface,
+                            maxLines = if (useRow) 1 else 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = slotModifier,
+                        )
+                    },
+                    secondaryContent = { slotModifier ->
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.BADGE,
+                            shape = LocalLinkpointLook.current.tileShape,
+                            containerColor = badgeColors.containerColor,
+                            borderColor = badgeColors.borderColor,
+                            modifier = slotModifier.testTag("parcel_budget_severity_${row.localId}"),
+                        ) {
+                            Text(
+                                text = stringResource(FeatureWorldToolsR.string.world_parcel_budget_badge_format, badgeMetricText, severityLabel),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = badgeColors.textColor,
+                                modifier = Modifier.padding(horizontal = density.itemSpacing, vertical = density.microSpacing),
+                            )
+                        }
+                    },
+                )
             }
 
             val liText = row.landImpact?.let { LocaleFormatters.formatInteger(it, activeLocale) } ?: PARCEL_BUDGET_METRIC_UNKNOWN

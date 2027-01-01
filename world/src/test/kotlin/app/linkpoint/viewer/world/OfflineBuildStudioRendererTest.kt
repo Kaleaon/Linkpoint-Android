@@ -3413,6 +3413,204 @@ class OfflineBuildStudioRendererTest {
     }
 
     @Test
+    fun decodeBuildStudioTextureLoadBatchEnforcesDualColorSpaceBytesAndSkipsOversizedEntry() {
+        fun texOfBytes(byteCount: Int): TextureData = TextureData(
+            width = 16,
+            height = 16,
+            hasAlpha = false,
+            levels = listOf(ByteArray(byteCount)),
+            isFullyTransparent = false,
+            isTopDown = true,
+        )
+
+        val dualOversizedId = UUID.randomUUID()
+        val smallFittingId = UUID.randomUUID()
+        val requiredColorSpaces = mapOf(
+            dualOversizedId to setOf(TextureColorSpace.SRGB, TextureColorSpace.LINEAR),
+            smallFittingId to setOf(TextureColorSpace.SRGB),
+        )
+        val textures = mapOf(
+            // Single copy (600 B) fits in 1000 B, but dual-colorspace copies (1200 B) exceed budget.
+            dualOversizedId to texOfBytes(600),
+            smallFittingId to texOfBytes(400),
+        )
+
+        val decoded = decodeBuildStudioTextureLoadBatch(
+            batchIds = listOf(dualOversizedId, smallFittingId),
+            batchRequiredColorSpaces = requiredColorSpaces,
+            remainingSlots = 4,
+            remainingBytes = 1000L,
+            decodeTexture = textures::get,
+        )
+
+        assertEquals(setOf(smallFittingId), decoded.decodedMap.keys)
+        assertTrue(decoded.missedIds.isEmpty())
+    }
+
+    @Test
+    fun decodeBuildStudioTextureLoadBatchEnforcesDualColorSpaceSlotsAndSkipsToSingleCopyEntry() {
+        fun texOfBytes(byteCount: Int): TextureData = TextureData(
+            width = 16,
+            height = 16,
+            hasAlpha = false,
+            levels = listOf(ByteArray(byteCount)),
+            isFullyTransparent = false,
+            isTopDown = true,
+        )
+
+        val dualNeedsTwoSlotsId = UUID.randomUUID()
+        val singleSlotId = UUID.randomUUID()
+        val requiredColorSpaces = mapOf(
+            dualNeedsTwoSlotsId to setOf(TextureColorSpace.SRGB, TextureColorSpace.LINEAR),
+            singleSlotId to setOf(TextureColorSpace.SRGB),
+        )
+        val decodeCalls = ArrayList<UUID>()
+
+        val decoded = decodeBuildStudioTextureLoadBatch(
+            batchIds = listOf(dualNeedsTwoSlotsId, singleSlotId),
+            batchRequiredColorSpaces = requiredColorSpaces,
+            remainingSlots = 1,
+            remainingBytes = 4096L,
+        ) { id ->
+            val _ = decodeCalls.add(id)
+            texOfBytes(256)
+        }
+
+        assertEquals(setOf(singleSlotId), decoded.decodedMap.keys)
+        assertEquals(listOf(singleSlotId), decodeCalls)
+        assertTrue(decoded.missedIds.isEmpty())
+    }
+
+    @Test
+    fun decodeBuildStudioTextureLoadBatchSkipsLeadingOversizedTextureAndUploadsSmallerQueuedTextures() {
+        fun texOfBytes(byteCount: Int): TextureData = TextureData(
+            width = 16,
+            height = 16,
+            hasAlpha = false,
+            levels = listOf(ByteArray(byteCount)),
+            isFullyTransparent = false,
+            isTopDown = true,
+        )
+
+        val cache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val controller = BuildStudioTextureBudgetController(cache)
+        val queue = BuildStudioTextureLoadQueue()
+        val maxBytes = controller.maxDecodedBytes(DeviceTier.CONSTRAINED)
+
+        val oversizedId = UUID.randomUUID()
+        val smallId1 = UUID.randomUUID()
+        val smallId2 = UUID.randomUUID()
+        val activeRequiredColorSpaces = mapOf(
+            oversizedId to setOf(TextureColorSpace.SRGB),
+            smallId1 to setOf(TextureColorSpace.SRGB),
+            smallId2 to setOf(TextureColorSpace.SRGB),
+        )
+        val textures = mapOf(
+            oversizedId to texOfBytes((maxBytes + 1024L).toInt()),
+            smallId1 to texOfBytes(1024),
+            smallId2 to texOfBytes(1024),
+        )
+
+        assertTrue(queue.enqueue(listOf(oversizedId, smallId1, smallId2)))
+        val batch1 = queue.startNextBatch()!!
+        val decoded1 = decodeBuildStudioTextureLoadBatch(
+            batchIds = batch1.ids,
+            batchRequiredColorSpaces = activeRequiredColorSpaces,
+            remainingSlots = controller.remainingTextureSlots(DeviceTier.CONSTRAINED),
+            remainingBytes = controller.remainingDecodedBytes(DeviceTier.CONSTRAINED),
+            decodeTexture = textures::get,
+        )
+        assertEquals(setOf(smallId1, smallId2), decoded1.decodedMap.keys)
+        assertTrue(decoded1.missedIds.isEmpty())
+
+        var createCalls = 0
+        val commit1 = finishBuildStudioTextureLoadBatch(
+            batch = batch1,
+            decodedMap = decoded1.decodedMap,
+            missedIds = decoded1.missedIds,
+            activeRequiredColorSpaces = activeRequiredColorSpaces,
+            initialMaxSlots = controller.maxTextureCount(DeviceTier.CONSTRAINED),
+            initialMaxBytes = maxBytes,
+            currentDeviceTier = DeviceTier.CONSTRAINED,
+            textureBudgetController = controller,
+            textureLoadQueue = queue,
+        ) { _, format ->
+            createCalls++
+            "tex-${format.name}-$createCalls"
+        }
+
+        assertEquals(2, commit1.uploadedCount)
+        assertNotNull(controller.colorTexture(smallId1))
+        assertNotNull(controller.colorTexture(smallId2))
+        assertFalse(oversizedId in queue.attemptedTextureIds)
+        assertTrue(commit1.shouldLaunchNextBatch)
+        assertEquals(setOf(oversizedId), queue.pendingTextureIds)
+
+        // Follow-up batch with only the oversized entry makes zero progress and stops cleanly.
+        val batch2 = queue.startNextBatch()!!
+        val decoded2 = decodeBuildStudioTextureLoadBatch(
+            batchIds = batch2.ids,
+            batchRequiredColorSpaces = activeRequiredColorSpaces,
+            remainingSlots = controller.remainingTextureSlots(DeviceTier.CONSTRAINED),
+            remainingBytes = controller.remainingDecodedBytes(DeviceTier.CONSTRAINED),
+            decodeTexture = textures::get,
+        )
+        assertTrue(decoded2.decodedMap.isEmpty())
+        assertTrue(decoded2.missedIds.isEmpty())
+
+        val commit2 = finishBuildStudioTextureLoadBatch(
+            batch = batch2,
+            decodedMap = decoded2.decodedMap,
+            missedIds = decoded2.missedIds,
+            activeRequiredColorSpaces = activeRequiredColorSpaces,
+            initialMaxSlots = controller.maxTextureCount(DeviceTier.CONSTRAINED),
+            initialMaxBytes = maxBytes,
+            currentDeviceTier = DeviceTier.CONSTRAINED,
+            textureBudgetController = controller,
+            textureLoadQueue = queue,
+        ) { _, _ -> "unused" }
+
+        assertEquals(0, commit2.uploadedCount)
+        assertFalse(commit2.shouldLaunchNextBatch)
+        assertFalse(queue.hasPending)
+        assertFalse(oversizedId in queue.attemptedTextureIds)
+    }
+
+    @Test
+    fun decodeBuildStudioTextureLoadBatchStopsCleanlyWhenNoQueuedTextureFitsBudget() {
+        fun texOfBytes(byteCount: Int): TextureData = TextureData(
+            width = 16,
+            height = 16,
+            hasAlpha = false,
+            levels = listOf(ByteArray(byteCount)),
+            isFullyTransparent = false,
+            isTopDown = true,
+        )
+
+        val oversized1 = UUID.randomUUID()
+        val oversized2 = UUID.randomUUID()
+        val requiredColorSpaces = mapOf(
+            oversized1 to setOf(TextureColorSpace.SRGB),
+            oversized2 to setOf(TextureColorSpace.SRGB, TextureColorSpace.LINEAR),
+        )
+        val textures = mapOf(
+            oversized1 to texOfBytes(2048),
+            oversized2 to texOfBytes(600),
+        )
+
+        val decoded = decodeBuildStudioTextureLoadBatch(
+            batchIds = listOf(oversized1, oversized2),
+            batchRequiredColorSpaces = requiredColorSpaces,
+            remainingSlots = 4,
+            remainingBytes = 1000L,
+            decodeTexture = textures::get,
+        )
+
+        assertTrue(decoded.decodedMap.isEmpty())
+        assertTrue(decoded.missedIds.isEmpty())
+    }
+
+    @Test
     fun resolveBuildStudioStageAnchorHandlesEmptyDefaultLinksetHighAltitudeAndNonFiniteScenes() {
         // 1. Empty scene falls back to camera target with snapped floor XY.
         val emptyScene = SceneStore()
@@ -4445,8 +4643,8 @@ class OfflineBuildStudioRendererTest {
             assertEquals(setOf(TextureColorSpace.SRGB), spaces[sheenPackedTex])
             assertEquals(setOf(TextureColorSpace.LINEAR), spaces[sheenRoughnessOnlyTex])
             assertEquals(setOf(TextureColorSpace.LINEAR), spaces[splitClearcoatTex])
+            assertEquals(setOf(TextureColorSpace.LINEAR), spaces[splitClearcoatRoughTex])
             assertEquals(setOf(TextureColorSpace.LINEAR), spaces[anisotropyTex])
-            assertFalse("Unbound split clearcoat roughness must not be queued", splitClearcoatRoughTex in spaces)
             assertFalse("Unbound SPECULAR must not be queued", specularTex in spaces)
         }
 
@@ -4584,7 +4782,7 @@ class OfflineBuildStudioRendererTest {
         assertEquals(2f, roughnessOnlyPlan.sheenChannelMask, 1e-6f)
         assertFalse(roughnessOnlyPlan.sheenUsesSrgb)
 
-        // 3. Mismatched transforms fall back to primary clearcoat/sheen color (mask 1f).
+        // 3. Unit-periodic mismatched transforms (and distinct roughness UUIDs) schedule split packing (mask 3f).
         val mismatchedTransformPbr = ResolvedPbr(
             baseColor = floatArrayOf(1f, 1f, 1f, 1f),
             metallic = 0f,
@@ -4607,9 +4805,61 @@ class OfflineBuildStudioRendererTest {
             ),
         )
         val mismatchedPlan = resolveBuildStudioFaceMaterial(faceApp, mismatchedTransformPbr, legacyMaterial = null).extendedPbr
-        assertEquals(1f, mismatchedPlan.clearcoatChannelMask, 1e-6f)
-        assertEquals(1f, mismatchedPlan.sheenChannelMask, 1e-6f)
+        assertEquals(3f, mismatchedPlan.clearcoatChannelMask, 1e-6f)
+        assertTrue(mismatchedPlan.clearcoatNeedsPacked)
+        assertEquals(ccTex, mismatchedPlan.clearcoatRoughnessId)
+        assertEquals(transformB, mismatchedPlan.clearcoatRoughnessKhr)
+        assertEquals(3f, mismatchedPlan.sheenChannelMask, 1e-6f)
+        assertTrue(mismatchedPlan.sheenNeedsPacked)
+        assertEquals(sheenTex, mismatchedPlan.sheenRoughnessId)
+        assertEquals(transformB, mismatchedPlan.sheenRoughnessKhr)
         assertTrue(mismatchedPlan.sheenUsesSrgb)
+
+        // 3b. Non-periodic mismatched transforms (e.g. rotated or fractional scale) fall back to primary (mask 1f).
+        val nonPeriodicTransform = TextureTransform(offsetU = 0.1f, scaleU = 1.5f, scaleV = 1f, rotation = 0.5f)
+        val nonPeriodicPbr = mismatchedTransformPbr.copy(
+            textures = mapOf(
+                TextureSlot.CLEARCOAT to ccTex,
+                TextureSlot.CLEARCOAT_ROUGHNESS to ccRoughTex,
+                TextureSlot.SHEEN_COLOR to sheenTex,
+                TextureSlot.SHEEN_ROUGHNESS to sheenRoughTex,
+            ),
+            transforms = mapOf(
+                TextureSlot.CLEARCOAT to transformA,
+                TextureSlot.CLEARCOAT_ROUGHNESS to nonPeriodicTransform,
+                TextureSlot.SHEEN_COLOR to transformA,
+                TextureSlot.SHEEN_ROUGHNESS to nonPeriodicTransform,
+            ),
+        )
+        val nonPeriodicPlan = resolveBuildStudioFaceMaterial(faceApp, nonPeriodicPbr, legacyMaterial = null).extendedPbr
+        assertEquals(1f, nonPeriodicPlan.clearcoatChannelMask, 1e-6f)
+        assertFalse(nonPeriodicPlan.clearcoatNeedsPacked)
+        assertEquals(null, nonPeriodicPlan.clearcoatRoughnessId)
+        assertEquals(1f, nonPeriodicPlan.sheenChannelMask, 1e-6f)
+        assertFalse(nonPeriodicPlan.sheenNeedsPacked)
+        assertEquals(null, nonPeriodicPlan.sheenRoughnessId)
+        assertTrue(nonPeriodicPlan.sheenUsesSrgb)
+
+        // 3c. Packed split clearcoat/sheen overrides bind mask 3f and propagate sRGB decode override.
+        val packedBinding = resolveBuildStudioExtendedPbrBinding(
+            plan = mismatchedPlan,
+            shader = WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT,
+            deviceTier = DeviceTier.STANDARD,
+            allowLit = true,
+            colorRequiresShaderSrgbDecode = false,
+            colorTexture = { "color:$it" },
+            linearTexture = { "linear:$it" },
+            targetMaxDimension = 512,
+            packedClearcoat = { BuildStudioPackedTexture("packed:cc", TextureTransform()) },
+            packedSheen = { BuildStudioPackedTexture("packed:sheen", TextureTransform(), requiresShaderSrgbDecode = true) },
+        )
+        assertEquals("packed:cc", packedBinding.clearcoatTexture)
+        assertEquals(3f, packedBinding.clearcoatChannelMask, 1e-6f)
+        assertEquals(TextureTransform(), packedBinding.clearcoatKhr)
+        assertEquals("packed:sheen", packedBinding.sheenTexture)
+        assertEquals(3f, packedBinding.sheenChannelMask, 1e-6f)
+        assertEquals(TextureTransform(), packedBinding.sheenKhr)
+        assertTrue(packedBinding.sheenTextureRequiresShaderSrgbDecode)
 
         // 4. Disabled when allowExtendedPbr = false.
         val disabledPlan = resolveBuildStudioFaceMaterial(
@@ -6727,5 +6977,58 @@ class OfflineBuildStudioRendererTest {
         )
         assertNotNull(emptyHit)
         assertEquals(expectedEmptyZ, emptyHit!!.z, 1e-4f)
+    }
+
+    @Test
+    fun drainDirtyPrimGeometryRebuildsReclaimsMaterialsOnceAndMarksStageAnchorDirty() {
+        val emptyDirty = LinkedHashSet<Long>()
+        val emptyEvents = ArrayList<String>()
+        var stageAnchorDirty = false
+        var reclaimCalls = 0
+
+        OfflineBuildStudioRenderer.drainDirtyPrimGeometryRebuilds(
+            dirtyPrimGeometryIds = emptyDirty,
+            rebuildSinglePrim = { id -> val _ = emptyEvents.add("rebuild:$id") },
+            reclaimRetiredMaterials = {
+                reclaimCalls++
+                val _ = emptyEvents.add("reclaim")
+            },
+            markStageAnchorDirty = {
+                stageAnchorDirty = true
+                val _ = emptyEvents.add("stageAnchorDirty")
+            },
+        )
+
+        assertTrue(emptyEvents.isEmpty())
+        assertEquals(0, reclaimCalls)
+        assertFalse(stageAnchorDirty)
+
+        // Multi-prim batch including a deleted prim still drains the queue, rebuilds each prim,
+        // reclaims retired materials once for the batch, and marks stageAnchorDirty = true.
+        val dirtyBatch = linkedSetOf(101L, 102L, 999L)
+        val events = ArrayList<String>()
+        OfflineBuildStudioRenderer.drainDirtyPrimGeometryRebuilds(
+            dirtyPrimGeometryIds = dirtyBatch,
+            rebuildSinglePrim = { id ->
+                assertTrue("dirtyPrimGeometryIds should be drained before rebuilds", dirtyBatch.isEmpty())
+                val _ = events.add("rebuild:$id")
+            },
+            reclaimRetiredMaterials = {
+                reclaimCalls++
+                val _ = events.add("reclaim")
+            },
+            markStageAnchorDirty = {
+                stageAnchorDirty = true
+                val _ = events.add("stageAnchorDirty")
+            },
+        )
+
+        assertTrue(dirtyBatch.isEmpty())
+        assertEquals(1, reclaimCalls)
+        assertTrue(stageAnchorDirty)
+        assertEquals(
+            listOf("rebuild:101", "rebuild:102", "rebuild:999", "reclaim", "stageAnchorDirty"),
+            events,
+        )
     }
 }

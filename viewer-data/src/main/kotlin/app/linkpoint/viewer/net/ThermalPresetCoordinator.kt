@@ -137,15 +137,32 @@ class ThermalPresetCoordinator(
     companion object {
         const val DEFAULT_STEP_DOWN_HOLD_MS: Long = 15_000L
         const val DEFAULT_COOLDOWN_HOLD_MS: Long = 45_000L
+        const val CRITICAL_THERMAL_HEADROOM_THRESHOLD: Float = 1.0f
 
         fun classifyHealthLevel(telemetry: ThermalGovernorTelemetry?): ThermalHealthLevel {
             if (telemetry == null) return ThermalHealthLevel.UNKNOWN
             val pressure = telemetry.thermalPressure.trim().uppercase()
+            val tier = telemetry.thermalHeadroomTier.trim().uppercase()
+            val headroom = telemetry.thermalHeadroom?.takeIf { it.isFinite() && it >= 0f }
+            val isThrottling = pressure == "THROTTLING" || tier == "THROTTLED"
             return when {
-                pressure == "CRITICAL" || pressure == "EMERGENCY" || pressure == "SHUTDOWN" -> ThermalHealthLevel.CRITICAL
-                pressure == "SEVERE" -> ThermalHealthLevel.HOT
-                pressure == "MODERATE" || telemetry.gpuOverloaded -> ThermalHealthLevel.WARM
-                pressure == "LIGHT" || pressure == "NONE" || pressure == "NORMAL" -> ThermalHealthLevel.COOL
+                pressure == "CRITICAL" ||
+                    pressure == "EMERGENCY" ||
+                    pressure == "SHUTDOWN" ||
+                    (isThrottling && headroom != null && headroom >= CRITICAL_THERMAL_HEADROOM_THRESHOLD) -> ThermalHealthLevel.CRITICAL
+
+                pressure == "SEVERE" || isThrottling -> ThermalHealthLevel.HOT
+
+                pressure == "MODERATE" ||
+                    pressure == "ELEVATED" ||
+                    tier == "PRE_THROTTLE" ||
+                    telemetry.gpuOverloaded -> ThermalHealthLevel.WARM
+
+                pressure == "LIGHT" ||
+                    pressure == "NONE" ||
+                    pressure == "NORMAL" ||
+                    tier == "NORMAL" -> ThermalHealthLevel.COOL
+
                 else -> ThermalHealthLevel.UNKNOWN
             }
         }
@@ -153,11 +170,16 @@ class ThermalPresetCoordinator(
         internal fun detectPressureReason(telemetry: ThermalGovernorTelemetry?): ThermalStepDownReason {
             if (telemetry == null) return ThermalStepDownReason.NONE
             val pressure = telemetry.thermalPressure.trim().uppercase()
-            val thermalHigh = pressure == "MODERATE" ||
+            val tier = telemetry.thermalHeadroomTier.trim().uppercase()
+            val thermalHigh = pressure == "ELEVATED" ||
+                pressure == "THROTTLING" ||
+                pressure == "MODERATE" ||
                 pressure == "SEVERE" ||
                 pressure == "CRITICAL" ||
                 pressure == "EMERGENCY" ||
-                pressure == "SHUTDOWN"
+                pressure == "SHUTDOWN" ||
+                tier == "PRE_THROTTLE" ||
+                tier == "THROTTLED"
             val gpuHigh = telemetry.gpuOverloaded
             return when {
                 thermalHigh && gpuHigh -> ThermalStepDownReason.THERMAL_AND_GPU

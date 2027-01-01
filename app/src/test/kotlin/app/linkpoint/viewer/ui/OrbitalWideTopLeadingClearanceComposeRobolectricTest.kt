@@ -7,15 +7,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -23,18 +29,26 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.scene.CinematicLookSettings
+import app.linkpoint.core.scene.DofTapFocusTarget
+import app.linkpoint.core.scene.RackFocusPullState
 import app.linkpoint.viewer.PrivacyShieldState
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
+import app.linkpoint.viewer.world.shared.ProjectedGizmoState
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -276,6 +290,406 @@ class OrbitalWideTopLeadingClearanceComposeRobolectricTest {
             shellHeightDp = 600.dp,
             withParcelAudio = true,
             expectCenteredOverlayIntersects = true,
+        )
+    }
+
+    private fun runInWideOrbitalWorldShell(
+        shellHeightDp: Dp,
+        withParcelAudio: Boolean,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+        statusTopDp: Float = 24f,
+        overlayContent: @Composable () -> Unit,
+        assertions: (canopyBounds: DpRect, audioBounds: DpRect?) -> Unit,
+    ) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.onActivityStarted()
+        try {
+            app.host.parcelAudio.setCustomMusicUrl(
+                if (withParcelAudio) "https://stream.example.test/orbital-six-overlays.mp3" else "",
+            )
+            lateinit var hostView: View
+            composeRule.setContent {
+                hostView = LocalView.current
+                CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.ORBITAL_HUD,
+                            state = ShellChromeState(
+                                title = "World",
+                                subtitle = "Ahern (128, 128, 24)",
+                                balance = "L$ 4,250",
+                                isWide = true,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.WORLD,
+                                onSelectDestination = {},
+                                layout = orbitalLayout(),
+                            ),
+                        ) {
+                            ShellBodyWithOverlayInsets(
+                                host = app.host,
+                                destination = NavDestination.WORLD,
+                                shellHeight = shellHeightDp,
+                            ) {
+                                Box(Modifier.fillMaxSize()) {
+                                    overlayContent()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            composeRule.runOnUiThread {
+                dispatchInsets(view = hostView, statusTopDp = statusTopDp)
+            }
+            composeRule.waitForIdle()
+            val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+            val audioBounds = if (withParcelAudio) {
+                composeRule.onNodeWithTag("parcel_audio_bar").getUnclippedBoundsInRoot()
+            } else {
+                null
+            }
+            assertions(canopyBounds, audioBounds)
+        } finally {
+            app.host.parcelAudio.setCustomMusicUrl("")
+            app.host.onActivityStopped()
+        }
+    }
+
+    @Test
+    fun lookCompareOverlay_clearsLogicalStartBadgeInLtrAndRtlWhileKeepingTrailingBadgeAtTop() {
+        RuntimeEnvironment.setQualifiers("w960dp-h600dp-land")
+        runInWideOrbitalWorldShell(
+            shellHeightDp = 600.dp,
+            withParcelAudio = true,
+            layoutDirection = LayoutDirection.Ltr,
+            overlayContent = {
+                ViewportLookCompareOverlay(
+                    visible = true,
+                    splitRatio = 0.5f,
+                    beforeLabel = null,
+                    onSplitRatioChange = {},
+                )
+            },
+            assertions = { canopy, audio ->
+                val beforeBounds = composeRule.onNodeWithTag("viewport_look_compare_before_badge").getUnclippedBoundsInRoot()
+                val afterBounds = composeRule.onNodeWithTag("viewport_look_compare_after_badge").getUnclippedBoundsInRoot()
+                assertFalse("LTR BEFORE ($beforeBounds) must not intersect canopy ($canopy)", intersects(beforeBounds, canopy))
+                assertFalse("LTR BEFORE ($beforeBounds) must not intersect ParcelAudioBar ($audio)", intersects(beforeBounds, audio!!))
+                assertTrue("LTR AFTER ($afterBounds) must remain near top safe area", afterBounds.top.value <= 40f)
+            },
+        )
+    }
+
+    @Test
+    fun lookCompareOverlay_rtlMirrorsClearanceToAfterBadgeAndKeepsBeforeAtTop() {
+        RuntimeEnvironment.setQualifiers("w960dp-h600dp-land")
+        runInWideOrbitalWorldShell(
+            shellHeightDp = 600.dp,
+            withParcelAudio = true,
+            layoutDirection = LayoutDirection.Rtl,
+            overlayContent = {
+                ViewportLookCompareOverlay(
+                    visible = true,
+                    splitRatio = 0.5f,
+                    beforeLabel = null,
+                    onSplitRatioChange = {},
+                )
+            },
+            assertions = { canopy, audio ->
+                val beforeBounds = composeRule.onNodeWithTag("viewport_look_compare_before_badge").getUnclippedBoundsInRoot()
+                val afterBounds = composeRule.onNodeWithTag("viewport_look_compare_after_badge").getUnclippedBoundsInRoot()
+                assertFalse("RTL AFTER ($afterBounds) must not intersect canopy ($canopy)", intersects(afterBounds, canopy))
+                assertFalse("RTL AFTER ($afterBounds) must not intersect ParcelAudioBar ($audio)", intersects(afterBounds, audio!!))
+                assertTrue("RTL BEFORE ($beforeBounds) must remain near top safe area", beforeBounds.top.value <= 40f)
+            },
+        )
+    }
+
+    @Test
+    fun radialPieMenu_upperLeftPickClearsCanopyAndParcelAudioBar() {
+        RuntimeEnvironment.setQualifiers("w960dp-h600dp-land")
+        val slices = resolveRadialPieSlices(
+            isAvatar = false,
+            hasTargetId = true,
+            isSelfAvatar = false,
+            hasOwnerProfileId = true,
+            canPerformWorldInventoryActions = true,
+            isMuted = false,
+            touchBlockedByRlva = false,
+            sitBlockedByRlva = false,
+        )
+        runInWideOrbitalWorldShell(
+            shellHeightDp = 600.dp,
+            withParcelAudio = true,
+            overlayContent = {
+                WorldRadialPieMenuContent(
+                    targetName = "Crate",
+                    anchorXPx = 180f,
+                    anchorYPx = 40f,
+                    slices = slices,
+                    onSelectAction = {},
+                    onMoreActions = {},
+                    onDismiss = {},
+                )
+            },
+            assertions = { canopy, audio ->
+                val ringBounds = composeRule.onNodeWithTag("world_radial_ring").getUnclippedBoundsInRoot()
+                val moreBounds = composeRule.onNodeWithTag("world_radial_more_actions").getUnclippedBoundsInRoot()
+                assertFalse("Radial ring ($ringBounds) must not intersect canopy ($canopy)", intersects(ringBounds, canopy))
+                assertFalse("Radial ring ($ringBounds) must not intersect ParcelAudioBar ($audio)", intersects(ringBounds, audio!!))
+                assertFalse("More Actions ($moreBounds) must not intersect canopy ($canopy)", intersects(moreBounds, canopy))
+                assertFalse("More Actions ($moreBounds) must not intersect ParcelAudioBar ($audio)", intersects(moreBounds, audio))
+            },
+        )
+    }
+
+    @Test
+    fun dofTapFocusOverlay_clearsLeadingReticlesAndPromptPillOn844dpAndPreserves1280dpBaseline() {
+        RuntimeEnvironment.setQualifiers("w844dp-h480dp-land")
+        val cinematicLook = CinematicLookSettings(
+            dofEnabled = true,
+            dofTapFocusTarget = DofTapFocusTarget(
+                distanceMeters = 6.5f,
+                screenNormX = 0.16f,
+                screenNormY = 0.05f,
+            ),
+            dofRackFocus = RackFocusPullState(
+                pointADistanceMeters = 6.5f,
+                pointBDistanceMeters = 14.0f,
+                pointBScreenNormX = 0.25f,
+                pointBScreenNormY = 0.05f,
+            ),
+        )
+        runInWideOrbitalWorldShell(
+            shellHeightDp = 480.dp,
+            withParcelAudio = true,
+            overlayContent = {
+                DofTapFocusReticleOverlay(
+                    cinematicLook = cinematicLook,
+                    tapFocusPickMode = true,
+                    captureSlot = DofTapFocusCaptureSlot.ACTIVE,
+                    liveFocusDistanceMeters = 6.5f,
+                    onDoneTapFocus = {},
+                    onToggleTrackSubject = {},
+                )
+            },
+            assertions = { canopy, audio ->
+                val reticleA = composeRule.onNodeWithTag("dof_focus_reticle").getUnclippedBoundsInRoot()
+                val reticleB = composeRule.onNodeWithTag("dof_rack_marker_b").getUnclippedBoundsInRoot()
+                val promptPill = composeRule.onNodeWithTag("dof_tap_focus_prompt_pill").getUnclippedBoundsInRoot()
+                assertFalse("Point A reticle ($reticleA) must not intersect canopy ($canopy)", intersects(reticleA, canopy))
+                assertFalse("Point A reticle ($reticleA) must not intersect ParcelAudioBar ($audio)", intersects(reticleA, audio!!))
+                assertFalse("Point B reticle ($reticleB) must not intersect canopy ($canopy)", intersects(reticleB, canopy))
+                assertFalse("Point B reticle ($reticleB) must not intersect ParcelAudioBar ($audio)", intersects(reticleB, audio))
+                assertFalse("DoF prompt pill ($promptPill) must not intersect canopy ($canopy)", intersects(promptPill, canopy))
+                assertFalse("DoF prompt pill ($promptPill) must not intersect ParcelAudioBar ($audio)", intersects(promptPill, audio))
+            },
+        )
+    }
+
+    @Test
+    fun buildMarqueeOverlay_clearsCanopyAndAudioOn960dpAndKeepsBaselineOn1280dp() {
+        RuntimeEnvironment.setQualifiers("w960dp-h600dp-land")
+        runInWideOrbitalWorldShell(
+            shellHeightDp = 600.dp,
+            withParcelAudio = true,
+            overlayContent = {
+                BuildMarqueeOverlay(
+                    marqueeRect = null,
+                    boxSelectEnabled = true,
+                    copySelectionEnabled = false,
+                    selectedCount = 2,
+                )
+            },
+            assertions = { canopy, audio ->
+                val pillBounds = composeRule.onNodeWithTag("build_selection_mode_pill").getUnclippedBoundsInRoot()
+                assertFalse("Build marquee pill ($pillBounds) must not intersect canopy ($canopy)", intersects(pillBounds, canopy))
+                assertFalse("Build marquee pill ($pillBounds) must not intersect ParcelAudioBar ($audio)", intersects(pillBounds, audio!!))
+            },
+        )
+    }
+
+    @Test
+    fun buildMarqueeOverlay_1280dpNonIntersectingPillKeepsBaselineTop() {
+        RuntimeEnvironment.setQualifiers("w1280dp-h800dp-land")
+        runInWideOrbitalWorldShell(
+            shellHeightDp = 800.dp,
+            withParcelAudio = true,
+            overlayContent = {
+                BuildMarqueeOverlay(
+                    marqueeRect = null,
+                    boxSelectEnabled = true,
+                    copySelectionEnabled = false,
+                    selectedCount = 0,
+                )
+            },
+            assertions = { canopy, audio ->
+                val pillBounds = composeRule.onNodeWithTag("build_selection_mode_pill").getUnclippedBoundsInRoot()
+                assertFalse("1280dp marquee pill ($pillBounds) must not intersect canopy ($canopy)", intersects(pillBounds, canopy))
+                assertFalse("1280dp marquee pill ($pillBounds) must not intersect ParcelAudioBar ($audio)", intersects(pillBounds, audio!!))
+                assertTrue(
+                    "1280dp non-intersecting marquee pill top (${pillBounds.top}) should stay near baseline top (< 60.dp)",
+                    pillBounds.top.value < 60f,
+                )
+            },
+        )
+    }
+
+    @Test
+    fun viewportGizmoAndTerrainSculptBars_clearParcelAudioBarOn1024dp() {
+        RuntimeEnvironment.setQualifiers("w1024dp-h600dp-land")
+        val gizmoFlow = MutableStateFlow(
+            ProjectedGizmoState(
+                active = true,
+                isPoserMode = false,
+                pivotScreenX = 512f,
+                pivotScreenY = 300f,
+            ),
+        )
+        runInWideOrbitalWorldShell(
+            shellHeightDp = 600.dp,
+            withParcelAudio = true,
+            overlayContent = {
+                ViewportGizmoOverlay(
+                    stateFlow = gizmoFlow,
+                    visible = true,
+                    topHudClearance = 66.dp,
+                    onModeChange = {},
+                    onCoordFrameToggle = {},
+                    onSnapToggle = {},
+                )
+                val screenPadding = LocalLinkpointDensity.current.screenPadding
+                val topLeadingClearance = LocalShellTopLeadingClearance.current
+                val composeDensity = LocalDensity.current
+                val topSafeAreaInsetDp = with(composeDensity) { WindowInsets.safeDrawing.getTop(this).toDp() }
+                HingeSafeOverlayFrame(
+                    verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                    horizontalAnchor = HingeSafeOverlayHorizontalAnchor.LEADING,
+                    paneContentAlignment = Alignment.TopCenter,
+                    modifier = Modifier.fillMaxSize(),
+                ) { overlayMetrics ->
+                    var pillWidthPx by remember { mutableIntStateOf(0) }
+                    val pillWidthDp = if (pillWidthPx > 0) with(composeDensity) { pillWidthPx.toDp() } else 320.dp
+                    val effectiveTop = topLeadingClearance.resolveCenteredOverlayTopClearanceDp(
+                        baseTopClearanceDp = 66.dp,
+                        topSafeAreaInsetDp = topSafeAreaInsetDp,
+                        containerWidthDp = overlayMetrics.paneWidthDp,
+                        centeredWidthDp = pillWidthDp,
+                        startPaddingDp = screenPadding,
+                        endPaddingDp = screenPadding,
+                        clearanceGapDp = HUD_SLOT_VERTICAL_GUTTER,
+                    )
+                    TerrainSculptTopStatusPill(
+                        elevationMeters = 24.5f,
+                        lockedHeightMeters = null,
+                        stylusPressure = 0.5f,
+                        strengthFraction = 0.5f,
+                        canTerraform = true,
+                        regionBlocksTerraform = false,
+                        isConnected = true,
+                        undoFeedback = null,
+                        onUndo = {},
+                        onClose = {},
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .windowInsetsPadding(WindowInsets.safeDrawing)
+                            .padding(top = effectiveTop, start = screenPadding, end = screenPadding)
+                            .widthIn(max = 420.dp)
+                            .onSizeChanged { if (it.width != pillWidthPx) pillWidthPx = it.width },
+                    )
+                }
+            },
+            assertions = { canopy, audio ->
+                val gizmoBar = composeRule.onNodeWithTag("viewport_gizmo_mode_bar").getUnclippedBoundsInRoot()
+                val terrainPill = composeRule.onNodeWithTag("terrain_sculpt_top_pill_container").getUnclippedBoundsInRoot()
+                assertFalse("Gizmo mode bar ($gizmoBar) must not intersect canopy ($canopy)", intersects(gizmoBar, canopy))
+                assertFalse("Gizmo mode bar ($gizmoBar) must not intersect ParcelAudioBar ($audio)", intersects(gizmoBar, audio!!))
+                assertFalse("Terrain sculpt pill ($terrainPill) must not intersect canopy ($canopy)", intersects(terrainPill, canopy))
+                assertFalse("Terrain sculpt pill ($terrainPill) must not intersect ParcelAudioBar ($audio)", intersects(terrainPill, audio))
+            },
+        )
+    }
+
+    @Test
+    fun dofPromptAndTerrainSculptPill_keepBaselineTopClearanceOn1280dpWhenNonIntersecting() {
+        RuntimeEnvironment.setQualifiers("w1280dp-h800dp-land")
+        val cinematicLook = CinematicLookSettings(dofEnabled = true)
+        runInWideOrbitalWorldShell(
+            shellHeightDp = 800.dp,
+            withParcelAudio = true,
+            overlayContent = {
+                DofTapFocusReticleOverlay(
+                    cinematicLook = cinematicLook,
+                    tapFocusPickMode = true,
+                    captureSlot = DofTapFocusCaptureSlot.ACTIVE,
+                    liveFocusDistanceMeters = 6.5f,
+                    onDoneTapFocus = {},
+                    onToggleTrackSubject = {},
+                )
+                val screenPadding = LocalLinkpointDensity.current.screenPadding
+                val topLeadingClearance = LocalShellTopLeadingClearance.current
+                val composeDensity = LocalDensity.current
+                val topSafeAreaInsetDp = with(composeDensity) { WindowInsets.safeDrawing.getTop(this).toDp() }
+                HingeSafeOverlayFrame(
+                    verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                    horizontalAnchor = HingeSafeOverlayHorizontalAnchor.LEADING,
+                    paneContentAlignment = Alignment.TopCenter,
+                    modifier = Modifier.fillMaxSize(),
+                ) { overlayMetrics ->
+                    var pillWidthPx by remember { mutableIntStateOf(0) }
+                    val pillWidthDp = if (pillWidthPx > 0) with(composeDensity) { pillWidthPx.toDp() } else 320.dp
+                    val effectiveTop = topLeadingClearance.resolveCenteredOverlayTopClearanceDp(
+                        baseTopClearanceDp = 66.dp,
+                        topSafeAreaInsetDp = topSafeAreaInsetDp,
+                        containerWidthDp = overlayMetrics.paneWidthDp,
+                        centeredWidthDp = pillWidthDp,
+                        startPaddingDp = screenPadding,
+                        endPaddingDp = screenPadding,
+                        clearanceGapDp = HUD_SLOT_VERTICAL_GUTTER,
+                    )
+                    TerrainSculptTopStatusPill(
+                        elevationMeters = 24.5f,
+                        lockedHeightMeters = null,
+                        stylusPressure = 0.5f,
+                        strengthFraction = 0.5f,
+                        canTerraform = true,
+                        regionBlocksTerraform = false,
+                        isConnected = true,
+                        undoFeedback = null,
+                        onUndo = {},
+                        onClose = {},
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .windowInsetsPadding(WindowInsets.safeDrawing)
+                            .padding(top = effectiveTop, start = screenPadding, end = screenPadding)
+                            .widthIn(max = 420.dp)
+                            .onSizeChanged { if (it.width != pillWidthPx) pillWidthPx = it.width },
+                    )
+                }
+            },
+            assertions = { canopy, audio ->
+                val promptPill = composeRule.onNodeWithTag("dof_tap_focus_prompt_pill").getUnclippedBoundsInRoot()
+                val terrainPill = composeRule.onNodeWithTag("terrain_sculpt_top_pill_container").getUnclippedBoundsInRoot()
+                assertFalse("1280dp DoF prompt ($promptPill) must not intersect canopy ($canopy)", intersects(promptPill, canopy))
+                assertFalse("1280dp DoF prompt ($promptPill) must not intersect ParcelAudioBar ($audio)", intersects(promptPill, audio!!))
+                assertTrue("1280dp non-intersecting DoF prompt top (${promptPill.top}) should stay near baseline (< 60.dp)", promptPill.top.value < 60f)
+                assertFalse("1280dp Terrain pill ($terrainPill) must not intersect canopy ($canopy)", intersects(terrainPill, canopy))
+                assertFalse("1280dp Terrain pill ($terrainPill) must not intersect ParcelAudioBar ($audio)", intersects(terrainPill, audio))
+                val leadingRight = maxOf(canopy.right.value, audio.right.value)
+                if (terrainPill.left.value >= leadingRight) {
+                    assertEquals(
+                        "Non-intersecting Terrain pill top should stay at 24dp status + 66dp baseline = 90dp",
+                        90f,
+                        terrainPill.top.value,
+                        2f,
+                    )
+                }
+            },
         )
     }
 }

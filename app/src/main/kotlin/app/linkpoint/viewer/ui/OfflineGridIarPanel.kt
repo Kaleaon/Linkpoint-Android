@@ -60,8 +60,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedAudioToggleable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -404,7 +404,8 @@ internal fun OfflineGridIarPanelContent(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .audioToggleable(
+                                        .themedAudioToggleable(
+                                            drawBorder = false,
                                             value = checked,
                                             enabled = !iarWorking,
                                             role = Role.Checkbox,

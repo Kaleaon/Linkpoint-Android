@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -42,6 +43,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,7 +54,9 @@ import app.linkpoint.core.inventory.MarketplaceListing
 import app.linkpoint.core.inventory.MarketplaceListingStatus
 import app.linkpoint.core.inventory.MarketplaceListingsState
 import app.linkpoint.core.inventory.MarketplaceMerchantStatus
+import app.linkpoint.core.inventory.MarketplaceValidationReport
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
@@ -60,6 +64,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -68,6 +73,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
@@ -108,6 +114,10 @@ fun MarketplaceListingsView(
     var actionError by remember { mutableStateOf<UiText?>(null) }
     var pendingStatusChange by remember { mutableStateOf<Pair<MarketplaceListingRow, Boolean>?>(null) }
     var pendingAssociateRow by remember { mutableStateOf<MarketplaceListingRow?>(null) }
+    var pendingDisassociateRow by remember { mutableStateOf<MarketplaceListingRow?>(null) }
+    var complianceSheetRow by remember { mutableStateOf<MarketplaceListingRow?>(null) }
+    var complianceReport by remember { mutableStateOf<MarketplaceValidationReport?>(null) }
+    var isCheckingCompliance by remember { mutableStateOf(false) }
 
     LaunchedEffect(isConnected) {
         if (isConnected && marketplaceState.merchantStatus == MarketplaceMerchantStatus.UNKNOWN && !marketplaceState.isLoading) {
@@ -146,9 +156,61 @@ fun MarketplaceListingsView(
         uiScope.launch {
             actionError = null
             inv.marketplaceListingsFolderId()?.let { folderId ->
-                val _ = runCatching { host.session.fetchInventoryFolder(folderId, force = true) }
+                val _ = runCatchingCancellable { host.session.fetchInventoryFolder(folderId, force = true) }
             }
             host.session.refreshMarketplaceListings(force = true)
+        }
+    }
+
+    fun createListingForRow(row: MarketplaceListingRow) {
+        val folderId = row.folderId ?: return
+        uiScope.launch {
+            actionBusy = true
+            actionError = null
+            try {
+                val created = host.session.createMarketplaceListing(
+                    listingFolderId = folderId,
+                    versionFolderId = row.versionFolderId,
+                    title = row.folderName,
+                )
+                complianceSheetRow = null
+                complianceReport = null
+                showNotice(
+                    localizedCtx.getString(
+                        FeatureInventoryR.string.inventory_marketplace_created_notice,
+                        row.folderName,
+                        created.listingId,
+                    ),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                actionError = e.toDirectDeliveryErrorUiText()
+            } finally {
+                actionBusy = false
+            }
+        }
+    }
+
+    fun checkListingForRow(row: MarketplaceListingRow) {
+        val folderId = row.folderId ?: return
+        complianceSheetRow = row
+        complianceReport = null
+        isCheckingCompliance = true
+        uiScope.launch {
+            try {
+                complianceReport = host.session.validateMarketplaceListingFolder(
+                    listingFolderId = folderId,
+                    versionFolderId = row.versionFolderId,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                complianceSheetRow = null
+                actionError = e.toDirectDeliveryErrorUiText()
+            } finally {
+                isCheckingCompliance = false
+            }
         }
     }
 
@@ -223,6 +285,9 @@ fun MarketplaceListingsView(
                 openWeb(url)
             },
             onRequestAssociate = { row -> pendingAssociateRow = row },
+            onRequestCreate = ::createListingForRow,
+            onRequestCheck = ::checkListingForRow,
+            onRequestDisassociate = { row -> pendingDisassociateRow = row },
         )
     }
 
@@ -297,6 +362,54 @@ fun MarketplaceListingsView(
             )
         }
     }
+
+    pendingDisassociateRow?.let { row ->
+        val listingId = row.listingId
+        if (listingId != null) {
+            MarketplaceConfirmDisassociateDialog(
+                row = row,
+                listingId = listingId,
+                busy = actionBusy,
+                onDismiss = { pendingDisassociateRow = null },
+                onConfirm = {
+                    pendingDisassociateRow = null
+                    uiScope.launch {
+                        actionBusy = true
+                        actionError = null
+                        try {
+                            host.session.disassociateMarketplaceListing(listingId)
+                            showNotice(
+                                localizedCtx.getString(
+                                    FeatureInventoryR.string.inventory_marketplace_disassociated_notice,
+                                    row.folderName,
+                                ),
+                            )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            actionError = e.toDirectDeliveryErrorUiText()
+                        } finally {
+                            actionBusy = false
+                        }
+                    }
+                },
+            )
+        }
+    }
+
+    complianceSheetRow?.let { row ->
+        MarketplaceComplianceReportSheet(
+            row = row,
+            report = complianceReport,
+            isChecking = isCheckingCompliance,
+            busy = actionBusy,
+            onCreateListing = { createListingForRow(row) },
+            onDismiss = {
+                complianceSheetRow = null
+                complianceReport = null
+            },
+        )
+    }
 }
 
 @Composable
@@ -316,7 +429,7 @@ private fun MarketplaceSearchAndFilterHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = 4.dp),
+            .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = LocalLinkpointDensity.current.microSpacing),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
@@ -371,34 +484,43 @@ private fun MarketplaceSearchAndFilterHeader(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("marketplace_filter_row"),
-        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
+        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
-        for (filter in MarketplaceListingFilter.entries) {
-            val selected = activeFilter == filter
-            ThemedChip(
-                selected = selected,
-                enabled = !actionBusy,
-                onClick = { onSelectFilter(filter) },
-                label = { Text(stringResource(filter.labelRes), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                leadingIcon = if (selected) {
-                    {
-                        Icon(
-                            imageVector = LinkpointIcons.Status.Confirm,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                } else {
-                    null
-                },
-                shape = look.badgeShape,
-                modifier = Modifier
-                    .stripFocusableItem()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("marketplace_filter_${filter.name.lowercase()}"),
-            )
+        val stripScope = this
+        Row(
+            modifier = Modifier
+                .selectableGroup()
+                .testTag("marketplace_filter_radio_group"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            for (filter in MarketplaceListingFilter.entries) {
+                val selected = activeFilter == filter
+                ThemedChip(
+                    selected = selected,
+                    enabled = !actionBusy,
+                    role = Role.RadioButton,
+                    onClick = { onSelectFilter(filter) },
+                    label = { Text(stringResource(filter.labelRes), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = if (selected) {
+                        {
+                            Icon(
+                                imageVector = LinkpointIcons.Status.Confirm,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    shape = look.badgeShape,
+                    modifier = with(stripScope) { Modifier.stripFocusableItem() }
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("marketplace_filter_${filter.name.lowercase()}"),
+                )
+            }
         }
         ThemedVerticalDivider(
             modifier = Modifier.height(20.dp),
@@ -441,7 +563,7 @@ private fun MarketplaceErrorBanner(
         icon = null,
         liveRegionMode = LiveRegionMode.Polite,
         modifier = Modifier
-            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing)
             .testTag("marketplace_error_banner"),
         trailingAction = {
             ThemedButton(
@@ -470,6 +592,9 @@ private fun MarketplaceListingsBody(
     onSyncStock: (MarketplaceListingRow) -> Unit,
     onOpenWeb: (MarketplaceListingRow) -> Unit,
     onRequestAssociate: (MarketplaceListingRow) -> Unit,
+    onRequestCreate: (MarketplaceListingRow) -> Unit,
+    onRequestCheck: (MarketplaceListingRow) -> Unit,
+    onRequestDisassociate: (MarketplaceListingRow) -> Unit,
 ) {
     when {
         marketplaceState.merchantStatus == MarketplaceMerchantStatus.NOT_MERCHANT -> {
@@ -527,6 +652,9 @@ private fun MarketplaceListingsBody(
                         onSyncStock = { onSyncStock(row) },
                         onOpenWeb = { onOpenWeb(row) },
                         onAssociate = { onRequestAssociate(row) },
+                        onCreateListing = { onRequestCreate(row) },
+                        onCheckListing = { onRequestCheck(row) },
+                        onDisassociate = { onRequestDisassociate(row) },
                     )
                 }
             }
@@ -595,6 +723,9 @@ private fun MarketplaceListingCard(
     onSyncStock: () -> Unit,
     onOpenWeb: () -> Unit,
     onAssociate: () -> Unit,
+    onCreateListing: () -> Unit,
+    onCheckListing: () -> Unit,
+    onDisassociate: () -> Unit,
 ) {
     val cardTag = "marketplace_card_${row.stableKey}"
     ThemedCard(
@@ -656,44 +787,51 @@ private fun MarketplaceListingCard(
                         verticalSpacing = 8.dp,
                         itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ThemedButton(
+                        ThemedEntityActionButton(
+                            actionLabel = stringResource(FeatureInventoryR.string.inventory_marketplace_action_unlist),
+                            entityName = row.folderName,
                             onClick = onUnlist,
                             enabled = !busy,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("marketplace_unlist_${row.stableKey}"),
-                        ) {
-                            Text(stringResource(FeatureInventoryR.string.inventory_marketplace_action_unlist))
+                            style = EntityActionButtonStyle.OUTLINED,
+                            modifier = Modifier.testTag("marketplace_unlist_${row.stableKey}"),
+                        )
+                        if (row.folderId != null) {
+                            ThemedEntityActionButton(
+                                actionLabel = stringResource(FeatureInventoryR.string.inventory_marketplace_action_check_listing),
+                                entityName = row.folderName,
+                                onClick = onCheckListing,
+                                enabled = !busy,
+                                style = EntityActionButtonStyle.OUTLINED,
+                                modifier = Modifier.testTag("marketplace_check_${row.stableKey}"),
+                            )
                         }
                         if (row.hasStockTracking) {
-                            ThemedButton(
+                            ThemedEntityActionButton(
+                                actionLabel = stringResource(FeatureInventoryR.string.inventory_marketplace_action_sync_stock),
+                                entityName = row.folderName,
                                 onClick = onSyncStock,
                                 enabled = !busy,
-                                variant = ThemedButtonVariant.OUTLINED,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("marketplace_sync_stock_${row.stableKey}"),
-                            ) {
-                                Text(stringResource(FeatureInventoryR.string.inventory_marketplace_action_sync_stock))
-                            }
+                                style = EntityActionButtonStyle.OUTLINED,
+                                modifier = Modifier.testTag("marketplace_sync_stock_${row.stableKey}"),
+                            )
                         }
-                        ThemedButton(
+                        ThemedEntityActionButton(
+                            actionLabel = stringResource(ViewerResourceBridge.stringResByName("inventory_marketplace_action_web", "Web")),
+                            entityName = row.folderName,
                             onClick = onOpenWeb,
                             enabled = !busy,
-                            variant = ThemedButtonVariant.TEXT,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("marketplace_web_${row.stableKey}"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.OpenExternal,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(ViewerResourceBridge.stringResByName("inventory_marketplace_action_web", "Web")))
-                        }
+                            style = EntityActionButtonStyle.TEXT,
+                            icon = LinkpointIcons.Action.OpenExternal,
+                            modifier = Modifier.testTag("marketplace_web_${row.stableKey}"),
+                        )
+                        ThemedEntityActionButton(
+                            actionLabel = stringResource(FeatureInventoryR.string.inventory_marketplace_action_disassociate),
+                            entityName = row.folderName,
+                            onClick = onDisassociate,
+                            enabled = !busy && row.listingId != null,
+                            style = EntityActionButtonStyle.TEXT,
+                            modifier = Modifier.testTag("marketplace_disassociate_${row.stableKey}"),
+                        )
                     }
                 }
 
@@ -703,58 +841,84 @@ private fun MarketplaceListingCard(
                         verticalSpacing = 8.dp,
                         itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ThemedButton(
+                        ThemedEntityActionButton(
+                            actionLabel = stringResource(FeatureInventoryR.string.inventory_marketplace_action_activate),
+                            entityName = row.folderName,
                             onClick = onActivate,
                             enabled = !busy,
-                            variant = ThemedButtonVariant.PRIMARY,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("marketplace_activate_${row.stableKey}"),
-                        ) {
-                            Text(stringResource(FeatureInventoryR.string.inventory_marketplace_action_activate))
+                            style = EntityActionButtonStyle.FILLED,
+                            modifier = Modifier.testTag("marketplace_activate_${row.stableKey}"),
+                        )
+                        if (row.folderId != null) {
+                            ThemedEntityActionButton(
+                                actionLabel = stringResource(FeatureInventoryR.string.inventory_marketplace_action_check_listing),
+                                entityName = row.folderName,
+                                onClick = onCheckListing,
+                                enabled = !busy,
+                                style = EntityActionButtonStyle.OUTLINED,
+                                modifier = Modifier.testTag("marketplace_check_${row.stableKey}"),
+                            )
                         }
                         if (row.hasStockTracking) {
-                            ThemedButton(
+                            ThemedEntityActionButton(
+                                actionLabel = stringResource(FeatureInventoryR.string.inventory_marketplace_action_sync_stock),
+                                entityName = row.folderName,
                                 onClick = onSyncStock,
                                 enabled = !busy,
-                                variant = ThemedButtonVariant.OUTLINED,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("marketplace_sync_stock_${row.stableKey}"),
-                            ) {
-                                Text(stringResource(FeatureInventoryR.string.inventory_marketplace_action_sync_stock))
-                            }
+                                style = EntityActionButtonStyle.OUTLINED,
+                                modifier = Modifier.testTag("marketplace_sync_stock_${row.stableKey}"),
+                            )
                         }
-                        ThemedButton(
+                        ThemedEntityActionButton(
+                            actionLabel = stringResource(ViewerResourceBridge.stringResByName("inventory_marketplace_action_web", "Web")),
+                            entityName = row.folderName,
                             onClick = onOpenWeb,
                             enabled = !busy,
-                            variant = ThemedButtonVariant.TEXT,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("marketplace_web_${row.stableKey}"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.OpenExternal,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(ViewerResourceBridge.stringResByName("inventory_marketplace_action_web", "Web")))
-                        }
+                            style = EntityActionButtonStyle.TEXT,
+                            icon = LinkpointIcons.Action.OpenExternal,
+                            modifier = Modifier.testTag("marketplace_web_${row.stableKey}"),
+                        )
+                        ThemedEntityActionButton(
+                            actionLabel = stringResource(FeatureInventoryR.string.inventory_marketplace_action_disassociate),
+                            entityName = row.folderName,
+                            onClick = onDisassociate,
+                            enabled = !busy && row.listingId != null,
+                            style = EntityActionButtonStyle.TEXT,
+                            modifier = Modifier.testTag("marketplace_disassociate_${row.stableKey}"),
+                        )
                     }
                 }
 
                 MarketplaceListingStatus.UNASSOCIATED -> {
-                    ThemedButton(
-                        onClick = onAssociate,
-                        enabled = !busy && row.folderId != null,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("marketplace_associate_${row.stableKey}"),
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 8.dp,
+                        verticalSpacing = 8.dp,
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(stringResource(FeatureInventoryR.string.inventory_marketplace_action_associate))
+                        ThemedEntityActionButton(
+                            actionLabel = stringResource(FeatureInventoryR.string.inventory_marketplace_action_create_listing),
+                            entityName = row.folderName,
+                            onClick = onCreateListing,
+                            enabled = !busy && row.folderId != null,
+                            style = EntityActionButtonStyle.FILLED,
+                            modifier = Modifier.testTag("marketplace_create_${row.stableKey}"),
+                        )
+                        ThemedEntityActionButton(
+                            actionLabel = stringResource(FeatureInventoryR.string.inventory_marketplace_action_check_listing),
+                            entityName = row.folderName,
+                            onClick = onCheckListing,
+                            enabled = !busy && row.folderId != null,
+                            style = EntityActionButtonStyle.OUTLINED,
+                            modifier = Modifier.testTag("marketplace_check_${row.stableKey}"),
+                        )
+                        ThemedEntityActionButton(
+                            actionLabel = stringResource(FeatureInventoryR.string.inventory_marketplace_action_associate_id),
+                            entityName = row.folderName,
+                            onClick = onAssociate,
+                            enabled = !busy && row.folderId != null,
+                            style = EntityActionButtonStyle.TEXT,
+                            modifier = Modifier.testTag("marketplace_associate_${row.stableKey}"),
+                        )
                     }
                 }
             }
@@ -787,9 +951,10 @@ private fun MarketplaceStatusBadge(status: MarketplaceListingStatus) {
         role = ThemedSurfaceRole.BADGE,
         containerColor = bgColor,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -836,7 +1001,7 @@ private fun MarketplaceConfirmStatusDialog(
     }
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(titleRes)) },
+        title = stringResource(titleRes),
         text = { Text(stringResource(bodyRes, row.folderName, listingId)) },
         confirmButton = {
             ThemedButton(
@@ -877,7 +1042,7 @@ private fun MarketplaceAssociateListingDialog(
 
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(FeatureInventoryR.string.inventory_marketplace_associate_dialog_title)) },
+        title = stringResource(FeatureInventoryR.string.inventory_marketplace_associate_dialog_title),
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                 Text(
@@ -923,6 +1088,45 @@ private fun MarketplaceAssociateListingDialog(
                     .testTag("marketplace_associate_confirm_button"),
             ) {
                 Text(stringResource(FeatureInventoryR.string.inventory_marketplace_associate_confirm))
+            }
+        },
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                enabled = !busy,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) {
+                Text(stringResource(ViewerResourceBridge.stringResByName("action_cancel", "Cancel")))
+            }
+        },
+    )
+}
+
+@Composable
+private fun MarketplaceConfirmDisassociateDialog(
+    row: MarketplaceListingRow,
+    listingId: Int,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val actionLabel = stringResource(FeatureInventoryR.string.inventory_marketplace_action_disassociate)
+    ThemedAlertDialog(
+        onDismissRequest = onDismiss,
+        title = stringResource(FeatureInventoryR.string.inventory_marketplace_disassociate_confirm_title),
+        text = { Text(stringResource(FeatureInventoryR.string.inventory_marketplace_disassociate_confirm_body, row.folderName, listingId)) },
+        confirmButton = {
+            ThemedButton(
+                onClick = onConfirm,
+                enabled = !busy,
+                variant = ThemedButtonVariant.OUTLINED,
+                stateDescription = actionLabel,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("marketplace_confirm_disassociate_action"),
+            ) {
+                Text(actionLabel)
             }
         },
         dismissButton = {

@@ -66,7 +66,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.RadialHudStyle
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.hudRecessedOverlayBorderColor
@@ -78,12 +77,15 @@ import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
 import app.linkpoint.viewer.ui.components.drawMacAquaGelOrb
 import app.linkpoint.viewer.ui.components.drawPipBoyJoystickReticle
+import app.linkpoint.viewer.ui.components.drawStargateJoystickReticle
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.liquidGlassSurface
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveMacAquaGelStyle
+import app.linkpoint.viewer.ui.components.resolveStargateJoystickKnobColors
+import app.linkpoint.viewer.ui.components.resolveStargateRadialChevronColors
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -565,7 +567,7 @@ fun VirtualTouchJoystick(
             glassEnabled = glassEnabled,
             highContrast = highContrast,
         )
-        val isCyberpunk = look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON
+        val isCyberpunk = look.radialHudChrome.useOctagonGeometry
         val useFrostedGlass = !recessed && look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
         val isAeroGloss = !recessed && aeroPolicy.allowOrbGloss
         val isAquaPorcelain = !recessed && (
@@ -615,6 +617,7 @@ fun VirtualTouchJoystick(
             )
         }
         val isPipBoy = layout.navChrome == NavChrome.PIP_BOY
+        val isStargate = layout.navChrome == NavChrome.STARGATE_COMMAND
         val strokePx = with(density) { resolveVirtualJoystickBaseStrokeWidth(look).toPx() }
         val outerStrokeWidth = if (isRunDetent) strokePx * 2.2f else strokePx * 1.6f
         val pipBoyRunDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 5f), 0f) }
@@ -632,6 +635,36 @@ fun VirtualTouchJoystick(
         }
         val pipBoyKnobHaloStroke = remember(strokePx) { Stroke(width = strokePx * 3.4f) }
         val pipBoyKnobRingStroke = remember(strokePx) { Stroke(width = strokePx * 1.8f) }
+        val stargateRunHaloStroke = remember(strokePx) { Stroke(width = strokePx * 2.4f) }
+        val stargateRunStroke = remember(strokePx) { Stroke(width = strokePx * 1.25f) }
+        val stargateChevronColors = remember(isStargate, cs, lp, isRunDetent, highContrast) {
+            if (isStargate) {
+                resolveStargateRadialChevronColors(
+                    primary = cs.primary,
+                    secondary = cs.secondary,
+                    tertiary = cs.tertiary,
+                    reticleHalo = lp.reticleHalo,
+                    isRunDetent = isRunDetent,
+                    highContrast = highContrast,
+                )
+            } else {
+                null
+            }
+        }
+        val stargateKnobColors = remember(isStargate, cs, lp, look, isPressed, isRunDetent, highContrast) {
+            if (isStargate) {
+                resolveStargateJoystickKnobColors(
+                    colorScheme = cs,
+                    extra = lp,
+                    look = look,
+                    isPressed = isPressed,
+                    isRunDetent = isRunDetent,
+                    highContrast = highContrast,
+                )
+            } else {
+                null
+            }
+        }
         val cyberpunkOctagonPath = remember { Path() }
         val pipBoyKnobAccentColor = when {
             isRunDetent -> cs.tertiary
@@ -684,6 +717,29 @@ fun VirtualTouchJoystick(
                     knobHaloStroke = pipBoyKnobHaloStroke,
                     knobRingStroke = pipBoyKnobRingStroke,
                     knobHaloColor = pipBoyKnobHaloColor,
+                )
+                return@Canvas
+            }
+
+            if (isStargate && stargateChevronColors != null && stargateKnobColors != null) {
+                drawStargateJoystickReticle(
+                    center = center,
+                    outerRadius = outerRadius,
+                    runRingRadius = runRingRadius,
+                    knobCenter = knobCenter,
+                    knobRadius = knobRadius,
+                    strokePx = strokePx,
+                    isPressed = isPressed,
+                    isRunDetent = isRunDetent,
+                    colors = colors,
+                    chevronColors = stargateChevronColors,
+                    knobColors = stargateKnobColors,
+                    outerHaloStroke = pipBoyOuterHaloStroke,
+                    outerBorderStroke = pipBoyOuterBorderStroke,
+                    runDetentHaloStroke = stargateRunHaloStroke,
+                    runDetentStroke = stargateRunStroke,
+                    knobHaloStroke = pipBoyKnobHaloStroke,
+                    knobRingStroke = pipBoyKnobRingStroke,
                 )
                 return@Canvas
             }
@@ -837,11 +893,6 @@ fun VirtualTouchJoystick(
                     opaqueFallback = (look.surfaceTreatment == SurfaceTreatment.FROSTED || look.surfaceTreatment == SurfaceTreatment.GLOSS || isAquaPorcelain) && !glassEnabled,
                 )
             }
-            val knobBorderColor = when {
-                isRunDetent -> cs.tertiary
-                isPressed -> cs.primary
-                else -> cs.outline
-            }
             if (isAeroGloss) {
                 drawFrutigerAeroOrbGloss(
                     center = knobCenter,
@@ -875,7 +926,7 @@ fun VirtualTouchJoystick(
                     base = aquaKnobGel.base,
                     highlight = aquaKnobGel.highlight,
                     glassEnabled = aquaPolicy.allowGelSpecular,
-                    borderColor = knobBorderColor,
+                    borderColor = colors.knobBorderColor,
                     borderWidthPx = strokePx * 1.8f,
                     drawBase = true,
                     drawRim = true,
@@ -906,13 +957,15 @@ const val JOYSTICK_BASE_FILL_IDLE_ALPHA: Float = 0.80f
 
 /**
  * Resolves the focus/D-pad capture ring shape for [VirtualTouchJoystick]: [ResolvedLook.buttonShape]
- * under [RadialHudStyle.CYBERPUNK_OCTAGON], Terminal ([NavChrome.BOTTOM_TERMINAL]), and Brutalist
- * chrome ([NavChrome.BRUTALIST] or [ChromeProfile.BRUTALIST]), and [CircleShape] for all other
- * layout packs.
+ * under Cyberpunk octagon geometry (`radialHudChrome.useOctagonGeometry`), Terminal
+ * ([NavChrome.BOTTOM_TERMINAL]), Art Deco ([NavChrome.LEFT_RAIL]), and Brutalist chrome
+ * ([NavChrome.BRUTALIST] or [ChromeProfile.BRUTALIST]), and [CircleShape] for all other layout
+ * packs.
  */
 fun resolveJoystickCaptureShape(look: ResolvedLook): Shape = if (
-    look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON ||
+    look.radialHudChrome.useOctagonGeometry ||
     look.navChrome == NavChrome.BOTTOM_TERMINAL ||
+    look.navChrome == NavChrome.LEFT_RAIL ||
     look.navChrome == NavChrome.BRUTALIST ||
     look.chromeProfile == ChromeProfile.BRUTALIST
 ) {
@@ -1138,6 +1191,7 @@ fun resolveJoystickContrastColors(
     val rawKnobBorder = when {
         isRunDetent -> colorScheme.tertiary
         isPressed -> colorScheme.primary
+        look?.chromeProfile == ChromeProfile.TERMINAL_CRT -> look.wireframeInactiveBorderColor(colorScheme)
         else -> colorScheme.outline
     }
     val knobBorderColor = ColorContrast.ensureMinContrastAgainstAll(

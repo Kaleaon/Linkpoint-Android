@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -96,6 +95,7 @@ import app.linkpoint.viewer.theme.RetroControlBevelTokens
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.icons.filled.Explore
 import app.linkpoint.viewer.ui.AddCustomGridDialog
 import app.linkpoint.viewer.ui.DesktopChromeState
 import app.linkpoint.viewer.ui.DesktopMenuButtonsRow
@@ -120,6 +120,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * Behavioral unit and Robolectric Compose tests verifying Retro OS (`NavChrome.WIN95_CLASSIC`)
@@ -650,6 +651,7 @@ class Win95ControlBevelComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun desktopMenuButtonsRowDropdownRendersSingleBevelFramePerContainer() {
         var activePackKey by mutableStateOf("winamp")
         composeRule.setContent {

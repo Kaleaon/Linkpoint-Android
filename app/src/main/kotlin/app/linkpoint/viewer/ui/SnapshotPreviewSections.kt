@@ -1,12 +1,14 @@
 package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +37,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,9 +53,6 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
-import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
-import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
-import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -68,6 +70,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -274,11 +277,7 @@ internal fun SnapshotPreviewInventorySection(
         variant = ThemedButtonVariant.PRIMARY,
         enabled = uploadButtonEnabled,
     ) {
-        Text(
-            text = uploadButtonText,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Text(text = uploadButtonText)
     }
 }
 
@@ -288,10 +287,12 @@ internal fun SnapshotPreviewDestinationRow(
     enabled: Boolean,
     onSelectDestination: (SnapshotDestination) -> Unit,
 ) {
+    val destinationGroupLabel = stringResource(R.string.snapshot_preview_destination_group_label)
     FocusableHorizontalStrip(
         modifier = Modifier
             .fillMaxWidth()
             .selectableGroup()
+            .semantics { contentDescription = destinationGroupLabel }
             .testTag("snapshot_preview_destination_row"),
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
@@ -357,34 +358,59 @@ internal fun SnapshotPreviewDeviceSection(
         )
     }
 
+    if (savingToDevice || sharingSnapshot) {
+        LinkpointLoadingState(
+            layout = LinkpointLoadingLayout.Inline,
+            label = stringResource(
+                if (savingToDevice) R.string.phototools_action_saving else R.string.snapshot_preview_sharing,
+            ),
+            modifier = Modifier.testTag("snapshot_preview_loading"),
+        )
+    }
+
     SnapshotPreviewStatusBanner(inlineStatus = inlineStatus, isError = inlineStatusIsError)
 
-    AdaptiveCardActionBar(
-        actions = listOf(
-            AdaptiveCardButtonAction(
-                label = stringResource(
+    val actionSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    ThemedFlowActionRow(
+        horizontalSpacing = actionSpacing,
+        verticalSpacing = actionSpacing,
+        modifier = Modifier.testTag("snapshot_preview_device_actions"),
+    ) {
+        ThemedButton(
+            onClick = onSaveToDevice,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("snapshot_preview_save_device"),
+            variant = ThemedButtonVariant.PRIMARY,
+            enabled = hasValidBitmap && !retaking && !savingToDevice && !sharingSnapshot && !isBusySubmitting,
+        ) {
+            Text(
+                text = stringResource(
                     if (savingToDevice) R.string.phototools_action_saving else R.string.snapshot_preview_save_device,
                 ),
-                onClick = onSaveToDevice,
-                enabled = hasValidBitmap && !retaking && !savingToDevice && !sharingSnapshot && !isBusySubmitting,
-                variant = ThemedButtonVariant.PRIMARY,
-                testTag = "snapshot_preview_save_device",
-            ),
-            AdaptiveCardButtonAction(
-                label = stringResource(
+            )
+        }
+        ThemedButton(
+            onClick = onShare,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("snapshot_preview_share"),
+            variant = ThemedButtonVariant.TONAL,
+            enabled = hasValidBitmap && !retaking && !sharingSnapshot && !savingToDevice && !isBusySubmitting,
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Action.Share,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+            Text(
+                text = stringResource(
                     if (sharingSnapshot) R.string.snapshot_preview_sharing else R.string.snapshot_preview_share,
                 ),
-                onClick = onShare,
-                enabled = hasValidBitmap && !retaking && !sharingSnapshot && !savingToDevice && !isBusySubmitting,
-                variant = ThemedButtonVariant.TONAL,
-                icon = LinkpointIcons.Action.Share,
-                testTag = "snapshot_preview_share",
-            ),
-        ),
-        strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
-        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-        verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-    )
+            )
+        }
+    }
 }
 
 @Composable
@@ -474,6 +500,7 @@ internal fun SnapshotPreviewProfileFeedSection(
                 color = cs.error,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .linkpointPoliteStatus(mergeDescendants = true)
                     .testTag("snapshot_preview_profile_unavailable"),
             )
         }
@@ -501,8 +528,6 @@ internal fun SnapshotPreviewProfileFeedSection(
                 text = stringResource(
                     if (posting) R.string.snapshot_preview_profile_posting else R.string.snapshot_preview_profile_post_action,
                 ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -640,6 +665,7 @@ internal fun SnapshotPreviewPostcardSection(
                 color = cs.error,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .linkpointPoliteStatus(mergeDescendants = true)
                     .testTag("snapshot_preview_postcard_unavailable"),
             )
         }
@@ -667,8 +693,6 @@ internal fun SnapshotPreviewPostcardSection(
                 text = stringResource(
                     if (sending) R.string.snapshot_preview_postcard_sending else R.string.snapshot_preview_postcard_send_action,
                 ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -772,12 +796,20 @@ internal fun SnapshotPreviewResolutionAndFormatSection(
     onCustomSnapshotSizeChange: (CustomSnapshotSize) -> Unit,
     onSelectFormat: (SnapshotFormat) -> Unit,
 ) {
+    val resolutionGroupLabel = stringResource(R.string.snapshot_preview_resolution_group_label)
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
+        ThemedSectionTitle(
+            title = resolutionGroupLabel,
+            modifier = Modifier.testTag("snapshot_preview_resolution_heading"),
+        )
         ThemedFlowActionRow(
-            modifier = Modifier.selectableGroup(),
+            modifier = Modifier
+                .selectableGroup()
+                .semantics { contentDescription = resolutionGroupLabel }
+                .testTag("snapshot_preview_resolution_group"),
             horizontalSpacing = 6.dp,
         ) {
             allowedResolutions.forEach { res ->
@@ -860,8 +892,16 @@ private fun SnapshotPreviewFormatChips(
     stickerWebpActive: Boolean = false,
     onSelectFormat: (SnapshotFormat) -> Unit,
 ) {
+    val formatGroupLabel = stringResource(R.string.snapshot_preview_format_group_label)
+    ThemedSectionTitle(
+        title = formatGroupLabel,
+        modifier = Modifier.testTag("snapshot_preview_format_heading"),
+    )
     ThemedFlowActionRow(
-        modifier = Modifier.selectableGroup(),
+        modifier = Modifier
+            .selectableGroup()
+            .semantics { contentDescription = formatGroupLabel }
+            .testTag("snapshot_preview_format_group"),
         horizontalSpacing = 6.dp,
     ) {
         allowedFormats.forEach { fmt ->
@@ -968,7 +1008,9 @@ private fun SnapshotPreviewFeeAndStatusSection(
             text = feeText,
             style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
             color = cs.secondary,
-            modifier = Modifier.testTag("snapshot_preview_fee"),
+            modifier = Modifier
+                .linkpointPoliteStatus(mergeDescendants = true)
+                .testTag("snapshot_preview_fee"),
         )
     }
 
@@ -985,6 +1027,7 @@ private fun SnapshotPreviewFeeAndStatusSection(
             color = cs.error,
             modifier = Modifier
                 .fillMaxWidth()
+                .linkpointPoliteStatus(mergeDescendants = true)
                 .testTag("snapshot_preview_upload_unavailable"),
         )
     }
@@ -1139,6 +1182,7 @@ internal fun SnapshotPreviewImageCard(
             // capturing / before a bitmap exists: there is no frame to crop yet,
             // and the toggle overlapped the centered capturing label.
             if (!retaking && displayBmp != null && !displayBmp.isRecycled) {
+                val framingGroupLabel = stringResource(R.string.snapshot_preview_framing_group_label)
                 val framingOptions = SnapshotFramingMode.entries.map { mode ->
                     ThemedSegmentedOption(
                         value = mode,
@@ -1153,7 +1197,9 @@ internal fun SnapshotPreviewImageCard(
                     onSelect = onFramingModeChange,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
+                        .padding(LocalLinkpointDensity.current.menuItemVerticalPadding)
+                        .semantics { contentDescription = framingGroupLabel }
+                        .testTag("snapshot_preview_framing_group"),
                     role = Role.RadioButton,
                     fillMaxWidth = false,
                     scrollable = false,
@@ -1213,6 +1259,16 @@ private fun SnapshotPreviewMotionBadge(
     }
 }
 
+@StringRes
+internal fun resolveMotionPhotoSummaryRes(
+    exportAnimatedWebp: Boolean,
+    effectiveFormat: SnapshotFormat,
+): Int = when {
+    exportAnimatedWebp -> R.string.snapshot_preview_motion_photo_disabled_animated_webp
+    effectiveFormat == SnapshotFormat.PNG -> R.string.snapshot_preview_motion_photo_disabled_png
+    else -> R.string.snapshot_preview_motion_photo_summary
+}
+
 @Composable
 internal fun SnapshotPreviewMotionSection(
     includeMotionPhoto: Boolean,
@@ -1222,12 +1278,16 @@ internal fun SnapshotPreviewMotionSection(
     effectiveFormat: SnapshotFormat,
     enabled: Boolean,
 ) {
+    val motionPhotoSummaryRes = resolveMotionPhotoSummaryRes(
+        exportAnimatedWebp = exportAnimatedWebp,
+        effectiveFormat = effectiveFormat,
+    )
     ThemedSwitchRow(
         title = stringResource(R.string.snapshot_preview_motion_photo_label),
         checked = includeMotionPhoto && !exportAnimatedWebp && effectiveFormat != SnapshotFormat.PNG,
         onCheckedChange = onIncludeMotionPhotoChange,
         modifier = Modifier.testTag("snapshot_preview_motion_photo_toggle"),
-        summary = stringResource(R.string.snapshot_preview_motion_photo_summary),
+        summary = stringResource(motionPhotoSummaryRes),
         enabled = enabled && !exportAnimatedWebp && effectiveFormat != SnapshotFormat.PNG,
     )
 

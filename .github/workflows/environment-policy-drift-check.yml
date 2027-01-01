@@ -1,10 +1,11 @@
 name: Environment Policy Drift Check
 
-# Read-only drift detection for the `physical-device-lab` GitHub Environment
-# deployment branch policy (`main`-only), without touching or enabling
-# repository branch protection rulesets.
-# Queries GET /repos/<owner>/<repo>/environments/physical-device-lab and
-# GET /repos/<owner>/<repo>/environments/physical-device-lab/deployment-branch-policies
+# Read-only drift detection for all four privileged GitHub Environment
+# deployment branch policies (`production-release`, `physical-device-lab`,
+# `pr-automation`, and `ruleset-admin`; `main`-only), without touching or
+# enabling repository branch protection rulesets.
+# Queries GET /repos/<owner>/<repo>/environments/<env> and
+# GET /repos/<owner>/<repo>/environments/<env>/deployment-branch-policies
 # using the default read-only GITHUB_TOKEN (permissions: contents: read).
 
 on:
@@ -26,8 +27,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  verify-physical-device-lab-environment:
-    name: Verify physical-device-lab Environment Policy
+  verify-environment-policies:
+    name: Verify Environment Policies
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -37,42 +38,88 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
 
-      - name: Dry-run physical-device-lab environment policy check
+      - name: Dry-run environment policy checks
         run: |
           set -euo pipefail
-          ./tools/ci/apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --environments-only --environment physical-device-lab --dry-run
+          ./tools/ci/apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --environments-only \
+            --environment production-release \
+            --environment physical-device-lab \
+            --environment pr-automation \
+            --environment ruleset-admin \
+            --dry-run
 
-      - name: Verify physical-device-lab environment policy
+      - name: Verify environment policies
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          LOG_FILE="${RUNNER_TEMP}/environment-policy-drift-check.log"
-          if ./tools/ci/apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --environments-only --environment physical-device-lab --verify 2>&1 | tee "${LOG_FILE}"; then
+          ENVIRONMENTS=(
+            production-release
+            physical-device-lab
+            pr-automation
+            ruleset-admin
+          )
+          STATUS_LINES=()
+          FAILED_ENVS=()
+          FAILED_FLAGS=()
+          COMBINED_LOG="${RUNNER_TEMP}/environment-policy-drift-check.log"
+          : > "${COMBINED_LOG}"
+
+          for env_name in "${ENVIRONMENTS[@]}"; do
+            ENV_LOG="${RUNNER_TEMP}/environment-policy-drift-check-${env_name}.log"
+            if ./tools/ci/apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --environments-only --environment "${env_name}" --verify 2>&1 | tee "${ENV_LOG}"; then
+              STATUS_LINES+=("- \`${env_name}\`: PASS (\`main\`-only custom deployment branch policy verified)")
+            else
+              STATUS_LINES+=("- \`${env_name}\`: FAIL (missing or out-of-sync \`main\`-only custom deployment branch policy)")
+              FAILED_ENVS+=("${env_name}")
+              FAILED_FLAGS+=(--environment "${env_name}")
+              {
+                echo "=== ${env_name} ==="
+                cat "${ENV_LOG}"
+                echo ""
+              } >> "${COMBINED_LOG}"
+            fi
+          done
+
+          if [ "${#FAILED_ENVS[@]}" -eq 0 ]; then
             {
               echo "### Environment Policy Drift Check Passed"
               echo ""
-              echo "The \`physical-device-lab\` GitHub environment on \`${GITHUB_REPOSITORY}\` enforces a \`main\`-only custom deployment branch policy (\`custom_branch_policies: true\`, \`protected_branches: false\`, branch policy: \`main\`)."
+              echo "All four privileged GitHub environments on \`${GITHUB_REPOSITORY}\` enforce a \`main\`-only custom deployment branch policy (\`custom_branch_policies: true\`, \`protected_branches: false\`, branch policy: \`main\`):"
+              echo ""
+              printf '%s\n' "${STATUS_LINES[@]}"
             } >> "${GITHUB_STEP_SUMMARY}"
             exit 0
           fi
 
-          echo "::error title=Environment policy drift detected::The physical-device-lab GitHub environment on ${GITHUB_REPOSITORY} does not enforce a main-only custom deployment branch policy (or GITHUB_TOKEN lacks read access to environment policies). Run ./tools/ci/apply_main_ruleset.sh --repo ${GITHUB_REPOSITORY} --environments-only --environment physical-device-lab with repository admin credentials to restore enforcement."
+          FAILED_LIST=""
+          for failed_env in "${FAILED_ENVS[@]}"; do
+            if [ -n "${FAILED_LIST}" ]; then
+              FAILED_LIST+=", "
+            fi
+            FAILED_LIST+="${failed_env}"
+          done
+          REMEDIATION_CMD="./tools/ci/apply_main_ruleset.sh --repo ${GITHUB_REPOSITORY} --environments-only ${FAILED_FLAGS[*]}"
+
+          echo "::error title=Environment policy drift detected::GitHub environment(s) [${FAILED_LIST}] on ${GITHUB_REPOSITORY} do not enforce a main-only custom deployment branch policy (or GITHUB_TOKEN lacks read access to environment policies). Run ${REMEDIATION_CMD} with repository admin credentials to restore enforcement."
           {
             echo "### Environment Policy Drift Check Failed"
             echo ""
-            echo "The \`physical-device-lab\` GitHub environment on \`${GITHUB_REPOSITORY}\` is missing or out of sync with the required \`main\`-only custom deployment branch policy."
+            echo "One or more GitHub environments on \`${GITHUB_REPOSITORY}\` are missing or out of sync with the required \`main\`-only custom deployment branch policy (\`${FAILED_LIST}\`)."
+            echo ""
+            echo "#### Per-environment status"
+            printf '%s\n' "${STATUS_LINES[@]}"
             echo ""
             echo "#### Verification output"
             echo '```text'
-            cat "${LOG_FILE}"
+            cat "${COMBINED_LOG}"
             echo '```'
             echo ""
             echo "#### Remediation"
-            echo "Run the following environment-only commands locally with repository administrator credentials (without touching branch protection rulesets):"
+            echo "Dispatch \`.github/workflows/ruleset-sync.yml\` on \`refs/heads/main\` with \`dry_run=false\` and \`environments_only=true\` (selecting \`all\` or each drifted environment), or run the following environment-only commands locally with repository administrator credentials (without touching branch protection rulesets):"
             echo '```sh'
-            echo "./tools/ci/apply_main_ruleset.sh --repo ${GITHUB_REPOSITORY} --environments-only --environment physical-device-lab"
-            echo "./tools/ci/apply_main_ruleset.sh --repo ${GITHUB_REPOSITORY} --environments-only --environment physical-device-lab --verify"
+            echo "${REMEDIATION_CMD}"
+            echo "${REMEDIATION_CMD} --verify"
             echo '```'
           } >> "${GITHUB_STEP_SUMMARY}"
           exit 1

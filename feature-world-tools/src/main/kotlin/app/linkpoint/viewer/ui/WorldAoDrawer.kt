@@ -78,9 +78,9 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.resolveInventoryPickerLoadState
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -316,6 +316,7 @@ fun WorldAoDrawer(
         },
         scrollableBody = true,
         embeddedInSheet = embeddedInSheet,
+        stargateChevronIndex = selectedTab.ordinal,
         modifier = modifier.testTag("world_ao_drawer"),
     ) {
         Column(
@@ -1080,7 +1081,7 @@ fun AoNotecardImportStatus(
             label = stringResource(FeatureWorldToolsR.string.world_world_ao_importing_notecard),
             labelStyle = MaterialTheme.typography.bodySmall,
             labelColor = cs.primary,
-            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: compact inline loading indicator inside padded drawer
+            contentPadding = PaddingValues(),
             modifier = Modifier.testTag("ao_notecard_importing"),
         )
     }
@@ -1209,7 +1210,7 @@ private fun AoSitOverrideModeSelector(
 }
 
 @Composable
-private fun AoTransportBar(
+internal fun AoTransportBar(
     enabled: Boolean,
     activeSet: AoSet,
     runtime: AoRuntimeState,
@@ -1237,6 +1238,7 @@ private fun AoTransportBar(
 
     ThemedSurface(
         containerColor = cs.surfaceContainerHigh,
+        enabled = enabled,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("ao_transport_bar"),
@@ -1245,7 +1247,7 @@ private fun AoTransportBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
@@ -1372,7 +1374,7 @@ private fun AoSelectedSlotPane(
             ),
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
-            modifier = Modifier.padding(vertical = 4.dp),
+            modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.microSpacing),
         )
     } else {
         Column(
@@ -1404,11 +1406,12 @@ private fun AoSelectedSlotPane(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(
+                                .themedAudioClickable(
+                                    drawBorder = false,
                                     role = Role.Button,
                                     onClickLabel = stringResource(FeatureWorldToolsR.string.world_ao_play_anim_cd, anim.name),
                                 ) { onPlayAnimation(anim.assetId) }
-                                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp)
+                                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing)
                                 .testTag("ao_play_anim_${anim.assetId}"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),

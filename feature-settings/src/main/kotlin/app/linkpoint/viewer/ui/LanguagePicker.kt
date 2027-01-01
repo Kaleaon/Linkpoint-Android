@@ -1,10 +1,8 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -22,16 +20,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ViewerHost
@@ -43,16 +36,14 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
-import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
-import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.util.Locale
 import app.linkpoint.feature.settings.R as FeatureSettingsR
 
@@ -249,56 +240,11 @@ private fun LanguagePickerRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val rowBg = if (selected) {
-        cs.themedSurfaceTint(
-            tint = cs.secondary,
-            alpha = 0.10f,
-            opaqueFallback = cs.surfaceContainerHigh,
-        )
-    } else {
-        Color.Transparent
-    }
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(LocalLinkpointLook.current.tileShape)
-            .background(rowBg)
-            .audioSelectable(
-                selected = selected,
-                role = Role.RadioButton,
-                onClick = onClick,
-            )
-            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = primaryLabel,
-                style = MaterialTheme.typography.bodyLarge,
-                color = cs.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!secondaryLabel.isNullOrBlank()) {
-                Text(
-                    text = secondaryLabel,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        if (selected) {
-            Icon(
-                imageVector = LinkpointIcons.Status.Confirm,
-                contentDescription = viewerStringResource("settings_language_selected_cd", "Selected"),
-                tint = cs.secondary,
-                modifier = Modifier.size(22.dp),
-            )
-        }
-    }
+    ThemedRadioRow(
+        title = primaryLabel,
+        summary = secondaryLabel,
+        selected = selected,
+        onClick = onClick,
+        modifier = modifier,
+    )
 }

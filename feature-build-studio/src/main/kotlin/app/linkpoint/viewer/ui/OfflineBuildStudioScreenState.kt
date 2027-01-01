@@ -16,6 +16,7 @@ import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.ProceduralArrayGhostPreview
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.PfsBundledAsset
+import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.viewer.BuildShapeClipboard
 import app.linkpoint.viewer.BuildTransformClipboard
 import app.linkpoint.viewer.world.ArSpatialInspectorSubject
@@ -43,6 +44,7 @@ internal class OfflineBuildStudioScreenState(
     showBudgetControlsState: MutableState<Boolean>,
     customBudgetInputState: MutableState<String>,
     showLinearArrayState: MutableState<Boolean>,
+    showFloorplanEditorState: MutableState<Boolean>,
     showColladaExportDialogState: MutableState<Boolean>,
     editingOfflineScriptTargetState: MutableState<OfflineTaskContentTarget?>,
     viewingOfflineNotecardTargetState: MutableState<OfflineTaskContentTarget?>,
@@ -55,6 +57,7 @@ internal class OfflineBuildStudioScreenState(
     copiedTransformState: MutableState<BuildTransformClipboard>,
     pendingPfsOverwriteActionState: MutableState<PendingPfsOverwriteAction?>,
     showOutboxQueueDialogState: MutableState<Boolean>,
+    pendingOutboxProjectState: MutableState<PrimforgeProject?>,
     isQueueingToOutboxState: MutableState<Boolean>,
     gizmoModeState: MutableState<GizmoMode>,
     measurePointAState: MutableState<Vec3?>,
@@ -76,6 +79,7 @@ internal class OfflineBuildStudioScreenState(
     var showBudgetControls by showBudgetControlsState
     var customBudgetInput by customBudgetInputState
     var showLinearArray by showLinearArrayState
+    var showFloorplanEditor by showFloorplanEditorState
     var showColladaExportDialog by showColladaExportDialogState
     var editingOfflineScriptTarget by editingOfflineScriptTargetState
     var viewingOfflineNotecardTarget by viewingOfflineNotecardTargetState
@@ -88,6 +92,7 @@ internal class OfflineBuildStudioScreenState(
     var copiedTransform by copiedTransformState
     var pendingPfsOverwriteAction by pendingPfsOverwriteActionState
     var showOutboxQueueDialog by showOutboxQueueDialogState
+    var pendingOutboxProject by pendingOutboxProjectState
     var isQueueingToOutbox by isQueueingToOutboxState
     var gizmoMode by gizmoModeState
     var measurePointA by measurePointAState
@@ -135,6 +140,7 @@ internal fun rememberOfflineBuildStudioScreenState(
     val showBudgetControlsState = rememberSaveable { mutableStateOf(false) }
     val customBudgetInputState = rememberSaveable { mutableStateOf("") }
     val showLinearArrayState = rememberSaveable { mutableStateOf(false) }
+    val showFloorplanEditorState = rememberSaveable { mutableStateOf(false) }
     val showColladaExportDialogState = rememberSaveable { mutableStateOf(false) }
     val editingOfflineScriptTargetState = remember { mutableStateOf<OfflineTaskContentTarget?>(null) }
     val viewingOfflineNotecardTargetState = remember { mutableStateOf<OfflineTaskContentTarget?>(null) }
@@ -147,6 +153,7 @@ internal fun rememberOfflineBuildStudioScreenState(
     val copiedTransformState = remember { mutableStateOf(BuildTransformClipboard()) }
     val pendingPfsOverwriteActionState = rememberSaveable { mutableStateOf<PendingPfsOverwriteAction?>(null) }
     val showOutboxQueueDialogState = rememberSaveable { mutableStateOf(false) }
+    val pendingOutboxProjectState = remember { mutableStateOf<PrimforgeProject?>(null) }
     val isQueueingToOutboxState = remember { mutableStateOf(false) }
     val gizmoModeState = rememberSaveable { mutableStateOf(GizmoMode.TRANSLATE) }
     val measurePointAState = remember(state) { mutableStateOf<Vec3?>(null) }
@@ -185,6 +192,7 @@ internal fun rememberOfflineBuildStudioScreenState(
             showBudgetControlsState = showBudgetControlsState,
             customBudgetInputState = customBudgetInputState,
             showLinearArrayState = showLinearArrayState,
+            showFloorplanEditorState = showFloorplanEditorState,
             showColladaExportDialogState = showColladaExportDialogState,
             editingOfflineScriptTargetState = editingOfflineScriptTargetState,
             viewingOfflineNotecardTargetState = viewingOfflineNotecardTargetState,
@@ -197,6 +205,7 @@ internal fun rememberOfflineBuildStudioScreenState(
             copiedTransformState = copiedTransformState,
             pendingPfsOverwriteActionState = pendingPfsOverwriteActionState,
             showOutboxQueueDialogState = showOutboxQueueDialogState,
+            pendingOutboxProjectState = pendingOutboxProjectState,
             isQueueingToOutboxState = isQueueingToOutboxState,
             gizmoModeState = gizmoModeState,
             measurePointAState = measurePointAState,

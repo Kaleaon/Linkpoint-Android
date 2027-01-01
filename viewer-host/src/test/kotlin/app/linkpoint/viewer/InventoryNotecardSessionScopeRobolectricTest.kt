@@ -227,16 +227,11 @@ class InventoryNotecardSessionScopeRobolectricTest {
         // Disconnected grid switch mutates prefs.gridKey and clears activeSessionGridKey before
         // switchActiveGridCacheLocked invokes session.setActiveGrid(openSimGrid).
         host.selectActiveGridImpl(openSimGrid.key)
-        val deadlineMs = System.currentTimeMillis() + 5_000L
-        while (host.offlineInventorySnapshotStore.loadSnapshot(gridAScope) == null && System.currentTimeMillis() < deadlineMs) {
+        repeat(8) {
             scopeScheduler.runCurrent()
             Shadows.shadowOf(Looper.getMainLooper()).idle()
             ioScheduler.runCurrent()
-            Thread.sleep(20L)
         }
-        scopeScheduler.runCurrent()
-        Shadows.shadowOf(Looper.getMainLooper()).idle()
-        ioScheduler.runCurrent()
 
         val savedAgni = host.offlineInventorySnapshotStore.loadSnapshot(gridAScope)
         assertNotNull("Agni inventory should persist under Agni's offline store", savedAgni)

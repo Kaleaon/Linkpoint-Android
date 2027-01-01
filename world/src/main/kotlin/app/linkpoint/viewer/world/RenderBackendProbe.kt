@@ -15,6 +15,7 @@ import app.linkpoint.core.DeviceTierThresholds
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureMemoryTier
+import app.linkpoint.core.isVulkanDriverDenylistedHardware
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialFetcher
@@ -119,18 +120,21 @@ object RenderBackendProbe {
 
     /**
      * Resolve effective PBR material and terrain enablement from the persisted [userEnabled]
-     * preference, active render backend/API, and detected [vulkanCapability].
+     * preference, active render backend/API, detected [vulkanCapability], and [deviceTier].
      */
     fun resolveEffectivePbrEnabled(
         userEnabled: Boolean,
         vulkanCapability: VulkanCapabilityInfo,
         activeBackend: RenderEngineBackend = RenderEngineBackend.FILAMENT,
         activeFilamentApi: FilamentBackendApi = FilamentBackendApi.VULKAN,
-    ): Boolean = userEnabled && !isPbrAutoDisabledForVulkan(
-        vulkanCapability = vulkanCapability,
-        activeBackend = activeBackend,
-        activeFilamentApi = activeFilamentApi,
-    )
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+    ): Boolean = userEnabled &&
+        deviceTier != DeviceTier.CONSTRAINED &&
+        !isPbrAutoDisabledForVulkan(
+            vulkanCapability = vulkanCapability,
+            activeBackend = activeBackend,
+            activeFilamentApi = activeFilamentApi,
+        )
 
     /** Minimum Android API level (Android 11 / API 30) for automatic Vulkan backend selection. */
     const val MIN_VULKAN_AUTO_SDK_INT: Int = Build.VERSION_CODES.R
@@ -543,13 +547,11 @@ object RenderBackendProbe {
      * Returns true when [capability] matches a known denylisted Vulkan GPU driver, SoC board,
      * or software emulator where Auto mode should remain on OpenGL ES.
      */
-    fun isVulkanDriverDenylisted(capability: VulkanCapabilityInfo): Boolean {
-        val haystack = listOf(capability.gpuRenderer, capability.deviceModel, capability.board)
-            .joinToString(" ")
-            .lowercase()
-        if (haystack.isBlank()) return false
-        return VULKAN_DRIVER_DENYLIST.any { token -> haystack.contains(token) }
-    }
+    fun isVulkanDriverDenylisted(capability: VulkanCapabilityInfo): Boolean = isVulkanDriverDenylistedHardware(
+        gpuRenderer = capability.gpuRenderer,
+        deviceModel = capability.deviceModel,
+        board = capability.board,
+    )
 
     /**
      * Pure classifier: true when Filament post-processing programs must not be

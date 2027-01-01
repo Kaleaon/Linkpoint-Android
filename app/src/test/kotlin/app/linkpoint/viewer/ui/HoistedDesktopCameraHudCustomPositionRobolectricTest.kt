@@ -250,19 +250,21 @@ class HoistedDesktopCameraHudCustomPositionRobolectricTest {
 
             // Sibling ACTION_CLUSTER must not overlap the rendered hoisted DesktopCameraHud.
             val actionClusterNodes = composeRule.onAllNodesWithTag("world_hud_2d_cluster_${Hud2dClusterId.ACTION_CLUSTER.key}")
-            if (actionClusterNodes.fetchSemanticsNodes().isNotEmpty()) {
-                val actionBounds = composeRule
-                    .onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.ACTION_CLUSTER.key}")
-                    .getUnclippedBoundsInRoot()
-                val overlaps = initialHudBounds.left < actionBounds.right &&
-                    initialHudBounds.right > actionBounds.left &&
-                    initialHudBounds.top < actionBounds.bottom &&
-                    initialHudBounds.bottom > actionBounds.top
-                assertTrue(
-                    "Sibling ACTION_CLUSTER ($actionBounds) must not overlap hoisted DesktopCameraHud ($initialHudBounds)",
-                    !overlaps,
-                )
-            }
+            assertTrue(
+                "Expected sibling ACTION_CLUSTER to be present in semantics tree before checking overlap",
+                actionClusterNodes.fetchSemanticsNodes().isNotEmpty(),
+            )
+            val actionBounds = composeRule
+                .onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.ACTION_CLUSTER.key}")
+                .getUnclippedBoundsInRoot()
+            val overlaps = initialHudBounds.left < actionBounds.right &&
+                initialHudBounds.right > actionBounds.left &&
+                initialHudBounds.top < actionBounds.bottom &&
+                initialHudBounds.bottom > actionBounds.top
+            assertTrue(
+                "Sibling ACTION_CLUSTER ($actionBounds) must not overlap hoisted DesktopCameraHud ($initialHudBounds)",
+                !overlaps,
+            )
 
             // Increasing HUD scale updates measured dimensions reported to the solver.
             composeRule.runOnIdle {

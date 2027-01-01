@@ -12,7 +12,7 @@ import org.junit.Test
 
 class AdaptiveSplitCockpitTest {
 
-    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
+    private fun loadPackage(packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSourceAcrossModules(packageName, symbolName = symbolName)
 
     @Test
     fun splitCockpitPaneIncludesAllCorePanesInTaskOrder() {
@@ -24,7 +24,6 @@ class AdaptiveSplitCockpitTest {
                 SplitCockpitPane.MAP,
                 SplitCockpitPane.SEARCH,
                 SplitCockpitPane.OUTFITS,
-                SplitCockpitPane.VOICE,
                 SplitCockpitPane.OBJECTS,
                 SplitCockpitPane.PARCEL,
                 SplitCockpitPane.SOUND,
@@ -39,7 +38,6 @@ class AdaptiveSplitCockpitTest {
                 R.string.tab_map,
                 R.string.shell_split_cockpit_pane_search,
                 R.string.tab_outfits,
-                R.string.shell_split_cockpit_pane_voice,
                 R.string.tab_objects,
                 R.string.tab_parcel,
                 R.string.shell_split_cockpit_pane_sound,
@@ -54,7 +52,6 @@ class AdaptiveSplitCockpitTest {
                 "split_pane_tab_map",
                 "split_pane_tab_search",
                 "split_pane_tab_outfits",
-                "split_pane_tab_voice",
                 "split_pane_tab_objects",
                 "split_pane_tab_parcel",
                 "split_pane_tab_sound",
@@ -89,18 +86,32 @@ class AdaptiveSplitCockpitTest {
         assertTrue(isSplitCockpitEligible(840.dp, 480.dp))
         assertTrue(isSplitCockpitEligible(1024.dp, 768.dp))
 
+        // Portrait tablet widths (< 840dp) retain the 0.56f / 0.44f vertical split weights.
         assertEquals(0.56f to 0.44f, splitCockpitWeights(768.dp))
         assertEquals(0.56f to 0.44f, splitCockpitWeights(800.dp))
-        assertEquals(0.56f to 0.44f, splitCockpitWeights(840.dp))
-        assertEquals(0.56f to 0.44f, splitCockpitWeights(900.dp))
-        assertEquals(0.56f to 0.44f, splitCockpitWeights(959.dp))
-        assertEquals(0.56f to 0.44f, splitCockpitWeights(960.dp))
-        assertEquals(0.56f to 0.44f, splitCockpitWeights(1280.dp))
+
+        // 840dp wide-horizontal clamps 36% (302.4dp) up to the 320dp floor (38.1%).
+        val (world840, docked840) = splitCockpitWeights(840.dp)
+        assertEquals(520f / 840f, world840, 0.0001f)
+        assertEquals(320f / 840f, docked840, 0.0001f)
+
+        // 900dp and 960dp sit in the 36% preferred fraction band (324dp and 345.6dp).
+        val (world900, docked900) = splitCockpitWeights(900.dp)
+        assertEquals(0.64f, world900, 0.0001f)
+        assertEquals(0.36f, docked900, 0.0001f)
+        val (world960, docked960) = splitCockpitWeights(960.dp)
+        assertEquals(0.64f, world960, 0.0001f)
+        assertEquals(0.36f, docked960, 0.0001f)
+
+        // 1280dp caps secondary pane at 420dp (primary gets 860dp).
+        val (world1280, docked1280) = splitCockpitWeights(1280.dp)
+        assertEquals(860f / 1280f, world1280, 0.0001f)
+        assertEquals(420f / 1280f, docked1280, 0.0001f)
     }
 
     @Test
-    fun postRailSplitCockpitWeightsCompensatesFloatingStartRailOnlyInWideHorizontal() {
-        // 1024dp landscape tablet with 104dp floating start rail -> 920dp post-rail width.
+    fun postRailSplitCockpitWeightsEnforcesBounded320To420DpInWideHorizontal() {
+        // 1024dp landscape tablet with 104dp floating start rail -> 920dp post-rail width (36% = 331.2dp).
         val (world1024, docked1024) = resolvePostRailSplitCockpitWeights(
             splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
             containerWidthDp = 1024f,
@@ -109,10 +120,10 @@ class AdaptiveSplitCockpitTest {
         assertEquals(1f, world1024 + docked1024, 0.0001f)
         val unobstructedWorld1024 = 1024f * world1024 - 104f
         val dockedWidth1024 = 1024f * docked1024
-        assertEquals(920f * SPLIT_COCKPIT_WORLD_WEIGHT, unobstructedWorld1024, 0.01f)
-        assertEquals(920f * SPLIT_COCKPIT_DOCKED_WEIGHT, dockedWidth1024, 0.01f)
+        assertEquals(920f * (1f - ADAPTIVE_SPLIT_PREFERRED_PANE_FRACTION), unobstructedWorld1024, 0.01f)
+        assertEquals(920f * ADAPTIVE_SPLIT_PREFERRED_PANE_FRACTION, dockedWidth1024, 0.01f)
 
-        // 944dp entry width with 104dp floating start rail -> 840dp post-rail width.
+        // 944dp entry width with 104dp floating start rail -> 840dp post-rail width -> clamps up to 320dp floor.
         val (world944, docked944) = resolvePostRailSplitCockpitWeights(
             splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
             containerWidthDp = 944f,
@@ -121,18 +132,35 @@ class AdaptiveSplitCockpitTest {
         assertEquals(1f, world944 + docked944, 0.0001f)
         val unobstructedWorld944 = 944f * world944 - 104f
         val dockedWidth944 = 944f * docked944
-        assertEquals(840f * SPLIT_COCKPIT_WORLD_WEIGHT, unobstructedWorld944, 0.01f)
-        assertEquals(840f * SPLIT_COCKPIT_DOCKED_WEIGHT, dockedWidth944, 0.01f)
+        assertEquals(520f, unobstructedWorld944, 0.01f)
+        assertEquals(320f, dockedWidth944, 0.01f)
 
-        // Zero-inset shells keep exact canonical weights.
-        assertEquals(
-            SPLIT_COCKPIT_WORLD_WEIGHT to SPLIT_COCKPIT_DOCKED_WEIGHT,
-            resolvePostRailSplitCockpitWeights(
-                splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
-                containerWidthDp = 1024f,
-                floatingStartInsetDp = 0f,
-            ),
+        // 1280dp tablet with 108dp start rail (1172dp post-rail) -> caps secondary at 420dp, primary gets 752dp.
+        val (world1280, docked1280) = resolvePostRailSplitCockpitWeights(
+            splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+            containerWidthDp = 1280f,
+            floatingStartInsetDp = 108f,
         )
+        assertEquals(752f, 1280f * world1280 - 108f, 0.01f)
+        assertEquals(420f, 1280f * docked1280, 0.01f)
+
+        // 1400dp tablet with 108dp start rail (1292dp post-rail) -> caps secondary at 420dp, primary gets 872dp.
+        val (world1400, docked1400) = resolvePostRailSplitCockpitWeights(
+            splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+            containerWidthDp = 1400f,
+            floatingStartInsetDp = 108f,
+        )
+        assertEquals(872f, 1400f * world1400 - 108f, 0.01f)
+        assertEquals(420f, 1400f * docked1400, 0.01f)
+
+        // Zero-inset docked-rail shells in WIDE_HORIZONTAL also enforce the 36% / 420dp bounds.
+        val (world1024Docked, docked1024Docked) = resolvePostRailSplitCockpitWeights(
+            splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+            containerWidthDp = 1024f,
+            floatingStartInsetDp = 0f,
+        )
+        assertEquals(1024f * 0.64f, 1024f * world1024Docked, 0.01f)
+        assertEquals(1024f * 0.36f, 1024f * docked1024Docked, 0.01f)
 
         // Non-WIDE_HORIZONTAL modes stay unadjusted even with a positive start inset.
         for (mode in listOf(
@@ -153,26 +181,27 @@ class AdaptiveSplitCockpitTest {
             )
         }
 
-        // Degenerate container or inset bounds fall back safely to positive canonical weights.
-        val degenerateCases = listOf(
-            0f to 104f,
-            -100f to 104f,
-            1024f to -16f,
-            1024f to 1024f,
-            1024f to 1200f,
-            Float.NaN to 104f,
-            1024f to Float.NaN,
-            Float.POSITIVE_INFINITY to 104f,
-            1024f to Float.POSITIVE_INFINITY,
-        )
-        for ((containerWidth, startInset) in degenerateCases) {
+        // Degenerate container widths fall back safely to positive canonical weights.
+        for (badWidth in listOf(0f, -100f, Float.NaN, Float.POSITIVE_INFINITY)) {
             val (world, docked) = resolvePostRailSplitCockpitWeights(
                 splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
-                containerWidthDp = containerWidth,
-                floatingStartInsetDp = startInset,
+                containerWidthDp = badWidth,
+                floatingStartInsetDp = 104f,
             )
             assertEquals(SPLIT_COCKPIT_WORLD_WEIGHT, world, 0.0001f)
             assertEquals(SPLIT_COCKPIT_DOCKED_WEIGHT, docked, 0.0001f)
+            assertTrue(world > 0f && docked > 0f)
+        }
+
+        // Invalid start insets fall back to uncompensated bounded weights (still finite & positive).
+        for (badInset in listOf(-16f, 1024f, 1200f, Float.NaN, Float.POSITIVE_INFINITY)) {
+            val (world, docked) = resolvePostRailSplitCockpitWeights(
+                splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                containerWidthDp = 1024f,
+                floatingStartInsetDp = badInset,
+            )
+            assertEquals(0.64f, world, 0.0001f)
+            assertEquals(0.36f, docked, 0.0001f)
             assertTrue(world > 0f && docked > 0f)
         }
     }
@@ -190,8 +219,7 @@ class AdaptiveSplitCockpitTest {
         assertEquals(ScreenSubViewRegistry.SCREEN_OUTFITS, resolveSplitCockpitSubViewKey(SplitCockpitPane.OUTFITS))
         assertEquals(ScreenSubViewRegistry.SCREEN_OBJECTS, resolveSplitCockpitSubViewKey(SplitCockpitPane.OBJECTS))
         assertEquals(ScreenSubViewRegistry.SCREEN_PARCEL, resolveSplitCockpitSubViewKey(SplitCockpitPane.PARCEL))
-        assertNull(resolveSplitCockpitSubViewKey(SplitCockpitPane.VOICE))
-        assertNull(resolveSplitCockpitSubViewKey(SplitCockpitPane.SOUND))
+        assertEquals(ScreenSubViewRegistry.SCREEN_SOUND, resolveSplitCockpitSubViewKey(SplitCockpitPane.SOUND))
     }
 
     @Test
@@ -241,14 +269,13 @@ class AdaptiveSplitCockpitTest {
     }
 
     @Test
-    fun cockpitOnlyToolsExposeSearchVoiceAndSound() {
+    fun cockpitOnlyToolsExposeSearchAndSound() {
         assertEquals(
-            listOf(SplitCockpitPane.SEARCH, SplitCockpitPane.VOICE, SplitCockpitPane.SOUND),
+            listOf(SplitCockpitPane.SEARCH, SplitCockpitPane.SOUND),
             COCKPIT_ONLY_TOOLS,
         )
         assertEquals("GRID_SEARCH", SplitCockpitPane.SEARCH.toMoreSubscreenKey())
         assertEquals("SOUND", SplitCockpitPane.SOUND.toMoreSubscreenKey())
-        assertNull(SplitCockpitPane.VOICE.toMoreSubscreenKey())
     }
 
     @Test
@@ -375,7 +402,7 @@ class AdaptiveSplitCockpitTest {
 
     @Test
     fun adaptiveSplitCockpitRendersAllCorePanesWithThemedToolPanelAndSubViewBarHost() {
-        val src = loadPackage("app", "app.linkpoint.viewer.ui")
+        val src = loadPackage("app.linkpoint.viewer.ui")
 
         assertTrue(src.contains("ThemedToolPanel("))
         assertTrue(src.contains("SubViewBarHost("))
@@ -392,7 +419,6 @@ class AdaptiveSplitCockpitTest {
         assertTrue(src.contains("SplitCockpitPane.MAP -> MapScreen(host)"))
         assertTrue(src.contains("SplitCockpitPane.SEARCH -> GridSearchScreen(host)"))
         assertTrue(src.contains("SplitCockpitPane.OUTFITS -> OutfitsAppearanceScreen(host)"))
-        assertTrue(src.contains("SplitCockpitPane.VOICE -> Box(Modifier.fillMaxSize().padding(LocalLinkpointDensity.current.listSpacing)) { VoiceControlsSheet(host = host) }"))
         assertTrue(src.contains("SplitCockpitPane.OBJECTS -> Box(Modifier.fillMaxSize().padding(LocalLinkpointDensity.current.listSpacing)) { AreaSearchPanel(host = host) }"))
         assertTrue(src.contains("SplitCockpitPane.PARCEL -> ParcelAdminScreen(host)"))
         assertTrue(src.contains("SplitCockpitPane.SOUND -> SoundScreen(host)"))
@@ -400,8 +426,9 @@ class AdaptiveSplitCockpitTest {
 
     @Test
     fun rootKeepsImAndGroupTriggersDockedInWorldAndPassesDockedStateThroughWorldViewport() {
-        val navEffectsSrc = loadPackage("app", "app.linkpoint.viewer.ui", symbolName = "DeepLinkNavigationEffect")
-        val rootSrc = loadPackage("app", "app.linkpoint.viewer.ui", symbolName = "LinkpointApp")
+        val navEffectsSrc = loadPackage("app.linkpoint.viewer.ui", symbolName = "DeepLinkNavigationEffect")
+        val mainEffectsSrc = loadPackage("app.linkpoint.viewer.ui", symbolName = "RootMainNavigationEffects")
+        val rootSrc = loadPackage("app.linkpoint.viewer.ui", symbolName = "LinkpointApp")
 
         val deepLinkHelper =
             navEffectsSrc
@@ -410,23 +437,26 @@ class AdaptiveSplitCockpitTest {
         assertTrue(deepLinkHelper.contains("shouldRouteChatTriggerToDockedCockpit(currentDestination, splitCockpitAvailable)"))
         assertTrue(deepLinkHelper.contains("resolveDeepLinkNavigation("))
 
-        val imEffect = rootSrc.substringAfter("val imTarget by").substringBefore("val groupTarget by")
+        val imEffect = mainEffectsSrc.substringAfter("val imTarget by").substringBefore("val groupTarget by")
         assertTrue(imEffect.contains("DeepLinkNavigationEffect("))
         assertTrue(imEffect.contains("target = imTarget"))
-        assertTrue(imEffect.contains("onNavigate = applyDeepLinkNavigation"))
+        assertTrue(imEffect.contains("onNavigate = onApplyDeepLinkNavigation") || imEffect.contains("onNavigate = applyDeepLinkNavigation"))
 
-        val groupEffect = rootSrc.substringAfter("val groupTarget by").substringBefore("val conferenceTarget by")
+        val groupEffect = mainEffectsSrc.substringAfter("val groupTarget by").substringBefore("val conferenceTarget by")
         assertTrue(groupEffect.contains("DeepLinkNavigationEffect("))
         assertTrue(groupEffect.contains("target = groupTarget"))
-        assertTrue(groupEffect.contains("onNavigate = applyDeepLinkNavigation"))
+        assertTrue(groupEffect.contains("onNavigate = onApplyDeepLinkNavigation") || groupEffect.contains("onNavigate = applyDeepLinkNavigation"))
+
+        val openDockedPaneBlock = rootSrc.substringAfter("val openDockedPane").substringBefore("val worldViewport =")
+        assertTrue(openDockedPaneBlock.contains("splitPaneTab = pane"))
+        assertTrue(openDockedPaneBlock.contains("splitCockpitFocusNonce++"))
 
         val viewportBlock = rootSrc.substringAfter("val worldViewport =").substringBefore("val activeContent =")
         assertTrue(viewportBlock.contains("movableContentOf"))
         assertTrue(viewportBlock.contains("isSplitCockpitDocked = isSplitCockpitDocked"))
-        assertTrue(viewportBlock.contains("onOpenDockedPane ="))
-        assertTrue(viewportBlock.contains("splitPaneTab = pane"))
+        assertTrue(viewportBlock.contains("onOpenDockedPane = openDockedPane"))
 
-        val uiSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val uiSrc = loadPackage("app.linkpoint.viewer.ui")
         assertTrue(uiSrc.contains("internal fun SubViewBarHost("))
         assertTrue(uiSrc.contains("splitMode.isDockedSplitCockpit"))
         assertTrue(uiSrc.contains("splitCockpitWeights(currentWindowClass)"))
@@ -436,7 +466,7 @@ class AdaptiveSplitCockpitTest {
 
     @Test
     fun worldScreenRedirectsSearchAndVoiceToDockedCockpitAndClearsFloatingToolsWhenDocked() {
-        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val worldSrc = loadPackage("app.linkpoint.viewer.ui")
 
         assertTrue(worldSrc.contains("isSplitCockpitDocked: Boolean = false"))
         assertTrue(worldSrc.contains("onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null"))
@@ -444,7 +474,7 @@ class AdaptiveSplitCockpitTest {
         assertTrue(
             worldSrc.contains("(isSplitCockpitDocked || isDesktopFloatersActive) && activeTool == ActiveWorldTool.VOICE_MIXER"),
         )
-        assertTrue(worldSrc.contains("onOpenDockedPane(SplitCockpitPane.VOICE)"))
+        assertTrue(worldSrc.contains("onOpenDockedPane(SplitCockpitPane.SOUND)"))
         assertTrue(worldSrc.contains("onOpenDockedPane(SplitCockpitPane.OBJECTS)"))
         assertTrue(worldSrc.contains("openDocked(SplitCockpitPane.SEARCH)"))
         assertTrue(worldSrc.contains("onOpenMoreDestination(\"AREA_SEARCH\")"))

@@ -1,11 +1,17 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.mock.ObjectPackets
 import app.linkpoint.core.mock.ObjectSpec
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Received
+import app.linkpoint.core.scene.AnimDecoder
+import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.AvatarMotionPose
 import app.linkpoint.core.scene.AvatarRig
+import app.linkpoint.core.scene.KeyframeAnim
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
@@ -13,9 +19,17 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.Vec4
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 import kotlin.math.PI
@@ -23,6 +37,9 @@ import kotlin.math.abs
 import kotlin.math.sqrt
 
 class AvatarKinematicsAndGroundingTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun locomotionSpeedStaysSteadyFromDecodedVelocityAndCollisionPlaneGroundsPelvis() {
@@ -269,5 +286,213 @@ class AvatarKinematicsAndGroundingTest {
         assertEquals(tr1.third.x, scratch.sx, 1e-5f)
         assertEquals(tr1.third.y, scratch.sy, 1e-5f)
         assertEquals(tr1.third.z, scratch.sz, 1e-5f)
+    }
+
+    @Test
+    fun seatedParentedAvatarWithCustomAnimKeepsSitMotionAndSuppressesFloorGrounding() {
+        val store = SceneStore()
+        val avatarId = UUID.randomUUID()
+        val customAnimId = UUID.randomUUID()
+
+        val seatPos = Vec3(128f, 128f, 25f)
+        val seat = SimObject(
+            localId = 100L,
+            fullId = UUID.randomUUID(),
+            parentId = 0L,
+            pcode = PCode.PRIM,
+            position = seatPos,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 0.5f),
+        )
+        // Valid floor collisionPlane 0.30m below default sole that would shift pelvisZ if grounded.
+        val nx = 0.25f
+        val nz = sqrt(1f - nx * nx)
+        val avatarWorldZ = seatPos.z + 0.5f
+        val floorZ = avatarWorldZ - 0.5f * AvatarRig.REST_HEIGHT - 0.30f
+        val slopedFloorPlane = Vec4(nx, 0f, nz, -(nx * seatPos.x + nz * floorZ))
+
+        val avatar = SimObject(
+            localId = 101L,
+            fullId = avatarId,
+            parentId = seat.localId,
+            pcode = PCode.AVATAR,
+            position = Vec3(0f, 0f, 0.5f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.45f, 0.6f, AvatarRig.REST_HEIGHT),
+            collisionPlane = slopedFloorPlane,
+        )
+        store.putForTest(seat)
+        store.putForTest(avatar)
+        store.applyAvatarAnimation(avatarId, listOf(customAnimId))
+
+        val coordinator = SharedAvatarPoseCoordinator()
+        val expectedSitPose = AvatarRig.computePose(
+            avatarScaleZ = AvatarRig.REST_HEIGHT,
+            motion = AvatarMotionPose.SIT,
+        )
+
+        // Spawn pass: parented avatar with custom animation stays SIT and suppresses floor grounding.
+        val t0 = 1_000_000_000L
+        coordinator.updatePoses(
+            scene = store,
+            dt = 0.016f,
+            nowNanos = t0,
+            ownAvatarId = avatarId,
+        )
+        val state = coordinator.stateFor(avatar.localId)!!
+        assertEquals(AvatarMotionPose.SIT, state.motion)
+        assertNull(state.lastCollisionPlane)
+        assertEquals(expectedSitPose.pelvisZ, state.pose.pelvisZ, 1e-4f)
+
+        // Frame update within active cadence with rotated parent seat on sloped floor plane:
+        // stays SIT, does not shift pelvis toward floor, and avoids unnecessary slope recompute.
+        val revAtSpawn = state.poseRevision
+        store.putForTest(seat.copy(rotation = Quat.aroundZ((PI / 2.0).toFloat())))
+        val t1 = t0 + 4_000_000L
+        coordinator.updatePoses(
+            scene = store,
+            dt = 0.004f,
+            nowNanos = t1,
+            ownAvatarId = avatarId,
+        )
+        assertEquals(AvatarMotionPose.SIT, state.motion)
+        assertNull(state.lastCollisionPlane)
+        assertEquals(revAtSpawn, state.poseRevision)
+        assertEquals(expectedSitPose.pelvisZ, state.pose.pelvisZ, 1e-4f)
+
+        // Cadence-triggered frame update still preserves SIT motion and ungrounded pelvis height.
+        val t2 = t0 + 100_000_000L
+        coordinator.updatePoses(
+            scene = store,
+            dt = 0.096f,
+            nowNanos = t2,
+            ownAvatarId = avatarId,
+        )
+        assertEquals(AvatarMotionPose.SIT, state.motion)
+        assertNull(state.lastCollisionPlane)
+        assertEquals(revAtSpawn + 1L, state.poseRevision)
+        assertEquals(expectedSitPose.pelvisZ, state.pose.pelvisZ, 1e-4f)
+    }
+
+    @Test
+    fun seatedParentedAvatarFullPelvisKeyframeCancelsProceduralSitOffsetWithoutFloorGrounding() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val animId = UUID.randomUUID()
+            val fullPelvisAnim = KeyframeAnim(
+                version = 1,
+                subVersion = 0,
+                basePriority = 4,
+                duration = 10f,
+                emoteName = "",
+                loopInPoint = 0f,
+                loopOutPoint = 10f,
+                loop = true,
+                easeInDuration = 0f,
+                easeOutDuration = 0f,
+                handPose = 0,
+                joints = listOf(
+                    KeyframeAnim.JointTrack(
+                        name = "mPelvis",
+                        priority = 4,
+                        rotations = listOf(KeyframeAnim.RotKey(0f, Quat.IDENTITY)),
+                        positions = emptyList(),
+                    ),
+                ),
+            )
+            val animBytes = AnimDecoder.encode(fullPelvisAnim)
+            val stubHttp = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(200, animBytes)
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(501, ByteArray(0))
+            }
+            val animFetcher = AnimFetcher(stubHttp, scope, capability = { "https://sim.example/ViewerAsset" })
+            runBlocking {
+                val decoded = animFetcher.request(animId)?.await()?.getOrThrow()
+                assertNotNull("Test animation must decode cleanly", decoded)
+            }
+
+            val store = SceneStore()
+            val avatarId = UUID.randomUUID()
+            val seatPos = Vec3(128f, 128f, 25f)
+            val seat = SimObject(
+                localId = 200L,
+                fullId = UUID.randomUUID(),
+                parentId = 0L,
+                pcode = PCode.PRIM,
+                position = seatPos,
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 0.5f),
+            )
+            val avatarWorldZ = seatPos.z + 0.5f
+            val floorZ = avatarWorldZ - 0.5f * AvatarRig.REST_HEIGHT - 0.30f
+            val floorPlane = Vec4(0f, 0f, 1f, -floorZ)
+            val avatar = SimObject(
+                localId = 201L,
+                fullId = avatarId,
+                parentId = seat.localId,
+                pcode = PCode.AVATAR,
+                position = Vec3(0f, 0f, 0.5f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(0.45f, 0.6f, AvatarRig.REST_HEIGHT),
+                collisionPlane = floorPlane,
+            )
+            store.putForTest(seat)
+            store.putForTest(avatar)
+            store.applyAvatarAnimation(avatarId, listOf(animId))
+
+            val coordinator = SharedAvatarPoseCoordinator(animFetcher = animFetcher)
+            val expectedUnshiftedPelvisZ = AvatarRig.computePose(
+                avatarScaleZ = AvatarRig.REST_HEIGHT,
+                motion = AvatarMotionPose.STAND,
+            ).pelvisZ
+            val proceduralSitPelvisZ = AvatarRig.computePose(
+                avatarScaleZ = AvatarRig.REST_HEIGHT,
+                motion = AvatarMotionPose.SIT,
+            ).pelvisZ
+
+            // Spawn pass: motion stays SIT, floor grounding is suppressed, and full mPelvis keyframe
+            // cancels procedural sit offset via (1f - animPelvisWeight).
+            val t0 = 2_000_000_000L
+            coordinator.updatePoses(
+                scene = store,
+                dt = 0.016f,
+                nowNanos = t0,
+                ownAvatarId = avatarId,
+            )
+            val state = coordinator.stateFor(avatar.localId)!!
+            assertEquals(AvatarMotionPose.SIT, state.motion)
+            assertNull(state.lastCollisionPlane)
+            assertEquals(expectedUnshiftedPelvisZ, state.pose.pelvisZ, 1e-4f)
+            assertTrue(
+                "Full mPelvis keyframe should cancel procedural sit drop",
+                state.pose.pelvisZ > proceduralSitPelvisZ + 0.10f,
+            )
+
+            // Frame update pass: same invariants hold after cadence recompute.
+            coordinator.updatePoses(
+                scene = store,
+                dt = 0.100f,
+                nowNanos = t0 + 100_000_000L,
+                ownAvatarId = avatarId,
+            )
+            assertEquals(AvatarMotionPose.SIT, state.motion)
+            assertNull(state.lastCollisionPlane)
+            assertEquals(expectedUnshiftedPelvisZ, state.pose.pelvisZ, 1e-4f)
+        } finally {
+            scope.cancel()
+        }
     }
 }

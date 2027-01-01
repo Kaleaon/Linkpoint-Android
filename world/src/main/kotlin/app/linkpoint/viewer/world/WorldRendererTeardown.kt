@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.viewer.world.gles.DeferredSharedBufferRetirement
 import com.google.android.filament.EntityManager
 
 internal fun WorldRenderer.destroyWorldRenderer() {
@@ -8,6 +9,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
     cubemapCapture.onLifecycleStoppedOrDestroyed()
     clearFirstFrameCallback()
     firstFrameGate.markDestroyed()
+    regionFirstFrameGate.markDestroyed()
     trimDispatcher.cancel()
     cancelPendingMaterialWarmups()
     val recorder = videoRecorder
@@ -16,7 +18,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
     attachedSurface = null
     detachExternalDisplay()
     viewportPicker.shutdown()
-    bgPrepWorker.shutdown()
+    scratchLifecycleCoordinator.onDestroy()
     geometryWorker.shutdown()
     clearReadyFlexGeometry()
     cachedHeightmapSnapshot = null
@@ -99,8 +101,11 @@ internal fun WorldRenderer.destroyWorldRenderer() {
             foliageCache.destroyAll { it.destroy(engine) }
             meshCache.destroyAll { it.destroy(engine) }
             riggedMeshCache.destroyAll { it.destroy(engine) }
-            jellyDollSilhouetteFaces?.forEach { it.destroy(engine) }
-            jellyDollSilhouetteFaces = null
+            DeferredSharedBufferRetirement.destroyAll(
+                current = jellyDollSilhouetteFaces,
+                pendingRetirement = pendingRetiredJellyDollSilhouetteFaces,
+                setCurrent = { jellyDollSilhouetteFaces = it },
+            ) { it.destroy(engine) }
             sharedAvatarMorphTargetBufferCache.destroyAll { engine.destroyMorphTargetBuffer(it) }
             riggedCompactedActiveJoints.clear()
             riggedCompactedJointBounds.clear()
@@ -199,9 +204,21 @@ internal fun WorldRenderer.destroyWorldRenderer() {
                 ormRepackGpuCache.onBeforeDestroyTexture = null
                 ormRepackGpuCache.destroy()
             }
+            if (splitClearcoatGpuCacheLazy.isInitialized()) {
+                splitClearcoatGpuCache.onBeforeDestroyTexture = null
+                splitClearcoatGpuCache.destroy()
+            }
+            if (splitSheenGpuCacheLazy.isInitialized()) {
+                splitSheenGpuCache.onBeforeDestroyTexture = null
+                splitSheenGpuCache.destroy()
+            }
             if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
                 clearcoatIridescenceGpuCache.onBeforeDestroyTexture = null
                 clearcoatIridescenceGpuCache.destroy()
+            }
+            if (diffuseTransmissionGpuCacheLazy.isInitialized()) {
+                diffuseTransmissionGpuCache.onBeforeDestroyTexture = null
+                diffuseTransmissionGpuCache.destroy()
             }
             planarMirrorPass.destroy()
             waterPlanarReflectionPass.destroy()
@@ -281,7 +298,7 @@ internal fun WorldRenderer.abandonStalledEngineOnDestroy() {
     loadingAvatarSilhouetteMaterials.clear()
     avatarRevealCoordinator.clear()
     pendingRiggedAttachmentOwners.clear()
-    avatarRenderer.clear()
+    avatarRenderer.clearCpuOnly()
     ownerTransformCache.clear()
     lightEntities.clear()
     lightFader.reset()

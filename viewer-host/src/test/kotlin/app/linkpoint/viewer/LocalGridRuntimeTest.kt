@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.image.MinimalRgbaPngCodec
 import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.model.ObjectInspectInfo
@@ -8,6 +9,7 @@ import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MediaEntry
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.sim.IarArchiveAsset
 import app.linkpoint.core.sim.IarArchiveFolder
@@ -25,6 +27,7 @@ import app.linkpoint.core.sim.PfsManifest
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.core.sim.StudioJournalEntry
+import app.linkpoint.core.sim.StudioProjectStore
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -34,13 +37,18 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileInputStream
 import java.nio.file.Files
 import java.util.UUID
 
 class LocalGridRuntimeTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @After
     fun tearDown() {
@@ -689,6 +697,391 @@ class LocalGridRuntimeTest {
                 "Expected hasRecoveryData to be false after clearing journal for null recovered project",
                 afterStatus.hasRecoveryData,
             )
+            assertEquals(0, afterStatus.journalEntryCount)
+        } finally {
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun oarImportSurvivesAutosaveExportPfsAndRecoveryWithHttpAssetServing() {
+        val dir = Files.createTempDirectory("local-grid-runtime-oar-pfs-roundtrip").toFile()
+        val server = LocalGridServer(
+            storageFile = dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+        ).start()
+        var recoveredServer: LocalGridServer? = null
+        try {
+            LocalGridRuntime.update(
+                LocalGridStatus.Hosting(server.endpoint.loginUrl, shareable = false, inviteCode = null),
+                secret = "secret",
+                server = server,
+            )
+
+            val meshId = UUID.fromString("44444444-aaaa-4333-8444-000000000001")
+            val texId = UUID.fromString("44444444-aaaa-4333-8444-000000000002")
+            val sculptId = UUID.fromString("44444444-aaaa-4333-8444-000000000003")
+            val matId = UUID.fromString("44444444-aaaa-4333-8444-000000000004")
+            val pbrTexId = UUID.fromString("44444444-aaaa-4333-8444-000000000005")
+
+            val meshBytes = byteArrayOf(0x01, 0x02, 0x03, 0x04, 0x05)
+            val texBytes = byteArrayOf(0x11, 0x12, 0x13, 0x14)
+            val sculptBytes = byteArrayOf(0x21, 0x22, 0x23, 0x24)
+            val pbrTexBytes = byteArrayOf(0x31, 0x32, 0x33, 0x34)
+            val pbrMaterial = GltfMaterial(
+                metallicFactor = 0.75f,
+                roughnessFactor = 0.2f,
+                textures = mapOf(TextureSlot.BASE_COLOR to pbrTexId),
+            )
+
+            val meshPrim = LocalScenePrim(
+                localId = 901L,
+                name = "OAR Mesh",
+                x = 128f,
+                y = 128f,
+                z = 25f,
+                sx = 2f,
+                sy = 2f,
+                sz = 2f,
+                textures = app.linkpoint.core.scene.TextureEntry(
+                    default = app.linkpoint.core.scene.FaceAppearance(
+                        textureId = texId,
+                        color = floatArrayOf(1f, 1f, 1f, 1f),
+                        repeatU = 1f,
+                        repeatV = 1f,
+                        glow = 0f,
+                    ),
+                    faces = emptyMap(),
+                ),
+                sculpt = app.linkpoint.core.scene.SculptInfo(meshId, 5),
+                materialIds = listOf(matId),
+            )
+            val sculptPrim = LocalScenePrim(
+                localId = 902L,
+                name = "OAR Sculpt",
+                x = 132f,
+                y = 128f,
+                z = 25f,
+                sx = 1f,
+                sy = 1f,
+                sz = 1f,
+                sculpt = app.linkpoint.core.scene.SculptInfo(sculptId, 1),
+            )
+
+            val oarOut = ByteArrayOutputStream()
+            val _ = LocalGridOarCodec.exportOar(
+                regionName = "OAR Studio",
+                prims = listOf(meshPrim, sculptPrim),
+                output = oarOut,
+                assets = mapOf(
+                    meshId to app.linkpoint.core.sim.OarArchiveAsset(meshId, LocalGridOarCodec.ASSET_TYPE_MESH, "mesh.llmesh", "assets/${meshId}_mesh.llmesh", meshBytes),
+                    texId to app.linkpoint.core.sim.OarArchiveAsset(texId, LocalGridOarCodec.ASSET_TYPE_TEXTURE, "texture.jp2", "assets/${texId}_texture.jp2", texBytes),
+                    sculptId to app.linkpoint.core.sim.OarArchiveAsset(sculptId, LocalGridOarCodec.ASSET_TYPE_TEXTURE, "texture.jp2", "assets/${sculptId}_texture.jp2", sculptBytes),
+                    matId to app.linkpoint.core.sim.OarArchiveAsset(matId, LocalGridOarCodec.ASSET_TYPE_MATERIAL, "prmat.dat", "assets/${matId}_prmat.dat", pbrMaterial.encodeAsset()),
+                    pbrTexId to app.linkpoint.core.sim.OarArchiveAsset(pbrTexId, LocalGridOarCodec.ASSET_TYPE_TEXTURE, "texture.jp2", "assets/${pbrTexId}_texture.jp2", pbrTexBytes),
+                ),
+            )
+
+            val importedOar = LocalGridRuntime.importOar(ByteArrayInputStream(oarOut.toByteArray()))
+            assertEquals(5, importedOar.loadedAssetCount)
+            assertEquals("Runtime must not duplicate OAR assets while hosting", 0, LocalGridRuntime.retainedAssetCount)
+            assertEquals("Runtime must not duplicate PBR materials while hosting", 0, LocalGridRuntime.retainedPbrMaterialCount)
+
+            // Export to PFS and verify all OAR assets survived.
+            val exportedPfs = ByteArrayOutputStream()
+            val _ = LocalGridRuntime.exportPfs(exportedPfs, projectName = "OAR Exported")
+            val reParsed = PrimforgeProjectCodec.read(ByteArrayInputStream(exportedPfs.toByteArray())).project
+            assertArrayEquals(meshBytes, reParsed.assets[meshId]?.bytes)
+            assertArrayEquals(texBytes, reParsed.assets[texId]?.bytes)
+            assertArrayEquals(sculptBytes, reParsed.assets[sculptId]?.bytes)
+            assertArrayEquals(pbrTexBytes, reParsed.assets[pbrTexId]?.bytes)
+            assertEquals(pbrTexId, reParsed.pbrMaterials[matId]?.textures?.get(TextureSlot.BASE_COLOR))
+
+            // Autosave, restart into a fresh server, and recover.
+            val _ = LocalGridRuntime.autosaveProject(filesDir = dir, projectName = "OAR Autosaved")
+            LocalGridRuntime.update(LocalGridStatus.Stopped)
+            server.close()
+
+            val fresh = LocalGridServer(
+                storageFile = dir.resolve("residents.properties"),
+                advertisedHost = "127.0.0.1",
+                httpPort = 0,
+                udpPort = 0,
+            ).start()
+            recoveredServer = fresh
+            val recovered = LocalGridRuntime.recoverProject(filesDir = dir, targetServer = fresh)
+            assertNotNull(recovered.project)
+            assertEquals(0, LocalGridRuntime.retainedAssetCount)
+            assertEquals(0, LocalGridRuntime.retainedPbrMaterialCount)
+
+            val http = app.linkpoint.core.net.UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val grid = app.linkpoint.core.login.Grid("local", "Local Region", fresh.endpoint.loginUrl)
+            val login = kotlinx.coroutines.runBlocking {
+                app.linkpoint.core.login.LoginClient.login(
+                    http,
+                    app.linkpoint.core.login.LoginRequest(grid, "Ada Resident", "local", deviceId = "oar-recover-http"),
+                )
+            }
+            val seedResp = kotlinx.coroutines.runBlocking {
+                http.post(login.seedCapability, "<llsd><array/></llsd>".toByteArray(), "application/llsd+xml")
+            }
+            assertEquals(200, seedResp.status)
+            val caps = app.linkpoint.core.llsd.Llsd.parseXml(seedResp.body) as Map<*, *>
+            val viewerAssetUrl = caps["ViewerAsset"] as String
+
+            kotlinx.coroutines.runBlocking {
+                val meshResp = http.get("$viewerAssetUrl?mesh_id=$meshId")
+                assertEquals(200, meshResp.status)
+                assertArrayEquals(meshBytes, meshResp.body)
+
+                val texResp = http.get("$viewerAssetUrl?texture_id=$texId")
+                assertEquals(200, texResp.status)
+                assertArrayEquals(texBytes, texResp.body)
+
+                val sculptResp = http.get("$viewerAssetUrl?texture_id=$sculptId")
+                assertEquals(200, sculptResp.status)
+                assertArrayEquals(sculptBytes, sculptResp.body)
+
+                val pbrTexResp = http.get("$viewerAssetUrl?texture_id=$pbrTexId")
+                assertEquals(200, pbrTexResp.status)
+                assertArrayEquals(pbrTexBytes, pbrTexResp.body)
+
+                val matResp = http.get("$viewerAssetUrl?material_id=$matId")
+                assertEquals(200, matResp.status)
+                val parsedMat = GltfMaterial.parseAsset(matResp.body)
+                assertEquals(0.75f, parsedMat.metallicFactor, 1e-4f)
+                assertEquals(pbrTexId, parsedMat.textures[TextureSlot.BASE_COLOR])
+            }
+        } finally {
+            LocalGridRuntime.update(LocalGridStatus.Stopped)
+            val _ = runCatching { server.close() }
+            val _ = runCatching { recoveredServer?.close() }
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun importPfsDoesNotDuplicatePayloadsInRuntimeWhileHostingAndServesHttp200() {
+        val dir = Files.createTempDirectory("local-grid-runtime-pfs-no-dup").toFile()
+        val server = LocalGridServer(
+            storageFile = dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+        ).start()
+        try {
+            LocalGridRuntime.update(
+                LocalGridStatus.Hosting(server.endpoint.loginUrl, shareable = false, inviteCode = null),
+                secret = "secret",
+                server = server,
+            )
+
+            val meshId = UUID.fromString("55555555-aaaa-4333-8444-000000000001")
+            val texId = UUID.fromString("55555555-aaaa-4333-8444-000000000002")
+            val matId = UUID.fromString("55555555-aaaa-4333-8444-000000000003")
+            val meshBytes = byteArrayOf(0x41, 0x42, 0x43, 0x44)
+            val texBytes = byteArrayOf(0x51, 0x52, 0x53, 0x54)
+            val mat = GltfMaterial(
+                metallicFactor = 0.4f,
+                roughnessFactor = 0.6f,
+                textures = mapOf(TextureSlot.BASE_COLOR to texId),
+            )
+            val prim = LocalScenePrim(
+                localId = 950L,
+                name = "Studio Prop",
+                x = 128f,
+                y = 128f,
+                z = 25f,
+                sx = 1f,
+                sy = 1f,
+                sz = 1f,
+                sculpt = app.linkpoint.core.scene.SculptInfo(meshId, 5),
+                materialIds = listOf(matId),
+            )
+
+            val pfsBytes = ByteArrayOutputStream().also { out ->
+                val _ = PrimforgeProjectCodec.write(
+                    project = PrimforgeProject(
+                        manifest = PfsManifest(projectName = "No Dup"),
+                        regionName = LocalGridServer.REGION_NAME,
+                        prims = listOf(prim),
+                        pbrMaterials = mapOf(matId to mat),
+                        assets = mapOf(
+                            meshId to PfsBundledAsset(meshId, "llmesh", meshBytes, PfsAssetKind.MESH),
+                            texId to PfsBundledAsset(texId, "j2k", texBytes, PfsAssetKind.TEXTURE),
+                        ),
+                    ),
+                    output = out,
+                )
+            }.toByteArray()
+
+            val _ = LocalGridRuntime.importPfs(ByteArrayInputStream(pfsBytes))
+            assertEquals(0, LocalGridRuntime.retainedAssetCount)
+            assertEquals(0, LocalGridRuntime.retainedPbrMaterialCount)
+            assertArrayEquals(meshBytes, server.importedAssetBytes(meshId))
+            assertArrayEquals(texBytes, server.importedAssetBytes(texId))
+            assertNotNull(server.importedAssetBytes(matId))
+
+            val http = app.linkpoint.core.net.UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val grid = app.linkpoint.core.login.Grid("local", "Local Region", server.endpoint.loginUrl)
+            kotlinx.coroutines.runBlocking {
+                val login = app.linkpoint.core.login.LoginClient.login(
+                    http,
+                    app.linkpoint.core.login.LoginRequest(grid, "Ada Resident", "local", deviceId = "pfs-no-dup"),
+                )
+                val seedResp = http.post(login.seedCapability, "<llsd><array/></llsd>".toByteArray(), "application/llsd+xml")
+                assertEquals(200, seedResp.status)
+                val caps = app.linkpoint.core.llsd.Llsd.parseXml(seedResp.body) as Map<*, *>
+                val viewerAssetUrl = caps["ViewerAsset"] as String
+
+                val meshResp = http.get("$viewerAssetUrl?mesh_id=$meshId")
+                assertEquals(200, meshResp.status)
+                assertArrayEquals(meshBytes, meshResp.body)
+
+                val texResp = http.get("$viewerAssetUrl?texture_id=$texId")
+                assertEquals(200, texResp.status)
+                assertArrayEquals(texBytes, texResp.body)
+
+                val matResp = http.get("$viewerAssetUrl?material_id=$matId")
+                assertEquals(200, matResp.status)
+                assertEquals(texId, GltfMaterial.parseAsset(matResp.body).textures[TextureSlot.BASE_COLOR])
+            }
+        } finally {
+            LocalGridRuntime.update(LocalGridStatus.Stopped)
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun offlineImportExportAndAutosaveContinueToWorkWithoutActiveServer() {
+        val dir = Files.createTempDirectory("local-grid-runtime-offline-fallback").toFile()
+        try {
+            LocalGridRuntime.update(LocalGridStatus.Stopped)
+            val texId = UUID.fromString("66666666-aaaa-4333-8444-000000000001")
+            val matId = UUID.fromString("66666666-aaaa-4333-8444-000000000002")
+            val texBytes = byteArrayOf(0x71, 0x72, 0x73)
+            val mat = GltfMaterial(
+                metallicFactor = 0.3f,
+                roughnessFactor = 0.7f,
+                textures = mapOf(TextureSlot.BASE_COLOR to texId),
+            )
+            val prim = LocalScenePrim(
+                localId = 990L,
+                name = "Offline Prim",
+                x = 128f,
+                y = 128f,
+                z = 25f,
+                sx = 1f,
+                sy = 1f,
+                sz = 1f,
+                materialIds = listOf(matId),
+            )
+            val pfsBytes = ByteArrayOutputStream().also { out ->
+                val _ = PrimforgeProjectCodec.write(
+                    project = PrimforgeProject(
+                        manifest = PfsManifest(projectName = "Offline PFS"),
+                        regionName = LocalGridServer.REGION_NAME,
+                        prims = listOf(prim),
+                        pbrMaterials = mapOf(matId to mat),
+                        assets = mapOf(texId to PfsBundledAsset(texId, "j2k", texBytes, PfsAssetKind.TEXTURE)),
+                    ),
+                    output = out,
+                )
+            }.toByteArray()
+
+            val importedPfs = LocalGridRuntime.importPfs(ByteArrayInputStream(pfsBytes))
+            assertEquals(1, importedPfs.project.prims.size)
+            assertTrue(LocalGridRuntime.retainedAssetCount >= 1)
+            assertEquals(1, LocalGridRuntime.retainedPbrMaterialCount)
+
+            val _ = LocalGridRuntime.autosaveProject(filesDir = dir, prims = importedPfs.project.prims)
+            val recovered = LocalGridRuntime.recoverProject(filesDir = dir)
+            assertArrayEquals(texBytes, recovered.project?.assets?.get(texId)?.bytes)
+            assertTrue(matId in recovered.project!!.pbrMaterials)
+
+            // Offline exportPfs and exportOar continue to succeed cleanly.
+            val pfsOut = ByteArrayOutputStream()
+            val pfsRes = LocalGridRuntime.exportPfs(pfsOut)
+            assertEquals(0, pfsRes.primCount)
+            val oarOut = ByteArrayOutputStream()
+            val oarRes = LocalGridRuntime.exportOar(oarOut)
+            assertEquals(0, oarRes.primCount)
+        } finally {
+            LocalGridRuntime.update(LocalGridStatus.Stopped)
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun recoverProjectReplaysStagedMeshBakeSidecarsAndPersistsMeshBytesAndSculpt() {
+        val dir = Files.createTempDirectory("local-grid-runtime-recover-mesh-bake").toFile()
+        try {
+            val store = LocalGridRuntime.studioProjectStore(dir)
+            val basePrim = LocalScenePrim(
+                localId = 202L,
+                name = "Sculpted Pedestal",
+                x = 128f,
+                y = 128f,
+                z = 25f,
+                sx = 1f,
+                sy = 1f,
+                sz = 1f,
+            )
+            val initialProject = PrimforgeProject(
+                manifest = PfsManifest(projectName = "Mesh Bake Recovery"),
+                regionName = LocalGridServer.REGION_NAME,
+                prims = listOf(basePrim),
+            )
+            val _ = store.saveAtomic(initialProject, clearJournal = true)
+
+            val meshBytes = byteArrayOf(0x4C, 0x4C, 0x4D, 0x31, 0x11, 0x22, 0x33, 0x44)
+            val meshAssetId = UUID.nameUUIDFromBytes(meshBytes)
+            val sidecarFileName = store.stageJournalAsset(meshBytes, PfsAssetKind.MESH.defaultExtension)
+            assertTrue(File(store.journalAssetsDir, sidecarFileName).isFile)
+
+            val _ = store.appendJournalEntryAssigningSequence(
+                StudioJournalEntry(
+                    sequence = 0L,
+                    localId = basePrim.localId,
+                    editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+                    beforeJson = "",
+                    afterJson = "",
+                    sessionId = "s1",
+                    recordKind = StudioProjectStore.JOURNAL_RECORD_KIND_MESH_BAKE,
+                    assetId = meshAssetId.toString(),
+                    assetKind = PfsAssetKind.MESH.name,
+                    assetExtension = PfsAssetKind.MESH.defaultExtension,
+                    sidecarFileName = sidecarFileName,
+                    sculptType = StudioProjectStore.DEFAULT_MESH_SCULPT_TYPE,
+                ),
+            )
+
+            val recovered = LocalGridRuntime.recoverProject(dir)
+            val recoveredProject = recovered.project
+            assertNotNull(recoveredProject)
+            assertEquals(1, recovered.replayedJournalEntries.size)
+            val expectedSculpt = SculptInfo(
+                assetId = meshAssetId,
+                type = StudioProjectStore.DEFAULT_MESH_SCULPT_TYPE,
+            )
+            assertEquals(expectedSculpt, recoveredProject!!.prims.single().sculpt)
+            assertArrayEquals(meshBytes, recoveredProject.assets[meshAssetId]?.bytes)
+            assertEquals(PfsAssetKind.MESH, recoveredProject.assets[meshAssetId]?.kind)
+
+            // Verify the atomically saved project.pfs retained both the mesh bytes and prim sculpt reference
+            // even after recoverProject cleared the journal and pruned staged sidecars.
+            val persistedProject = FileInputStream(store.projectFile).use { input ->
+                PrimforgeProjectCodec.read(input).project
+            }
+            assertEquals(expectedSculpt, persistedProject.prims.single().sculpt)
+            assertArrayEquals(meshBytes, persistedProject.assets[meshAssetId]?.bytes)
+            assertEquals(PfsAssetKind.MESH, persistedProject.assets[meshAssetId]?.kind)
+
+            val afterStatus = LocalGridRuntime.inspectProjectRecovery(dir)
+            assertFalse(afterStatus.hasRecoveryData)
             assertEquals(0, afterStatus.journalEntryCount)
         } finally {
             val _ = dir.deleteRecursively()

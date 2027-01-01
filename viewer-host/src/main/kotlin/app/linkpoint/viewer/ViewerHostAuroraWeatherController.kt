@@ -1,10 +1,10 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.env.AuroraRenderSettings
-import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.env.ParsedEnvironmentSettings
 import app.linkpoint.core.env.PhototoolsSkyPresets
+import app.linkpoint.core.env.PhototoolsWaterPresets
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.model.InventoryItem
@@ -12,10 +12,8 @@ import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLookSettings
-import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.Vec3
-import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
@@ -134,6 +132,19 @@ class ViewerHostAuroraWeatherController(
         }
     }
 
+    override fun setPhototoolsWaterPreset(preset: String) {
+        if (host.rlvaEnabled.value && !host.session.rlva.canSetEnvironment()) return
+        var nextState = PhototoolsSkyState()
+        host.phototoolsSkyState.update { current ->
+            PhototoolsSkyStateCodec.sanitizeSkyState(
+                current.copy(activeWaterPreset = preset),
+            ).also { nextState = it }
+        }
+        if (nextState.activeAssetId == null) {
+            host.prefs.savePhototoolsSkyState(nextState)
+        }
+    }
+
     override suspend fun applyInventorySettingsLocally(item: InventoryItem): ParsedEnvironmentSettings? {
         val resolved = host.session.inventory.value.resolveItem(item)
         val assetId = resolved.assetId?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
@@ -150,11 +161,11 @@ class ViewerHostAuroraWeatherController(
         return parsed
     }
 
-    override fun useSharedEnvironment() {
-        host.session.clearFixedEnvironment()
-        if (host.session.rlva.canSetEnvironment()) {
-            setPhototoolsSkyPreset(preset = "Region", activeAssetId = null)
-        }
+    override fun useSharedEnvironment(): Boolean {
+        if (!host.session.clearFixedEnvironment()) return false
+        setPhototoolsWaterPreset(PhototoolsWaterPresets.REGION)
+        setPhototoolsSkyPreset(preset = "Region", activeAssetId = null)
+        return true
     }
 
     override fun updateCinematicLook(next: CinematicLookSettings) {
@@ -182,6 +193,7 @@ class ViewerHostAuroraWeatherController(
 
     override fun applySavedLookPreset(preset: SavedLookPreset) {
         if (host.rlvaEnabled.value && !host.session.rlva.canSetEnvironment()) return
+        if (resolvePostFxBlockReason() != null) return
         updateCinematicLook(preset.settings.sanitized())
     }
 
@@ -362,9 +374,12 @@ class ViewerHostAuroraWeatherController(
                         sunElevationDeg = skySnapshot.sunElevationDeg,
                     )
                     if (resolvedSky == null) {
-                        useSharedEnvironment()
+                        val _ = useSharedEnvironment()
                     } else {
-                        host.session.setFixedEnvironment(resolvedSky, Env.DEFAULT_WATER)
+                        val preservedWater = PhototoolsWaterPresets.resolveWaterForPreset(
+                            host.phototoolsSkyState.value.activeWaterPreset,
+                        ) ?: host.session.environment.value.sample(System.currentTimeMillis() / 1000.0).water
+                        host.session.setFixedEnvironment(resolvedSky, preservedWater)
                         setPhototoolsSkyPreset(
                             preset = skySnapshot.activePreset,
                             azimuthDeg = skySnapshot.sunAzimuthDeg,
@@ -468,18 +483,13 @@ class ViewerHostAuroraWeatherController(
             batterySaverEnabled = host.batterySaverEnabled.value,
             telemetry = telemetry,
         )
-        if (effectiveBatterySaver) return UnifiedPresetSkipReason.POSTFX_BATTERY_SAVER
-        if (telemetry.powerState.isThermalProtectionActive) return UnifiedPresetSkipReason.POSTFX_THERMAL_THROTTLING
-        if (telemetry.powerState.isThermalPreThrottle) return UnifiedPresetSkipReason.POSTFX_THERMAL_PRE_THROTTLE
-        if (RenderTierPolicy.forTier(host.deviceTier).capOptionalPostFx) {
-            return UnifiedPresetSkipReason.POSTFX_CONSTRAINED_TIER
-        }
-        val status = host.renderBackendStatus.value
-        val isFilament = status.activeBackend == RenderEngineBackend.FILAMENT
-        if (!isFilament && status.detectedGlesMajor in 1..2) {
-            return UnifiedPresetSkipReason.POSTFX_GLES2_UNSUPPORTED
-        }
-        return null
+        return resolvePostFxBlockReason(
+            renderBackendStatus = host.renderBackendStatus.value,
+            deviceTier = host.deviceTier,
+            effectiveBatterySaver = effectiveBatterySaver,
+            thermalProtectionActive = telemetry.powerState.isThermalProtectionActive,
+            thermalPreThrottle = telemetry.powerState.isThermalPreThrottle,
+        )
     }
 
     private fun captureCameraBookmarkForUnifiedPreset(

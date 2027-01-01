@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
@@ -98,6 +97,7 @@ import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.icons.filled.PhotoLibrary
 import app.linkpoint.viewer.ui.ChangeThumbnailActionRow
 import app.linkpoint.viewer.ui.LoginAddCustomGridAction
 import app.linkpoint.viewer.ui.ReplaceAffectedRow
@@ -3597,6 +3597,172 @@ class ThemedControlStatesComposeRobolectricTest {
         assertEquals(0, disabledSelectCount)
         assertEquals(0, disabledToggleCount)
         assertTrue("Disabled themedAudio* controls must not emit audio cues", capturedSounds.isEmpty())
+    }
+
+    @Test
+    fun themedAudioCombinedClickableSharesSingleInteractionSourceAndPreservesSemanticsAndAudio() {
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        var clickCount = 0
+        var longClickCount = 0
+        var disabledClickCount = 0
+        val sharedInteraction = MutableInteractionSource()
+        val disabledInteraction = MutableInteractionSource()
+        lateinit var scope: CoroutineScope
+
+        composeRule.setContent {
+            scope = rememberCoroutineScope()
+            CompositionLocalProvider(LocalUiAudioFeedback provides { sound -> capturedSounds += sound }) {
+                LinkpointTheme(
+                    palette = Palettes.requireByKey("cyber_ice"),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .themedAudioCombinedClickable(
+                                    onClickLabel = "Open item",
+                                    onLongClickLabel = "Select items",
+                                    role = Role.Button,
+                                    interactionSource = sharedInteraction,
+                                    sound = UiInteractionSound.BUTTON_TAP,
+                                    longClickSound = UiInteractionSound.SELECTION_TICK,
+                                    onClick = { clickCount++ },
+                                    onLongClick = { longClickCount++ },
+                                )
+                                .testTag("themed_audio_combined_enabled"),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .themedAudioCombinedClickable(
+                                    onClickLabel = "Open disabled item",
+                                    onLongClickLabel = "Select disabled items",
+                                    enabled = false,
+                                    role = Role.Button,
+                                    interactionSource = disabledInteraction,
+                                    onClick = { disabledClickCount++ },
+                                    onLongClick = { disabledClickCount++ },
+                                )
+                                .testTag("themed_audio_combined_disabled"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val enabledTag = "themed_audio_combined_enabled"
+        assertTrue("$enabledTag must attach HoverableElement", hasHoverableElement(enabledTag))
+        assertEquals("$enabledTag must attach PointerIcon.Hand", listOf(PointerIcon.Hand), collectPointerHoverIcons(enabledTag))
+        assertTrue("$enabledTag must have no resting overlay", collectInteractiveOverlayDraws(enabledTag).isEmpty())
+
+        // Shared MutableInteractionSource drives both hover and press themed overlays.
+        val hover = HoverInteraction.Enter()
+        scope.launch { sharedInteraction.emit(hover) }
+        composeRule.waitForIdle()
+        assertEquals("$enabledTag must draw interactive overlay on hover", 1, collectInteractiveOverlayDraws(enabledTag).size)
+
+        val press = PressInteraction.Press(Offset.Zero)
+        scope.launch { sharedInteraction.emit(press) }
+        composeRule.waitForIdle()
+        assertEquals("$enabledTag must draw interactive overlay on press", 1, collectInteractiveOverlayDraws(enabledTag).size)
+
+        scope.launch {
+            sharedInteraction.emit(PressInteraction.Release(press))
+            sharedInteraction.emit(HoverInteraction.Exit(hover))
+        }
+        composeRule.waitForIdle()
+        assertTrue("$enabledTag must clear overlay on release/exit", collectInteractiveOverlayDraws(enabledTag).isEmpty())
+
+        // Click emits BUTTON_TAP and invokes onClick.
+        val _ = composeRule.onNodeWithTag(enabledTag).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, clickCount)
+
+        // CustomAccessibilityAction for onLongClickLabel is registered and dispatches longClickSound + onLongClick.
+        val node = composeRule.onNodeWithTag(enabledTag).fetchSemanticsNode()
+        assertEquals("Open item", node.config.getOrNull(SemanticsActions.OnClick)?.label)
+        assertEquals("Select items", node.config.getOrNull(SemanticsActions.OnLongClick)?.label)
+        val customActions = node.config.getOrNull(SemanticsActions.CustomActions).orEmpty()
+        assertEquals(listOf("Select items"), customActions.map { it.label })
+        assertTrue(customActions.single().action())
+        composeRule.waitForIdle()
+        assertEquals(1, longClickCount)
+        assertEquals(
+            listOf(UiInteractionSound.BUTTON_TAP, UiInteractionSound.SELECTION_TICK),
+            capturedSounds,
+        )
+
+        // Disabled node remains inert.
+        capturedSounds.clear()
+        val disabledTag = "themed_audio_combined_disabled"
+        assertFalse("$disabledTag must not attach HoverableElement", hasHoverableElement(disabledTag))
+        assertTrue("$disabledTag must not attach PointerIcon.Hand", collectPointerHoverIcons(disabledTag).isEmpty())
+        val _ = composeRule.onNodeWithTag(disabledTag).assertIsNotEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, disabledClickCount)
+        assertTrue("Disabled themedAudioCombinedClickable must not emit audio cues", capturedSounds.isEmpty())
+    }
+
+    @Test
+    fun themedAudioCombinedClickableRejectsBlankOnClickLabel() {
+        var blankClickLabelError: Throwable? = null
+        try {
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.requireByKey("cyber_ice"),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .themedAudioCombinedClickable(
+                                onClickLabel = "   ",
+                                onClick = {},
+                            ),
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+        } catch (t: Throwable) {
+            blankClickLabelError = t
+        }
+        assertTrue(
+            "Expected IllegalArgumentException for blank onClickLabel, got $blankClickLabelError",
+            blankClickLabelError is IllegalArgumentException,
+        )
+    }
+
+    @Test
+    fun themedAudioCombinedClickableRejectsMissingOnLongClickLabelWhenOnLongClickProvided() {
+        var missingLongClickLabelError: Throwable? = null
+        try {
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.requireByKey("cyber_ice"),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .themedAudioCombinedClickable(
+                                onClickLabel = "Open item",
+                                onLongClickLabel = null,
+                                onLongClick = {},
+                                onClick = {},
+                            ),
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+        } catch (t: Throwable) {
+            missingLongClickLabelError = t
+        }
+        assertTrue(
+            "Expected IllegalArgumentException for missing onLongClickLabel when onLongClick is provided, got $missingLongClickLabelError",
+            missingLongClickLabelError is IllegalArgumentException,
+        )
     }
 
     @Test

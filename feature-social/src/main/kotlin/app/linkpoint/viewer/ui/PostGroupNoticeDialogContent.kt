@@ -23,7 +23,9 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -36,6 +38,8 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.nextHalfHourLocalDateTime
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -56,6 +60,8 @@ fun resolveScheduledNoticeEpochMs(
     .toInstant()
     .toEpochMilli()
 
+const val GROUP_NOTICE_DRAFT_SAVE_DEBOUNCE_MS = 400L
+
 @Composable
 fun PostGroupNoticeDialogContent(
     inv: InventoryState,
@@ -70,12 +76,13 @@ fun PostGroupNoticeDialogContent(
     isConnected: Boolean = true,
     rlvaAllowsShare: Boolean = true,
     initialDraft: GroupNoticeDraft? = null,
+    draftLoaded: Boolean = true,
     templates: List<GroupNoticeTemplate> = emptyList(),
     onSaveDraft: ((subject: String, body: String, attachmentItemId: String?, attachmentName: String?) -> Unit)? = null,
     onClearDraft: (() -> Unit)? = null,
     onSaveTemplate: ((name: String, subject: String, body: String, attachmentItemId: String?, attachmentName: String?) -> Unit)? = null,
     onDeleteTemplate: ((templateId: String) -> Unit)? = null,
-    onScheduleNotice: ((subject: String, body: String, attachment: InventoryItem?, scheduledAtMs: Long) -> Result<Unit>)? = null,
+    onScheduleNotice: (suspend (subject: String, body: String, attachment: InventoryItem?, scheduledAtMs: Long) -> Result<Unit>)? = null,
     clock: Clock = Clock.systemDefaultZone(),
 ) {
     val hasAttachableItems = remember(inv.rootId, inv.folders, inv.items) {
@@ -85,6 +92,8 @@ fun PostGroupNoticeDialogContent(
     var body by rememberSaveable { mutableStateOf(initialDraft?.body.orEmpty()) }
     var selectedItemId by rememberSaveable { mutableStateOf(initialDraft?.attachmentItemId) }
     var persistedAttachmentName by rememberSaveable { mutableStateOf(initialDraft?.attachmentName) }
+    var userModifiedDraft by rememberSaveable { mutableStateOf(false) }
+    var hydratedFromDraft by rememberSaveable { mutableStateOf(initialDraft != null) }
     var fallbackSelectedItem by remember { mutableStateOf<InventoryItem?>(null) }
     val selectedItem = remember(selectedItemId, inv.items, fallbackSelectedItem) {
         val parsedId = selectedItemId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
@@ -102,6 +111,9 @@ fun PostGroupNoticeDialogContent(
     var templateSavedNotice by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
     var showDiscardConfirm by remember { mutableStateOf(false) }
+    var pendingDeleteTemplate by remember { mutableStateOf<GroupNoticeTemplate?>(null) }
+    var scheduling by remember { mutableStateOf(false) }
+    val uiScope = rememberCoroutineScope()
     val hasUnsavedDraft = subject.isNotEmpty() || body.isNotEmpty() || selectedItemId != null
     val autoPersistDrafts = onSaveDraft != null
     val emptySubjectMsg = stringResource(FeatureSocialR.string.group_post_notice_empty_subject)
@@ -112,26 +124,41 @@ fun PostGroupNoticeDialogContent(
     val schedulePastErrorMsg = stringResource(FeatureSocialR.string.group_notice_schedule_must_be_future)
     val ctx = LocalContext.current
 
-    val selectedItemName = selectedItem?.name
-    LaunchedEffect(subject, body, selectedItemId, selectedItemName, persistedAttachmentName, autoPersistDrafts) {
-        if (autoPersistDrafts) {
-            onSaveDraft.invoke(
-                subject,
-                body,
-                selectedItemId,
-                selectedItemName ?: persistedAttachmentName,
-            )
+    LaunchedEffect(draftLoaded, initialDraft) {
+        if (draftLoaded && !hydratedFromDraft) {
+            hydratedFromDraft = true
+            val draft = initialDraft
+            if (draft != null && !userModifiedDraft && subject.isEmpty() && body.isEmpty() && selectedItemId == null) {
+                subject = draft.subject
+                body = draft.body
+                selectedItemId = draft.attachmentItemId
+                persistedAttachmentName = draft.attachmentName
+            }
         }
+    }
+
+    val selectedItemName = selectedItem?.name
+    LaunchedEffect(subject, body, selectedItemId, selectedItemName, persistedAttachmentName, autoPersistDrafts, draftLoaded) {
+        if (!autoPersistDrafts || !draftLoaded) return@LaunchedEffect
+        delay(GROUP_NOTICE_DRAFT_SAVE_DEBOUNCE_MS)
+        onSaveDraft.invoke(
+            subject,
+            body,
+            selectedItemId,
+            selectedItemName ?: persistedAttachmentName,
+        )
     }
 
     fun dismissSavingDraftIfEnabled() {
         if (autoPersistDrafts) {
-            onSaveDraft.invoke(
-                subject,
-                body,
-                selectedItemId,
-                selectedItem?.name ?: persistedAttachmentName,
-            )
+            if (draftLoaded || userModifiedDraft) {
+                onSaveDraft.invoke(
+                    subject,
+                    body,
+                    selectedItemId,
+                    selectedItem?.name ?: persistedAttachmentName,
+                )
+            }
             onDismiss()
         } else if (hasUnsavedDraft) {
             showDiscardConfirm = true
@@ -165,14 +192,24 @@ fun PostGroupNoticeDialogContent(
                         )
                         if (targetEpochMs <= clock.millis()) {
                             validationError = schedulePastErrorMsg
-                        } else {
+                        } else if (!scheduling) {
                             validationError = null
-                            onScheduleNotice(subject, body, selectedItem, targetEpochMs).fold(
-                                onSuccess = { onDismiss() },
-                                onFailure = { error ->
-                                    validationError = error.toUserFacingError(ctx, fallbackMessage = sendFailedMsg)
-                                },
-                            )
+                            scheduling = true
+                            val scheduleSubject = subject
+                            val scheduleBody = body
+                            val scheduleItem = selectedItem
+                            uiScope.launch {
+                                try {
+                                    onScheduleNotice(scheduleSubject, scheduleBody, scheduleItem, targetEpochMs).fold(
+                                        onSuccess = { onDismiss() },
+                                        onFailure = { error ->
+                                            validationError = error.toUserFacingError(ctx, fallbackMessage = sendFailedMsg)
+                                        },
+                                    )
+                                } finally {
+                                    scheduling = false
+                                }
+                            }
                         }
                     } else if (!isConnected) {
                         // Preserve the draft and surface the reconnecting copy directly;
@@ -240,8 +277,7 @@ fun PostGroupNoticeDialogContent(
                 ThemedFlowActionRow(itemVerticalAlignment = Alignment.CenterVertically) {
                     if (onSaveTemplate != null) {
                         Box {
-                            ThemedChip(
-                                selected = false,
+                            ThemedActionChip(
                                 onClick = { templatesMenuExpanded = true },
                                 leadingIcon = {
                                     Icon(
@@ -277,6 +313,7 @@ fun PostGroupNoticeDialogContent(
                                         ThemedDropdownMenuItem(
                                             text = { Text(tpl.name) },
                                             onClick = {
+                                                userModifiedDraft = true
                                                 subject = tpl.subject
                                                 body = tpl.body
                                                 selectedItemId = tpl.attachmentItemId
@@ -296,7 +333,7 @@ fun PostGroupNoticeDialogContent(
                                                     )
                                                 },
                                                 onClick = {
-                                                    onDeleteTemplate(tpl.id)
+                                                    pendingDeleteTemplate = tpl
                                                     templatesMenuExpanded = false
                                                 },
                                                 modifier = Modifier.testTag("group_notice_template_delete_${tpl.id}"),
@@ -333,6 +370,7 @@ fun PostGroupNoticeDialogContent(
                     if (onClearDraft != null && hasUnsavedDraft) {
                         ThemedButton(
                             onClick = {
+                                userModifiedDraft = true
                                 subject = ""
                                 body = ""
                                 selectedItemId = null
@@ -364,6 +402,7 @@ fun PostGroupNoticeDialogContent(
             ThemedTextField(
                 value = subject,
                 onValueChange = {
+                    userModifiedDraft = true
                     subject = it
                     validationError = null
                     templateSavedNotice = false
@@ -378,6 +417,7 @@ fun PostGroupNoticeDialogContent(
             ThemedTextField(
                 value = body,
                 onValueChange = {
+                    userModifiedDraft = true
                     body = it
                     validationError = null
                     templateSavedNotice = false
@@ -492,6 +532,7 @@ fun PostGroupNoticeDialogContent(
                     if (selectedItem != null || !selectedItemId.isNullOrBlank()) {
                         ThemedButton(
                             onClick = {
+                                userModifiedDraft = true
                                 selectedItemId = null
                                 persistedAttachmentName = null
                                 fallbackSelectedItem = null
@@ -549,6 +590,7 @@ fun PostGroupNoticeDialogContent(
     if (pickerExpanded) {
         attachmentPickerSheet(
             { item ->
+                userModifiedDraft = true
                 selectedItemId = item.id.toString()
                 persistedAttachmentName = item.name
                 fallbackSelectedItem = item
@@ -568,6 +610,27 @@ fun PostGroupNoticeDialogContent(
             onKeepEditing = { showDiscardConfirm = false },
             discardTestTag = "group_post_notice_discard_confirm",
             keepEditingTestTag = "group_post_notice_discard_keep_editing",
+        )
+    }
+
+    val activePendingDeleteTemplate = pendingDeleteTemplate?.let { pending ->
+        templates.firstOrNull { it.id == pending.id }
+    }
+    if (activePendingDeleteTemplate != null && onDeleteTemplate != null) {
+        ConfirmDestructiveDialog(
+            title = stringResource(FeatureSocialR.string.group_notice_template_delete_confirm_title),
+            message = stringResource(
+                FeatureSocialR.string.group_notice_template_delete_confirm_message,
+                activePendingDeleteTemplate.name,
+            ),
+            confirmLabel = stringResource(FeatureSocialR.string.group_notice_template_delete_confirm_action),
+            onConfirm = {
+                pendingDeleteTemplate = null
+                onDeleteTemplate(activePendingDeleteTemplate.id)
+            },
+            onDismiss = { pendingDeleteTemplate = null },
+            confirmTestTag = "group_notice_template_delete_confirm",
+            dismissTestTag = "group_notice_template_delete_dismiss",
         )
     }
 }

@@ -10,6 +10,7 @@ import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.PlanarMirrorMath
 import app.linkpoint.core.scene.ResolvedPlanarMirror
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.CloudShadingTier
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.LocalProbeCullingVolume
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
@@ -751,10 +752,15 @@ internal class GlesPlanarReflectionCullingState {
                 deviceTier = deviceTier,
                 sunCascadeReduction = sunCascadeReduction,
             )
+            val cullingHalfExtent = resolveGlesSunShadowCullingHalfExtent(
+                deviceTier = deviceTier,
+                sunCascadeReduction = sunCascadeReduction,
+                policy = policy,
+            )
             sunShadowMaxCasters = policy.maxCasters
             val next = SunShadowCullingVolume.fromHalfExtent(
                 center = focusPos,
-                halfExtentMeters = policy.halfExtent,
+                halfExtentMeters = cullingHalfExtent,
                 drawDistanceMeters = drawDistanceMeters,
                 tinyObjectRadiusMeters = policy.tinyObjectRadiusMeters,
                 tinyObjectMaxDistanceMeters = policy.tinyObjectMaxDistanceMeters,
@@ -962,6 +968,40 @@ internal class GlesPlanarReflectionCullingState {
         sortScratch = transparentSortScratch,
     )
 
+    fun resetWaterReflectionPass() {
+        reflectionFrustumCuller = null
+        cacheValid = false
+        waterReflectionOnlyLocalIds.clear()
+        clearAndTrim(reflOpaqueScratch)
+        clearAndTrim(reflTransmissiveScratch)
+        clearAndTrim(reflTransparentScratch)
+        if (!hasAnyActivePass) {
+            reset()
+        }
+    }
+
+    fun resetLocalProbePass() {
+        localProbeCullingVolume = null
+        localProbeOnlyLocalIds.clear()
+        clearAndTrim(localProbeOpaqueScratch)
+        clearAndTrim(localProbeTransmissiveScratch)
+        if (!hasAnyActivePass) {
+            reset()
+        }
+    }
+
+    fun resetPlanarMirrorPass() {
+        planarMirrorFrustumCuller = null
+        activePlanarMirror = null
+        planarMirrorOnlyLocalIds.clear()
+        clearAndTrim(planarMirrorOpaqueScratch)
+        clearAndTrim(planarMirrorTransmissiveScratch)
+        clearAndTrim(planarMirrorTransparentScratch)
+        if (!hasAnyActivePass) {
+            reset()
+        }
+    }
+
     fun reset() {
         reflectionFrustumCuller = null
         localProbeCullingVolume = null
@@ -979,6 +1019,24 @@ internal class GlesPlanarReflectionCullingState {
         shadowOnlyLocalIds.clear()
         sunShadowOnlyLocalIds.clear()
         projectorShadowOnlyLocalIds.clear()
+        clearAndTrim(mainOpaqueScratch)
+        clearAndTrim(mainTransparentScratch)
+        clearAndTrim(reflOpaqueScratch)
+        clearAndTrim(reflTransmissiveScratch)
+        clearAndTrim(reflTransparentScratch)
+        clearAndTrim(planarMirrorOpaqueScratch)
+        clearAndTrim(planarMirrorTransmissiveScratch)
+        clearAndTrim(planarMirrorTransparentScratch)
+        clearAndTrim(localProbeOpaqueScratch)
+        clearAndTrim(localProbeTransmissiveScratch)
+        clearAndTrim(sunShadowOpaqueScratch)
+        clearAndTrim(projectorShadowOpaqueScratch)
+        transparentSortScratch.clear()
+    }
+
+    private fun clearAndTrim(list: ArrayList<GlesDrawItem<GlesMeshBuffer>>) {
+        list.clear()
+        list.trimToSize()
     }
 
     companion object {
@@ -1008,6 +1066,7 @@ internal fun GlesWorldRenderer.renderWaterPlanarReflectionPass(
     post: GlesPostBloomPass?,
     effectiveFilter: RenderDebugFilter,
     studioOverride: Boolean,
+    allowRedraw: Boolean = true,
 ): Boolean {
     val reflPass = waterReflectionPass
     val canRunPlanarReflection =
@@ -1034,6 +1093,7 @@ internal fun GlesWorldRenderer.renderWaterPlanarReflectionPass(
             hasAllocatedTargets = reflPass.hasAllocatedTargets,
             releaseTargets = reflPass::releaseTargets,
             markSkippedThisFrame = reflPass::markSkippedThisFrame,
+            resetCullingState = reflectionCulling::resetWaterReflectionPass,
         )
         return false
     }
@@ -1064,6 +1124,14 @@ internal fun GlesWorldRenderer.renderWaterPlanarReflectionPass(
     )
     if (!shouldRedrawWater && reflPass.reuseCachedTarget()) {
         // Cached water reflection FBO texture and reflViewProjMat reused without redrawing.
+        return true
+    }
+    if (!allowRedraw) {
+        // Deferred by OffscreenPassBudgetArbiter: preserve cached reflection target (if any) and
+        // increment framesSinceLastRedraw without binding FBO, drawing, or releasing targets.
+        if (reflPass.hasValidCachedTarget) {
+            val _ = reflPass.reuseCachedTarget()
+        }
         return true
     }
 
@@ -1131,6 +1199,8 @@ internal fun GlesWorldRenderer.renderWaterPlanarReflectionPass(
                     allowAurora = false,
                     counters = offscreenFrameCounters,
                     cloudsProgram = if (env.hasActiveClouds) lib[GlesShaderProgramId.SKY_CLOUDS] else null,
+                    cloudsPaused = auroraSettings.cloudsPaused,
+                    cloudShadingTier = CloudShadingTier.LEGACY_SINGLE_TAP,
                 )
             }
             if (effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null) {

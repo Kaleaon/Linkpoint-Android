@@ -65,6 +65,7 @@ internal fun createViewerHostSession(runtime: ViewerHostRuntime): ViewerSession 
             sendLocalTypingIndicators = prefs.sendLocalTypingIndicators,
             sendImTypingIndicators = prefs.sendImTypingIndicators,
         ),
+        initialAlwaysFlyAfterTeleport = prefs.alwaysFlyAfterTeleport,
         studioLocalAssets = studioLocalAssetStore,
         onBeforeInventoryReset = { resetSnapshot ->
             with(runtime.host) {
@@ -181,6 +182,9 @@ internal fun createViewerHostForegroundAlertRouter(runtime: ViewerHostRuntime, d
                         chatRangeEnabled = radarAlertChatRange.value,
                         drawDistanceEnabled = radarAlertDrawDistance.value,
                         regionEnabled = radarAlertRegion.value,
+                        youngAvatarEnabled = radarAlertYoungAvatarEnabled.value,
+                        canShowNames = !rlvaEnabled.value || session.rlva.canShowNames(),
+                        canShowNearby = canShowNearby.value,
                     )
                 }
             },
@@ -204,6 +208,9 @@ internal fun createViewerHostForegroundAlertRouter(runtime: ViewerHostRuntime, d
                         chatRangeEnabled = radarAlertChatRange.value,
                         drawDistanceEnabled = radarAlertDrawDistance.value,
                         regionEnabled = radarAlertRegion.value,
+                        youngAvatarEnabled = radarAlertYoungAvatarEnabled.value,
+                        canShowNames = !rlvaEnabled.value || session.rlva.canShowNames(),
+                        canShowNearby = canShowNearby.value,
                     )
                 }
             },

@@ -1,11 +1,11 @@
 package app.linkpoint.wear.ui
 
-import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.SoundEffectConstants
 import android.view.View
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -159,32 +159,16 @@ fun rememberWearUiAudioFeedback(): (WearUiAudioCue) -> Unit = LocalWearUiAudioFe
 @Composable
 fun rememberWearFeedback(): (WearFeedbackCue) -> Unit = LocalWearFeedback.current ?: NoOpWearFeedback
 
-internal fun resolveWearHapticConstant(
-    cue: WearFeedbackCue,
-    sdkInt: Int = Build.VERSION.SDK_INT,
-): Int = when (cue) {
+internal fun resolveWearHapticConstant(cue: WearFeedbackCue): Int = when (cue) {
     WearFeedbackCue.COUNTDOWN_TICK -> HapticFeedbackConstants.CLOCK_TICK
-
-    WearFeedbackCue.SUCCESS ->
-        if (sdkInt >= Build.VERSION_CODES.R) {
-            HapticFeedbackConstants.CONFIRM
-        } else {
-            HapticFeedbackConstants.CONTEXT_CLICK
-        }
-
-    WearFeedbackCue.ERROR ->
-        if (sdkInt >= Build.VERSION_CODES.R) {
-            HapticFeedbackConstants.REJECT
-        } else {
-            HapticFeedbackConstants.LONG_PRESS
-        }
+    WearFeedbackCue.SUCCESS -> HapticFeedbackConstants.CONFIRM
+    WearFeedbackCue.ERROR -> HapticFeedbackConstants.REJECT
 }
 
 internal fun performWearFeedback(
     view: View,
     cue: WearFeedbackCue,
     decision: WearAudioDecision,
-    sdkInt: Int = Build.VERSION.SDK_INT,
 ) {
     if (decision.allowAudio) {
         try {
@@ -194,7 +178,7 @@ internal fun performWearFeedback(
         }
     }
     if (decision.allowHaptics) {
-        val hapticConstant = resolveWearHapticConstant(cue, sdkInt)
+        val hapticConstant = resolveWearHapticConstant(cue)
         try {
             val _ = view.performHapticFeedback(hapticConstant)
         } catch (_: Throwable) {
@@ -214,6 +198,7 @@ fun WearAudioButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     colors: ButtonColors = ButtonDefaults.buttonColors(),
+    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     icon: (@Composable BoxScope.() -> Unit)? = null,
     secondaryLabel: (@Composable RowScope.() -> Unit)? = null,
     transformation: SurfaceTransformation? = null,
@@ -232,6 +217,7 @@ fun WearAudioButton(
         modifier = modifier,
         enabled = enabled,
         colors = colors,
+        contentPadding = contentPadding,
         icon = icon,
         secondaryLabel = secondaryLabel,
         transformation = transformation,

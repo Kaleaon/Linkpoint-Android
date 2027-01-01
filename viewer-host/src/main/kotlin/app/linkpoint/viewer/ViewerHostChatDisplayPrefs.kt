@@ -84,6 +84,14 @@ class ViewerHostChatDisplayPrefs(
         prefs.resetChatTextColors()
         chatTextColors.value = emptyMap()
     }
+
+    fun restoreChatTextColors(colors: Map<ChatColorSource, Long>) {
+        prefs.resetChatTextColors()
+        colors.forEach { (source, colorArgb) ->
+            prefs.setChatTextColor(source, colorArgb)
+        }
+        chatTextColors.value = prefs.chatTextColors
+    }
 }
 
 private val chatDisplayPrefsByHost = WeakHashMap<ViewerHost, ViewerHostChatDisplayPrefs>()
@@ -144,4 +152,8 @@ fun ViewerHost.setChatTextColor(source: ChatColorSource, colorArgb: Long?) {
 
 fun ViewerHost.resetChatTextColors() {
     chatDisplayPrefs.resetChatTextColors()
+}
+
+fun ViewerHost.restoreChatTextColors(colors: Map<ChatColorSource, Long>) {
+    chatDisplayPrefs.restoreChatTextColors(colors)
 }

@@ -143,6 +143,11 @@ class BuildStudioClickLockGroupDeedComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        val _ = composeRule.onNodeWithTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.OBJECT_METADATA))
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
         val lockedToggle = composeRule.onNodeWithTag("build_flag_locked")
         val _ = lockedToggle.performScrollTo()
         val _ = lockedToggle.assertIsNotEnabled()
@@ -186,6 +191,11 @@ class BuildStudioClickLockGroupDeedComposeRobolectricTest {
                 )
             }
         }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.OBJECT_METADATA))
+            .performScrollTo()
+            .performClick()
         composeRule.waitForIdle()
 
         val payChip = composeRule.onNodeWithTag("build_click_action_pay")
@@ -244,6 +254,10 @@ class BuildStudioClickLockGroupDeedComposeRobolectricTest {
             app.host.subViews.select(ScreenSubViewRegistry.SCREEN_BUILD, "create")
         }
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.CREATE_SELECTED_ACTIONS))
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("build_delete").performScrollTo().performClick()
         composeRule.waitForIdle()
 
@@ -291,6 +305,11 @@ class BuildStudioClickLockGroupDeedComposeRobolectricTest {
                 )
             }
         }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.PERMISSIONS_SHARING))
+            .performScrollTo()
+            .performClick()
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("build_perm_group_select").performScrollTo().performClick()
@@ -347,6 +366,11 @@ class BuildStudioClickLockGroupDeedComposeRobolectricTest {
                 )
             }
         }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.PERMISSIONS_SHARING))
+            .performScrollTo()
+            .performClick()
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("build_perm_group_name")
@@ -414,6 +438,11 @@ class BuildStudioClickLockGroupDeedComposeRobolectricTest {
                 )
             }
         }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.PERMISSIONS_SHARING))
+            .performScrollTo()
+            .performClick()
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("build_perm_deed").performScrollTo().assertIsNotEnabled()

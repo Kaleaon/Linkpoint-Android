@@ -3014,4 +3014,95 @@ class SceneDiagnosticsTest {
             ),
         )
     }
+
+    @Test
+    fun `frame performance telemetry formats split main and offscreen draw load and culling scope in json and markdown`() {
+        val defaultPerf = FramePerformanceTelemetry()
+        assertEquals(0, defaultPerf.drawCalls)
+        assertEquals(0, defaultPerf.triangleCount)
+        assertEquals(0, defaultPerf.mainPassDrawCalls)
+        assertEquals(0, defaultPerf.mainPassTriangleCount)
+        assertEquals(0, defaultPerf.offscreenDrawCalls)
+        assertEquals(0, defaultPerf.offscreenTriangleCount)
+        assertNull(defaultPerf.drawTelemetryScope)
+
+        val splitPerf = FramePerformanceTelemetry(
+            fps = 55,
+            targetFps = 60,
+            meanFrameMs = 18.2f,
+            drawCalls = 420,
+            triangleCount = 150_000,
+            mainPassDrawCalls = 300,
+            mainPassTriangleCount = 110_000,
+            offscreenDrawCalls = 120,
+            offscreenTriangleCount = 40_000,
+            drawTelemetryScope = FramePerformanceTelemetry.DRAW_SCOPE_CULLED_EXACT,
+        )
+        val snap = SceneDiagnosticsSnapshot(
+            timestampMs = 1_735_000_000_000L,
+            regionName = "TestRegion",
+            waterHeight = 20.0f,
+            cameraEye = Vec3(128f, 128f, 25f),
+            cameraLookAt = Vec3(128f, 138f, 25f),
+            cameraMode = "ORBIT",
+            fovDegrees = 60.0f,
+            drawDistanceMeters = 128.0f,
+            drawnCount = 5,
+            inSightTotalCount = 6,
+            regionObjectCount = 10,
+            avatarsCount = 1,
+            attachmentsCount = 0,
+            particlesCount = 0,
+            lightsCount = 1,
+            skyEnabled = true,
+            cloudsActive = false,
+            starsActive = false,
+            terrainActive = true,
+            waterActive = true,
+            filter = RenderDebugFilter(),
+            frameTelemetry = splitPerf,
+            materialStatuses = emptyList(),
+            objects = emptyList(),
+        )
+
+        val jsonText = SceneDiagnosticsFormatter.toJson(snap)
+        val root = Json.parseToJsonElement(jsonText).jsonObject
+        val drawLoad = root["frameTelemetry"]!!.jsonObject["drawLoad"]!!.jsonObject
+        assertEquals(420, drawLoad["drawCalls"]!!.jsonPrimitive.int)
+        assertEquals(150_000, drawLoad["triangleCount"]!!.jsonPrimitive.int)
+        assertEquals(300, drawLoad["mainPassDrawCalls"]!!.jsonPrimitive.int)
+        assertEquals(110_000, drawLoad["mainPassTriangleCount"]!!.jsonPrimitive.int)
+        assertEquals(120, drawLoad["offscreenDrawCalls"]!!.jsonPrimitive.int)
+        assertEquals(40_000, drawLoad["offscreenTriangleCount"]!!.jsonPrimitive.int)
+        assertEquals(
+            FramePerformanceTelemetry.DRAW_SCOPE_CULLED_EXACT,
+            drawLoad["scope"]!!.jsonPrimitive.content,
+        )
+
+        val markdown = SceneDiagnosticsFormatter.toMarkdown(snap)
+        assertTrue("Markdown should contain total draw calls", markdown.contains("drawCalls=`420`, triangles=`150000` (`150.00 KTris`)"))
+        assertTrue("Markdown should contain main-pass breakdown", markdown.contains("main=`300` calls / `110000` tris (`110.00 KTris`)"))
+        assertTrue("Markdown should contain offscreen breakdown", markdown.contains("offscreen=`120` calls / `40000` tris (`40.00 KTris`)"))
+        assertTrue("Markdown should contain scope label", markdown.contains("scope=`culled_exact`"))
+
+        // Default/legacy snapshot without offscreen load or scope keeps defaults cleanly.
+        val legacySnap = snap.copy(
+            frameTelemetry = FramePerformanceTelemetry(
+                fps = 60,
+                targetFps = 60,
+                meanFrameMs = 16.6f,
+                drawCalls = 95,
+                triangleCount = 24_000,
+            ),
+        )
+        val legacyJson = Json.parseToJsonElement(SceneDiagnosticsFormatter.toJson(legacySnap)).jsonObject
+        val legacyDrawLoad = legacyJson["frameTelemetry"]!!.jsonObject["drawLoad"]!!.jsonObject
+        assertEquals(95, legacyDrawLoad["drawCalls"]!!.jsonPrimitive.int)
+        assertEquals(24_000, legacyDrawLoad["triangleCount"]!!.jsonPrimitive.int)
+        assertEquals(95, legacyDrawLoad["mainPassDrawCalls"]!!.jsonPrimitive.int)
+        assertEquals(24_000, legacyDrawLoad["mainPassTriangleCount"]!!.jsonPrimitive.int)
+        assertEquals(0, legacyDrawLoad["offscreenDrawCalls"]!!.jsonPrimitive.int)
+        assertEquals(0, legacyDrawLoad["offscreenTriangleCount"]!!.jsonPrimitive.int)
+        assertEquals(JsonNull, legacyDrawLoad["scope"])
+    }
 }

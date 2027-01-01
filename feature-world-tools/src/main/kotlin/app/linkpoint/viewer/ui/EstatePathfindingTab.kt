@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -22,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,10 +47,13 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveTileGrid
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
+import app.linkpoint.viewer.ui.components.CapabilityTechnicalDetailsDisclosure
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -217,6 +222,10 @@ fun EstatePathfindingTabContent(
                         style = MaterialTheme.typography.bodySmall,
                         color = contentCs.onSurfaceVariant,
                     )
+                    CapabilityTechnicalDetailsDisclosure(
+                        missingCapability = "RetrieveNavMeshSrc",
+                        testTagPrefix = "pathfinding_capability_details",
+                    )
                 }
             }
             return@Column
@@ -354,54 +363,62 @@ fun EstatePathfindingTabContent(
                     }
                 }
 
-                // 4. Terrain Walkability Footer Card
+                // 4. Terrain Walkability Footer Card (collapsed by default per contract)
                 val terrainWalkability = pathfindingState.terrainWalkability
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.surfaceContainer,
-                    modifier = Modifier
+                var terrainWalkabilityExpanded by rememberSaveable {
+                    mutableStateOf(
+                        isParcelEstateSectionDefaultExpanded(ParcelEstateSectionIds.PATHFINDING_TERRAIN_WALKABILITY),
+                    )
+                }
+                val walkabilitySummary = stringResource(
+                    FeatureWorldToolsR.string.settings_estate_pathfinding_walkability_summary,
+                    terrainWalkability.a,
+                    terrainWalkability.b,
+                    terrainWalkability.c,
+                    terrainWalkability.d,
+                )
+                ThemedAccordionSection(
+                    title = stringResource(ViewerResourceBridge.stringResByName("settings_estate_pathfinding_terrain_walkability", "Terrain Walkability")),
+                    summary = walkabilitySummary,
+                    expanded = terrainWalkabilityExpanded,
+                    onToggle = { terrainWalkabilityExpanded = !terrainWalkabilityExpanded },
+                    count = 4,
+                    modifier = Modifier.testTag("pathfinding_terrain_walkability_accordion"),
+                    containerModifier = Modifier
                         .fillMaxWidth()
                         .testTag("pathfinding_terrain_walkability_bar"),
                 ) {
-                    val innerCs = MaterialTheme.colorScheme
-                    AdaptiveCompactEntityHeader(
-                        horizontalSpacing = density.itemSpacing,
-                        modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
-                        title = {
-                            Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
+                    ThemedAccordionBodyContainer(
+                        containerColor = cs.surfaceContainer,
+                        boxedContentPadding = PaddingValues(LocalLinkpointDensity.current.menuItemHorizontalPadding),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { contentPadding ->
+                        val innerCs = MaterialTheme.colorScheme
+                        AdaptiveCompactEntityHeader(
+                            horizontalSpacing = density.itemSpacing,
+                            modifier = Modifier.padding(contentPadding),
+                            title = {
                                 Text(
-                                    text = stringResource(ViewerResourceBridge.stringResByName("settings_estate_pathfinding_terrain_walkability", "Terrain Walkability")),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = innerCs.onSurface,
-                                    modifier = Modifier.linkpointHeading(),
-                                )
-                                Text(
-                                    text = stringResource(
-                                        FeatureWorldToolsR.string.settings_estate_pathfinding_walkability_summary,
-                                        terrainWalkability.a,
-                                        terrainWalkability.b,
-                                        terrainWalkability.c,
-                                        terrainWalkability.d,
-                                    ),
+                                    text = walkabilitySummary,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = innerCs.onSurfaceVariant,
                                     modifier = Modifier.testTag("pathfinding_terrain_walkability_values"),
                                 )
-                            }
-                        },
-                        trailing = {
-                            ThemedButton(
-                                onClick = { showTerrainWalkabilityDialog = true },
-                                enabled = canModifyNavMesh,
-                                variant = ThemedButtonVariant.OUTLINED,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("pathfinding_terrain_walkability_edit_btn"),
-                            ) {
-                                Text(stringResource(FeatureWorldToolsR.string.settings_estate_pathfinding_terrain_edit))
-                            }
-                        },
-                    )
+                            },
+                            trailing = {
+                                ThemedButton(
+                                    onClick = { showTerrainWalkabilityDialog = true },
+                                    enabled = canModifyNavMesh,
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("pathfinding_terrain_walkability_edit_btn"),
+                                ) {
+                                    Text(stringResource(FeatureWorldToolsR.string.settings_estate_pathfinding_terrain_edit))
+                                }
+                            },
+                        )
+                    }
                 }
             }
 

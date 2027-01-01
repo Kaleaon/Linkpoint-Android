@@ -27,6 +27,9 @@ data class RadarAlertStrings(
     val leftDrawDistance: (name: String) -> String = { name -> "$name left draw distance" },
     val enteredRegion: (name: String) -> String = { name -> "$name entered the region" },
     val leftRegion: (name: String) -> String = { name -> "$name left the region" },
+    val youngAvatar: (name: String, ageDays: Int) -> String = { name, days ->
+        "$name entered the region (account age ${days}d)"
+    },
 ) {
     companion object {
         fun fromContext(context: Context): RadarAlertStrings {
@@ -65,6 +68,9 @@ data class RadarAlertStrings(
                 leftRegion = { name ->
                     MediaAudioHostBridge.getString(localized, MediaAudioStringKey.RADAR_ALERT_LEFT_REGION, name)
                 },
+                youngAvatar = { name, days ->
+                    MediaAudioHostBridge.getString(localized, MediaAudioStringKey.RADAR_ALERT_YOUNG_AVATAR, name, days)
+                },
             )
         }
     }
@@ -72,7 +78,8 @@ data class RadarAlertStrings(
 
 /**
  * Pure-Kotlin helper that filters and formats [RadarPresenceEvent] alerts while enforcing zone
- * toggles, mute lists, and RLVa `canShowNames()` / `canShowLocation()` privacy restrictions.
+ * toggles, mute lists, and RLVa `canShowNearby()` / `canShowNames()` / `canShowLocation()`
+ * privacy restrictions.
  */
 object RadarAlertFormatter {
 
@@ -81,10 +88,12 @@ object RadarAlertFormatter {
         chatRangeEnabled: Boolean,
         drawDistanceEnabled: Boolean,
         regionEnabled: Boolean,
+        youngAvatarEnabled: Boolean = false,
     ): Boolean = when (zone) {
         RadarPresenceZone.CHAT_RANGE -> chatRangeEnabled
         RadarPresenceZone.DRAW_DISTANCE -> drawDistanceEnabled
         RadarPresenceZone.REGION -> regionEnabled
+        RadarPresenceZone.YOUNG_AVATAR -> youngAvatarEnabled
     }
 
     fun shouldSuppress(
@@ -93,13 +102,19 @@ object RadarAlertFormatter {
         chatRangeEnabled: Boolean,
         drawDistanceEnabled: Boolean,
         regionEnabled: Boolean,
+        youngAvatarEnabled: Boolean = false,
+        canShowNames: Boolean = true,
+        canShowNearby: Boolean = true,
     ): Boolean {
+        if (!canShowNearby) return true
         if (event.avatarId in mutedIds) return true
+        if (event.zone == RadarPresenceZone.YOUNG_AVATAR && !canShowNames) return true
         return !isZoneEnabled(
             zone = event.zone,
             chatRangeEnabled = chatRangeEnabled,
             drawDistanceEnabled = drawDistanceEnabled,
             regionEnabled = regionEnabled,
+            youngAvatarEnabled = youngAvatarEnabled,
         )
     }
 
@@ -152,6 +167,11 @@ object RadarAlertFormatter {
                 RadarPresenceTransition.ENTER -> strings.enteredRegion(displayLabel)
                 RadarPresenceTransition.LEAVE -> strings.leftRegion(displayLabel)
             }
+
+            RadarPresenceZone.YOUNG_AVATAR -> strings.youngAvatar(
+                displayLabel,
+                (event.ageDays ?: 0).coerceAtLeast(0),
+            )
         }
     }
 }

@@ -1,8 +1,16 @@
 package app.linkpoint.viewer.data
 
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.settings.SettingsBackupCustomGrid
+import app.linkpoint.core.settings.SettingsBackupLoginProfile
+import app.linkpoint.core.settings.SettingsBackupSecurityPolicy
+import app.linkpoint.core.settings.SettingsBackupTypedValue
+import app.linkpoint.core.settings.SettingsBackupV2Codec
+import app.linkpoint.core.settings.SettingsBackupV2Envelope
+import app.linkpoint.core.settings.SettingsBackupV2Error
+import app.linkpoint.core.settings.SettingsBackupV2ParseResult
 import kotlinx.serialization.ExperimentalSerializationApi
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -112,18 +120,22 @@ data class SettingsImportResult(
  * keys placed under the wrong category, and primitive type mismatches.
  */
 object SettingsBackupCodec {
-    const val CURRENT_SCHEMA_VERSION: Int = 1
+    const val CURRENT_SCHEMA_VERSION: Int = SettingsBackupV2Envelope.SCHEMA_VERSION
+    const val LEGACY_SCHEMA_VERSION_V1: Int = 1
     const val MIME_TYPE_JSON: String = "application/json"
 
     /** Maximum settings backup document size accepted during SAF restore (2 MiB). */
     const val MAX_BACKUP_FILE_BYTES: Long = 2L * 1024L * 1024L
 
+    private const val SOURCE_PLATFORM_ANDROID = "android"
     private const val FIELD_SCHEMA_VERSION = "schemaVersion"
     private const val FIELD_EXPORTED_AT_UTC = "exportedAtUtc"
     private const val FIELD_APP_VERSION = "appVersion"
     private const val FIELD_CATEGORIES = "categories"
     private const val FIELD_TYPE = "type"
     private const val FIELD_VALUE = "value"
+    private const val KEY_CUSTOM_GRIDS = "custom_grids"
+    private const val KEY_SAVED_ACCOUNT_PROFILES = "saved_account_profiles"
 
     @OptIn(ExperimentalSerializationApi::class)
     private val backupJson = Json {
@@ -132,20 +144,6 @@ object SettingsBackupCodec {
         encodeDefaults = true
     }
 
-    @Serializable
-    private data class TypedPrefEntryDto(
-        val type: String,
-        val value: JsonPrimitive,
-    )
-
-    @Serializable
-    private data class SettingsBackupEnvelopeDto(
-        val schemaVersion: Int,
-        val exportedAtUtc: String,
-        val appVersion: String,
-        val categories: Map<String, Map<String, TypedPrefEntryDto>>,
-    )
-
     private val FILE_NAME_FORMATTER: DateTimeFormatter =
         DateTimeFormatter.ofPattern("yyyyMMdd-HHmm").withZone(ZoneOffset.UTC)
 
@@ -153,17 +151,25 @@ object SettingsBackupCodec {
     fun defaultBackupFileName(now: Instant = Instant.now()): String = "linkpoint-settings-${FILE_NAME_FORMATTER.format(now)}.json"
 
     /**
-     * Encodes [document] into pretty-printed JSON. Any key failing [PrefsKeyRegistry.resolve]
-     * or mismatched with its category/type is rejected before serialization so secrets can never leak.
+     * Encodes [document] into canonical pretty-printed Settings Backup v2 JSON via
+     * [SettingsBackupV2Codec]. Any key failing [PrefsKeyRegistry.resolve] or
+     * [SettingsBackupSecurityPolicy] or mismatched with its category/type is rejected before
+     * serialization so secrets can never leak.
      */
     fun encode(document: SettingsBackupDocument): String {
-        val categoriesMap = LinkedHashMap<String, Map<String, TypedPrefEntryDto>>()
+        val portablePreferences = LinkedHashMap<String, Map<String, SettingsBackupTypedValue>>()
+        var customGrids: List<SettingsBackupCustomGrid> = emptyList()
+        var loginProfiles: List<SettingsBackupLoginProfile> = emptyList()
+
         for (category in SettingsCategory.entries) {
             val entries = document.categories[category] ?: continue
-            val catMap = LinkedHashMap<String, TypedPrefEntryDto>(entries.size)
+            val catMap = LinkedHashMap<String, SettingsBackupTypedValue>(entries.size)
             for (key in entries.keys.sorted()) {
                 val resolved = PrefsKeyRegistry.resolve(key)
                     ?: throw IllegalArgumentException("Key '$key' is not allowlisted for settings export")
+                require(!SettingsBackupSecurityPolicy.isForbiddenKey(key)) {
+                    "Key '$key' is forbidden by shared backup security policy"
+                }
                 require(resolved.category == category) {
                     "Key '$key' belongs to ${resolved.category.wireKey}, not ${category.wireKey}"
                 }
@@ -171,37 +177,56 @@ object SettingsBackupCodec {
                 require(typed.type == resolved.valueType) {
                     "Key '$key' expects ${resolved.valueType.wireName}, got ${typed.type.wireName}"
                 }
-                val primitive = when (typed) {
-                    is TypedPrefValue.StringVal -> JsonPrimitive(typed.value)
+                catMap[key] = toV2TypedValue(key, typed)
 
-                    is TypedPrefValue.BooleanVal -> JsonPrimitive(typed.value)
-
-                    is TypedPrefValue.IntVal -> JsonPrimitive(typed.value)
-
-                    is TypedPrefValue.LongVal -> JsonPrimitive(typed.value)
-
-                    is TypedPrefValue.FloatVal -> {
-                        require(typed.value.isFinite()) { "Key '$key' has non-finite float value" }
-                        JsonPrimitive(typed.value.toDouble())
+                if (category == SettingsCategory.GRIDS_NAVIGATION) {
+                    if (key == KEY_CUSTOM_GRIDS && typed is TypedPrefValue.StringVal) {
+                        customGrids = Grid.decodeCustomList(typed.value).map { grid ->
+                            SettingsBackupCustomGrid(
+                                key = grid.key,
+                                label = grid.label,
+                                loginUrl = grid.loginUrl,
+                                allowInsecureHttp = grid.allowCleartextCaps,
+                                allowInsecureTls = grid.allowInsecureTls,
+                                buyCurrencyUrl = grid.buyCurrencyUrl.ifBlank { null },
+                                registerUrl = grid.registerUrl.ifBlank { null },
+                                passwordUrl = grid.passwordUrl.ifBlank { null },
+                                helpUrl = grid.helpUrl.ifBlank { null },
+                                economyUrl = grid.helperUri.ifBlank { null },
+                            )
+                        }
+                    } else if (key == KEY_SAVED_ACCOUNT_PROFILES && typed is TypedPrefValue.StringVal) {
+                        loginProfiles = SavedAccountCodec.decode(typed.value).map { profile ->
+                            SettingsBackupLoginProfile(
+                                name = profile.residentName,
+                                gridKey = profile.gridKey,
+                                customGridLabel = profile.gridLabel,
+                                start = profile.startLocation,
+                                lastLoginMs = profile.lastLoginMs,
+                            )
+                        }
                     }
                 }
-                catMap[key] = TypedPrefEntryDto(type = typed.type.wireName, value = primitive)
             }
-            categoriesMap[category.wireKey] = catMap
+            portablePreferences[category.wireKey] = catMap
         }
-        return backupJson.encodeToString(
-            SettingsBackupEnvelopeDto.serializer(),
-            SettingsBackupEnvelopeDto(
-                schemaVersion = document.schemaVersion,
-                exportedAtUtc = document.exportedAtUtc,
-                appVersion = document.appVersion,
-                categories = categoriesMap,
-            ),
+
+        val envelope = SettingsBackupV2Envelope(
+            formatIdentifier = SettingsBackupV2Envelope.FORMAT_IDENTIFIER,
+            schemaVersion = CURRENT_SCHEMA_VERSION,
+            exportedAtUtc = document.exportedAtUtc,
+            sourcePlatform = SOURCE_PLATFORM_ANDROID,
+            appVersion = document.appVersion,
+            portablePreferences = portablePreferences,
+            customGrids = customGrids,
+            loginProfiles = loginProfiles,
         )
+        return SettingsBackupV2Codec.encode(envelope)
     }
 
     /**
-     * Parses and fail-closed validates a JSON backup string.
+     * Parses and fail-closed validates a JSON backup string, supporting canonical v2 envelopes
+     * (including cross-platform imports from Apple/web clients) and legacy Android v1 backups.
      */
     fun decode(rawJson: String): SettingsBackupParseResult {
         if (rawJson.isBlank()) {
@@ -235,13 +260,177 @@ object SettingsBackupCodec {
                 error = SettingsBackupError.UNSUPPORTED_SCHEMA_VERSION,
                 detail = "Missing or non-integer schemaVersion",
             )
-        if (schemaVersion < 1 || schemaVersion > CURRENT_SCHEMA_VERSION) {
-            return SettingsBackupParseResult.Failure(
+        return when (schemaVersion) {
+            CURRENT_SCHEMA_VERSION -> decodeV2(rawJson)
+
+            LEGACY_SCHEMA_VERSION_V1 -> decodeLegacyV1(root, schemaVersion)
+
+            else -> SettingsBackupParseResult.Failure(
                 error = SettingsBackupError.UNSUPPORTED_SCHEMA_VERSION,
-                detail = "Unsupported schemaVersion $schemaVersion (supported: 1..$CURRENT_SCHEMA_VERSION)",
+                detail = "Unsupported schemaVersion $schemaVersion (supported: $LEGACY_SCHEMA_VERSION_V1..$CURRENT_SCHEMA_VERSION)",
             )
         }
+    }
 
+    private fun decodeV2(rawJson: String): SettingsBackupParseResult {
+        val v2Result = SettingsBackupV2Codec.decode(rawJson, maxBytes = MAX_BACKUP_FILE_BYTES)
+        val envelope = when (v2Result) {
+            is SettingsBackupV2ParseResult.Failure -> {
+                val mappedError = when (v2Result.error) {
+                    SettingsBackupV2Error.EMPTY_PAYLOAD,
+                    SettingsBackupV2Error.PAYLOAD_TOO_LARGE,
+                    SettingsBackupV2Error.MALFORMED_JSON,
+                    SettingsBackupV2Error.INVALID_FORMAT_IDENTIFIER,
+                    SettingsBackupV2Error.UNSAFE_PATH_COMPONENT,
+                    -> SettingsBackupError.MALFORMED_JSON
+
+                    SettingsBackupV2Error.UNSUPPORTED_SCHEMA_VERSION ->
+                        SettingsBackupError.UNSUPPORTED_SCHEMA_VERSION
+
+                    SettingsBackupV2Error.UNKNOWN_CATEGORY ->
+                        SettingsBackupError.UNKNOWN_CATEGORY
+
+                    SettingsBackupV2Error.FORBIDDEN_KEY ->
+                        SettingsBackupError.UNKNOWN_OR_FORBIDDEN_KEY
+
+                    SettingsBackupV2Error.TYPE_MISMATCH ->
+                        SettingsBackupError.TYPE_MISMATCH
+                }
+                return SettingsBackupParseResult.Failure(error = mappedError, detail = v2Result.detail)
+            }
+
+            is SettingsBackupV2ParseResult.Success -> v2Result.envelope
+        }
+
+        val isAndroidOrigin = envelope.sourcePlatform.isBlank() ||
+            envelope.sourcePlatform.equals(SOURCE_PLATFORM_ANDROID, ignoreCase = true)
+        val parsedCategories = LinkedHashMap<SettingsCategory, LinkedHashMap<String, TypedPrefValue>>()
+
+        for ((catWireKey, rawEntries) in envelope.portablePreferences) {
+            val category = SettingsCategory.fromWireKey(catWireKey)
+                ?: return SettingsBackupParseResult.Failure(
+                    error = SettingsBackupError.UNKNOWN_CATEGORY,
+                    detail = "Unknown settings category '$catWireKey'",
+                )
+            val entries = LinkedHashMap<String, TypedPrefValue>()
+            for ((prefKey, v2Entry) in rawEntries) {
+                if (SettingsBackupSecurityPolicy.isForbiddenKey(prefKey) || PrefsKeyRegistry.isExcludedKey(prefKey)) {
+                    return SettingsBackupParseResult.Failure(
+                        error = SettingsBackupError.UNKNOWN_OR_FORBIDDEN_KEY,
+                        detail = "Key '$prefKey' is forbidden from settings backup",
+                    )
+                }
+                val resolved = PrefsKeyRegistry.resolve(prefKey)
+                if (resolved == null) {
+                    if (isAndroidOrigin) {
+                        return SettingsBackupParseResult.Failure(
+                            error = SettingsBackupError.UNKNOWN_OR_FORBIDDEN_KEY,
+                            detail = "Key '$prefKey' is unknown or forbidden from settings backup",
+                        )
+                    }
+                    // Cross-platform v2 key not applicable to Android; skip safely.
+                    continue
+                }
+                if (resolved.category != category) {
+                    return SettingsBackupParseResult.Failure(
+                        error = SettingsBackupError.UNKNOWN_OR_FORBIDDEN_KEY,
+                        detail = "Key '$prefKey' is not allowed in category '${category.wireKey}'",
+                    )
+                }
+                val declaredType = PrefValueType.fromWireName(v2Entry.type)
+                if (declaredType != resolved.valueType) {
+                    return SettingsBackupParseResult.Failure(
+                        error = SettingsBackupError.TYPE_MISMATCH,
+                        detail = "Key '$prefKey' expects type '${resolved.valueType.wireName}'",
+                    )
+                }
+                val typedValue = decodeTypedValue(v2Entry.value, resolved.valueType)
+                    ?: return SettingsBackupParseResult.Failure(
+                        error = SettingsBackupError.TYPE_MISMATCH,
+                        detail = "Key '$prefKey' has an invalid ${resolved.valueType.wireName} value",
+                    )
+                if (prefKey == Prefs.KEY_BUG_UPLOAD_ENDPOINT) {
+                    val rawEndpoint = (typedValue as TypedPrefValue.StringVal).value.trim()
+                    if (rawEndpoint.isNotEmpty() &&
+                        !ViewerDataHostBridge.isValidBugReportEndpoint(rawEndpoint, EndpointPolicy.PUBLIC_ONLY)
+                    ) {
+                        return SettingsBackupParseResult.Failure(
+                            error = SettingsBackupError.TYPE_MISMATCH,
+                            detail = "Key '$prefKey' must be empty or a valid public HTTPS endpoint URL",
+                        )
+                    }
+                }
+                entries[prefKey] = typedValue
+            }
+            parsedCategories[category] = entries
+        }
+
+        // Hydrate structured v2 customGrids and loginProfiles into Android's GRIDS_NAVIGATION bucket
+        // when importing cross-platform backups (e.g., exported from Apple or web clients).
+        if (envelope.customGrids.isNotEmpty() || envelope.loginProfiles.isNotEmpty()) {
+            val gridsBucket = parsedCategories.getOrPut(SettingsCategory.GRIDS_NAVIGATION) { LinkedHashMap() }
+            if (KEY_CUSTOM_GRIDS !in gridsBucket && envelope.customGrids.isNotEmpty()) {
+                val mappedGrids = envelope.customGrids.mapNotNull { item ->
+                    val key = item.key.trim()
+                    val label = item.label.trim()
+                    val loginUrl = item.loginUrl.trim()
+                    if (key.isEmpty() || label.isEmpty() || loginUrl.isEmpty()) {
+                        null
+                    } else {
+                        Grid(
+                            key = key,
+                            label = label,
+                            loginUrl = loginUrl,
+                            buyCurrencyUrl = item.buyCurrencyUrl.orEmpty(),
+                            helperUri = app.linkpoint.core.login.LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(
+                                item.economyUrl.orEmpty(),
+                                allowCleartext = item.allowInsecureHttp,
+                            ),
+                            registerUrl = item.registerUrl.orEmpty(),
+                            passwordUrl = item.passwordUrl.orEmpty(),
+                            helpUrl = item.helpUrl.orEmpty(),
+                            allowCleartextCaps = item.allowInsecureHttp,
+                            allowInsecureTls = item.allowInsecureTls,
+                        )
+                    }
+                }
+                if (mappedGrids.isNotEmpty()) {
+                    gridsBucket[KEY_CUSTOM_GRIDS] = TypedPrefValue.StringVal(Grid.encodeCustomList(mappedGrids))
+                }
+            }
+            if (KEY_SAVED_ACCOUNT_PROFILES !in gridsBucket && envelope.loginProfiles.isNotEmpty()) {
+                val mappedProfiles = envelope.loginProfiles.mapNotNull { item ->
+                    val gridKey = item.gridKey.trim()
+                    val name = item.name.trim()
+                    if (gridKey.isEmpty() || name.isEmpty()) {
+                        null
+                    } else {
+                        SavedAccountProfile(
+                            gridKey = gridKey,
+                            gridLabel = item.customGridLabel.trim().ifBlank { gridKey },
+                            residentName = name,
+                            startLocation = item.start.trim().ifBlank { "last" },
+                            lastLoginMs = item.lastLoginMs,
+                        )
+                    }
+                }
+                if (mappedProfiles.isNotEmpty()) {
+                    gridsBucket[KEY_SAVED_ACCOUNT_PROFILES] = TypedPrefValue.StringVal(SavedAccountCodec.encode(mappedProfiles))
+                }
+            }
+        }
+
+        return SettingsBackupParseResult.Success(
+            SettingsBackupDocument(
+                schemaVersion = envelope.schemaVersion,
+                exportedAtUtc = envelope.exportedAtUtc,
+                appVersion = envelope.appVersion,
+                categories = parsedCategories,
+            ),
+        )
+    }
+
+    private fun decodeLegacyV1(root: JsonObject, schemaVersion: Int): SettingsBackupParseResult {
         val exportedAtUtc = (root[FIELD_EXPORTED_AT_UTC] as? JsonPrimitive)
             ?.takeIf { it !is JsonNull }
             ?.content
@@ -337,6 +526,21 @@ object SettingsBackupCodec {
                 categories = parsedCategories,
             ),
         )
+    }
+
+    private fun toV2TypedValue(key: String, typed: TypedPrefValue): SettingsBackupTypedValue = when (typed) {
+        is TypedPrefValue.StringVal -> SettingsBackupTypedValue.string(typed.value)
+
+        is TypedPrefValue.BooleanVal -> SettingsBackupTypedValue.boolean(typed.value)
+
+        is TypedPrefValue.IntVal -> SettingsBackupTypedValue.int(typed.value)
+
+        is TypedPrefValue.LongVal -> SettingsBackupTypedValue.long(typed.value)
+
+        is TypedPrefValue.FloatVal -> {
+            require(typed.value.isFinite()) { "Key '$key' has non-finite float value" }
+            SettingsBackupTypedValue.float(typed.value)
+        }
     }
 
     private fun decodeTypedValue(raw: JsonElement, expectedType: PrefValueType): TypedPrefValue? = when (expectedType) {

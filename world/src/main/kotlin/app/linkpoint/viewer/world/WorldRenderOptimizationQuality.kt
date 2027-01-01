@@ -8,6 +8,7 @@ import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.FilamentShadowType
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SimObject
@@ -293,6 +294,22 @@ internal fun WorldRenderOptimization.resolveEffectiveViewSsrEnabledImpl(
     usesLowTierLitMaterials: Boolean,
 ): Boolean = profileSsrEnabled && !usesLowTierLitMaterials
 
+internal fun WorldRenderOptimization.resolveEffectiveViewShadowTypeImpl(
+    planShadowType: FilamentShadowType,
+    shadowsSupported: Boolean,
+    usesLowTierLitMaterials: Boolean,
+): FilamentShadowType = when {
+    !shadowsSupported || usesLowTierLitMaterials -> FilamentShadowType.PCF
+    planShadowType == FilamentShadowType.PCSS -> FilamentShadowType.PCSS
+    else -> FilamentShadowType.PCF
+}
+
+internal fun WorldRenderOptimization.resolveEffectiveViewMotionVectorsEnabledImpl(
+    taaMotionVectorsEnabled: Boolean,
+    usesLowTierLitMaterials: Boolean,
+    temporalSuspended: Boolean = false,
+): Boolean = taaMotionVectorsEnabled && !temporalSuspended && !usesLowTierLitMaterials
+
 internal fun WorldRenderOptimization.resolveViewDitheringImpl(
     viewQualityDithering: FilamentDithering,
     colorGradingTemporalDitheringEnabled: Boolean,
@@ -336,12 +353,18 @@ internal fun WorldRenderOptimization.resolveMainViewPostProcessingEnabledImpl(
 internal fun WorldRenderOptimization.resolveEffectiveDrawDistanceMetersImpl(
     userDrawDistanceMeters: Float,
     drawDistanceScale: Float,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
 ): Float {
     val clampedUser = clampDrawDistance(userDrawDistanceMeters)
+    val tierCapped = if (deviceTier == DeviceTier.CONSTRAINED) {
+        minOf(clampedUser, DeviceTierDefaults.CONSTRAINED.drawDistanceMeters)
+    } else {
+        clampedUser
+    }
     val safeScale = drawDistanceScale.coerceIn(0.1f, 1.0f)
-    if (safeScale >= 0.999f) return clampedUser
-    val floor = minOf(clampedUser, MIN_EFFECTIVE_DRAW_DISTANCE_FLOOR_METERS)
-    return (clampedUser * safeScale).coerceAtLeast(floor)
+    if (safeScale >= 0.999f) return tierCapped
+    val floor = minOf(tierCapped, MIN_EFFECTIVE_DRAW_DISTANCE_FLOOR_METERS)
+    return (tierCapped * safeScale).coerceAtLeast(floor)
 }
 
 internal fun WorldRenderOptimization.resolveFrustumFarDistanceMetersImpl(
@@ -360,12 +383,18 @@ internal fun WorldRenderOptimization.resolveFrustumFarDistanceMetersImpl(
 internal fun WorldRenderOptimization.resolveEffectiveMaxDrawnObjectsImpl(
     userMaxDrawnObjects: Int,
     drawnObjectsScale: Float,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
 ): Int {
     val clampedUser = clampMaxObjects(userMaxDrawnObjects)
+    val tierCapped = if (deviceTier == DeviceTier.CONSTRAINED) {
+        minOf(clampedUser, DeviceTierDefaults.CONSTRAINED.maxDrawnObjects)
+    } else {
+        clampedUser
+    }
     val safeScale = if (drawnObjectsScale.isNaN()) 1.0f else drawnObjectsScale.coerceIn(0.1f, 1.0f)
-    if (safeScale >= 0.999f) return clampedUser
-    val floor = minOf(clampedUser, MIN_EFFECTIVE_DRAWN_OBJECTS_FLOOR)
-    return (clampedUser * safeScale).roundToInt().coerceAtLeast(floor)
+    if (safeScale >= 0.999f) return tierCapped
+    val floor = minOf(tierCapped, MIN_EFFECTIVE_DRAWN_OBJECTS_FLOOR)
+    return (tierCapped * safeScale).roundToInt().coerceAtLeast(floor)
 }
 
 internal fun WorldRenderOptimization.resolveEffectiveMaxAvatarComplexityImpl(
@@ -401,11 +430,17 @@ internal fun WorldRenderOptimization.resolveEffectiveMaxAvatarComplexityImpl(
 internal fun WorldRenderOptimization.resolveEffectiveLodFactorImpl(
     userLodFactor: Float,
     lodScaleMultiplier: Float,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
 ): Float {
     val clampedUser = clampLodFactor(userLodFactor)
+    val tierCapped = if (deviceTier == DeviceTier.CONSTRAINED) {
+        minOf(clampedUser, DeviceTierDefaults.CONSTRAINED.lodFactor)
+    } else {
+        clampedUser
+    }
     val safeScale = if (lodScaleMultiplier.isNaN()) 1.0f else lodScaleMultiplier.coerceIn(0.1f, 1.0f)
-    if (safeScale >= 0.999f) return clampedUser
-    return (clampedUser * safeScale).coerceAtLeast(0.25f)
+    if (safeScale >= 0.999f) return tierCapped
+    return (tierCapped * safeScale).coerceAtLeast(0.25f)
 }
 
 internal fun WorldRenderOptimization.shouldCastShadowsImpl(

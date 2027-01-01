@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -43,17 +44,22 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
@@ -72,6 +78,7 @@ import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineIcon
 import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.viewer.QuickRoutineStartResult
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -91,6 +98,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -1625,6 +1633,66 @@ class CommandPaletteComposeRobolectricTest {
     }
 
     @Test
+    fun swissGridChoiceSlotRendersSegmentedTextRadioTabsAndSwitchesSelection() {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+
+        composeRule.setContent {
+            val perms by policy.permissions.collectAsStateWithLifecycle()
+            LinkpointTheme(
+                palette = Palettes.ALL.first { it.light },
+                layout = LayoutPacks.SWISS,
+            ) {
+                CommandPaletteSheetContent(
+                    routines = BuiltInRoutines.ALL,
+                    toolPermissions = perms,
+                    killSwitchEngaged = false,
+                    pendingApprovals = emptyList(),
+                    recentIds = emptyList(),
+                    canUndo = false,
+                    dictationController = null,
+                    onExecuteTool = { toolName, args -> bridge.executeTool(toolName, args) },
+                    onStartRoutine = { QuickRoutineStartResult.Started },
+                    onDispatchShortcut = {},
+                    onRecordRecent = {},
+                    onResolveApproval = { _, _ -> },
+                    onUndo = {},
+                    onDismissSheet = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("command_palette_search_input").performTextInput("set weather rain")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("command_palette_slot_group_tool:set_weather_preset")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
+
+        composeRule.onNodeWithTag("command_palette_slot_tool:set_weather_preset_light_rain")
+            .assertIsDisplayed()
+            .assert(hasRole(Role.RadioButton))
+            .assertIsSelected()
+            .assertContentDescriptionEquals("Preset: Rain")
+            .assertHeightIsAtLeast(48.dp)
+
+        composeRule.onNodeWithTag("command_palette_slot_tool:set_weather_preset_misty_fog")
+            .assertIsDisplayed()
+            .assert(hasRole(Role.RadioButton))
+            .assertIsNotSelected()
+            .assertContentDescriptionEquals("Preset: Fog")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("command_palette_slot_tool:set_weather_preset_misty_fog")
+            .assertIsSelected()
+        composeRule.onNodeWithTag("command_palette_slot_tool:set_weather_preset_light_rain")
+            .assertIsNotSelected()
+    }
+
+    @Test
     fun clearVoiceSlotAndDisabledActionRowExposeInteractiveAndDisabledStates() {
         val policy = McpPolicyController()
         val bridge = RecordingBridge()
@@ -1771,5 +1839,104 @@ class CommandPaletteComposeRobolectricTest {
         val cropped = Bitmap.createBitmap(fullBitmap, left, top, width, height)
         fullBitmap.recycle()
         return cropped
+    }
+
+    @Test
+    fun sectionHeadingsRenderTerminalChromeWithUppercaseHeadingAndDecorativePrompt() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+
+        composeRule.setContent {
+            val perms by policy.permissions.collectAsStateWithLifecycle()
+            val killed by policy.killSwitchEngaged.collectAsStateWithLifecycle()
+            val pending by policy.pendingApprovals.collectAsStateWithLifecycle()
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.TERMINAL,
+            ) {
+                CommandPaletteSheetContent(
+                    routines = BuiltInRoutines.ALL,
+                    toolPermissions = perms,
+                    killSwitchEngaged = killed,
+                    pendingApprovals = pending,
+                    recentIds = listOf("tool:set_weather"),
+                    canUndo = false,
+                    dictationController = null,
+                    onExecuteTool = { toolName, args -> bridge.executeTool(toolName, args) },
+                    onStartRoutine = { QuickRoutineStartResult.Started },
+                    onDispatchShortcut = {},
+                    onRecordRecent = {},
+                    onResolveApproval = { _, _ -> },
+                    onUndo = {},
+                    onDismissSheet = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        fun assertTerminalSectionHeading(expectedUpper: String) {
+            val _ = composeRule.onNodeWithTag("command_palette_results_list")
+                .performScrollToNode(hasText(expectedUpper))
+            composeRule.waitForIdle()
+
+            val mergedNode = composeRule.onNode(
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and hasText(expectedUpper),
+            ).fetchSemanticsNode()
+            val spokenTexts = mergedNode.config.getOrNull(SemanticsProperties.Text)
+                .orEmpty()
+                .map { it.text }
+            assertEquals(listOf(expectedUpper), spokenTexts)
+            assertFalse(
+                "Decorative Terminal prompt must not leak into TalkBack text for '$expectedUpper'",
+                spokenTexts.any { it.contains(">") },
+            )
+
+            val layouts = mutableListOf<TextLayoutResult>()
+            val layoutAction = mergedNode.config[SemanticsActions.GetTextLayoutResult].action
+            assertTrue("Expected GetTextLayoutResult on '$expectedUpper'", layoutAction?.invoke(layouts) == true)
+            assertTrue("Expected TextLayoutResult on '$expectedUpper'", layouts.isNotEmpty())
+            assertEquals(
+                "Terminal heading '$expectedUpper' must apply 1.2.sp letter spacing",
+                LayoutPacks.TERMINAL.headerLetterSpacing.sp,
+                layouts.first().layoutInput.style.letterSpacing,
+            )
+
+            val unmergedHeading = composeRule.onNode(
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and
+                    hasAnyDescendant(hasText(expectedUpper)),
+                useUnmergedTree = true,
+            ).fetchSemanticsNode()
+            val titleChild = unmergedHeading.children.firstOrNull { child ->
+                child.config.getOrNull(SemanticsProperties.Text)?.any { it.text == expectedUpper } == true
+            }
+            val promptChild = unmergedHeading.children.firstOrNull { child ->
+                child.config.getOrNull(SemanticsProperties.Text) == null &&
+                    child.boundsInRoot.width > 0f &&
+                    child.boundsInRoot.height > 0f
+            }
+            assertNotNull("Expected title text child inside ThemedSectionTitle for '$expectedUpper'", titleChild)
+            assertNotNull("Expected decorative '>' prompt child inside ThemedSectionTitle for '$expectedUpper'", promptChild)
+            assertTrue(
+                "Expected decorative '>' prompt to render before title text for '$expectedUpper'",
+                promptChild!!.boundsInRoot.right <= titleChild!!.boundsInRoot.left + 1f,
+            )
+        }
+
+        // Empty query renders Recent, Quick Routines, and More Actions headings.
+        for (resId in listOf(
+            R.string.world_command_palette_section_recent,
+            R.string.world_command_palette_section_quick_routines,
+            R.string.world_command_palette_section_more_actions,
+        )) {
+            assertTerminalSectionHeading(app.getString(resId).uppercase(Locale.getDefault()))
+        }
+
+        // Typing a query renders the Best Match heading.
+        composeRule.onNodeWithTag("command_palette_search_input").performTextInput("set weather")
+        composeRule.waitForIdle()
+        assertTerminalSectionHeading(
+            app.getString(R.string.world_command_palette_section_best_match).uppercase(Locale.getDefault()),
+        )
     }
 }

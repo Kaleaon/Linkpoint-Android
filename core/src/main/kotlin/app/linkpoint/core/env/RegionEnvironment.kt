@@ -71,7 +71,7 @@ class EnvSample(
 class RegionEnvironment(
     private val cycle: Map<String, Any?>?,
     val dayLength: Double,
-    private val dayOffset: Double,
+    val dayOffset: Double,
     /**
      * A fixed sky/water pair (W-5): when set, [sample] returns it regardless of time — the
      * trunk form of the viewer's NO_ANIMATE_SKY / NO_ANIMATE_WATER flags, under which a fixed
@@ -80,12 +80,17 @@ class RegionEnvironment(
     private val fixed: EnvSample? = null,
     /** The settings asset this fixed pair came from, if any (the menu check-marks compare it against the known skies). */
     val fixedAssetId: UUID? = null,
+    /** Altitude thresholds (meters) for sky tracks 2, 3, and 4 (`ExtEnvironment` `track_altitudes`). */
+    val trackAltitudes: List<Double> = DEFAULT_TRACK_ALTITUDES,
 ) {
     /** True while no day cycle or fixed environment has been installed — the "region hasn't answered" signal (the sample itself is the built-in default, not an estimate). */
     val estimated: Boolean get() = cycle == null && fixed == null
 
     /** True for a fixed sky/water pair (W-5) — sampling ignores the clock. */
     val isFixed: Boolean get() = fixed != null
+
+    /** Returns the raw LLSD day-cycle map if this environment carries a day cycle. */
+    fun dayCycleMap(): Map<String, Any?>? = cycle
 
     fun sample(nowSeconds: Double): EnvSample {
         // A fixed environment has no blender: the same sky/water at any time (the viewer's
@@ -112,6 +117,9 @@ class RegionEnvironment(
     }
 
     companion object {
+        /** Default altitude thresholds (meters) for Sky 2, Sky 3, and Sky 4 tracks. */
+        val DEFAULT_TRACK_ALTITUDES: List<Double> = listOf(1000.0, 2000.0, 3000.0)
+
         /** Cached static default sample (W-6) shared across all FALLBACK.sample() calls. */
         private val DEFAULT_SAMPLE: EnvSample by lazy {
             val sky = Env.DEFAULT_SKY
@@ -144,7 +152,16 @@ class RegionEnvironment(
             // llsettingsdaycycle.cpp:107-113) is 57600 s (+16 h == -8 h SLT); no effect at the
             // 14400 s default day length, since 57600 is an exact multiple of it.
             val offset = (env["day_offset"] as? Number)?.toDouble() ?: 57600.0
-            return RegionEnvironment(cycle, length, offset)
+            val rawAltitudes = env["track_altitudes"] as? List<*>
+            val altitudes = if (rawAltitudes != null && rawAltitudes.size >= 3) {
+                rawAltitudes.take(3).mapIndexed { idx, v ->
+                    val d = (v as? Number)?.toDouble() ?: (v as? String)?.toDoubleOrNull()
+                    if (d != null && d.isFinite() && d > 0.0) d else DEFAULT_TRACK_ALTITUDES[idx]
+                }
+            } else {
+                DEFAULT_TRACK_ALTITUDES
+            }
+            return RegionEnvironment(cycle, length, offset, trackAltitudes = altitudes)
         }
     }
 }

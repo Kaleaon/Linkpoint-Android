@@ -10,10 +10,14 @@ import app.linkpoint.core.env.ParsedEnvironmentSettings
 import app.linkpoint.core.env.SettingsAssetFetcher
 import app.linkpoint.core.env.Water
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -289,7 +293,8 @@ class EepSettingsPipelineTest {
                 ),
             )
             val parsed = session.applySettingsAssetToGrid(skyId, parcelLocalId = 12)
-            assertEquals("Parcel Sky", parsed.name)
+            assertNotNull(parsed)
+            assertEquals("Parcel Sky", parsed!!.name)
             assertEquals("https://sim.example/cap/ExtEnvironment?parcelid=12", putUrl)
             assertEquals(EnvironmentSelection.REGION, session.environmentSelection.value)
             assertEquals(111.0, session.environment.value.sample(0.0).sky.starBrightness, 1e-2)
@@ -349,6 +354,233 @@ class EepSettingsPipelineTest {
             // Teardown must clear cached settings assets so stale or failed entries do not persist.
             session.cancelConnection()
             assertNull(session.settingsAssets.peek(dayId))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun applyEnvironmentToGridRejectsWhenRlvaLocksEnvironment() = runBlocking {
+        val putCount = AtomicInteger(0)
+        val fakeHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+            override suspend fun put(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
+                putCount.incrementAndGet()
+                return HttpResponse(200, ByteArray(0))
+            }
+        }
+
+        val scope = liveIoTestScope()
+        try {
+            val session = ViewerSession(fakeHttp, scope)
+            setSessionConnectedAndCaps(session, mapOf("ExtEnvironment" to "https://sim.example/cap/ExtEnvironment"))
+            val fixedAssetId = UUID.randomUUID()
+            session.setFixedEnvironment(customSky(starBrightness = 333.0), customWater(), fixedAssetId)
+            assertEquals(EnvironmentSelection.LOCAL, session.environmentSelection.value)
+
+            val notices = mutableListOf<ViewerNotice>()
+            val collector = launch(start = CoroutineStart.UNDISPATCHED) { session.notices.collect { notices += it } }
+            try {
+                session.rlva.enabled = true
+                val lockSource = UUID.randomUUID()
+                val _ = session.rlva.processCommand(lockSource, "Lock", "@setenv=n")
+
+                assertFalse(
+                    session.applyEnvironmentToGrid(
+                        sky = customSky(starBrightness = 50.0),
+                        water = customWater(fogDensity = 1.0),
+                        parcelLocalId = 9,
+                    ),
+                )
+                kotlinx.coroutines.yield()
+
+                assertEquals(0, putCount.get())
+                assertEquals(EnvironmentSelection.LOCAL, session.environmentSelection.value)
+                assertEquals(fixedAssetId, session.fixedSkyAssetId.value)
+                assertTrue(
+                    "Expected RlvaEnvironmentRestricted notice, got $notices",
+                    notices.any { (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.RlvaEnvironmentRestricted },
+                )
+
+                // Clearing @setenv=n allows applyEnvironmentToGrid to succeed and return true.
+                val _ = session.rlva.processCommand(lockSource, "Lock", "@setenv=y")
+                assertTrue(
+                    session.applyEnvironmentToGrid(
+                        sky = customSky(starBrightness = 50.0),
+                        water = customWater(fogDensity = 1.0),
+                        parcelLocalId = 9,
+                    ),
+                )
+                assertEquals(1, putCount.get())
+                assertEquals(EnvironmentSelection.REGION, session.environmentSelection.value)
+            } finally {
+                collector.cancel()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun clearFixedEnvironmentReturnsFalseUnderRlvaLockAndTrueWhenUnlocked() = runBlocking {
+        val fakeHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+            override suspend fun put(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+        }
+
+        val scope = liveIoTestScope()
+        try {
+            val session = ViewerSession(fakeHttp, scope)
+            val fixedAssetId = UUID.randomUUID()
+            session.setFixedEnvironment(customSky(starBrightness = 222.0), customWater(), fixedAssetId)
+            assertEquals(EnvironmentSelection.LOCAL, session.environmentSelection.value)
+
+            val notices = mutableListOf<ViewerNotice>()
+            val collector = launch(start = CoroutineStart.UNDISPATCHED) { session.notices.collect { notices += it } }
+            try {
+                session.rlva.enabled = true
+                val lockSource = UUID.randomUUID()
+                val _ = session.rlva.processCommand(lockSource, "Lock", "@setenv=n")
+
+                assertFalse(session.clearFixedEnvironment())
+                kotlinx.coroutines.yield()
+
+                assertEquals(EnvironmentSelection.LOCAL, session.environmentSelection.value)
+                assertEquals(fixedAssetId, session.fixedSkyAssetId.value)
+                assertTrue(
+                    "Expected RlvaEnvironmentRestricted notice, got $notices",
+                    notices.any { (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.RlvaEnvironmentRestricted },
+                )
+
+                val _ = session.rlva.processCommand(lockSource, "Lock", "@setenv=y")
+                assertTrue(session.clearFixedEnvironment())
+                assertEquals(EnvironmentSelection.REGION, session.environmentSelection.value)
+                assertNull(session.fixedSkyAssetId.value)
+            } finally {
+                collector.cancel()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun applySettingsAssetToGridRejectsPreFetchWhenRlvaLocksEnvironment() = runBlocking {
+        val skyId = UUID.randomUUID()
+        val getCount = AtomicInteger(0)
+        val putCount = AtomicInteger(0)
+        val fakeHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
+                getCount.incrementAndGet()
+                return HttpResponse(200, ByteArray(0))
+            }
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun put(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
+                putCount.incrementAndGet()
+                return HttpResponse(200, ByteArray(0))
+            }
+        }
+
+        val scope = liveIoTestScope()
+        try {
+            val session = ViewerSession(fakeHttp, scope)
+            setSessionConnectedAndCaps(
+                session,
+                mapOf(
+                    "ViewerAsset" to "https://sim.example/cap/ViewerAsset",
+                    "ExtEnvironment" to "https://sim.example/cap/ExtEnvironment",
+                ),
+            )
+            val fixedAssetId = UUID.randomUUID()
+            session.setFixedEnvironment(customSky(starBrightness = 222.0), customWater(), fixedAssetId)
+
+            val notices = mutableListOf<ViewerNotice>()
+            val collector = launch(start = CoroutineStart.UNDISPATCHED) { session.notices.collect { notices += it } }
+            try {
+                session.rlva.enabled = true
+                val _ = session.rlva.processCommand(UUID.randomUUID(), "Lock", "@setenv=n")
+
+                val result = session.applySettingsAssetToGrid(skyId, parcelLocalId = 12)
+                kotlinx.coroutines.yield()
+
+                assertNull(result)
+                assertEquals(0, getCount.get())
+                assertEquals(0, putCount.get())
+                assertEquals(EnvironmentSelection.LOCAL, session.environmentSelection.value)
+                assertEquals(fixedAssetId, session.fixedSkyAssetId.value)
+                assertTrue(
+                    "Expected RlvaEnvironmentRestricted notice, got $notices",
+                    notices.any { (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.RlvaEnvironmentRestricted },
+                )
+            } finally {
+                collector.cancel()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun applySettingsAssetToGridRejectsPostFetchWhenRlvaActivatesDuringFetch() = runBlocking {
+        val skyId = UUID.randomUUID()
+        val skyXml = EnvironmentSerializer.toSettingsAssetXml(
+            EnvironmentSerializer.skyToLlsd(customSky(starBrightness = 99.0), "Mid-Fetch Locked Sky"),
+        )
+        val getCount = AtomicInteger(0)
+        val putCount = AtomicInteger(0)
+        lateinit var session: ViewerSession
+        val fakeHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
+                getCount.incrementAndGet()
+                // Simulate a script activating @setenv=n while the settings asset is being fetched.
+                session.rlva.enabled = true
+                val _ = session.rlva.processCommand(UUID.randomUUID(), "Lock", "@setenv=n")
+                return HttpResponse(200, skyXml.toByteArray(Charsets.UTF_8))
+            }
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun put(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
+                putCount.incrementAndGet()
+                return HttpResponse(200, ByteArray(0))
+            }
+        }
+
+        val scope = liveIoTestScope()
+        try {
+            session = ViewerSession(fakeHttp, scope)
+            setSessionConnectedAndCaps(
+                session,
+                mapOf(
+                    "ViewerAsset" to "https://sim.example/cap/ViewerAsset",
+                    "ExtEnvironment" to "https://sim.example/cap/ExtEnvironment",
+                ),
+            )
+            val fixedAssetId = UUID.randomUUID()
+            session.setFixedEnvironment(customSky(starBrightness = 444.0), customWater(), fixedAssetId)
+
+            val notices = mutableListOf<ViewerNotice>()
+            val collector = launch(start = CoroutineStart.UNDISPATCHED) { session.notices.collect { notices += it } }
+            try {
+                val result = session.applySettingsAssetToGrid(skyId, parcelLocalId = 12)
+                kotlinx.coroutines.yield()
+
+                assertNull(result)
+                assertEquals(1, getCount.get())
+                assertEquals(0, putCount.get())
+                assertEquals(EnvironmentSelection.LOCAL, session.environmentSelection.value)
+                assertEquals(fixedAssetId, session.fixedSkyAssetId.value)
+                assertTrue(
+                    "Expected RlvaEnvironmentRestricted notice, got $notices",
+                    notices.any { (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.RlvaEnvironmentRestricted },
+                )
+            } finally {
+                collector.cancel()
+            }
         } finally {
             scope.cancel()
         }

@@ -1,10 +1,12 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.scene.AvatarLimbIkSolver
 import app.linkpoint.core.scene.AvatarPoseAnimCompiler
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoseTimelineEvaluator
 import app.linkpoint.core.scene.AvatarPoseTimelineState
 import app.linkpoint.core.scene.AvatarPoser
+import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.AvatarSpatialOffset
 import app.linkpoint.core.scene.BodyLandmark3D
 import app.linkpoint.core.scene.BodyLandmarkType
@@ -18,6 +20,7 @@ import app.linkpoint.core.scene.FaceRetargetOptions
 import app.linkpoint.core.scene.FaceRetargetResult
 import app.linkpoint.core.scene.GroupPosePreset
 import app.linkpoint.core.scene.GroupPoseSlotPreset
+import app.linkpoint.core.scene.IkLimb
 import app.linkpoint.core.scene.MocapClipProcessor
 import app.linkpoint.core.scene.MocapProcessOptions
 import app.linkpoint.core.scene.MocapProcessResult
@@ -86,6 +89,51 @@ class ViewerHostAvatarPoserController(
     private val _canRedo = MutableStateFlow(false)
     override val canRedo: StateFlow<Boolean> = _canRedo.asStateFlow()
 
+    private data class FootGroundAnchor(
+        val ankleLocalPos: Vec3,
+        val avatarHeightMeters: Float,
+    )
+
+    private val footGroundAnchorsByTarget = HashMap<UUID, MutableMap<IkLimb, FootGroundAnchor>>()
+    private val _groundedFeet = MutableStateFlow<Set<IkLimb>>(emptySet())
+    override val groundedFeet: StateFlow<Set<IkLimb>> = _groundedFeet.asStateFlow()
+
+    private fun syncGroundedFeetForActiveTarget() {
+        val activeId = resolvedTargetId()
+        _groundedFeet.value = footGroundAnchorsByTarget[activeId]?.keys?.toSet() ?: emptySet()
+    }
+
+    private fun isPelvisOrTorsoBone(boneName: String): Boolean = boneName == "mPelvis" ||
+        boneName == "mTorso" ||
+        boneName == "mSpine1" ||
+        boneName == "mSpine2" ||
+        boneName == "mSpine3" ||
+        boneName == "mSpine4"
+
+    private fun applyGroundedFeetIfNeeded(
+        targetId: UUID,
+        pose: AvatarPoseState,
+    ): AvatarPoseState {
+        val anchors = footGroundAnchorsByTarget[targetId]
+        if (anchors.isNullOrEmpty()) return pose
+        var solved = pose
+        for ((limb, anchor) in anchors) {
+            if (!limb.isLeg) continue
+            val solution = AvatarLimbIkSolver.solveGroundedLeg(
+                limb = limb,
+                ankleAnchorAvatarLocal = anchor.ankleLocalPos,
+                poseState = solved,
+                avatarHeightMeters = anchor.avatarHeightMeters,
+            )
+            solved = AvatarPoser.withBoneRotations(
+                state = solved,
+                rotations = solution.toRotationMap(),
+                applyMirror = false,
+            )
+        }
+        return solved
+    }
+
     private fun currentSnapshot(): PoserStudioSnapshot = PoserStudioSnapshot(
         pose = poseState.value,
         multiPose = multiPoseState.value,
@@ -133,6 +181,7 @@ class ViewerHostAvatarPoserController(
         commitAvatarPoseEdit()
         val normalized = if (isSelfTarget(avatarId)) null else avatarId
         multiPoseState.update { it.copy(activeTargetAvatarId = normalized) }
+        syncGroundedFeetForActiveTarget()
     }
 
     override fun activeTargetPoseState(): AvatarPoseState = poseForTarget(resolvedTargetId())
@@ -180,7 +229,39 @@ class ViewerHostAvatarPoserController(
             pendingDragBaseline = currentSnapshot()
         }
         val targetId = resolvedTargetId(avatarId)
-        val next = AvatarPoser.withBoneRotation(poseForTarget(targetId), boneName, rotation)
+        val rawNext = AvatarPoser.withBoneRotation(poseForTarget(targetId), boneName, rotation)
+        val next = if (isPelvisOrTorsoBone(boneName)) {
+            applyGroundedFeetIfNeeded(targetId, rawNext)
+        } else {
+            rawNext
+        }
+        writePoseForTarget(targetId, next)
+        if (isSelfTarget(targetId)) {
+            syncSelectedKeyframeWithPose(next)
+        }
+    }
+
+    override fun setAvatarPoseBones(
+        rotations: Map<String, BoneRotationDeg>,
+        avatarId: UUID?,
+        applyMirror: Boolean?,
+    ) {
+        if (rotations.isEmpty()) return
+        if (pendingDragBaseline == null) {
+            pendingDragBaseline = currentSnapshot()
+        }
+        val targetId = resolvedTargetId(avatarId)
+        val currentPose = poseForTarget(targetId)
+        val rawNext = AvatarPoser.withBoneRotations(
+            state = currentPose,
+            rotations = rotations,
+            applyMirror = applyMirror ?: currentPose.mirrorSymmetry,
+        )
+        val next = if (rotations.keys.any(::isPelvisOrTorsoBone)) {
+            applyGroundedFeetIfNeeded(targetId, rawNext)
+        } else {
+            rawNext
+        }
         writePoseForTarget(targetId, next)
         if (isSelfTarget(targetId)) {
             syncSelectedKeyframeWithPose(next)
@@ -192,11 +273,49 @@ class ViewerHostAvatarPoserController(
             pendingDragBaseline = currentSnapshot()
         }
         val targetId = resolvedTargetId(avatarId)
-        val next = AvatarPoser.withBonePosition(poseForTarget(targetId), boneName, offset)
+        val rawNext = AvatarPoser.withBonePosition(poseForTarget(targetId), boneName, offset)
+        val next = if (isPelvisOrTorsoBone(boneName)) {
+            applyGroundedFeetIfNeeded(targetId, rawNext)
+        } else {
+            rawNext
+        }
         writePoseForTarget(targetId, next)
         if (isSelfTarget(targetId)) {
             syncSelectedKeyframeWithPose(next)
         }
+    }
+
+    override fun setFootGrounded(
+        limb: IkLimb,
+        grounded: Boolean,
+        avatarHeightMeters: Float,
+        avatarId: UUID?,
+    ) {
+        if (!limb.isLeg) return
+        val targetId = resolvedTargetId(avatarId)
+        if (grounded) {
+            val safeHeight = if (avatarHeightMeters.isFinite() && avatarHeightMeters > 0.2f) {
+                avatarHeightMeters
+            } else {
+                AvatarRig.REST_HEIGHT
+            }
+            val currentPose = poseForTarget(targetId)
+            val anchorPos = AvatarLimbIkSolver.computeEffectorPosition(
+                limb = limb,
+                poseState = currentPose,
+                avatarHeightMeters = safeHeight,
+            )
+            val map = footGroundAnchorsByTarget.getOrPut(targetId) { HashMap(2) }
+            map[limb] = FootGroundAnchor(ankleLocalPos = anchorPos, avatarHeightMeters = safeHeight)
+        } else {
+            footGroundAnchorsByTarget[targetId]?.let { map ->
+                val _ = map.remove(limb)
+                if (map.isEmpty()) {
+                    val _ = footGroundAnchorsByTarget.remove(targetId)
+                }
+            }
+        }
+        syncGroundedFeetForActiveTarget()
     }
 
     /**
@@ -464,6 +583,8 @@ class ViewerHostAvatarPoserController(
         val before = pendingDragBaseline ?: currentSnapshot()
         pendingDragBaseline = null
         val targetId = resolvedTargetId(avatarId)
+        val _ = footGroundAnchorsByTarget.remove(targetId)
+        syncGroundedFeetForActiveTarget()
         if (isSelfTarget(targetId)) {
             poseState.value = AvatarPoseState.INACTIVE
             timelineStateFlow.value = AvatarPoseTimelineState.EMPTY
@@ -485,6 +606,8 @@ class ViewerHostAvatarPoserController(
     override fun resetAllAvatars() {
         val before = pendingDragBaseline ?: currentSnapshot()
         pendingDragBaseline = null
+        footGroundAnchorsByTarget.clear()
+        syncGroundedFeetForActiveTarget()
         poseState.value = AvatarPoseState.INACTIVE
         timelineStateFlow.value = AvatarPoseTimelineState.EMPTY
         multiPoseState.value = MultiAvatarPoseState.EMPTY
@@ -680,10 +803,13 @@ class ViewerHostAvatarPoserController(
 
     /**
      * End current live alignment scope. Saved presets and the legacy self pose/timeline remain
-     * local drafts, but resident-keyed overrides and history must not follow another scene.
+     * local drafts, but resident-keyed overrides, foot ground anchors, grounded-foot indicators,
+     * and history must not follow another scene.
      */
     fun clearLiveAlignmentScope() {
         multiPoseState.value = MultiAvatarPoseState.EMPTY
+        footGroundAnchorsByTarget.clear()
+        syncGroundedFeetForActiveTarget()
         clearAvatarPoseHistory()
     }
 

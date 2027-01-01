@@ -610,4 +610,324 @@ class LiveLatencyMetricsTest {
         assertEquals(2L, LiveLatencyRecorder.nanosToSampleMs(1_000_001L))
         assertEquals(2L, LiveLatencyRecorder.nanosToSampleMs(1_750_000L))
     }
+
+    @Test
+    fun recordCircuitMetricsRetainsPeakPingRttAcrossCallsAndEnforcesStrictBudget() {
+        val outDir = tempFolder.newFolder("peak-rtt")
+        val budgets = LiveLatencyBudgets.fromEnv(
+            mapOf(
+                "OPENSIM_BUDGET_MODE" to "strict",
+                "OPENSIM_BUDGET_PING_RTT_MS" to "150",
+            ),
+        )
+        val recorder = LiveLatencyRecorder(
+            suite = "OpenSimWorkloadBenchmarkTest",
+            testName = "peakRttRetention",
+            budgets = budgets,
+            outputDir = outDir,
+            monotonicMs = { 1_000L },
+            clockUtc = { "2026-12-31T00:00:00Z" },
+        )
+        recorder.recordCircuitMetrics(lastPingRttMs = 42L, packetLossRatio = 0.0f)
+        recorder.recordCircuitMetrics(lastPingRttMs = 225L, packetLossRatio = 0.005f)
+        // Lower teardown reading, null, and negative readings must not clear the prior peak spike.
+        recorder.recordCircuitMetrics(lastPingRttMs = 18L, packetLossRatio = 0.0f)
+        recorder.recordCircuitMetrics(lastPingRttMs = null, packetLossRatio = null)
+        recorder.recordCircuitMetrics(lastPingRttMs = -1L, packetLossRatio = -0.1f)
+
+        val preview = recorder.buildReport()
+        assertEquals(225L, preview.lastPingRttMs)
+        assertEquals(0.005f, preview.packetLossRatio ?: -1f, 1e-6f)
+
+        val err = try {
+            val _ = recorder.finishAndEnforce()
+            null
+        } catch (e: AssertionError) {
+            e
+        }
+        assertNotNull("Expected peak ping RTT breach to throw in strict mode", err)
+        assertTrue(err!!.message.orEmpty().contains("225ms"))
+
+        val decoded = Json.decodeFromString<LiveLatencyReport>(
+            outDir.resolve("OpenSimWorkloadBenchmarkTest-peakRttRetention.json").readText(Charsets.UTF_8),
+        )
+        assertEquals("FAIL", decoded.status)
+        assertEquals(225L, decoded.lastPingRttMs)
+        assertTrue(decoded.budgetViolations.any { it.metric == "circuit.lastPingRttMs" })
+    }
+
+    @Test
+    fun capabilityTimingHttpCapturesSeedCapabilitiesAndUpdatesAcrossRegionChanges() = runTest {
+        var fakeNanos = 1_000_000L
+        val r1Seed = "http://127.0.0.1:9000/CAPS/seed-r1"
+        val r1Eq = "http://127.0.0.1:9000/CAPS/eq-r1/"
+        val r1Tex = "http://127.0.0.1:9000/CAPS/tex-r1/"
+        val r1Mesh = "http://127.0.0.1:9000/CAPS/mesh-r1/"
+        val r1Ais = "http://127.0.0.1:9000/CAPS/ais-r1/"
+        val r2Tex = "http://127.0.0.1:9001/CAPS/tex-r2/"
+        val r2Mesh2 = "http://127.0.0.1:9001/CAPS/mesh2-r2/"
+
+        val seedXml = Llsd.toXml(
+            mapOf(
+                "EventQueueGet" to r1Eq,
+                "GetTexture" to r1Tex,
+                "GetMesh" to r1Mesh,
+                "InventoryAPIv3" to r1Ais,
+            ),
+        )
+        var eqPostCount = 0
+        val delegate = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                fakeNanos += when {
+                    url.startsWith(r1Tex) -> 12_000_000L
+                    url.startsWith(r1Mesh) -> 18_000_000L
+                    url.startsWith(r2Tex) -> 400_000L
+                    url.startsWith(r2Mesh2) -> 27_500_000L
+                    else -> 5_000_000L
+                }
+                return HttpResponse(200, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                r1Seed -> {
+                    fakeNanos += 10_000_000L
+                    HttpResponse(200, seedXml.toByteArray(Charsets.UTF_8))
+                }
+
+                r1Eq -> {
+                    eqPostCount++
+                    if (eqPostCount == 1) {
+                        fakeNanos += 25_000_000_000L
+                        HttpResponse(502, ByteArray(0))
+                    } else {
+                        fakeNanos += 35_000_000L
+                        HttpResponse(200, ByteArray(0))
+                    }
+                }
+
+                else -> HttpResponse(200, ByteArray(0))
+            }
+
+            override suspend fun delete(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                fakeNanos += 9_000_000L
+                return HttpResponse(200, ByteArray(0))
+            }
+        }
+
+        val timingHttp = CapabilityTimingHttp(delegate, monotonicNs = { fakeNanos })
+        timingHttp.seedUrl.set(r1Seed)
+
+        val seedResp = timingHttp.post(r1Seed, ByteArray(0), "application/llsd+xml")
+        assertTrue(seedResp.ok)
+        assertEquals(r1Eq, timingHttp.eventQueueUrl.get())
+        assertEquals(r1Tex, timingHttp.getTextureUrl.get())
+        assertEquals(r1Mesh, timingHttp.getMesh2Url.get())
+        assertEquals(r1Ais, timingHttp.ais3Url.get())
+
+        val _ = timingHttp.get("$r1Tex?texture_id=aaa")
+        val _ = timingHttp.get("$r1Mesh?mesh_id=bbb")
+        val _ = timingHttp.post(r1Eq, ByteArray(0), "application/llsd+xml") // 502 excluded
+        val _ = timingHttp.post(r1Eq, ByteArray(0), "application/llsd+xml") // 200 recorded
+        val _ = timingHttp.delete("$r1Ais/item/123")
+        val _ = timingHttp.get("http://127.0.0.1:9000/unrelated")
+
+        // Simulate teleport / border crossing updating active region capability URLs.
+        timingHttp.updateCapabilities(
+            mapOf(
+                "GetTexture" to r2Tex,
+                "GetMesh2" to r2Mesh2,
+            ),
+        )
+        assertEquals(r2Tex, timingHttp.getTextureUrl.get())
+        assertEquals(r2Mesh2, timingHttp.getMesh2Url.get())
+
+        val _ = timingHttp.get("$r2Tex?texture_id=ccc")
+        val _ = timingHttp.get("$r2Mesh2?mesh_id=ddd")
+
+        assertEquals(listOf(12L, 1L), timingHttp.getTextureSamplesMs.toList())
+        assertEquals(listOf(18L, 28L), timingHttp.getMesh2SamplesMs.toList())
+        assertEquals(listOf(35L), timingHttp.eventQueueSamplesMs.toList())
+        assertEquals(listOf(35_000_000L), timingHttp.eventQueueSamplesNs.toList())
+        assertEquals(listOf(9L), timingHttp.ais3SamplesMs.toList())
+    }
+
+    @Test
+    fun capabilityTimingHttpSamplesEnforceP50AndP95BudgetsInStrictMode() = runTest {
+        var fakeNanos = 0L
+        val texCap = "http://127.0.0.1:9000/CAPS/tex/"
+        val meshCap = "http://127.0.0.1:9000/CAPS/mesh2/"
+        val texDurationsNs = ArrayDeque(listOf(20_000_000L, 25_000_000L, 30_000_000L, 35_000_000L, 4_500_000_000L))
+        val meshDurationsNs = ArrayDeque(listOf(30_000_000L, 35_000_000L, 40_000_000L, 45_000_000L, 4_200_000_000L))
+        val delegate = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                fakeNanos += if (url.startsWith(texCap)) texDurationsNs.removeFirst() else meshDurationsNs.removeFirst()
+                return HttpResponse(200, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(200, ByteArray(0))
+        }
+
+        val timingHttp = CapabilityTimingHttp(delegate, monotonicNs = { fakeNanos })
+        timingHttp.updateCapabilities(mapOf("GetTexture" to texCap, "GetMesh2" to meshCap))
+
+        val texStart = fakeNanos
+        repeat(5) { idx -> val _ = timingHttp.get("$texCap?texture_id=$idx") }
+        val texElapsedNs = fakeNanos - texStart
+
+        val meshStart = fakeNanos
+        repeat(5) { idx -> val _ = timingHttp.get("$meshCap?mesh_id=$idx") }
+        val meshElapsedNs = fakeNanos - meshStart
+
+        val outDir = tempFolder.newFolder("cap-timing-strict")
+        val budgets = LiveLatencyBudgets(enforcementMode = BudgetEnforcementMode.STRICT)
+        val recorder = LiveLatencyRecorder(
+            suite = "OpenSimWorkloadBenchmarkTest",
+            testName = "tailSpikes",
+            budgets = budgets,
+            outputDir = outDir,
+            monotonicMs = { fakeNanos / 1_000_000L },
+            clockUtc = { "2026-12-31T00:00:00Z" },
+        )
+        recorder.recordCapabilityLatencyNanos(
+            capability = "GetTexture",
+            elapsedNanos = texElapsedNs,
+            samplesMs = timingHttp.getTextureSamplesMs.toList(),
+        )
+        recorder.recordCapabilityLatencyNanos(
+            capability = "GetMesh2",
+            elapsedNanos = meshElapsedNs,
+            samplesMs = timingHttp.getMesh2SamplesMs.toList(),
+        )
+
+        val err = try {
+            val _ = recorder.finishAndEnforce()
+            null
+        } catch (e: AssertionError) {
+            e
+        }
+        assertNotNull("Expected P95 tail spikes to fail in strict mode", err)
+        val decoded = Json.decodeFromString<LiveLatencyReport>(
+            outDir.resolve("OpenSimWorkloadBenchmarkTest-tailSpikes.json").readText(Charsets.UTF_8),
+        )
+        val byName = decoded.operations.associateBy { it.name }
+        val texOp = byName.getValue("get_texture")
+        assertEquals(30L, texOp.p50Ms)
+        assertEquals(4_500L, texOp.p95Ms)
+        assertEquals(budgets.getTextureP50Ms, texOp.p50BudgetMs)
+        assertEquals(budgets.getTextureP95Ms, texOp.p95BudgetMs)
+        assertFalse(texOp.withinBudget)
+
+        val meshOp = byName.getValue("get_mesh2")
+        assertEquals(40L, meshOp.p50Ms)
+        assertEquals(4_200L, meshOp.p95Ms)
+        assertEquals(budgets.getMesh2P50Ms, meshOp.p50BudgetMs)
+        assertEquals(budgets.getMesh2P95Ms, meshOp.p95BudgetMs)
+        assertFalse(meshOp.withinBudget)
+
+        assertTrue(decoded.budgetViolations.any { it.metric == "operation:get_texture:p95" })
+        assertTrue(decoded.budgetViolations.any { it.metric == "operation:get_mesh2:p95" })
+    }
+
+    @Test
+    fun regionTransitionPercentileBudgetsCatchSingleSlowOutlierDespitePassingMean() {
+        val outDir = tempFolder.newFolder("region-transition-tail")
+        val budgets = LiveLatencyBudgets.fromEnv(
+            mapOf(
+                "OPENSIM_BUDGET_MODE" to "strict",
+                "OPENSIM_BUDGET_INTER_REGION_TELEPORT_MS" to "1000",
+                "OPENSIM_BUDGET_BORDER_CROSSING_MS" to "500",
+            ),
+        )
+        val recorder = LiveLatencyRecorder(
+            suite = "OpenSimWorkloadBenchmarkTest",
+            testName = "transitionTail",
+            budgets = budgets,
+            outputDir = outDir,
+            monotonicMs = { 5_000L },
+            clockUtc = { "2026-12-31T00:00:00Z" },
+        )
+
+        // Four fast teleports (including one sub-ms) + one slow outlier: mean = 320.2ms <= 1000ms, P95 = 1200ms > 1000ms.
+        val tpDurationsNs = listOf(500_000L, 100_000_000L, 150_000_000L, 150_000_000L, 1_200_000_000L)
+        val tpSamplesMs = tpDurationsNs.map { LiveLatencyRecorder.nanosToSampleMs(it) }
+        assertEquals(1L, tpSamplesMs.first())
+        recorder.recordOperationNanos(
+            name = "inter_region_teleport",
+            elapsedNanos = tpDurationsNs.sum() / tpDurationsNs.size,
+            budgetMs = budgets.interRegionTeleportMs,
+            samplesMs = tpSamplesMs,
+            p50BudgetMs = budgets.interRegionTeleportMs,
+            p95BudgetMs = budgets.interRegionTeleportMs,
+        )
+
+        // Four fast crossings + one slow outlier: mean = 180.1ms <= 500ms, P95 = 700ms > 500ms.
+        val crossDurationsNs = listOf(300_000L, 50_000_000L, 70_000_000L, 80_000_000L, 700_000_000L)
+        val crossSamplesMs = crossDurationsNs.map { LiveLatencyRecorder.nanosToSampleMs(it) }
+        assertEquals(1L, crossSamplesMs.first())
+        recorder.recordOperationNanos(
+            name = "border_crossing",
+            elapsedNanos = crossDurationsNs.sum() / crossDurationsNs.size,
+            budgetMs = budgets.borderCrossingMs,
+            samplesMs = crossSamplesMs,
+            p50BudgetMs = budgets.borderCrossingMs,
+            p95BudgetMs = budgets.borderCrossingMs,
+        )
+
+        val err = try {
+            val _ = recorder.finishAndEnforce()
+            null
+        } catch (e: AssertionError) {
+            e
+        }
+        assertNotNull("Expected single slow teleport/crossing outlier to breach P95 in strict mode", err)
+        val decoded = Json.decodeFromString<LiveLatencyReport>(
+            outDir.resolve("OpenSimWorkloadBenchmarkTest-transitionTail.json").readText(Charsets.UTF_8),
+        )
+        val byName = decoded.operations.associateBy { it.name }
+        val tpOp = byName.getValue("inter_region_teleport")
+        assertEquals(150L, tpOp.p50Ms)
+        assertEquals(1_200L, tpOp.p95Ms)
+        assertEquals(1_000L, tpOp.p50BudgetMs)
+        assertEquals(1_000L, tpOp.p95BudgetMs)
+        assertFalse(tpOp.withinBudget)
+
+        val crossOp = byName.getValue("border_crossing")
+        assertEquals(70L, crossOp.p50Ms)
+        assertEquals(700L, crossOp.p95Ms)
+        assertEquals(500L, crossOp.p50BudgetMs)
+        assertEquals(500L, crossOp.p95BudgetMs)
+        assertFalse(crossOp.withinBudget)
+
+        assertTrue(decoded.budgetViolations.any { it.metric == "operation:inter_region_teleport:p95" })
+        assertTrue(decoded.budgetViolations.any { it.metric == "operation:border_crossing:p95" })
+    }
 }

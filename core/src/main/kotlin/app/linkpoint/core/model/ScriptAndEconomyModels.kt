@@ -1,6 +1,7 @@
 package app.linkpoint.core.model
 
 import app.linkpoint.core.lsl.LslPreprocessorDiagnostic
+import app.linkpoint.core.util.LocaleCollation
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -396,6 +397,21 @@ data class RegionExperiencesState(
 )
 
 /**
+ * Session-scoped state for Second Life Experiences owned by a group,
+ * synced lazily via the `GroupExperiences` HTTP capability and enriched
+ * through the shared `GetExperienceInfo` cache.
+ */
+data class GroupExperiencesState(
+    val groupId: UUID,
+    val experienceIds: List<UUID> = emptyList(),
+    val summaries: Map<UUID, ExperienceSummary> = emptyMap(),
+    val loading: Boolean = false,
+    val loaded: Boolean = false,
+    val error: String? = null,
+    val capabilitiesAvailable: Boolean = false,
+)
+
+/**
  * Incoming Second Life Experience permission request delivered via UDP `ScriptQuestion`
  * (Low 188, trailing `Experience.ExperienceID`), optionally enriched asynchronously via
  * `GetExperienceInfo`.
@@ -714,6 +730,7 @@ data class PaymentNotice(
     val simulatorMessage: String = "",
     val balanceAfter: Int? = null,
     val timestampMs: Long,
+    val categoryOverride: SpendCategory? = null,
 )
 
 /** Outcome of `ViewerSession.submitConfirmedPayment`. */
@@ -729,6 +746,8 @@ sealed class PaymentSubmissionResult {
     data class BlockedByRlva(
         val typedReason: SessionNoticeReason,
     ) : PaymentSubmissionResult()
+
+    data object BlockedByGuestHandoff : PaymentSubmissionResult()
 
     data object Disconnected : PaymentSubmissionResult()
 }
@@ -909,6 +928,56 @@ sealed class ParcelPurchaseValidationResult {
     ) : ParcelPurchaseValidationResult()
 
     data object PassNotEnabled : ParcelPurchaseValidationResult()
+
+    data object PreflightPending : ParcelPurchaseValidationResult()
+
+    data class PreflightFailed(
+        val message: String,
+    ) : ParcelPurchaseValidationResult()
+
+    data object MembershipUpgradeRequired : ParcelPurchaseValidationResult()
+
+    data object TierIncreaseNotAccepted : ParcelPurchaseValidationResult()
+}
+
+/** Membership upgrade requirement parsed from `buyLandPrep` (`membership` struct). */
+data class LandMembershipUpgradeInfo(
+    val upgradeRequired: Boolean = false,
+    val action: String = "",
+    val planLabels: List<String> = emptyList(),
+    val upgradeUrl: String = "",
+)
+
+/** Monthly land-use fee impact parsed from `buyLandPrep` (`landUse` struct). */
+data class LandUseImpactInfo(
+    val upgradeRequired: Boolean = false,
+    val action: String = "",
+)
+
+/** Successful `buyLandPrep` preflight outcome matching `llfloaterbuyland.cpp`. */
+data class LandPreflightResult(
+    val membership: LandMembershipUpgradeInfo = LandMembershipUpgradeInfo(),
+    val landUse: LandUseImpactInfo = LandUseImpactInfo(),
+)
+
+/** Lifecycle state of the XML-RPC `buyLandPrep` preflight check. */
+sealed class LandPreflightState {
+    /** Active grid publishes no `helperUri` economy endpoint (e.g., OpenSim or local grid). */
+    data object NotApplicable : LandPreflightState()
+
+    /** XML-RPC `buyLandPrep` request is currently in flight. */
+    data object Loading : LandPreflightState()
+
+    /** `buyLandPrep` succeeded with parsed membership and monthly land-use fee details. */
+    data class Ready(
+        val result: LandPreflightResult,
+    ) : LandPreflightState()
+
+    /** `buyLandPrep` timed out, failed transport/security validation, or returned a server fault/error. */
+    data class Error(
+        val message: String,
+        val errorUrl: String = "",
+    ) : LandPreflightState()
 }
 
 /** Outcome of `ViewerSession.buyCurrentParcel` or `ViewerSession.buyParcelPass`. */
@@ -963,6 +1032,8 @@ object ParcelPurchaseValidator {
         covenantId: UUID? = null,
         covenantLoaded: Boolean = false,
         covenantAccepted: Boolean = false,
+        preflightState: LandPreflightState = LandPreflightState.NotApplicable,
+        tierIncreaseAccepted: Boolean = false,
     ): ParcelPurchaseValidationResult {
         if (parcel == null || parcel.localId < 0) {
             return ParcelPurchaseValidationResult.NoParcelSelected
@@ -983,6 +1054,22 @@ object ParcelPurchaseValidator {
             }
             if (!selectedGroup.canBuyLandForGroup) {
                 return ParcelPurchaseValidationResult.MissingGroupLandDeedPower(selectedGroup.name)
+            }
+        }
+        when (preflightState) {
+            LandPreflightState.NotApplicable -> Unit
+
+            LandPreflightState.Loading -> return ParcelPurchaseValidationResult.PreflightPending
+
+            is LandPreflightState.Error -> return ParcelPurchaseValidationResult.PreflightFailed(preflightState.message)
+
+            is LandPreflightState.Ready -> {
+                if (preflightState.result.membership.upgradeRequired) {
+                    return ParcelPurchaseValidationResult.MembershipUpgradeRequired
+                }
+                if (preflightState.result.landUse.upgradeRequired && !tierIncreaseAccepted) {
+                    return ParcelPurchaseValidationResult.TierIncreaseNotAccepted
+                }
             }
         }
         if (requiresCovenantAcceptance(covenantId)) {
@@ -1496,6 +1583,7 @@ object TaskInventoryParser {
             }
         }
         if (inItem) flush()
-        return items.sortedWith(compareByDescending<TaskInventoryItem> { it.isScript }.thenBy { it.name.lowercase() })
+        val nameComparator = LocaleCollation.stringComparator()
+        return items.sortedWith(compareByDescending<TaskInventoryItem> { it.isScript }.thenBy(nameComparator) { it.name })
     }
 }

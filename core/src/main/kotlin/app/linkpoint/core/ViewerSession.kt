@@ -2,6 +2,7 @@ package app.linkpoint.core
 
 import app.linkpoint.core.appearance.AppearanceBakeCoordinator
 import app.linkpoint.core.cache.DiskByteCache
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.chat.ChatOutboundOptions
 import app.linkpoint.core.env.SettingsAssetFetcher
 import app.linkpoint.core.inventory.InventoryRepository
@@ -96,6 +97,7 @@ class ViewerSession private constructor(
     internal val eventQueueHttp: Http,
     initialChatOutboundOptions: ChatOutboundOptions,
     initialTypingSettings: OutgoingTypingSettings,
+    initialAlwaysFlyAfterTeleport: Boolean,
     val studioLocalAssets: app.linkpoint.core.image.StudioLocalAssetStore?,
     internal val onBeforeInventoryReset: ((InventoryResetSnapshot) -> Unit)?,
     internal val onNotecardCached: ((NotecardCachedEvent) -> Unit)?,
@@ -191,6 +193,7 @@ class ViewerSession private constructor(
         eventQueueHttp: Http = http,
         initialChatOutboundOptions: ChatOutboundOptions = ChatOutboundOptions.DEFAULT,
         initialTypingSettings: OutgoingTypingSettings = OutgoingTypingSettings.DEFAULT,
+        initialAlwaysFlyAfterTeleport: Boolean = false,
         studioLocalAssets: app.linkpoint.core.image.StudioLocalAssetStore? = null,
         onBeforeInventoryReset: ((InventoryResetSnapshot) -> Unit)? = null,
         onNotecardCached: ((NotecardCachedEvent) -> Unit)? = null,
@@ -269,6 +272,7 @@ class ViewerSession private constructor(
         eventQueueHttp = eventQueueHttp,
         initialChatOutboundOptions = initialChatOutboundOptions,
         initialTypingSettings = initialTypingSettings,
+        initialAlwaysFlyAfterTeleport = initialAlwaysFlyAfterTeleport,
         studioLocalAssets = studioLocalAssets,
         onBeforeInventoryReset = onBeforeInventoryReset,
         onNotecardCached = onNotecardCached,
@@ -290,7 +294,7 @@ class ViewerSession private constructor(
 
     internal val mediaState = ViewerSessionMediaState()
 
-    internal val worldState = ViewerSessionWorldState(this)
+    internal val worldState = ViewerSessionWorldState(this, initialAlwaysFlyAfterTeleport)
 
     internal val inventoryState = ViewerSessionInventoryState(this, tierDefaults.confirmedMissingInventoryItemIdsCap)
 
@@ -342,7 +346,13 @@ class ViewerSession private constructor(
 
     internal val _regionExperiences = worldState._regionExperiences
 
+    internal val _groupExperiences = worldState._groupExperiences
+
     internal val _state = worldState._state
+
+    internal val _subscribedEventNotifications = worldState._subscribedEventNotifications
+
+    internal val _eventNotificationsSupported = worldState._eventNotificationsSupported
 
     internal val _telehubState = worldState._telehubState
 
@@ -706,7 +716,17 @@ class ViewerSession private constructor(
         val footprint = info.budgetFootprint ?: return null
         val position = _agentPosition.value ?: return null
         if (!footprint.contains(position)) return null
-        return ParcelBudgetScope(resident, regionInfo.handle, info.localId, _parcelPropertiesRevision.value, footprint)
+        val activeGridKey = _gridCapabilityProfile.value.gridCacheKey
+            .takeIf { it.isNotBlank() && it != GridCacheKey.DEFAULT }
+            ?: capabilitySeparator.activeGridKey()
+        return ParcelBudgetScope(
+            agentId = resident,
+            regionHandle = regionInfo.handle,
+            localId = info.localId,
+            revision = _parcelPropertiesRevision.value,
+            footprint = footprint,
+            gridKey = GridCacheKey.sanitize(activeGridKey),
+        )
     }
 
     /** Group/estate authority for individual return categories is not established by canManageParcel. */

@@ -3,8 +3,10 @@ package app.linkpoint.viewer.world
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.scene.EditableStudioMesh
 import app.linkpoint.core.scene.FlexibleParams
+import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PlanarUvCacheKey
 import app.linkpoint.core.scene.PlanarUvProjector
 import app.linkpoint.core.scene.PrimGeometryNormalizer
@@ -29,33 +31,37 @@ internal fun buildOfflineStudioUnprojectedPrimFaces(
     peekEditableMesh: (Long) -> EditableStudioMesh? = { null },
     sculptGridSize: Int = Sculpt.DEFAULT_MAX_GRID,
 ): List<MeshFace> {
-    val editableMesh = peekEditableMesh(obj.localId)
-    val baseFaces: List<MeshFace> = if (editableMesh != null) {
-        editableMesh.toPrimMesh().faces
+    val baseFaces: List<MeshFace> = if (PCode.isFoliage(obj.pcode)) {
+        FoliageMeshGenerator.build(obj)
     } else {
-        when (val sculpt = obj.sculpt) {
-            null -> PrimVolume.build(obj.params).faces
+        val editableMesh = peekEditableMesh(obj.localId)
+        if (editableMesh != null) {
+            editableMesh.toPrimMesh().faces
+        } else {
+            when (val sculpt = obj.sculpt) {
+                null -> PrimVolume.build(obj.params).faces
 
-            else -> when (sculpt.kind) {
-                SculptKind.MESH -> {
-                    val decoded = peekMesh(sculpt.assetId, "high_lod")
-                    if (decoded != null && decoded.faces.isNotEmpty()) {
-                        decoded.faces
-                    } else {
-                        PrimVolume.build(obj.params).faces
+                else -> when (sculpt.kind) {
+                    SculptKind.MESH -> {
+                        val decoded = peekMesh(sculpt.assetId, "high_lod")
+                        if (decoded != null && decoded.faces.isNotEmpty()) {
+                            decoded.faces
+                        } else {
+                            PrimVolume.build(obj.params).faces
+                        }
                     }
-                }
 
-                SculptKind.SCULPT -> {
-                    val image = peekSculpt(sculpt.assetId)
-                    if (image != null) {
-                        listOf(Sculpt.build(image, sculpt.type, maxGrid = sculptGridSize))
-                    } else {
-                        PrimVolume.build(obj.params).faces
+                    SculptKind.SCULPT -> {
+                        val image = peekSculpt(sculpt.assetId)
+                        if (image != null) {
+                            listOf(Sculpt.build(image, sculpt.type, maxGrid = sculptGridSize))
+                        } else {
+                            PrimVolume.build(obj.params).faces
+                        }
                     }
-                }
 
-                SculptKind.NONE -> PrimVolume.build(obj.params).faces
+                    SculptKind.NONE -> PrimVolume.build(obj.params).faces
+                }
             }
         }
     }

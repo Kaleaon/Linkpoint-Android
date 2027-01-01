@@ -324,6 +324,7 @@ jobs:
         with:
           scope: core-and-mockgrid-spotless-${{ needs.detect-changes.outputs.spotless }}-core-${{ needs.detect-changes.outputs.core }}-mockgrid-${{ needs.detect-changes.outputs.mockgrid }}-oar-${{ inputs.verify_mockgrid_oar }}
           key-version: v5
+          compose-stability-scope: none
           task-signature: "spotlessCheck :build-logic:test :wear-contract:test :core:test :core:settingsTest :core:compileBenchmarkTestKotlin :core:compileLiveTestKotlin :mockgrid:test :mockgrid:runOar -Plinkpoint.jvmOnly=true -Plinkpoint.coreTestMaxParallelForks=2"
           extra-restore-keys: gradle-config-cache-v5-${{ runner.os }}-core-and-mockgrid-
           path: |
@@ -499,13 +500,27 @@ jobs:
 
       - name: Save shared Gradle build cache (core)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.core-mockgrid-tests.outputs.save_build_cache == 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
           key: gradle-build-cache-v2-${{ runner.os }}-core-${{ github.sha }}-${{ github.run_attempt }}
 
+      - name: Prune transient build-logic test outputs before config cache save (core-and-mockgrid)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.core-mockgrid-tests.outputs.save_config_cache == 'true'
+        run: |
+          rm -rf \
+            build-logic/build/test-results \
+            build-logic/build/reports \
+            build-logic/build/tmp \
+            build-logic/build/classes/kotlin/test \
+            build-logic/build/classes/java/test \
+            build-logic/build/resources/test \
+            build-logic/build/kotlin/compileTestKotlin
+
       - name: Save Gradle configuration cache (core-and-mockgrid)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.core-mockgrid-tests.outputs.save_config_cache == 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -693,6 +708,7 @@ jobs:
 
       - name: Save shared Gradle build cache (android-spotless)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.android-spotless.outputs.save_build_cache == 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
@@ -700,6 +716,7 @@ jobs:
 
       - name: Save Gradle configuration cache (android-spotless)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.android-spotless.outputs.save_config_cache == 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -763,7 +780,7 @@ jobs:
         with:
           scope: app-compile-debug
           key-version: v5
-          task-signature: ":viewer-contracts:compileDebugKotlin :world:compileDebugKotlin :viewer-data:compileDebugKotlin :media-audio:compileDebugKotlin :viewer-host:compileDebugKotlin :viewer-theme:compileDebugKotlin :viewer-ui-state:compileDebugKotlin :viewer-ui-components:compileDebugKotlin :viewer-host-ui:compileDebugKotlin :feature-build-studio:compileDebugKotlin :feature-settings:compileDebugKotlin :feature-inventory:compileDebugKotlin :feature-social:compileDebugKotlin :feature-world-tools:compileDebugKotlin :app:compileFilamentMaterials :app:compileDebugKotlin :app:compileDebugUnitTestKotlin :app:compileNativeOpenJpegHost :app:compileNativeVorbisHost :app:compileNativeOpenJpegHostBenchmark :app:compileNativeVorbisHostBenchmark -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentKotlinCompileModules=2"
+          task-signature: ":viewer-contracts:compileDebugKotlin :world:compileDebugKotlin :viewer-data:compileDebugKotlin :media-audio:compileDebugKotlin :viewer-host:compileDebugKotlin :viewer-theme:compileDebugKotlin :viewer-ui-state:compileDebugKotlin :viewer-ui-components:compileDebugKotlin :viewer-host-ui:compileDebugKotlin :feature-build-studio:compileDebugKotlin :feature-settings:compileDebugKotlin :feature-inventory:compileDebugKotlin :feature-social:compileDebugKotlin :feature-world-tools:compileDebugKotlin :viewer-contracts:compileDebugUnitTestKotlin :world:compileDebugUnitTestKotlin :viewer-data:compileDebugUnitTestKotlin :media-audio:compileDebugUnitTestKotlin :viewer-host:compileDebugUnitTestKotlin :viewer-theme:compileDebugUnitTestKotlin :viewer-ui-state:compileDebugUnitTestKotlin :viewer-ui-components:compileDebugUnitTestKotlin :viewer-host-ui:compileDebugUnitTestKotlin :feature-build-studio:compileDebugUnitTestKotlin :feature-settings:compileDebugUnitTestKotlin :feature-inventory:compileDebugUnitTestKotlin :feature-social:compileDebugUnitTestKotlin :feature-world-tools:compileDebugUnitTestKotlin :app:compileFilamentMaterials :app:compileDebugKotlin :app:compileDebugUnitTestKotlin :app:compileNativeOpenJpegHost :app:compileNativeVorbisHost -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentKotlinCompileModules=2"
           path: |
             .gradle/configuration-cache
             build-logic/.gradle
@@ -820,13 +837,25 @@ jobs:
             :feature-inventory:compileDebugKotlin \
             :feature-social:compileDebugKotlin \
             :feature-world-tools:compileDebugKotlin \
+            :viewer-contracts:compileDebugUnitTestKotlin \
+            :world:compileDebugUnitTestKotlin \
+            :viewer-data:compileDebugUnitTestKotlin \
+            :media-audio:compileDebugUnitTestKotlin \
+            :viewer-host:compileDebugUnitTestKotlin \
+            :viewer-theme:compileDebugUnitTestKotlin \
+            :viewer-ui-state:compileDebugUnitTestKotlin \
+            :viewer-ui-components:compileDebugUnitTestKotlin \
+            :viewer-host-ui:compileDebugUnitTestKotlin \
+            :feature-build-studio:compileDebugUnitTestKotlin \
+            :feature-settings:compileDebugUnitTestKotlin \
+            :feature-inventory:compileDebugUnitTestKotlin \
+            :feature-social:compileDebugUnitTestKotlin \
+            :feature-world-tools:compileDebugUnitTestKotlin \
             :app:compileFilamentMaterials \
             :app:compileDebugKotlin \
             :app:compileDebugUnitTestKotlin \
             :app:compileNativeOpenJpegHost \
             :app:compileNativeVorbisHost \
-            :app:compileNativeOpenJpegHostBenchmark \
-            :app:compileNativeVorbisHostBenchmark \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
             -Plinkpoint.maxConcurrentKotlinCompileModules=2 \
@@ -901,6 +930,7 @@ jobs:
 
       - name: Save shared Gradle build cache (app-debug)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.app-compile-debug.outputs.save_build_cache == 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
@@ -908,6 +938,7 @@ jobs:
 
       - name: Save Gradle configuration cache (app-compile-debug)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-compile-debug.outputs.save_config_cache == 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -1070,6 +1101,7 @@ jobs:
 
       - name: Save Gradle configuration cache (app-checks)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-checks.outputs.save_config_cache == 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -1284,27 +1316,38 @@ jobs:
             0)
               RESULTS_ARGS=(
                 --results-dir world/build/test-results/testDebugUnitTest
+                --results-dir world/build/test-results/testDebugJvmUnitTest
                 --results-dir viewer-contracts/build/test-results/testDebugUnitTest
                 --results-dir viewer-theme/build/test-results/testDebugUnitTest
                 --results-dir feature-world-tools/build/test-results/testDebugUnitTest
+                --results-dir feature-world-tools/build/test-results/testDebugJvmUnitTest
               )
               ;;
             1)
               RESULTS_ARGS=(
                 --results-dir viewer-host/build/test-results/testDebugUnitTest
+                --results-dir viewer-host/build/test-results/testDebugJvmUnitTest
                 --results-dir viewer-host-ui/build/test-results/testDebugUnitTest
+                --results-dir viewer-host-ui/build/test-results/testDebugJvmUnitTest
                 --results-dir feature-build-studio/build/test-results/testDebugUnitTest
+                --results-dir feature-build-studio/build/test-results/testDebugJvmUnitTest
                 --results-dir feature-settings/build/test-results/testDebugUnitTest
+                --results-dir feature-settings/build/test-results/testDebugJvmUnitTest
                 --results-dir feature-inventory/build/test-results/testDebugUnitTest
+                --results-dir feature-inventory/build/test-results/testDebugJvmUnitTest
               )
               ;;
             2)
               RESULTS_ARGS=(
                 --results-dir viewer-data/build/test-results/testDebugUnitTest
+                --results-dir viewer-data/build/test-results/testDebugJvmUnitTest
                 --results-dir media-audio/build/test-results/testDebugUnitTest
+                --results-dir media-audio/build/test-results/testDebugJvmUnitTest
                 --results-dir viewer-ui-components/build/test-results/testDebugUnitTest
+                --results-dir viewer-ui-components/build/test-results/testDebugJvmUnitTest
                 --results-dir viewer-ui-state/build/test-results/testDebugUnitTest
                 --results-dir feature-social/build/test-results/testDebugUnitTest
+                --results-dir feature-social/build/test-results/testDebugJvmUnitTest
               )
               ;;
             *)
@@ -1327,34 +1370,57 @@ jobs:
             viewer-contracts/build/reports/tests/testDebugUnitTest/**
             world/build/test-results/testDebugUnitTest/**/*.xml
             world/build/reports/tests/testDebugUnitTest/**
+            world/build/test-results/testDebugJvmUnitTest/**/*.xml
+            world/build/reports/tests/testDebugJvmUnitTest/**
             viewer-data/build/test-results/testDebugUnitTest/**/*.xml
             viewer-data/build/reports/tests/testDebugUnitTest/**
+            viewer-data/build/test-results/testDebugJvmUnitTest/**/*.xml
+            viewer-data/build/reports/tests/testDebugJvmUnitTest/**
             media-audio/build/test-results/testDebugUnitTest/**/*.xml
             media-audio/build/reports/tests/testDebugUnitTest/**
+            media-audio/build/test-results/testDebugJvmUnitTest/**/*.xml
+            media-audio/build/reports/tests/testDebugJvmUnitTest/**
             viewer-host/build/test-results/testDebugUnitTest/**/*.xml
             viewer-host/build/reports/tests/testDebugUnitTest/**
+            viewer-host/build/test-results/testDebugJvmUnitTest/**/*.xml
+            viewer-host/build/reports/tests/testDebugJvmUnitTest/**
             viewer-theme/build/test-results/testDebugUnitTest/**/*.xml
             viewer-theme/build/reports/tests/testDebugUnitTest/**
             viewer-ui-state/build/test-results/testDebugUnitTest/**/*.xml
             viewer-ui-components/build/test-results/testDebugUnitTest/**/*.xml
+            viewer-ui-components/build/test-results/testDebugJvmUnitTest/**/*.xml
             viewer-host-ui/build/test-results/testDebugUnitTest/**/*.xml
+            viewer-host-ui/build/test-results/testDebugJvmUnitTest/**/*.xml
             feature-build-studio/build/test-results/testDebugUnitTest/**/*.xml
+            feature-build-studio/build/test-results/testDebugJvmUnitTest/**/*.xml
             feature-settings/build/test-results/testDebugUnitTest/**/*.xml
+            feature-settings/build/test-results/testDebugJvmUnitTest/**/*.xml
             feature-inventory/build/test-results/testDebugUnitTest/**/*.xml
+            feature-inventory/build/test-results/testDebugJvmUnitTest/**/*.xml
             feature-social/build/test-results/testDebugUnitTest/**/*.xml
+            feature-social/build/test-results/testDebugJvmUnitTest/**/*.xml
             feature-world-tools/build/test-results/testDebugUnitTest/**/*.xml
+            feature-world-tools/build/test-results/testDebugJvmUnitTest/**/*.xml
             viewer-ui-state/build/reports/tests/testDebugUnitTest/**
             viewer-ui-components/build/reports/tests/testDebugUnitTest/**
+            viewer-ui-components/build/reports/tests/testDebugJvmUnitTest/**
             viewer-host-ui/build/reports/tests/testDebugUnitTest/**
+            viewer-host-ui/build/reports/tests/testDebugJvmUnitTest/**
             feature-build-studio/build/reports/tests/testDebugUnitTest/**
+            feature-build-studio/build/reports/tests/testDebugJvmUnitTest/**
             feature-settings/build/reports/tests/testDebugUnitTest/**
+            feature-settings/build/reports/tests/testDebugJvmUnitTest/**
             feature-inventory/build/reports/tests/testDebugUnitTest/**
+            feature-inventory/build/reports/tests/testDebugJvmUnitTest/**
             feature-social/build/reports/tests/testDebugUnitTest/**
+            feature-social/build/reports/tests/testDebugJvmUnitTest/**
             feature-world-tools/build/reports/tests/testDebugUnitTest/**
+            feature-world-tools/build/reports/tests/testDebugJvmUnitTest/**
           if-no-files-found: ignore
 
       - name: Save Gradle configuration cache (lib-unit-tests)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.lib-unit-tests.outputs.save_config_cache == 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -1457,6 +1523,12 @@ jobs:
               )
             fi
           }
+          BUILD_CACHE_BEFORE_FILE="${RUNNER_TEMP}/build-cache-before.txt"
+          BUILD_CACHE_AFTER_FILE="${RUNNER_TEMP}/build-cache-after.txt"
+          : > "$BUILD_CACHE_BEFORE_FILE"
+          if [ -d "${HOME}/.gradle/caches/build-cache-1" ]; then
+            find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$BUILD_CACHE_BEFORE_FILE"
+          fi
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           GRADLE_RC=0
           ./gradlew \
@@ -1470,6 +1542,17 @@ jobs:
             --build-cache \
             --no-daemon \
             --stacktrace || GRADLE_RC=$?
+          : > "$BUILD_CACHE_AFTER_FILE"
+          if [ -d "${HOME}/.gradle/caches/build-cache-1" ]; then
+            find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$BUILD_CACHE_AFTER_FILE"
+          fi
+          NEW_BUILD_CACHE_ENTRIES="$(comm -13 "$BUILD_CACHE_BEFORE_FILE" "$BUILD_CACHE_AFTER_FILE" | wc -l | tr -d '[:space:]')"
+          echo "Detected ${NEW_BUILD_CACHE_ENTRIES} new Gradle build-cache-1 entries (app-benchmark-dex-check)."
+          if [ "${NEW_BUILD_CACHE_ENTRIES}" -gt 0 ]; then
+            echo "save_build_cache=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "save_build_cache=false" >> "$GITHUB_OUTPUT"
+          fi
           CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
           if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
             echo "save_config_cache=true" >> "$GITHUB_OUTPUT"
@@ -1478,8 +1561,21 @@ jobs:
           fi
           exit "$GRADLE_RC"
 
+      - name: Prune local Gradle build cache (app-benchmark-dex-check)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.app-benchmark-dex-check.outputs.save_build_cache == 'true'
+        run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir ~/.gradle/caches/build-cache-1 --max-age-days 3 --max-size-mb 384
+
+      - name: Save shared Gradle build cache (app-benchmark-dex-check)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.app-benchmark-dex-check.outputs.save_build_cache == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-app-build-bench-${{ github.sha }}-${{ github.run_attempt }}
+
       - name: Save Gradle configuration cache (app-benchmark-dex-check)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-benchmark-dex-check.outputs.save_config_cache == 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -1553,6 +1649,22 @@ jobs:
             rm -rf "${RUNNER_TEMP}/build-cache-delta"
           fi
 
+      - name: Compute app unit test list hash
+        id: app-test-list-hash
+        run: |
+          set -euo pipefail
+          TEST_LIST_HASH="$(
+            if [ -d app/src/test/kotlin ]; then
+              (
+                cd app/src/test/kotlin
+                find . -type f -name '*Test.kt' ! -name '*BenchmarkTest.kt' \
+                  | sed 's|^\./||' \
+                  | LC_ALL=C sort
+              )
+            fi | sha256sum | awk '{print $1}'
+          )"
+          echo "hash=${TEST_LIST_HASH}" >> "$GITHUB_OUTPUT"
+
       - name: Restore Gradle configuration cache (app-unit-tests)
         id: restore-config-cache
         uses: ./.github/actions/setup-gradle-config-cache
@@ -1560,7 +1672,8 @@ jobs:
           scope: app-unit-tests-shard-${{ matrix.shard_index }}-of-4
           key-version: v5
           include-shard-timings: 'true'
-          task-signature: ":app:testDebugUnitTest -Plinkpoint.testShardIndex=${{ matrix.shard_index }} -Plinkpoint.testShardCount=4 -Plinkpoint.enableSpotless=false -Plinkpoint.excludeRoborazzi=true -Plinkpoint.skipNativeBuild=true"
+          extra-key-hash: ${{ steps.app-test-list-hash.outputs.hash }}
+          task-signature: ":app:testDebugUnitTest -Plinkpoint.testShardIndex=${{ matrix.shard_index }} -Plinkpoint.testShardCount=4 -Plinkpoint.unitTestTimeoutMinutes=30 -Plinkpoint.enableSpotless=false -Plinkpoint.excludeRoborazzi=true -Plinkpoint.skipNativeBuild=true"
           path: |
             .gradle/configuration-cache
             build-logic/.gradle
@@ -1596,6 +1709,7 @@ jobs:
             :app:testDebugUnitTest \
             "-Plinkpoint.testShardIndex=${SHARD_INDEX}" \
             -Plinkpoint.testShardCount=4 \
+            -Plinkpoint.unitTestTimeoutMinutes=30 \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.excludeRoborazzi=true \
             -Plinkpoint.skipNativeBuild=true \
@@ -1626,7 +1740,10 @@ jobs:
           set -euo pipefail
           TIMINGS_OUT="build/reports/app-test-shard-timings-shard-${SHARD_INDEX}.json"
           SHARD_TIMINGS_ARGS=()
-          if [ "${RUN_REF}" = "refs/heads/main" ] && [ -d app/build/test-results/testDebugUnitTest ] && [ -n "$(find app/build/test-results/testDebugUnitTest -type f -name '*.xml' -print -quit)" ]; then
+          if [ "${RUN_REF}" = "refs/heads/main" ] && ( \
+            ( [ -d app/build/test-results/testDebugUnitTest ] && [ -n "$(find app/build/test-results/testDebugUnitTest -type f -name '*.xml' -print -quit)" ] ) || \
+            ( [ -d app/build/test-results/testDebugJvmUnitTest ] && [ -n "$(find app/build/test-results/testDebugJvmUnitTest -type f -name '*.xml' -print -quit)" ] ) \
+          ); then
             SHARD_TIMINGS_ARGS=(
               --write-shard-timings "${TIMINGS_OUT}"
               --passing-classes-only
@@ -1640,6 +1757,7 @@ jobs:
           python3 tools/ci/report_junit.py \
             --title "Android App Unit Tests (Shard ${SHARD_INDEX}/4)" \
             --results-dir app/build/test-results/testDebugUnitTest \
+            --results-dir app/build/test-results/testDebugJvmUnitTest \
             --step-outcome "$STEP_OUTCOME" \
             "${SHARD_TIMINGS_ARGS[@]}"
           if [ "${#SHARD_TIMINGS_ARGS[@]}" -gt 0 ] && [ -s "${TIMINGS_OUT}" ]; then
@@ -1665,10 +1783,13 @@ jobs:
           path: |
             app/build/test-results/testDebugUnitTest/**/*.xml
             app/build/reports/tests/testDebugUnitTest/**
+            app/build/test-results/testDebugJvmUnitTest/**/*.xml
+            app/build/reports/tests/testDebugJvmUnitTest/**
           if-no-files-found: ignore
 
       - name: Save Gradle configuration cache (app-unit-tests)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-unit-tests.outputs.save_config_cache == 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -1817,6 +1938,7 @@ jobs:
 
       - name: Save Gradle configuration cache (app-roborazzi)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-roborazzi.outputs.save_config_cache == 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -1921,6 +2043,8 @@ jobs:
             ~/.gradle/caches/*/dependencies-accessors
       - name: Run Android Debug Lint
         id: app-lint-debug-gradle
+        env:
+          RESTORED_LINT_CACHE_KEY: ${{ steps.restore-lint-build-cache.outputs.cache-matched-key }}
         run: |
           set -euo pipefail
           snapshot_config_cache() {
@@ -1964,7 +2088,7 @@ jobs:
           fi
           NEW_BUILD_CACHE_ENTRIES="$(comm -13 "$BUILD_CACHE_BEFORE_FILE" "$BUILD_CACHE_AFTER_FILE" | wc -l | tr -d '[:space:]')"
           echo "Detected ${NEW_BUILD_CACHE_ENTRIES} new Gradle build-cache-1 entries (app-lint-debug)."
-          if [ "${NEW_BUILD_CACHE_ENTRIES}" -gt 0 ]; then
+          if [ "${NEW_BUILD_CACHE_ENTRIES}" -gt 0 ] || [ "${GITHUB_EVENT_NAME}" = "schedule" ] || [ -z "${RESTORED_LINT_CACHE_KEY:-}" ]; then
             echo "save_build_cache=true" >> "$GITHUB_OUTPUT"
           else
             echo "save_build_cache=false" >> "$GITHUB_OUTPUT"
@@ -1993,7 +2117,7 @@ jobs:
           set -euo pipefail
           BEFORE_FILE="${RUNNER_TEMP}/shared-build-cache-before.txt"
           AFTER_FILE="${RUNNER_TEMP}/build-cache-after.txt"
-          DELTA_DIR="${RUNNER_TEMP}/lint-build-cache-delta"
+          DELTA_DIR="${RUNNER_TEMP}/lint-build-cache"
           rm -rf "$DELTA_DIR"
           mkdir -p "$DELTA_DIR"
           if [ ! -f "$BEFORE_FILE" ]; then
@@ -2018,17 +2142,19 @@ jobs:
 
       - name: Prune dedicated Gradle lint build-cache delta (app-lint-debug)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.app-lint-debug-gradle.outputs.save_build_cache == 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
-        run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir "${RUNNER_TEMP}/lint-build-cache-delta" --max-age-days 3 --max-size-mb 128
+        run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir "${RUNNER_TEMP}/lint-build-cache" --max-age-days 7 --max-size-mb 128
 
       - name: Save dedicated Gradle lint build cache (app-lint-debug)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.app-lint-debug-gradle.outputs.save_build_cache == 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ runner.temp }}/lint-build-cache-delta
+          path: ${{ runner.temp }}/lint-build-cache
           key: gradle-build-cache-v2-${{ runner.os }}-app-lint-debug-${{ github.sha }}-${{ github.run_attempt }}
 
       - name: Save Gradle configuration cache (app-lint-debug)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-lint-debug-gradle.outputs.save_config_cache == 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -2134,6 +2260,8 @@ jobs:
 
       - name: Run Android Library Debug Lint
         id: lib-lint-debug-gradle
+        env:
+          RESTORED_LINT_CACHE_KEY: ${{ steps.restore-lint-build-cache.outputs.cache-matched-key }}
         run: |
           set -euo pipefail
           snapshot_config_cache() {
@@ -2190,7 +2318,7 @@ jobs:
           fi
           NEW_BUILD_CACHE_ENTRIES="$(comm -13 "$BUILD_CACHE_BEFORE_FILE" "$BUILD_CACHE_AFTER_FILE" | wc -l | tr -d '[:space:]')"
           echo "Detected ${NEW_BUILD_CACHE_ENTRIES} new Gradle build-cache-1 entries (lib-lint-debug)."
-          if [ "${NEW_BUILD_CACHE_ENTRIES}" -gt 0 ]; then
+          if [ "${NEW_BUILD_CACHE_ENTRIES}" -gt 0 ] || [ "${GITHUB_EVENT_NAME}" = "schedule" ] || [ -z "${RESTORED_LINT_CACHE_KEY:-}" ]; then
             echo "save_build_cache=true" >> "$GITHUB_OUTPUT"
           else
             echo "save_build_cache=false" >> "$GITHUB_OUTPUT"
@@ -2232,7 +2360,7 @@ jobs:
           set -euo pipefail
           BEFORE_FILE="${RUNNER_TEMP}/shared-build-cache-before.txt"
           AFTER_FILE="${RUNNER_TEMP}/build-cache-after.txt"
-          DELTA_DIR="${RUNNER_TEMP}/lint-build-cache-delta"
+          DELTA_DIR="${RUNNER_TEMP}/lint-build-cache"
           rm -rf "$DELTA_DIR"
           mkdir -p "$DELTA_DIR"
           if [ ! -f "$BEFORE_FILE" ]; then
@@ -2257,17 +2385,19 @@ jobs:
 
       - name: Prune dedicated Gradle lint build-cache delta (lib-lint-debug)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.lib-lint-debug-gradle.outputs.save_build_cache == 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
-        run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir "${RUNNER_TEMP}/lint-build-cache-delta" --max-age-days 3 --max-size-mb 128
+        run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir "${RUNNER_TEMP}/lint-build-cache" --max-age-days 7 --max-size-mb 128
 
       - name: Save dedicated Gradle lint build cache (lib-lint-debug)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.lib-lint-debug-gradle.outputs.save_build_cache == 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ runner.temp }}/lint-build-cache-delta
+          path: ${{ runner.temp }}/lint-build-cache
           key: gradle-build-cache-v2-${{ runner.os }}-lib-lint-debug-${{ github.sha }}-${{ github.run_attempt }}
 
       - name: Save Gradle configuration cache (lib-lint-debug)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.lib-lint-debug-gradle.outputs.save_config_cache == 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -2279,8 +2409,8 @@ jobs:
 
   app-lint-release:
     name: Android App Release Lint
-    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-build]
-    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.lib-unit-tests.result == 'success' || needs.lib-unit-tests.result == 'skipped') && (needs.app-benchmark-dex-check.result == 'success' || needs.app-benchmark-dex-check.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && (needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && (needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && (needs.lib-lint-debug.result == 'success' || needs.lib-lint-debug.result == 'skipped') && (needs.app-build.result == 'success' || needs.app-build.result == 'skipped') && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}
+    needs: [detect-changes, app-compile-debug]
+    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -2347,7 +2477,7 @@ jobs:
         with:
           scope: app-lint-release
           key-version: v5
-          task-signature: ":viewer-contracts:lintRelease :world:lintRelease :viewer-data:lintRelease :media-audio:lintRelease :viewer-host:lintRelease :viewer-theme:lintRelease :viewer-ui-state:lintRelease :viewer-ui-components:lintRelease :viewer-host-ui:lintRelease :feature-build-studio:lintRelease :feature-settings:lintRelease :feature-inventory:lintRelease :feature-social:lintRelease :feature-world-tools:lintRelease :app:lintRelease -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true -Plinkpoint.maxConcurrentLibraryLintModules=2"
+          task-signature: ":app:lintRelease -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true"
           path: |
             .gradle/configuration-cache
             build-logic/.gradle
@@ -2356,6 +2486,208 @@ jobs:
 
       - name: Run Android Release Lint
         id: app-lint-release-gradle
+        env:
+          RESTORED_LINT_CACHE_KEY: ${{ steps.restore-lint-build-cache.outputs.cache-matched-key }}
+        run: |
+          set -euo pipefail
+          snapshot_config_cache() {
+            if [ -d .gradle/configuration-cache ]; then
+              (
+                cd .gradle/configuration-cache
+                find . -type f ! -name '*.lock' ! -name 'gc.properties' -print0 \
+                  | LC_ALL=C sort -z \
+                  | while IFS= read -r -d '' rel_path; do
+                      rel_path="${rel_path#./}"
+                      printf '%s:%s:%s\n' \
+                        "$rel_path" \
+                        "$(stat -c '%s' -- "$rel_path")" \
+                        "$(sha256sum -- "$rel_path" | awk '{print $1}')"
+                    done
+              )
+            fi
+          }
+          BUILD_CACHE_BEFORE_FILE="${RUNNER_TEMP}/build-cache-before.txt"
+          BUILD_CACHE_AFTER_FILE="${RUNNER_TEMP}/build-cache-after.txt"
+          : > "$BUILD_CACHE_BEFORE_FILE"
+          if [ -d "${HOME}/.gradle/caches/build-cache-1" ]; then
+            find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$BUILD_CACHE_BEFORE_FILE"
+          fi
+          CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
+          GRADLE_RC=0
+          ./gradlew \
+            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
+            :app:lintRelease \
+            -Plinkpoint.enableSpotless=false \
+            -Plinkpoint.skipNativeBuild=true \
+            -Plinkpoint.skipFilamentMaterials=true \
+            --dependency-verification=strict \
+            --continue \
+            --build-cache \
+            --no-daemon \
+            --stacktrace || GRADLE_RC=$?
+          : > "$BUILD_CACHE_AFTER_FILE"
+          if [ -d "${HOME}/.gradle/caches/build-cache-1" ]; then
+            find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$BUILD_CACHE_AFTER_FILE"
+          fi
+          NEW_BUILD_CACHE_ENTRIES="$(comm -13 "$BUILD_CACHE_BEFORE_FILE" "$BUILD_CACHE_AFTER_FILE" | wc -l | tr -d '[:space:]')"
+          echo "Detected ${NEW_BUILD_CACHE_ENTRIES} new Gradle build-cache-1 entries (app-lint-release)."
+          if [ "${NEW_BUILD_CACHE_ENTRIES}" -gt 0 ] || [ "${GITHUB_EVENT_NAME}" = "schedule" ] || [ -z "${RESTORED_LINT_CACHE_KEY:-}" ]; then
+            echo "save_build_cache=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "save_build_cache=false" >> "$GITHUB_OUTPUT"
+          fi
+          CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
+          if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
+            echo "save_config_cache=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "save_config_cache=false" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$GRADLE_RC"
+
+      - name: Upload Android Release Lint reports
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-lint-release-reports-${{ github.run_attempt }}
+          path: |
+            app/build/reports/lint-results-*.*
+          if-no-files-found: ignore
+
+      - name: Package dedicated Gradle lint build-cache delta (app-lint-release)
+        id: package-lint-build-cache-delta
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.app-lint-release-gradle.outputs.save_build_cache == 'true'
+        run: |
+          set -euo pipefail
+          BEFORE_FILE="${RUNNER_TEMP}/shared-build-cache-before.txt"
+          AFTER_FILE="${RUNNER_TEMP}/build-cache-after.txt"
+          DELTA_DIR="${RUNNER_TEMP}/lint-build-cache"
+          rm -rf "$DELTA_DIR"
+          mkdir -p "$DELTA_DIR"
+          if [ ! -f "$BEFORE_FILE" ]; then
+            : > "$BEFORE_FILE"
+          fi
+          : > "$AFTER_FILE"
+          if [ -d "${HOME}/.gradle/caches/build-cache-1" ]; then
+            find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$AFTER_FILE"
+          fi
+          COUNT=0
+          while IFS= read -r entry; do
+            [ -n "$entry" ] || continue
+            cp -p "${HOME}/.gradle/caches/build-cache-1/${entry}" "${DELTA_DIR}/${entry}"
+            COUNT=$((COUNT + 1))
+          done < <(comm -13 "$BEFORE_FILE" "$AFTER_FILE")
+          echo "Packaged ${COUNT} app-lint-release Gradle build-cache delta entries."
+          if [ "$COUNT" -gt 0 ]; then
+            echo "has_entries=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_entries=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Prune dedicated Gradle lint build-cache delta (app-lint-release)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.app-lint-release-gradle.outputs.save_build_cache == 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
+        run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir "${RUNNER_TEMP}/lint-build-cache" --max-age-days 7 --max-size-mb 128
+
+      - name: Save dedicated Gradle lint build cache (app-lint-release)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.app-lint-release-gradle.outputs.save_build_cache == 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/lint-build-cache
+          key: gradle-build-cache-v2-${{ runner.os }}-app-lint-release-${{ github.sha }}-${{ github.run_attempt }}
+
+      - name: Save Gradle configuration cache (app-lint-release)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-lint-release-gradle.outputs.save_config_cache == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .gradle/configuration-cache
+            build-logic/.gradle
+            build-logic/build
+            ~/.gradle/caches/*/dependencies-accessors
+          key: ${{ steps.restore-config-cache.outputs.cache-key }}
+
+  lib-lint-release:
+    name: Android Library Release Lint
+    needs: [detect-changes, app-compile-debug]
+    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
+      # (class file version 65), so Gradle and Android Lint must run on JDK 21+ (compiled bytecode still targets Java 17).
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK 37
+        uses: ./.github/actions/setup-android-sdk
+        with:
+          include-ndk: false
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: true
+          gradle-home-cache-excludes: caches/build-cache-1
+
+      - name: Restore shared Gradle build cache (lib-lint-release)
+        id: restore-build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
+          restore-keys: |
+            gradle-build-cache-v2-${{ runner.os }}-app-build-
+            gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-core-
+
+      - name: Restore dedicated Gradle lint build cache (lib-lint-release)
+        id: restore-lint-build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/lint-build-cache
+          key: gradle-build-cache-v2-${{ runner.os }}-lib-lint-release-${{ github.sha }}-${{ github.run_attempt }}
+          restore-keys: |
+            gradle-build-cache-v2-${{ runner.os }}-lib-lint-release-
+
+      - name: Merge dedicated Gradle lint build cache into local cache (lib-lint-release)
+        run: |
+          set -euo pipefail
+          BEFORE_FILE="${RUNNER_TEMP}/shared-build-cache-before.txt"
+          : > "$BEFORE_FILE"
+          mkdir -p "${HOME}/.gradle/caches/build-cache-1"
+          find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$BEFORE_FILE"
+          if [ -d "${RUNNER_TEMP}/lint-build-cache" ]; then
+            find "${RUNNER_TEMP}/lint-build-cache" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -exec mv -n {} "${HOME}/.gradle/caches/build-cache-1/" \;
+            rm -rf "${RUNNER_TEMP}/lint-build-cache"
+          fi
+
+      - name: Restore Gradle configuration cache (lib-lint-release)
+        id: restore-config-cache
+        uses: ./.github/actions/setup-gradle-config-cache
+        with:
+          scope: lib-lint-release
+          key-version: v5
+          task-signature: ":viewer-contracts:lintRelease :world:lintRelease :viewer-data:lintRelease :media-audio:lintRelease :viewer-host:lintRelease :viewer-theme:lintRelease :viewer-ui-state:lintRelease :viewer-ui-components:lintRelease :viewer-host-ui:lintRelease :feature-build-studio:lintRelease :feature-settings:lintRelease :feature-inventory:lintRelease :feature-social:lintRelease :feature-world-tools:lintRelease -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentLibraryLintModules=2"
+          path: |
+            .gradle/configuration-cache
+            build-logic/.gradle
+            build-logic/build
+            ~/.gradle/caches/*/dependencies-accessors
+
+      - name: Run Android Library Release Lint
+        id: lib-lint-release-gradle
+        env:
+          RESTORED_LINT_CACHE_KEY: ${{ steps.restore-lint-build-cache.outputs.cache-matched-key }}
         run: |
           set -euo pipefail
           snapshot_config_cache() {
@@ -2398,10 +2730,8 @@ jobs:
             :feature-inventory:lintRelease \
             :feature-social:lintRelease \
             :feature-world-tools:lintRelease \
-            :app:lintRelease \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
-            -Plinkpoint.skipFilamentMaterials=true \
             -Plinkpoint.maxConcurrentLibraryLintModules=2 \
             --dependency-verification=strict \
             --continue \
@@ -2413,8 +2743,8 @@ jobs:
             find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$BUILD_CACHE_AFTER_FILE"
           fi
           NEW_BUILD_CACHE_ENTRIES="$(comm -13 "$BUILD_CACHE_BEFORE_FILE" "$BUILD_CACHE_AFTER_FILE" | wc -l | tr -d '[:space:]')"
-          echo "Detected ${NEW_BUILD_CACHE_ENTRIES} new Gradle build-cache-1 entries (app-lint-release)."
-          if [ "${NEW_BUILD_CACHE_ENTRIES}" -gt 0 ]; then
+          echo "Detected ${NEW_BUILD_CACHE_ENTRIES} new Gradle build-cache-1 entries (lib-lint-release)."
+          if [ "${NEW_BUILD_CACHE_ENTRIES}" -gt 0 ] || [ "${GITHUB_EVENT_NAME}" = "schedule" ] || [ -z "${RESTORED_LINT_CACHE_KEY:-}" ]; then
             echo "save_build_cache=true" >> "$GITHUB_OUTPUT"
           else
             echo "save_build_cache=false" >> "$GITHUB_OUTPUT"
@@ -2427,13 +2757,12 @@ jobs:
           fi
           exit "$GRADLE_RC"
 
-      - name: Upload Android Release Lint reports
+      - name: Upload Android Library Release Lint reports
         if: failure() || cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: app-lint-release-reports-${{ github.run_attempt }}
+          name: lib-lint-release-reports-${{ github.run_attempt }}
           path: |
-            app/build/reports/lint-results-*.*
             viewer-contracts/build/reports/lint-results-*.*
             world/build/reports/lint-results-*.*
             viewer-data/build/reports/lint-results-*.*
@@ -2450,14 +2779,14 @@ jobs:
             feature-world-tools/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
-      - name: Package dedicated Gradle lint build-cache delta (app-lint-release)
+      - name: Package dedicated Gradle lint build-cache delta (lib-lint-release)
         id: package-lint-build-cache-delta
-        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.app-lint-release-gradle.outputs.save_build_cache == 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.lib-lint-release-gradle.outputs.save_build_cache == 'true'
         run: |
           set -euo pipefail
           BEFORE_FILE="${RUNNER_TEMP}/shared-build-cache-before.txt"
           AFTER_FILE="${RUNNER_TEMP}/build-cache-after.txt"
-          DELTA_DIR="${RUNNER_TEMP}/lint-build-cache-delta"
+          DELTA_DIR="${RUNNER_TEMP}/lint-build-cache"
           rm -rf "$DELTA_DIR"
           mkdir -p "$DELTA_DIR"
           if [ ! -f "$BEFORE_FILE" ]; then
@@ -2473,26 +2802,28 @@ jobs:
             cp -p "${HOME}/.gradle/caches/build-cache-1/${entry}" "${DELTA_DIR}/${entry}"
             COUNT=$((COUNT + 1))
           done < <(comm -13 "$BEFORE_FILE" "$AFTER_FILE")
-          echo "Packaged ${COUNT} app-lint-release Gradle build-cache delta entries."
+          echo "Packaged ${COUNT} lib-lint-release Gradle build-cache delta entries."
           if [ "$COUNT" -gt 0 ]; then
             echo "has_entries=true" >> "$GITHUB_OUTPUT"
           else
             echo "has_entries=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Prune dedicated Gradle lint build-cache delta (app-lint-release)
-        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.app-lint-release-gradle.outputs.save_build_cache == 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
-        run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir "${RUNNER_TEMP}/lint-build-cache-delta" --max-age-days 3 --max-size-mb 192
+      - name: Prune dedicated Gradle lint build-cache delta (lib-lint-release)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.lib-lint-release-gradle.outputs.save_build_cache == 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
+        run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir "${RUNNER_TEMP}/lint-build-cache" --max-age-days 7 --max-size-mb 128
 
-      - name: Save dedicated Gradle lint build cache (app-lint-release)
-        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.app-lint-release-gradle.outputs.save_build_cache == 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
+      - name: Save dedicated Gradle lint build cache (lib-lint-release)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.lib-lint-release-gradle.outputs.save_build_cache == 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ runner.temp }}/lint-build-cache-delta
-          key: gradle-build-cache-v2-${{ runner.os }}-app-lint-release-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/lint-build-cache
+          key: gradle-build-cache-v2-${{ runner.os }}-lib-lint-release-${{ github.sha }}-${{ github.run_attempt }}
 
-      - name: Save Gradle configuration cache (app-lint-release)
-        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-lint-release-gradle.outputs.save_config_cache == 'true'
+      - name: Save Gradle configuration cache (lib-lint-release)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.lib-lint-release-gradle.outputs.save_config_cache == 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -2504,8 +2835,8 @@ jobs:
 
   app-build:
     name: Android App Debug & Release APKs
-    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]
-    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.lib-unit-tests.result == 'success' || needs.lib-unit-tests.result == 'skipped') && (needs.app-benchmark-dex-check.result == 'success' || needs.app-benchmark-dex-check.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && (needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && (needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && (needs.lib-lint-debug.result == 'success' || needs.lib-lint-debug.result == 'skipped') && inputs.assemble_apks && needs.detect-changes.outputs.app_build == 'true' }}
+    needs: [detect-changes, app-compile-debug]
+    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && inputs.assemble_apks && needs.detect-changes.outputs.app_build == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -2528,6 +2859,7 @@ jobs:
         uses: ./.github/actions/setup-android-sdk
 
       - name: Set up Filament matc
+        if: needs.detect-changes.outputs.filament_matc == 'true'
         uses: ./.github/actions/setup-filament-matc
 
       - name: Set up Gradle
@@ -2679,6 +3011,7 @@ jobs:
 
       - name: Save shared Gradle build cache (app-build)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.app-build-gradle.outputs.save_build_cache == 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
@@ -2686,6 +3019,7 @@ jobs:
 
       - name: Save Gradle configuration cache (app-build)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-build-gradle.outputs.save_config_cache == 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -2709,6 +3043,7 @@ jobs:
 
       - name: Save ccache (app-build)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.check-ccache.outputs.has_entries == 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
@@ -2716,8 +3051,8 @@ jobs:
 
   app-instrumentation:
     name: Android App Instrumentation & JNI Tests
-    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]
-    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.lib-unit-tests.result == 'success' || needs.lib-unit-tests.result == 'skipped') && (needs.app-benchmark-dex-check.result == 'success' || needs.app-benchmark-dex-check.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && (needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && (needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && (needs.lib-lint-debug.result == 'success' || needs.lib-lint-debug.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}
+    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]
+    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.lib-unit-tests.result == 'success' || needs.lib-unit-tests.result == 'skipped') && (needs.app-benchmark-dex-check.result == 'success' || needs.app-benchmark-dex-check.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && (needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && (needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && (needs.lib-lint-debug.result == 'success' || needs.lib-lint-debug.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
@@ -2750,6 +3085,7 @@ jobs:
         uses: ./.github/actions/setup-android-gmd
 
       - name: Set up Filament matc
+        if: needs.detect-changes.outputs.filament_matc == 'true'
         uses: ./.github/actions/setup-filament-matc
 
       - name: Set up Gradle
@@ -2813,6 +3149,20 @@ jobs:
         continue-on-error: ${{ inputs.instrumentation_non_blocking }}
         run: |
           set -euo pipefail
+          diag_dir="app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd/diagnostics"
+          mkdir -p "$diag_dir"
+          python3 tools/ci/capture_gmd_logcat_diagnostics.py \
+            --output-dir "$diag_dir" \
+            --buffers crash,events \
+            --capture-tombstones &
+          diag_pid=$!
+          stop_diag() {
+            if kill -0 "$diag_pid" 2>/dev/null; then
+              kill -TERM "$diag_pid" 2>/dev/null || true
+              wait "$diag_pid" 2>/dev/null || true
+            fi
+          }
+          trap stop_diag EXIT
           ./gradlew \
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :app:pixel6Api34AtdDebugAndroidTest \
@@ -2848,6 +3198,7 @@ jobs:
           path: |
             app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd/**
             app/build/reports/androidTests/managedDevice/debug/pixel6Api34Atd/**
+            app/build/outputs/managed_device_android_test_additional_output/**/*.txt
           if-no-files-found: ignore
 
       - name: Upload multi-teleport PSS soak and trim summary reports
@@ -2963,8 +3314,8 @@ jobs:
 
   app-macrobenchmark:
     name: Android App Macrobenchmarks
-    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]
-    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.lib-unit-tests.result == 'success' || needs.lib-unit-tests.result == 'skipped') && (needs.app-benchmark-dex-check.result == 'success' || needs.app-benchmark-dex-check.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && (needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && (needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && (needs.lib-lint-debug.result == 'success' || needs.lib-lint-debug.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}
+    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]
+    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.lib-unit-tests.result == 'success' || needs.lib-unit-tests.result == 'skipped') && (needs.app-benchmark-dex-check.result == 'success' || needs.app-benchmark-dex-check.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && (needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && (needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && (needs.lib-lint-debug.result == 'success' || needs.lib-lint-debug.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 70
     outputs:
@@ -2997,6 +3348,7 @@ jobs:
         uses: ./.github/actions/setup-android-gmd
 
       - name: Set up Filament matc
+        if: needs.detect-changes.outputs.filament_matc == 'true'
         uses: ./.github/actions/setup-filament-matc
 
       - name: Set up Gradle
@@ -3236,6 +3588,7 @@ jobs:
 
       - name: Save ccache (app-macrobenchmark)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.check-ccache.outputs.has_entries == 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
@@ -3287,6 +3640,7 @@ jobs:
         with:
           scope: wear-test-and-lint-${{ inputs.assemble_apks && 'debug-release' || 'debug' }}
           key-version: v5
+          compose-stability-scope: core
           task-signature: "${{ inputs.assemble_apks && ':wear:testDebugUnitTest :wear:checkDebugAarMetadata :wear:lintDebug :wear:checkReleaseAarMetadata :wear:lintRelease :wear:assembleRelease -x lintVitalRelease -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true --daemon' || ':wear:testDebugUnitTest :wear:checkDebugAarMetadata :wear:lintDebug -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true --no-daemon' }}"
           extra-restore-keys: gradle-config-cache-v5-${{ runner.os }}-wear-test-and-lint-
           path: |
@@ -3419,6 +3773,7 @@ jobs:
 
       - name: Save shared Gradle build cache (wear-test)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.wear-tests.outputs.save_build_cache == 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
@@ -3426,6 +3781,7 @@ jobs:
 
       - name: Save Gradle configuration cache (wear-test-and-lint)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.wear-tests.outputs.save_config_cache == 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -3437,8 +3793,8 @@ jobs:
 
   import-build-compile:
     name: Slim Import-Build Compile Check
-    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]
-    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.lib-unit-tests.result == 'success' || needs.lib-unit-tests.result == 'skipped') && (needs.app-benchmark-dex-check.result == 'success' || needs.app-benchmark-dex-check.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && (needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && (needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && (needs.lib-lint-debug.result == 'success' || needs.lib-lint-debug.result == 'skipped') && needs.detect-changes.outputs.import_build == 'true' }}
+    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]
+    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.lib-unit-tests.result == 'success' || needs.lib-unit-tests.result == 'skipped') && (needs.app-benchmark-dex-check.result == 'success' || needs.app-benchmark-dex-check.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && (needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && (needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && (needs.lib-lint-debug.result == 'success' || needs.lib-lint-debug.result == 'skipped') && needs.detect-changes.outputs.import_build == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -3460,6 +3816,7 @@ jobs:
         uses: ./.github/actions/setup-android-sdk
 
       - name: Set up Filament matc
+        if: needs.detect-changes.outputs.filament_matc == 'true'
         uses: ./.github/actions/setup-filament-matc
 
       - name: Set up Gradle
@@ -3616,6 +3973,7 @@ jobs:
 
       - name: Save Gradle configuration cache (import-build-compile)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.import-build-gradle.outputs.save_config_cache == 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -3971,6 +4329,7 @@ jobs:
 
       - name: Save Gradle configuration cache (benchmarks)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.run-benchmarks.outputs.save_config_cache == 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -4006,7 +4365,7 @@ jobs:
 
   verify-gate:
     name: Verify Gate
-    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]
+    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, lib-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -4042,6 +4401,8 @@ jobs:
           LIB_LINT_DEBUG_RESULT: ${{ needs.lib-lint-debug.result }}
           RUN_APP_LINT_RELEASE: ${{ github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}
           APP_LINT_RELEASE_RESULT: ${{ needs.app-lint-release.result }}
+          RUN_LIB_LINT_RELEASE: ${{ github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}
+          LIB_LINT_RELEASE_RESULT: ${{ needs.lib-lint-release.result }}
           RUN_APP_BUILD: ${{ inputs.assemble_apks && needs.detect-changes.outputs.app_build == 'true' }}
           APP_BUILD_RESULT: ${{ needs.app-build.result }}
           RUN_APP_INSTRUMENTATION: ${{ needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true') }}
@@ -4072,6 +4433,7 @@ jobs:
           echo "app-lint-debug: expected=${RUN_APP_LINT_DEBUG} result=${APP_LINT_DEBUG_RESULT}"
           echo "lib-lint-debug: expected=${RUN_LIB_LINT_DEBUG} result=${LIB_LINT_DEBUG_RESULT}"
           echo "app-lint-release: expected=${RUN_APP_LINT_RELEASE} result=${APP_LINT_RELEASE_RESULT}"
+          echo "lib-lint-release: expected=${RUN_LIB_LINT_RELEASE} result=${LIB_LINT_RELEASE_RESULT}"
           echo "app-build: expected=${RUN_APP_BUILD} result=${APP_BUILD_RESULT}"
           echo "app-instrumentation: expected=${RUN_APP_INSTRUMENTATION} result=${APP_INSTRUMENTATION_RESULT} non_blocking=${INSTRUMENTATION_NON_BLOCKING}"
           echo "app-macrobenchmark: expected=${RUN_APP_MACROBENCHMARK} result=${APP_MACROBENCHMARK_RESULT} non_blocking=${INSTRUMENTATION_NON_BLOCKING}"
@@ -4126,6 +4488,7 @@ jobs:
           check_job "app-lint-debug" "${RUN_APP_LINT_DEBUG}" "${APP_LINT_DEBUG_RESULT}" || FAILED=1
           check_job "lib-lint-debug" "${RUN_LIB_LINT_DEBUG}" "${LIB_LINT_DEBUG_RESULT}" || FAILED=1
           check_job "app-lint-release" "${RUN_APP_LINT_RELEASE}" "${APP_LINT_RELEASE_RESULT}" || FAILED=1
+          check_job "lib-lint-release" "${RUN_LIB_LINT_RELEASE}" "${LIB_LINT_RELEASE_RESULT}" || FAILED=1
           check_job "app-build" "${RUN_APP_BUILD}" "${APP_BUILD_RESULT}" || FAILED=1
           check_job "app-instrumentation" "${RUN_APP_INSTRUMENTATION}" "${APP_INSTRUMENTATION_RESULT}" || FAILED=1
           check_job "app-macrobenchmark" "${RUN_APP_MACROBENCHMARK}" "${APP_MACROBENCHMARK_RESULT}" || FAILED=1

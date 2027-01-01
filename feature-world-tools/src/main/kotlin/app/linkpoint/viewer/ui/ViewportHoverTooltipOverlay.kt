@@ -57,6 +57,7 @@ import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.ui.components.ResolvedBevel3DColors
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroCanvasGloss
 import app.linkpoint.viewer.ui.components.drawLiquidGlassCanvasFrame
 import app.linkpoint.viewer.ui.components.drawMacAquaPorcelainCanvasFrame
@@ -311,6 +312,7 @@ fun ViewportHoverTooltipOverlay(
                         isLight = frameStyle.frostedIsLight,
                         glassEnabled = glassEnabled,
                         borderWidthPx = borderWidth,
+                        drawRim = !frameStyle.surfaceCornerFrame.ownsOuterBorder,
                     )
                 } else {
                     drawMacAquaPorcelainCanvasFrame(
@@ -372,6 +374,17 @@ fun ViewportHoverTooltipOverlay(
     }
 }
 
+fun resolveTooltipSharpBevelColors(
+    frameStyle: ViewportHoverTooltipFrameStyle,
+): ResolvedBevel3DColors = resolveBevel3DColors(
+    isLight = frameStyle.bevelIsLight,
+    specularHighlight = frameStyle.bevelHighlight,
+    surfaceBright = frameStyle.bevelSurfaceBright,
+    scrim = frameStyle.bevelShadow,
+    hostSurfaces = listOf(frameStyle.fillColor.copy(alpha = 1f)),
+    highContrast = frameStyle.bevelHighContrast,
+)
+
 private fun DrawScope.drawTooltipSharpBevel3D(
     left: Float,
     top: Float,
@@ -382,12 +395,7 @@ private fun DrawScope.drawTooltipSharpBevel3D(
     topLeftPath: Path,
     bottomRightPath: Path,
 ) {
-    val bevelColors = resolveBevel3DColors(
-        isLight = frameStyle.bevelIsLight,
-        specularHighlight = frameStyle.bevelHighlight,
-        surfaceBright = frameStyle.bevelSurfaceBright,
-        scrim = frameStyle.bevelShadow,
-    )
+    val bevelColors = resolveTooltipSharpBevelColors(frameStyle)
     val bevelThickness = borderWidthPx.coerceAtLeast(1.dp.toPx())
     translate(left = left, top = top) {
         drawMiteredBevelRing(

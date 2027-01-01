@@ -550,7 +550,17 @@ internal fun WorldScreenState.WorldRendererPickEffects(
                 }
 
                 ClickAction.OPEN_MEDIA -> {
-                    val resolvedMedia = SharedMediaLogic.resolveMediaFace(liveObj, hit.faceIndex)
+                    val (isOwner, isGroupMember) = host.session.mediaActorRelationFor(
+                        obj = liveObj,
+                        fullId = targetId,
+                        assumeWornHudOwner = true,
+                    )
+                    val resolvedMedia = SharedMediaLogic.resolveMediaFaceForOpenMedia(
+                        obj = liveObj,
+                        pickedFaceIndex = hit.faceIndex,
+                        isOwner = isOwner,
+                        isGroupMember = isGroupMember,
+                    )
                     if (resolvedMedia != null) {
                         quickTouchBanner = null
                         selectedPick = null
@@ -841,7 +851,12 @@ private fun WorldScreenState.handleQuickTouchPick(
                 }
             },
             onOpenMedia = {
-                val resolvedMedia = SharedMediaLogic.resolveMediaFace(liveObj, hit.faceIndex)
+                val resolvedMedia = SharedMediaLogic.resolveMediaFaceForOpenMedia(
+                    obj = liveObj,
+                    pickedFaceIndex = hit.faceIndex,
+                    isOwner = isOwner,
+                    isGroupMember = isGroupMember,
+                )
                 if (resolvedMedia != null) {
                     selectedPick = null
                     quickBuyTarget = null

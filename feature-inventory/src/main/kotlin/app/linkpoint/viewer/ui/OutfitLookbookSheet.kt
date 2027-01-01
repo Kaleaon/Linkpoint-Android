@@ -52,6 +52,7 @@ import app.linkpoint.core.model.OutfitCategoryFolderNode
 import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.OutfitTag
@@ -75,10 +76,10 @@ import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -676,7 +677,7 @@ fun OutfitLookbookSheet(
                 accessibilityLabel = stringResource(ViewerResourceBridge.stringResByName("outfits_save_as_cd", "Save current outfit as a new folder")),
                 onClick = {
                     scope.launch {
-                        val captured = runCatching {
+                        val captured = runCatchingCancellable {
                             val live = onCaptureViewportBitmap?.invoke()
                             if (live != null) {
                                 withContext(Dispatchers.Default) {
@@ -1074,7 +1075,7 @@ private fun OutfitLookbookOutfitCard(
             .testTag("lookbook_outfit_card_${folder.id}"),
         border = if (isActive) look.borderStroke(color = cs.primary, width = look.emphasisBorderWidth()) else null,
         accentBarColor = if (isActive) cs.primary else null,
-        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: full-bleed thumbnail header at top of lookbook card
+        contentPadding = PaddingValues(),
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
@@ -1105,7 +1106,8 @@ private fun OutfitLookbookOutfitCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .audioClickable(
+                        .themedAudioClickable(
+                            drawBorder = false,
                             role = Role.Button,
                             onClickLabel = stringResource(
                                 if (isFolderExpanded) {

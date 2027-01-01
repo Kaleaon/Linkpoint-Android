@@ -69,6 +69,7 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
         true
     }
     val terrainActionLabel = androidx.compose.ui.res.stringResource(terrainSculptAction.labelRes())
+    val poserGroundedFeet by host.avatarPoser.groundedFeet.collectAsStateWithLifecycle()
     LaunchedEffect(
         renderer,
         activeTool,
@@ -85,6 +86,8 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
         buildEditLinkedMode,
         poserSelectedGroup,
         poserSelectedBone,
+        poserIkMode,
+        poserGroundedFeet,
         avatarPoseState,
         isBuildLocked,
         density.density,
@@ -126,6 +129,8 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
                 poserGroup = poserSelectedGroup,
                 selectedBoneName = poserSelectedBone,
                 avatarPoseState = avatarPoseState,
+                poserIkMode = poserIkMode,
+                groundedFeet = poserGroundedFeet,
                 density = density.density,
                 measurePointA = measurePointA,
                 measurePointB = measurePointB,
@@ -145,6 +150,7 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
                 showLightRadius = buildGridSettings.showLightRadius,
                 showHiddenSelection = buildGridSettings.showHiddenSelection,
                 referenceObjectLocalId = resolvedReferenceLocalId,
+                editAxisAtRoot = buildGridSettings.editAxisAtRoot,
             ),
         )
     }
@@ -193,6 +199,23 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
         baseTimeoutMs = 2_400L,
         onDismiss = { terrainSculptUndoFeedback = null },
     )
+}
+
+@Composable
+internal fun WorldScreenState.SyncTimelapseRecordingState() {
+    LaunchedEffect(renderer) {
+        renderer.videoRecordingState.collect { snapshot ->
+            val timelapseActive = snapshot.isRecording && snapshot.isTimelapseMode
+            if (isTimelapseRecordingActive != timelapseActive) {
+                isTimelapseRecordingActive = timelapseActive
+            }
+        }
+    }
+    DisposableEffect(renderer) {
+        onDispose {
+            isTimelapseRecordingActive = false
+        }
+    }
 }
 
 @Composable
@@ -290,9 +313,18 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
                 },
                 onPoserSelectBone = { boneName ->
                     poserSelectedBone = boneName
+                    app.linkpoint.core.scene.PoseBoneGroup.findGroupForBone(boneName)?.let { group ->
+                        poserSelectedGroup = group
+                    }
                 },
                 onPoserBoneDrag = { boneName, rotation, isFinal ->
                     host.avatarPoser.setAvatarPoseBone(boneName, rotation.clamped())
+                    if (isFinal) {
+                        host.avatarPoser.commitAvatarPoseEdit()
+                    }
+                },
+                onPoserIkSolve = { boneRotations, isFinal ->
+                    host.avatarPoser.setAvatarPoseBones(boneRotations, applyMirror = false)
                     if (isFinal) {
                         host.avatarPoser.commitAvatarPoseEdit()
                     }
@@ -445,6 +477,25 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
         onCaptureStatusChange = { captureStatus = it },
         onHaptic = performHaptic,
     )
+    LaunchedEffect(renderer) {
+        renderer.videoRecordingState.collect { snapshot ->
+            if (!snapshot.isRecording && !snapshot.isBusy) {
+                if (skyHyperlapseRestoreState != null) {
+                    restoreSkyHyperlapseEnvironment()
+                }
+                if (timelapseDimScreenDismissed) {
+                    timelapseDimScreenDismissed = false
+                }
+            }
+        }
+    }
+    DisposableEffect(renderer) {
+        onDispose {
+            if (skyHyperlapseRestoreState != null) {
+                restoreSkyHyperlapseEnvironment()
+            }
+        }
+    }
     LaunchedEffect(renderer) {
         renderer.freezeFrameEnabled = freezeFrameEnabled
     }

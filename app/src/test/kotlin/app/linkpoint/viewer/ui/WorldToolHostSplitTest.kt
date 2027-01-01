@@ -160,6 +160,19 @@ class WorldToolHostSplitTest {
         assertEquals(448.dp, computeWorldActionSheetMaxHeight(800.dp))
         assertEquals(240.dp, computeWorldActionSheetMaxHeight(300.dp))
         assertEquals(420.dp, computeWorldActionSheetMaxHeight(0.dp))
+
+        // Short viewports never exceed windowHeight minus top/bottom margins.
+        for (shortHeight in listOf(20.dp, 160.dp, 200.dp, 240.dp, 260.dp, 280.dp, 360.dp)) {
+            val maxSheetHeight = computeWorldActionSheetMaxHeight(shortHeight)
+            assertTrue(
+                "Expected maxSheetHeight ($maxSheetHeight) <= windowHeight ($shortHeight)",
+                maxSheetHeight <= shortHeight,
+            )
+            assertTrue(
+                "Expected maxSheetHeight ($maxSheetHeight) <= windowHeight - 32dp (${(shortHeight - 32.dp).coerceAtLeast(0.dp)})",
+                maxSheetHeight <= (shortHeight - 32.dp).coerceAtLeast(0.dp),
+            )
+        }
     }
 
     @Test

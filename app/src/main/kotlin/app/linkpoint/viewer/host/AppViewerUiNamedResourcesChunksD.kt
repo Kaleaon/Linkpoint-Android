@@ -212,6 +212,8 @@ internal fun resolveStringResChunk21(name: String): Int = when (name) {
     "world_lsl_script_editor_status_save_failed" -> R.string.world_lsl_script_editor_status_save_failed
     "world_lsl_script_editor_undo" -> R.string.world_lsl_script_editor_undo
     "world_lsl_script_editor_unsaved_changes" -> R.string.world_lsl_script_editor_unsaved_changes
+    "world_map_double_tap_teleport_summary" -> R.string.world_map_double_tap_teleport_summary
+    "world_map_double_tap_teleport_title" -> R.string.world_map_double_tap_teleport_title
     "world_map_sim_status_offline" -> R.string.world_map_sim_status_offline
     "world_map_sim_status_online" -> R.string.world_map_sim_status_online
     "world_object_fallback_name" -> R.string.world_object_fallback_name
@@ -222,14 +224,10 @@ internal fun resolveStringResChunk21(name: String): Int = when (name) {
     "world_oxp_backup_badge_blocked" -> R.string.world_oxp_backup_badge_blocked
     "world_oxp_backup_badge_full" -> R.string.world_oxp_backup_badge_full
     "world_oxp_backup_badge_partial" -> R.string.world_oxp_backup_badge_partial
-    "world_oxp_backup_cancelled_summary" -> R.string.world_oxp_backup_cancelled_summary
     "world_oxp_backup_completed_summary" -> R.string.world_oxp_backup_completed_summary
     "world_oxp_backup_completed_with_skips" -> R.string.world_oxp_backup_completed_with_skips
     "world_oxp_backup_deny_not_creator" -> R.string.world_oxp_backup_deny_not_creator
     "world_oxp_backup_failed_downloads_detail" -> R.string.world_oxp_backup_failed_downloads_detail
-    "world_oxp_backup_failed_summary" -> R.string.world_oxp_backup_failed_summary
-    "world_oxp_backup_interrupted_summary" -> R.string.world_oxp_backup_interrupted_summary
-    "world_oxp_backup_limit_exceeded_summary" -> R.string.world_oxp_backup_limit_exceeded_summary
     "world_oxp_backup_summary_counts" -> R.string.world_oxp_backup_summary_counts
     "world_oxp_import_badge_full_permitted" -> R.string.world_oxp_import_badge_full_permitted
     "world_oxp_import_cancelled_summary" -> R.string.world_oxp_import_cancelled_summary
@@ -248,6 +246,7 @@ internal fun resolveStringResChunk21(name: String): Int = when (name) {
     "world_physics_shapes_title" -> R.string.world_physics_shapes_title
     "world_places_action_delete" -> R.string.world_places_action_delete
     "world_pose_stand_auto_stand" -> R.string.world_pose_stand_auto_stand
+    "world_poser_modified_badge_legend" -> R.string.world_poser_modified_badge_legend
     "world_posture_controls_cd" -> R.string.world_posture_controls_cd
     "world_quick_prefs_audio_master_mute" -> R.string.world_quick_prefs_audio_master_mute
     "world_quick_prefs_avatar_nameplate_mode_briefly" -> R.string.world_quick_prefs_avatar_nameplate_mode_briefly
@@ -272,6 +271,7 @@ internal fun resolveStringResChunk21(name: String): Int = when (name) {
     "world_quick_prefs_pointat_private_title" -> R.string.world_quick_prefs_pointat_private_title
     "world_quick_prefs_pointat_show_beam_summary" -> R.string.world_quick_prefs_pointat_show_beam_summary
     "world_quick_prefs_pointat_show_beam_title" -> R.string.world_quick_prefs_pointat_show_beam_title
+    "world_quick_prefs_section_pose_stand" -> R.string.world_quick_prefs_section_pose_stand
     "world_quick_prefs_sky_preset_custom" -> R.string.world_quick_prefs_sky_preset_custom
     "world_quick_prefs_sky_preset_golden_hour" -> R.string.world_quick_prefs_sky_preset_golden_hour
     "world_quick_prefs_sky_preset_midday" -> R.string.world_quick_prefs_sky_preset_midday

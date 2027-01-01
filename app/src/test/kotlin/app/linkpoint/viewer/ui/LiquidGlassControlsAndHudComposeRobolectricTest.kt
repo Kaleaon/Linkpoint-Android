@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +57,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.icons.filled.CameraAlt
 import app.linkpoint.viewer.theme.resolveFrostedInsetBorder
 import app.linkpoint.viewer.ui.components.FROSTED_TEXT_FIELD_WELL_TAG
 import app.linkpoint.viewer.ui.components.FrostedControlSurfaceMode
@@ -902,21 +902,21 @@ class LiquidGlassControlsAndHudComposeRobolectricTest {
 
         val standaloneButtonCacheCount = collectSubtreeModifierNames(
             composeRule.onNodeWithTag("gated_outlined_btn").fetchSemanticsNode(),
-        ).count { it == "DrawWithCacheElement" }
+        ).count { it == "LiquidGlassSurfaceElement" }
         val standaloneFilterChipCacheCount = collectSubtreeModifierNames(
             composeRule.onNodeWithTag("gated_filter_chip").fetchSemanticsNode(),
-        ).count { it == "DrawWithCacheElement" }
+        ).count { it == "LiquidGlassSurfaceElement" }
         val standaloneAssistChipCacheCount = collectSubtreeModifierNames(
             composeRule.onNodeWithTag("gated_assist_chip").fetchSemanticsNode(),
-        ).count { it == "DrawWithCacheElement" }
+        ).count { it == "LiquidGlassSurfaceElement" }
         val standaloneIconBtnCacheCount = collectSubtreeModifierNames(
             composeRule.onNodeWithTag("gated_tonal_icon_btn").fetchSemanticsNode(),
-        ).count { it == "DrawWithCacheElement" }
+        ).count { it == "LiquidGlassSurfaceElement" }
 
-        assertTrue("Standalone outlined button should attach liquidGlassSurface DrawWithCacheElement", standaloneButtonCacheCount > 0)
-        assertTrue("Standalone filter chip should attach liquidGlassSurface DrawWithCacheElement", standaloneFilterChipCacheCount > 0)
-        assertTrue("Standalone assist chip should attach liquidGlassSurface DrawWithCacheElement", standaloneAssistChipCacheCount > 0)
-        assertTrue("Standalone tonal icon button should attach liquidGlassSurface DrawWithCacheElement", standaloneIconBtnCacheCount > 0)
+        assertTrue("Standalone outlined button should attach LiquidGlassSurfaceElement", standaloneButtonCacheCount > 0)
+        assertTrue("Standalone filter chip should attach LiquidGlassSurfaceElement", standaloneFilterChipCacheCount > 0)
+        assertTrue("Standalone assist chip should attach LiquidGlassSurfaceElement", standaloneAssistChipCacheCount > 0)
+        assertTrue("Standalone tonal icon button should attach LiquidGlassSurfaceElement", standaloneIconBtnCacheCount > 0)
 
         // 2. Nested (LocalFrostedBackdropHost = true): all four controls skip Liquid Glass shaders
         composeRule.runOnUiThread { inFrostedHost = true }
@@ -938,32 +938,32 @@ class LiquidGlassControlsAndHudComposeRobolectricTest {
 
         val nestedButtonCacheCount = collectSubtreeModifierNames(
             composeRule.onNodeWithTag("gated_outlined_btn").fetchSemanticsNode(),
-        ).count { it == "DrawWithCacheElement" }
+        ).count { it == "LiquidGlassSurfaceElement" }
         val nestedFilterChipCacheCount = collectSubtreeModifierNames(
             composeRule.onNodeWithTag("gated_filter_chip").fetchSemanticsNode(),
-        ).count { it == "DrawWithCacheElement" }
+        ).count { it == "LiquidGlassSurfaceElement" }
         val nestedAssistChipCacheCount = collectSubtreeModifierNames(
             composeRule.onNodeWithTag("gated_assist_chip").fetchSemanticsNode(),
-        ).count { it == "DrawWithCacheElement" }
+        ).count { it == "LiquidGlassSurfaceElement" }
         val nestedIconBtnModifiers = collectSubtreeModifierNames(
             composeRule.onNodeWithTag("gated_tonal_icon_btn").fetchSemanticsNode(),
         )
-        val nestedIconBtnCacheCount = nestedIconBtnModifiers.count { it == "DrawWithCacheElement" }
+        val nestedIconBtnCacheCount = nestedIconBtnModifiers.count { it == "LiquidGlassSurfaceElement" }
 
         assertTrue(
-            "Nested outlined button must remove liquidGlassSurface DrawWithCacheElement ($nestedButtonCacheCount vs $standaloneButtonCacheCount)",
+            "Nested outlined button must remove LiquidGlassSurfaceElement ($nestedButtonCacheCount vs $standaloneButtonCacheCount)",
             nestedButtonCacheCount < standaloneButtonCacheCount,
         )
         assertTrue(
-            "Nested filter chip must remove liquidGlassSurface DrawWithCacheElement ($nestedFilterChipCacheCount vs $standaloneFilterChipCacheCount)",
+            "Nested filter chip must remove LiquidGlassSurfaceElement ($nestedFilterChipCacheCount vs $standaloneFilterChipCacheCount)",
             nestedFilterChipCacheCount < standaloneFilterChipCacheCount,
         )
         assertTrue(
-            "Nested assist chip must remove liquidGlassSurface DrawWithCacheElement ($nestedAssistChipCacheCount vs $standaloneAssistChipCacheCount)",
+            "Nested assist chip must remove LiquidGlassSurfaceElement ($nestedAssistChipCacheCount vs $standaloneAssistChipCacheCount)",
             nestedAssistChipCacheCount < standaloneAssistChipCacheCount,
         )
         assertTrue(
-            "Nested tonal icon button must remove liquidGlassSurface DrawWithCacheElement ($nestedIconBtnCacheCount vs $standaloneIconBtnCacheCount)",
+            "Nested tonal icon button must remove LiquidGlassSurfaceElement ($nestedIconBtnCacheCount vs $standaloneIconBtnCacheCount)",
             nestedIconBtnCacheCount < standaloneIconBtnCacheCount,
         )
         assertTrue(
@@ -1208,7 +1208,7 @@ class LiquidGlassControlsAndHudComposeRobolectricTest {
         )
         val standaloneDefaultCacheCount = collectSubtreeModifierNames(
             composeRule.onNodeWithTag("default_tonal_icon").fetchSemanticsNode(),
-        ).count { it == "DrawWithCacheElement" }
+        ).count { it == "LiquidGlassSurfaceElement" }
 
         assertFalse(
             "Standalone active frosted ThemedHudIconButton must not stack an explicit Border modifier",
@@ -1226,8 +1226,8 @@ class LiquidGlassControlsAndHudComposeRobolectricTest {
             "Recessed ThemedHudIconButton must keep its explicit Border modifier under frosted glass",
             standaloneRecessedModifiers.any { it.contains("Border", ignoreCase = true) },
         )
-        assertTrue(standaloneActiveModifiers.count { it == "DrawWithCacheElement" } > 0)
-        assertTrue(standaloneZenModifiers.count { it == "DrawWithCacheElement" } > 0)
+        assertTrue(standaloneActiveModifiers.count { it == "LiquidGlassSurfaceElement" } > 0)
+        assertTrue(standaloneZenModifiers.count { it == "LiquidGlassSurfaceElement" } > 0)
         assertTrue(standaloneDefaultCacheCount > 0)
 
         val _ = composeRule.onNodeWithTag("hud_icon_active")
@@ -1274,11 +1274,11 @@ class LiquidGlassControlsAndHudComposeRobolectricTest {
             nestedDefaultModifiers.any { it.contains("Border", ignoreCase = true) },
         )
         assertTrue(
-            nestedActiveModifiers.count { it == "DrawWithCacheElement" } <
-                standaloneActiveModifiers.count { it == "DrawWithCacheElement" },
+            nestedActiveModifiers.count { it == "LiquidGlassSurfaceElement" } <
+                standaloneActiveModifiers.count { it == "LiquidGlassSurfaceElement" },
         )
         assertTrue(
-            nestedDefaultModifiers.count { it == "DrawWithCacheElement" } < standaloneDefaultCacheCount,
+            nestedDefaultModifiers.count { it == "LiquidGlassSurfaceElement" } < standaloneDefaultCacheCount,
         )
 
         // 3. Glass disabled fallback: explicit border is restored on HUD buttons.

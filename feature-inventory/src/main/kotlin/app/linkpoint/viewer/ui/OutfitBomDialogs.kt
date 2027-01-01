@@ -133,8 +133,11 @@ fun SaveOutfitDialogHost(
                 } catch (e: Exception) {
                     onStatus(
                         OutfitStatusMessage(
-                            text = e.message?.takeIf { it.isNotBlank() }
-                                ?: context.getString(UiComponentsR.string.settings_outfits_save_failed),
+                            text = e.toUserFacingError(
+                                context = context,
+                                fallbackResId = UiComponentsR.string.settings_outfits_save_failed,
+                                logTag = "OutfitBomDialogs",
+                            ),
                             isError = true,
                         ),
                     )
@@ -279,13 +282,6 @@ fun RenameOutfitDialog(
                 .testTag("rename_outfit_name_input"),
         )
     }
-}
-
-enum class AttachmentPointFilter {
-    ALL,
-    FREE_ONLY,
-    OCCUPIED,
-    HUD,
 }
 
 /**
@@ -869,11 +865,11 @@ fun BomWearablesStatusCard(
                 ) {
                     if (isSyncActive) {
                         CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
-                        Spacer(Modifier.size(6.dp))
+                        Spacer(Modifier.size(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(ViewerResourceBridge.stringResByName("settings_outfit_bom_dialogs_rebaking", "Rebaking…")))
                     } else {
                         Icon(LinkpointIcons.Action.AutoFix, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.size(6.dp))
+                        Spacer(Modifier.size(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(ViewerResourceBridge.stringResByName("settings_outfit_bom_dialogs_rebake", "Rebake")))
                     }
                 }

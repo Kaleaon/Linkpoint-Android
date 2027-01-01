@@ -6,9 +6,11 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AssetUploadResult
 import app.linkpoint.viewer.MemoryTrimTier
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SnapshotCapture
+import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotJ2kPayload
 import app.linkpoint.viewer.world.SnapshotResolution
 import kotlinx.coroutines.CancellationException
@@ -285,8 +287,8 @@ class SnapshotPreviewFlowTest {
         assertFalse("User-facing strings must not expose raw NewFileAgentInventory token", stringsSrc.contains("NewFileAgentInventory"))
 
         // WorldScreen wiring: triggerUploadSnapshotToSl opens preview sheet instead of immediate uploadTexture
-        val triggerUploadStart = worldSrc.indexOf("fun triggerUploadSnapshotToSl()")
-        val retakeStart = worldSrc.indexOf("fun retakeSnapshotPreview()")
+        val triggerUploadStart = worldSrc.indexOf("fun WorldScreenState.triggerUploadSnapshotToSl()")
+        val retakeStart = worldSrc.indexOf("fun WorldScreenState.retakeSnapshotPreview()")
         assertTrue(triggerUploadStart >= 0 && retakeStart > triggerUploadStart)
         val triggerUploadBody = worldSrc.substring(triggerUploadStart, retakeStart)
         assertFalse(
@@ -605,6 +607,46 @@ class SnapshotPreviewFlowTest {
         assertEquals(
             listOf("markPending", "clearStudio"),
             events,
+        )
+    }
+
+    @Test
+    fun resolveMotionPhotoSummaryResReturnsDeterministicReasonWhenDisabled() {
+        assertEquals(
+            R.string.snapshot_preview_motion_photo_summary,
+            resolveMotionPhotoSummaryRes(
+                exportAnimatedWebp = false,
+                effectiveFormat = SnapshotFormat.JPEG,
+            ),
+        )
+        assertEquals(
+            R.string.snapshot_preview_motion_photo_summary,
+            resolveMotionPhotoSummaryRes(
+                exportAnimatedWebp = false,
+                effectiveFormat = SnapshotFormat.ULTRA_HDR,
+            ),
+        )
+        assertEquals(
+            R.string.snapshot_preview_motion_photo_disabled_png,
+            resolveMotionPhotoSummaryRes(
+                exportAnimatedWebp = false,
+                effectiveFormat = SnapshotFormat.PNG,
+            ),
+        )
+        assertEquals(
+            R.string.snapshot_preview_motion_photo_disabled_animated_webp,
+            resolveMotionPhotoSummaryRes(
+                exportAnimatedWebp = true,
+                effectiveFormat = SnapshotFormat.JPEG,
+            ),
+        )
+        // Deterministic precedence when both Animated WebP and PNG are active.
+        assertEquals(
+            R.string.snapshot_preview_motion_photo_disabled_animated_webp,
+            resolveMotionPhotoSummaryRes(
+                exportAnimatedWebp = true,
+                effectiveFormat = SnapshotFormat.PNG,
+            ),
         )
     }
 }

@@ -479,6 +479,12 @@ data class ParcelInfo(
     val simWideTotalPrims: Int? = null,
     /** Region parcel prim bonus multiplier (`ParcelData.ParcelPrimBonus`, e.g., `1.0f` or `2.0f`). */
     val parcelPrimBonus: Float? = null,
+    /**
+     * Parcel EEP environment version from `ParcelEnvironmentBlock.ParcelEnvironmentVersion`:
+     * `>= 0` indicates a custom parcel override, `-1` indicates inheritance from region environment,
+     * and `null` indicates the simulator did not report a version.
+     */
+    val parcelEnvironmentVersion: Int? = null,
 ) {
     /**
      * Effective remaining prim capacity for this parcel:

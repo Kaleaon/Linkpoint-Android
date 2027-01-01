@@ -17,6 +17,7 @@
     <string name="enum_build_studio_tab_array">配列</string>
     <string name="enum_build_studio_tab_create">作成</string>
     <string name="enum_build_studio_tab_features">機能</string>
+    <string name="enum_build_studio_tab_particles">パーティクル</string>
     <string name="enum_build_studio_tab_shape">形状</string>
     <string name="enum_gamepad_preset_sl_camera_orbit">SLカメラ＆フライカム</string>
     <string name="enum_gamepad_preset_sl_camera_orbit_summary">左スティック：移動と旋回、十字キー：カメラ周回、LT/RT：ズーム、LB：座る/立つ、RB：マウスルック、R3：カメラリセット</string>
@@ -200,6 +201,12 @@
     <string name="quick_routine_battery_saver_step_1">描画距離 64 m</string>
     <string name="quick_routine_battery_saver_step_2">ミニマップを非表示</string>
     <string name="quick_routine_battery_saver_summary">低グラフィック設定、描画距離64m、ミニマップ非表示</string>
+    <string name="quick_routine_charger_restore_name">充電時リストア</string>
+    <string name="quick_routine_charger_restore_step_0">3D再開・自動FPS・バランス</string>
+    <string name="quick_routine_charger_restore_step_1">描画距離 128 m</string>
+    <string name="quick_routine_charger_restore_step_2">ミニマップを表示</string>
+    <string name="quick_routine_charger_restore_step_3">中画質</string>
+    <string name="quick_routine_charger_restore_summary">3D描画再開、中画質、自動FPS、バランスデータ節約、描画距離128m</string>
     <string name="quick_routine_club_arrival_name">クラブ到着</string>
     <string name="quick_routine_club_arrival_step_0">オンラインステータス</string>
     <string name="quick_routine_club_arrival_step_1">会場グラフィック</string>
@@ -210,6 +217,16 @@
     <string name="quick_routine_commute_mode_step_1">低グラフィック</string>
     <string name="quick_routine_commute_mode_step_2">音声読み上げを有効化</string>
     <string name="quick_routine_commute_mode_summary">運転向けに離席ステータス、低グラフィック、音声読み上げを設定します</string>
+    <string name="quick_routine_critical_3d_pause_name">緊急3D一時停止</string>
+    <string name="quick_routine_critical_3d_pause_step_0">3D一時停止・24 FPS・ウルトラ節約</string>
+    <string name="quick_routine_critical_3d_pause_step_1">描画距離 32 m</string>
+    <string name="quick_routine_critical_3d_pause_step_2">ミニマップを非表示</string>
+    <string name="quick_routine_critical_3d_pause_summary">ポケットモードで3D描画を一時停止、上限24FPS、ウルトラデータ節約、描画距離32m</string>
+    <string name="quick_routine_low_battery_endurance_name">低バッテリー省電力</string>
+    <string name="quick_routine_low_battery_endurance_step_0">低画質・30 FPS・厳格データ節約</string>
+    <string name="quick_routine_low_battery_endurance_step_1">描画距離 64 m</string>
+    <string name="quick_routine_low_battery_endurance_step_2">ミニマップを非表示</string>
+    <string name="quick_routine_low_battery_endurance_summary">低画質、描画距離64m、上限30FPS、厳格データ節約</string>
     <string name="quick_routine_photo_studio_step_2">エディトリアルポーズ</string>
     <string name="quick_routine_photo_studio_step_3">快晴の天気</string>
     <string name="quick_routine_privacy_shield_name">プライバシー保護</string>
@@ -367,6 +384,7 @@
     <string name="shell_subview_build_contents_short">中身</string>
     <string name="shell_subview_build_create_short">作成</string>
     <string name="shell_subview_build_features_short">機能</string>
+    <string name="shell_subview_build_particles_short">粒子</string>
     <string name="shell_subview_build_perms_short">権限</string>
     <string name="shell_subview_build_shape_short">形状</string>
     <string name="shell_subview_build_texture_short">テクス</string>
@@ -387,6 +405,7 @@
     <string name="shell_subview_offline_grid_status">状態</string>
     <string name="shell_subview_outfits_appearance_short">容姿</string>
     <string name="shell_subview_parcel_access_short">入室</string>
+    <string name="shell_subview_parcel_environment_short">環境</string>
     <string name="shell_subview_parcel_estate_short">領地</string>
     <string name="shell_subview_parcel_experiences_short">体験</string>
     <string name="shell_subview_parcel_general_short">全般</string>

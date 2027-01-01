@@ -14,8 +14,14 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.PaintingStyle
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -28,6 +34,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -40,13 +47,18 @@ import app.linkpoint.viewer.theme.LcarsChromeTokens
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SkinProgressStyle
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.resolveHighContrastHairlineWidth
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -54,6 +66,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.roundToInt
+import androidx.compose.ui.graphics.Canvas as ComposeCanvas
 
 @RunWith(RobolectricTestRunner::class)
 class SkinProgressStyleParityComposeRobolectricTest {
@@ -71,6 +84,7 @@ class SkinProgressStyleParityComposeRobolectricTest {
         SkinProgressStyle.SEGMENTED_BLOCKS -> SEGMENTED_BLOCKS_LINEAR_PROGRESS_TAG
         SkinProgressStyle.SEGMENTED_PILLS -> SEGMENTED_PILLS_LINEAR_PROGRESS_TAG
         SkinProgressStyle.CHAMFERED_HUD -> CHAMFERED_HUD_LINEAR_PROGRESS_TAG
+        SkinProgressStyle.STARGATE_CHEVRONS -> STARGATE_CHEVRONS_LINEAR_PROGRESS_TAG
         SkinProgressStyle.HAIRLINE_RULE -> HAIRLINE_RULE_LINEAR_PROGRESS_TAG
         SkinProgressStyle.SHARP_BLOCK -> SHARP_BLOCK_LINEAR_PROGRESS_TAG
         SkinProgressStyle.GLASS_SPECULAR -> GLASS_SPECULAR_LINEAR_PROGRESS_TAG
@@ -84,6 +98,7 @@ class SkinProgressStyleParityComposeRobolectricTest {
         SkinProgressStyle.SEGMENTED_BLOCKS -> SEGMENTED_BLOCKS_CIRCULAR_PROGRESS_TAG
         SkinProgressStyle.SEGMENTED_PILLS -> SEGMENTED_PILLS_CIRCULAR_PROGRESS_TAG
         SkinProgressStyle.CHAMFERED_HUD -> CHAMFERED_HUD_CIRCULAR_PROGRESS_TAG
+        SkinProgressStyle.STARGATE_CHEVRONS -> STARGATE_CHEVRONS_CIRCULAR_PROGRESS_TAG
         SkinProgressStyle.HAIRLINE_RULE -> HAIRLINE_RULE_CIRCULAR_PROGRESS_TAG
         SkinProgressStyle.SHARP_BLOCK -> SHARP_BLOCK_CIRCULAR_PROGRESS_TAG
         SkinProgressStyle.GLASS_SPECULAR -> GLASS_SPECULAR_CIRCULAR_PROGRESS_TAG
@@ -102,7 +117,7 @@ class SkinProgressStyleParityComposeRobolectricTest {
             NavChrome.PIP_BOY to SkinProgressStyle.SEGMENTED_BLOCKS,
             NavChrome.LCARS_SPLIT_FRAME to SkinProgressStyle.SEGMENTED_PILLS,
             NavChrome.CYBERPUNK to SkinProgressStyle.CHAMFERED_HUD,
-            NavChrome.STARGATE_COMMAND to SkinProgressStyle.CHAMFERED_HUD,
+            NavChrome.STARGATE_COMMAND to SkinProgressStyle.STARGATE_CHEVRONS,
             NavChrome.SWISS_GRID to SkinProgressStyle.HAIRLINE_RULE,
             NavChrome.LEFT_RAIL to SkinProgressStyle.HAIRLINE_RULE,
             NavChrome.BOTTOM_EDITORIAL to SkinProgressStyle.HAIRLINE_RULE,
@@ -330,6 +345,7 @@ class SkinProgressStyleParityComposeRobolectricTest {
             LayoutPacks.LIQUID_GLASS,
             LayoutPacks.TERMINAL,
             LayoutPacks.SWISS,
+            LayoutPacks.STARGATE,
             LayoutPacks.COMPACT,
         )
         for (pack in highContrastPacks) {
@@ -762,5 +778,523 @@ class SkinProgressStyleParityComposeRobolectricTest {
         val cropped = Bitmap.createBitmap(fullBitmap, left, top, width, height)
         fullBitmap.recycle()
         return cropped
+    }
+
+    @Test
+    fun hairlineRuleProgressEnforces2dpHighContrastStrokeFloor() {
+        assertEquals(1.dp, resolveHighContrastHairlineWidth(highContrast = false, baseWidth = 1.dp))
+        assertEquals(2.dp, resolveHighContrastHairlineWidth(highContrast = true, baseWidth = 1.dp))
+        assertEquals(2.dp, resolveHighContrastHairlineWidth(highContrast = true, baseWidth = 1.5.dp))
+        assertEquals(3.dp, resolveHighContrastHairlineWidth(highContrast = true, baseWidth = 3.dp))
+
+        var currentPack by mutableStateOf<LayoutPack>(LayoutPacks.SWISS)
+        var localHighContrast by mutableStateOf(false)
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("material_design_light"),
+                layout = currentPack,
+                highContrastOverride = false,
+            ) {
+                capturedLook = LocalLinkpointLook.current
+                CompositionLocalProvider(LocalHighContrastEnabled provides localHighContrast) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                        ThemedLinearProgressIndicator(
+                            progress = { 0.5f },
+                            modifier = Modifier.fillMaxWidth().testTag("hc_hairline_linear"),
+                        )
+                        ThemedCircularProgressIndicator(
+                            progress = { 0.5f },
+                            modifier = Modifier.testTag("hc_hairline_circular"),
+                        )
+                    }
+                }
+            }
+        }
+
+        val hairlinePacks = listOf(LayoutPacks.SWISS, LayoutPacks.RULE_RAIL, LayoutPacks.PRESS)
+        for (pack in hairlinePacks) {
+            composeRule.runOnUiThread {
+                currentPack = pack
+                localHighContrast = false
+            }
+            composeRule.waitForIdle()
+
+            val look = requireNotNull(capturedLook)
+            assertEquals(1.dp, look.controlBorderWidth)
+            val stdLinearStrokes = recordCanvasStrokeWidths(
+                tag = HAIRLINE_RULE_LINEAR_PROGRESS_TAG,
+                size = Size(240f, 10f),
+            )
+            assertEquals(
+                "${pack.key} standard linear hairline ticks must draw at 1px (@ 1x density)",
+                listOf(1f, 1f),
+                stdLinearStrokes.lineStrokeWidths,
+            )
+            val stdCircularStrokes = recordCanvasStrokeWidths(
+                tag = HAIRLINE_RULE_CIRCULAR_PROGRESS_TAG,
+                size = Size(40f, 40f),
+            )
+            assertEquals(
+                "${pack.key} standard circular hairline ring must draw at 1px (@ 1x density)",
+                listOf(1f),
+                stdCircularStrokes.circleStrokeWidths,
+            )
+            assertEquals(
+                "${pack.key} standard circular hairline ticks must draw at 1px (@ 1x density)",
+                listOf(1f, 1f, 1f, 1f),
+                stdCircularStrokes.lineStrokeWidths,
+            )
+
+            composeRule.runOnUiThread { localHighContrast = true }
+            composeRule.waitForIdle()
+
+            val hcLinearStrokes = recordCanvasStrokeWidths(
+                tag = HAIRLINE_RULE_LINEAR_PROGRESS_TAG,
+                size = Size(240f, 10f),
+            )
+            assertEquals(
+                "${pack.key} High Contrast linear hairline ticks must enforce 2.dp (2px @ 1x) floor",
+                listOf(2f, 2f),
+                hcLinearStrokes.lineStrokeWidths,
+            )
+            val hcCircularStrokes = recordCanvasStrokeWidths(
+                tag = HAIRLINE_RULE_CIRCULAR_PROGRESS_TAG,
+                size = Size(40f, 40f),
+            )
+            assertEquals(
+                "${pack.key} High Contrast circular hairline ring must enforce 2.dp (2px @ 1x) floor",
+                listOf(2f),
+                hcCircularStrokes.circleStrokeWidths,
+            )
+            assertEquals(
+                "${pack.key} High Contrast circular hairline ticks must enforce 2.dp (2px @ 1x) floor",
+                listOf(2f, 2f, 2f, 2f),
+                hcCircularStrokes.lineStrokeWidths,
+            )
+        }
+    }
+
+    @Test
+    fun stargateChevronsProgressRenders7LinearSegmentsAnd7RadialTicksWhileCyberpunkKeepsChamferedHud() {
+        var currentPack by mutableStateOf<LayoutPack>(LayoutPacks.STARGATE)
+        var highContrast by mutableStateOf(false)
+        var reducedMotion by mutableStateOf(false)
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        var progressValue by mutableFloatStateOf(0.57f)
+        val palette = Palettes.ALL.first()
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalReduceMotionPreference provides reducedMotion,
+                LocalLayoutDirection provides layoutDirection,
+            ) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = currentPack,
+                    highContrastOverride = highContrast,
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                        ThemedLinearProgressIndicator(
+                            progress = { progressValue },
+                            modifier = Modifier.fillMaxWidth().testTag("stargate_lin_det"),
+                        )
+                        ThemedLinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth().testTag("stargate_lin_indet"),
+                        )
+                        ThemedCircularProgressIndicator(
+                            progress = { progressValue },
+                            modifier = Modifier.testTag("stargate_circ_det"),
+                        )
+                        ThemedCircularProgressIndicator(
+                            modifier = Modifier.testTag("stargate_circ_indet"),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Verify Stargate Command renders 7-chevron linear and 7-tick circular progress in LTR/RTL/HC/reduced-motion
+        val configs = listOf(
+            Triple(LayoutDirection.Ltr, false, false),
+            Triple(LayoutDirection.Rtl, true, true),
+        )
+        for ((dir, hc, rm) in configs) {
+            composeRule.runOnUiThread {
+                currentPack = LayoutPacks.STARGATE
+                layoutDirection = dir
+                highContrast = hc
+                reducedMotion = rm
+                progressValue = if (hc) 0.72f else 0.57f
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onAllNodesWithTag(STARGATE_CHEVRONS_LINEAR_PROGRESS_TAG, useUnmergedTree = true)
+                .assertCountEquals(2)
+            composeRule.onAllNodesWithTag(STARGATE_CHEVRONS_CIRCULAR_PROGRESS_TAG, useUnmergedTree = true)
+                .assertCountEquals(2)
+            val _ = composeRule.onNodeWithTag("stargate_lin_det").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("stargate_lin_indet").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("stargate_circ_det").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("stargate_circ_indet").assertIsDisplayed()
+
+            val expectedProgress = if (hc) 0.72f else 0.57f
+            assertEquals(
+                ProgressBarRangeInfo(current = expectedProgress, range = 0f..1f),
+                composeRule.onNodeWithTag("stargate_lin_det").fetchSemanticsNode()
+                    .config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+            )
+            assertEquals(
+                ProgressBarRangeInfo.Indeterminate,
+                composeRule.onNodeWithTag("stargate_lin_indet").fetchSemanticsNode()
+                    .config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+            )
+            assertEquals(
+                ProgressBarRangeInfo(current = expectedProgress, range = 0f..1f),
+                composeRule.onNodeWithTag("stargate_circ_det").fetchSemanticsNode()
+                    .config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+            )
+            assertEquals(
+                ProgressBarRangeInfo.Indeterminate,
+                composeRule.onNodeWithTag("stargate_circ_indet").fetchSemanticsNode()
+                    .config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+            )
+
+            // Verify linear draws 7 chevron fills (+ 7 borders = 14 paths) and circular draws 7 radial ticks
+            val linearPaths = recordCanvasPathCount(
+                tag = STARGATE_CHEVRONS_LINEAR_PROGRESS_TAG,
+                size = Size(240f, 12f),
+                layoutDirection = dir,
+            )
+            assertEquals(
+                "Stargate linear progress must draw 7 chevron fills + 7 borders (dir=$dir, hc=$hc)",
+                STARGATE_CHEVRON_COUNT * 2,
+                linearPaths,
+            )
+            val circularStrokes = recordCanvasStrokeWidths(
+                tag = STARGATE_CHEVRONS_CIRCULAR_PROGRESS_TAG,
+                size = Size(40f, 40f),
+            )
+            assertEquals(
+                "Stargate circular progress must draw 7 evenly spaced radial chevron ticks (dir=$dir, hc=$hc)",
+                STARGATE_CHEVRON_COUNT,
+                circularStrokes.lineStrokeWidths.size,
+            )
+            assertTrue(
+                "Stargate 12-o'clock primary chevron tick must be emphasized over secondary ticks",
+                circularStrokes.lineStrokeWidths.first() > circularStrokes.lineStrokeWidths.last(),
+            )
+        }
+
+        // Verify Cyberpunk stays on CHAMFERED_HUD with 10 chamfered blocks and 8 radial ticks
+        composeRule.runOnUiThread {
+            currentPack = LayoutPacks.CYBERPUNK
+            layoutDirection = LayoutDirection.Ltr
+            highContrast = false
+            reducedMotion = false
+            progressValue = 0.5f
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onAllNodesWithTag(CHAMFERED_HUD_LINEAR_PROGRESS_TAG, useUnmergedTree = true)
+            .assertCountEquals(2)
+        composeRule.onAllNodesWithTag(CHAMFERED_HUD_CIRCULAR_PROGRESS_TAG, useUnmergedTree = true)
+            .assertCountEquals(2)
+        val cyberCircularStrokes = recordCanvasStrokeWidths(
+            tag = CHAMFERED_HUD_CIRCULAR_PROGRESS_TAG,
+            size = Size(40f, 40f),
+        )
+        assertEquals(
+            "Cyberpunk circular progress must retain 8 radial ticks at 45-degree intervals",
+            8,
+            cyberCircularStrokes.lineStrokeWidths.size,
+        )
+    }
+
+    @Test
+    fun terminalSegmentedBlocksProgressUsesWireframeBordersAndSeparatesCircularArcs() {
+        val terminalPacks = listOf(LayoutPacks.TERMINAL, LayoutPacks.PIP_BOY)
+        val palettes = listOf(
+            Palettes.ALL.first { !it.light },
+            Palettes.ALL.first { it.light },
+        )
+        for (pack in terminalPacks) {
+            for (palette in palettes) {
+                for (highContrast in listOf(false, true)) {
+                    val scheme = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack, scheme, highContrast = highContrast)
+                    val look = LookResolver.resolve(pack, scheme, extra, highContrast = highContrast)
+                    val floor = ColorContrast.chromeFloor(highContrast)
+                    val ctx = "${pack.key}/${palette.key} highContrast=$highContrast"
+
+                    val linearBorderSeed = resolveSegmentedBlocksLinearBorderColor(
+                        look = look,
+                        colorScheme = scheme,
+                        trackOutline = extra.trackOutline,
+                    )
+                    assertEquals(
+                        "Terminal linear segmented progress must seed border from wireframeInactiveBorderColor for $ctx",
+                        look.wireframeInactiveBorderColor(scheme),
+                        linearBorderSeed,
+                    )
+                    val linearColors = resolveSkinProgressColors(
+                        colorScheme = scheme,
+                        specularHighlight = extra.specularHighlight,
+                        color = scheme.primary,
+                        trackColor = extra.trackFill,
+                        borderColor = linearBorderSeed,
+                        highContrast = highContrast,
+                        glassEnabled = false,
+                    )
+                    assertTrue(
+                        "Linear wireframe border vs track contrast must meet $floor for $ctx",
+                        ColorContrast.contrastRatio(linearColors.trackBorder, linearColors.trackFill) >= floor - 0.05,
+                    )
+                    assertTrue(
+                        "Linear wireframe border vs surface contrast must meet $floor for $ctx",
+                        ColorContrast.contrastRatio(linearColors.trackBorder, scheme.surface.copy(alpha = 1f)) >= floor - 0.05,
+                    )
+
+                    val circularBorderSeed = resolveSegmentedBlocksCircularBorderColor(
+                        look = look,
+                        colorScheme = scheme,
+                        trackColor = extra.trackFill,
+                        trackOutline = extra.trackOutline,
+                    )
+                    val circularColors = resolveSkinProgressColors(
+                        colorScheme = scheme,
+                        specularHighlight = extra.specularHighlight,
+                        color = scheme.primary,
+                        trackColor = extra.trackFill,
+                        borderColor = circularBorderSeed,
+                        highContrast = highContrast,
+                        glassEnabled = false,
+                    )
+                    assertTrue(
+                        "Circular active arc vs surface contrast must meet $floor for $ctx",
+                        ColorContrast.contrastRatio(circularColors.activeFill, scheme.surface.copy(alpha = 1f)) >= floor - 0.05,
+                    )
+                    assertTrue(
+                        "Circular inactive arc vs surface contrast must meet $floor for $ctx",
+                        ColorContrast.contrastRatio(circularColors.trackBorder, scheme.surface.copy(alpha = 1f)) >= floor - 0.05,
+                    )
+                    assertNotEquals(
+                        "Circular inactive arc color must remain distinct from activeFill for $ctx",
+                        circularColors.activeFill,
+                        circularColors.trackBorder,
+                    )
+                }
+            }
+        }
+
+        // Behavioral Compose draw check: verify rendered linear strokes and circular arcs use resolved wireframe colors
+        var activePack by mutableStateOf<LayoutPack>(LayoutPacks.TERMINAL)
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+        var capturedLinearColors by mutableStateOf<SkinProgressColors?>(null)
+        var capturedCircularColors by mutableStateOf<SkinProgressColors?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { !it.light },
+                layout = activePack,
+                highContrastOverride = false,
+            ) {
+                val look = LocalLinkpointLook.current
+                val cs = androidx.compose.material3.MaterialTheme.colorScheme
+                val lp = app.linkpoint.viewer.theme.LocalLinkpoint.current
+                capturedLook = look
+                capturedLinearColors = resolveSkinProgressColors(
+                    colorScheme = cs,
+                    specularHighlight = lp.specularHighlight,
+                    color = cs.primary,
+                    trackColor = lp.trackFill,
+                    borderColor = resolveSegmentedBlocksLinearBorderColor(look, cs, lp.trackOutline),
+                    highContrast = false,
+                    glassEnabled = false,
+                )
+                capturedCircularColors = resolveSkinProgressColors(
+                    colorScheme = cs,
+                    specularHighlight = lp.specularHighlight,
+                    color = cs.primary,
+                    trackColor = lp.trackFill,
+                    borderColor = resolveSegmentedBlocksCircularBorderColor(look, cs, lp.trackFill, lp.trackOutline),
+                    highContrast = false,
+                    glassEnabled = false,
+                )
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    ThemedLinearProgressIndicator(
+                        progress = { 0.5f },
+                        modifier = Modifier.fillMaxWidth().testTag("terminal_seg_linear"),
+                    )
+                    ThemedCircularProgressIndicator(
+                        progress = { 0.5f },
+                        modifier = Modifier.size(40.dp).testTag("terminal_seg_circular"),
+                    )
+                }
+            }
+        }
+
+        for (pack in terminalPacks) {
+            composeRule.runOnUiThread { activePack = pack }
+            composeRule.waitForIdle()
+            val expectedLinear = requireNotNull(capturedLinearColors)
+            val expectedCircular = requireNotNull(capturedCircularColors)
+            assertEquals(app.linkpoint.viewer.theme.ChromeProfile.TERMINAL_CRT, requireNotNull(capturedLook).chromeProfile)
+
+            val linearColorsDrawn = recordCanvasColors(
+                tag = SEGMENTED_BLOCKS_LINEAR_PROGRESS_TAG,
+                size = Size(240f, 12f),
+            )
+            assertTrue(
+                "${pack.key} linear segmented progress must stroke unfilled blocks with wireframe trackBorder",
+                linearColorsDrawn.rectStrokeColors.contains(expectedLinear.trackBorder),
+            )
+
+            val circularColorsDrawn = recordCanvasColors(
+                tag = SEGMENTED_BLOCKS_CIRCULAR_PROGRESS_TAG,
+                size = Size(40f, 40f),
+            )
+            assertTrue(
+                "${pack.key} circular segmented progress must draw active arcs with activeFill",
+                circularColorsDrawn.arcColors.contains(expectedCircular.activeFill),
+            )
+            assertTrue(
+                "${pack.key} circular segmented progress must draw inactive arcs with blended wireframe trackBorder",
+                circularColorsDrawn.arcColors.contains(expectedCircular.trackBorder),
+            )
+            assertNotEquals(expectedCircular.activeFill, expectedCircular.trackBorder)
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun recordCanvasPathCount(
+        tag: String,
+        size: Size,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+    ): Int {
+        val node = composeRule.onAllNodesWithTag(tag, useUnmergedTree = true)[0].fetchSemanticsNode()
+        val onDraw = node.layoutInfo.getModifierInfo().firstNotNullOfOrNull { info ->
+            val mod = info.modifier
+            if (mod.javaClass.simpleName != "DrawBehindElement") return@firstNotNullOfOrNull null
+            val onDrawField = mod.javaClass.declaredFields.firstOrNull { it.name == "onDraw" } ?: return@firstNotNullOfOrNull null
+            onDrawField.isAccessible = true
+            onDrawField.get(mod) as? (DrawScope.() -> Unit)
+        }
+        val drawBlock = requireNotNull(onDraw) {
+            "Expected DrawBehindElement on tag='$tag'"
+        }
+        var pathCount = 0
+        val delegate = ComposeCanvas(android.graphics.Canvas())
+        val recordingCanvas = object : ComposeCanvas by delegate {
+            override fun drawPath(path: androidx.compose.ui.graphics.Path, paint: Paint) {
+                pathCount += 1
+            }
+        }
+        CanvasDrawScope().draw(
+            density = Density(1f),
+            layoutDirection = layoutDirection,
+            canvas = recordingCanvas,
+            size = size,
+            block = drawBlock,
+        )
+        return pathCount
+    }
+
+    private data class RecordedCanvasColors(
+        val rectStrokeColors: List<Color>,
+        val arcColors: List<Color>,
+    )
+
+    @Suppress("UNCHECKED_CAST")
+    private fun recordCanvasColors(tag: String, size: Size): RecordedCanvasColors {
+        val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
+        val onDraw = node.layoutInfo.getModifierInfo().firstNotNullOfOrNull { info ->
+            val mod = info.modifier
+            if (mod.javaClass.simpleName != "DrawBehindElement") return@firstNotNullOfOrNull null
+            val onDrawField = mod.javaClass.declaredFields.firstOrNull { it.name == "onDraw" } ?: return@firstNotNullOfOrNull null
+            onDrawField.isAccessible = true
+            onDrawField.get(mod) as? (DrawScope.() -> Unit)
+        }
+        val drawBlock = requireNotNull(onDraw) {
+            "Expected DrawBehindElement on tag='$tag'"
+        }
+        val rectStrokeColors = mutableListOf<Color>()
+        val arcColors = mutableListOf<Color>()
+        val delegate = ComposeCanvas(android.graphics.Canvas())
+        val recordingCanvas = object : ComposeCanvas by delegate {
+            override fun drawRect(left: Float, top: Float, right: Float, bottom: Float, paint: Paint) {
+                if (paint.style == PaintingStyle.Stroke) {
+                    rectStrokeColors += paint.color
+                }
+            }
+
+            override fun drawArc(
+                left: Float,
+                top: Float,
+                right: Float,
+                bottom: Float,
+                startAngle: Float,
+                sweepAngle: Float,
+                useCenter: Boolean,
+                paint: Paint,
+            ) {
+                arcColors += paint.color
+            }
+        }
+        CanvasDrawScope().draw(
+            density = Density(1f),
+            layoutDirection = LayoutDirection.Ltr,
+            canvas = recordingCanvas,
+            size = size,
+            block = drawBlock,
+        )
+        return RecordedCanvasColors(
+            rectStrokeColors = rectStrokeColors,
+            arcColors = arcColors,
+        )
+    }
+
+    private data class RecordedCanvasStrokes(
+        val lineStrokeWidths: List<Float>,
+        val circleStrokeWidths: List<Float>,
+    )
+
+    @Suppress("UNCHECKED_CAST")
+    private fun recordCanvasStrokeWidths(tag: String, size: Size): RecordedCanvasStrokes {
+        val node = composeRule.onAllNodesWithTag(tag, useUnmergedTree = true)[0].fetchSemanticsNode()
+        val onDraw = node.layoutInfo.getModifierInfo().firstNotNullOfOrNull { info ->
+            val mod = info.modifier
+            if (mod.javaClass.simpleName != "DrawBehindElement") return@firstNotNullOfOrNull null
+            val onDrawField = mod.javaClass.declaredFields.firstOrNull { it.name == "onDraw" } ?: return@firstNotNullOfOrNull null
+            onDrawField.isAccessible = true
+            onDrawField.get(mod) as? (DrawScope.() -> Unit)
+        }
+        val drawBlock = requireNotNull(onDraw) {
+            "Expected DrawBehindElement on tag='$tag'"
+        }
+        val lineWidths = mutableListOf<Float>()
+        val circleWidths = mutableListOf<Float>()
+        val delegate = ComposeCanvas(android.graphics.Canvas())
+        val recordingCanvas = object : ComposeCanvas by delegate {
+            override fun drawLine(p1: Offset, p2: Offset, paint: Paint) {
+                lineWidths += paint.strokeWidth
+            }
+
+            override fun drawCircle(center: Offset, radius: Float, paint: Paint) {
+                circleWidths += paint.strokeWidth
+            }
+        }
+        CanvasDrawScope().draw(
+            density = Density(1f),
+            layoutDirection = LayoutDirection.Ltr,
+            canvas = recordingCanvas,
+            size = size,
+            block = drawBlock,
+        )
+        return RecordedCanvasStrokes(
+            lineStrokeWidths = lineWidths,
+            circleStrokeWidths = circleWidths,
+        )
     }
 }

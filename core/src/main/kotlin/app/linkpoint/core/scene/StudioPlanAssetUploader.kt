@@ -243,7 +243,24 @@ internal class StudioPlanAssetUploader(
         )
     }
 
-    private fun hasValidMaterialPayload(
+    internal fun hasTexturePayloadCandidate(
+        texId: UUID,
+        project: PrimforgeProject,
+    ): Boolean {
+        val bundled = project.assets[texId]
+        if (bundled != null && bundled.kind == PfsAssetKind.TEXTURE && bundled.bytes.isNotEmpty()) {
+            return true
+        }
+        val entry = session.localTextures.get(texId) ?: return false
+        val textureData = entry.textureData
+        val hasRawRgba = textureData.levels.isNotEmpty() &&
+            textureData.pixelFormat == TexturePixelFormat.RGBA8 &&
+            textureData.width > 0 &&
+            textureData.height > 0
+        return hasRawRgba || entry.pngBytes.isNotEmpty()
+    }
+
+    internal fun hasValidMaterialPayload(
         matId: UUID,
         project: PrimforgeProject,
     ): Boolean = matId in project.pbrMaterials || project.assets[matId]

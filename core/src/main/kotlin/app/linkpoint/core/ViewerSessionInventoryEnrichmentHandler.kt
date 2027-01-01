@@ -10,6 +10,7 @@ import app.linkpoint.core.ViewerSession.Companion.FT_SUITCASE
 import app.linkpoint.core.ViewerSession.Companion.extractAllLandmarks
 import app.linkpoint.core.ViewerSession.Companion.extractFavoriteLandmarks
 import app.linkpoint.core.inventory.MarketplaceListing
+import app.linkpoint.core.inventory.MarketplaceValidationReport
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.tools.ResolvedLandmark
@@ -599,6 +600,28 @@ internal suspend fun ViewerSession.associateMarketplaceListingImpl(
     directDeliveryDelegate.associateMarketplaceListing(listingId, listingFolderId, versionFolderId)
 }
 
+/** Creates a new inactive Marketplace listing for [listingFolderId] via `POST /listings`. */
+internal suspend fun ViewerSession.createMarketplaceListingImpl(
+    listingFolderId: UUID,
+    versionFolderId: UUID? = null,
+    title: String? = null,
+): MarketplaceListing = run {
+    directDeliveryDelegate.createMarketplaceListing(listingFolderId, versionFolderId, title)
+}
+
+/** Disassociates a Marketplace listing via `DELETE /listing/{id}` without modifying local inventory. */
+internal suspend fun ViewerSession.disassociateMarketplaceListingImpl(listingId: Int) {
+    directDeliveryDelegate.disassociateMarketplaceListing(listingId)
+}
+
+/** Runs recursive SLM compliance validation on [listingFolderId], hydrating unloaded subfolders as needed. */
+internal suspend fun ViewerSession.validateMarketplaceListingFolderImpl(
+    listingFolderId: UUID,
+    versionFolderId: UUID? = null,
+): MarketplaceValidationReport = run {
+    directDeliveryDelegate.validateMarketplaceListingFolder(listingFolderId, versionFolderId)
+}
+
 internal const val DEFAULT_INVENTORY_PATH_PANE_ID = "default"
 
 /**
@@ -717,5 +740,128 @@ internal fun ViewerSession.pinSubtreeFoldersForPrefetchLocked(
         if (fid != Messages.NULL_UUID && scopePins.add(fid)) {
             activeSubtreePrefetchPinCounts[fid] = (activeSubtreePrefetchPinCounts[fid] ?: 0) + 1
         }
+    }
+}
+
+private const val MAX_TRACKED_INVENTORY_CREATOR_IDS = 8_192
+
+internal fun ViewerSession.publishDerivedReceivedItemsCount() {
+    val effective = _inventory.value
+    val nextCount = effective.receivedItemsFolderId()?.let { effective.items[it]?.size ?: 0 } ?: 0
+    if (_receivedItemsCount.value != nextCount) {
+        _receivedItemsCount.value = nextCount
+    }
+}
+
+internal fun ViewerSession.publishDerivedInventoryCreatorNamesRevision() {
+    synchronized(creatorNamesPublishLock) {
+        val effective = _inventory.value
+        val knownNames = _knownNames.value
+        if (effective.items !== lastCreatorNamesItemsRef) {
+            trackedInventoryCreatorIds.clear()
+            trackedInventoryCreatorNames.clear()
+            var overflowed = false
+            outer@ for (folderItems in effective.items.values) {
+                for (item in folderItems) {
+                    val creatorId = item.creatorId
+                    if (creatorId == Messages.NULL_UUID) continue
+                    if (creatorId !in trackedInventoryCreatorIds) {
+                        if (trackedInventoryCreatorIds.size >= MAX_TRACKED_INVENTORY_CREATOR_IDS) {
+                            overflowed = true
+                            break@outer
+                        }
+                        val _ = trackedInventoryCreatorIds.add(creatorId)
+                    }
+                }
+            }
+            inventoryCreatorIdsOverflowed = overflowed
+            if (!overflowed) {
+                for (creatorId in trackedInventoryCreatorIds) {
+                    knownNames[creatorId]?.let { name ->
+                        trackedInventoryCreatorNames[creatorId] = name
+                    }
+                }
+            }
+            lastCreatorNamesItemsRef = effective.items
+            lastCreatorNamesKnownNamesRef = knownNames
+            return
+        }
+        if (knownNames === lastCreatorNamesKnownNamesRef) {
+            return
+        }
+        lastCreatorNamesKnownNamesRef = knownNames
+        if (inventoryCreatorIdsOverflowed) {
+            _inventoryCreatorNamesRevision.value = _inventoryCreatorNamesRevision.value + 1L
+            return
+        }
+        if (trackedInventoryCreatorIds.isEmpty()) {
+            if (trackedInventoryCreatorNames.isNotEmpty()) {
+                trackedInventoryCreatorNames.clear()
+            }
+            return
+        }
+        var relevantChanged = false
+        if (knownNames.size < trackedInventoryCreatorIds.size) {
+            for ((id, nextName) in knownNames) {
+                if (id in trackedInventoryCreatorIds && trackedInventoryCreatorNames[id] != nextName) {
+                    trackedInventoryCreatorNames[id] = nextName
+                    relevantChanged = true
+                }
+            }
+            val iterator = trackedInventoryCreatorNames.entries.iterator()
+            while (iterator.hasNext()) {
+                val entry = iterator.next()
+                if (entry.key !in knownNames) {
+                    iterator.remove()
+                    relevantChanged = true
+                }
+            }
+        } else {
+            for (creatorId in trackedInventoryCreatorIds) {
+                val nextName = knownNames[creatorId]
+                val prevName = trackedInventoryCreatorNames[creatorId]
+                if (nextName != prevName) {
+                    relevantChanged = true
+                    if (nextName != null) {
+                        trackedInventoryCreatorNames[creatorId] = nextName
+                    } else {
+                        val _ = trackedInventoryCreatorNames.remove(creatorId)
+                    }
+                }
+            }
+        }
+        if (relevantChanged) {
+            _inventoryCreatorNamesRevision.value = _inventoryCreatorNamesRevision.value + 1L
+        }
+    }
+}
+
+internal fun ViewerSession.resetInventoryStateForSessionReset(originBeforeReset: SessionOriginScope?) {
+    val snapshotBeforeReset = _inventory.value
+    if (snapshotBeforeReset.folders.isNotEmpty() || snapshotBeforeReset.items.isNotEmpty()) {
+        onBeforeInventoryReset?.invoke(InventoryResetSnapshot(snapshotBeforeReset, originBeforeReset))
+    }
+    updateInventoryState { _, index ->
+        index.clear()
+        folderChildrenIndex.clear()
+        folderParentIndex.clear()
+        folderAccessOrder.clear()
+        clearAllActiveInventoryPathsLocked()
+        activeSubtreePrefetchPinCounts.clear()
+        lastOpenedFolderId = null
+        folderIndexDirty = true
+        InventoryState()
+    }
+}
+
+internal fun ViewerSession.resetDerivedInventoryCountersAndCreatorNames() {
+    _receivedItemsCount.value = 0
+    synchronized(creatorNamesPublishLock) {
+        trackedInventoryCreatorIds.clear()
+        trackedInventoryCreatorNames.clear()
+        inventoryCreatorIdsOverflowed = false
+        lastCreatorNamesItemsRef = _inventory.value.items
+        lastCreatorNamesKnownNamesRef = _knownNames.value
+        _inventoryCreatorNamesRevision.value = 0L
     }
 }

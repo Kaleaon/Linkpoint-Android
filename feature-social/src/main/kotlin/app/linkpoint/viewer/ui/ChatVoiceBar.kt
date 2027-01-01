@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +46,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.voice.VoiceParticipant
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -283,7 +285,6 @@ fun ChatVoiceBar(
     val conferenceTarget by host.conferenceTarget.collectAsStateWithLifecycle()
     val groupTarget by host.groupTarget.collectAsStateWithLifecycle()
     val reducedMotion = rememberReducedMotionEnabled()
-
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val pack = LocalLinkpointLayout.current
@@ -295,7 +296,6 @@ fun ChatVoiceBar(
     val channelActionState by host.voiceActionCoordinator.channelState.collectAsStateWithLifecycle()
     val channelBusy = channelActionState.isBusy
     val busySwitchingLabel = stringResource(ViewerResourceBridge.stringResByName("voice_action_busy_switching", "Updating voice channel…"))
-
     fun joinSpatialIfIdle(listenOnlyJoin: Boolean) {
         if (!host.session.isConnected()) return
         if (listenOnlyJoin) {
@@ -384,6 +384,13 @@ fun ChatVoiceBar(
         directLabel = stringResource(FeatureSocialR.string.social_voice_chat_bar_channel_direct),
         groupLabel = stringResource(FeatureSocialR.string.social_voice_chat_bar_channel_group),
     )
+    val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
+    val showMusicIndicator = parcelAudioState.isAnyStreamActive ||
+        parcelAudioState.music == StreamStatus.ERROR ||
+        parcelAudioState.mediaStatus == StreamStatus.ERROR ||
+        parcelAudioState.meteredPaused
+    val parcelAudioError = parcelAudioState.music == StreamStatus.ERROR ||
+        parcelAudioState.mediaStatus == StreamStatus.ERROR
     val isSpeaking = isChatVoiceSpeaking(
         voiceState = voiceState,
         micMuted = micMuted,
@@ -649,6 +656,7 @@ fun ChatVoiceBar(
                 enabled = !moderatorMuted && (!channelBusy || !muteActionNeedsNetwork),
                 role = ThemedSurfaceRole.BADGE,
                 useDefaultBorder = false,
+                allowBorderlessInBrutalist = false,
                 containerColor = actionContainerColor,
                 contentColor = actionContentColor,
                 shape = look.chipShape,
@@ -687,6 +695,48 @@ fun ChatVoiceBar(
         }
     }
 
+    val musicIndicatorControl: @Composable () -> Unit = {
+        if (showMusicIndicator) {
+            val musicCd = stringResource(ViewerResourceBridge.stringResByName("shell_login_sound", "Sound"))
+            ThemedSurface(
+                onClick = onOpenControls,
+                role = ThemedSurfaceRole.BADGE,
+                useDefaultBorder = false,
+                allowBorderlessInBrutalist = false,
+                playInteractionSound = false,
+                containerColor = if (parcelAudioError) cs.errorContainer else cs.surfaceContainerHighest,
+                contentColor = if (parcelAudioError) cs.onErrorContainer else cs.primary,
+                shape = look.chipShape,
+                modifier = Modifier
+                    .defaultMinSize(
+                        minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                        minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+                    )
+                    .clip(look.chipShape)
+                    .semantics(mergeDescendants = true) {
+                        role = Role.Button
+                        contentDescription = musicCd
+                    }
+                    .testTag("chat_voice_bar_music_indicator"),
+            ) {
+                Box(
+                    modifier = Modifier.padding(
+                        horizontal = LocalLinkpointDensity.current.listSpacing,
+                        vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                    ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (parcelAudioError) LinkpointIcons.Status.Warning else LinkpointIcons.Media.AudioEqualizer,
+                        contentDescription = null,
+                        tint = LocalContentColor.current,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+    }
+
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         containerColor = cs.surfaceContainer,
@@ -713,6 +763,7 @@ fun ChatVoiceBar(
                     ) {
                         modeControl()
                         channelControl(Modifier.weight(1f), Alignment.CenterHorizontally)
+                        musicIndicatorControl()
                         primaryActionControl()
                     }
                 } else {
@@ -728,6 +779,7 @@ fun ChatVoiceBar(
                             itemVerticalAlignment = Alignment.CenterVertically,
                         ) {
                             modeControl()
+                            musicIndicatorControl()
                             primaryActionControl()
                         }
                     }

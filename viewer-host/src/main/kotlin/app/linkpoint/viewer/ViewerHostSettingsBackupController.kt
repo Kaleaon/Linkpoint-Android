@@ -7,11 +7,17 @@ import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.mcp.McpAccessScope
 import app.linkpoint.core.scene.AvatarPoser
+import app.linkpoint.core.scene.MiniMapZoom
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.data.DebugSettingEntry
 import app.linkpoint.viewer.data.DebugSettingResetResult
 import app.linkpoint.viewer.data.DebugSettingRollback
 import app.linkpoint.viewer.data.DebugSettingWriteResult
+import app.linkpoint.viewer.data.ResidentStoreBackupRegistry
+import app.linkpoint.viewer.data.ResidentStoreGroup
+import app.linkpoint.viewer.data.ResidentVaultCodec
+import app.linkpoint.viewer.data.ResidentVaultInspectResult
+import app.linkpoint.viewer.data.ResidentVaultRestoreResult
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupDocument
 import app.linkpoint.viewer.data.SettingsCategory
@@ -109,6 +115,8 @@ import app.linkpoint.viewer.data.radarAlertDrawDistance
 import app.linkpoint.viewer.data.radarAlertLocalChat
 import app.linkpoint.viewer.data.radarAlertRegion
 import app.linkpoint.viewer.data.radarAlertToast
+import app.linkpoint.viewer.data.radarAlertYoungAvatarEnabled
+import app.linkpoint.viewer.data.radarAlertYoungAvatarMaxDays
 import app.linkpoint.viewer.data.radialPieMenuEnabled
 import app.linkpoint.viewer.data.reduceMotionEnabled
 import app.linkpoint.viewer.data.renderFriendsOnly
@@ -125,6 +133,7 @@ import app.linkpoint.viewer.data.showChatTimestampSeconds
 import app.linkpoint.viewer.data.showChatTimestamps
 import app.linkpoint.viewer.data.showGroupChatInLocalChat
 import app.linkpoint.viewer.data.showImsInLocalChat
+import app.linkpoint.viewer.data.telemetryPausedOverride
 import app.linkpoint.viewer.data.voiceHardwarePttBinding
 import app.linkpoint.viewer.data.vramBudgetMb
 import app.linkpoint.viewer.data.wayfindingHapticsEnabled
@@ -144,6 +153,8 @@ import app.linkpoint.viewer.world.RenderEngineBackend
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import java.io.File
+import java.io.OutputStream
 
 /**
  * Cohesive feature controller for categorized settings backup, restore, scoped reset,
@@ -193,11 +204,15 @@ class ViewerHostSettingsBackupController(
         host.compactGroupsSlot.value = prefs.compactGroupsSlot
         host.desktopFloatersEnabled.value = prefs.desktopFloatersEnabled
         host.reduceMotionEnabled.value = prefs.reduceMotionEnabled
+        host.telemetryPausedOverride.value = prefs.telemetryPausedOverride
         host.reloadVisualComfortFromPrefs()
         host.showFavoritesBar.value = prefs.showFavoritesBar
         host.showFavoritesBarOnChat.value = prefs.showFavoritesBarOnChat
         host.miniMapState.value = host.miniMapState.value.copy(
             visible = prefs.miniMapVisible,
+            zoom = MiniMapZoom.nearestForSpan(prefs.miniMapSpanMeters),
+            spanMeters = prefs.miniMapSpanMeters,
+            rotateWithCamera = prefs.miniMapRotateWithCamera,
             autoCenter = prefs.miniMapAutoCenter,
             showChatRings = prefs.miniMapShowChatRings,
             showWhisperRing = prefs.miniMapShowWhisperRing,
@@ -308,6 +323,9 @@ class ViewerHostSettingsBackupController(
         host.joystickHorizontalMode.value = prefs.joystickHorizontalMode
         host.thumbstickPlacement.value = prefs.thumbstickPlacement
         host.doubleTapLandAction.value = prefs.doubleTapLandAction
+        host.alwaysFlyAfterTeleport.value = prefs.alwaysFlyAfterTeleport
+        host.session.setAlwaysFlyAfterTeleport(prefs.alwaysFlyAfterTeleport)
+        host.worldMapDoubleTapTeleport.value = prefs.worldMapDoubleTapTeleport
         val reloadedHudLayout = prefs.hudOverlayLayoutSettings
         host.hudOverlayLayoutSettings.value = reloadedHudLayout
         host.quickPrefsLayoutSettings.value = prefs.quickPrefsLayoutSettings
@@ -418,6 +436,12 @@ class ViewerHostSettingsBackupController(
         host.radarAlertChatRange.value = prefs.radarAlertChatRange
         host.radarAlertDrawDistance.value = prefs.radarAlertDrawDistance
         host.radarAlertRegion.value = prefs.radarAlertRegion
+        host.radarAlertYoungAvatarEnabled.value = prefs.radarAlertYoungAvatarEnabled
+        host.radarAlertYoungAvatarMaxDays.value = prefs.radarAlertYoungAvatarMaxDays
+        host.session.setYoungAvatarAlertConfig(
+            enabled = prefs.radarAlertYoungAvatarEnabled,
+            maxDays = prefs.radarAlertYoungAvatarMaxDays,
+        )
         host.radarAlertLocalChat.value = prefs.radarAlertLocalChat
         host.radarAlertToast.value = prefs.radarAlertToast
         host.radarAlertSound.value = host.audioSettings.value.radarAlertSoundOn
@@ -455,6 +479,7 @@ class ViewerHostSettingsBackupController(
         host.biometricPaymentThresholdLinden.value = prefs.biometricPaymentThresholdLinden
         host.biometricSavedAccountUnlockEnabled.value = prefs.biometricSavedAccountUnlockEnabled
         host.autoBackupSettingsEnabled.value = prefs.autoBackupSettingsEnabled
+        host.autoBackupResidentStoresEnabled.value = prefs.autoBackupResidentStoresEnabled
         host.bugReporter.reloadPreferences()
         val scopePref = prefs.mcpAccessScope
         host.mcpAccessScope.value = scopePref
@@ -546,6 +571,115 @@ class ViewerHostSettingsBackupController(
             categories = categories,
         )
         return SettingsBackupCodec.encode(doc)
+    }
+
+    fun measureResidentStoreGroupBytes(): Map<ResidentStoreGroup, Long> = ResidentStoreBackupRegistry.measureGroupBytes(host.app.filesDir)
+
+    fun exportResidentVaultToStream(
+        categories: Set<SettingsCategory>,
+        storeGroups: Set<ResidentStoreGroup>,
+        passphrase: CharArray,
+        outputStream: OutputStream,
+    ) {
+        val appVersion = AppVersion.read(host.app).versionName
+        val settingsDoc = if (categories.isNotEmpty()) {
+            host.prefs.exportSettingsBackup(
+                appVersion = appVersion,
+                categories = categories,
+            )
+        } else {
+            null
+        }
+        ResidentVaultCodec.exportVaultToStream(
+            filesDir = host.app.filesDir,
+            settingsDocument = settingsDoc,
+            storeGroups = storeGroups,
+            passphrase = passphrase,
+            outputStream = outputStream,
+            stagingParentDir = host.app.cacheDir,
+            appVersion = appVersion,
+        )
+    }
+
+    fun inspectResidentVault(
+        vaultFile: File,
+        passphrase: CharArray,
+    ): ResidentVaultInspectResult = ResidentVaultCodec.inspectVault(
+        vaultFile = vaultFile,
+        passphrase = passphrase,
+        stagingParentDir = host.app.cacheDir,
+    )
+
+    fun restoreResidentVault(
+        vaultFile: File,
+        passphrase: CharArray,
+        selectedCategories: Set<SettingsCategory>,
+        selectedGroups: Set<ResidentStoreGroup>,
+    ): ResidentVaultApplyOutcome {
+        val vaultOutcome = ResidentVaultCodec.restoreVault(
+            vaultFile = vaultFile,
+            passphrase = passphrase,
+            filesDir = host.app.filesDir,
+            selectedGroups = selectedGroups,
+            stagingParentDir = host.app.cacheDir,
+        )
+        return when (vaultOutcome) {
+            is ResidentVaultRestoreResult.Failure -> {
+                ResidentVaultApplyOutcome.Failure(vaultOutcome.error, vaultOutcome.detail)
+            }
+
+            is ResidentVaultRestoreResult.Success -> {
+                val settingsImport = if (selectedCategories.isNotEmpty() && vaultOutcome.settingsDocument != null) {
+                    importSettingsBackup(
+                        document = requireNotNull(vaultOutcome.settingsDocument),
+                        selectedCategories = selectedCategories,
+                    )
+                } else {
+                    null
+                }
+                if (vaultOutcome.restoredGroups.isNotEmpty()) {
+                    reloadResidentStoresFromDisk(vaultOutcome.restoredGroups)
+                }
+                host.bugReporter.recordBreadcrumb(
+                    "settings",
+                    "Restored encrypted vault (${settingsImport?.appliedEntryCount ?: 0} settings, ${vaultOutcome.restoredFileCount} resident store files)",
+                )
+                ResidentVaultApplyOutcome.Success(
+                    settingsImport = settingsImport,
+                    restoredGroups = vaultOutcome.restoredGroups,
+                    restoredFileCount = vaultOutcome.restoredFileCount,
+                    restoredBytes = vaultOutcome.restoredBytes,
+                )
+            }
+        }
+    }
+
+    /**
+     * Refreshes active `viewer-host` controllers from disk after a resident vault restore so
+     * restored data takes effect immediately without requiring an app restart.
+     */
+    fun reloadResidentStoresFromDisk(restoredGroups: Set<ResidentStoreGroup>) {
+        val accountKey = host.activeAccountKey()
+        if (ResidentStoreGroup.CHAT_SOCIAL in restoredGroups) {
+            host.groupTitleRegionCoordinator.bindAccount(accountKey)
+        }
+        if (ResidentStoreGroup.ECONOMY_MERCHANT in restoredGroups) {
+            host.lindenLedger.bindAccount(accountKey)
+            host.merchantReplyTemplates.bindAccount(accountKey)
+            host.landWatchdog.bindAccount(accountKey, gridScope = host.activeGridCacheKey.value)
+        }
+        if (ResidentStoreGroup.WARDROBE_INVENTORY in restoredGroups) {
+            host.refreshOutfitLookbookState()
+            host.shoppingWishlistController.bindAccount(accountKey)
+            host.inventoryOrganizationController.bindAccount(accountKey)
+        }
+        if (ResidentStoreGroup.WORLD_SCRIPTING in restoredGroups) {
+            host.performanceDeckController.bindAccount(accountKey)
+            host.hopItineraryController.bindAccount(accountKey)
+            host.regionTrackerController.bindAccount(accountKey)
+            host.hypergridPassportController.bindAccount(accountKey)
+            host.parcelAudio.bindAccountScope(accountKey)
+        }
     }
 
     fun importSettingsBackup(
@@ -780,3 +914,56 @@ fun ViewerHost.restoreDebugSettingRollback(rollback: DebugSettingRollback): Bool
 
 /** Releases any unreferenced SAF tone read grants retained for [rollback] once Undo closes. */
 fun ViewerHost.finalizeDebugSettingRollback(rollback: DebugSettingRollback) = settingsBackupController.finalizeDebugSettingRollback(rollback)
+
+/** Outcome of applying a validated `.lpvault` archive (settings + resident stores) onto [ViewerHost]. */
+sealed class ResidentVaultApplyOutcome {
+    data class Success(
+        val settingsImport: SettingsImportResult?,
+        val restoredGroups: Set<ResidentStoreGroup>,
+        val restoredFileCount: Int,
+        val restoredBytes: Long,
+    ) : ResidentVaultApplyOutcome()
+
+    data class Failure(
+        val error: app.linkpoint.viewer.data.ResidentVaultError,
+        val detail: String,
+    ) : ResidentVaultApplyOutcome()
+}
+
+/** Measures current on-disk bytes for each [ResidentStoreGroup] under `filesDir`. */
+fun ViewerHost.measureResidentStoreGroupBytes(): Map<ResidentStoreGroup, Long> = settingsBackupController.measureResidentStoreGroupBytes()
+
+/** Streams an encrypted `.lpvault` archive containing [categories] and [storeGroups] to [outputStream]. */
+fun ViewerHost.exportResidentVaultToStream(
+    categories: Set<SettingsCategory>,
+    storeGroups: Set<ResidentStoreGroup>,
+    passphrase: CharArray,
+    outputStream: OutputStream,
+) = settingsBackupController.exportResidentVaultToStream(
+    categories = categories,
+    storeGroups = storeGroups,
+    passphrase = passphrase,
+    outputStream = outputStream,
+)
+
+/** Unlocks and inspects an encrypted `.lpvault` archive without writing to `filesDir`. */
+fun ViewerHost.inspectResidentVault(
+    vaultFile: File,
+    passphrase: CharArray,
+): ResidentVaultInspectResult = settingsBackupController.inspectResidentVault(
+    vaultFile = vaultFile,
+    passphrase = passphrase,
+)
+
+/** Atomically restores selected settings categories and resident store groups from an encrypted `.lpvault` archive. */
+fun ViewerHost.restoreResidentVault(
+    vaultFile: File,
+    passphrase: CharArray,
+    selectedCategories: Set<SettingsCategory>,
+    selectedGroups: Set<ResidentStoreGroup>,
+): ResidentVaultApplyOutcome = settingsBackupController.restoreResidentVault(
+    vaultFile = vaultFile,
+    passphrase = passphrase,
+    selectedCategories = selectedCategories,
+    selectedGroups = selectedGroups,
+)

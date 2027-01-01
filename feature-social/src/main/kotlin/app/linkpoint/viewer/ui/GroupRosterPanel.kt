@@ -52,12 +52,12 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
+import app.linkpoint.viewer.ui.components.ThemedRadioChipGroup
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import java.util.Locale
@@ -269,42 +269,33 @@ fun GroupRosterPanel(
                 .then(if (!isUnifiedScroll) Modifier.weight(1f, fill = false) else Modifier),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            ThemedFlowActionRow(
+            ThemedRadioChipGroup(
                 horizontalSpacing = 8.dp,
                 verticalSpacing = 6.dp,
             ) {
                 val allSelected = selectedFilter == GroupRosterFilter.ALL
-                ThemedChip(
+                RadioChip(
                     selected = allSelected,
                     onClick = { selectedFilter = GroupRosterFilter.ALL },
                     label = { Text(stringResource(FeatureSocialR.string.social_chat_group_roster_filter_all)) },
-                    modifier = Modifier
-                        .semantics {
-                            stateDescription = if (allSelected) selectedStateDesc else notSelectedStateDesc
-                        }
-                        .testTag("group_roster_filter_all"),
+                    stateDescription = if (allSelected) selectedStateDesc else notSelectedStateDesc,
+                    modifier = Modifier.testTag("group_roster_filter_all"),
                 )
                 val moderatorsSelected = selectedFilter == GroupRosterFilter.MODERATORS
-                ThemedChip(
+                RadioChip(
                     selected = moderatorsSelected,
                     onClick = { selectedFilter = GroupRosterFilter.MODERATORS },
                     label = { Text(stringResource(ViewerResourceBridge.stringResByName("social_chat_group_roster_filter_moderators", "Moderators"))) },
-                    modifier = Modifier
-                        .semantics {
-                            stateDescription = if (moderatorsSelected) selectedStateDesc else notSelectedStateDesc
-                        }
-                        .testTag("group_roster_filter_moderators"),
+                    stateDescription = if (moderatorsSelected) selectedStateDesc else notSelectedStateDesc,
+                    modifier = Modifier.testTag("group_roster_filter_moderators"),
                 )
                 val mutedSelected = selectedFilter == GroupRosterFilter.MUTED
-                ThemedChip(
+                RadioChip(
                     selected = mutedSelected,
                     onClick = { selectedFilter = GroupRosterFilter.MUTED },
                     label = { Text(stringResource(ViewerResourceBridge.stringResByName("social_chat_group_roster_filter_muted", "Muted"))) },
-                    modifier = Modifier
-                        .semantics {
-                            stateDescription = if (mutedSelected) selectedStateDesc else notSelectedStateDesc
-                        }
-                        .testTag("group_roster_filter_muted"),
+                    stateDescription = if (mutedSelected) selectedStateDesc else notSelectedStateDesc,
+                    modifier = Modifier.testTag("group_roster_filter_muted"),
                 )
             }
 
@@ -635,7 +626,7 @@ fun GroupRosterPanel(
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = 4.dp),
+                                                .padding(horizontal = LocalLinkpointDensity.current.microSpacing),
                                             contentAlignment = Alignment.CenterEnd,
                                         ) {
                                             participantActions()

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -54,6 +53,7 @@ import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.icons.filled.Tune
 import app.linkpoint.viewer.theme.resolveCardShadowElevation
 import app.linkpoint.viewer.theme.supportsGlassEffects
 import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
@@ -63,6 +63,7 @@ import app.linkpoint.viewer.ui.components.DesktopTaskbarWindowPill
 import app.linkpoint.viewer.ui.components.ROUNDED_TACTILE_BEVEL_DISABLED_ALPHA_SCALE
 import app.linkpoint.viewer.ui.components.RoundedTactileBevelElement
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
@@ -282,11 +283,38 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
                 0.005f,
             )
             assertEquals(
-                "Disabled high-contrast rim alpha must scale by 0.38f (${palette.key})",
-                highContrastRim.alpha * ROUNDED_TACTILE_BEVEL_DISABLED_ALPHA_SCALE,
+                "Disabled high-contrast rim alpha must scale by 0.65f (${palette.key})",
+                highContrastRim.alpha * ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA,
                 disabledHighContrastRim.alpha,
                 0.005f,
             )
+
+            for (customRim in listOf(cs.outlineVariant, cs.primary, cs.error)) {
+                val customHighContrastRim = resolveRoundedTactileBevelRimColor(
+                    rimColor = customRim,
+                    outlineVariant = cs.outlineVariant,
+                    surfaceContainerHigh = cs.surfaceContainerHigh,
+                    enabled = true,
+                    highContrast = true,
+                )
+                val disabledCustomHighContrastRim = resolveRoundedTactileBevelRimColor(
+                    rimColor = customRim,
+                    outlineVariant = cs.outlineVariant,
+                    surfaceContainerHigh = cs.surfaceContainerHigh,
+                    enabled = false,
+                    highContrast = true,
+                )
+                assertTrue(
+                    "High-Contrast custom rim must reach 4.5:1 against surfaceContainerHigh (${palette.key})",
+                    ColorContrast.contrastRatio(customHighContrastRim, cs.surfaceContainerHigh) >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                )
+                assertEquals(
+                    "Disabled high-contrast custom rim alpha must scale by 0.65f (${palette.key})",
+                    customHighContrastRim.alpha * ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA,
+                    disabledCustomHighContrastRim.alpha,
+                    0.005f,
+                )
+            }
         }
     }
 

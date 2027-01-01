@@ -13,9 +13,18 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.resolveGlesClearColor
 import app.linkpoint.viewer.world.shared.OrmRepackKey
 import app.linkpoint.viewer.world.shared.OrmRepackResult
+import app.linkpoint.viewer.world.shared.PackedClearcoatResult
+import app.linkpoint.viewer.world.shared.PackedSheenResult
+import app.linkpoint.viewer.world.shared.PackedSpecularResult
+import app.linkpoint.viewer.world.shared.PackedTransmissionThicknessResult
+import app.linkpoint.viewer.world.shared.SplitClearcoatKey
+import app.linkpoint.viewer.world.shared.SplitSheenKey
+import app.linkpoint.viewer.world.shared.SplitSpecularKey
+import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessKey
 import com.google.android.filament.LightManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -1119,5 +1128,372 @@ class FilamentRendererSafetyTest {
         assertTrue("SOFT_SLATE linear R must be darker than raw sRGB", softSlate[0] < StudioBackdropMode.SOFT_SLATE.clearR)
         assertTrue("SOFT_SLATE linear G must be darker than raw sRGB", softSlate[1] < StudioBackdropMode.SOFT_SLATE.clearG)
         assertTrue("SOFT_SLATE linear B must be darker than raw sRGB", softSlate[2] < StudioBackdropMode.SOFT_SLATE.clearB)
+    }
+
+    @Test
+    fun `offline build studio single-prim rebuilds reclaim retired materials and refresh stage anchor`() {
+        val studioRendererSrc = loadPackage("world", "app.linkpoint.viewer.world", "OfflineBuildStudioRenderer")
+        val dirtyBranchStart = studioRendererSrc.indexOf("if (dirtyPrimGeometryIds.isNotEmpty()) {")
+        val transformsBranchStart = studioRendererSrc.indexOf("if (sceneTransformsDirty) {", startIndex = dirtyBranchStart)
+        val stageAnchorBranchStart = studioRendererSrc.indexOf("if (stageAnchorDirty) {", startIndex = transformsBranchStart)
+        assertTrue(
+            "dirtyPrimGeometryIds, sceneTransformsDirty, and stageAnchorDirty branches located",
+            dirtyBranchStart in 0 until transformsBranchStart && transformsBranchStart < stageAnchorBranchStart,
+        )
+        val dirtyBranchBody = studioRendererSrc.substring(dirtyBranchStart, transformsBranchStart)
+        assertTrue(
+            "dirtyPrimGeometryIds branch must rebuild via ::rebuildSinglePrim",
+            dirtyBranchBody.contains("rebuildSinglePrim = ::rebuildSinglePrim"),
+        )
+        assertTrue(
+            "dirtyPrimGeometryIds branch must reclaim retired materials via ::reclaimUnusedRetiredMaterials",
+            dirtyBranchBody.contains("reclaimRetiredMaterials = ::reclaimUnusedRetiredMaterials"),
+        )
+        assertTrue(
+            "dirtyPrimGeometryIds branch must mark stageAnchorDirty = true",
+            dirtyBranchBody.contains("stageAnchorDirty = true"),
+        )
+        val stageAnchorBranchEnd = studioRendererSrc.indexOf("}", startIndex = stageAnchorBranchStart)
+        val stageAnchorBranchBody = studioRendererSrc.substring(stageAnchorBranchStart, stageAnchorBranchEnd)
+        assertTrue(
+            "stageAnchorDirty branch must invoke syncStageAnchorInPlace(updateLightingRig = true)",
+            stageAnchorBranchBody.contains("syncStageAnchorInPlace(updateLightingRig = true)"),
+        )
+
+        val uploaderSrc = loadPackage("world", "app.linkpoint.viewer.world", "OfflineBuildStudioRenderer.syncPrimTransformsInPlace")
+        val syncStart = uploaderSrc.indexOf("internal fun OfflineBuildStudioRenderer.syncPrimTransformsInPlace() {")
+        val buildMatStart = uploaderSrc.indexOf("internal fun OfflineBuildStudioRenderer.buildMaterialInstance(", startIndex = syncStart)
+        assertTrue("syncPrimTransformsInPlace located", syncStart in 0 until buildMatStart)
+        val syncBody = uploaderSrc.substring(syncStart, buildMatStart)
+        val rebuildFlagAt = syncBody.indexOf("rebuiltAnyPrim = true")
+        val reclaimAfterSyncAt = syncBody.indexOf("reclaimUnusedRetiredMaterials()")
+        assertTrue(
+            "syncPrimTransformsInPlace must track fallback single-prim rebuilds and call reclaimUnusedRetiredMaterials() afterward",
+            rebuildFlagAt in 0 until reclaimAfterSyncAt,
+        )
+
+        // Behavioral check: replacing a single prim's entity detaches its retired material so reclamation
+        // frees it immediately while preserving another live prim and the floor grid.
+        val replacedPrimRetired = FakeMaterialInstance("single_prim_old", nativeHandle = 0xE001L)
+        val untouchedPrimRetired = FakeMaterialInstance("other_prim_live", nativeHandle = 0xE002L)
+        val gridRetired = FakeMaterialInstance("grid_live", nativeHandle = 0xE003L)
+        val retired = mutableListOf(replacedPrimRetired, untouchedPrimRetired, gridRetired)
+        val destroyed = mutableListOf<FakeMaterialInstance>()
+
+        val uploadedEntities = mutableListOf(10, 20) // entity 10 rebuilt -> replaced by 11; entity 20 untouched
+        val gridEntities = listOf(30)
+        val handleByEntity = mapOf(
+            10 to longArrayOf(replacedPrimRetired.nativeHandle),
+            11 to longArrayOf(0xE011L),
+            20 to longArrayOf(untouchedPrimRetired.nativeHandle),
+            30 to longArrayOf(gridRetired.nativeHandle),
+        )
+
+        // Simulate single-prim rebuild swapping entity 10 -> 11.
+        uploadedEntities.remove(10)
+        uploadedEntities.add(11)
+
+        val activeHandles = HashSet<Long>()
+        collectActiveRenderableMaterialHandles(
+            entities = uploadedEntities,
+            out = activeHandles,
+            instanceOf = { it },
+            primitiveCountOf = { ri -> handleByEntity[ri]?.size ?: 0 },
+            materialHandleAt = { ri, idx -> handleByEntity[ri]?.get(idx) ?: 0L },
+        )
+        collectActiveRenderableMaterialHandles(
+            entities = gridEntities,
+            out = activeHandles,
+            instanceOf = { it },
+            primitiveCountOf = { ri -> handleByEntity[ri]?.size ?: 0 },
+            materialHandleAt = { ri, idx -> handleByEntity[ri]?.get(idx) ?: 0L },
+        )
+
+        val reclaimed = MaterialRetirementLogic.reclaimUnused(
+            retired = retired,
+            activeNativeObjects = activeHandles,
+            nativeObjectOf = { it.nativeHandle },
+            onDestroy = {
+                destroyed += it
+                true
+            },
+        )
+        assertEquals(1, reclaimed)
+        assertEquals(listOf(replacedPrimRetired), destroyed)
+        assertEquals(listOf(untouchedPrimRetired, gridRetired), retired)
+    }
+
+    @Test
+    fun `all four Filament split PBR GPU caches evict by source texture id with deferred disposal and preserve unrelated entries`() {
+        val targetId = UUID.randomUUID()
+        val otherA = UUID.randomUUID()
+        val otherB = UUID.randomUUID()
+        val xform = TextureTransform()
+        val dummyData = TextureData(width = 2, height = 2, hasAlpha = true, levels = listOf(ByteArray(16)))
+        val entryBytes = 16L
+
+        // 1. FilamentSplitSpecularCacheBase
+        run {
+            var nextHandle = 0x5100L
+            val events = mutableListOf<String>()
+            val immediateFlags = mutableListOf<Boolean>()
+            val cache = FilamentSplitSpecularCacheBase<FakeTexture>(
+                maxEntries = 8,
+                maxBytes = 1024L,
+                uploadTexture = { packed ->
+                    val h = nextHandle++
+                    FilamentSplitSpecularCacheBase.Entry(
+                        texture = FakeTexture("spec#$h", nativeHandle = h),
+                        requiresShaderSrgbDecode = false,
+                        outputTransform = packed.outputTransform,
+                        gpuBytes = packed.estimatedBytes,
+                    )
+                },
+                destroyTextureFn = { tex, immediate ->
+                    events += "destroy:${tex.name}"
+                    immediateFlags += immediate
+                    tex.nativeHandle = 0L
+                },
+            )
+            cache.onBeforeDestroyTexture = { tex -> events += "before:${tex.name}" }
+
+            val packed = PackedSpecularResult(dummyData, bakedTransforms = false, outputTransform = xform, estimatedBytes = entryBytes)
+            val keyFirst = SplitSpecularKey(targetId, xform, otherA, xform, 64)
+            val keySecond = SplitSpecularKey(otherA, xform, targetId, xform, 64)
+            val keyBoth = SplitSpecularKey(targetId, xform, targetId, xform, 64)
+            val keyKeep = SplitSpecularKey(otherA, xform, otherB, xform, 64)
+
+            val eFirst = checkNotNull(cache.getOrUpload(keyFirst, packed))
+            val eSecond = checkNotNull(cache.getOrUpload(keySecond, packed))
+            val eBoth = checkNotNull(cache.getOrUpload(keyBoth, packed))
+            val eKeep = checkNotNull(cache.getOrUpload(keyKeep, packed))
+
+            assertEquals(3, cache.evictBySourceTextureId(targetId))
+            assertNull(cache.peek(keyFirst))
+            assertNull(cache.peek(keySecond))
+            assertNull(cache.peek(keyBoth))
+            assertNotNull(cache.peek(keyKeep))
+            assertEquals(1, cache.size)
+            assertEquals(entryBytes, cache.estimatedGpuBytes)
+            assertEquals(listOf(false, false, false), immediateFlags)
+            assertEquals(
+                listOf(
+                    "before:${eFirst.texture.name}",
+                    "destroy:${eFirst.texture.name}",
+                    "before:${eSecond.texture.name}",
+                    "destroy:${eSecond.texture.name}",
+                    "before:${eBoth.texture.name}",
+                    "destroy:${eBoth.texture.name}",
+                ),
+                events,
+            )
+            assertTrue(eKeep.texture.nativeHandle != 0L)
+        }
+
+        // 2. FilamentSplitTransmissionThicknessCacheBase
+        run {
+            var nextHandle = 0x5200L
+            val events = mutableListOf<String>()
+            val immediateFlags = mutableListOf<Boolean>()
+            val cache = FilamentSplitTransmissionThicknessCacheBase<FakeTexture>(
+                maxEntries = 8,
+                maxBytes = 1024L,
+                uploadTexture = { packed ->
+                    val h = nextHandle++
+                    FilamentSplitTransmissionThicknessCacheBase.Entry(
+                        texture = FakeTexture("trans#$h", nativeHandle = h),
+                        outputTransform = packed.outputTransform,
+                        gpuBytes = packed.estimatedBytes,
+                    )
+                },
+                destroyTextureFn = { tex, immediate ->
+                    events += "destroy:${tex.name}"
+                    immediateFlags += immediate
+                    tex.nativeHandle = 0L
+                },
+            )
+            cache.onBeforeDestroyTexture = { tex -> events += "before:${tex.name}" }
+
+            val packed = PackedTransmissionThicknessResult(dummyData, bakedTransforms = false, outputTransform = xform, estimatedBytes = entryBytes)
+            val keyFirst = SplitTransmissionThicknessKey(targetId, xform, otherA, xform, 64)
+            val keySecond = SplitTransmissionThicknessKey(otherA, xform, targetId, xform, 64)
+            val keyBoth = SplitTransmissionThicknessKey(targetId, xform, targetId, xform, 64)
+            val keyKeep = SplitTransmissionThicknessKey(otherA, xform, otherB, xform, 64)
+
+            val eFirst = checkNotNull(cache.getOrUpload(keyFirst, packed))
+            val eSecond = checkNotNull(cache.getOrUpload(keySecond, packed))
+            val eBoth = checkNotNull(cache.getOrUpload(keyBoth, packed))
+            val eKeep = checkNotNull(cache.getOrUpload(keyKeep, packed))
+
+            assertEquals(3, cache.evictBySourceTextureId(targetId))
+            assertNull(cache.peek(keyFirst))
+            assertNull(cache.peek(keySecond))
+            assertNull(cache.peek(keyBoth))
+            assertNotNull(cache.peek(keyKeep))
+            assertEquals(1, cache.size)
+            assertEquals(entryBytes, cache.estimatedGpuBytes)
+            assertEquals(listOf(false, false, false), immediateFlags)
+            assertEquals(
+                listOf(
+                    "before:${eFirst.texture.name}",
+                    "destroy:${eFirst.texture.name}",
+                    "before:${eSecond.texture.name}",
+                    "destroy:${eSecond.texture.name}",
+                    "before:${eBoth.texture.name}",
+                    "destroy:${eBoth.texture.name}",
+                ),
+                events,
+            )
+            assertTrue(eKeep.texture.nativeHandle != 0L)
+        }
+
+        // 3. FilamentSplitClearcoatCacheBase
+        run {
+            var nextHandle = 0x5300L
+            val events = mutableListOf<String>()
+            val immediateFlags = mutableListOf<Boolean>()
+            val cache = FilamentSplitClearcoatCacheBase<FakeTexture>(
+                maxEntries = 8,
+                maxBytes = 1024L,
+                uploadTexture = { packed ->
+                    val h = nextHandle++
+                    FilamentSplitClearcoatCacheBase.Entry(
+                        texture = FakeTexture("cc#$h", nativeHandle = h),
+                        outputTransform = packed.outputTransform,
+                        gpuBytes = packed.estimatedBytes,
+                    )
+                },
+                destroyTextureFn = { tex, immediate ->
+                    events += "destroy:${tex.name}"
+                    immediateFlags += immediate
+                    tex.nativeHandle = 0L
+                },
+            )
+            cache.onBeforeDestroyTexture = { tex -> events += "before:${tex.name}" }
+
+            val packed = PackedClearcoatResult(dummyData, bakedTransforms = false, outputTransform = xform, estimatedBytes = entryBytes)
+            val keyFirst = SplitClearcoatKey(targetId, xform, otherA, xform, 64)
+            val keySecond = SplitClearcoatKey(otherA, xform, targetId, xform, 64)
+            val keyBoth = SplitClearcoatKey(targetId, xform, targetId, xform, 64)
+            val keyKeep = SplitClearcoatKey(otherA, xform, otherB, xform, 64)
+
+            val eFirst = checkNotNull(cache.getOrUpload(keyFirst, packed))
+            val eSecond = checkNotNull(cache.getOrUpload(keySecond, packed))
+            val eBoth = checkNotNull(cache.getOrUpload(keyBoth, packed))
+            val eKeep = checkNotNull(cache.getOrUpload(keyKeep, packed))
+
+            assertEquals(3, cache.evictBySourceTextureId(targetId))
+            assertNull(cache.peek(keyFirst))
+            assertNull(cache.peek(keySecond))
+            assertNull(cache.peek(keyBoth))
+            assertNotNull(cache.peek(keyKeep))
+            assertEquals(1, cache.size)
+            assertEquals(entryBytes, cache.estimatedGpuBytes)
+            assertEquals(listOf(false, false, false), immediateFlags)
+            assertEquals(
+                listOf(
+                    "before:${eFirst.texture.name}",
+                    "destroy:${eFirst.texture.name}",
+                    "before:${eSecond.texture.name}",
+                    "destroy:${eSecond.texture.name}",
+                    "before:${eBoth.texture.name}",
+                    "destroy:${eBoth.texture.name}",
+                ),
+                events,
+            )
+            assertTrue(eKeep.texture.nativeHandle != 0L)
+        }
+
+        // 4. FilamentSplitSheenCacheBase
+        run {
+            var nextHandle = 0x5400L
+            val events = mutableListOf<String>()
+            val immediateFlags = mutableListOf<Boolean>()
+            val cache = FilamentSplitSheenCacheBase<FakeTexture>(
+                maxEntries = 8,
+                maxBytes = 1024L,
+                uploadTexture = { packed ->
+                    val h = nextHandle++
+                    FilamentSplitSheenCacheBase.Entry(
+                        texture = FakeTexture("sheen#$h", nativeHandle = h),
+                        requiresShaderSrgbDecode = false,
+                        outputTransform = packed.outputTransform,
+                        gpuBytes = packed.estimatedBytes,
+                    )
+                },
+                destroyTextureFn = { tex, immediate ->
+                    events += "destroy:${tex.name}"
+                    immediateFlags += immediate
+                    tex.nativeHandle = 0L
+                },
+            )
+            cache.onBeforeDestroyTexture = { tex -> events += "before:${tex.name}" }
+
+            val packed = PackedSheenResult(dummyData, bakedTransforms = false, outputTransform = xform, estimatedBytes = entryBytes)
+            val keyFirst = SplitSheenKey(targetId, xform, otherA, xform, 64)
+            val keySecond = SplitSheenKey(otherA, xform, targetId, xform, 64)
+            val keyBoth = SplitSheenKey(targetId, xform, targetId, xform, 64)
+            val keyKeep = SplitSheenKey(otherA, xform, otherB, xform, 64)
+
+            val eFirst = checkNotNull(cache.getOrUpload(keyFirst, packed))
+            val eSecond = checkNotNull(cache.getOrUpload(keySecond, packed))
+            val eBoth = checkNotNull(cache.getOrUpload(keyBoth, packed))
+            val eKeep = checkNotNull(cache.getOrUpload(keyKeep, packed))
+
+            assertEquals(3, cache.evictBySourceTextureId(targetId))
+            assertNull(cache.peek(keyFirst))
+            assertNull(cache.peek(keySecond))
+            assertNull(cache.peek(keyBoth))
+            assertNotNull(cache.peek(keyKeep))
+            assertEquals(1, cache.size)
+            assertEquals(entryBytes, cache.estimatedGpuBytes)
+            assertEquals(listOf(false, false, false), immediateFlags)
+            assertEquals(
+                listOf(
+                    "before:${eFirst.texture.name}",
+                    "destroy:${eFirst.texture.name}",
+                    "before:${eSecond.texture.name}",
+                    "destroy:${eSecond.texture.name}",
+                    "before:${eBoth.texture.name}",
+                    "destroy:${eBoth.texture.name}",
+                ),
+                events,
+            )
+            assertTrue(eKeep.texture.nativeHandle != 0L)
+        }
+    }
+
+    @Test
+    fun `WorldRendererLifecycle evicts all four split PBR GPU and CPU caches on null-replacement source eviction`() {
+        val lifecycleSrc = loadPackage("world", "app.linkpoint.viewer.world", "WorldRenderer.initializeWorldRenderer")
+        val callbackStart = lifecycleSrc.indexOf("gpuTextures.onBeforeDestroyTexture = {")
+        val nullReplacementStart = lifecycleSrc.indexOf("if (replacement == null) {", startIndex = callbackStart)
+        val pooledListenerStart = lifecycleSrc.indexOf("sharedPool.textureStreamer.onTexturePooled", startIndex = nullReplacementStart)
+        assertTrue(
+            "gpuTextures.onBeforeDestroyTexture null-replacement branch located",
+            callbackStart in 0 until nullReplacementStart && nullReplacementStart < pooledListenerStart,
+        )
+        val evictionBlock = lifecycleSrc.substring(nullReplacementStart, pooledListenerStart)
+
+        val expectedSnippets = listOf(
+            "if (splitSpecularGpuCacheLazy.isInitialized())",
+            "splitSpecularGpuCache.evictBySourceTextureId(textureId)",
+            "splitSpecularPackCache.evictBySourceTextureId(textureId)",
+            "if (splitTransmissionThicknessGpuCacheLazy.isInitialized())",
+            "splitTransmissionThicknessGpuCache.evictBySourceTextureId(textureId)",
+            "splitTransmissionThicknessPackCache.evictBySourceTextureId(textureId)",
+            "if (splitClearcoatGpuCacheLazy.isInitialized())",
+            "splitClearcoatGpuCache.evictBySourceTextureId(textureId)",
+            "splitClearcoatPackCache.evictBySourceTextureId(textureId)",
+            "if (splitSheenGpuCacheLazy.isInitialized())",
+            "splitSheenGpuCache.evictBySourceTextureId(textureId)",
+            "splitSheenPackCache.evictBySourceTextureId(textureId)",
+        )
+        for (snippet in expectedSnippets) {
+            assertTrue(
+                "WorldRendererLifecycle null-replacement eviction block must contain `$snippet`",
+                evictionBlock.contains(snippet),
+            )
+        }
     }
 }

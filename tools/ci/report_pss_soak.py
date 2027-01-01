@@ -468,6 +468,45 @@ def validate_baseline_document(
     return data
 
 
+def _normalize_backends_for_comparison(backends: Any) -> dict[str, dict[str, float]]:
+    if not isinstance(backends, dict):
+        return {}
+    normalized: dict[str, dict[str, float]] = {}
+    for backend_name, metrics in backends.items():
+        if not isinstance(backend_name, str) or not isinstance(metrics, dict):
+            continue
+        normalized[backend_name] = {
+            str(metric_key): float(val)
+            for metric_key, val in metrics.items()
+            if isinstance(val, (int, float))
+            and not isinstance(val, bool)
+            and math.isfinite(float(val))
+        }
+    return normalized
+
+
+def validate_distinct_backends(
+    baseline_doc: dict[str, Any],
+    other_baseline_path: str,
+    *,
+    baseline_source: str = "<baseline>",
+) -> None:
+    """Reject baseline_doc if its 'backends' block matches another baseline JSON file."""
+    other_doc = load_json_strict(other_baseline_path)
+    if not isinstance(other_doc, dict):
+        raise ValueError(
+            f"Comparison baseline file {other_baseline_path!r} must be a JSON object"
+        )
+    this_backends = _normalize_backends_for_comparison(baseline_doc.get("backends"))
+    other_backends = _normalize_backends_for_comparison(other_doc.get("backends"))
+    if this_backends and other_backends and this_backends == other_backends:
+        raise ValueError(
+            f"Baseline {baseline_source!r} 'backends' block duplicates {other_baseline_path!r}; "
+            "physical PSS soak baselines must contain measured ARM64 hardware metrics distinct "
+            "from emulator placeholder values."
+        )
+
+
 def validate_baseline_workflow_alignment(
     baseline_doc: dict[str, Any],
     workflow_path: str,
@@ -1246,6 +1285,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="When used with --validate-baseline, require provenance.workflow and provenance.runId.",
     )
     ap.add_argument(
+        "--reject-duplicate-backends-from",
+        default="",
+        help=(
+            "When used with --validate-baseline, reject the baseline if its 'backends' block "
+            "matches the 'backends' block of the specified comparison baseline JSON file."
+        ),
+    )
+    ap.add_argument(
         "--fail-on-new",
         action="store_true",
         help=(
@@ -1294,14 +1341,34 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     if args.validate_baseline:
+        def _load_and_validate_baseline(
+            baseline_path: str,
+            *,
+            require_run_provenance: bool = False,
+        ) -> dict[str, Any] | None:
+            doc = load_baseline(
+                baseline_path,
+                require_run_provenance=require_run_provenance,
+            )
+            if doc is not None and args.reject_duplicate_backends_from:
+                validate_distinct_backends(
+                    doc,
+                    args.reject_duplicate_backends_from,
+                    baseline_source=baseline_path,
+                )
+            return doc
+
         return run_validate_baseline_cli(
             args.validate_baseline,
             label="PSS soak",
-            load_fn=load_baseline,
+            load_fn=_load_and_validate_baseline,
             require_run_provenance=args.require_run_provenance,
             check_refresh_workflow=args.check_refresh_workflow,
             validate_workflow_fn=validate_baseline_workflow_alignment,
         )
+
+    if args.reject_duplicate_backends_from:
+        ap.error("--reject-duplicate-backends-from requires --validate-baseline.")
 
     if args.allow_ceiling_breach_candidate and not args.write_baseline:
         ap.error("--allow-ceiling-breach-candidate requires --write-baseline.")

@@ -29,6 +29,7 @@ enum class DesktopMenuId(
     EDIT(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_EDIT), "edit"),
     VIEW(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_VIEW), "view"),
     WORLD(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_WORLD), "world"),
+    AVATAR(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_AVATAR), "avatar"),
     BUILD(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_BUILD), "build"),
     HELP(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_HELP), "help"),
 }
@@ -62,6 +63,9 @@ sealed interface DesktopMenuAction {
     data object OpenEnvironment : DesktopMenuAction
     data object OpenParcel : DesktopMenuAction
     data object OpenVoice : DesktopMenuAction
+
+    data object ForceAppearanceRebake : DesktopMenuAction
+    data object ResetSkeleton : DesktopMenuAction
 
     data object ToggleBuildTools : DesktopMenuAction
     data object BuildModeFocus : DesktopMenuAction
@@ -428,7 +432,7 @@ fun resolveDesktopDockAction(buttonId: DesktopDockButtonId): DesktopMenuAction =
 }
 
 /**
- * Builds the 6 `FMENU` dropdown item lists with a dynamically populated 20-floater `View` menu.
+ * Builds the 7 `FMENU` dropdown item lists with a dynamically populated 20-floater `View` menu.
  */
 fun buildDesktopMenuItems(
     menuId: DesktopMenuId,
@@ -506,6 +510,26 @@ fun buildDesktopMenuItems(
         DesktopMenuItemSpec(id = "world_sep_2", isSeparator = true),
         desktopMenuItem(id = "world_environment", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_ENVIRONMENT), action = DesktopMenuAction.OpenEnvironment),
         desktopMenuItem(id = "world_parcel", labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_PARCEL), action = DesktopMenuAction.OpenParcel),
+    )
+
+    DesktopMenuId.AVATAR -> listOf(
+        desktopMenuItem(
+            id = "avatar_appearance",
+            labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_AVATAR_APPEARANCE),
+            action = DesktopMenuAction.OpenOutfits,
+        ),
+        desktopMenuItem(
+            id = "avatar_force_rebake",
+            labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_AVATAR_FORCE_REBAKE),
+            action = DesktopMenuAction.ForceAppearanceRebake,
+            enabled = isConnected,
+        ),
+        desktopMenuItem(
+            id = "avatar_reset_skeleton",
+            labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_AVATAR_RESET_SKELETON),
+            action = DesktopMenuAction.ResetSkeleton,
+            enabled = isConnected,
+        ),
     )
 
     DesktopMenuId.BUILD -> listOf(
@@ -951,6 +975,8 @@ fun resolveMenuFocusHandoff(
     DesktopMenuAction.ToggleMiniMap,
     DesktopMenuAction.ToggleFly,
     DesktopMenuAction.ToggleSit,
+    DesktopMenuAction.ForceAppearanceRebake,
+    DesktopMenuAction.ResetSkeleton,
     DesktopMenuAction.ToggleShowFriendsOnly,
     DesktopMenuAction.Logout,
     -> DesktopMenuFocusHandoff.RELEASE_TO_VIEWPORT
@@ -1064,6 +1090,7 @@ fun resolveDesktopShortcutAction(
     textInputFocused: Boolean,
     hasOpenModal: Boolean,
     isDesktopModeEnabled: Boolean = true,
+    isMetaPressed: Boolean = false,
 ): DesktopMenuAction? {
     if (type != KeyEventType.KeyDown || textInputFocused || hasOpenModal) return null
     val action = DesktopShortcutCatalog.resolveComposeAction(
@@ -1071,6 +1098,7 @@ fun resolveDesktopShortcutAction(
         isCtrlPressed = isCtrlPressed,
         isShiftPressed = isShiftPressed,
         isAltPressed = isAltPressed,
+        isMetaPressed = isMetaPressed,
     )
     if (action == DesktopMenuAction.FocusMenuBar && !isDesktopModeEnabled) return null
     return action
@@ -1158,6 +1186,7 @@ fun resolveShellPreviewShortcut(
     gating: DesktopShortcutGatingState,
     isPersistentRadarMapVisible: Boolean,
     isDesktopModeEnabled: Boolean = true,
+    isMetaPressed: Boolean = false,
 ): ShellPreviewShortcutOutcome? {
     val hasBlockingOverlay = gating.hasBlockingOverlay
     if (shouldCyclePersistentPaneOnKeyEvent(
@@ -1169,6 +1198,7 @@ fun resolveShellPreviewShortcut(
             textInputFocused = gating.textInputFocused,
             hasOpenModal = hasBlockingOverlay,
             isPersistentRadarMapVisible = isPersistentRadarMapVisible,
+            isMetaPressed = isMetaPressed,
         )
     ) {
         return ShellPreviewShortcutOutcome.CyclePersistentSidePane
@@ -1182,6 +1212,7 @@ fun resolveShellPreviewShortcut(
         textInputFocused = gating.textInputFocused,
         hasOpenModal = hasBlockingOverlay,
         isDesktopModeEnabled = isDesktopModeEnabled,
+        isMetaPressed = isMetaPressed,
     ) ?: return null
     return ShellPreviewShortcutOutcome.DispatchDesktopAction(action)
 }
@@ -1199,6 +1230,7 @@ fun resolveDesktopChromeFallbackShortcutAction(
     isCtrlPressed: Boolean,
     isShiftPressed: Boolean,
     isAltPressed: Boolean,
+    isMetaPressed: Boolean = false,
 ): DesktopMenuAction? = resolveDesktopShortcutAction(
     key = key,
     type = type,
@@ -1211,6 +1243,7 @@ fun resolveDesktopChromeFallbackShortcutAction(
         hasOpenWorldOverlay = desktopChrome.hasOpenWorldOverlay(),
     ),
     isDesktopModeEnabled = desktopChrome.enabled,
+    isMetaPressed = isMetaPressed,
 )
 
 /**

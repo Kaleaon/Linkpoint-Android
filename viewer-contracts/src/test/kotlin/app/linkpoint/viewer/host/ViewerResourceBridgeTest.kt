@@ -59,7 +59,7 @@ class ViewerResourceBridgeTest {
     }
 
     @Test
-    fun installedNamedProvidersReturnProviderIdOnHitAndZeroOnMiss() {
+    fun installedNamedProvidersReturnProviderIdOnHitAndFallbackIdOnMiss() {
         ViewerResourceBridge.installNamedProviders(
             stringProvider = { name -> if (name == "known_string") 0x7F120001 else 0 },
             pluralProvider = { name -> if (name == "known_plural") 0x7F110002 else 0 },
@@ -68,15 +68,39 @@ class ViewerResourceBridgeTest {
         )
 
         assertEquals(0x7F120001, ViewerResourceBridge.stringResByName("known_string", "Fallback"))
-        assertEquals(0, ViewerResourceBridge.stringResByName("missing_string", "Fallback"))
+        val missingStringFirst = ViewerResourceBridge.stringResByName("missing_string", "Fallback")
+        val missingStringRepeat = ViewerResourceBridge.stringResByName("missing_string", "Fallback")
+        val missingStringOther = ViewerResourceBridge.stringResByName("missing_string_other", "Fallback Other")
+        assertTrue("Fallback string ID on provider miss must be non-zero", missingStringFirst != 0)
+        assertEquals("Fallback string ID on provider miss must be deterministic", missingStringFirst, missingStringRepeat)
+        assertNotEquals("Distinct missing string keys must produce distinct synthetic IDs", missingStringFirst, missingStringOther)
+        assertTrue("Fallback string ID should be in expected base range", missingStringFirst in 0x7F9E0000..0x7F9EFFFF)
 
         assertEquals(0x7F110002, ViewerResourceBridge.pluralResByName("known_plural", "One", "Other"))
-        assertEquals(0, ViewerResourceBridge.pluralResByName("missing_plural", "One", "Other"))
+        val missingPluralFirst = ViewerResourceBridge.pluralResByName("missing_plural", "One", "Other")
+        val missingPluralRepeat = ViewerResourceBridge.pluralResByName("missing_plural", "One", "Other")
+        val missingPluralOther = ViewerResourceBridge.pluralResByName("missing_plural_other", "1 item", "%d items")
+        assertTrue("Fallback plural ID on provider miss must be non-zero", missingPluralFirst != 0)
+        assertEquals("Fallback plural ID on provider miss must be deterministic", missingPluralFirst, missingPluralRepeat)
+        assertNotEquals("Distinct missing plural keys must produce distinct synthetic IDs", missingPluralFirst, missingPluralOther)
+        assertTrue("Fallback plural ID should be in expected base range", missingPluralFirst in 0x7F9F0000..0x7F9FFFFF)
 
         assertEquals(0x7F080003, ViewerResourceBridge.drawableResByName("known_drawable"))
-        assertEquals(0, ViewerResourceBridge.drawableResByName("missing_drawable"))
+        val missingDrawableFirst = ViewerResourceBridge.drawableResByName("missing_drawable")
+        val missingDrawableRepeat = ViewerResourceBridge.drawableResByName("missing_drawable")
+        val missingDrawableOther = ViewerResourceBridge.drawableResByName("missing_drawable_other")
+        assertTrue("Fallback drawable ID on provider miss must be non-zero", missingDrawableFirst != 0)
+        assertEquals("Fallback drawable ID on provider miss must be deterministic", missingDrawableFirst, missingDrawableRepeat)
+        assertNotEquals("Distinct missing drawable keys must produce distinct synthetic IDs", missingDrawableFirst, missingDrawableOther)
+        assertTrue("Fallback drawable ID should be in expected base range", missingDrawableFirst in 0x7FA00000..0x7FA0FFFF)
 
         assertEquals(0x7F0E0004, ViewerResourceBridge.mipmapResByName("known_mipmap"))
-        assertEquals(0, ViewerResourceBridge.mipmapResByName("missing_mipmap"))
+        val missingMipmapFirst = ViewerResourceBridge.mipmapResByName("missing_mipmap")
+        val missingMipmapRepeat = ViewerResourceBridge.mipmapResByName("missing_mipmap")
+        val missingMipmapOther = ViewerResourceBridge.mipmapResByName("missing_mipmap_other")
+        assertTrue("Fallback mipmap ID on provider miss must be non-zero", missingMipmapFirst != 0)
+        assertEquals("Fallback mipmap ID on provider miss must be deterministic", missingMipmapFirst, missingMipmapRepeat)
+        assertNotEquals("Distinct missing mipmap keys must produce distinct synthetic IDs", missingMipmapFirst, missingMipmapOther)
+        assertTrue("Fallback mipmap ID should be in expected base range", missingMipmapFirst in 0x7FA10000..0x7FA1FFFF)
     }
 }

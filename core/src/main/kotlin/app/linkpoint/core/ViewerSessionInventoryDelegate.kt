@@ -6,6 +6,7 @@ import app.linkpoint.core.inventory.LinkBulkProgress
 import app.linkpoint.core.inventory.LinkReplacementBatch
 import app.linkpoint.core.inventory.MarketplaceListing
 import app.linkpoint.core.inventory.MarketplaceListingsState
+import app.linkpoint.core.inventory.MarketplaceValidationReport
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.inventory.ParsedNotecard
@@ -43,6 +44,8 @@ internal class ViewerSessionInventoryDelegate(
     override val selfName: String? get() = session.selfName
     override val inventoryCrawlProgress: StateFlow<InventoryCrawlProgress> get() = with(session) { _inventoryCrawlProgress }
     override val inventory: StateFlow<InventoryState> get() = with(session) { _inventory }
+    override val receivedItemsCount: StateFlow<Int> by lazy(LazyThreadSafetyMode.PUBLICATION) { with(session) { _receivedItemsCount.asStateFlow() } }
+    override val inventoryCreatorNamesRevision: StateFlow<Long> by lazy(LazyThreadSafetyMode.PUBLICATION) { with(session) { _inventoryCreatorNamesRevision.asStateFlow() } }
     override val marketplaceListings: StateFlow<MarketplaceListingsState> get() = with(session) { _marketplaceListings }
     override val favoriteLandmarks: StateFlow<List<InventoryItem>> get() = with(session) { _favoriteLandmarks }
     override val resolvedFavoriteLandmarks: StateFlow<ResolvedFavoritesSnapshot> get() = with(session) { _resolvedFavoriteLandmarks }
@@ -74,6 +77,16 @@ internal class ViewerSessionInventoryDelegate(
         listingFolderId: UUID,
         versionFolderId: UUID?,
     ): MarketplaceListing = with(session) { associateMarketplaceListingImpl(listingId, listingFolderId, versionFolderId) }
+    override suspend fun createMarketplaceListing(
+        listingFolderId: UUID,
+        versionFolderId: UUID?,
+        title: String?,
+    ): MarketplaceListing = with(session) { createMarketplaceListingImpl(listingFolderId, versionFolderId, title) }
+    override suspend fun disassociateMarketplaceListing(listingId: Int) = with(session) { disassociateMarketplaceListingImpl(listingId) }
+    override suspend fun validateMarketplaceListingFolder(
+        listingFolderId: UUID,
+        versionFolderId: UUID?,
+    ): MarketplaceValidationReport = with(session) { validateMarketplaceListingFolderImpl(listingFolderId, versionFolderId) }
     override fun setActiveInventoryPath(folderIds: Collection<UUID>) = with(session) { setActiveInventoryPathImpl(folderIds) }
     override fun setActiveInventoryPath(paneId: String, folderIds: Collection<UUID>) = with(session) { setActiveInventoryPathImpl(paneId, folderIds) }
     override fun clearActiveInventoryPath(paneId: String) = with(session) { clearActiveInventoryPathImpl(paneId) }
@@ -147,42 +160,102 @@ internal class ViewerSessionInventoryDelegate(
     override suspend fun unpinLandmarkFromFavoritesAsync(itemId: UUID): Boolean = with(session) { unpinLandmarkFromFavoritesAsyncImpl(itemId) }
     override fun unpinLandmarkFromFavorites(itemId: UUID) = with(session) { unpinLandmarkFromFavoritesImpl(itemId) }
     override fun defaultFolderForAssetType(assetType: Int): UUID = with(session) { defaultFolderForAssetTypeImpl(assetType) }
-    override suspend fun createInventoryFolderAsync(parentId: UUID, name: String, folderType: Int): UUID = with(session) { createInventoryFolderAsyncImpl(parentId, name, folderType) }
-    override suspend fun renameInventoryFolderAsync(folderId: UUID, newName: String) = with(session) { renameInventoryFolderAsyncImpl(folderId, newName) }
+    override suspend fun createInventoryFolderAsync(parentId: UUID, name: String, folderType: Int): UUID = with(session) {
+        requireGuestHandoffAllows(GuestHandoffBlockedAction.INVENTORY_MUTATION)
+        createInventoryFolderAsyncImpl(parentId, name, folderType)
+    }
+    override suspend fun renameInventoryFolderAsync(folderId: UUID, newName: String) = with(session) {
+        requireGuestHandoffAllows(GuestHandoffBlockedAction.INVENTORY_MUTATION)
+        renameInventoryFolderAsyncImpl(folderId, newName)
+    }
     override suspend fun updateInventoryFolderThumbnailAsync(
         folderId: UUID,
         thumbnailId: UUID?,
-    ): Boolean = with(session) { updateInventoryFolderThumbnailAsyncImpl(folderId, thumbnailId) }
+    ): Boolean = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.INVENTORY_MUTATION)) return@with false
+        updateInventoryFolderThumbnailAsyncImpl(folderId, thumbnailId)
+    }
     override suspend fun updateInventoryItemThumbnailAsync(
         itemId: UUID,
         thumbnailId: UUID?,
-    ): Boolean = with(session) { updateInventoryItemThumbnailAsyncImpl(itemId, thumbnailId) }
-    override suspend fun moveInventoryFolderAsync(folderId: UUID, newParentId: UUID) = with(session) { moveInventoryFolderAsyncImpl(folderId, newParentId) }
-    override fun moveInventoryFolder(folderId: UUID, newParentId: UUID) = with(session) { moveInventoryFolderImpl(folderId, newParentId) }
-    override suspend fun trashInventoryFolderAsync(folderId: UUID) = with(session) { trashInventoryFolderAsyncImpl(folderId) }
-    override suspend fun removeInventoryFolderAsync(folderId: UUID) = with(session) { removeInventoryFolderAsyncImpl(folderId) }
-    override fun removeInventoryFolder(folderId: UUID) = with(session) { removeInventoryFolderImpl(folderId) }
-    override suspend fun renameInventoryItemAsync(itemId: UUID, newName: String) = with(session) { renameInventoryItemAsyncImpl(itemId, newName) }
+    ): Boolean = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.INVENTORY_MUTATION)) return@with false
+        updateInventoryItemThumbnailAsyncImpl(itemId, thumbnailId)
+    }
+    override suspend fun moveInventoryFolderAsync(folderId: UUID, newParentId: UUID) = with(session) {
+        requireGuestHandoffAllows(GuestHandoffBlockedAction.INVENTORY_MUTATION)
+        moveInventoryFolderAsyncImpl(folderId, newParentId)
+    }
+    override fun moveInventoryFolder(folderId: UUID, newParentId: UUID) = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.INVENTORY_MUTATION)) return@with
+        moveInventoryFolderImpl(folderId, newParentId)
+    }
+    override suspend fun trashInventoryFolderAsync(folderId: UUID) = with(session) {
+        requireGuestHandoffAllows(GuestHandoffBlockedAction.INVENTORY_MUTATION)
+        trashInventoryFolderAsyncImpl(folderId)
+    }
+    override suspend fun removeInventoryFolderAsync(folderId: UUID) = with(session) {
+        requireGuestHandoffAllows(GuestHandoffBlockedAction.INVENTORY_MUTATION)
+        removeInventoryFolderAsyncImpl(folderId)
+    }
+    override fun removeInventoryFolder(folderId: UUID) = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.INVENTORY_MUTATION)) return@with
+        removeInventoryFolderImpl(folderId)
+    }
+    override suspend fun renameInventoryItemAsync(itemId: UUID, newName: String) = with(session) {
+        requireGuestHandoffAllows(GuestHandoffBlockedAction.INVENTORY_MUTATION)
+        renameInventoryItemAsyncImpl(itemId, newName)
+    }
     override suspend fun updateInventoryItemPropertiesAsync(
         itemId: UUID,
         update: InventoryItemPropertiesUpdate,
-    ): InventoryItem = with(session) { updateInventoryItemPropertiesAsyncImpl(itemId, update) }
-    override fun shareInventoryItem(itemId: UUID, recipientId: UUID, recipientName: String): UUID = with(session) { shareInventoryItemImpl(itemId, recipientId, recipientName) }
-    override fun shareInventoryFolder(folderId: UUID, recipientId: UUID, recipientName: String): UUID = with(session) { shareInventoryFolderImpl(folderId, recipientId, recipientName) }
+    ): InventoryItem = with(session) {
+        requireGuestHandoffAllows(GuestHandoffBlockedAction.INVENTORY_MUTATION)
+        updateInventoryItemPropertiesAsyncImpl(itemId, update)
+    }
+    override fun shareInventoryItem(itemId: UUID, recipientId: UUID, recipientName: String): UUID = with(session) {
+        requireGuestHandoffAllows(GuestHandoffBlockedAction.INVENTORY_MUTATION)
+        shareInventoryItemImpl(itemId, recipientId, recipientName)
+    }
+    override fun shareInventoryFolder(folderId: UUID, recipientId: UUID, recipientName: String): UUID = with(session) {
+        requireGuestHandoffAllows(GuestHandoffBlockedAction.INVENTORY_MUTATION)
+        shareInventoryFolderImpl(folderId, recipientId, recipientName)
+    }
     override suspend fun shareInventoryFolderAsync(
         folderId: UUID,
         recipientId: UUID,
         recipientName: String,
-    ): UUID = with(session) { shareInventoryFolderAsyncImpl(folderId, recipientId, recipientName) }
-    override suspend fun moveInventoryItemAsync(itemId: UUID, newFolderId: UUID, newName: String) = with(session) { moveInventoryItemAsyncImpl(itemId, newFolderId, newName) }
-    override fun moveInventoryItem(itemId: UUID, newFolderId: UUID, newName: String) = with(session) { moveInventoryItemImpl(itemId, newFolderId, newName) }
-    override suspend fun copyInventoryItemAsync(itemId: UUID, targetFolderId: UUID, newName: String): UUID = with(session) { copyInventoryItemAsyncImpl(itemId, targetFolderId, newName) }
-    override fun copyInventoryItem(itemId: UUID, targetFolderId: UUID, newName: String) = with(session) { copyInventoryItemImpl(itemId, targetFolderId, newName) }
+    ): UUID = with(session) {
+        requireGuestHandoffAllows(GuestHandoffBlockedAction.INVENTORY_MUTATION)
+        shareInventoryFolderAsyncImpl(folderId, recipientId, recipientName)
+    }
+    override suspend fun moveInventoryItemAsync(itemId: UUID, newFolderId: UUID, newName: String) = with(session) {
+        requireGuestHandoffAllows(GuestHandoffBlockedAction.INVENTORY_MUTATION)
+        moveInventoryItemAsyncImpl(itemId, newFolderId, newName)
+    }
+    override fun moveInventoryItem(itemId: UUID, newFolderId: UUID, newName: String) = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.INVENTORY_MUTATION)) return@with
+        moveInventoryItemImpl(itemId, newFolderId, newName)
+    }
+    override suspend fun copyInventoryItemAsync(itemId: UUID, targetFolderId: UUID, newName: String): UUID = with(session) {
+        requireGuestHandoffAllows(GuestHandoffBlockedAction.INVENTORY_MUTATION)
+        copyInventoryItemAsyncImpl(itemId, targetFolderId, newName)
+    }
+    override fun copyInventoryItem(itemId: UUID, targetFolderId: UUID, newName: String) = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.INVENTORY_MUTATION)) return@with
+        copyInventoryItemImpl(itemId, targetFolderId, newName)
+    }
     override suspend fun copyInventoryItemsBatchAsync(
         requests: List<InventoryCopyBatchRequest>,
         targetFolderId: UUID,
-    ): InventoryCopyBatchResult = with(session) { copyInventoryItemsBatchAsyncImpl(requests, targetFolderId) }
-    override suspend fun trashInventoryItemAsync(itemId: UUID) = with(session) { trashInventoryItemAsyncImpl(itemId) }
+    ): InventoryCopyBatchResult = with(session) {
+        requireGuestHandoffAllows(GuestHandoffBlockedAction.INVENTORY_MUTATION)
+        copyInventoryItemsBatchAsyncImpl(requests, targetFolderId)
+    }
+    override suspend fun trashInventoryItemAsync(itemId: UUID) = with(session) {
+        requireGuestHandoffAllows(GuestHandoffBlockedAction.INVENTORY_MUTATION)
+        trashInventoryItemAsyncImpl(itemId)
+    }
     override suspend fun replaceInventoryLinksAsync(
         links: List<InventoryItem>,
         replacementTarget: InventoryItem,
@@ -215,36 +288,64 @@ internal class ViewerSessionInventoryDelegate(
     ): InventoryLinkBatchResult = with(session) { createInventoryLinksBatchAsyncImpl(requests, targetFolderId) }
     override suspend fun restoreFromTrashAsync(itemId: UUID): UUID = with(session) { restoreFromTrashAsyncImpl(itemId) }
     override suspend fun restoreFolderFromTrashAsync(folderId: UUID): UUID = with(session) { restoreFolderFromTrashAsyncImpl(folderId) }
-    override suspend fun removeInventoryItemAsync(itemId: UUID) = with(session) { removeInventoryItemAsyncImpl(itemId) }
-    override fun removeInventoryItem(itemId: UUID) = with(session) { removeInventoryItemImpl(itemId) }
+    override suspend fun removeInventoryItemAsync(itemId: UUID) = with(session) {
+        requireGuestHandoffAllows(GuestHandoffBlockedAction.INVENTORY_MUTATION)
+        removeInventoryItemAsyncImpl(itemId)
+    }
+    override fun removeInventoryItem(itemId: UUID) = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.INVENTORY_MUTATION)) return@with
+        removeInventoryItemImpl(itemId)
+    }
     override suspend fun moveInventoryTargetsBulkAsync(
         folderIds: List<UUID>,
         itemIds: List<UUID>,
         destinationFolderId: UUID,
         onProgress: (done: Int, total: Int) -> Unit,
-    ): BulkInventoryResult = with(session) { moveInventoryTargetsBulkAsyncImpl(folderIds, itemIds, destinationFolderId, onProgress) }
+    ): BulkInventoryResult = with(session) {
+        requireGuestHandoffAllows(GuestHandoffBlockedAction.INVENTORY_MUTATION)
+        moveInventoryTargetsBulkAsyncImpl(folderIds, itemIds, destinationFolderId, onProgress)
+    }
     override suspend fun trashInventoryTargetsBulkAsync(
         folderIds: List<UUID>,
         itemIds: List<UUID>,
         onProgress: (done: Int, total: Int) -> Unit,
-    ): BulkInventoryResult = with(session) { trashInventoryTargetsBulkAsyncImpl(folderIds, itemIds, onProgress) }
+    ): BulkInventoryResult = with(session) {
+        requireGuestHandoffAllows(GuestHandoffBlockedAction.INVENTORY_MUTATION)
+        trashInventoryTargetsBulkAsyncImpl(folderIds, itemIds, onProgress)
+    }
     override suspend fun shareInventoryTargetsBulkAsync(
         folderIds: List<UUID>,
         itemIds: List<UUID>,
         recipientId: UUID,
         recipientName: String,
         onProgress: (done: Int, total: Int) -> Unit,
-    ): BulkInventoryResult = with(session) { shareInventoryTargetsBulkAsyncImpl(folderIds, itemIds, recipientId, recipientName, onProgress) }
+    ): BulkInventoryResult = with(session) {
+        requireGuestHandoffAllows(GuestHandoffBlockedAction.INVENTORY_MUTATION)
+        shareInventoryTargetsBulkAsyncImpl(folderIds, itemIds, recipientId, recipientName, onProgress)
+    }
+    override suspend fun deliverGiftBundleAsync(
+        request: GiftBundleDeliveryRequest,
+        onProgress: (GiftBundleDeliveryProgress) -> Unit,
+    ): GiftBundleDeliveryResult = with(session) {
+        requireGuestHandoffAllows(GuestHandoffBlockedAction.INVENTORY_MUTATION)
+        deliverGiftBundleAsyncImpl(request, onProgress)
+    }
     override suspend fun restoreInventoryTargetsBulkAsync(
         folderIds: List<UUID>,
         itemIds: List<UUID>,
         onProgress: (done: Int, total: Int) -> Unit,
-    ): BulkInventoryResult = with(session) { restoreInventoryTargetsBulkAsyncImpl(folderIds, itemIds, onProgress) }
+    ): BulkInventoryResult = with(session) {
+        requireGuestHandoffAllows(GuestHandoffBlockedAction.INVENTORY_MUTATION)
+        restoreInventoryTargetsBulkAsyncImpl(folderIds, itemIds, onProgress)
+    }
     override suspend fun deleteInventoryTargetsPermanentlyBulkAsync(
         folderIds: List<UUID>,
         itemIds: List<UUID>,
         onProgress: (done: Int, total: Int) -> Unit,
-    ): BulkInventoryResult = with(session) { deleteInventoryTargetsPermanentlyBulkAsyncImpl(folderIds, itemIds, onProgress) }
+    ): BulkInventoryResult = with(session) {
+        requireGuestHandoffAllows(GuestHandoffBlockedAction.INVENTORY_MUTATION)
+        deleteInventoryTargetsPermanentlyBulkAsyncImpl(folderIds, itemIds, onProgress)
+    }
     override suspend fun updateInventoryPermissionsBulkAsync(
         itemIds: List<UUID>,
         nextOwnerMask: Long?,
@@ -254,9 +355,18 @@ internal class ViewerSessionInventoryDelegate(
         everyoneEditableBits: Long,
         onProgress: (done: Int, total: Int) -> Unit,
         onItemUpdated: (UUID) -> Unit,
-    ): BulkInventoryResult = with(session) { updateInventoryPermissionsBulkAsyncImpl(itemIds, nextOwnerMask, groupMask, everyoneMask, groupEditableBits, everyoneEditableBits, onProgress, onItemUpdated) }
-    override fun giveInventoryItem(item: InventoryItem, toAgentId: UUID) = with(session) { giveInventoryItemImpl(item, toAgentId) }
-    override suspend fun purgeInventoryFolderAsync(folderId: UUID) = with(session) { purgeInventoryFolderAsyncImpl(folderId) }
+    ): BulkInventoryResult = with(session) {
+        requireGuestHandoffAllows(GuestHandoffBlockedAction.INVENTORY_MUTATION)
+        updateInventoryPermissionsBulkAsyncImpl(itemIds, nextOwnerMask, groupMask, everyoneMask, groupEditableBits, everyoneEditableBits, onProgress, onItemUpdated)
+    }
+    override fun giveInventoryItem(item: InventoryItem, toAgentId: UUID) = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.INVENTORY_MUTATION)) return@with
+        giveInventoryItemImpl(item, toAgentId)
+    }
+    override suspend fun purgeInventoryFolderAsync(folderId: UUID) = with(session) {
+        requireGuestHandoffAllows(GuestHandoffBlockedAction.INVENTORY_MUTATION)
+        purgeInventoryFolderAsyncImpl(folderId)
+    }
     override suspend fun fetchNotecardByAssetId(assetId: UUID): ParsedNotecard = with(session) { NotecardParser.parse(fetchNotecardBytesByAssetId(assetId)) }
     override suspend fun fetchNotecardTextByAssetId(assetId: UUID): String = with(session) { fetchNotecardByAssetId(assetId).bodyText }
     override suspend fun fetchNotecard(item: InventoryItem): ParsedNotecard = with(session) { fetchNotecardImpl(item) }
@@ -283,7 +393,10 @@ internal class ViewerSessionInventoryDelegate(
         embeddedItemsBlock: ByteArray?,
         embeddedItems: List<InventoryItem>?,
     ): InventoryItem = with(session) { createNotecardAsyncImpl(folderId, name, bodyText, description, embeddedItemsBlock, embeddedItems) }
-    override fun teleportToLandmark(assetId: UUID, name: String) = with(session) { teleportToLandmarkImpl(assetId, name) }
+    override fun teleportToLandmark(assetId: UUID, name: String) = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.TELEPORT)) return@with
+        teleportToLandmarkImpl(assetId, name)
+    }
     override fun canEditObjectByRlva(localId: Long?, objectId: UUID?, rlvaEnabled: Boolean): Boolean = with(session) { worldInteractionRlvaGate.canEditObject(localId = localId, objectId = objectId, rlvaEnabled = rlvaEnabled).isAllowed }
     override fun rlvaLandPurchaseBlockReason(rlvaEnabled: Boolean): SessionNoticeReason? = with(session) {
         (worldInteractionRlvaGate.canBuyLandOrPass(rlvaEnabled) as? WorldInteractionRlvaGate.Decision.Blocked)?.typedReason
@@ -292,7 +405,10 @@ internal class ViewerSessionInventoryDelegate(
         targetId: UUID?,
         rlvaEnabled: Boolean,
     ): RlvaSitReach = with(session) { queryRlvaSitReachImpl(targetId, rlvaEnabled) }
-    override fun trashObject(localId: Long): Boolean = with(session) { trashObjectImpl(localId) }
+    override fun trashObject(localId: Long): Boolean = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.BUILD_MUTATION)) return@with false
+        trashObjectImpl(localId)
+    }
     override fun receivedItemsOrObjectsFolderId(): UUID = with(session) { receivedItemsOrObjectsFolderIdImpl() }
     override suspend fun renameInventoryFolderResult(folderId: UUID, newName: String): OutfitActionResult = with(session) { renameInventoryFolderResultImpl(folderId, newName) }
     override suspend fun deleteInventoryFolderResult(folderId: UUID): OutfitActionResult = with(session) { deleteInventoryFolderResultImpl(folderId) }

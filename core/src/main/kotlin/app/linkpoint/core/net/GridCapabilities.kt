@@ -89,25 +89,6 @@ data class GridCapabilityProfile(
     val openSimExtras: Map<String, String> = emptyMap(),
     val serverLimits: GridServerLimits = GridServerLimits(),
 ) {
-    /** Second Life seed capabilities are single-use (re-POSTing returns 404); OpenSim/LocalGrid are reusable. */
-    val singleUseSeedCapability: Boolean get() = platform == GridPlatform.SECOND_LIFE
-
-    /** Only Second Life grids should fall back to `*.secondlife.io` STUN defaults. */
-    val supportsSlStunDefaults: Boolean get() = platform == GridPlatform.SECOND_LIFE
-
-    /** AIS v3 (`InventoryAPIv3`) capability granted by this grid. */
-    val supportsAis3: Boolean get() = hasCapability("InventoryAPIv3")
-
-    /** Second Life Marketplace Direct Delivery (`DirectDelivery`) capability granted on non-OpenSim/non-Local grids. */
-    val supportsDirectDelivery: Boolean
-        get() = platform != GridPlatform.LOCAL &&
-            platform != GridPlatform.OPENSIM &&
-            hasCapability(Caps.CAP_DIRECT_DELIVERY)
-
-    /** HTTP inventory fetching via `FetchInventoryDescendents2` or `FetchInventory2`. */
-    val supportsFetchInventory2: Boolean
-        get() = hasCapability("FetchInventoryDescendents2") || hasCapability("FetchInventory2")
-
     /**
      * Legacy UDP `FetchInventoryDescendents` folder fetch fallback support.
      * Second Life simulators no longer answer UDP folder fetches, whereas OpenSimulator,
@@ -115,50 +96,6 @@ data class GridCapabilityProfile(
      */
     val supportsUdpInventoryFolderFetch: Boolean
         get() = platform != GridPlatform.SECOND_LIFE
-
-    /** Unified `ViewerAsset` capability (textures/materials/sounds/animations). */
-    val supportsViewerAsset: Boolean get() = hasCapability("ViewerAsset")
-
-    /** PBR glTF material fetching via `ViewerAsset` (disabled on LocalGrid or when server explicitly disables PBR). */
-    val supportsPbrMaterials: Boolean
-        get() = supportsViewerAsset && platform != GridPlatform.LOCAL &&
-            (simulatorFeatures["PBRTerrainEnabled"] as? Boolean != false)
-
-    /** Server-side appearance / Bakes on Mesh support. */
-    val supportsBakesOnMesh: Boolean
-        get() = hasCapability("UpdateAvatarAppearance") ||
-            (simulatorFeatures["BakesOnMeshEnabled"] as? Boolean == true)
-
-    /** WebRTC voice provisioning capability granted by this grid. */
-    val supportsWebRtcVoice: Boolean get() = hasCapability("ProvisionVoiceAccountRequest")
-
-    /** Asset upload capability (`NewFileAgentInventory`). */
-    val supportsNewFileUpload: Boolean get() = hasCapability("NewFileAgentInventory")
-
-    /** Extended Environment (EEP) capability (`ExtEnvironment`). */
-    val supportsEnvironmentCap: Boolean get() = hasCapability("ExtEnvironment")
-
-    /** HTTP offline message retrieval (`ReadOfflineMsgs`). */
-    val supportsOfflineMsgsCap: Boolean get() = hasCapability("ReadOfflineMsgs")
-
-    /** Second Life 26.5 server-side one-to-one direct message history capabilities. */
-    val supportsServerChatHistoryCap: Boolean
-        get() = hasCapability(Caps.CAP_PERSISTENT_CHAT_CONVERSATIONS) &&
-            hasCapability(Caps.CAP_PERSISTENT_CHAT_HISTORY)
-
-    /** World map layer capability (`MapLayer`). */
-    val supportsMapLayerCap: Boolean get() = hasCapability("MapLayer")
-
-    /** Server release notes capability (`ServerReleaseNotes`). */
-    val supportsServerReleaseNotes: Boolean get() = hasCapability("ServerReleaseNotes")
-
-    /** Legacy baked texture upload capability (`UploadBakedTexture`). */
-    val supportsUploadBakedTexture: Boolean get() = hasCapability("UploadBakedTexture")
-
-    /** OpenSim-only content export flag (`OpenSimExtras["export-supported"]`). */
-    val supportsOpenSimExport: Boolean
-        get() = platform == GridPlatform.OPENSIM &&
-            openSimExtras["export-supported"]?.equals("true", ignoreCase = true) == true
 
     /**
      * Whether the active region advertises SLua (Luau) script compilation in `SimulatorFeatures`.
@@ -203,14 +140,6 @@ data class GridCapabilityProfile(
                 return "luau"
             }
             return ScriptTarget.SLUA.wireValue
-        }
-
-    /** Script compiler targets supported on this region. */
-    val supportedScriptTargets: List<ScriptTarget>
-        get() = if (supportsSlua) {
-            listOf(ScriptTarget.MONO, ScriptTarget.LSL2, ScriptTarget.SLUA)
-        } else {
-            listOf(ScriptTarget.MONO, ScriptTarget.LSL2)
         }
 
     private fun advertisedScriptTargets(): List<String> {
@@ -357,14 +286,6 @@ class GridCapabilitySeparator(
         profiles[activeKey] ?: GridCapabilityProfile.baselineFor(activeGrid, activeKey)
     }
 
-    /** Current active grid's immutable capability URL map. */
-    fun activeCapabilities(): Map<String, String> = activeProfile().capabilities
-
-    /** Snapshot of a specific grid's stored profile, or null if not present. */
-    fun profileFor(gridKey: String): GridCapabilityProfile? = synchronized(lock) {
-        profiles[GridCacheKey.sanitize(gridKey)]
-    }
-
     /**
      * Switch the active grid namespace to [grid].
      *
@@ -383,29 +304,6 @@ class GridCapabilitySeparator(
         generation.incrementAndGet()
         val nextProfile = if (resetTargetSessionCaps || !profiles.containsKey(targetKey)) {
             GridCapabilityProfile.baselineFor(grid, targetKey)
-        } else {
-            profiles.getValue(targetKey)
-        }
-        profiles[targetKey] = nextProfile
-        nextProfile
-    }
-
-    /** Switch the active grid namespace by raw [gridKey] and optional [platformOverride]. */
-    fun switchGridKey(
-        gridKey: String,
-        platformOverride: GridPlatform? = null,
-        resetTargetSessionCaps: Boolean = true,
-    ): GridCapabilityProfile = synchronized(lock) {
-        val targetKey = GridCacheKey.sanitize(gridKey)
-        activeGrid = null
-        activeKey = targetKey
-        generation.incrementAndGet()
-        val nextProfile = if (resetTargetSessionCaps || !profiles.containsKey(targetKey)) {
-            GridCapabilityProfile.baselineFor(
-                grid = null,
-                gridCacheKey = targetKey,
-                platformOverride = platformOverride,
-            )
         } else {
             profiles.getValue(targetKey)
         }
@@ -494,23 +392,5 @@ class GridCapabilitySeparator(
         )
         profiles[activeKey] = baseline
         baseline
-    }
-
-    /** Remove stored capability state for a single [gridKey]. */
-    fun clearGrid(gridKey: String) = synchronized(lock) {
-        val clean = GridCacheKey.sanitize(gridKey)
-        if (clean == activeKey) {
-            generation.incrementAndGet()
-            profiles[activeKey] = GridCapabilityProfile.baselineFor(activeGrid, activeKey)
-        } else {
-            profiles.remove(clean)
-        }
-    }
-
-    /** Clear all per-grid capability profiles and reset the active grid to its clean baseline. */
-    fun clearAll() = synchronized(lock) {
-        generation.incrementAndGet()
-        profiles.clear()
-        profiles[activeKey] = GridCapabilityProfile.baselineFor(activeGrid, activeKey)
     }
 }

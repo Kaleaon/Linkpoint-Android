@@ -921,6 +921,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "tools/ci/thermal_stability_baseline.json",
             "tools/ci/thermal_stability_baseline_physical.json",
             "tools/ci/verify_thermal_stability_report.py",
+            "tools/ci/capture_gmd_logcat_diagnostics.py",
             *refresh_workflows,
             "tools/ci/report_benchmarks.py",
         ):
@@ -1855,9 +1856,9 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertIn("skipping slim import-build debug APK check", skipped_msg)
 
     def test_compose_stability_conf_triggers_app_wear_app_build_and_import_build(self) -> None:
-        flags = detector.classify_changed_files(["compose_stability.conf"])
+        core_flags = detector.classify_changed_files(["config/compose-stability/core.conf"])
         self.assertEqual(
-            flags,
+            core_flags,
             {
                 "code": True,
                 "ci_helpers": False,
@@ -1871,6 +1872,31 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "jvm_tests": False,
                 "app": True,
                 "wear": True,
+                "filament_matc": False,
+                "app_build": True,
+                "app_instrumentation": True,
+                "import_build": True,
+                "benchmarks": True,
+                "opensim": False,
+            },
+        )
+
+        world_flags = detector.classify_changed_files(["config/compose-stability/world.conf"])
+        self.assertEqual(
+            world_flags,
+            {
+                "code": True,
+                "ci_helpers": False,
+                "firestore_rules": False,
+                "spotless": False,
+                "spotless_full": False,
+                "android_spotless": False,
+                "core": False,
+                "mockgrid": False,
+                "jvm_gradle": False,
+                "jvm_tests": False,
+                "app": True,
+                "wear": False,
                 "filament_matc": False,
                 "app_build": True,
                 "app_instrumentation": True,
@@ -1910,6 +1936,17 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "opensim": False,
                     },
                 )
+
+        for non_conf_under_dir in (
+            "config/compose-stability/nested/world.conf",
+            "config/compose-stability/world.conf.bak",
+        ):
+            with self.subTest(non_conf_under_dir=non_conf_under_dir):
+                dir_flags = detector.classify_changed_files([non_conf_under_dir])
+                self.assertFalse(dir_flags["app"])
+                self.assertFalse(dir_flags["wear"])
+                self.assertFalse(dir_flags["app_build"])
+                self.assertFalse(dir_flags["app_instrumentation"])
 
 
 class DetectFlagsGitIntegrationTest(unittest.TestCase):
@@ -2653,14 +2690,33 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         )
         gate_steps = workflow["jobs"]["opensim-live-gate"]["steps"]
         checkout_steps = [
-            step for step in gate_steps if str(step.get("uses") or "").startswith("actions/checkout@")
+            (idx, step)
+            for idx, step in enumerate(gate_steps)
+            if str(step.get("uses") or "").startswith("actions/checkout@")
         ]
         self.assertEqual(
             len(checkout_steps),
-            1,
-            f"Expected a single shallow actions/checkout step in opensim-live-gate, found {len(checkout_steps)}",
+            2,
+            f"Expected sparse + conditional full actions/checkout steps in opensim-live-gate, found {len(checkout_steps)}",
         )
-        self.assertEqual(checkout_steps[0].get("with", {}).get("fetch-depth"), 2)
+        sparse_idx, sparse_checkout = checkout_steps[0]
+        full_idx, full_checkout = checkout_steps[1]
+        decision_idx = next(idx for idx, step in enumerate(gate_steps) if step.get("id") == "decision")
+        self.assertLess(sparse_idx, decision_idx)
+        self.assertGreater(full_idx, decision_idx)
+
+        sparse_with = sparse_checkout.get("with", {})
+        self.assertIsNone(sparse_checkout.get("if"))
+        self.assertIs(sparse_with.get("persist-credentials"), False)
+        self.assertEqual(sparse_with.get("fetch-depth"), 2)
+        self.assertEqual(sparse_with.get("filter"), "blob:none")
+        self.assertEqual(str(sparse_with.get("sparse-checkout") or "").strip(), "tools/ci")
+
+        full_with = full_checkout.get("with", {})
+        self.assertEqual(full_checkout.get("if"), "steps.decision.outputs.run_opensim == 'true'")
+        self.assertIs(full_with.get("persist-credentials"), False)
+        self.assertEqual(full_with.get("fetch-depth"), 2)
+        self.assertNotIn("sparse-checkout", full_with)
 
         decision_steps = [step for step in gate_steps if step.get("id") == "decision"]
         self.assertEqual(len(decision_steps), 1)
@@ -3126,9 +3182,12 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             self.assertEqual(live_outputs.get("benchmarks"), "false")
 
         audit_text = (self.REPO_ROOT / ".github/workflows/pr-audit.yml").read_text(encoding="utf-8")
-        self.assertIn("cron: '*/30 * * * *'", audit_text)
+        self.assertIn("cron: '25 * * * *'", audit_text)
+        self.assertNotIn("cron: '*/30 * * * *'", audit_text)
         self.assertNotIn("cron: '0 * * * *'", audit_text)
-        self.assertIn("cancel-in-progress: false", audit_text)
+        self.assertNotIn("  pull_request:\n", audit_text)
+        self.assertIn("  pull_request_review:\n", audit_text)
+        self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request_review' }}", audit_text)
         self.assertIn("workflow_dispatch:", audit_text)
         self.assertNotIn("workflow_run:", audit_text)
         self.assertNotIn("- CI", audit_text)
@@ -3442,6 +3501,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
         fast_wave_needs = [
             "ci-helper-tests",
+            "core-and-mockgrid",
             "android-spotless",
             "app-compile-debug",
             "app-checks",
@@ -3456,25 +3516,34 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             f"(needs.{job_id}.result == 'success' || needs.{job_id}.result == 'skipped')"
             for job_id in fast_wave_needs
         )
-        self.assertIn("app-lint-release", jobs, "Expected dedicated Stage 2 'app-lint-release' job in reusable-verify.yml")
+        self.assertIn("app-lint-release", jobs, "Expected dedicated Stage 1b 'app-lint-release' job in reusable-verify.yml")
+        self.assertIn("lib-lint-release", jobs, "Expected dedicated Stage 1b 'lib-lint-release' job in reusable-verify.yml")
         self.assertEqual(
             jobs["app-lint-release"].get("needs"),
-            ["detect-changes", *fast_wave_needs, "app-build"],
+            ["detect-changes", "app-compile-debug"],
+        )
+        self.assertEqual(
+            jobs["lib-lint-release"].get("needs"),
+            ["detect-changes", "app-compile-debug"],
         )
         self.assertEqual(
             jobs["app-lint-release"].get("if"),
-            f"${{{{ !cancelled() && needs.detect-changes.result == 'success' && {fast_wave_if} && (needs.app-build.result == 'success' || needs.app-build.result == 'skipped') && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}}}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}",
+        )
+        self.assertEqual(
+            jobs["lib-lint-release"].get("if"),
+            jobs["app-lint-release"].get("if"),
         )
         release_lint_uses = [str(step.get("uses") or "") for step in jobs["app-lint-release"].get("steps", [])]
         self.assertIn("./.github/actions/setup-android-sdk", release_lint_uses)
         self.assertNotIn("./.github/actions/setup-filament-matc", release_lint_uses)
         self.assertEqual(
             jobs["app-build"].get("needs"),
-            ["detect-changes", *fast_wave_needs],
+            ["detect-changes", "app-compile-debug"],
         )
         self.assertEqual(
             jobs["app-build"].get("if"),
-            f"${{{{ !cancelled() && needs.detect-changes.result == 'success' && {fast_wave_if} && inputs.assemble_apks && needs.detect-changes.outputs.app_build == 'true' }}}}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && inputs.assemble_apks && needs.detect-changes.outputs.app_build == 'true' }}",
         )
         self.assertEqual(
             jobs["app-instrumentation"].get("needs"),
@@ -3530,6 +3599,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn("lib-lint-debug", verify_gate_needs)
         self.assertIn("app-lint-debug", verify_gate_needs)
         self.assertIn("app-lint-release", verify_gate_needs)
+        self.assertIn("lib-lint-release", verify_gate_needs)
         self.assertIn("app-macrobenchmark", verify_gate_needs)
         verify_gate_steps = jobs["verify-gate"].get("steps", [])
         verify_gate_env = verify_gate_steps[0].get("env", {}) if verify_gate_steps else {}
@@ -3559,6 +3629,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn('check_job "lib-lint-debug"', verify_gate_runs)
         self.assertIn('check_job "app-lint-debug"', verify_gate_runs)
         self.assertIn('check_job "app-lint-release"', verify_gate_runs)
+        self.assertIn('check_job "lib-lint-release"', verify_gate_runs)
         self.assertIn('check_job "app-macrobenchmark"', verify_gate_runs)
         self.assertIn('check_job "ci-helper-tests"', verify_gate_runs)
 
@@ -3998,6 +4069,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             ("tools/ci/report_pss_soak.py", r"|tools/ci/report_pss_soak\.py$"),
             ("tools/ci/thermal_stability_baseline.json", r"|tools/ci/thermal_stability_baseline\.json$"),
             ("tools/ci/verify_thermal_stability_report.py", r"|tools/ci/verify_thermal_stability_report\.py$"),
+            ("tools/ci/capture_gmd_logcat_diagnostics.py", r"|tools/ci/capture_gmd_logcat_diagnostics\.py$"),
             ("tools/ci/report_benchmarks.py", r"|tools/ci/report_benchmarks\.py$"),
         )
         for rel_path, rule_fragment in blocking_rules:

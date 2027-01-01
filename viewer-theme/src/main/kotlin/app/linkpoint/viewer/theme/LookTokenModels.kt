@@ -171,6 +171,7 @@ enum class SkinProgressStyle {
     SEGMENTED_BLOCKS,
     SEGMENTED_PILLS,
     CHAMFERED_HUD,
+    STARGATE_CHEVRONS,
     HAIRLINE_RULE,
     SHARP_BLOCK,
     GLASS_SPECULAR,
@@ -570,6 +571,14 @@ enum class ChromeProfile {
     TERMINAL_CRT,
     BRUTALIST,
     STANDARD,
+    ;
+
+    /**
+     * Whether this chrome profile enforces opaque wireframe fills, solid borders, and default
+     * wireframe container outlines ([BRUTALIST] and [TERMINAL_CRT]).
+     */
+    val usesWireframeChromePolicy: Boolean
+        get() = this == BRUTALIST || this == TERMINAL_CRT
 }
 
 /**
@@ -659,7 +668,7 @@ data class ResolvedDensityTokens(
         get() = PaddingValues(cardPadding)
 
     companion object {
-        val MIN_TOUCH_TARGET: Dp = 48.dp
+        val MIN_TOUCH_TARGET: Dp = GeneratedCanonicalDensityAndBevelTokens.MIN_TOUCH_TARGET
     }
 }
 
@@ -730,6 +739,7 @@ data class LcarsChromeTokens(
     val dialogSweepBodyVerticalPadding: Dp = 16.dp,
     val cardAccentBarWidth: Dp = 10.dp,
     val sweepDeskTitleBarEndPadding: Dp = 5.dp,
+    val pillInputEndClearance: Dp = 16.dp,
     val sweepDeskBottomCornerDelta: Dp = 8.dp,
     val floaterElbowBadgeMaxCapRadius: Dp = 24.dp,
     val toolHeaderHorizontalPadding: Dp = 12.dp,
@@ -740,8 +750,42 @@ data class LcarsChromeTokens(
     val progressCircularStrokeWidth: Dp = 4.dp,
     val progressCircularMinStrokeWidth: Dp = 2.dp,
     val activeTabIndicatorHeight: Dp = 3.dp,
+    val desktopBarSweepHeight: Dp = 6.dp,
+    val desktopCameraHudSweepHeight: Dp = 4.dp,
+    val desktopTaskbarPillCapHeight: Dp = 24.dp,
+    val railMergedBadgeHeight: Dp = 20.dp,
+    val railMergedBadgeVerticalPadding: Dp = 2.dp,
+    val worldBottomBarVerticalPadding: Dp = 2.dp,
+    val terminatorMaxHeight: Dp = 48.dp,
+    val terminatorVerticalPadding: Dp = 3.dp,
+    val slimRailMaxWidth: Dp = 88.dp,
+    val worldRailGap: Dp = 4.dp,
+    val worldTopBarCompactHeight: Dp = 48.dp,
+    val worldTopBarHeight: Dp = 50.dp,
+    val worldBottomBarHeight: Dp = 52.dp,
+    val compactNavActiveIndicatorWidth: Dp = 24.dp,
+    val compactNavTabIconSize: Dp = 18.dp,
+    val railBaseItemHeight: Dp = 58.dp,
+    val railBaseSubItemHeight: Dp = 48.dp,
+    val railSubViewExtraFixedHeight: Dp = 8.dp,
+    val slimRailItemHorizontalPadding: Dp = 2.dp,
+    val wideRailItemHorizontalPadding: Dp = 6.dp,
+    val slimRailIconSize: Dp = 13.dp,
+    val wideRailIconSize: Dp = 15.dp,
+    val railItemCompactVerticalPadding: Dp = 1.dp,
+    val railItemMediumVerticalPadding: Dp = 2.dp,
+    val railItemExpandedVerticalPadding: Dp = 5.dp,
+    val railItemMediumHeightThreshold: Dp = 54.dp,
+    val railActiveIndicatorSlimWidth: Dp = 3.dp,
+    val railActiveIndicatorWideWidth: Dp = 4.dp,
+    val railActiveIndicatorCompactHeight: Dp = 18.dp,
+    val railActiveIndicatorExpandedHeight: Dp = 26.dp,
+    val slimRailSubViewStartIndent: Dp = 2.dp,
+    val subViewBadgeMinSize: Dp = 16.dp,
+    val subViewBadgeVerticalPadding: Dp = 1.dp,
+    val dualRingSeparatorWidth: Dp = 1.5.dp,
     val hudChipInactiveAlpha: Float = 0.85f,
-    val slimRailLabelLetterSpacing: TextUnit = 0.2.sp,
+    val slimRailLabelLetterSpacing: TextUnit = 0.sp,
     val labelLetterSpacing: TextUnit = 0.8.sp,
     val headerTitleLetterSpacing: TextUnit = 1.2.sp,
     val sweepTitleLetterSpacing: TextUnit = 1.6.sp,
@@ -784,6 +828,12 @@ data class LcarsChromeTokens(
         bottomStart = 6.dp,
         topEnd = 999.dp,
         bottomEnd = 999.dp,
+    ),
+    val multilineInputShape: Shape = RoundedCornerShape(
+        topStart = 6.dp,
+        bottomStart = 6.dp,
+        topEnd = 12.dp,
+        bottomEnd = 12.dp,
     ),
 ) {
     /**
@@ -866,9 +916,13 @@ data class ResolvedFloaterChrome(
     val isTitlebarChrome: Boolean,
     val isBevelFrame: Boolean,
     val isGlassChrome: Boolean = false,
+    val isOrbitalHudChrome: Boolean = false,
     val isStargateTacticalFrame: Boolean = false,
     val isMacAquaChrome: Boolean = false,
     val isCyberpunkCornerTicksFrame: Boolean = false,
+    val isWinampClassicChrome: Boolean = false,
+    val isPspXmbChrome: Boolean = false,
+    val isCompactDockChrome: Boolean = false,
     val shadowPolicy: ShadowPolicy,
     val headerStyle: DesktopHeaderStyle = DesktopHeaderStyle.STANDARD,
     val cornerStyle: DesktopCornerStyle = DesktopCornerStyle.ROUNDED,
@@ -892,6 +946,7 @@ data class ResolvedFloaterChrome(
     val headerSecondaryRuleColor: Color = headerAccentRuleColor,
     val stargateChevronLockColor: Color = Color.Unspecified,
     val stargateTacticalDividerColor: Color = Color.Unspecified,
+    val orbitalBeaconColor: Color = Color.Unspecified,
     val useMonospaceTitle: Boolean = false,
     val showElbowBar: Boolean = false,
     val elbowWidth: Dp = 30.dp,
@@ -1035,6 +1090,8 @@ data class ResolvedLook(
     val cardBottomRuleWidth: Dp,
     val cardTonalElevation: Dp,
     val cardShadowElevation: Dp,
+    val chromeShadowElevation: Dp = cardShadowElevation,
+    val overlayShadowElevation: Dp = chromeShadowElevation,
     val shadowPolicy: ShadowPolicy,
     val elevatedChrome: Boolean,
     val flatOverlayChrome: Boolean = false,
@@ -1051,6 +1108,7 @@ data class ResolvedLook(
     val badgeShape: Shape,
     val chipShape: Shape,
     val inputShape: Shape,
+    val multilineInputShape: Shape = inputShape,
     val segShape: Shape,
     val navIndicatorShape: Shape,
     // Tonal surface roles (M3 surfaceDim / surfaceBright)
@@ -1119,7 +1177,7 @@ data class ResolvedLook(
     val sectionTitleChrome: SectionTitleChromeTokens,
     val worldChatChrome: WorldChatChromeTokens,
     val radarChrome: RadarChromeProfile,
-    val radialHudStyle: RadialHudStyle = RadialHudStyle.STANDARD,
+    val radialHudChrome: RadialHudChromeProfile = resolveRadialHudChromeProfile(NavChrome.BOTTOM_DOCK),
     // Spacing, profiles & typography flags
     val spacingUnit: Dp,
     val listSpacing: Dp,
@@ -1169,9 +1227,13 @@ data class ResolvedLook(
     val floaterChromeStates: ResolvedFloaterChromeStates? = null,
     val glossCardSurface: Color = cardContrastSurface,
     val frostedCardEnvelope: List<Color> = emptyList(),
+    val aquaPorcelainCardEnvelope: List<Color> = emptyList(),
     // Mac Aqua horizontal pinstripe contrast-verified foreground tokens
     val macAquaPinstripeForeground: Color = Color.Unspecified,
     val macAquaPinstripeSecondaryForeground: Color = Color.Unspecified,
+    // Resolved ColorScheme neutral outline tokens for Terminal CRT border normalization
+    val neutralOutlineColor: Color = Color.Unspecified,
+    val neutralOutlineVariantColor: Color = Color.Unspecified,
 ) {
     /**
      * Typed chamfer geometry policy derived from [look] and [layoutKey]:
@@ -1191,8 +1253,9 @@ data class ResolvedLook(
      * surfaces (badges, filter chips, and feedback icon boxes) rendered inside themed cards.
      *
      * Always includes [cardContrastSurface], adds [glossCardSurface] when
-     * [surfaceTreatment] is [SurfaceTreatment.GLOSS], and appends [frostedCardEnvelope] when
-     * [surfaceTreatment] is [SurfaceTreatment.FROSTED].
+     * [surfaceTreatment] is [SurfaceTreatment.GLOSS], appends [frostedCardEnvelope] when
+     * [surfaceTreatment] is [SurfaceTreatment.FROSTED], and appends [aquaPorcelainCardEnvelope]
+     * when [surfaceTreatment] is [SurfaceTreatment.AQUA_PORCELAIN].
      */
     val cardContrastBackdrops: List<Color>
         get() = buildList {
@@ -1202,9 +1265,10 @@ data class ResolvedLook(
 
                 SurfaceTreatment.FROSTED -> addAll(frostedCardEnvelope)
 
+                SurfaceTreatment.AQUA_PORCELAIN -> addAll(aquaPorcelainCardEnvelope)
+
                 SurfaceTreatment.STANDARD,
                 SurfaceTreatment.BEVEL,
-                SurfaceTreatment.AQUA_PORCELAIN,
                 -> Unit
             }
         }.distinct()
@@ -1234,9 +1298,10 @@ data class ResolvedLook(
 
     /**
      * Effective [ShadowPolicy] for modal and floating overlay chrome. Flat wireframe
-     * `CardStyle.BOX` / `CardStyle.FLAT` packs and sharp zero-elevation Swiss `CardStyle.RULE`
-     * packs (e.g. `TERMINAL`, `BRUTALIST`, `METRO`, `SWISS`) suppress overlay tonal/drop-shadow
-     * elevation to [ShadowPolicy.NONE].
+     * `CardStyle.BOX` / `CardStyle.FLAT` packs, sharp zero-elevation Swiss `CardStyle.RULE`
+     * packs (e.g. `TERMINAL`, `BRUTALIST`, `METRO`, `SWISS`), and high-contrast rounded
+     * `CardStyle.BEVEL` (`SKEUOMORPH`) suppress overlay tonal/drop-shadow elevation to
+     * [ShadowPolicy.NONE].
      */
     val overlayShadowPolicy: ShadowPolicy
         get() = if (flatOverlayChrome) ShadowPolicy.NONE else shadowPolicy
@@ -1249,11 +1314,11 @@ data class ResolvedLook(
         get() = look.card == CardStyle.BOX && cardShadowElevation == 0.dp
 
     /**
-     * Whether this look enforces opaque wireframe feedback-card and tinted-badge chrome
-     * ([ChromeProfile.BRUTALIST] and [ChromeProfile.TERMINAL_CRT]).
+     * Whether this look enforces opaque wireframe feedback-card, surface, border, and tinted-badge
+     * chrome ([ChromeProfile.BRUTALIST] and [ChromeProfile.TERMINAL_CRT]).
      */
     val usesWireframeChromePolicy: Boolean
-        get() = chromeProfile == ChromeProfile.BRUTALIST || chromeProfile == ChromeProfile.TERMINAL_CRT
+        get() = chromeProfile.usesWireframeChromePolicy
 
     /**
      * Canonical inactive wireframe border color for [colorScheme]: [ColorScheme.primary] for
@@ -1277,14 +1342,26 @@ data class ResolvedLook(
      */
     fun emphasisBorderWidth(preferredWidth: Dp = 2.dp): Dp = if (usesWireframeHudChrome) controlBorderWidth else preferredWidth
 
+    private fun isNeutralOutlineColor(candidate: Color): Boolean {
+        if (candidate == Color.Transparent || candidate == Color.Unspecified) return false
+        val matchesOutline = neutralOutlineColor != Color.Unspecified &&
+            (candidate == neutralOutlineColor || (neutralOutlineColor.alpha > 0f && candidate == neutralOutlineColor.copy(alpha = 1f)))
+        val matchesOutlineVariant = neutralOutlineVariantColor != Color.Unspecified &&
+            (candidate == neutralOutlineVariantColor || (neutralOutlineVariantColor.alpha > 0f && candidate == neutralOutlineVariantColor.copy(alpha = 1f)))
+        return matchesOutline || matchesOutlineVariant
+    }
+
     /**
      * Resolves an interactive border [color] against [cardContrastSurface], [panelSurface], an
      * optional [containerColor], and any [extraBackgrounds] (composited over [cardContrastSurface]
      * when translucent), raising translucent alpha or lightness to meet WCAG 2.1 SC 1.4.11
      * (`>= 3.0:1`) unless [enforceContrast] is `false` (for WCAG-exempt disabled states) or
-     * [color] is transparent. When [clampOpaque] is `true` (default when [containerColor] or
-     * [extraBackgrounds] is provided), opaque borders that fall below `3.0:1` are also
-     * lightness-clamped.
+     * [color] is transparent. When [normalizeNeutralOutline] is `true` and [chromeProfile] is
+     * [ChromeProfile.TERMINAL_CRT], neutral [neutralOutlineColor] (`ColorScheme.outline`) and
+     * [neutralOutlineVariantColor] (`ColorScheme.outlineVariant`) inputs are remapped to
+     * [controlBorder] (phosphor `primary`) before contrast clamping. When [clampOpaque] is `true`
+     * (default when [containerColor] or [extraBackgrounds] is provided), opaque borders that fall
+     * below `3.0:1` are also lightness-clamped.
      */
     fun resolveInteractiveBorderColor(
         color: Color,
@@ -1292,6 +1369,7 @@ data class ResolvedLook(
         containerColor: Color? = null,
         extraBackgrounds: List<Color> = emptyList(),
         clampOpaque: Boolean = highContrast || usesWireframeChromePolicy || containerColor != null || extraBackgrounds.isNotEmpty(),
+        normalizeNeutralOutline: Boolean = true,
     ): Color {
         val normalizedColor = if (
             usesWireframeChromePolicy &&
@@ -1306,6 +1384,15 @@ data class ResolvedLook(
         }
         if (!enforceContrast || normalizedColor == Color.Transparent || normalizedColor == Color.Unspecified) {
             return normalizedColor
+        }
+        val effectiveColor = if (
+            normalizeNeutralOutline &&
+            chromeProfile == ChromeProfile.TERMINAL_CRT &&
+            isNeutralOutlineColor(normalizedColor)
+        ) {
+            controlBorder
+        } else {
+            normalizedColor
         }
         val minRatio = if (highContrast) LookResolver.HIGH_CONTRAST_CHROME_FLOOR else ColorContrast.WCAG_AA_CHROME
         fun normalizeExtraBackground(candidate: Color): Color? = candidate
@@ -1337,21 +1424,21 @@ data class ResolvedLook(
             listOf(cardContrastSurface, panelSurface)
         }
         val resolved = ColorContrast.resolveInteractiveBorderColor(
-            borderColor = normalizedColor,
+            borderColor = effectiveColor,
             backgrounds = backgrounds,
             minRatio = minRatio,
             clampOpaque = clampOpaque,
         )
         if (
             resolvedExtras.isNotEmpty() &&
-            (clampOpaque || normalizedColor.alpha < 1f) &&
-            normalizedColor.alpha > 0f &&
+            (clampOpaque || effectiveColor.alpha < 1f) &&
+            effectiveColor.alpha > 0f &&
             resolvedExtras.any { bg ->
                 ColorContrast.compositedContrastRatio(resolved, bg) < minRatio
             }
         ) {
             return ColorContrast.resolveInteractiveBorderColor(
-                borderColor = normalizedColor,
+                borderColor = effectiveColor,
                 backgrounds = resolvedExtras,
                 minRatio = minRatio,
                 clampOpaque = clampOpaque,
@@ -1388,6 +1475,7 @@ data class ResolvedLook(
         extraBackgrounds: List<Color> = emptyList(),
         clampOpaque: Boolean = highContrast || usesWireframeChromePolicy || containerColor != null || extraBackgrounds.isNotEmpty(),
         enforceMinWidth: Boolean = true,
+        normalizeNeutralOutline: Boolean = true,
     ): BorderStroke {
         val stroke = BorderStroke(
             if (enforceMinWidth && color != Color.Transparent) width.coerceAtLeast(controlBorderWidth) else width,
@@ -1397,6 +1485,7 @@ data class ResolvedLook(
                 containerColor = containerColor,
                 extraBackgrounds = extraBackgrounds,
                 clampOpaque = clampOpaque,
+                normalizeNeutralOutline = normalizeNeutralOutline,
             ),
         )
         return if (!enforceContrast) markContrastExemptBorder(stroke) else stroke

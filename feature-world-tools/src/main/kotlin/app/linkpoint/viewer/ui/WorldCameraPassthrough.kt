@@ -129,7 +129,16 @@ fun defaultPassthroughCameraSessionBinder(
         },
         onBound = { onCameraError(null) },
         onError = { err ->
-            onCameraError(err.message ?: ctx.getString(ViewerResourceBridge.stringResByName("world_phototools_passthrough_camera_error", "Camera preview could not start.")))
+            onCameraError(
+                err.toUserFacingError(
+                    context = ctx,
+                    fallbackResId = ViewerResourceBridge.stringResByName(
+                        "world_phototools_passthrough_camera_error",
+                        "Camera preview could not start.",
+                    ),
+                    logTag = "WorldCameraPassthrough",
+                ),
+            )
         },
     )
 }

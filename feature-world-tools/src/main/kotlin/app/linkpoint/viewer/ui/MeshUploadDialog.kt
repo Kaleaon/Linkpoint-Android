@@ -33,6 +33,7 @@ import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
@@ -48,6 +49,8 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedStatusCard
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -82,21 +85,20 @@ fun UploadCategorySelectorSection(
 ) {
     val cs = MaterialTheme.colorScheme
     ThemedSectionTitle(stringResource(FeatureWorldToolsR.string.world_upload_step_select_category))
-    ThemedFlowActionRow(
-        modifier = Modifier.selectableGroup(),
-        horizontalSpacing = 6.dp,
-    ) {
-        for (assetKind in UploadAssetKind.entries) {
-            ThemedChip(
+    ThemedSegmentedSelector(
+        options = UploadAssetKind.entries.map { assetKind ->
+            ThemedSegmentedOption(
+                value = assetKind,
                 label = assetKind.shortLabelLocalized(),
                 icon = iconForKind(assetKind),
-                selected = selectedKind == assetKind,
-                role = Role.Tab,
-                onClick = { onSelectKind(assetKind) },
-                modifier = Modifier.testTag("upload_kind_${assetKind.name.lowercase()}"),
+                testTag = "upload_kind_${assetKind.name.lowercase()}",
             )
-        }
-    }
+        },
+        selectedValue = selectedKind,
+        onSelect = onSelectKind,
+        scrollable = true,
+        compact = true,
+    )
 
     Text(
         text = "${selectedKind.titleLocalized()} · ${selectedKind.extensionsLabel}",
@@ -250,7 +252,7 @@ fun AssetUploadFilePickerControls(
                             .testTag("upload_pick_photo_btn"),
                     ) {
                         Icon(LinkpointIcons.Media.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(FeatureWorldToolsR.string.commerce_mesh_upload_photo_picker))
                     }
                     ThemedButton(
@@ -261,7 +263,7 @@ fun AssetUploadFilePickerControls(
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(FeatureWorldToolsR.string.upload_capture_camera))
                     }
                 }
@@ -274,7 +276,7 @@ fun AssetUploadFilePickerControls(
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(FeatureWorldToolsR.string.commerce_mesh_upload_files_tga_j2k))
                 }
             }
@@ -331,7 +333,7 @@ fun AssetUploadFilePickerControls(
                     } else {
                         stringResource(FeatureWorldToolsR.string.upload_selected_file, fileName)
                     },
-                    maxLines = 1,
+                    maxLines = if (fileName.isBlank()) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

@@ -12,12 +12,16 @@
     <string name="automation_banner_fallback_parcel">地块</string>
     <string name="automation_banner_fallback_region">区域</string>
     <string name="automation_banner_trigger_app_background">应用切入后台时已运行 %1$s</string>
+    <string name="automation_banner_trigger_battery_at_least">电量达到 %2$d%% 时运行了 %1$s</string>
+    <string name="automation_banner_trigger_battery_below">电量降至 %2$d%% 时运行了 %1$s</string>
     <string name="automation_banner_trigger_battery_saver">省电模式开启时已运行 %1$s</string>
     <string name="automation_banner_trigger_bt_connected">蓝牙音频连接时已运行 %1$s</string>
     <string name="automation_banner_trigger_bt_connected_device">蓝牙音频（%2$s）连接时已运行 %1$s</string>
     <string name="automation_banner_trigger_bt_disconnected">蓝牙音频断开时已运行 %1$s</string>
     <string name="automation_banner_trigger_car_connected">Android Auto 连接时已运行 %1$s</string>
     <string name="automation_banner_trigger_car_disconnected">Android Auto 断开时已运行 %1$s</string>
+    <string name="automation_banner_trigger_charger_connected">连接充电器时运行了 %1$s</string>
+    <string name="automation_banner_trigger_charger_disconnected">断开充电器时运行了 %1$s</string>
     <plurals name="automation_banner_trigger_crowd_count_high">
         <item quantity="other">附近人群达到 %2$d 位化身时已运行 %1$s</item>
     </plurals>
@@ -504,7 +508,7 @@
     <string name="world_action_arc_triage_over_limit">超出上限</string>
     <string name="world_action_attach_blocked_rlva">RLVa 限制了附加操作</string>
     <string name="world_action_attached_object">已附加 %1$s</string>
-    <string name="world_action_backup_object_chip">备份对象</string>
+    <string name="world_action_backup_object_chip">导出对象</string>
     <string name="world_action_block_particle_owner">屏蔽粒子所有者</string>
     <string name="world_action_build_chip">建造</string>
     <string name="world_action_buy_linden">购买 %1$d 美元</string>
@@ -559,6 +563,43 @@
     <string name="world_action_touched_object">已触摸物体</string>
     <string name="world_action_unblock_particle_owner">取消屏蔽粒子所有者</string>
     <string name="world_action_unpack_chip">解包</string>
+    <string name="world_action_wheel_back">返回</string>
+    <string name="world_action_wheel_camera_default">默认镜头</string>
+    <string name="world_action_wheel_camera_front">前方视角</string>
+    <string name="world_action_wheel_camera_left">左侧视角</string>
+    <string name="world_action_wheel_camera_rear">后方视角</string>
+    <string name="world_action_wheel_camera_right">右侧视角</string>
+    <string name="world_action_wheel_cancel">取消</string>
+    <string name="world_action_wheel_category_audio_mute">音频</string>
+    <string name="world_action_wheel_category_camera_presets">镜头</string>
+    <string name="world_action_wheel_category_gestures">手势</string>
+    <string name="world_action_wheel_category_landmarks">地标</string>
+    <string name="world_action_wheel_category_outfits">穿搭</string>
+    <string name="world_action_wheel_category_quick_tools">快捷工具</string>
+    <string name="world_action_wheel_category_sit_stand">坐下 / 站起</string>
+    <string name="world_action_wheel_category_voice">语音</string>
+    <string name="world_action_wheel_cd">手柄动作轮盘</string>
+    <string name="world_action_wheel_hint_hold">右摇杆瞄准 · 松开确认</string>
+    <string name="world_action_wheel_hint_toggle">摇杆选择 · A 确认 · B 返回</string>
+    <string name="world_action_wheel_landmark_home">传送回家</string>
+    <string name="world_action_wheel_slice_mute_audio">静音</string>
+    <string name="world_action_wheel_slice_mute_mic">静音麦克风</string>
+    <string name="world_action_wheel_slice_open_all">打开%1$s</string>
+    <string name="world_action_wheel_slice_rlva_locked">受 RLVa 限制</string>
+    <string name="world_action_wheel_slice_sit">坐下</string>
+    <string name="world_action_wheel_slice_stand">站起</string>
+    <string name="world_action_wheel_slice_unmute_audio">取消静音</string>
+    <string name="world_action_wheel_slice_unmute_mic">开启麦克风</string>
+    <string name="world_action_wheel_slice_voice_controls">语音面板</string>
+    <string name="world_action_wheel_title">动作轮盘</string>
+    <string name="world_action_wheel_tool_ao">动作覆盖</string>
+    <string name="world_action_wheel_tool_build">建造工作室</string>
+    <string name="world_action_wheel_tool_gestures">手势</string>
+    <string name="world_action_wheel_tool_outfits">穿搭</string>
+    <string name="world_action_wheel_tool_phototools">摄影工具</string>
+    <string name="world_action_wheel_tool_places">地点</string>
+    <string name="world_action_wheel_tool_quick_prefs">快捷偏好</string>
+    <string name="world_action_wheel_tool_tools">工具菜单</string>
     <string name="world_always_run_locked_cd">始终奔跑已被 RLVa 锁定</string>
     <string name="world_always_run_off_cd">始终奔跑已禁用。点击以奔跑</string>
     <string name="world_always_run_on_cd">始终奔跑已启用。点击切换行走</string>
@@ -1529,6 +1570,8 @@
     <string name="world_map_copied_slurl">已复制 SLurl：%1$s</string>
     <string name="world_map_destination_invalid">请输入有效的区域名称、Region/x/y/z 或 SLurl</string>
     <string name="world_map_destination_label">目的地：%1$s</string>
+    <string name="world_map_double_tap_teleport_summary">双击在线区域时立即传送</string>
+    <string name="world_map_double_tap_teleport_title">双击世界地图立即传送</string>
     <string name="world_map_enter_valid_destination">请输入有效的区域名称、Region/x/y/z 或 SLurl</string>
     <string name="world_map_find">查找</string>
     <string name="world_map_friend_dismiss">开除</string>
@@ -1755,9 +1798,11 @@
     <string name="world_oxp_backup_badge_blocked">禁止导出</string>
     <string name="world_oxp_backup_badge_full">允许完整导出</string>
     <string name="world_oxp_backup_badge_partial">部分导出（已排除受限项）</string>
-    <string name="world_oxp_backup_cancelled_summary">导出已取消（已下载 %1$d/%2$d 项资产）。</string>
-    <string name="world_oxp_backup_completed_summary">已将 %1$d 个图元、%2$d 项资产和 %3$d 项内容保存到 .oxp 压缩包。</string>
-    <string name="world_oxp_backup_completed_with_skips">已排除 %1$d 项受限资产和 %2$d 项受限内容。</string>
+    <plurals name="world_oxp_backup_cancelled_summary">
+        <item quantity="other">导出已取消（已下载 %1$d/%2$d 项资产）。</item>
+    </plurals>
+    <string name="world_oxp_backup_completed_summary">已将 %1$s、%2$s和%3$s保存到 .oxp 压缩包。</string>
+    <string name="world_oxp_backup_completed_with_skips">已排除 %1$s和%2$s。</string>
     <string name="world_oxp_backup_deny_not_creator">由其他居民创建</string>
     <plurals name="world_oxp_backup_failed_downloads_assets">
         <item quantity="other">%1$d 项资产下载失败</item>
@@ -1766,10 +1811,16 @@
         <item quantity="other">%1$d 项内容下载失败</item>
     </plurals>
     <string name="world_oxp_backup_failed_downloads_detail">%1$s；%2$s。</string>
-    <string name="world_oxp_backup_failed_summary">导出失败（已下载 %1$d/%2$d 项资产）：%3$s</string>
-    <string name="world_oxp_backup_interrupted_summary">导出期间断开连接（已下载 %1$d/%2$d 项资产）。</string>
-    <string name="world_oxp_backup_limit_exceeded_summary">导出已停止：归档超出此设备的 %1$d MB 限制（已下载 %2$d/%3$d 项资产）。</string>
-    <string name="world_oxp_backup_summary_counts">%1$d/%2$d 图元 · %3$d/%4$d 资产 · %5$d/%6$d 内容允许</string>
+    <plurals name="world_oxp_backup_failed_summary">
+        <item quantity="other">导出失败（已下载 %1$d/%2$d 项资产）：%3$s</item>
+    </plurals>
+    <plurals name="world_oxp_backup_interrupted_summary">
+        <item quantity="other">导出期间断开连接（已下载 %1$d/%2$d 项资产）。</item>
+    </plurals>
+    <plurals name="world_oxp_backup_limit_exceeded_summary">
+        <item quantity="other">导出已停止：归档超出此设备的 %1$d MB 限制（已下载 %2$d/%3$d 项资产）。</item>
+    </plurals>
+    <string name="world_oxp_backup_summary_counts">%1$s · %2$s · %3$s允许</string>
     <plurals name="world_oxp_count_materials">
         <item quantity="other">%1$d 个 PBR 材质</item>
     </plurals>
@@ -1788,18 +1839,54 @@
     <plurals name="world_oxp_count_textures">
         <item quantity="other">%1$d 张纹理</item>
     </plurals>
+    <plurals name="world_oxp_fragment_assets">
+        <item quantity="other">%1$d 项资产</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_assets_ratio">
+        <item quantity="other">%1$d/%2$d 资产</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_bundled_assets">
+        <item quantity="other">%1$d 项打包资产</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents">
+        <item quantity="other">%1$d 项内容</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents_ratio">
+        <item quantity="other">%1$d/%2$d 内容</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_items">
+        <item quantity="other">%1$d 项内容</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_linked_prims">
+        <item quantity="other">%1$d 个已链接图元</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims">
+        <item quantity="other">%1$d 个图元</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims_ratio">
+        <item quantity="other">%1$d/%2$d 图元</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_assets">
+        <item quantity="other">%1$d 项受限资产</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_contents">
+        <item quantity="other">%1$d 项受限内容</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_uploads">
+        <item quantity="other">%1$d 项上传</item>
+    </plurals>
     <string name="world_oxp_import_badge_full_permitted">允许完整导出</string>
-    <string name="world_oxp_import_cancelled_summary">已在 %1$d 个图元、%2$d 项上传和 %3$d 项内容后取消导入。</string>
-    <string name="world_oxp_import_completed_linked">已导入 %1$d 个已链接图元（上传 %2$d 项资产，恢复 %3$d 项内容）。</string>
-    <string name="world_oxp_import_completed_unlinked">已导入 %1$d 个图元（上传 %2$d 项资产，恢复 %3$d 项内容）。</string>
-    <string name="world_oxp_import_confirm_fee_message">将 %1$d 项打包资产上传到此网格预计费用为 L$ %2$d。确认以开始上传并生成 %3$d 个图元。</string>
+    <string name="world_oxp_import_cancelled_summary">已在 %1$s、%2$s和%3$s后取消导入。</string>
+    <string name="world_oxp_import_completed_linked">已导入 %1$s（上传 %2$s，恢复 %3$s）。</string>
+    <string name="world_oxp_import_completed_unlinked">已导入 %1$s（上传 %2$s，恢复 %3$s）。</string>
+    <string name="world_oxp_import_confirm_fee_message">将 %1$s上传到此网格预计费用为 L$ %2$d。确认以开始上传并生成 %3$s。</string>
     <string name="world_oxp_import_empty_hint">选择 Firestorm .oxp v2 链接组归档以预览图元、资产和上传费用。</string>
     <string name="world_oxp_import_error_too_large">归档超出此设备的 %1$d MB 限制。</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
     <plurals name="world_oxp_import_failed_summary">
         <item quantity="other">导入 %1$d 个图元后失败：%2$s</item>
     </plurals>
-    <string name="world_oxp_import_interrupted_summary">已在 %1$d 个图元、%2$d 项上传和 %3$d 项内容后断开连接。</string>
+    <string name="world_oxp_import_interrupted_summary">已在 %1$s、%2$s和%3$s后断开连接。</string>
     <string name="world_oxp_import_load_error">无法加载 .oxp 归档：%1$s</string>
     <string name="world_oxp_import_memory_trimmed_notice">已清除已加载的归档以释放内存。请重新选择 .oxp 文件以继续。</string>
     <string name="world_oxp_import_permission_allowed">对象创建：允许</string>
@@ -1930,6 +2017,8 @@
     <string name="world_phototools_passthrough_unavailable_backend">相机透视需要支持半透明合成的硬件 Filament 渲染。</string>
     <string name="world_phototools_passthrough_unavailable_no_camera">此设备没有可用于相机透视的摄像头。</string>
     <string name="world_phototools_passthrough_unavailable_permission">使用相机透视需要相机权限。</string>
+    <string name="world_phototools_pause_clouds_summary">构图拍摄时冻结云层飘动</string>
+    <string name="world_phototools_pause_clouds_title">暂停云层</string>
     <string name="world_phototools_precipitation_intensity">降水强度</string>
     <string name="world_phototools_quality_aa_label">反联络</string>
     <string name="world_phototools_quality_battery_saver_note">省电模式开启时，SSAO、TAA 和 SSR 将暂停。</string>
@@ -1954,6 +2043,7 @@
     <string name="world_phototools_section_camera_lens">相机镜头与机位</string>
     <string name="world_phototools_section_capture_export">拍摄与导出</string>
     <string name="world_phototools_section_eep_sky">EEP 天空与光照</string>
+    <string name="world_phototools_section_water_preset">水面预设</string>
     <string name="world_phototools_shadows">阴影</string>
     <string name="world_phototools_sky_aurora">天空奥罗拉</string>
     <string name="world_phototools_sky_env_locked_rlva">Sky &amp; 环境编辑由 RLVa 锁定 (@ setenv=n)</string>
@@ -2002,6 +2092,13 @@
     <string name="world_phototools_vignette_roundness">圆度</string>
     <string name="world_phototools_vignette_summary">零额外渲染通道的摄影边缘压暗</string>
     <string name="world_phototools_vignette_title">镜头暗角</string>
+    <string name="world_phototools_water_next_cd">下一个水面预设</string>
+    <string name="world_phototools_water_preset_clear_tropical">清澈热带</string>
+    <string name="world_phototools_water_preset_deep_ocean">深海</string>
+    <string name="world_phototools_water_preset_default">默认</string>
+    <string name="world_phototools_water_preset_glass_calm">镜面平静</string>
+    <string name="world_phototools_water_preset_murky">浑浊</string>
+    <string name="world_phototools_water_prev_cd">上一个水面预设</string>
     <string name="world_phototools_white_balance">白平衡</string>
     <string name="world_phototools_wind_strength">风力</string>
     <string name="world_physics_range_label">物理范围</string>
@@ -2486,6 +2583,7 @@
     <string name="world_sound_live_mixer_loudness_label">实时响度</string>
     <string name="world_sound_live_mixer_mute_session">本次会话静音</string>
     <string name="world_sound_live_mixer_muted_badge">会话已静音</string>
+    <string name="world_sound_live_mixer_reset_all_undo">已重置所有空间音频覆盖设置</string>
     <string name="world_sound_live_mixer_source_volume_cd">%1$s 的音量</string>
     <string name="world_sound_live_mixer_unmute_session">取消会话静音</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">
@@ -2594,6 +2692,10 @@
     <string name="world_tools_rlva_count">RLVa (%1$d)</string>
     <string name="world_tools_section_safety">安全和一体化</string>
     <string name="world_tools_sheet_title">世界工具协会</string>
+    <string name="world_tools_teleport_history_back">返回</string>
+    <string name="world_tools_teleport_history_open_full">打开完整历史</string>
+    <string name="world_tools_teleport_history_rlva_blocked">离线或受 RLVa 限制时无法传送</string>
+    <string name="world_tools_teleport_history_title">传送历史</string>
     <string name="world_touch_cockpit_disconnected_state">已断开连接</string>
     <string name="world_touch_cockpit_exit">退出影院</string>
     <string name="world_touch_cockpit_exit_cd">退出影院模式并将3D世界恢复到此屏幕</string>

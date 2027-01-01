@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,7 +29,9 @@ import app.linkpoint.viewer.data.MerchantReplyTemplate
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -165,7 +168,6 @@ internal fun MerchantReplyTemplateManagerSheet(
     onMoveTemplate: (id: String, delta: Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
     val look = LocalLinkpointLook.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -173,6 +175,7 @@ internal fun MerchantReplyTemplateManagerSheet(
     var editingId by remember { mutableStateOf<String?>(null) }
     var labelInput by remember { mutableStateOf("") }
     var bodyInput by remember { mutableStateOf("") }
+    var pendingDeleteTemplate by remember { mutableStateOf<MerchantReplyTemplate?>(null) }
 
     fun resetForm() {
         editingId = null
@@ -196,6 +199,7 @@ internal fun MerchantReplyTemplateManagerSheet(
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("im_merchant_template_manager_sheet"),
     ) {
+        val cs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -321,103 +325,125 @@ internal fun MerchantReplyTemplateManagerSheet(
                                 .testTag("im_merchant_template_row_${template.id}"),
                         ) {
                             val rowCs = MaterialTheme.colorScheme
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = density.sectionSpacing, vertical = look.densityTokens.compactSpacing),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
-                            ) {
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
-                                ) {
-                                    Text(
-                                        text = template.label,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = rowCs.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = template.body,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = rowCs.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                ThemedIconButton(
-                                    enabled = index > 0,
-                                    onClick = { onMoveTemplate(template.id, -1) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("im_merchant_template_move_up_${template.id}"),
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Nav.ArrowUpward,
-                                        contentDescription = stringResource(
-                                            R.string.im_merchant_template_move_up_cd,
-                                            template.label,
-                                        ),
-                                    )
-                                }
-                                ThemedIconButton(
-                                    enabled = index < templates.lastIndex,
-                                    onClick = { onMoveTemplate(template.id, 1) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("im_merchant_template_move_down_${template.id}"),
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Nav.ArrowDownward,
-                                        contentDescription = stringResource(
-                                            R.string.im_merchant_template_move_down_cd,
-                                            template.label,
-                                        ),
-                                    )
-                                }
-                                ThemedIconButton(
-                                    onClick = {
-                                        editingId = template.id
-                                        labelInput = template.label
-                                        bodyInput = template.body
-                                    },
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("im_merchant_template_edit_${template.id}"),
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Action.Edit,
-                                        contentDescription = stringResource(
-                                            R.string.im_merchant_template_edit_cd,
-                                            template.label,
-                                        ),
-                                    )
-                                }
-                                ThemedIconButton(
-                                    onClick = {
-                                        if (editingId == template.id) resetForm()
-                                        onDeleteTemplate(template.id)
-                                    },
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("im_merchant_template_delete_${template.id}"),
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Action.DeleteOutline,
-                                        contentDescription = stringResource(
-                                            R.string.im_merchant_template_delete_cd,
-                                            template.label,
-                                        ),
-                                    )
-                                }
-                            }
+                            AdaptiveContentActionRow(
+                                contentPadding = PaddingValues(
+                                    horizontal = density.sectionSpacing,
+                                    vertical = look.densityTokens.compactSpacing,
+                                ),
+                                horizontalSpacing = look.densityTokens.compactSpacing,
+                                verticalSpacing = look.densityTokens.compactSpacing,
+                                content = {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+                                    ) {
+                                        Text(
+                                            text = template.label,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = rowCs.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                        Text(
+                                            text = template.body,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = rowCs.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
+                                },
+                                actions = {
+                                    ThemedIconButton(
+                                        enabled = index > 0,
+                                        onClick = { onMoveTemplate(template.id, -1) },
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("im_merchant_template_move_up_${template.id}"),
+                                    ) {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Nav.ArrowUpward,
+                                            contentDescription = stringResource(
+                                                R.string.im_merchant_template_move_up_cd,
+                                                template.label,
+                                            ),
+                                        )
+                                    }
+                                    ThemedIconButton(
+                                        enabled = index < templates.lastIndex,
+                                        onClick = { onMoveTemplate(template.id, 1) },
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("im_merchant_template_move_down_${template.id}"),
+                                    ) {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Nav.ArrowDownward,
+                                            contentDescription = stringResource(
+                                                R.string.im_merchant_template_move_down_cd,
+                                                template.label,
+                                            ),
+                                        )
+                                    }
+                                    ThemedIconButton(
+                                        onClick = {
+                                            editingId = template.id
+                                            labelInput = template.label
+                                            bodyInput = template.body
+                                        },
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("im_merchant_template_edit_${template.id}"),
+                                    ) {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Action.Edit,
+                                            contentDescription = stringResource(
+                                                R.string.im_merchant_template_edit_cd,
+                                                template.label,
+                                            ),
+                                        )
+                                    }
+                                    ThemedIconButton(
+                                        onClick = { pendingDeleteTemplate = template },
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("im_merchant_template_delete_${template.id}"),
+                                    ) {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Action.DeleteOutline,
+                                            contentDescription = stringResource(
+                                                R.string.im_merchant_template_delete_cd,
+                                                template.label,
+                                            ),
+                                        )
+                                    }
+                                },
+                            )
                         }
                     }
                 }
             }
         }
+    }
+
+    val activePendingDeleteTemplate = pendingDeleteTemplate?.let { pending ->
+        templates.firstOrNull { it.id == pending.id }
+    }
+    activePendingDeleteTemplate?.let { target ->
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.im_merchant_template_delete_confirm_title),
+            message = stringResource(R.string.im_merchant_template_delete_confirm_message, target.label),
+            confirmLabel = stringResource(R.string.im_merchant_template_delete_confirm_action),
+            onConfirm = {
+                pendingDeleteTemplate = null
+                if (editingId == target.id) resetForm()
+                onDeleteTemplate(target.id)
+            },
+            onDismiss = { pendingDeleteTemplate = null },
+            confirmTestTag = "im_merchant_template_delete_confirm",
+            dismissTestTag = "im_merchant_template_delete_dismiss",
+        )
     }
 }

@@ -32,6 +32,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.OneHandedHudMode
+import app.linkpoint.viewer.guestHandoffState
 import app.linkpoint.viewer.removeHudToolbarButton
 import app.linkpoint.viewer.setHudToolbarDisplayMode
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
@@ -627,7 +628,9 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                 activeToolPresentationMode = activeTool.presentationMode,
                 isOneHandedActive = isOneHandedActive,
             )
+            val guestHandoffState by host.guestHandoffState.collectAsStateWithLifecycle()
             val showChatBarContent = chatBarVisible &&
+                !guestHandoffState.active &&
                 activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT &&
                 !camControlsExpanded
             val showChatBarInDefaultSlot = defaultSlotOccupancy.isChatBarOccupyingDefaultSlot(showChatBarContent)
@@ -718,7 +721,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
             } else {
                 chatBarMinHeight
             }
-            val reportedWorldSnackbarBottomClearanceDp = if (showChatBarContent && !imeVisible) {
+            val reportedWorldSnackbarBottomClearanceDp = if (showChatBarContent) {
                 chatBarBottomSpacingDp + extraHudPadBottom + measuredChatBarHeightDp
             } else {
                 0.dp
@@ -732,11 +735,16 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                 }
             }
             if (showChatBarContent || (!zenMode && hud2dEditLayoutMode)) {
+                val chatBarPosture = LocalWindowPosture.current
+                val startAlignConstrainedBookChat =
+                    chatBarPosture.kind == DevicePostureKind.BOOK &&
+                        isDesktopHudViewport(metrics.maxWidth, metrics.maxHeight) &&
+                        chatBarMaxWidth > 160.dp
                 WorldHud2dClusterSlot(
                     boxScope = boxScope,
                     metrics = metrics,
                     clusterId = Hud2dClusterId.CHAT_BAR,
-                    defaultAlignment = Alignment.BottomCenter,
+                    defaultAlignment = if (startAlignConstrainedBookChat) Alignment.BottomStart else Alignment.BottomCenter,
                     hingeSafeVerticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
                     hingePaneTestTag = "world_chat_bar_hinge_pane",
                     modifierProvider = { overlayMetrics ->
@@ -871,6 +879,7 @@ private fun WorldScreenState.WorldHudActionClusterContent(
                 maxClusterWidthDp = oneHandedLayout?.outerStackWidthDp?.dp ?: Dp.Unspecified,
                 actionChipMinHeight = actionChipMinHeight,
                 actionSpacing = actionSpacing,
+                actionClusterScale = hudOverlayLayout.actionClusterScale,
                 isSeated = isSeated,
                 isFlying = isFlying,
                 isConnected = isConnected,
@@ -976,6 +985,20 @@ private fun WorldScreenState.WorldHudMovementPadContent(
                     movementPadWidthPx = w
                     movementPadHeightPx = h
                 },
+                isSeated = isSeated,
+                scriptControls = scriptControls,
+                vehicleCockpitState = vehicleCockpitState,
+                vehicleTelemetry = currentVehicleTelemetrySnapshot(),
+                regionBorderGuard = regionBorderGuard,
+                onToggleVehicleThrottleLatch = ::toggleVehicleThrottleLatch,
+                onPulseVehicleGearStep = ::pulseForwardStep,
+                onStopVehicleThrottle = ::stopVehicleThrottle,
+                onToggleVehicleThrottleMode = ::toggleVehicleThrottleMode,
+                onNudgeVehicleSteeringTrim = ::nudgeVehicleSteeringTrim,
+                onCenterVehicleSteeringTrim = ::centerVehicleSteeringTrim,
+                onToggleVehicleAutoSlow = ::toggleVehicleAutoSlow,
+                onSetVehiclePreferStandardPad = ::setVehiclePreferStandardPad,
+                onReleaseVehicleScriptControls = ::releaseScriptControlsWithHaptic,
             )
         }
     }

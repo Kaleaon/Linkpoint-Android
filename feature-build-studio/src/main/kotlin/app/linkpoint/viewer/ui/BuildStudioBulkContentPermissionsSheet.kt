@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -104,14 +105,24 @@ fun BuildStudioBulkContentPermissionsHost(
     val effectiveMembers = remember(selectedObject, linksetMembers) {
         linksetMembers.ifEmpty { listOf(selectedObject) }
     }
-    val modifiableLinksetPrimCount = remember(effectiveMembers, propsMap, backend.selfId, backend.activeGroupId) {
+    val modifiableLinksetPrimCount = remember(effectiveMembers, propsMap, backend.isLiveSession, backend.selfId, backend.activeGroupId) {
         effectiveMembers.count { prim ->
             val info = prim.fullId?.let { propsMap[it] } ?: backend.inspectInfoFor(prim.localId)
-            ObjectPermissionsLogic.canModifyObject(info, backend.selfId, backend.activeGroupId)
+            hasVerifiedCachedPrimProperties(info, isLiveSession = backend.isLiveSession) &&
+                ObjectPermissionsLogic.canModifyObject(info, backend.selfId, backend.activeGroupId)
         }
     }
-    val selectedPrimModifiableCount = remember(selectedObject, inspectInfo, backend.selfId, backend.activeGroupId) {
-        if (ObjectPermissionsLogic.canModifyObject(inspectInfo, backend.selfId, backend.activeGroupId)) 1 else 0
+    val selectedPrimModifiableCount = remember(selectedObject, inspectInfo, propsMap, backend.isLiveSession, backend.selfId, backend.activeGroupId) {
+        val resolvedInfo = inspectInfo
+            ?: selectedObject.fullId?.let { propsMap[it] }
+            ?: backend.inspectInfoFor(selectedObject.localId)
+        if (hasVerifiedCachedPrimProperties(resolvedInfo, isLiveSession = backend.isLiveSession) &&
+            ObjectPermissionsLogic.canModifyObject(resolvedInfo, backend.selfId, backend.activeGroupId)
+        ) {
+            1
+        } else {
+            0
+        }
     }
 
     var applying by remember(selectedObject.localId) { mutableStateOf(false) }
@@ -169,17 +180,8 @@ fun BuildStudioBulkContentPermissionsHost(
                     if (outcome != null) {
                         result = outcome
                         onStatus(
-                            context.getString(
-                                if (outcome.cancelled) {
-                                    BuildStudioR.string.world_build_studio_bulk_content_perms_summary_cancelled
-                                } else {
-                                    BuildStudioR.string.world_build_studio_bulk_content_perms_summary
-                                },
-                                outcome.updatedItems,
-                                outcome.skippedItems,
-                                outcome.failedItems,
-                            ),
-                            outcome.failedItems > 0,
+                            formatBulkContentPermissionsSummary(context, outcome),
+                            outcome.failedItems > 0 || outcome.skippedPrims > 0,
                         )
                     }
                 } catch (e: CancellationException) {
@@ -195,13 +197,8 @@ fun BuildStudioBulkContentPermissionsHost(
                     result = cancelledResult
                     if (!disposed.get()) {
                         onStatus(
-                            context.getString(
-                                BuildStudioR.string.world_build_studio_bulk_content_perms_summary_cancelled,
-                                cancelledResult.updatedItems,
-                                cancelledResult.skippedItems,
-                                cancelledResult.failedItems,
-                            ),
-                            cancelledResult.failedItems > 0,
+                            formatBulkContentPermissionsSummary(context, cancelledResult),
+                            cancelledResult.failedItems > 0 || cancelledResult.skippedPrims > 0,
                         )
                     }
                     throw e
@@ -340,23 +337,45 @@ fun BuildStudioBulkContentPermissionsSheet(
                     }
                 }
             } else if (result != null) {
-                val summaryText = stringResource(
-                    if (result.cancelled) {
-                        BuildStudioR.string.world_build_studio_bulk_content_perms_summary_cancelled
-                    } else {
-                        BuildStudioR.string.world_build_studio_bulk_content_perms_summary
-                    },
-                    result.updatedItems,
-                    result.skippedItems,
-                    result.failedItems,
-                )
-                val summaryColor = if (result.failedItems > 0) contentCs.error else contentCs.onSurfaceVariant
+                val hasWarningOrFailure = result.failedItems > 0 || result.skippedPrims > 0
+                val summaryText = when {
+                    result.skippedPrims > 0 && result.cancelled -> stringResource(
+                        BuildStudioR.string.world_build_studio_bulk_content_perms_summary_cancelled_with_skipped_prims,
+                        result.updatedItems,
+                        result.skippedItems,
+                        result.failedItems,
+                        result.skippedPrims,
+                    )
+
+                    result.skippedPrims > 0 -> stringResource(
+                        BuildStudioR.string.world_build_studio_bulk_content_perms_summary_with_skipped_prims,
+                        result.updatedItems,
+                        result.skippedItems,
+                        result.failedItems,
+                        result.skippedPrims,
+                    )
+
+                    result.cancelled -> stringResource(
+                        BuildStudioR.string.world_build_studio_bulk_content_perms_summary_cancelled,
+                        result.updatedItems,
+                        result.skippedItems,
+                        result.failedItems,
+                    )
+
+                    else -> stringResource(
+                        BuildStudioR.string.world_build_studio_bulk_content_perms_summary,
+                        result.updatedItems,
+                        result.skippedItems,
+                        result.failedItems,
+                    )
+                }
+                val summaryColor = if (hasWarningOrFailure) contentCs.error else contentCs.onSurfaceVariant
                 val summaryIcon = when {
-                    result.failedItems > 0 -> LinkpointIcons.Status.Warning
+                    hasWarningOrFailure -> LinkpointIcons.Status.Warning
                     result.cancelled -> LinkpointIcons.Status.Info
                     else -> LinkpointIcons.Status.Confirm
                 }
-                val summaryLiveModifier = if (result.failedItems > 0) {
+                val summaryLiveModifier = if (hasWarningOrFailure) {
                     Modifier.linkpointAssertiveAlert(mergeDescendants = true)
                 } else {
                     Modifier.linkpointPoliteStatus(mergeDescendants = true)
@@ -709,6 +728,53 @@ fun BuildStudioBulkContentPermissionsSheet(
             Spacer(modifier = Modifier.height(density.itemSpacing))
         }
     }
+}
+
+private val ZERO_UUID = UUID(0L, 0L)
+
+private fun hasVerifiedCachedPrimProperties(
+    info: ObjectInspectInfo?,
+    isLiveSession: Boolean,
+): Boolean {
+    if (info == null || info.ownerMask == 0L) return false
+    if (!isLiveSession) return true
+    return info.ownerId?.let { it != ZERO_UUID } == true ||
+        info.groupId?.let { it != ZERO_UUID } == true
+}
+
+private fun formatBulkContentPermissionsSummary(
+    context: Context,
+    result: BulkContentPermissionsResult,
+): String = when {
+    result.skippedPrims > 0 && result.cancelled -> context.getString(
+        BuildStudioR.string.world_build_studio_bulk_content_perms_summary_cancelled_with_skipped_prims,
+        result.updatedItems,
+        result.skippedItems,
+        result.failedItems,
+        result.skippedPrims,
+    )
+
+    result.skippedPrims > 0 -> context.getString(
+        BuildStudioR.string.world_build_studio_bulk_content_perms_summary_with_skipped_prims,
+        result.updatedItems,
+        result.skippedItems,
+        result.failedItems,
+        result.skippedPrims,
+    )
+
+    result.cancelled -> context.getString(
+        BuildStudioR.string.world_build_studio_bulk_content_perms_summary_cancelled,
+        result.updatedItems,
+        result.skippedItems,
+        result.failedItems,
+    )
+
+    else -> context.getString(
+        BuildStudioR.string.world_build_studio_bulk_content_perms_summary,
+        result.updatedItems,
+        result.skippedItems,
+        result.failedItems,
+    )
 }
 
 private val DEFAULT_SELECTED_ASSET_TYPES: Set<BulkContentAssetType> = setOf(

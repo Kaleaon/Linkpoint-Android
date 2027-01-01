@@ -53,6 +53,7 @@ class BinauralHrtfMixer(
     val sampleRateHz: Int = SAMPLE_RATE_HZ,
     val maxSources: Int = MAX_SOURCES,
     @Volatile var onChannelFinished: (Int) -> Unit = {},
+    @Volatile var onChannelLoopWrapped: (Int) -> Unit = {},
 ) {
     private val lock = Any()
 
@@ -78,6 +79,8 @@ class BinauralHrtfMixer(
     private val nonSpatialFloatScratch = FloatArray(BLOCK_FRAMES * 2)
     private val finishedScratch = IntArray(slots.size)
     private val finishedGenerationsScratch = LongArray(slots.size)
+    private val wrappedScratch = IntArray(slots.size)
+    private val wrappedGenerationsScratch = LongArray(slots.size)
 
     // Environmental acoustics control state (guarded by lock).
     private var environmentAcousticsEnabled = true
@@ -323,6 +326,19 @@ class BinauralHrtfMixer(
         }
     }
 
+    fun setSourceLoop(channel: Int, loop: Boolean): Boolean {
+        synchronized(lock) {
+            for (i in 0 until activeSourceLimit) {
+                val s = slots[i]
+                if (s.active && s.channel == channel) {
+                    s.loop = loop
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
     fun stopSource(channel: Int) {
         synchronized(lock) {
             for (i in 0 until activeSourceLimit) {
@@ -363,6 +379,7 @@ class BinauralHrtfMixer(
 
         var mixedSources = 0
         var finishedCount = 0
+        var wrappedCount = 0
         var hasNonSpatial = false
 
         val lPos: Vec3
@@ -420,7 +437,7 @@ class BinauralHrtfMixer(
             mixedSources++
 
             val renderSlot = acquireRenderSlot(slotIdx, snap.generation)
-            val finished = if (snap.nonSpatial) {
+            val renderResult = if (snap.nonSpatial) {
                 if (!hasNonSpatial) {
                     for (i in 0 until floatSamples) {
                         nonSpatialFloatScratch[i] = 0f
@@ -485,18 +502,24 @@ class BinauralHrtfMixer(
 
             snap.pcm = null
 
-            if (finished) {
+            if ((renderResult and RENDER_RESULT_FINISHED) != 0) {
                 renderSlot.boundGeneration = 0L
                 finishedScratch[finishedCount] = snap.channel
                 finishedGenerationsScratch[finishedCount] = snap.generation
                 finishedCount++
+            } else if ((renderResult and RENDER_RESULT_WRAPPED) != 0) {
+                wrappedScratch[wrappedCount] = snap.channel
+                wrappedGenerationsScratch[wrappedCount] = snap.generation
+                wrappedCount++
             }
         }
 
-        // Commit one-shot completions under a brief post-DSP lock, guarding against stale
-        // generations if a channel was stopped, evicted, or restarted while DSP ran lock-free.
+        // Commit one-shot completions and validate loop wraps under a brief post-DSP lock,
+        // guarding against stale generations if a channel was stopped, evicted, or restarted
+        // while DSP ran lock-free.
         var committedFinishedCount = 0
-        if (finishedCount > 0) {
+        var committedWrappedCount = 0
+        if (finishedCount > 0 || wrappedCount > 0) {
             synchronized(lock) {
                 for (i in 0 until finishedCount) {
                     val finishedGen = finishedGenerationsScratch[i]
@@ -504,6 +527,15 @@ class BinauralHrtfMixer(
                         if (slot.active && slot.generation == finishedGen) {
                             slot.clear()
                             finishedScratch[committedFinishedCount++] = finishedScratch[i]
+                            break
+                        }
+                    }
+                }
+                for (i in 0 until wrappedCount) {
+                    val wrappedGen = wrappedGenerationsScratch[i]
+                    for (slot in slots) {
+                        if (slot.active && slot.loop && slot.generation == wrappedGen) {
+                            wrappedScratch[committedWrappedCount++] = wrappedScratch[i]
                             break
                         }
                     }
@@ -541,11 +573,17 @@ class BinauralHrtfMixer(
             outStereoPcm16[i] = quantized.toShort()
         }
 
-        // Notify completed one-shot channels strictly outside lock.
+        // Notify completed one-shot channels and wrapped looping channels strictly outside lock.
         if (committedFinishedCount > 0) {
             val callback = onChannelFinished
             for (i in 0 until committedFinishedCount) {
                 callback(finishedScratch[i])
+            }
+        }
+        if (committedWrappedCount > 0) {
+            val callback = onChannelLoopWrapped
+            for (i in 0 until committedWrappedCount) {
+                callback(wrappedScratch[i])
             }
         }
 
@@ -586,13 +624,13 @@ class BinauralHrtfMixer(
         loop: Boolean,
         targetGain: Float,
         frameCount: Int,
-    ): Boolean {
+    ): Int {
         val invFrames = 1f / frameCount.toFloat()
         var curGain = slot.currentGain
         val gainStep = (targetGain - curGain) * invFrames
         var pos = slot.playPos
         val pcmLen = pcm.size
-        var finished = false
+        var result = 0
 
         for (i in 0 until frameCount) {
             val rawSample: Float
@@ -602,13 +640,14 @@ class BinauralHrtfMixer(
                 if (pos >= pcmLen) {
                     if (loop) {
                         pos = 0
+                        result = result or RENDER_RESULT_WRAPPED
                     } else {
-                        finished = true
+                        result = result or RENDER_RESULT_FINISHED
                     }
                 }
             } else {
                 rawSample = 0f
-                finished = true
+                result = result or RENDER_RESULT_FINISHED
             }
 
             curGain += gainStep
@@ -620,12 +659,12 @@ class BinauralHrtfMixer(
 
         slot.playPos = pos
         slot.currentGain = targetGain
-        return finished
+        return result
     }
 
     /**
      * Renders [frameCount] frames of a single [RenderSlot] and accumulates into [mixFloatScratch].
-     * Returns `true` if a non-looping source finished playing during this block.
+     * Returns a bitmask of [RENDER_RESULT_FINISHED] / [RENDER_RESULT_WRAPPED].
      */
     private fun renderSlot(
         slot: RenderSlot,
@@ -637,7 +676,7 @@ class BinauralHrtfMixer(
         distanceMeters: Float,
         targetPitchRatio: Float,
         frameCount: Int,
-    ): Boolean {
+    ): Int {
         val fs = sampleRateHz.toFloat()
         val sinAz = sin(azimuthRad)
         val cosAz = cos(azimuthRad)
@@ -712,7 +751,7 @@ class BinauralHrtfMixer(
         var phase = slot.playPhase
         val pcmLen = pcm.size
         val pcmLenF = pcmLen.toFloat()
-        var finished = false
+        var result = 0
 
         // Cache filter states in locals for tight inner loop.
         var hsX1L = slot.hsX1L
@@ -753,13 +792,14 @@ class BinauralHrtfMixer(
                         if (phase >= pcmLenF) {
                             phase %= pcmLenF
                         }
+                        result = result or RENDER_RESULT_WRAPPED
                     } else {
-                        finished = true
+                        result = result or RENDER_RESULT_FINISHED
                     }
                 }
             } else {
                 rawSample = 0f
-                finished = true
+                result = result or RENDER_RESULT_FINISHED
             }
 
             curGain += gainStep
@@ -834,7 +874,7 @@ class BinauralHrtfMixer(
         slot.pinnaY1R = pY1R
         slot.pinnaY2R = pY2R
 
-        return finished
+        return result
     }
 
     private fun resetEnvironmentalDspState(
@@ -1326,6 +1366,9 @@ class BinauralHrtfMixer(
         const val SAMPLE_RATE_HZ = 44_100
         const val MAX_SOURCES = 16
         const val BLOCK_FRAMES = 256
+
+        private const val RENDER_RESULT_FINISHED = 1
+        private const val RENDER_RESULT_WRAPPED = 2
 
         private const val DELAY_RING_SIZE = 64
         private const val DELAY_MASK = DELAY_RING_SIZE - 1

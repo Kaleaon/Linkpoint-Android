@@ -22,7 +22,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -40,13 +39,13 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.LocalInsideHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -61,7 +60,6 @@ import app.linkpoint.viewer.ui.components.ThemedSelectableChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.linkpointSelectableChipGroup
@@ -138,57 +136,39 @@ internal fun InventorySmartCollectionsStrip(
             items(presets, key = { it.id }) { preset ->
                 val selected = preset.id == activePresetId
                 val displayTitle = preset.localizedDisplayName()
-                val colors = if (selected) {
-                    cs.opaqueContainerColors(ContainerTone.PRIMARY)
-                } else {
-                    null
-                }
-                val chipModifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .linkpointBringIntoViewOnFocus()
-                    .audioCombinedClickable(
-                        enabled = enabled,
-                        role = Role.RadioButton,
-                        onClickLabel = toggleLabel,
-                        onLongClickLabel = if (preset.isStarter) null else manageLabel,
+                val chipSurface: @Composable () -> Unit = {
+                    ThemedChip(
                         onClick = { onTogglePreset(preset) },
                         onLongClick = if (preset.isStarter) {
                             null
                         } else {
                             { onManagePreset(preset) }
                         },
-                    )
-                    .semantics { this.selected = selected }
-                    .testTag("inventory_smart_collection_chip_${preset.id}")
-                val chipSurface: @Composable () -> Unit = {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.BADGE,
-                        containerColor = colors?.container ?: cs.surfaceContainerHigh,
-                        contentColor = colors?.content ?: cs.onSurface,
-                        borderColor = if (selected) cs.primary else null,
-                        modifier = chipModifier,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(
-                                horizontal = density.listSpacing,
-                                vertical = density.microSpacing,
-                            ),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
-                        ) {
+                        onClickLabel = toggleLabel,
+                        onLongClickLabel = if (preset.isStarter) null else manageLabel,
+                        selected = selected,
+                        enabled = enabled,
+                        role = Role.RadioButton,
+                        leadingIcon = {
                             Icon(
                                 imageVector = if (selected) LinkpointIcons.Status.Confirm else LinkpointIcons.World.Bookmark,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
+                        },
+                        label = {
                             Text(
                                 text = displayTitle,
                                 style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                        }
-                    }
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .linkpointBringIntoViewOnFocus()
+                            .testTag("inventory_smart_collection_chip_${preset.id}"),
+                    )
                 }
                 if (preset.isStarter) {
                     chipSurface()
@@ -714,8 +694,7 @@ internal fun InventoryItemTagEditorDialog(
                         verticalSpacing = density.microSpacing,
                     ) {
                         remainingSuggestions.forEach { suggestion ->
-                            ThemedChip(
-                                selected = false,
+                            ThemedActionChip(
                                 onClick = {
                                     if (suggestion !in tags && tags.size < InventoryItemTagEntry.MAX_TAGS_PER_ITEM) {
                                         tags = tags + suggestion

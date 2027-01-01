@@ -32,18 +32,18 @@ class MoreHubTaxonomyContractTest {
 
         private val ANDROID_SOURCE_MODULES: List<String> = listOf(
             "app",
-            "viewer-ui-state",
-            "viewer-ui-components",
-            "viewer-theme",
-            "viewer-host",
-            "viewer-host-ui",
-            "viewer-data",
-            "viewer-contracts",
             "feature-build-studio",
             "feature-inventory",
             "feature-settings",
             "feature-social",
             "feature-world-tools",
+            "viewer-host-ui",
+            "viewer-ui-components",
+            "viewer-ui-state",
+            "viewer-theme",
+            "viewer-host",
+            "viewer-data",
+            "viewer-contracts",
             "world",
             "media-audio",
             "wear",
@@ -214,8 +214,44 @@ class MoreHubTaxonomyContractTest {
                 mappedCompactTabs += dest
             }
         }
-        if (mappedCompactTabs != NavDestination.COMPACT_ITEMS) {
-            violations += "compactTabIds parity mismatch: expected $mappedCompactTabs from taxonomy, actual ${NavDestination.COMPACT_ITEMS}"
+        val unexpectedCompactTabs = mappedCompactTabs.filterNot { it in NavDestination.COMPACT_ITEMS }
+        if (unexpectedCompactTabs.isNotEmpty() || NavDestination.COMPACT_ITEMS.filter { it in mappedCompactTabs } != mappedCompactTabs) {
+            violations += "compactTabIds parity mismatch: expected $mappedCompactTabs to be an ordered subset of ${NavDestination.COMPACT_ITEMS}"
+        }
+
+        val androidWideRailIds = root.getValue("androidWideRailIds").jsonArray.toStringList()
+        val mappedAndroidWideRail = mutableListOf<NavDestination>()
+        for (id in androidWideRailIds) {
+            val dest = TAXONOMY_PRIMARY_ID_TO_NAV_DESTINATION[id]
+            if (dest == null) {
+                violations += "Unmapped androidWideRailIds entry: '$id'"
+            } else {
+                mappedAndroidWideRail += dest
+            }
+        }
+        if (mappedAndroidWideRail.size != 12 || mappedAndroidWideRail.toSet().size != 12) {
+            violations += "androidWideRailIds must declare 12 unique Android wide-rail destinations, actual $mappedAndroidWideRail"
+        }
+        if (!mappedAndroidWideRail.containsAll(mappedWideRail)) {
+            violations += "androidWideRailIds must contain all wideRailIds ($mappedWideRail), actual $mappedAndroidWideRail"
+        }
+
+        val androidCompactTabIds = root.getValue("androidCompactTabIds").jsonArray.toStringList()
+        val mappedAndroidCompactTabs = mutableListOf<NavDestination>()
+        for (id in androidCompactTabIds) {
+            val dest = TAXONOMY_PRIMARY_ID_TO_NAV_DESTINATION[id]
+            if (dest == null) {
+                violations += "Unmapped androidCompactTabIds entry: '$id'"
+            } else {
+                mappedAndroidCompactTabs += dest
+            }
+        }
+        if (mappedAndroidCompactTabs.size != 6 || mappedAndroidCompactTabs.toSet().size != 6) {
+            violations += "androidCompactTabIds must declare 6 unique Android compact tab destinations, actual $mappedAndroidCompactTabs"
+        }
+        if (!mappedAndroidCompactTabs.containsAll(mappedCompactTabs) || NavDestination.INVENTORY !in mappedAndroidCompactTabs) {
+            violations +=
+                "androidCompactTabIds must include all compactTabIds ($mappedCompactTabs) plus INVENTORY, actual $mappedAndroidCompactTabs"
         }
 
         val compactPivotSections = root.getValue("compactPivotSections").jsonArray
@@ -429,6 +465,17 @@ class MoreHubTaxonomyContractTest {
             ),
             MoreScreen.entries.filter { it.requiresDeveloperMode }.toSet(),
         )
+
+        val destinationsById = root.getValue("moreHubDestinations").jsonArray
+            .map { it.jsonObject }
+            .associateBy { it.getValue("id").jsonPrimitive.content }
+        for (sharedId in listOf("Places", "Profile", "Notices", "Transactions", "Cache", "Offline Grid", "Grid Console")) {
+            val platforms = destinationsById.getValue(sharedId).getValue("platforms").jsonArray.toStringList()
+            assertTrue(
+                "Expected '$sharedId' to declare android and apple platform support, actual $platforms",
+                "android" in platforms && "apple" in platforms,
+            )
+        }
     }
 
     @Test

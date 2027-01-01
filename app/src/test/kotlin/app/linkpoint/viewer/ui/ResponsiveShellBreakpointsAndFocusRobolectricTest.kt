@@ -78,6 +78,7 @@ import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
@@ -99,10 +100,12 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -110,6 +113,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -121,6 +125,19 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    private var previousAnimatorDurationScale: Float? = null
+
+    @Before
+    fun enableOsReducedMotionForIdle() {
+        previousAnimatorDurationScale = ReducedMotionTestHarness.enableOsReducedMotion()
+    }
+
+    @After
+    fun restoreAnimatorDurationScale() {
+        ReducedMotionTestHarness.restoreOsReducedMotion(previousAnimatorDurationScale)
+        previousAnimatorDurationScale = null
+    }
 
     private fun testHost() = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
 
@@ -336,6 +353,8 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         val _ = composeRule.onNodeWithTag("win95_start_button").assertIsFocused()
 
         val _ = composeRule.onNodeWithTag("win95_start_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_start_menu_item_more").performClick()
         composeRule.waitForIdle()
         assertEquals(NavDestination.MORE, selected)
 
@@ -1006,11 +1025,11 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     @Test
     fun ruleAndRailShell_uses104dpRailLeadingTopBarRuleAndSingleOwnerBottomBarRule() {
         var isWide by mutableStateOf(true)
+        var viewportWidth by mutableStateOf(840.dp)
         var selected by mutableStateOf(NavDestination.CHAT)
         val ruleRailLayout = LayoutPacks.ALL.first { it.key == "rule_rail" }
 
         composeRule.setContent {
-            val viewportWidth = if (isWide) 840.dp else 390.dp
             LinkpointTheme(palette = Palettes.ALL.first(), layout = ruleRailLayout) {
                 Box(Modifier.size(width = viewportWidth, height = 800.dp)) {
                     LinkpointNavChromeShell(
@@ -1019,6 +1038,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                             isWide = isWide,
                             selected = selected,
                             onSelect = { selected = it },
+                            viewportWidthDp = viewportWidth,
                         ),
                     ) {
                         Text("Rule and Rail body")
@@ -1029,12 +1049,46 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
         composeRule.waitForIdle()
 
-        // Wide rail matches calibrated 104.dp width.
+        // 840dp wide rail matches calibrated 104.dp base width below the 1024.dp threshold.
         val railBounds = composeRule.onNodeWithTag("shell_rule_rail_rail").getUnclippedBoundsInRoot()
         assertTrue(
-            "Art Deco rule_rail width ${railBounds.width} should match 104.dp contract",
+            "Art Deco rule_rail width ${railBounds.width} at 840dp should match 104.dp contract",
             railBounds.width >= 103.dp && railBounds.width <= 105.dp,
         )
+
+        // Wide tablets (>= 1024.dp) on non-world destinations expand to 132.dp.
+        for (wideWidth in listOf(1024.dp, 1280.dp)) {
+            composeRule.runOnUiThread {
+                viewportWidth = wideWidth
+                selected = NavDestination.CHAT
+            }
+            composeRule.waitForIdle()
+
+            val expandedRailBounds = composeRule.onNodeWithTag("shell_rule_rail_rail").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Art Deco rule_rail width ${expandedRailBounds.width} at $wideWidth non-world should expand to 132.dp",
+                expandedRailBounds.width >= 131.dp && expandedRailBounds.width <= 133.dp,
+            )
+        }
+
+        // 3D World mode retains the slim 104.dp rail even on 1280.dp viewports.
+        composeRule.runOnUiThread {
+            viewportWidth = 1280.dp
+            selected = NavDestination.WORLD
+        }
+        composeRule.waitForIdle()
+        val worldRailBounds = composeRule.onNodeWithTag("shell_rule_rail_rail").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Art Deco rule_rail width ${worldRailBounds.width} at 1280dp in WORLD mode should stay 104.dp",
+            worldRailBounds.width >= 103.dp && worldRailBounds.width <= 105.dp,
+        )
+
+        // Restore 840dp non-world state for divider and wordmark checks.
+        composeRule.runOnUiThread {
+            viewportWidth = 840.dp
+            selected = NavDestination.CHAT
+        }
+        composeRule.waitForIdle()
 
         // TopBar DOUBLE_EDITORIAL rule is placed at the leading edge above ShellHeaderRow,
         // and the canonical 1.dp bottom hairline renders strictly below ShellHeaderRow.
@@ -1081,6 +1135,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         // with clear vertical separation above the active tab's top stripe.
         composeRule.runOnUiThread {
             isWide = false
+            viewportWidth = 390.dp
         }
         composeRule.waitForIdle()
 
@@ -1170,7 +1225,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 hasAnyAncestor(hasTestTag("shell_header_title_slot")),
         )
         assertEquals("Art Deco shell title must be uppercase", "LOCAL CHAT", wideTitleLayout.layoutInput.text.text)
-        assertEquals("Art Deco shell title must be start-aligned", TextAlign.Start, wideTitleLayout.layoutInput.style.textAlign)
+        assertEquals("Art Deco shell title must be centered on root screens", TextAlign.Center, wideTitleLayout.layoutInput.style.textAlign)
         assertEquals("Art Deco shell title color must be primary gold", decoCs.primary, wideTitleLayout.layoutInput.style.color)
         assertEquals("Art Deco shell title weight must be SemiBold", FontWeight.SemiBold, wideTitleLayout.layoutInput.style.fontWeight)
         assertEquals("Art Deco shell title tracking must be 0.35.em", 0.35.em, wideTitleLayout.layoutInput.style.letterSpacing)
@@ -1241,7 +1296,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 hasAnyAncestor(hasTestTag("shell_header_title_slot")),
         )
         assertEquals("Art Deco compact shell title must be uppercase", "LOCAL CHAT", compactTitleLayout.layoutInput.text.text)
-        assertEquals("Art Deco compact shell title must be start-aligned", TextAlign.Start, compactTitleLayout.layoutInput.style.textAlign)
+        assertEquals("Art Deco compact shell title must be centered on root screens", TextAlign.Center, compactTitleLayout.layoutInput.style.textAlign)
         assertEquals(decoCs.primary, compactTitleLayout.layoutInput.style.color)
         assertEquals("Art Deco compact shell title tracking must be 0.25.em", 0.25.em, compactTitleLayout.layoutInput.style.letterSpacing)
         val compactHeaderRowBounds = composeRule.onNodeWithTag("shell_rule_rail_header_row").getUnclippedBoundsInRoot()
@@ -1292,8 +1347,8 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             compactHeightTitleLayout.layoutInput.text.text,
         )
         assertEquals(
-            "Art Deco compact-height shell title must be start-aligned",
-            TextAlign.Start,
+            "Art Deco compact-height shell title must be centered on root screens",
+            TextAlign.Center,
             compactHeightTitleLayout.layoutInput.style.textAlign,
         )
     }
@@ -3285,6 +3340,196 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertEquals(NavDestination.MAP, selected)
+    }
+
+    @Test
+    fun ultraCompact320x533dp_metroPivotShellWorldSuppressesTopHeaderAndExposesOverflowActions() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        val host = testHost()
+        kotlinx.coroutines.runBlocking {
+            host.errorRecoveryManager.setOnlineStatus(true)
+        }
+        host.closeNotificationDrawer()
+        host.setPocketModeEnabled(true)
+        host.setPrivacyShieldManualEnabled(true)
+        val _ = host.session.recordMissedVoiceCall(
+            IncomingVoiceCall(
+                callId = "metro-ultra-compact-world-call-1",
+                sessionId = UUID.randomUUID(),
+                callerId = UUID.randomUUID(),
+                callerName = "Ada Lovelace",
+            ),
+        )
+        var selected by mutableStateOf(NavDestination.WORLD)
+        var balanceClicks = 0
+        var topOsInset = 0.dp
+
+        try {
+            composeRule.setContent {
+                val layout = LayoutPacks.ALL.first { it.navChrome == NavChrome.TOP_PIVOT }
+                val density = LocalDensity.current
+                val chromeInsets = safeAreaChromeInsets()
+                topOsInset = with(density) { chromeInsets.getTop(this).toDp() }
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val isCompactHeight = maxHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT
+                        val isUltraCompactWidth = maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.TOP_PIVOT,
+                            state = makeState(
+                                isWide = maxWidth >= LpLayoutModel.NARROW_BREAKPOINT_DP.dp,
+                                isCompactHeight = isCompactHeight,
+                                isUltraCompactWidth = isUltraCompactWidth,
+                                selected = selected,
+                                onSelect = { selected = it },
+                                onOpenBalance = { balanceClicks++ },
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize().testTag("metro_ultra_compact_world_body")) {
+                                Text("Metro world body")
+                            }
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            kotlinx.coroutines.runBlocking {
+                host.errorRecoveryManager.setOnlineStatus(true)
+            }
+            composeRule.waitForIdle()
+
+            // Top ShellHeaderRow is suppressed on World in COMPACT_BAR mode; non-OS top chrome is 0.dp.
+            composeRule.onNodeWithTag("error_recovery_banner").assertDoesNotExist()
+            composeRule.onNodeWithTag("shell_header_title_slot").assertDoesNotExist()
+            val topBarBounds = composeRule.onNodeWithTag("shell_metro_pivot").getUnclippedBoundsInRoot()
+            val topChromeHeight = topBarBounds.height - topOsInset
+            assertTrue(
+                "Metro ultra-compact World non-OS top chrome height $topChromeHeight (total=${topBarBounds.height}, topOs=$topOsInset) must be 0.dp",
+                topChromeHeight <= 0.5.dp,
+            )
+
+            // Bottom tabs keep >= 48.dp targets alongside the trailing 48.dp World overflow menu trigger.
+            for (dest in NavDestination.COMPACT_ITEMS) {
+                val _ = composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}").assertCountEquals(1)
+                val bounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+                assertTrue("Metro compact tab ${dest.testTagKey} width ${bounds.width} >= 48.dp", bounds.width >= 47.5.dp)
+                assertTrue("Metro compact tab ${dest.testTagKey} height ${bounds.height} >= 48.dp", bounds.height >= 47.5.dp)
+            }
+
+            val moreBounds = composeRule.onNodeWithTag("metro_appbar_more_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue("Metro World overflow button width ${moreBounds.width} >= 48.dp", moreBounds.width >= 47.5.dp)
+            assertTrue("Metro World overflow button height ${moreBounds.height} >= 48.dp", moreBounds.height >= 47.5.dp)
+            assertTrue(
+                "Metro World overflow button right (${moreBounds.right}) must fit within 320.dp",
+                moreBounds.right <= 321.dp,
+            )
+
+            // Unread notification count rolls up onto the trailing overflow badge and stateDescription.
+            val _ = composeRule.onNodeWithTag("metro_appbar_more_badge", useUnmergedTree = true).assertExists()
+            val moreStateDesc = composeRule.onNodeWithTag("metro_appbar_more_button")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.StateDescription)
+                .orEmpty()
+            assertTrue(
+                "Expected metro_appbar_more_button stateDescription to include unread count, got '$moreStateDesc'",
+                moreStateDesc.contains("1"),
+            )
+
+            // Opening the overflow menu exposes World balance, safety pills, Sound, Notifications, and Account Hub.
+            val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("metro_appbar_action_balance").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("metro_appbar_action_pocket_mode").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("metro_appbar_action_privacy_shield").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("metro_appbar_action_sound").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("metro_appbar_action_notifications").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("metro_appbar_action_notifications_badge", useUnmergedTree = true).assertExists()
+            val _ = composeRule.onNodeWithTag("metro_appbar_action_account_hub").assertIsDisplayed()
+
+            val _ = composeRule.onNodeWithTag("metro_appbar_action_balance").performClick()
+            composeRule.waitForIdle()
+            assertEquals("Clicking World balance action must invoke onOpenBalance", 1, balanceClicks)
+
+            // Re-open overflow menu and verify Account Hub sheet opens from shell_metro_appbar.
+            val _ = composeRule.onNodeWithTag("metro_appbar_more_button").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("metro_appbar_action_account_hub").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("account_hub_sheet").assertIsDisplayed()
+
+            // Switching to CHAT restores ShellHeaderRow and removes the World overflow trigger.
+            composeRule.runOnUiThread {
+                selected = NavDestination.CHAT
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("shell_header_title_slot").assertExists()
+            composeRule.onNodeWithTag("metro_appbar_more_button").assertDoesNotExist()
+        } finally {
+            host.closeNotificationDrawer()
+            host.setPocketModeEnabled(false)
+            host.setPrivacyShieldManualEnabled(false)
+            host.session.markAllNotificationsRead()
+            host.session.clearReadNotifications()
+            kotlinx.coroutines.runBlocking {
+                host.errorRecoveryManager.setOnlineStatus(true)
+            }
+        }
+    }
+
+    @Test
+    fun ultraCompact320x533dp_metroPivotShellWorldRestoresHeaderForSubscreenAndKeepsErrorBannerOffline() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        val host = testHost()
+        kotlinx.coroutines.runBlocking {
+            host.errorRecoveryManager.setOnlineStatus(false)
+        }
+        var subscreenHeader by mutableStateOf<ShellSubscreenHeader?>(null)
+
+        try {
+            composeRule.setContent {
+                val layout = LayoutPacks.ALL.first { it.navChrome == NavChrome.TOP_PIVOT }
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val isCompactHeight = maxHeight < SHELL_COMPACT_HEIGHT_BREAKPOINT
+                        val isUltraCompactWidth = maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.TOP_PIVOT,
+                            state = makeState(
+                                isWide = maxWidth >= LpLayoutModel.NARROW_BREAKPOINT_DP.dp,
+                                isCompactHeight = isCompactHeight,
+                                isUltraCompactWidth = isUltraCompactWidth,
+                                selected = NavDestination.WORLD,
+                                onSelect = {},
+                            ).copy(subscreenHeader = subscreenHeader),
+                        ) {
+                            Text("Metro world body")
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Offline ErrorRecoveryBanner stays visible inside ShellTopBarFrame even when ShellHeaderRow is hidden.
+            composeRule.onNodeWithTag("shell_header_title_slot").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("error_recovery_banner").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("metro_appbar_more_button").assertIsDisplayed()
+
+            // Hosted subscreen header restores ShellHeaderRow and hides the World-only overflow trigger.
+            kotlinx.coroutines.runBlocking {
+                host.errorRecoveryManager.setOnlineStatus(true)
+            }
+            composeRule.runOnUiThread {
+                subscreenHeader = ShellSubscreenHeader(title = "Parcel Details", onBack = {})
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("shell_header_title_slot").assertIsDisplayed()
+            composeRule.onNodeWithTag("metro_appbar_more_button").assertDoesNotExist()
+        } finally {
+            kotlinx.coroutines.runBlocking {
+                host.errorRecoveryManager.setOnlineStatus(true)
+            }
+        }
     }
 
     @Test

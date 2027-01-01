@@ -27,6 +27,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -183,6 +187,8 @@ fun ThemedHairlineChipTab(
     checked: Boolean? = null,
     role: Role? = null,
     onClickLabel: String? = null,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
 ) {
     val look = LocalLinkpointLook.current
     val indication = LocalIndication.current
@@ -193,6 +199,42 @@ fun ThemedHairlineChipTab(
     )
     val isActive = checked ?: (selected == true)
     val interactionModifier = when {
+        onLongClick != null -> {
+            val resolvedRole = when {
+                checked != null -> if (role == null || role == Role.Button) Role.Checkbox else role
+                selected != null || role == Role.Tab || role == Role.RadioButton -> role ?: Role.Tab
+                else -> role ?: Role.Button
+            }
+            val resolvedSound = if (playInteractionSound) {
+                when {
+                    checked != null -> if (!checked) UiInteractionSound.TOGGLE_ON else UiInteractionSound.TOGGLE_OFF
+                    else -> sound
+                }
+            } else {
+                null
+            }
+            Modifier
+                .audioCombinedClickable(
+                    onClickLabel = onClickLabel?.takeIf { it.isNotBlank() } ?: "Select",
+                    enabled = enabled,
+                    role = resolvedRole,
+                    onLongClickLabel = onLongClickLabel,
+                    onLongClick = onLongClick,
+                    sound = resolvedSound,
+                    hapticEffect = if (checked != null || selected != null) HapticEffect.SELECTION_TICK else HapticEffect.CHIP_TAP,
+                    interactionSource = interactionSource,
+                    indication = indication,
+                    onClick = onClick,
+                )
+                .semantics {
+                    if (checked != null) {
+                        this.toggleableState = ToggleableState(checked)
+                    } else if (selected != null) {
+                        this.selected = selected
+                    }
+                }
+        }
+
         checked != null -> {
             val resolvedToggleRole = if (role == null || role == Role.Button) Role.Checkbox else role
             Modifier.audioToggleable(

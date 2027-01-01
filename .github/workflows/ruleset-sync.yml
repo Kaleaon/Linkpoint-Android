@@ -11,12 +11,12 @@ name: Ruleset Sync
 #   without touching live GitHub settings or requiring environment approval.
 # - Supports two-phase rollout via `inputs.phase`:
 #     * `phase1`: Enforce `deletion`, `non_fast_forward`, and `pull_request` on
-#       `main` (deferring `required_status_checks` and `merge_queue` while CI
-#       stabilizes), plus shared-branch, sync-branch, `delete_branch_on_merge`,
-#       and the `production-release` `main`-only deployment branch policy.
+#       `main` (deferring `merge_queue`), plus shared-branch, sync-branch,
+#       `delete_branch_on_merge`, and the `production-release` `main`-only
+#       deployment branch policy.
 #     * `phase2` (default): Apply the full declarative rulesets including
-#       `required_status_checks` and `merge_queue` once `Verify Gate` is green,
-#       plus `delete_branch_on_merge` and the `production-release` environment
+#       `merge_queue`, plus `delete_branch_on_merge` and the
+#       `production-release` environment
 #       `main`-only deployment branch policy. (`merge_queue` is stripped at
 #       apply time while the repository is personal-account owned, since
 #       merge queues require an organization-owned repository.)
@@ -28,9 +28,10 @@ name: Ruleset Sync
 # - Supports environment-only policy reconciliation via `inputs.environments_only`
 #   and `inputs.environment`:
 #     * `environments_only: true`: Limit dry-run, apply, and post-apply
-#       `--verify` to the selected GitHub Environment (`production-release` or
-#       `physical-device-lab`) `main`-only deployment branch policy without
-#       touching branch protection rulesets or repository merge settings.
+#       `--verify` to the selected GitHub Environment (`production-release`,
+#       `physical-device-lab`, `pr-automation`, `ruleset-admin`, or `all`)
+#       `main`-only deployment branch policy without touching branch protection
+#       rulesets or repository merge settings.
 # - When dispatched on `refs/heads/main` with `dry_run: false`, requires
 #   approval in the protected `ruleset-admin` GitHub Environment before
 #   exposing `secrets.RULESET_ADMIN_TOKEN` to apply and `--verify` live rulesets
@@ -45,7 +46,7 @@ on:
         required: false
         default: true
       phase:
-        description: 'Rollout phase: phase1 (deletion, non_fast_forward, pull_request + shared/sync rules) or phase2 (full rulesets including required_status_checks and merge_queue)'
+        description: 'Rollout phase: phase1 (deletion, non_fast_forward, pull_request + shared/sync rules) or phase2 (full rulesets including merge_queue)'
         type: choice
         required: false
         default: phase2
@@ -70,6 +71,9 @@ on:
         options:
           - production-release
           - physical-device-lab
+          - pr-automation
+          - ruleset-admin
+          - all
 
 permissions:
   contents: read
@@ -127,9 +131,9 @@ jobs:
           esac
           TARGET_ENV="${TARGET_ENVIRONMENT:-production-release}"
           case "${TARGET_ENV}" in
-            production-release|physical-device-lab) ;;
+            production-release|physical-device-lab|pr-automation|ruleset-admin|all) ;;
             *)
-              echo "::error title=Invalid target environment::Unsupported environment '${TARGET_ENV}' (expected 'production-release' or 'physical-device-lab')."
+              echo "::error title=Invalid target environment::Unsupported environment '${TARGET_ENV}' (expected 'production-release', 'physical-device-lab', 'pr-automation', 'ruleset-admin', or 'all')."
               exit 1
               ;;
           esac
@@ -138,7 +142,18 @@ jobs:
             exit 1
           fi
           if [ "${ENV_ONLY}" = "true" ]; then
-            APPLY_ARGS=(--repo "${GITHUB_REPOSITORY}" --environments-only --environment "${TARGET_ENV}")
+            if [ "${TARGET_ENV}" = "all" ]; then
+              APPLY_ARGS=(
+                --repo "${GITHUB_REPOSITORY}"
+                --environments-only
+                --environment production-release
+                --environment physical-device-lab
+                --environment pr-automation
+                --environment ruleset-admin
+              )
+            else
+              APPLY_ARGS=(--repo "${GITHUB_REPOSITORY}" --environments-only --environment "${TARGET_ENV}")
+            fi
             SCOPE_LABEL="environments-only (${TARGET_ENV})"
           else
             APPLY_ARGS=(--repo "${GITHUB_REPOSITORY}" --phase "${PHASE}")
@@ -154,7 +169,11 @@ jobs:
             if [ "${ENV_ONLY}" = "true" ]; then
               echo "### Ruleset Sync Dry-Run Passed (environments-only: ${TARGET_ENV})"
               echo ""
-              echo "Dry-run only (scope=\`${SCOPE_LABEL}\`; no live GitHub settings were modified): validated the \`${TARGET_ENV}\` environment (\`main\`-only deployment branch policy) for \`${GITHUB_REPOSITORY}\` without touching branch protection rulesets or repository merge settings."
+              if [ "${TARGET_ENV}" = "all" ]; then
+                echo "Dry-run only (scope=\`${SCOPE_LABEL}\`; no live GitHub settings were modified): validated the \`production-release\`, \`physical-device-lab\`, \`pr-automation\`, and \`ruleset-admin\` environments (\`main\`-only deployment branch policy) for \`${GITHUB_REPOSITORY}\` without touching branch protection rulesets or repository merge settings."
+              else
+                echo "Dry-run only (scope=\`${SCOPE_LABEL}\`; no live GitHub settings were modified): validated the \`${TARGET_ENV}\` environment (\`main\`-only deployment branch policy) for \`${GITHUB_REPOSITORY}\` without touching branch protection rulesets or repository merge settings."
+              fi
             elif [ "${SYNC_ONLY}" = "true" ]; then
               echo "### Ruleset Sync Dry-Run Passed (sync-branches-only)"
               echo ""
@@ -181,6 +200,20 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 1
+
+      # Stale-run guard (Joe, Dec 31 2026): a queued sync dispatched from an
+      # old head must never re-apply superseded declarative rules (run
+      # 53030201121 restored removed code-owner/required checks this way).
+      - name: Refuse stale ruleset sync
+        env:
+          GH_TOKEN: ${{ secrets.RULESET_ADMIN_TOKEN }}
+        run: |
+          set -euo pipefail
+          CURRENT_MAIN="$(curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/branches/main" | python3 -c 'import json,sys; print(json.load(sys.stdin)["commit"]["sha"])')"
+          if [ "${CURRENT_MAIN}" != "${GITHUB_SHA}" ]; then
+            echo "::error title=Stale ruleset sync refused::Dispatched from ${GITHUB_SHA} but main is now ${CURRENT_MAIN}; re-dispatch from current main."
+            exit 1
+          fi
 
       - name: Apply and verify live rulesets
         env:
@@ -217,9 +250,9 @@ jobs:
           esac
           TARGET_ENV="${TARGET_ENVIRONMENT:-production-release}"
           case "${TARGET_ENV}" in
-            production-release|physical-device-lab) ;;
+            production-release|physical-device-lab|pr-automation|ruleset-admin|all) ;;
             *)
-              echo "::error title=Invalid target environment::Unsupported environment '${TARGET_ENV}' (expected 'production-release' or 'physical-device-lab')."
+              echo "::error title=Invalid target environment::Unsupported environment '${TARGET_ENV}' (expected 'production-release', 'physical-device-lab', 'pr-automation', 'ruleset-admin', or 'all')."
               exit 1
               ;;
           esac
@@ -229,10 +262,23 @@ jobs:
           fi
 
           if [ "${ENV_ONLY}" = "true" ]; then
-            APPLY_ARGS=(--repo "${GITHUB_REPOSITORY}" --environments-only --environment "${TARGET_ENV}")
+            if [ "${TARGET_ENV}" = "all" ]; then
+              APPLY_ARGS=(
+                --repo "${GITHUB_REPOSITORY}"
+                --environments-only
+                --environment production-release
+                --environment physical-device-lab
+                --environment pr-automation
+                --environment ruleset-admin
+              )
+              TARGET_DESC="all four environment policies (production-release, physical-device-lab, pr-automation, ruleset-admin)"
+              CLI_FALLBACK_CMD="./tools/ci/apply_main_ruleset.sh --repo ${GITHUB_REPOSITORY} --environments-only --environment production-release --environment physical-device-lab --environment pr-automation --environment ruleset-admin"
+            else
+              APPLY_ARGS=(--repo "${GITHUB_REPOSITORY}" --environments-only --environment "${TARGET_ENV}")
+              TARGET_DESC="${TARGET_ENV} environment policy"
+              CLI_FALLBACK_CMD="./tools/ci/apply_main_ruleset.sh --repo ${GITHUB_REPOSITORY} --environments-only --environment ${TARGET_ENV}"
+            fi
             SCOPE_LABEL="environments-only (${TARGET_ENV})"
-            TARGET_DESC="${TARGET_ENV} environment policy"
-            CLI_FALLBACK_CMD="./tools/ci/apply_main_ruleset.sh --repo ${GITHUB_REPOSITORY} --environments-only --environment ${TARGET_ENV}"
           else
             APPLY_ARGS=(--repo "${GITHUB_REPOSITORY}" --phase "${PHASE}")
             SCOPE_LABEL="full (${PHASE})"
@@ -297,20 +343,24 @@ jobs:
             if [ "${ENV_ONLY}" = "true" ]; then
               echo "### Ruleset Sync Applied & Verified (environments-only: ${TARGET_ENV})"
               echo ""
-              echo "Live apply succeeded (scope=\`${SCOPE_LABEL}\`): applied and verified the \`${TARGET_ENV}\` environment (\`main\`-only deployment branch policy) on \`${GITHUB_REPOSITORY}\` without modifying branch protection rulesets or \`delete_branch_on_merge\`."
+              if [ "${TARGET_ENV}" = "all" ]; then
+                echo "Live apply succeeded (scope=\`${SCOPE_LABEL}\`): applied and verified the \`production-release\`, \`physical-device-lab\`, \`pr-automation\`, and \`ruleset-admin\` environments (\`main\`-only deployment branch policy) on \`${GITHUB_REPOSITORY}\` without modifying branch protection rulesets or \`delete_branch_on_merge\`."
+              else
+                echo "Live apply succeeded (scope=\`${SCOPE_LABEL}\`): applied and verified the \`${TARGET_ENV}\` environment (\`main\`-only deployment branch policy) on \`${GITHUB_REPOSITORY}\` without modifying branch protection rulesets or \`delete_branch_on_merge\`."
+              fi
             elif [ "${SYNC_ONLY}" = "true" ]; then
               echo "### Ruleset Sync Applied & Verified (sync-branches-only)"
               echo ""
               echo "Live apply succeeded (scope=\`${SCOPE_LABEL}\`): applied and verified \`.github/rulesets/sync-branches-protection.json\` (\`import-build\`, \`tests-only\`) on \`${GITHUB_REPOSITORY}\` without modifying \`main\`, shared branches, \`delete_branch_on_merge\`, or the \`production-release\` environment."
               echo ""
-              echo "Next step: dispatch \`ruleset-sync.yml\` with \`dry_run=false\`, \`sync_branches_only=false\`, and \`phase=phase1\` (or \`phase=phase2\` once \`verify / Verify Gate\` is green) to apply full branch protections and the \`production-release\` environment policy."
+              echo "Next step: dispatch \`ruleset-sync.yml\` with \`dry_run=false\`, \`sync_branches_only=false\`, and \`phase=phase1\` (or \`phase=phase2\` for the full declarative rulesets) to apply full branch protections and the \`production-release\` environment policy."
             else
               echo "### Ruleset Sync Applied & Verified (${PHASE})"
               echo ""
               if [ "${PHASE}" = "phase1" ]; then
                 echo "Live apply succeeded (scope=\`${SCOPE_LABEL}\`, phase=\`phase1\`): applied and verified \`deletion\`, \`non_fast_forward\`, and \`pull_request\` rules on \`main\`, plus \`.github/rulesets/shared-branches-protection.json\`, \`.github/rulesets/sync-branches-protection.json\`, \`delete_branch_on_merge=true\`, and the \`production-release\` environment (\`main\`-only deployment branch policy) on \`${GITHUB_REPOSITORY}\`."
                 echo ""
-                echo "Next step: set repository variable \`RULESET_ROLLOUT_PHASE=phase1\` while CI stabilizes, and once \`verify / Verify Gate\` is green on \`main\`, dispatch \`ruleset-sync.yml\` with \`dry_run=false\` and \`phase=phase2\` and reset \`RULESET_ROLLOUT_PHASE\` to \`phase2\`."
+                echo "Next step: set repository variable \`RULESET_ROLLOUT_PHASE=phase1\` while \`merge_queue\` is deferred, and to promote, dispatch \`ruleset-sync.yml\` with \`dry_run=false\` and \`phase=phase2\` and reset \`RULESET_ROLLOUT_PHASE\` to \`phase2\`."
               else
                 echo "Live apply succeeded (scope=\`${SCOPE_LABEL}\`, phase=\`phase2\`): applied and verified \`.github/rulesets/main-protection.json\`, \`.github/rulesets/shared-branches-protection.json\`, \`.github/rulesets/sync-branches-protection.json\`, \`delete_branch_on_merge=true\`, and the \`production-release\` environment (\`main\`-only deployment branch policy) on \`${GITHUB_REPOSITORY}\` (\`main\`, shared branches, \`import-build\`, \`tests-only\`, and \`production-release\`)."
               fi

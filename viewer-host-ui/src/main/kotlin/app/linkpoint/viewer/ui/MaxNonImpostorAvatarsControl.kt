@@ -20,8 +20,10 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
@@ -260,10 +262,9 @@ fun MaxNonImpostorAvatarsSliderCard(
                 },
                 sliderModifier = Modifier.testTag(sliderTestTag),
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
+            ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = stringResource(UiComponentsR.string.settings_graphics_max_non_impostor_avatars_tick_auto),
@@ -487,22 +488,27 @@ fun AvatarQualityBudgetControls(
                     },
                     sliderModifier = Modifier.testTag("${testTagPrefix}_avatar_lod_slider"),
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = matchWorldLodLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = contentCs.onSurfaceVariant,
-                    )
-                    Text(
-                        text = stringResource(UiComponentsR.string.settings_graphics_avatar_lod_tick_range),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = contentCs.onSurfaceVariant,
-                    )
-                }
+                ThemedAdaptiveKeyValueRow(
+                    labelWeight = 0.5f,
+                    valueWeight = 0.5f,
+                    rowVerticalAlignment = Alignment.CenterVertically,
+                    label = { labelModifier ->
+                        Text(
+                            text = matchWorldLodLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = contentCs.onSurfaceVariant,
+                            modifier = labelModifier,
+                        )
+                    },
+                    value = { valueModifier ->
+                        Text(
+                            text = stringResource(UiComponentsR.string.settings_graphics_avatar_lod_tick_range),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = contentCs.onSurfaceVariant,
+                            modifier = valueModifier,
+                        )
+                    },
+                )
             }
         }
 
@@ -578,7 +584,14 @@ fun AvatarQualityBudgetControls(
                 ) {
                     for (mode in AvatarPbrMaterialsMode.entries) {
                         ThemedChip(
-                            label = if (ViewerResourceBridge.isInstalled) stringResource(mode.shortLabelRes) else mode.shortLabel,
+                            label = if (
+                                ViewerResourceBridge.isInstalled &&
+                                !ViewerResourceBridge.isSyntheticFallbackId(mode.shortLabelRes)
+                            ) {
+                                stringResource(mode.shortLabelRes)
+                            } else {
+                                mode.shortLabel
+                            },
                             selected = avatarPbrMaterialsMode == mode,
                             enabled = !pbrAutoDisabledForVulkan || mode == AvatarPbrMaterialsMode.OFF,
                             role = Role.RadioButton,
@@ -631,22 +644,27 @@ fun AvatarQualityBudgetControls(
                     },
                     sliderModifier = Modifier.testTag("${testTagPrefix}_avatar_draw_distance_slider"),
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = matchWorldDistLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = innerCs.onSurfaceVariant,
-                    )
-                    Text(
-                        text = stringResource(UiComponentsR.string.settings_graphics_avatar_draw_distance_tick_range),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = innerCs.onSurfaceVariant,
-                    )
-                }
+                ThemedAdaptiveKeyValueRow(
+                    labelWeight = 0.5f,
+                    valueWeight = 0.5f,
+                    rowVerticalAlignment = Alignment.CenterVertically,
+                    label = { labelModifier ->
+                        Text(
+                            text = matchWorldDistLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = innerCs.onSurfaceVariant,
+                            modifier = labelModifier,
+                        )
+                    },
+                    value = { valueModifier ->
+                        Text(
+                            text = stringResource(UiComponentsR.string.settings_graphics_avatar_draw_distance_tick_range),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = innerCs.onSurfaceVariant,
+                            modifier = valueModifier,
+                        )
+                    },
+                )
             }
         }
 
@@ -694,10 +712,9 @@ fun AvatarQualityBudgetControls(
                     },
                     sliderModifier = Modifier.testTag("${testTagPrefix}_max_attachments_per_avatar_slider"),
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
+                ThemedFlowActionRow(
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = stringResource(UiComponentsR.string.settings_graphics_max_attachments_per_avatar_tick_auto),

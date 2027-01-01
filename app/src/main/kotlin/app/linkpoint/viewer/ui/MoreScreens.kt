@@ -40,7 +40,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -52,7 +54,9 @@ import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -66,13 +70,13 @@ import app.linkpoint.viewer.ui.components.ThemedFrostedGlassHost
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.drawBottomHairlineRule
 import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 
 internal enum class MoreSection(
     @param:StringRes val titleRes: Int,
@@ -363,6 +367,12 @@ internal enum class MoreScreen(
         icon = LinkpointIcons.World.Event,
         section = MoreSection.SOCIAL_AND_GRID,
     ),
+    EVIDENCE_LOCKER(
+        labelRes = R.string.more_evidence_locker_label,
+        subtitleRes = R.string.more_evidence_locker_subtitle,
+        icon = LinkpointIcons.System.Security,
+        section = MoreSection.SOCIAL_AND_GRID,
+    ),
     REPORT_ABUSE(
         labelRes = R.string.more_report_abuse_label,
         subtitleRes = R.string.more_report_abuse_subtitle,
@@ -608,6 +618,8 @@ fun MoreScreen(
         }.toSet()
         val openItem: (MoreScreen) -> Unit = { target ->
             when (target) {
+                MoreScreen.EVIDENCE_LOCKER -> host.openEvidenceLocker()
+
                 MoreScreen.REPORT_ABUSE -> host.openAbuseReport()
 
                 MoreScreen.PLACES -> host.openPlacesDrawer(PlacesTab.FAVORITES)
@@ -627,12 +639,9 @@ fun MoreScreen(
 
         val tileShape = look.tileShape
         val sectionShape = look.cardShape
+        val inFrostedBackdropHost = LocalFrostedBackdropHost.current
         val isFrosted = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
-        val hubChrome = resolveMoreHubChromeConfig(
-            layout = layout,
-            look = look,
-            glassEnabled = glassEnabled,
-        )
+        val hubChrome = resolveMoreHubChromeConfig(layout, look, glassEnabled, inFrostedBackdropHost, cs)
         val tileSurfaceColor = hubChrome.tileSurfaceColor
         val sectionSurfaceColor = hubChrome.sectionSurfaceColor
         val cardBorder = hubChrome.sectionCardBorder
@@ -865,7 +874,7 @@ fun MoreScreen(
                                             else -> Modifier
                                         }
                                     ThemedFrostedGlassHost(
-                                        active = isFrosted,
+                                        active = isFrosted && !inFrostedBackdropHost,
                                         cornerRadius = layout.cornerMedium,
                                         glassAlpha = MORE_SECTION_FROSTED_ALPHA,
                                         refractionStrength = MORE_SECTION_FROSTED_REFRACTION,
@@ -1057,6 +1066,11 @@ private fun MoreSubscreenContent(
 
         MoreScreen.REPORT_ABUSE -> ReportAbuseMoreRoute(host)
 
+        MoreScreen.EVIDENCE_LOCKER -> IncidentEvidenceLockerSheet(
+            host = host,
+            onDismiss = navigateBack,
+        )
+
         MoreScreen.OFFLINE_GRID -> OfflineGridScreen(host = host)
 
         MoreScreen.GRID_CONSOLE -> GridConsoleScreen(host)
@@ -1074,7 +1088,9 @@ internal fun MoreCountBadge(
         modifier = Modifier
             .clip(LocalLinkpointLook.current.badgeShape)
             .background(cs.primaryContainer)
-            .testTag(badgeTag),
+            .clearAndSetSemantics {
+                testTag = badgeTag
+            },
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -1084,7 +1100,7 @@ internal fun MoreCountBadge(
             color = cs.onPrimaryContainer,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
         )
     }
 }
@@ -1101,7 +1117,7 @@ private fun MoreSectionToggleHeader(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .audioClickable(role = Role.Button, onClick = onToggle)
+            .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onToggle)
             .linkpointExpandableState(
                 expanded = expanded,
                 expandedStateLabel = stringResource(R.string.a11y_state_expanded),

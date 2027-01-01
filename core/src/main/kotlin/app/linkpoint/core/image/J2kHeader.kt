@@ -179,6 +179,112 @@ object J2kHeader {
     }
 
     /**
+     * Estimated byte budget for decoding a JPEG 2000 codestream at [discardLevels].
+     *
+     * @property discardLevels Effective wavelet discard levels clamped to COD decomposition levels.
+     * @property estimatedBytes Estimated prefix byte count required to decode at [discardLevels].
+     * @property isFullResolution True when [discardLevels] is 0 (full codestream needed).
+     */
+    data class DiscardByteBudget(
+        val discardLevels: Int,
+        val estimatedBytes: Int,
+        val isFullResolution: Boolean,
+    )
+
+    /** Official Second Life J2C header/first-packet overhead heuristic in bytes. */
+    const val FIRST_PACKET_SIZE_BYTES: Int = 600
+
+    /** Minimum prefix range size so headers and low-resolution packets fit cleanly in one RTT. */
+    const val MIN_DISCARD_PREFIX_BYTES: Int = 4096
+
+    /** Default JPEG 2000 compression ratio heuristic (`1 / 8` = 0.125) matching Second Life's `LLImageJ2C::calcDataSize`. */
+    const val DEFAULT_J2C_COMPRESSION_RATE: Float = 0.125f
+
+    /** Heuristic threshold (32 MB) past which continuation Range requests switch to open-ended `bytes=<start>-`. */
+    const val OPEN_ENDED_RANGE_THRESHOLD_BYTES: Int = 32 * 1024 * 1024
+
+    /**
+     * Estimates the JPEG 2000 prefix byte size needed to decode an image of `(width, height, components)`
+     * at [discardLevels], matching the Second Life viewer's `LLImageJ2C::calcDataSize` sizing heuristic.
+     */
+    fun estimateDataSizeBytes(
+        width: Int,
+        height: Int,
+        components: Int,
+        discardLevels: Int = 0,
+        compressionRate: Float = DEFAULT_J2C_COMPRESSION_RATE,
+    ): Int {
+        val safeW = width.coerceAtLeast(1).toLong()
+        val safeH = height.coerceAtLeast(1).toLong()
+        val safeComps = components.coerceIn(1, 4).toLong()
+        val safeDiscard = discardLevels.coerceIn(0, 30)
+        val safeRate = if (compressionRate.isFinite() && compressionRate > 0f) {
+            compressionRate.toDouble()
+        } else {
+            DEFAULT_J2C_COMPRESSION_RATE.toDouble()
+        }
+        val scaledW = ceilDivPow2Long(safeW, safeDiscard).coerceAtLeast(1L)
+        val scaledH = ceilDivPow2Long(safeH, safeDiscard).coerceAtLeast(1L)
+        val rawPixelsBytes = scaledW.toDouble() * scaledH.toDouble() * safeComps.toDouble()
+        val estimated = kotlin.math.ceil(rawPixelsBytes * safeRate).toLong() + FIRST_PACKET_SIZE_BYTES.toLong()
+        return estimated.coerceIn(MIN_DISCARD_PREFIX_BYTES.toLong(), OPEN_ENDED_RANGE_THRESHOLD_BYTES.toLong()).toInt()
+    }
+
+    /**
+     * Computes the discard-level byte budget for [targetMaxDimension] using SIZ and COD metadata
+     * parsed from [b], or returns `null` if [b] does not contain a valid JPEG 2000 header.
+     */
+    fun discardByteBudget(
+        b: ByteArray,
+        targetMaxDimension: Int,
+        compressionRate: Float = DEFAULT_J2C_COMPRESSION_RATE,
+    ): DiscardByteBudget? {
+        val info = parseHeader(b) ?: return null
+        val target = max(1, targetMaxDimension)
+        var rawDiscard = 0
+        var m = max(info.width, info.height)
+        while (m > target) {
+            m = (m + 1) / 2
+            rawDiscard++
+        }
+        val clampedDiscard = info.decompositionLevels?.let { minOf(rawDiscard, it) } ?: rawDiscard
+        val bytes = estimateDataSizeBytes(
+            width = info.width,
+            height = info.height,
+            components = info.components,
+            discardLevels = clampedDiscard,
+            compressionRate = compressionRate,
+        )
+        return DiscardByteBudget(
+            discardLevels = clampedDiscard,
+            estimatedBytes = bytes,
+            isFullResolution = clampedDiscard == 0,
+        )
+    }
+
+    /**
+     * Computes the initial Range prefix byte budget for a cold fetch before SIZ/COD metadata is known.
+     * Returns `null` when a full-resolution download is requested (not a preview mip and not distance-capped).
+     */
+    fun initialPrefixByteBudget(
+        targetMaxDimension: Int,
+        maxDimension: Int,
+        isPreviewMip: Boolean,
+        compressionRate: Float = DEFAULT_J2C_COMPRESSION_RATE,
+    ): Int? {
+        val safeMax = maxDimension.coerceAtLeast(1)
+        val safeTarget = targetMaxDimension.coerceIn(1, safeMax)
+        if (!isPreviewMip && safeTarget >= safeMax) return null
+        return estimateDataSizeBytes(
+            width = safeTarget,
+            height = safeTarget,
+            components = 4,
+            discardLevels = 0,
+            compressionRate = compressionRate,
+        )
+    }
+
+    /**
      * Parses `(width, height, components)` from the JPEG 2000 SIZ marker of a raw codestream or
      * JP2 container without decoding tile packets or allocating pixel buffers. Returns `null` for
      * malformed or truncated headers.

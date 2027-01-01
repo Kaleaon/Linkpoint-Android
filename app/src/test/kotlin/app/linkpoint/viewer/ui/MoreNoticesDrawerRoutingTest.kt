@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -46,6 +48,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 @RunWith(RobolectricTestRunner::class)
 class MoreNoticesDrawerRoutingTest {
@@ -109,9 +112,15 @@ class MoreNoticesDrawerRoutingTest {
         val _ = composeRule
             .onNodeWithTag("more_item_notices_badge", useUnmergedTree = true)
             .assertIsDisplayed()
-        val _ = composeRule
-            .onNodeWithTag("more_item_notices")
-            .assertTextContains("1")
+        val noticesNodeConfig = composeRule.onNodeWithTag("more_item_notices").fetchSemanticsNode().config
+        assertEquals(
+            app.resources.getQuantityString(UiComponentsR.plurals.shell_badge_unread_cd, 1, 1),
+            noticesNodeConfig.getOrNull(SemanticsProperties.StateDescription),
+        )
+        assertFalse(
+            "Expected Notices tile merged text not to include bare badge count '1'",
+            "1" in noticesNodeConfig.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text },
+        )
         val _ = composeRule.onNodeWithTag("more_item_notices").performClick()
         composeRule.waitForIdle()
 

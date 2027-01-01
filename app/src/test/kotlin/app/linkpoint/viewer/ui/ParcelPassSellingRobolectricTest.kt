@@ -84,6 +84,9 @@ class ParcelPassSellingRobolectricTest {
             }
         }
 
+        composeRule.onNodeWithTag("parcel_pass_sell_switch").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_access_pass_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_pass_card").assertIsDisplayed()
         val _ =
             composeRule
@@ -131,6 +134,9 @@ class ParcelPassSellingRobolectricTest {
             }
         }
 
+        composeRule.onNodeWithTag("parcel_pass_sell_switch").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_access_pass_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val switchNode = composeRule.onNodeWithTag("parcel_pass_sell_switch")
         val _ = switchNode.assertIsDisplayed().assertIsEnabled().assertIsOff()
         val _ = switchNode.performClick()

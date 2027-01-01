@@ -12,8 +12,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.group.GroupMemberInactivity
@@ -22,6 +20,7 @@ import app.linkpoint.core.group.GroupMemberSortMode
 import app.linkpoint.core.model.GroupAccountingState
 import app.linkpoint.core.model.GroupAccountingSubView
 import app.linkpoint.core.model.GroupBanListState
+import app.linkpoint.core.model.GroupExperiencesState
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupMembersState
 import app.linkpoint.core.model.GroupNotice
@@ -35,13 +34,11 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.ScheduledGroupNotice
 import app.linkpoint.viewer.groups.ScheduledGroupNoticeCoordinator
 import app.linkpoint.viewer.groups.ViewerHostScheduledNoticeAdapter
-import app.linkpoint.viewer.theme.HeadStyle
-import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
@@ -51,12 +48,15 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedScreenHeader
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.qr.GroupPassSheet
 import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.UUID
 
@@ -117,6 +117,12 @@ internal fun GroupDetailView(
     )
     val parcelsState = parcelsMap[current.id] ?: GroupParcelsState(groupId = current.id)
     val accountingState = accountingMap[current.id] ?: GroupAccountingState(groupId = current.id)
+    val groupExperiencesMap by host.session.groupExperiences.collectAsStateWithLifecycle()
+    val capabilities by host.session.capabilities.collectAsStateWithLifecycle()
+    val groupExperiencesState = groupExperiencesMap[current.id] ?: GroupExperiencesState(
+        groupId = current.id,
+        capabilitiesAvailable = !capabilities["GroupExperiences"].isNullOrBlank(),
+    )
     val totalContributedTier = remember(membersState) {
         if (membersState.complete) {
             membersState.totalContribution ?: membersState.members.sumOf { it.contribution }
@@ -215,8 +221,15 @@ internal fun GroupDetailView(
     }
     val composerStore = remember(host) { host.groupNoticeComposerStore }
     val composerRevision by composerStore.revision.collectAsStateWithLifecycle()
-    val scheduledNotices = remember(accountScope, current.id, composerRevision) {
-        composerStore.loadScheduledNotices(accountScope, current.id)
+    val scheduledNotices by produceState(
+        initialValue = emptyList<ScheduledGroupNotice>(),
+        key1 = accountScope,
+        key2 = current.id,
+        key3 = composerRevision,
+    ) {
+        value = withContext(GroupNoticeComposerIo.dispatcher) {
+            composerStore.loadScheduledNotices(accountScope, current.id)
+        }
     }
     LaunchedEffect(activeTab) {
         if (activeTab != GroupDetailTab.MEMBERS) {
@@ -443,7 +456,15 @@ internal fun GroupDetailView(
                 requestGroupAccountingSafe(accountingSubView, accountingInterval)
             }
 
+            GroupDetailTab.EXPERIENCES -> Unit
+
             else -> Unit
+        }
+    }
+
+    LaunchedEffect(current.id, activeTab, isConnected) {
+        if (activeTab == GroupDetailTab.EXPERIENCES && isConnected) {
+            val _ = host.session.refreshGroupExperiences(current.id, force = false)
         }
     }
 
@@ -455,7 +476,7 @@ internal fun GroupDetailView(
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
             widthPolicy = PanelContentWidthPolicy.READING,
-            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: GroupDetailView header, LazyColumn, and footer own inner padding
+            contentPadding = PaddingValues(),
             contentModifier = Modifier.testTag("group_detail_content"),
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -486,7 +507,7 @@ internal fun GroupDetailView(
                                     modifier = actionModifier.testTag("group_open_chat_${current.id}"),
                                 ) {
                                     Icon(LinkpointIcons.Comms.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                     Text(stringResource(R.string.group_action_group_chat))
                                 }
                             }
@@ -508,7 +529,7 @@ internal fun GroupDetailView(
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
-                                    Spacer(Modifier.width(6.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                     Text(
                                         stringResource(
                                             if (isActive) R.string.group_action_clear_tag else R.string.group_action_activate_tag,
@@ -581,66 +602,45 @@ internal fun GroupDetailView(
                     }
                 }
                 val inlineHeaderContent: @Composable () -> Unit = {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(cs.surfaceContainer)
-                            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ThemedIconButton(
-                            onClick = { onBack() },
-                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                        ) {
-                            Icon(
-                                LinkpointIcons.Nav.Back,
-                                contentDescription = groupBackCd,
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f).padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding)) {
-                            val detailHeaderIsEditorial = LocalLinkpointLook.current.look.head == HeadStyle.EDITORIAL
-                            val detailHeaderTitleStyle = if (detailHeaderIsEditorial) {
-                                LayoutPacks.editorialMastheadTitleStyle(LocalLinkpointLayout.current, MaterialTheme.typography)
-                            } else {
-                                MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                    ThemedScreenHeader(
+                        title = groupHeaderTitle,
+                        subtitle = groupHeaderSubtitle,
+                        onBack = onBack,
+                        backContentDescription = groupBackCd,
+                        contentPadding = PaddingValues(
+                            horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                            vertical = LocalLinkpointDensity.current.compactSpacing,
+                        ),
+                        applyDefaultContentPadding = false,
+                        minHeight = 48.dp,
+                        compactOnNarrowOrLargeFont = false,
+                        trailingActions = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                ThemedIconButton(
+                                    onClick = { showGroupPassSheet = true },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("group_share_pass_btn"),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Action.QrCode,
+                                        contentDescription = sharePassLabel,
+                                    )
+                                }
+                                ThemedIconButton(
+                                    onClick = launchGroupQrScanner,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("group_scan_pass_btn"),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Action.QrScan,
+                                        contentDescription = groupScanPassCd,
+                                    )
+                                }
                             }
-                            Text(
-                                text = groupHeaderTitle,
-                                style = detailHeaderTitleStyle,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = groupHeaderSubtitle,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        ThemedIconButton(
-                            onClick = { showGroupPassSheet = true },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("group_share_pass_btn"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.QrCode,
-                                contentDescription = sharePassLabel,
-                            )
-                        }
-                        ThemedIconButton(
-                            onClick = launchGroupQrScanner,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("group_scan_pass_btn"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.QrScan,
-                                contentDescription = groupScanPassCd,
-                            )
-                        }
-                    }
+                        },
+                    )
                 }
                 Column(modifier = Modifier.fillMaxSize().testTag("group_detail_view")) {
                     if (shellHeaderController == null && !foldBottomActionsIntoList) {
@@ -654,6 +654,7 @@ internal fun GroupDetailView(
                         SubViewEntry("roles", stringResource(R.string.social_group_tab_roles)),
                         SubViewEntry("bans", stringResource(R.string.social_group_tab_bans)),
                         SubViewEntry("land_and_money", stringResource(R.string.social_group_tab_land_and_money)),
+                        SubViewEntry("experiences", stringResource(R.string.social_group_tab_experiences)),
                     )
                     ThemedSegmentedSubViewBar(
                         entries = groupDetailTabs,
@@ -672,7 +673,8 @@ internal fun GroupDetailView(
                                 "members" -> stringResource(R.string.group_tab_members)
                                 "roles" -> stringResource(R.string.group_tab_roles)
                                 "bans" -> stringResource(R.string.group_tab_bans)
-                                else -> stringResource(R.string.group_tab_land_and_money)
+                                "land_and_money" -> stringResource(R.string.group_tab_land_and_money)
+                                else -> stringResource(R.string.group_tab_experiences)
                             }
                         },
                         testTagProvider = { entry ->
@@ -682,7 +684,8 @@ internal fun GroupDetailView(
                                 "members" -> "group_tab_members"
                                 "roles" -> "group_tab_roles"
                                 "bans" -> "group_tab_bans"
-                                else -> "group_tab_land_and_money"
+                                "land_and_money" -> "group_tab_land_and_money"
+                                else -> "group_tab_experiences"
                             }
                         },
                     )
@@ -734,27 +737,33 @@ internal fun GroupDetailView(
                                 isConnected = isConnected,
                                 scheduledNotices = scheduledNotices,
                                 onSendScheduledNoticeNow = { notice ->
-                                    val result = ScheduledGroupNoticeCoordinator.sendScheduledNoticeNow(
-                                        context = ctx,
-                                        notice = notice,
-                                        session = ViewerHostScheduledNoticeAdapter(host),
-                                    )
-                                    val err = result.exceptionOrNull()?.toUserFacingError(
-                                        ctx,
-                                        fallbackResId = R.string.group_scheduled_notice_status_failed,
-                                    )
-                                    if (result.isFailure) {
-                                        showMemberSnackbar(err ?: ctx.getString(R.string.group_scheduled_notice_status_failed))
-                                    } else {
-                                        showMemberSnackbar(ctx.getString(R.string.group_scheduled_notice_sent_snackbar))
+                                    uiScope.launch {
+                                        val result = withContext(GroupNoticeComposerIo.dispatcher) {
+                                            ScheduledGroupNoticeCoordinator.sendScheduledNoticeNow(
+                                                context = ctx,
+                                                notice = notice,
+                                                session = ViewerHostScheduledNoticeAdapter(host),
+                                            )
+                                        }
+                                        val err = result.exceptionOrNull()?.toUserFacingError(
+                                            ctx,
+                                            fallbackResId = R.string.group_scheduled_notice_status_failed,
+                                        )
+                                        if (result.isFailure) {
+                                            showMemberSnackbar(err ?: ctx.getString(R.string.group_scheduled_notice_status_failed))
+                                        } else {
+                                            showMemberSnackbar(ctx.getString(R.string.group_scheduled_notice_sent_snackbar))
+                                        }
                                     }
                                 },
                                 onCancelScheduledNotice = { notice ->
-                                    val _ = ScheduledGroupNoticeCoordinator.cancelAndDeleteNotice(
-                                        context = ctx,
-                                        accountScope = accountScope,
-                                        noticeId = notice.id,
-                                    )
+                                    host.scope.launch(GroupNoticeComposerIo.dispatcher) {
+                                        val _ = ScheduledGroupNoticeCoordinator.cancelAndDeleteNotice(
+                                            context = ctx,
+                                            accountScope = accountScope,
+                                            noticeId = notice.id,
+                                        )
+                                    }
                                 },
                                 noticeSearch = noticeSearch, onNoticeSearchChange = { noticeSearch = it },
                                 noticeAttachmentsOnly = noticeAttachmentsOnly,
@@ -877,6 +886,19 @@ internal fun GroupDetailView(
                                     rolesLoadState = groupRolesLoader.state,
                                     onRetryRoles = groupRolesLoader.retry,
                                 )
+
+                            GroupDetailTab.EXPERIENCES -> groupDetailExperiencesItems(
+                                state = groupExperiencesState,
+                                isConnected = isConnected,
+                                onRefresh = {
+                                    val _ = uiScope.launch {
+                                        val _ = host.session.refreshGroupExperiences(current.id, force = true)
+                                    }
+                                },
+                                onOpenExperience = { experienceId ->
+                                    host.openExperienceInspector(experienceId)
+                                },
+                            )
                         }
                         if (foldBottomActionsIntoList) {
                             item(key = "group_detail_actions_footer") {

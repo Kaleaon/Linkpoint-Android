@@ -90,6 +90,8 @@ class ForegroundAlertRouter(
         override fun isVipFriend(accountScope: String, senderId: UUID): Boolean = isVipFriend(senderId)
 
         override fun isGroupMuted(accountScope: String, groupId: UUID, nowMs: Long): Boolean = isGroupMuted(groupId)
+
+        override fun keywordMatcher(accountScope: String): KeywordAlertMatcher? = keywordMatcherProvider()
     },
     private val reconnectRestoreWatermark: StateFlow<ReconnectRestoreWatermark> =
         MutableStateFlow(ReconnectRestoreWatermark.EMPTY),
@@ -585,7 +587,7 @@ class ForegroundAlertRouter(
         val isCompanionVipFriend: (UUID) -> Boolean = { companionFilterPolicy.isVipFriend(accountScope, it) }
         val classification = AlertEventClassifier.classifyChat(
             entry,
-            keywordMatcher = keywordMatcherProvider(),
+            keywordMatcher = companionFilterPolicy.keywordMatcher(accountScope),
             isVipFriend = isCompanionVipFriend,
         ) ?: return
         if (classification.respectDoNotDisturb && companionFilterPolicy.isDoNotDisturb(accountScope)) return
@@ -650,14 +652,28 @@ class ForegroundAlertRouter(
         accountScope: String,
         notice: GroupNotice,
     ) {
-        if (companionFilterPolicy.isGroupMuted(accountScope, notice.groupId)) return
+        val nowMs = clock()
+        if (companionFilterPolicy.isGroupMuted(accountScope, notice.groupId, nowMs)) return
+        val mutedIds = companionFilterPolicy.mutedIds(accountScope)
+        if (notice.groupId in mutedIds) return
+        val keywordMatcher = companionFilterPolicy.keywordMatcher(accountScope)
+        val decision = GroupNotificationPolicyEvaluator.evaluate(
+            text = "${notice.subject} ${notice.body}".trim(),
+            rule = companionFilterPolicy.groupNotificationRule(accountScope, notice.groupId, nowMs),
+            isUntilRelogSnoozed = companionFilterPolicy.isGroupUntilRelogSnoozed(accountScope, notice.groupId),
+            nowMs = nowMs,
+            localTime = localTimeProvider(nowMs),
+            globalKeywordMatcher = keywordMatcher,
+            avatarName = companionFilterPolicy.avatarName(accountScope),
+        )
         val classification = AlertEventClassifier.classifyGroupNotice(
             notice = notice,
-            keywordMatcher = keywordMatcherProvider(),
+            keywordMatcher = keywordMatcher,
+            policyDecision = decision,
         ) ?: return
         if (classification.respectDoNotDisturb && companionFilterPolicy.isDoNotDisturb(accountScope)) return
         val senderId = classification.senderId
-        if (senderId != null && senderId in companionFilterPolicy.mutedIds(accountScope)) return
+        if (senderId != null && senderId in mutedIds) return
         dispatch(
             classification,
             bubbleConversationKey = BackgroundNotificationManager.companionGroupNoticeKey(accountScope, notice.groupId),

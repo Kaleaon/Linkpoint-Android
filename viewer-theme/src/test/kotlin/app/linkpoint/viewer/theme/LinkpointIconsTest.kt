@@ -1,13 +1,16 @@
 package app.linkpoint.viewer.theme
 
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LinkpointIconsTest {
     @Test
-    fun registryExposesAll317CanonicalIconsAcrossAll10Roles() {
+    fun registryExposesAll323CanonicalIconsAcrossAll10Roles() {
         val allIcons: List<ImageVector> =
             listOf(
                 LinkpointIcons.Action.Add,
@@ -36,6 +39,7 @@ class LinkpointIconsTest {
                 LinkpointIcons.Action.Download,
                 LinkpointIcons.Action.DownloadFromTop,
                 LinkpointIcons.Action.Edit,
+                LinkpointIcons.Action.EditPencil,
                 LinkpointIcons.Action.Eyedropper,
                 LinkpointIcons.Action.Favorite,
                 LinkpointIcons.Action.FilterList,
@@ -45,6 +49,7 @@ class LinkpointIconsTest {
                 LinkpointIcons.Action.MoveObject,
                 LinkpointIcons.Action.OpenExternal,
                 LinkpointIcons.Action.Paste,
+                LinkpointIcons.Action.Pencil,
                 LinkpointIcons.Action.Pin,
                 LinkpointIcons.Action.PlaylistAdd,
                 LinkpointIcons.Action.QrCode,
@@ -67,6 +72,7 @@ class LinkpointIconsTest {
                 LinkpointIcons.Action.Sort,
                 LinkpointIcons.Action.SortAlpha,
                 LinkpointIcons.Action.Straighten,
+                LinkpointIcons.Action.SwapHorizontal,
                 LinkpointIcons.Action.SwapVertical,
                 LinkpointIcons.Action.TouchInteract,
                 LinkpointIcons.Action.Transform,
@@ -117,6 +123,7 @@ class LinkpointIconsTest {
                 LinkpointIcons.Comms.NotificationsActive,
                 LinkpointIcons.Comms.NotificationsMuted,
                 LinkpointIcons.Comms.Outbox,
+                LinkpointIcons.Comms.QuickReply,
                 LinkpointIcons.Comms.ReadReceipt,
                 LinkpointIcons.Comms.Reply,
                 LinkpointIcons.Comms.Send,
@@ -135,6 +142,7 @@ class LinkpointIconsTest {
                 LinkpointIcons.Inventory.FolderImport,
                 LinkpointIcons.Inventory.FolderOpen,
                 LinkpointIcons.Inventory.LabelOff,
+                LinkpointIcons.Inventory.LeafDot,
                 LinkpointIcons.Inventory.LslScript,
                 LinkpointIcons.Inventory.NoteAdd,
                 LinkpointIcons.Inventory.Notecard,
@@ -193,6 +201,7 @@ class LinkpointIconsTest {
                 LinkpointIcons.Media.VideoOff,
                 LinkpointIcons.Media.VoiceMic,
                 LinkpointIcons.Media.VoiceMicOff,
+                LinkpointIcons.Media.VolumeLow,
                 LinkpointIcons.Media.VolumeMuted,
                 LinkpointIcons.Media.VolumeOn,
                 LinkpointIcons.Nav.ArrowDownward,
@@ -203,6 +212,8 @@ class LinkpointIconsTest {
                 LinkpointIcons.Nav.ChevronLeft,
                 LinkpointIcons.Nav.ChevronRight,
                 LinkpointIcons.Nav.ChevronUp,
+                LinkpointIcons.Nav.DoubleChevronLeft,
+                LinkpointIcons.Nav.DoubleChevronRight,
                 LinkpointIcons.Nav.ExpandLess,
                 LinkpointIcons.Nav.ExpandMore,
                 LinkpointIcons.Nav.Forward,
@@ -216,6 +227,7 @@ class LinkpointIconsTest {
                 LinkpointIcons.Nav.TilesGrid,
                 LinkpointIcons.Nav.WorldMap,
                 LinkpointIcons.Status.Activity,
+                LinkpointIcons.Status.AlertCircle,
                 LinkpointIcons.Status.BadgeAlert,
                 LinkpointIcons.Status.CheckCircle,
                 LinkpointIcons.Status.CloudOffline,
@@ -239,6 +251,7 @@ class LinkpointIconsTest {
                 LinkpointIcons.Status.ScriptsDisabled,
                 LinkpointIcons.Status.SecurityAlert,
                 LinkpointIcons.Status.SecurityFailed,
+                LinkpointIcons.Status.SuccessCircle,
                 LinkpointIcons.Status.SyncProblem,
                 LinkpointIcons.Status.Warning,
                 LinkpointIcons.Status.WarningAmber,
@@ -330,9 +343,39 @@ class LinkpointIconsTest {
             )
 
         assertEquals(LinkpointIcons.ICON_COUNT, allIcons.size)
-        assertEquals(317, LinkpointIcons.ICON_COUNT)
+        assertEquals(327, LinkpointIcons.ICON_COUNT)
         allIcons.forEach { vector ->
             assertTrue("Expected non-empty ImageVector name", vector.name.isNotBlank())
+            assertTrue(
+                "Expected non-empty vector paths for ${vector.name}",
+                vector.root.size > 0,
+            )
+            assertEquals("Expected 24.dp defaultWidth for ${vector.name}", 24.dp, vector.defaultWidth)
+            assertEquals("Expected 24.dp defaultHeight for ${vector.name}", 24.dp, vector.defaultHeight)
+            assertEquals("Expected 24f viewportWidth for ${vector.name}", 24f, vector.viewportWidth, 0f)
+            assertEquals("Expected 24f viewportHeight for ${vector.name}", 24f, vector.viewportHeight, 0f)
+        }
+    }
+
+    @Test
+    fun viewerExtendedIconsBuildValidCachedVectorsWithoutAutoMirror() {
+        val icons =
+            listOf(
+                "KeyboardDoubleArrowLeft" to { ViewerExtendedIcons.KeyboardDoubleArrowLeft },
+                "KeyboardDoubleArrowRight" to { ViewerExtendedIcons.KeyboardDoubleArrowRight },
+                "SwapHoriz" to { ViewerExtendedIcons.SwapHoriz },
+            )
+        for ((label, provider) in icons) {
+            val first = provider()
+            val second = provider()
+            assertSame("Expected cached ImageVector instance for $label", first, second)
+            assertTrue("Expected non-empty ImageVector name for $label", first.name.isNotBlank())
+            assertTrue("Expected non-empty vector paths for $label", first.root.size > 0)
+            assertEquals(24.dp, first.defaultWidth)
+            assertEquals(24.dp, first.defaultHeight)
+            assertEquals(24f, first.viewportWidth, 0f)
+            assertEquals(24f, first.viewportHeight, 0f)
+            assertFalse("Expected $label to stay LTR-locked (autoMirror = false)", first.autoMirror)
         }
     }
 

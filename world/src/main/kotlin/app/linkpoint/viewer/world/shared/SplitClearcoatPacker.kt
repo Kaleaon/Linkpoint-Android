@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.image.TextureBlockCompressor
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
@@ -10,19 +12,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import java.util.UUID
 import kotlin.math.cos
-import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Shader channel-mask constants for `uClearcoatChannelMask` in GLES ES 3.0 extended PBR shaders:
- * bit 0 (`1f`) = R -> `clearCoat`, bit 1 (`2f`) = G -> `clearCoatRoughness`.
+ * Shader channel-mask constants for `uClearcoatChannelMask` in `pbr_lit_ext_channels.glsl`:
+ * bit 0 (`1f`) = R -> `material.clearCoat`, bit 1 (`2f`) = G -> `material.clearCoatRoughness`.
  */
 object ClearcoatChannelMask {
     const val NONE: Float = 0f
     const val CLEARCOAT: Float = 1f
-    const val ROUGHNESS: Float = 2f
+    const val CLEARCOAT_ROUGHNESS: Float = 2f
+    const val ROUGHNESS: Float = CLEARCOAT_ROUGHNESS
     const val CLEARCOAT_AND_ROUGHNESS: Float = 3f
 }
 
@@ -42,21 +44,26 @@ data class SplitClearcoatKey(
 fun SplitClearcoatKey.hasDisallowedTextureId(): Boolean = isDisallowedSplitSpecularTextureId(clearcoatTextureId) ||
     isDisallowedSplitSpecularTextureId(clearcoatRoughnessTextureId)
 
+/** True when this split-clearcoat entry depends on [sourceId] in either texture slot. */
+fun SplitClearcoatKey.referencesSourceTexture(sourceId: UUID): Boolean = clearcoatTextureId == sourceId || clearcoatRoughnessTextureId == sourceId
+
+/** True when either source texture in this key is a synthetic Local Texture UUID. */
+fun SplitClearcoatKey.referencesLocalTexture(): Boolean = LocalTextureRegistry.isLocalTextureId(clearcoatTextureId) ||
+    LocalTextureRegistry.isLocalTextureId(clearcoatRoughnessTextureId)
+
 /** A repeating packed tile is valid for arbitrary UVs only when its baked transforms repeat at unit intervals. */
+internal fun canPackSplitClearcoatTransforms(
+    clearcoat: TextureTransform,
+    clearcoatRoughness: TextureTransform,
+): Boolean = clearcoat == clearcoatRoughness ||
+    (isUnitPeriodicTransform(clearcoat) && isUnitPeriodicTransform(clearcoatRoughness))
+
 internal fun canPackClearcoatTransforms(
     clearcoat: TextureTransform,
     roughness: TextureTransform,
-): Boolean = clearcoat == roughness || (isClearcoatUnitPeriodicTransform(clearcoat) && isClearcoatUnitPeriodicTransform(roughness))
+): Boolean = canPackSplitClearcoatTransforms(clearcoat, roughness)
 
-private fun isClearcoatUnitPeriodicTransform(transform: TextureTransform): Boolean = transform.rotation == 0f &&
-    transform.offsetU.isFinite() &&
-    transform.offsetV.isFinite() &&
-    transform.scaleU.isFinite() &&
-    transform.scaleV.isFinite() &&
-    transform.scaleU.toDouble() == floor(transform.scaleU.toDouble()) &&
-    transform.scaleV.toDouble() == floor(transform.scaleV.toDouble())
-
-internal fun SplitClearcoatKey.hasUnsupportedTransforms(): Boolean = !canPackClearcoatTransforms(clearcoatTransform, clearcoatRoughnessTransform)
+internal fun SplitClearcoatKey.hasUnsupportedTransforms(): Boolean = !canPackSplitClearcoatTransforms(clearcoatTransform, clearcoatRoughnessTransform)
 
 /**
  * Output of [packSplitClearcoatRg]: a bottom-up linear `RG8` [TextureData] whose R channel comes
@@ -70,14 +77,16 @@ data class PackedClearcoatResult(
 )
 
 /**
- * Result of resolving the active clearcoat texture, UV transform, and shader channel mask for a
- * face on GLES ES 3.0 extended PBR shaders.
+ * Result of resolving the active clearcoat texture, UV transform, and shader channel mask for a face.
  *
- * - When only one slot is populated or both slots reference the same UUID (shared RG texture),
- *   binds the source texture directly with zero CPU compositing.
- * - When two distinct UUIDs are populated, binds the cached packed linear RG8 texture when ready
- *   (`mask = 3f`), or falls back progressively to whichever source texture is already resident
- *   while signaling [needsPacking] so callers can enqueue background compositing.
+ * - When only one slot is populated or both slots share the same UUID and UV transform, binds the
+ *   source texture directly on a zero-copy fast path with no CPU compositing.
+ * - When both slots are populated with distinct UUIDs or distinct unit-periodic UV transforms,
+ *   binds the cached packed linear `RG8` texture when ready (`mask = 3f`), or falls back
+ *   progressively to whichever source texture is already resident (`1f` or `2f`) while signaling
+ *   [needsPacking].
+ * - When distinct non-periodic UV transforms (rotated or fractional scales) cannot safely bake
+ *   into a single repeating tile, rejects packing and keeps the primary clearcoat map (`mask = 1f`).
  */
 data class ProgressiveClearcoatSelection<T>(
     val texture: T?,
@@ -88,7 +97,7 @@ data class ProgressiveClearcoatSelection<T>(
 )
 
 /**
- * Pure-Kotlin progressive clearcoat selection for GLES ES 3.0 extended PBR shaders.
+ * Pure-Kotlin progressive clearcoat selection shared by `WorldRenderer` and Offline Build Studio.
  */
 fun <T> resolveProgressiveClearcoat(
     clearcoatTextureId: UUID?,
@@ -100,9 +109,9 @@ fun <T> resolveProgressiveClearcoat(
     packedTexture: T?,
     packedTransform: TextureTransform?,
 ): ProgressiveClearcoatSelection<T> {
-    val hasCc = clearcoatTextureId != null
-    val hasRough = clearcoatRoughnessTextureId != null
-    if (!hasCc && !hasRough) {
+    val hasClearcoat = clearcoatTextureId != null
+    val hasRoughness = clearcoatRoughnessTextureId != null
+    if (!hasClearcoat && !hasRoughness) {
         return ProgressiveClearcoatSelection(
             texture = null,
             transform = TextureTransform(),
@@ -111,7 +120,7 @@ fun <T> resolveProgressiveClearcoat(
             needsPacking = false,
         )
     }
-    if (hasCc && !hasRough) {
+    if (hasClearcoat && !hasRoughness) {
         return ProgressiveClearcoatSelection(
             texture = clearcoatTexture,
             transform = clearcoatTransform,
@@ -124,12 +133,12 @@ fun <T> resolveProgressiveClearcoat(
             needsPacking = false,
         )
     }
-    if (!hasCc && hasRough) {
+    if (!hasClearcoat && hasRoughness) {
         return ProgressiveClearcoatSelection(
             texture = clearcoatRoughnessTexture,
             transform = clearcoatRoughnessTransform,
             channelMask = if (clearcoatRoughnessTexture != null) {
-                ClearcoatChannelMask.ROUGHNESS
+                ClearcoatChannelMask.CLEARCOAT_ROUGHNESS
             } else {
                 ClearcoatChannelMask.NONE
             },
@@ -151,7 +160,7 @@ fun <T> resolveProgressiveClearcoat(
             needsPacking = false,
         )
     }
-    val canPack = canPackClearcoatTransforms(clearcoatTransform, clearcoatRoughnessTransform)
+    val canPack = canPackSplitClearcoatTransforms(clearcoatTransform, clearcoatRoughnessTransform)
     return when {
         canPack && packedTexture != null -> ProgressiveClearcoatSelection(
             texture = packedTexture,
@@ -172,7 +181,7 @@ fun <T> resolveProgressiveClearcoat(
         clearcoatRoughnessTexture != null -> ProgressiveClearcoatSelection(
             texture = clearcoatRoughnessTexture,
             transform = clearcoatRoughnessTransform,
-            channelMask = ClearcoatChannelMask.ROUGHNESS,
+            channelMask = ClearcoatChannelMask.CLEARCOAT_ROUGHNESS,
             usingPackedRg = false,
             needsPacking = canPack,
         )
@@ -188,8 +197,8 @@ fun <T> resolveProgressiveClearcoat(
 }
 
 /**
- * Pure-Kotlin CPU compositor for split `KHR_materials_clearcoat` (R) +
- * `clearcoatRoughnessTexture` (G) textures.
+ * Pure-Kotlin CPU compositor for split `KHR_materials_clearcoat` (`clearcoatTexture` R +
+ * `clearcoatRoughnessTexture` G) textures.
  *
  * Packs linear R from [clearcoatData] and linear G from [clearcoatRoughnessData] into a single
  * bottom-up `RG8` [TextureData] with a linear box-filter mip chain.
@@ -201,10 +210,12 @@ fun packSplitClearcoatRg(
     clearcoatRoughnessTransform: TextureTransform = TextureTransform(),
     maxDimension: Int = 1024,
     generateMipChain: Boolean = true,
+    targetPixelFormat: TexturePixelFormat = TexturePixelFormat.RG8,
+    blockCompressor: TextureBlockCompressor? = null,
 ): PackedClearcoatResult? {
-    if (!canPackClearcoatTransforms(clearcoatTransform, clearcoatRoughnessTransform)) return null
-    val ccStride = clearcoatPixelByteStride(clearcoatData.pixelFormat) ?: return null
-    val roughStride = clearcoatPixelByteStride(clearcoatRoughnessData.pixelFormat) ?: return null
+    if (!canPackSplitClearcoatTransforms(clearcoatTransform, clearcoatRoughnessTransform)) return null
+    val ccStride = pixelByteStride(clearcoatData.pixelFormat) ?: return null
+    val roughStride = pixelByteStride(clearcoatRoughnessData.pixelFormat) ?: return null
     val cw = clearcoatData.width
     val ch = clearcoatData.height
     val rw = clearcoatRoughnessData.width
@@ -260,22 +271,24 @@ fun packSplitClearcoatRg(
                 val ru: Float
                 val rv: Float
                 if (bakeTransforms) {
-                    val su = u * clearcoatTransform.scaleU
-                    val sv = v * clearcoatTransform.scaleV
-                    cu = su * ccCos - sv * ccSin + clearcoatTransform.offsetU
-                    cv = su * ccSin + sv * ccCos + clearcoatTransform.offsetV
+                    val cKuvX = u * clearcoatTransform.scaleU
+                    val cKuvY = v * clearcoatTransform.scaleV
+                    cu = cKuvX * ccCos + cKuvY * ccSin + clearcoatTransform.offsetU
+                    cv = -cKuvX * ccSin + cKuvY * ccCos + clearcoatTransform.offsetV
 
-                    val rsu = u * clearcoatRoughnessTransform.scaleU
-                    val rsv = v * clearcoatRoughnessTransform.scaleV
-                    ru = rsu * roughCos - rsv * roughSin + clearcoatRoughnessTransform.offsetU
-                    rv = rsu * roughSin + rsv * roughCos + clearcoatRoughnessTransform.offsetV
+                    val rKuvX = u * clearcoatRoughnessTransform.scaleU
+                    val rKuvY = v * clearcoatRoughnessTransform.scaleV
+                    ru = rKuvX * roughCos + rKuvY * roughSin + clearcoatRoughnessTransform.offsetU
+                    rv = -rKuvX * roughSin + rKuvY * roughCos + clearcoatRoughnessTransform.offsetV
                 } else {
                     cu = u
                     cv = v
                     ru = u
                     rv = v
                 }
-                val r = sampleClearcoatChannelBilinear(
+
+                val dst = (y * outW + x) * 2
+                outRg[dst] = sampleSplitPackBilinearChannel(
                     src = ccSrc,
                     width = cw,
                     height = ch,
@@ -285,7 +298,7 @@ fun packSplitClearcoatRg(
                     u = cu,
                     v = cv,
                 )
-                val g = sampleClearcoatChannelBilinear(
+                outRg[dst + 1] = sampleSplitPackBilinearChannel(
                     src = roughSrc,
                     width = rw,
                     height = rh,
@@ -295,125 +308,58 @@ fun packSplitClearcoatRg(
                     u = ru,
                     v = rv,
                 )
-                val dst = (y * outW + x) * 2
-                outRg[dst] = r.toByte()
-                outRg[dst + 1] = g.toByte()
             }
         }
     }
 
-    val levels = if (generateMipChain) {
-        buildClearcoatLinearRg8MipChain(outRg, outW, outH)
+    val compressedLevels = if (generateMipChain && blockCompressor != null && isSupportedSyntheticPbrCompressedFormat(targetPixelFormat)) {
+        val topDownRgba = expandBottomUpRg8ToTopDownRgba8(outRg, outW, outH)
+        compressSyntheticPbrMipChain(
+            rgbaTopDown = topDownRgba,
+            width = outW,
+            height = outH,
+            targetFormat = targetPixelFormat,
+            usage = TextureUsage.LINEAR_DATA,
+            blockCompressor = blockCompressor,
+        )
     } else {
-        listOf(outRg)
+        null
     }
-    var totalBytes = 0L
-    for (level in levels) {
-        totalBytes += level.size.toLong()
+    val levels: List<ByteArray>
+    val outputPixelFormat: TexturePixelFormat
+    val outputIsTopDown: Boolean
+    if (compressedLevels != null) {
+        levels = compressedLevels
+        outputPixelFormat = targetPixelFormat
+        outputIsTopDown = true
+    } else {
+        levels = if (generateMipChain) {
+            buildLinearRg8MipChain(outRg, outW, outH)
+        } else {
+            listOf(outRg)
+        }
+        outputPixelFormat = TexturePixelFormat.RG8
+        outputIsTopDown = false
     }
-    val data = TextureData(
+    val totalBytes = computeMipChainBytes(levels)
+    val packedData = TextureData(
         width = outW,
         height = outH,
-        levels = levels,
         hasAlpha = false,
-        isTopDown = false,
-        pixelFormat = TexturePixelFormat.RG8,
+        levels = levels,
+        isFullyTransparent = false,
+        isPreviewMip = false,
+        targetMaxDimension = max(outW, outH),
+        pixelFormat = outputPixelFormat,
         usage = TextureUsage.LINEAR_DATA,
+        isTopDown = outputIsTopDown,
     )
     return PackedClearcoatResult(
-        data = data,
+        data = packedData,
         bakedTransforms = bakeTransforms,
         outputTransform = if (bakeTransforms) TextureTransform() else clearcoatTransform,
         estimatedBytes = totalBytes,
     )
-}
-
-private fun clearcoatPixelByteStride(format: TexturePixelFormat): Int? = when (format) {
-    TexturePixelFormat.RGBA8 -> 4
-    TexturePixelFormat.RG8 -> 2
-    else -> null
-}
-
-private fun sampleClearcoatChannelBilinear(
-    src: ByteArray,
-    width: Int,
-    height: Int,
-    stride: Int,
-    channelOffset: Int,
-    isTopDown: Boolean,
-    u: Float,
-    v: Float,
-): Int {
-    val wu = u - floor(u.toDouble()).toFloat()
-    val wv = v - floor(v.toDouble()).toFloat()
-    val fx = wu * width.toFloat() - 0.5f
-    val fy = (if (isTopDown) 1f - wv else wv) * height.toFloat() - 0.5f
-    val x0 = floor(fx.toDouble()).toInt()
-    val y0 = floor(fy.toDouble()).toInt()
-    val tx = fx - x0.toFloat()
-    val ty = fy - y0.toFloat()
-    val ix0 = ((x0 % width) + width) % width
-    val ix1 = (ix0 + 1) % width
-    val iy0 = ((y0 % height) + height) % height
-    val iy1 = (iy0 + 1) % height
-
-    val c00 = src[(iy0 * width + ix0) * stride + channelOffset].toInt() and 0xFF
-    val c10 = src[(iy0 * width + ix1) * stride + channelOffset].toInt() and 0xFF
-    val c01 = src[(iy1 * width + ix0) * stride + channelOffset].toInt() and 0xFF
-    val c11 = src[(iy1 * width + ix1) * stride + channelOffset].toInt() and 0xFF
-
-    val top = c00 + (c10 - c00) * tx
-    val bot = c01 + (c11 - c01) * tx
-    return (top + (bot - top) * ty).roundToInt().coerceIn(0, 255)
-}
-
-private fun buildClearcoatLinearRg8MipChain(
-    baseRg: ByteArray,
-    width: Int,
-    height: Int,
-): List<ByteArray> {
-    val levels = ArrayList<ByteArray>(12)
-    levels.add(baseRg)
-    var cur = baseRg
-    var cw = width
-    var ch = height
-    while (cw > 1 || ch > 1) {
-        val nw = max(1, cw / 2)
-        val nh = max(1, ch / 2)
-        val next = ByteArray(nw * nh * 2)
-        for (y in 0 until nh) {
-            val sy0 = (y * 2).coerceAtMost(ch - 1)
-            val sy1 = (sy0 + 1).coerceAtMost(ch - 1)
-            for (x in 0 until nw) {
-                val sx0 = (x * 2).coerceAtMost(cw - 1)
-                val sx1 = (sx0 + 1).coerceAtMost(cw - 1)
-                val i00 = (sy0 * cw + sx0) * 2
-                val i10 = (sy0 * cw + sx1) * 2
-                val i01 = (sy1 * cw + sx0) * 2
-                val i11 = (sy1 * cw + sx1) * 2
-                val r = (
-                    (cur[i00].toInt() and 0xFF) +
-                        (cur[i10].toInt() and 0xFF) +
-                        (cur[i01].toInt() and 0xFF) +
-                        (cur[i11].toInt() and 0xFF) + 2
-                    ) shr 2
-                val g = (
-                    (cur[i00 + 1].toInt() and 0xFF) +
-                        (cur[i10 + 1].toInt() and 0xFF) +
-                        (cur[i01 + 1].toInt() and 0xFF) +
-                        (cur[i11 + 1].toInt() and 0xFF) + 2
-                    ) shr 2
-                val dst = (y * nw + x) * 2
-                next[dst] = r.toByte()
-                next[dst + 1] = g.toByte()
-            }
-        }
-        levels.add(next)
-        cur = next
-        cw = nw
-        ch = nh
-    }
-    return levels
 }
 
 /**
@@ -427,7 +373,13 @@ class SplitClearcoatPackCache(
     ownsScope: Boolean = true,
     initialMaxConcurrentWorkers: Int = SharedTextureStreamer.workerCountForDeviceTier(DeviceTier.STANDARD),
     workerPermitLimiter: SplitPackWorkerPermitLimiter = SplitPackWorkerPermitLimiter(initialMaxConcurrentWorkers),
+    targetPixelFormat: TexturePixelFormat = TexturePixelFormat.RG8,
+    blockCompressor: TextureBlockCompressor? = null,
 ) {
+    private val compressionLock = Any()
+    private var activeTargetPixelFormat: TexturePixelFormat = targetPixelFormat
+    private var activeBlockCompressor: TextureBlockCompressor? = blockCompressor
+
     private val delegate = AsyncSplitPackCache<SplitClearcoatKey, PackedClearcoatResult>(
         maxEntries = maxEntries,
         maxBytes = maxBytes,
@@ -458,20 +410,70 @@ class SplitClearcoatPackCache(
         fetchUncompressed: suspend (id: UUID, targetMaxDimension: Int) -> TextureData?,
         onReady: ((SplitClearcoatKey) -> Unit)? = null,
     ): PackedClearcoatResult? = delegate.getOrEnqueue(key = key, onReady = onReady) { k ->
-        val ccData = fetchUncompressed(k.clearcoatTextureId, k.targetMaxDimension)
-        val roughData = fetchUncompressed(k.clearcoatRoughnessTextureId, k.targetMaxDimension)
-        if (ccData != null && roughData != null) {
+        val clearcoatData = fetchUncompressed(k.clearcoatTextureId, k.targetMaxDimension)
+        val roughnessData = if (k.clearcoatRoughnessTextureId == k.clearcoatTextureId) {
+            clearcoatData
+        } else {
+            fetchUncompressed(k.clearcoatRoughnessTextureId, k.targetMaxDimension)
+        }
+        if (clearcoatData != null && roughnessData != null) {
+            val (targetFormat, compressor) = synchronized(compressionLock) {
+                activeTargetPixelFormat to activeBlockCompressor
+            }
             packSplitClearcoatRg(
-                clearcoatData = ccData,
-                clearcoatRoughnessData = roughData,
+                clearcoatData = clearcoatData,
+                clearcoatRoughnessData = roughnessData,
                 clearcoatTransform = k.clearcoatTransform,
                 clearcoatRoughnessTransform = k.clearcoatRoughnessTransform,
                 maxDimension = k.targetMaxDimension,
+                targetPixelFormat = targetFormat,
+                blockCompressor = compressor,
             )
         } else {
             null
         }
     }
+
+    /**
+     * Configures background block compression for newly packed split-clearcoat textures. Clears
+     * cached entries and cancels stale in-flight jobs whenever the effective output pixel format
+     * changes (e.g. across Filament <-> OpenGL ES backend swaps).
+     */
+    fun configureCompression(
+        targetPixelFormat: TexturePixelFormat,
+        blockCompressor: TextureBlockCompressor?,
+    ) {
+        val shouldClear = synchronized(compressionLock) {
+            val previousEffective = resolveEffectiveSyntheticPbrTargetFormat(
+                targetFormat = activeTargetPixelFormat,
+                blockCompressor = activeBlockCompressor,
+                fallbackUncompressedFormat = TexturePixelFormat.RG8,
+            )
+            val nextEffective = resolveEffectiveSyntheticPbrTargetFormat(
+                targetFormat = targetPixelFormat,
+                blockCompressor = blockCompressor,
+                fallbackUncompressedFormat = TexturePixelFormat.RG8,
+            )
+            activeTargetPixelFormat = targetPixelFormat
+            activeBlockCompressor = blockCompressor
+            previousEffective != nextEffective
+        }
+        if (shouldClear) {
+            clear()
+        }
+    }
+
+    /**
+     * Evicts all cached split-clearcoat results (and cancels any matching in-flight pack jobs)
+     * whose [SplitClearcoatKey] references [sourceId] in either texture slot.
+     */
+    fun evictBySourceTextureId(sourceId: UUID): Int = delegate.evictWhere { it.referencesSourceTexture(sourceId) }
+
+    /**
+     * Evicts all cached split-clearcoat results (and cancels any matching in-flight pack jobs)
+     * referencing any synthetic Local Texture UUID.
+     */
+    fun evictLocalTextures(): Int = delegate.evictWhere { it.referencesLocalTexture() }
 
     fun resize(newMaxEntries: Int, newMaxBytes: Long) {
         delegate.resize(newMaxEntries, newMaxBytes)
@@ -500,9 +502,7 @@ class SplitClearcoatPackCache(
     }
 
     companion object {
-        const val DEFAULT_MAX_ENTRIES: Int =
-            RenderMemoryBudget.DEFAULT_MAX_SPLIT_TRANSMISSION_THICKNESS_PACK_ENTRIES
-        const val DEFAULT_MAX_BYTES: Long =
-            RenderMemoryBudget.DEFAULT_MAX_SPLIT_TRANSMISSION_THICKNESS_PACK_BYTES
+        const val DEFAULT_MAX_ENTRIES: Int = RenderMemoryBudget.DEFAULT_MAX_SPLIT_CLEARCOAT_PACK_ENTRIES
+        const val DEFAULT_MAX_BYTES: Long = RenderMemoryBudget.DEFAULT_MAX_SPLIT_CLEARCOAT_PACK_BYTES
     }
 }

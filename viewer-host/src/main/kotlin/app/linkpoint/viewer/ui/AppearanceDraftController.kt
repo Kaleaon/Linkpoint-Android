@@ -151,6 +151,62 @@ class AppearanceDraftController(
         itemId: UUID? = null,
     ): BodyShapeEditorState = updateAndReturnLocked { it.onImportShapeParams(importedParams, itemId) }
 
+    /** Apply a proportional body shape preset atomically as a single undoable step. */
+    fun onApplyShapePreset(
+        presetParams: Map<Int, Float>,
+        itemId: UUID? = null,
+    ): BodyShapeEditorState = updateAndReturnLocked { it.onImportShapeParams(presetParams, itemId) }
+
+    fun onOpenMorphBlend(): BodyShapeEditorState = updateAndReturnLocked { it.onOpenMorphBlend() }
+
+    fun onCancelMorphBlend(): BodyShapeEditorState = updateAndReturnLocked { it.onCancelMorphBlend() }
+
+    fun onMorphTargetLoading(
+        itemId: UUID?,
+        assetId: UUID,
+        name: String,
+    ): BodyShapeEditorState = updateAndReturnLocked { it.onMorphTargetLoading(itemId, assetId, name) }
+
+    fun onMorphTargetLoaded(
+        itemId: UUID?,
+        assetId: UUID,
+        name: String,
+        wearable: LLWearable,
+        targetParams: ByteArray,
+        initialBlendFactor: Float = 0.35f,
+    ): BodyShapeEditorState = updateAndReturnLocked {
+        it.onMorphTargetLoaded(itemId, assetId, name, wearable, targetParams, initialBlendFactor)
+    }
+
+    fun onMorphTargetLoadFailed(
+        itemId: UUID?,
+        assetId: UUID,
+        name: String,
+        errorMessage: String,
+    ): BodyShapeEditorState = updateAndReturnLocked {
+        it.onMorphTargetLoadFailed(itemId, assetId, name, errorMessage)
+    }
+
+    fun onMorphBlendFactorChanged(blendFactor: Float): BodyShapeEditorState = updateAndReturnLocked {
+        it.onMorphBlendFactorChanged(blendFactor)
+    }
+
+    fun onToggleMorphCategoryLock(category: String): BodyShapeEditorState = updateAndReturnLocked {
+        it.onToggleMorphCategoryLock(category)
+    }
+
+    fun onToggleMorphLockGroup(group: ShapeMorphLockGroup): BodyShapeEditorState = updateAndReturnLocked {
+        it.onToggleMorphLockGroup(group)
+    }
+
+    fun onConfirmMorphSexMismatch(): BodyShapeEditorState = updateAndReturnLocked {
+        it.onConfirmMorphSexMismatch()
+    }
+
+    fun onApplyMorphBlend(itemId: UUID? = null): BodyShapeEditorState = updateAndReturnLocked {
+        it.onApplyMorphBlend(itemId)
+    }
+
     fun onUndo(): BodyShapeEditorState = updateAndReturnLocked { it.onUndo() }
 
     fun onRedo(): BodyShapeEditorState = updateAndReturnLocked { it.onRedo() }
@@ -286,8 +342,20 @@ class AppearanceDraftController(
         previousParams: ByteArray,
         wasSlotDirty: Boolean,
         itemId: UUID? = null,
+        expectedSlotRevision: Long? = null,
+        previousUndoStack: List<ShapeHistorySnapshot>? = null,
+        previousRedoStack: List<ShapeHistorySnapshot>? = null,
     ): BodyShapeEditorState = updateAndReturnLocked {
-        it.restoreSlotSnapshot(slot, previousWearable, previousParams, wasSlotDirty, itemId)
+        it.restoreSlotSnapshot(
+            slot = slot,
+            previousWearable = previousWearable,
+            previousParams = previousParams,
+            wasSlotDirty = wasSlotDirty,
+            itemId = itemId,
+            expectedSlotRevision = expectedSlotRevision,
+            previousUndoStack = previousUndoStack,
+            previousRedoStack = previousRedoStack,
+        )
     }
 
     private inline fun updateLocked(transform: (BodyShapeEditorState) -> BodyShapeEditorState) {

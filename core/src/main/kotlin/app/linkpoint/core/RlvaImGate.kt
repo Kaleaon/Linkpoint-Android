@@ -38,6 +38,8 @@ object RlvaImGate {
         sessionId: UUID?,
         senderId: UUID?,
         senderName: String? = null,
+        isGroup: Boolean = false,
+        groupName: String? = null,
     ): Boolean {
         if (!senderName.isNullOrBlank() && MuteListCodec.isLinden(senderName)) return true
         val effectiveSender = senderId?.takeIf { it != Messages.NULL_UUID }
@@ -45,7 +47,11 @@ object RlvaImGate {
             return false
         }
         val effectiveSession = sessionId?.takeIf { it != Messages.NULL_UUID }
-        return rlva.canReceiveIm(effectiveSession)
+        return rlva.canReceiveIm(
+            senderId = effectiveSession,
+            isGroup = isGroup,
+            groupName = groupName,
+        )
     }
 
     /**
@@ -56,10 +62,21 @@ object RlvaImGate {
         rlva: RlvaEngine,
         targetId: UUID?,
         targetName: String? = null,
+        isGroup: Boolean = false,
+        groupName: String? = null,
     ): Boolean {
-        if (!targetName.isNullOrBlank() && MuteListCodec.isLinden(targetName)) return true
+        if (!isGroup && !targetName.isNullOrBlank() && MuteListCodec.isLinden(targetName)) return true
         val effectiveTarget = targetId?.takeIf { it != Messages.NULL_UUID }
-        return rlva.canSendIm(effectiveTarget)
+        val resolvedGroupName = if (isGroup) {
+            groupName?.takeIf { it.isNotBlank() } ?: targetName?.takeIf { it.isNotBlank() }
+        } else {
+            null
+        }
+        return rlva.canSendIm(
+            targetId = effectiveTarget,
+            isGroup = isGroup,
+            groupName = resolvedGroupName,
+        )
     }
 
     /**
@@ -70,10 +87,21 @@ object RlvaImGate {
         rlva: RlvaEngine,
         targetId: UUID?,
         targetName: String? = null,
+        isGroup: Boolean = false,
+        groupName: String? = null,
     ): Boolean {
-        if (!targetName.isNullOrBlank() && MuteListCodec.isLinden(targetName)) return true
+        if (!isGroup && !targetName.isNullOrBlank() && MuteListCodec.isLinden(targetName)) return true
         val effectiveTarget = targetId?.takeIf { it != Messages.NULL_UUID }
-        return rlva.canStartIm(effectiveTarget)
+        val resolvedGroupName = if (isGroup) {
+            groupName?.takeIf { it.isNotBlank() } ?: targetName?.takeIf { it.isNotBlank() }
+        } else {
+            null
+        }
+        return rlva.canStartIm(
+            targetId = effectiveTarget,
+            isGroup = isGroup,
+            groupName = resolvedGroupName,
+        )
     }
 
     /**
@@ -83,11 +111,12 @@ object RlvaImGate {
     fun canStartGroupSession(
         rlva: RlvaEngine,
         groupId: UUID?,
+        groupName: String? = null,
     ): Boolean {
         val effectiveGroup = groupId?.takeIf { it != Messages.NULL_UUID }
-        return rlva.canStartIm(effectiveGroup) &&
-            rlva.canSendIm(effectiveGroup) &&
-            rlva.canReceiveIm(effectiveGroup)
+        return rlva.canStartIm(effectiveGroup, isGroup = true, groupName = groupName) &&
+            rlva.canSendIm(effectiveGroup, isGroup = true, groupName = groupName) &&
+            rlva.canReceiveIm(effectiveGroup, isGroup = true, groupName = groupName)
     }
 
     /**
@@ -126,12 +155,24 @@ object RlvaImGate {
         return (fromId != null && canSendIm(rlva, fromId, fromName)) || canSendIm(rlva, confId)
     }
 
+    internal fun resolveGroupName(
+        session: ViewerSession,
+        groupId: UUID?,
+        groupName: String? = null,
+    ): String? = groupName?.takeIf { it.isNotBlank() }
+        ?: groupId?.takeIf { it != Messages.NULL_UUID }?.let { id ->
+            session._groups.value.firstOrNull { it.id == id }?.name?.takeIf { it.isNotBlank() }
+        }
+
     internal fun checkStartImOrNotice(
         session: ViewerSession,
         targetId: UUID?,
         targetName: String? = null,
+        isGroup: Boolean = false,
+        groupName: String? = null,
     ): Boolean {
-        if (canStartIm(session.rlva, targetId, targetName)) return true
+        val resolvedGroupName = if (isGroup) resolveGroupName(session, targetId, groupName ?: targetName) else null
+        if (canStartIm(session.rlva, targetId, targetName, isGroup = isGroup, groupName = resolvedGroupName)) return true
         emitImRestrictedNotice(session)
         return false
     }
@@ -140,8 +181,11 @@ object RlvaImGate {
         session: ViewerSession,
         targetId: UUID?,
         targetName: String? = null,
+        isGroup: Boolean = false,
+        groupName: String? = null,
     ): Boolean {
-        if (canSendIm(session.rlva, targetId, targetName)) return true
+        val resolvedGroupName = if (isGroup) resolveGroupName(session, targetId, groupName ?: targetName) else null
+        if (canSendIm(session.rlva, targetId, targetName, isGroup = isGroup, groupName = resolvedGroupName)) return true
         emitImRestrictedNotice(session)
         return false
     }
@@ -149,8 +193,10 @@ object RlvaImGate {
     internal fun checkStartGroupSessionOrNotice(
         session: ViewerSession,
         groupId: UUID?,
+        groupName: String? = null,
     ): Boolean {
-        if (canStartGroupSession(session.rlva, groupId)) return true
+        val resolvedGroupName = resolveGroupName(session, groupId, groupName)
+        if (canStartGroupSession(session.rlva, groupId, groupName = resolvedGroupName)) return true
         emitImRestrictedNotice(session)
         return false
     }
