@@ -10,7 +10,19 @@ on:
       - "app/src/test/resources/screen-catalog.json"
       - "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/**"
       - "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/LiquidGlassShaderSources.kt"
-      - "app/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt"
+      - "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinCheckboxControl.kt"
+      - "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControlPalettes.kt"
+      - "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinProgressControl.kt"
+      - "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinRadioControl.kt"
+      - "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSliderControl.kt"
+      - "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSwitchControl.kt"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Linkpoint-Android git ref or commit SHA to include in client_payload.ref (defaults to workflow commit SHA)"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -33,25 +45,42 @@ jobs:
 
       - name: Check echo-loop guard
         id: echo
+        if: github.event_name == 'push'
         run: |
           set -euo pipefail
           python3 tools/ci/sync_design_release.py check-echo-loop --commit HEAD
 
-      - name: Dispatch linkpoint-android-design-updated to linkpoint-design
+      - name: Dispatch android-contracts-updated to linkpoint-design
         if: steps.echo.outputs.skip != 'true'
         env:
           DISPATCH_TOKEN: ${{ secrets.DESIGN_SYNC_DISPATCH_TOKEN }}
           COMMIT_SHA: ${{ github.sha }}
+          INPUT_REF: ${{ inputs.ref }}
         run: |
           set -euo pipefail
           if [ -z "${DISPATCH_TOKEN:-}" ]; then
-            echo "::warning::DESIGN_SYNC_DISPATCH_TOKEN secret is not set; skipping immediate upstream dispatch (linkpoint-design daily schedule will still capture this commit)."
-            exit 0
+            echo "::error::DESIGN_SYNC_DISPATCH_TOKEN secret is not set; cannot dispatch android-contracts-updated to Kaleaon/linkpoint-design."
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo "### Upstream Design Dispatch Failed"
+                echo
+                echo "The \`DESIGN_SYNC_DISPATCH_TOKEN\` repository secret is not configured in \`Kaleaon/Linkpoint-Android\`."
+                echo
+                echo "Configure a fine-grained PAT or GitHub App token with **Contents: Read and write** permission on \`Kaleaon/linkpoint-design\` as the \`DESIGN_SYNC_DISPATCH_TOKEN\` repository secret, then re-run this workflow (or trigger it manually via \`workflow_dispatch\`)."
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit 1
+          fi
+          TARGET_REF="${INPUT_REF:-}"
+          TARGET_REF="${TARGET_REF#"${TARGET_REF%%[![:space:]]*}"}"
+          TARGET_REF="${TARGET_REF%"${TARGET_REF##*[![:space:]]}"}"
+          if [ -z "$TARGET_REF" ]; then
+            TARGET_REF="$COMMIT_SHA"
           fi
           PAYLOAD="$(jq -nc \
             --arg repo "Kaleaon/Linkpoint-Android" \
-            --arg sha "$COMMIT_SHA" \
-            '{event_type: "linkpoint-android-design-updated", client_payload: {source_repo: $repo, commit_sha: $sha}}')"
+            --arg ref "$TARGET_REF" \
+            '{event_type: "android-contracts-updated", client_payload: {source_repo: $repo, ref: $ref}}')"
           curl --fail --silent --show-error -X POST \
             -H "Accept: application/vnd.github+json" \
             -H "Authorization: Bearer ${DISPATCH_TOKEN}" \

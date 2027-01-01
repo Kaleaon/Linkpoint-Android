@@ -46,6 +46,7 @@ DEFAULT_UI_KOTLIN_SOURCE_ROOTS: tuple[str, ...] = (
     "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-data/src/main/kotlin/app/linkpoint/viewer/ui",
+    "wear/src/main/kotlin/app/linkpoint/wear/ui",
 )
 THEME_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/theme")
 VIEWER_THEME_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme")
@@ -174,6 +175,7 @@ class UiTokenExemptionManifest:
     brutalist_ui_wash_exempt_canvas_overlays: Mapping[str, str] = None  # type: ignore[assignment]
     legacy_unthemed_audio_interactive_files: frozenset[str] = frozenset()
     non_ui_root_composable_allowlist: frozenset[str] = frozenset()
+    unshaped_modal_exempt_files: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         if self.tracked_live_regression_budgets is None:
@@ -236,6 +238,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         raw_dropdown_menu_exempt_files=frozenset({"components/ThemedDialogsAndMenus.kt"}),
         raw_material3_control_exempt_files=frozenset(
             {
+                "WearUiAudio.kt",
                 "components/SkinSliderControl.kt",
                 "components/ThemedBottomSheet.kt",
                 "components/ThemedControls.kt",
@@ -265,6 +268,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         raw_font_scale_allowed_files=frozenset(
             {
                 "VoiceUi.kt",
+                "WearAccessibilityPrimitives.kt",
                 "components/AccessibleToggleAndMenuControls.kt",
                 "components/ConfirmDestructiveDialog.kt",
             }
@@ -371,6 +375,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         ui_kotlin_source_roots=DEFAULT_UI_KOTLIN_SOURCE_ROOTS,
         circle_shape_exempt_files=frozenset(
             {
+                "GamepadActionWheelOverlay.kt",
                 "VirtualTouchJoystick.kt",
                 "WorldChatBarSupport.kt",
                 "WorldRadialPieMenu.kt",
@@ -441,75 +446,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
             "ProjectedWorldLabelOverlaySupport.kt": "L196/L210/L224: 3D world avatar nameplate overlay border rendered over the live 3D viewport; partial alpha preserves underlying world visibility.",
             "ParcelBoundsSelector.kt": "L386-L393: Interactive 256m x 256m 2D parcel grid canvas fills and borders; partial alpha keeps parcel grid lines and map terrain legible.",
         },
-        legacy_unthemed_audio_interactive_files=frozenset(
-            {
-                "AdaptiveNonWorldSplitHost.kt",
-                "AdaptiveSplitCockpit.kt",
-                "AnimationExplorerPanel.kt",
-                "AvatarHealthSheet.kt",
-                "BlockedListScreen.kt",
-                "BuyLandModal.kt",
-                "ChangeThumbnailSheet.kt",
-                "ChatEmojiPickerSheet.kt",
-                "ChatIntelligenceUi.kt",
-                "ChatTranslationComponents.kt",
-                "EventReminderDialog.kt",
-                "ExperiencesScreen.kt",
-                "FloaterWindowCaptionChrome.kt",
-                "FriendLocationUi.kt",
-                "GroupsActiveTitleBanner.kt",
-                "InboundShareDestinationSheet.kt",
-                "InspectAvatarAttachmentsSheet.kt",
-                "InventoryFolderAndItemRows.kt",
-                "InventoryGridAndRecents.kt",
-                "InventoryHeaderAndBreadcrumbs.kt",
-                "InventoryLinkManagerComponents.kt",
-                "InventoryLinkManagerTabs.kt",
-                "InventoryMediaPreviewSheet.kt",
-                "InventorySharePickerSheet.kt",
-                "LanguagePicker.kt",
-                "LindenSpendGuardrailUi.kt",
-                "LocalTextureSketchpadDialog.kt",
-                "LslScriptEditorToolbars.kt",
-                "MapInspectorSearchAndSelectionSection.kt",
-                "MapInspectorUi.kt",
-                "MaterialEditorCards.kt",
-                "MoreScreens.kt",
-                "MyLandScreen.kt",
-                "ObjectInspectorCards.kt",
-                "OfflineGridIarPanel.kt",
-                "OfflineOutfitsTab.kt",
-                "OutfitColorMatcherUi.kt",
-                "OutfitLookbookSheet.kt",
-                "ParcelAdminStateUi.kt",
-                "PipBoyConsoleShell.kt",
-                "PrivacyShieldBanner.kt",
-                "ProjectedWorldLabelOverlay.kt",
-                "ProtectedFoldersSheet.kt",
-                "ResidentIdentityLinksUi.kt",
-                "RootHeaderActions.kt",
-                "SavedOutfitLookbookCard.kt",
-                "ScriptDebugConsoleSheet.kt",
-                "ScriptEditorAssistantUi.kt",
-                "SellLandModal.kt",
-                "ShellChromePrimitives.kt",
-                "SoundRadarOverlay.kt",
-                "SpatialPinSheets.kt",
-                "TextureConsoleSheet.kt",
-                "TryOnSandboxUi.kt",
-                "WardrobeHygieneDrawer.kt",
-                "WearableColorTintUi.kt",
-                "WorldAoDanceDeckPane.kt",
-                "WorldAoDrawer.kt",
-                "WorldCameraPassthroughOverlay.kt",
-                "WorldChatBar.kt",
-                "WorldLagMeterOverlay.kt",
-                "WorldMapPhotoMemorySheet.kt",
-                "WorldMapSimInfoCard.kt",
-                "WorldPerformanceOverlay.kt",
-                "WorldRadialPieMenu.kt",
-            }
-        ),
+        legacy_unthemed_audio_interactive_files=frozenset(),
         non_ui_root_composable_allowlist=frozenset(
             {
                 "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureBuildStudioHostBridge.kt",
@@ -521,6 +458,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/theme/ThemeCatalogLocalization.kt",
             }
         ),
+        unshaped_modal_exempt_files=frozenset({"WearUiAudio.kt"}),
     )
 
 
@@ -650,6 +588,15 @@ def load_ui_token_exemption_manifest(
             else:
                 brutalist_wash_exempt[k] = v
 
+    unshaped_modal_exempt_raw = raw.get("unshaped_modal_exempt_files", [])
+    unshaped_modal_exempt: list[str] = []
+    if not isinstance(unshaped_modal_exempt_raw, list) or not all(
+        isinstance(item, str) and item.strip() for item in unshaped_modal_exempt_raw
+    ):
+        errors.append(f"{rel}:1: 'unshaped_modal_exempt_files' must be a list of non-empty strings")
+    else:
+        unshaped_modal_exempt = list(unshaped_modal_exempt_raw)
+
     manifest = UiTokenExemptionManifest(
         schema_version=schema_version if isinstance(schema_version, int) else 0,
         inline_exemption_markers=dict(markers),
@@ -699,6 +646,7 @@ def load_ui_token_exemption_manifest(
         non_ui_root_composable_allowlist=frozenset(
             parsed_lists["non_ui_root_composable_allowlist"]
         ),
+        unshaped_modal_exempt_files=frozenset(unshaped_modal_exempt),
     )
     return manifest, errors
 
@@ -1104,6 +1052,7 @@ _INLINE_LITERAL_SPACING_EXEMPTION_RE = re.compile(
 _DENSITY_TOKEN_REF_RE = re.compile(
     r"\b(?:LocalLinkpointDensity|densityTokens|microSpacing|compactSpacing|itemSpacing|listSpacing|sectionSpacing|spacingUnit)\b|layout\.look\.gap"
 )
+_WEAR_SPACING_TOKEN_REF_RE = re.compile(r"\bWearSpacingTokens\b")
 _ZERO_CONTENT_PADDING_RE = re.compile(r"\bcontentPadding\s*=\s*PaddingValues\s*\(\s*0\.dp\s*\)")
 _INLINE_ZERO_PADDING_EXEMPTION_RE = re.compile(
     rf"//\s*guardrail-allow-zero-padding:\s*{_WAIVER_RATIONALE_RE_FRAGMENT}"
@@ -2334,7 +2283,11 @@ def find_density_adoption_violations(source: str, display_path: str) -> list[str
     masked = mask_kotlin_strings_and_comments_fast(source)
     if "spacedBy" not in masked:
         return []
-    if _ARRANGEMENT_SPACED_BY_RE.search(masked) is not None and _DENSITY_TOKEN_REF_RE.search(masked) is None:
+    is_wear_file = display_path.startswith("wear/")
+    has_density_ref = _DENSITY_TOKEN_REF_RE.search(masked) is not None or (
+        is_wear_file and _WEAR_SPACING_TOKEN_REF_RE.search(masked) is not None
+    )
+    if _ARRANGEMENT_SPACED_BY_RE.search(masked) is not None and not has_density_ref:
         return [
             f"{display_path}:1: calls Arrangement.spacedBy(...) without referencing "
             f"densityTokens, listSpacing, spacingUnit, or layout.look.gap"
@@ -3489,6 +3442,9 @@ _ELSE_KEYWORD_RE = re.compile(r"\belse\b")
 _ROW_CALL_START_RE = re.compile(r"(?<![A-Za-z0-9_.])Row\s*(?:\(|(?=\{))")
 _HORIZONTAL_SCROLL_RE = re.compile(r"\bhorizontalScroll\b")
 _THEMED_BUTTON_CALL_RE = re.compile(r"\bThemedButton\s*\(")
+_MULTI_BUTTON_ROW_BUTTON_CALL_RE = re.compile(
+    r"\b(?:ThemedButton|WearAudioButton|WearAudioCompactButton)\s*\("
+)
 _NESTED_LAYOUT_CALL_START_RE = re.compile(
     r"(?<![A-Za-z0-9_.])(?:Column|Row|ThemedFlowActionRow)\s*(?:\(|(?=\{))"
 )
@@ -3991,7 +3947,11 @@ def find_ungated_multi_button_row_violations(
     """
     if rel_ui == "components/AdaptiveActionBarPrimitives.kt":
         return [], []
-    if "Row" not in source or "ThemedButton" not in source:
+    if "Row" not in source or (
+        "ThemedButton" not in source
+        and "WearAudioButton" not in source
+        and "WearAudioCompactButton" not in source
+    ):
         return [], []
 
     clean = mask_kotlin_strings_and_comments_fast(source)
@@ -4033,7 +3993,7 @@ def find_ungated_multi_button_row_violations(
         btn_pos = 0
         body_len = len(body)
         while True:
-            btn_match = _THEMED_BUTTON_CALL_RE.search(body, btn_pos)
+            btn_match = _MULTI_BUTTON_ROW_BUTTON_CALL_RE.search(body, btn_pos)
             if btn_match is None:
                 break
             bp = btn_match.end() - 1
@@ -4078,8 +4038,14 @@ def find_ungated_multi_button_row_violations(
                             nested_in_layout = True
                             break
             if not nested_in_layout:
-                has_text = _TEXT_CALL_RE.search(b_body) is not None
-                has_clamp = _MAX_LINES_ONE_RE.search(b_body) is not None
+                has_text = (
+                    _TEXT_CALL_RE.search(b_body) is not None
+                    or _TEXT_CALL_RE.search(b_header) is not None
+                )
+                has_clamp = (
+                    _MAX_LINES_ONE_RE.search(b_body) is not None
+                    or _MAX_LINES_ONE_RE.search(b_header) is not None
+                )
                 has_weight = _MULTI_BUTTON_ROW_WEIGHT_MODIFIER_RE.search(b_header) is not None
                 buttons.append((btn_match.start(), has_text, has_clamp, has_weight))
 
@@ -4462,6 +4428,7 @@ def check_ui_semantic_token_invariants(
 
     matched_raw_bw: set[str] = set()
     matched_raw_m3: set[str] = set()
+    matched_unshaped_modal: set[str] = set()
     matched_raw_dropdown: set[str] = set()
     matched_raw_snackbar: set[str] = set()
     matched_circle_shape: set[str] = set()
@@ -4513,7 +4480,11 @@ def check_ui_semantic_token_invariants(
         violations.extend(find_corner_large_clamp_and_percent_shape_violations(source, display))
 
         # 5. ModalBottomSheet / AlertDialog omitting shape
-        violations.extend(find_unshaped_modal_violations(source, display))
+        if rel_ui in manifest.unshaped_modal_exempt_files:
+            if find_unshaped_modal_violations(source, display):
+                matched_unshaped_modal.add(rel_ui)
+        else:
+            violations.extend(find_unshaped_modal_violations(source, display))
 
         # 6 & 7. CircleShape inside shared badge/audio mute and icon button wrappers
         if rel_ui == "components/AccessibleToggleAndMenuControls.kt":
@@ -4596,8 +4567,8 @@ def check_ui_semantic_token_invariants(
         if rel_ui not in manifest.decorative_or_glass_gated_surface_fill_counts:
             violations.extend(sub_floor_hits)
 
-        # 14. Live HUD overlay steady-state Modifier.alpha
-        if is_live_hud_overlay_file(rel_ui):
+        # 14. Live HUD overlay and Wear UI steady-state Modifier.alpha
+        if is_live_hud_overlay_file(rel_ui) or display.startswith("wear/"):
             violations.extend(find_live_hud_container_alpha_violations(source, display))
 
         # 15. Raw SnackbarHost outside UndoSnackbar
@@ -5181,8 +5152,24 @@ def check_ui_semantic_token_invariants(
                 f"{_UI_PREFIX}{rel}:1: stale raw_black_white_exempt_files entry (0 remaining raw color literals; remove exemption)"
             )
         for rel in sorted(manifest.raw_material3_control_exempt_files - matched_raw_m3):
+            stale_display = _resolve_ui_display_path(
+                repo_root,
+                rel,
+                ui_display_paths,
+                ui_roots=manifest.ui_kotlin_source_roots,
+            )
             violations.append(
-                f"{_UI_PREFIX}{rel}:1: stale raw_material3_control_exempt_files entry (0 remaining raw Material 3 control calls; remove exemption)"
+                f"{stale_display}:1: stale raw_material3_control_exempt_files entry (0 remaining raw Material 3 control calls; remove exemption)"
+            )
+        for rel in sorted(manifest.unshaped_modal_exempt_files - matched_unshaped_modal):
+            stale_display = _resolve_ui_display_path(
+                repo_root,
+                rel,
+                ui_display_paths,
+                ui_roots=manifest.ui_kotlin_source_roots,
+            )
+            violations.append(
+                f"{stale_display}:1: stale unshaped_modal_exempt_files entry (0 remaining unshaped modal calls; remove exemption)"
             )
         for rel in sorted(manifest.raw_dropdown_menu_exempt_files - matched_raw_dropdown):
             violations.append(

@@ -163,19 +163,24 @@ private fun Throwable.findInventoryGuardReason(): SessionNoticeReason? {
  * localized user-facing error message without leaking raw exception text, UUIDs, capability
  * names, or HTTP status codes.
  */
-fun Throwable.toUserFacingError(
-    context: Context,
+fun Throwable.toUserFacingErrorUiText(
     @StringRes fallbackResId: Int = ViewerResourceBridge.stringResByName("core_error_generic", "Something went wrong. Please try again."),
     logTag: String = "LinkpointUiError",
-): String {
+): UiText {
     try {
         val _ = Log.w(logTag, "User-facing error (${this::class.java.simpleName}): ${message.orEmpty()}", this)
     } catch (_: Throwable) {
         // Non-Android unit tests without android.util.Log stubbing.
     }
-    findInventoryGuardReason()?.let { return it.toLocalizedMessage(context) }
-    return context.getString(classifyUserFacingErrorResId(fallbackResId))
+    findInventoryGuardReason()?.let { return it.toSpec().toUiText() }
+    return UiText.StringResource(classifyUserFacingErrorResId(fallbackResId))
 }
+
+fun Throwable.toUserFacingError(
+    context: Context,
+    @StringRes fallbackResId: Int = ViewerResourceBridge.stringResByName("core_error_generic", "Something went wrong. Please try again."),
+    logTag: String = "LinkpointUiError",
+): String = toUserFacingErrorUiText(fallbackResId = fallbackResId, logTag = logTag).asString(context)
 
 fun Throwable.toUserFacingError(
     context: Context,

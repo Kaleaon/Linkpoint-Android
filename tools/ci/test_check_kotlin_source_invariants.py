@@ -3357,6 +3357,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
                 "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/ui",
                 "viewer-data/src/main/kotlin/app/linkpoint/viewer/ui",
+                "wear/src/main/kotlin/app/linkpoint/wear/ui",
             ),
         )
         for rel_root in manifest.ui_kotlin_source_roots:
@@ -6691,7 +6692,10 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
     def test_non_ui_root_composable_guardrail_rejects_unlisted_allows_allowlisted_and_flags_stale_entries(
         self,
     ) -> None:
-        ui_roots = ("app/src/main/kotlin/app/linkpoint/viewer/ui",)
+        ui_roots = (
+            "app/src/main/kotlin/app/linkpoint/viewer/ui",
+            "wear/src/main/kotlin/app/linkpoint/wear/ui",
+        )
         allowlist = frozenset(
             {
                 "app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt",
@@ -6705,9 +6709,13 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             "app/src/main/kotlin/app/linkpoint/viewer/ui/update/UpdateGate.kt": (
                 "package app.linkpoint.viewer.ui.update\n@Composable\nfun UpdateGate() {}\n"
             ),
-            # Under wear/ -> always excluded from Material 3 phone UI rules
+            # Inside wear ui_kotlin_source_roots -> audited and allowed
             "wear/src/main/kotlin/app/linkpoint/wear/ui/WearHome.kt": (
                 "package app.linkpoint.wear.ui\n@Composable\nfun WearHome() {}\n"
+            ),
+            # Under wear/ outside ui_kotlin_source_roots -> must fail unless allowlisted
+            "wear/src/main/kotlin/app/linkpoint/wear/tile/RogueTileComposable.kt": (
+                "package app.linkpoint.wear.tile\n@Composable\nfun RogueTileComposable() {}\n"
             ),
             # Allowlisted non-UI-root composable -> allowed
             "app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt": (
@@ -6733,10 +6741,18 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             allowlist,
             check_stale_allowlist=True,
         )
-        self.assertEqual(len(violations), 4)
+        self.assertEqual(len(violations), 5)
         self.assertTrue(
             any(
                 "app/src/main/kotlin/app/linkpoint/viewer/update/RogueDialog.kt:3:" in v
+                and "outside ui_kotlin_source_roots" in v
+                for v in violations
+            ),
+            violations,
+        )
+        self.assertTrue(
+            any(
+                "wear/src/main/kotlin/app/linkpoint/wear/tile/RogueTileComposable.kt:2:" in v
                 and "outside ui_kotlin_source_roots" in v
                 for v in violations
             ),
@@ -6767,11 +6783,14 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             violations,
         )
 
-        # When only active allowlisted files remain and rogue file is removed, zero violations.
+        # When only active allowlisted files remain and rogue files are removed, zero violations.
         clean_sources = {
             k: v
             for k, v in main_sources.items()
-            if k != "app/src/main/kotlin/app/linkpoint/viewer/update/RogueDialog.kt"
+            if k not in {
+                "app/src/main/kotlin/app/linkpoint/viewer/update/RogueDialog.kt",
+                "wear/src/main/kotlin/app/linkpoint/wear/tile/RogueTileComposable.kt",
+            }
         }
         clean_allowlist = frozenset(
             {"app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt"}
@@ -7576,6 +7595,146 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             ),
             [],
         )
+
+    def test_wear_ui_shared_guardrails_catch_all_8_synthetic_regression_classes_and_stale_exemptions(
+        self,
+    ) -> None:
+        from dataclasses import replace
+        from ui_semantic_token_invariants import (
+            check_ui_semantic_token_invariants,
+            default_ui_ratcheted_token_allowlists,
+            default_ui_token_exemption_manifest,
+            find_density_adoption_violations,
+        )
+
+        wear_root = "wear/src/main/kotlin/app/linkpoint/wear/ui"
+        base_manifest = replace(
+            default_ui_token_exemption_manifest(),
+            ui_kotlin_source_roots=(wear_root,),
+            raw_black_white_exempt_files=frozenset(),
+            raw_dialog_exempt_files=frozenset(),
+            raw_dropdown_menu_exempt_files=frozenset(),
+            raw_material3_control_exempt_files=frozenset({"WearUiAudio.kt"}),
+            unshaped_modal_exempt_files=frozenset({"WearUiAudio.kt"}),
+            raw_snackbar_host_exempt_files=frozenset(),
+            core_chrome_wrapper_files=frozenset(),
+            core_divider_wrapper_files=frozenset(),
+            raw_font_scale_allowed_files=frozenset(),
+            desktop_chrome_adaptive_height_files=(),
+            viewport_overlay_guarded_files=(),
+            circle_shape_exempt_files=frozenset(),
+            motion_guardrail_exempt_files=frozenset(),
+            non_spacing_inline_exemption_allowlists={},
+            non_ui_module_lcars_contract_files=frozenset(),
+            brutalist_ui_wash_exempt_canvas_overlays={},
+            verified_container_alpha_exemption_files=frozenset(),
+            decorative_or_glass_gated_surface_fill_counts={},
+            legacy_unthemed_audio_interactive_files=frozenset(),
+        )
+        empty_ratcheted = replace(
+            default_ui_ratcheted_token_allowlists(),
+            legacy_ungated_multi_button_row_allowlist={},
+        )
+
+        # 1. Verify WearSpacingTokens is accepted in density-adoption check only for wear/ files.
+        spaced_src = (
+            "Column(verticalArrangement = Arrangement.spacedBy(WearSpacingTokens.ListItemSpacing)) {}\n"
+        )
+        self.assertEqual(
+            find_density_adoption_violations(spaced_src, f"{wear_root}/WearSample.kt"),
+            [],
+        )
+        self.assertNotEqual(
+            find_density_adoption_violations(
+                spaced_src,
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/PhoneSample.kt",
+            ),
+            [],
+        )
+
+        # 2. Verify all 8 previously bypassed non-dp regression classes fail under wear/ui/.
+        synthetic_regressions = {
+            "LiteralSpRegression.kt": (
+                "@Composable fun Bad() { Text(\"hi\", fontSize = 14.sp) }\n",
+                "14.sp",
+            ),
+            "SubOpaqueCopyAlphaRegression.kt": (
+                "@Composable fun Bad() { Box(Modifier.background(palette.cardSurface.copy(alpha = 0.5f))) }\n",
+                "alpha",
+            ),
+            "ModifierAlphaRegression.kt": (
+                "@Composable fun Bad() { Box(Modifier.alpha(0.38f)) }\n",
+                "alpha",
+            ),
+            "BoundedMaxLinesWithoutEllipsisRegression.kt": (
+                "@Composable fun Bad() { Text(text = \"hi\", maxLines = 2) }\n",
+                "maxLines",
+            ),
+            "UngatedMultiButtonRowRegression.kt": (
+                "@Composable fun Bad() {\n"
+                "    Row {\n"
+                "        WearAudioCompactButton(onClick = {}, label = { Text(\"Accept\") })\n"
+                "        WearAudioCompactButton(onClick = {}, label = { Text(\"Decline\") })\n"
+                "    }\n"
+                "}\n",
+                "multi-button Row",
+            ),
+            "PercentRoundedCornerShapeRegression.kt": (
+                "@Composable fun Bad() { Box(Modifier.clip(RoundedCornerShape(50))) }\n",
+                "RoundedCornerShape",
+            ),
+            "RawAnimationSpecRegression.kt": (
+                "@Composable fun Bad(v: Float) { animateFloatAsState(targetValue = v, animationSpec = tween(250)) }\n",
+                "animate*AsState",
+            ),
+            "RawFontScaleRegression.kt": (
+                "@Composable fun Bad() { val scale = LocalDensity.current.fontScale }\n",
+                "fontScale",
+            ),
+        }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for filename, (src, expected_substr) in synthetic_regressions.items():
+                display_path = f"{wear_root}/{filename}"
+                hits = check_ui_semantic_token_invariants(
+                    root,
+                    {filename: src},
+                    base_manifest,
+                    strict_manifest_checks=False,
+                    ratcheted_allowlists=empty_ratcheted,
+                    ui_display_paths={filename: display_path},
+                )
+                self.assertTrue(
+                    any(display_path in h and expected_substr in h for h in hits),
+                    f"Expected synthetic regression {filename} ({expected_substr}) to fail, got: {hits}",
+                )
+
+            # 3. Verify WearUiAudio.kt exemptions trigger stale-entry errors when calls are removed.
+            wear_audio_clean = "package app.linkpoint.wear.ui\nfun noRawMaterialControls() = Unit\n"
+            wear_audio_display = f"{wear_root}/WearUiAudio.kt"
+            stale_hits = check_ui_semantic_token_invariants(
+                root,
+                {"WearUiAudio.kt": wear_audio_clean},
+                base_manifest,
+                strict_manifest_checks=True,
+                ratcheted_allowlists=empty_ratcheted,
+                ui_display_paths={"WearUiAudio.kt": wear_audio_display},
+            )
+            self.assertTrue(
+                any(
+                    "WearUiAudio.kt:1: stale raw_material3_control_exempt_files entry" in h
+                    for h in stale_hits
+                ),
+                f"Expected stale raw_material3_control_exempt_files violation, got: {stale_hits}",
+            )
+            self.assertTrue(
+                any(
+                    "WearUiAudio.kt:1: stale unshaped_modal_exempt_files entry" in h
+                    for h in stale_hits
+                ),
+                f"Expected stale unshaped_modal_exempt_files violation, got: {stale_hits}",
+            )
 
 
 if __name__ == "__main__":

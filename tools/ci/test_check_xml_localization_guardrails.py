@@ -48,76 +48,107 @@ def _write_minimal_valid_repo(root: Path) -> tuple[Path, Path]:
         encoding="utf-8",
     )
 
-    translations: dict[str, dict[str, str]] = {
+    translations: dict[str, dict[str, str | dict[str, str]]] = {
         "values-es": {
             "brush_size": "%1$d px",
             "cognate_date": "Fecha",
             "ease_in_unit": "Entrada suave (s)",
             "greeting": "Hola %1$s",
-            "plural": "%1$s tiene %2$d elemento",
+            "plural": {
+                "one": "%1$s tiene %2$d elemento",
+                "many": "%1$s tiene %2$d elementos",
+                "other": "%1$s tiene %2$d elementos",
+            },
         },
         "values-pt-rBR": {
             "brush_size": "%1$d px",
             "cognate_date": "Data",
             "ease_in_unit": "Entrada suave (s)",
             "greeting": "Olá %1$s",
-            "plural": "%1$s tem %2$d item",
+            "plural": {
+                "one": "%1$s tem %2$d item",
+                "many": "%1$s tem %2$d itens",
+                "other": "%1$s tem %2$d itens",
+            },
         },
         "values-fr": {
             "brush_size": "%1$d px",
             "cognate_date": "Date",
             "ease_in_unit": "Entrée douce (s)",
             "greeting": "Bonjour %1$s",
-            "plural": "%1$s a %2$d élément",
+            "plural": {
+                "one": "%1$s a %2$d élément",
+                "many": "%1$s a %2$d éléments",
+                "other": "%1$s a %2$d éléments",
+            },
         },
         "values-de": {
             "brush_size": "%1$d px",
             "cognate_date": "Datum",
             "ease_in_unit": "Sanfter Einstieg (s)",
             "greeting": "Hallo %1$s",
-            "plural": "%1$s hat %2$d Element",
+            "plural": {
+                "one": "%1$s hat %2$d Element",
+                "other": "%1$s hat %2$d Elemente",
+            },
         },
         "values-it": {
             "brush_size": "%1$d px",
             "cognate_date": "Data",
             "ease_in_unit": "Ingresso morbido (s)",
             "greeting": "Ciao %1$s",
-            "plural": "%1$s ha %2$d elemento",
+            "plural": {
+                "one": "%1$s ha %2$d elemento",
+                "many": "%1$s ha %2$d elementi",
+                "other": "%1$s ha %2$d elementi",
+            },
         },
         "values-ru": {
             "brush_size": "%1$d px",
             "cognate_date": "Дата",
             "ease_in_unit": "Плавный вход (с)",
             "greeting": "Привет, %1$s",
-            "plural": "У %1$s %2$d элемент",
+            "plural": {
+                "one": "У %1$s %2$d элемент",
+                "few": "У %1$s %2$d элемента",
+                "many": "У %1$s %2$d элементов",
+                "other": "У %1$s %2$d элемента",
+            },
         },
         "values-ja": {
             "brush_size": "%1$d px",
             "cognate_date": "日付",
             "ease_in_unit": "イーズイン (秒)",
             "greeting": "こんにちは %1$s",
-            "plural": "%1$s には %2$d 個の項目があります",
+            "plural": {"other": "%1$s には %2$d 個の項目があります"},
         },
         "values-ko": {
             "brush_size": "%1$d px",
             "cognate_date": "날짜",
             "ease_in_unit": "이지 인 (초)",
             "greeting": "안녕하세요 %1$s",
-            "plural": "%1$s에 %2$d개 항목이 있습니다",
+            "plural": {"other": "%1$s에 %2$d개 항목이 있습니다"},
         },
         "values-zh-rCN": {
             "brush_size": "%1$d px",
             "cognate_date": "日期",
             "ease_in_unit": "缓入 (秒)",
             "greeting": "你好 %1$s",
-            "plural": "%1$s 有 %2$d 个项目",
+            "plural": {"other": "%1$s 有 %2$d 个项目"},
         },
         "values-ar": {
             "brush_size": "%1$d بكسل",
             "cognate_date": "التاريخ",
             "ease_in_unit": "دخول سلس (ث)",
             "greeting": "مرحباً %1$s",
-            "plural": "لدى %1$s عدد %2$d عنصر",
+            "plural": {
+                "zero": "لدى %1$s عدد %2$d عنصر",
+                "one": "لدى %1$s عنصر واحد (%2$d)",
+                "two": "لدى %1$s عنصران (%2$d)",
+                "few": "لدى %1$s %2$d عناصر",
+                "many": "لدى %1$s %2$d عنصرًا",
+                "other": "لدى %1$s %2$d عنصر",
+            },
         },
     }
 
@@ -125,8 +156,10 @@ def _write_minimal_valid_repo(root: Path) -> tuple[Path, Path]:
         loc_dir = res_dir / locale
         loc_dir.mkdir(parents=True, exist_ok=True)
         t = translations[locale]
+        plural_map = t["plural"]
+        assert isinstance(plural_map, dict)
         plural_items = "\n".join(
-            f'        <item quantity="{q}">{t["plural"]}</item>' for q in sorted(quantities)
+            f'        <item quantity="{q}">{plural_map[q]}</item>' for q in sorted(quantities)
         )
         (loc_dir / "strings.xml").write_text(
             '<?xml version="1.0" encoding="utf-8"?>\n'
@@ -879,7 +912,7 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             ar_xml = res_dir / "values-ar/strings.xml"
             ar_xml.write_text(
                 ar_xml.read_text(encoding="utf-8").replace(
-                    '<item quantity="one">لدى %1$s عدد %2$d عنصر</item>',
+                    '<item quantity="one">لدى %1$s عنصر واحد (%2$d)</item>',
                     '<item quantity="one">لدى %1$s عنصر (%2$d</item>',
                 ),
                 encoding="utf-8",
@@ -1352,7 +1385,7 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             ar_xml = res_dir / "values-ar/strings.xml"
             ar_xml.write_text(
                 ar_xml.read_text(encoding="utf-8").replace(
-                    '<item quantity="other">لدى %1$s عدد %2$d عنصر</item>',
+                    '<item quantity="other">لدى %1$s %2$d عنصر</item>',
                     '<item quantity="other">لدى %1$s عدد L$%2$d عنصر</item>',
                 ),
                 encoding="utf-8",
@@ -1669,6 +1702,192 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             result = self._run("--repo-root", str(root), "--require-tier1")
             self.assertEqual(result.returncode, 0, msg=result.stderr)
 
+    def test_rejects_arabic_doubled_dual_and_collapsed_plurals(self) -> None:
+        # 1. Arabic doubled-dual suffix (عنصرانان / شاشتانان).
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+            ar_xml = res_dir / "values-ar/strings.xml"
+            ar_xml.write_text(
+                ar_xml.read_text(encoding="utf-8").replace(
+                    '<item quantity="two">لدى %1$s عنصران (%2$d)</item>',
+                    '<item quantity="two">لدى %1$s %2$d عنصرانان</item>',
+                ),
+                encoding="utf-8",
+            )
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[arabic_doubled_dual]", result.stderr)
+            self.assertIn("values-ar/strings.xml:plurals:items_count[two]", result.stderr)
+
+        # 2. All-identical Arabic plural quantities.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+            ar_xml = res_dir / "values-ar/strings.xml"
+            ar_xml.write_text(
+                ar_xml.read_text(encoding="utf-8")
+                .replace('<item quantity="one">لدى %1$s عنصر واحد (%2$d)</item>', '<item quantity="one">لدى %1$s عدد %2$d عنصر</item>')
+                .replace('<item quantity="two">لدى %1$s عنصران (%2$d)</item>', '<item quantity="two">لدى %1$s عدد %2$d عنصر</item>')
+                .replace('<item quantity="few">لدى %1$s %2$d عناصر</item>', '<item quantity="few">لدى %1$s عدد %2$d عنصر</item>')
+                .replace('<item quantity="many">لدى %1$s %2$d عنصرًا</item>', '<item quantity="many">لدى %1$s عدد %2$d عنصر</item>')
+                .replace('<item quantity="other">لدى %1$s %2$d عنصر</item>', '<item quantity="other">لدى %1$s عدد %2$d عنصر</item>'),
+                encoding="utf-8",
+            )
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[collapsed_arabic_plural]", result.stderr)
+            self.assertIn("values-ar/strings.xml:plurals:items_count", result.stderr)
+
+        # 3. Arabic dual quantity="two" matching zero/few/many/other.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+            ar_xml = res_dir / "values-ar/strings.xml"
+            ar_xml.write_text(
+                ar_xml.read_text(encoding="utf-8").replace(
+                    '<item quantity="two">لدى %1$s عنصران (%2$d)</item>',
+                    '<item quantity="two">لدى %1$s %2$d عنصر</item>',
+                ),
+                encoding="utf-8",
+            )
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[collapsed_arabic_dual]", result.stderr)
+            self.assertIn("values-ar/strings.xml:plurals:items_count[two]", result.stderr)
+
+    def test_rejects_unallowlisted_european_one_equals_other_and_exempts_invariant_allowlist(self) -> None:
+        # 1. Unallowlisted European one == other collapse fails CI.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+            es_xml = res_dir / "values-es/strings.xml"
+            es_xml.write_text(
+                es_xml.read_text(encoding="utf-8").replace(
+                    '<item quantity="one">%1$s tiene %2$d elemento</item>',
+                    '<item quantity="one">%1$s tiene %2$d elementos</item>',
+                ),
+                encoding="utf-8",
+            )
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[collapsed_european_plural]", result.stderr)
+            self.assertIn("values-es/strings.xml:plurals:items_count[one]", result.stderr)
+
+        # 2. Explicitly allowlisted invariant European forms pass CI.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+            invariant_plurals = {
+                "settings_parcel_admin_highlight_selected_label": {
+                    "values": {"one": "%1$d owner", "other": "%1$d owners"},
+                    "values-de": {"one": "%1$d Eigentümer", "other": "%1$d Eigentümer"},
+                    "values-es": {"one": "%1$d propietario", "many": "%1$d propietarios", "other": "%1$d propietarios"},
+                    "values-fr": {"one": "%1$d propriétaire", "many": "%1$d propriétaires", "other": "%1$d propriétaires"},
+                    "values-it": {"one": "%1$d proprietario", "many": "%1$d proprietari", "other": "%1$d proprietari"},
+                    "values-pt-rBR": {"one": "%1$d proprietário", "many": "%1$d proprietários", "other": "%1$d proprietários"},
+                    "values-ru": {"one": "%1$d владелец", "few": "%1$d владельца", "many": "%1$d владельцев", "other": "%1$d владельца"},
+                    "values-ja": {"other": "%1$d 人の所有者"},
+                    "values-ko": {"other": "소유자 %1$d명"},
+                    "values-zh-rCN": {"other": "%1$d 位所有者"},
+                    "values-ar": {
+                        "zero": "%1$d مالك",
+                        "one": "مالك واحد (%1$d)",
+                        "two": "مالكان (%1$d)",
+                        "few": "%1$d ملاك",
+                        "many": "%1$d مالكًا",
+                        "other": "%1$d مالك",
+                    },
+                },
+                "shell_badge_unread_cd": {
+                    "values": {"one": "%1$d unread", "other": "%1$d unread"},
+                    "values-de": {"one": "%1$d ungelesen", "other": "%1$d ungelesen"},
+                    "values-es": {"one": "%1$d sin leer", "many": "%1$d sin leer", "other": "%1$d sin leer"},
+                    "values-fr": {"one": "%1$d non lu", "many": "%1$d non lus", "other": "%1$d non lus"},
+                    "values-it": {"one": "%1$d non letto", "many": "%1$d non letti", "other": "%1$d non letti"},
+                    "values-pt-rBR": {"one": "%1$d não lida", "many": "%1$d não lidas", "other": "%1$d não lidas"},
+                    "values-ru": {"one": "%1$d непрочитанное", "few": "%1$d непрочитанных", "many": "%1$d непрочитанных", "other": "%1$d непрочитанных"},
+                    "values-ja": {"other": "未読 %1$d 件"},
+                    "values-ko": {"other": "읽지 않음 %1$d"},
+                    "values-zh-rCN": {"other": "%1$d 条未读"},
+                    "values-ar": {
+                        "zero": "%1$d غير مقروء",
+                        "one": "واحد غير مقروء (%1$d)",
+                        "two": "اثنان غير مقروءين (%1$d)",
+                        "few": "%1$d غير مقروءة",
+                        "many": "%1$d غير مقروء",
+                        "other": "%1$d غير مقروء",
+                    },
+                },
+                "wear_nav_radar_count_summary": {
+                    "values": {"one": "%1$d nearby", "other": "%1$d nearby"},
+                    "values-de": {"one": "%1$d in der Nähe", "other": "%1$d in der Nähe"},
+                    "values-es": {"one": "%1$d cerca", "many": "%1$d cerca", "other": "%1$d cerca"},
+                    "values-fr": {"one": "%1$d à proximité", "many": "%1$d à proximité", "other": "%1$d à proximité"},
+                    "values-it": {"one": "%1$d vicino", "many": "%1$d vicini", "other": "%1$d vicini"},
+                    "values-pt-rBR": {"one": "%1$d por perto", "many": "%1$d por perto", "other": "%1$d por perto"},
+                    "values-ru": {"one": "%1$d рядом", "few": "%1$d рядом", "many": "%1$d рядом", "other": "%1$d рядом"},
+                    "values-ja": {"other": "近くに %1$d 人"},
+                    "values-ko": {"other": "주변 %1$d명"},
+                    "values-zh-rCN": {"other": "附近 %1$d 人"},
+                    "values-ar": {
+                        "zero": "%1$d قريب",
+                        "one": "واحد قريب (%1$d)",
+                        "two": "اثنان قريبان (%1$d)",
+                        "few": "%1$d قريبون",
+                        "many": "%1$d قريبًا",
+                        "other": "%1$d قريب",
+                    },
+                },
+            }
+            for plural_name, by_locale in invariant_plurals.items():
+                for locale, items in by_locale.items():
+                    xml_file = res_dir / locale / "strings.xml"
+                    block = "\n".join(
+                        [f'    <plurals name="{plural_name}">']
+                        + [f'        <item quantity="{q}">{txt}</item>' for q, txt in items.items()]
+                        + ["    </plurals>"]
+                    )
+                    xml_file.write_text(
+                        xml_file.read_text(encoding="utf-8").replace("</resources>", f"{block}\n</resources>"),
+                        encoding="utf-8",
+                    )
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertEqual(result.returncode, 0, msg=result.stderr)
+
+    def test_default_multi_module_mode_validates_viewer_ui_components_plurals(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            app_res_dir, _ = _write_minimal_valid_repo(root)
+            ui_res_dir = root / "viewer-ui-components/src/main/res"
+            for xml_file in app_res_dir.rglob("strings.xml"):
+                rel = xml_file.relative_to(app_res_dir)
+                dest = ui_res_dir / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_text(xml_file.read_text(encoding="utf-8"), encoding="utf-8")
+
+            # Clean viewer-ui-components passes and is reported in module summary.
+            ok_result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertEqual(ok_result.returncode, 0, msg=ok_result.stderr)
+            self.assertIn(":viewer-ui-components=", ok_result.stdout)
+
+            # Collapsed Arabic dual in viewer-ui-components fails CI.
+            ui_ar_xml = ui_res_dir / "values-ar/strings.xml"
+            ui_ar_xml.write_text(
+                ui_ar_xml.read_text(encoding="utf-8").replace(
+                    '<item quantity="two">لدى %1$s عنصران (%2$d)</item>',
+                    '<item quantity="two">لدى %1$s %2$d عنصر</item>',
+                ),
+                encoding="utf-8",
+            )
+            bad_result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(bad_result.returncode, 0)
+            self.assertIn("[collapsed_arabic_dual]", bad_result.stderr)
+            self.assertIn(
+                "viewer-ui-components/src/main/res/values-ar/strings.xml:plurals:items_count[two]",
+                bad_result.stderr,
+            )
+
     def test_new_nmt_glossary_rules_and_pt_br_activo_ban(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1955,11 +2174,11 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
         result = self._run("--repo-root", str(REPO_ROOT), "--require-tier1", "--require-wear")
         self.assertEqual(result.returncode, 0, msg=result.stderr)
         self.assertIn(":app=", result.stdout)
+        self.assertIn(":viewer-ui-components=", result.stdout)
         self.assertIn(":wear=", result.stdout)
         self.assertIn(":feature-build-studio=", result.stdout)
         self.assertIn(":feature-world-tools=", result.stdout)
         self.assertIn(":feature-settings=", result.stdout)
-        self.assertIn(":viewer-ui-components=", result.stdout)
 
 
 if __name__ == "__main__":
