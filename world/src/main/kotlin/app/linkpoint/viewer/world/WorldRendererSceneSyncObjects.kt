@@ -248,6 +248,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
         var drawnCount = 0
         val effectiveLodFactor = effectiveWorldLodFactor(lodFactor, budget.lodScaleMultiplier, deviceTier)
         val lodFovDegrees = effectiveLodFovDegrees()
+        val maxFovZoomMultiplier = resolveFovZoomPolicy().maxZoomMultiplier
         val eyeForAlpha = cullingParams.camPos
         val pendingStaticInstances = ArrayList<Pair<StaticInstanceBatchKey, PendingStaticInstance>>()
         visibleStaticCandidateIds.clear()
@@ -299,6 +300,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
                     objectLodFactor,
                     currentLod = currentMeshLod,
                     fovDegrees = lodFovDegrees,
+                    maxFovZoomMultiplier = maxFovZoomMultiplier,
                 )
             } else {
                 null
