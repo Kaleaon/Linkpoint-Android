@@ -43,6 +43,7 @@ from check_kotlin_source_invariants import (
     find_inverted_fill_max_before_width_in,
     find_local_config_screen_dimension_violations,
     find_material_icon_family_and_direction_violations,
+    find_migrated_radio_chip_picker_violations,
     find_nested_perform_ui_audio_violations,
     find_nearby_count_leaf_isolation_violations,
     find_non_ui_root_composable_violations,
@@ -7094,6 +7095,46 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             ),
         }
         self.assertEqual(find_nearby_count_leaf_isolation_violations(good_sources), [])
+
+    def test_migrated_radio_chip_picker_guardrail_rejects_untyped_selected_chips(self) -> None:
+        settings_path = (
+            "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/"
+            "SecurityBiometricSettingsPanel.kt"
+        )
+        marketplace_path = (
+            "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/"
+            "MarketplaceListingsView.kt"
+        )
+        bad_sources = {
+            settings_path: (
+                "FlowRow {\n"
+                "    ThemedChip(selected = active == preset, onClick = {}, label = {})\n"
+                "}\n"
+            ),
+            marketplace_path: (
+                "FocusableHorizontalStrip {\n"
+                "    ThemedChip(selected = active == f, onClick = {}, label = {})\n"
+                "}\n"
+            ),
+        }
+        bad_violations = find_migrated_radio_chip_picker_violations(bad_sources)
+        self.assertEqual(len(bad_violations), 4)
+        self.assertTrue(any("ungrouped untyped ThemedChip(selected = ...)" in v for v in bad_violations))
+
+        good_sources = {
+            settings_path: (
+                "ThemedSingleSelectChipGroup(options = listOf(1), isSelected = { true }, "
+                "onSelect = {}, optionLabel = {})\n"
+            ),
+            marketplace_path: (
+                "Row(modifier = Modifier.selectableGroup()) {\n"
+                "    ThemedChip(selected = active == f, role = Role.RadioButton, onClick = {}, label = {})\n"
+                "}\n"
+                "ThemedChip(selected = sort != NAME, onClick = {}, label = {}, "
+                'modifier = Modifier.testTag("marketplace_sort_stock"))\n'
+            ),
+        }
+        self.assertEqual(find_migrated_radio_chip_picker_violations(good_sources), [])
 
     def test_raw_run_catching_in_ui_coroutines_flags_launch_and_with_context_only(self) -> None:
         rel_path = "app/src/main/kotlin/app/linkpoint/viewer/ui/SampleDialog.kt"

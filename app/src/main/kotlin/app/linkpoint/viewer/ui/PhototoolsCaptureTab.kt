@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -49,10 +48,10 @@ import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedRadioChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSingleSelectChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -355,39 +354,37 @@ internal fun PhototoolsCaptureModeSection(
         videoRecordingStateFlow = videoRecordingStateFlow,
         includeReplayArmed = false,
     )
-    val chipModifier = Modifier.defaultMinSize(minHeight = 48.dp)
-    ThemedFlowActionRow(
-        modifier = Modifier.selectableGroup(),
+    ThemedRadioChipGroup(
         horizontalSpacing = 6.dp,
         verticalSpacing = 6.dp,
     ) {
-        ThemedChip(
+        RadioChip(
             selected = captureMode == PhototoolsCaptureMode.PHOTO,
             enabled = !recordingOrBusy,
             onClick = { onSelectCaptureMode(PhototoolsCaptureMode.PHOTO) },
             label = { Text(stringResource(R.string.phototools_mode_photo)) },
-            modifier = chipModifier.testTag("phototools_mode_photo"),
+            modifier = Modifier.testTag("phototools_mode_photo"),
         )
-        ThemedChip(
+        RadioChip(
             selected = captureMode == PhototoolsCaptureMode.VIDEO,
             enabled = !capturing,
             onClick = { onSelectCaptureMode(PhototoolsCaptureMode.VIDEO) },
             label = { Text(stringResource(R.string.phototools_mode_video)) },
-            modifier = chipModifier.testTag("phototools_mode_video"),
+            modifier = Modifier.testTag("phototools_mode_video"),
         )
-        ThemedChip(
+        RadioChip(
             selected = captureMode == PhototoolsCaptureMode.LENS,
             enabled = !capturing && !recordingOrBusy,
             onClick = { onSelectCaptureMode(PhototoolsCaptureMode.LENS) },
             label = { Text(stringResource(R.string.phototools_mode_lens)) },
-            modifier = chipModifier.testTag("phototools_mode_lens"),
+            modifier = Modifier.testTag("phototools_mode_lens"),
         )
-        ThemedChip(
+        RadioChip(
             selected = captureMode == PhototoolsCaptureMode.TURNAROUND,
             enabled = !capturing && !recordingOrBusy,
             onClick = { onSelectCaptureMode(PhototoolsCaptureMode.TURNAROUND) },
             label = { Text(stringResource(R.string.phototools_mode_turnaround)) },
-            modifier = chipModifier.testTag("phototools_mode_turnaround"),
+            modifier = Modifier.testTag("phototools_mode_turnaround"),
         )
     }
     when (captureMode) {
@@ -577,7 +574,6 @@ private fun PhototoolsTurnaroundSection(
     capturing: Boolean,
 ) {
     val cs = MaterialTheme.colorScheme
-    val chipModifier = Modifier.defaultMinSize(minHeight = 48.dp)
 
     if (rlvaBlocked) {
         Text(
@@ -613,75 +609,80 @@ private fun PhototoolsTurnaroundSection(
     }
 
     ThemedSectionTitle(title = stringResource(R.string.phototools_turnaround_preset_title))
-    ThemedFlowActionRow(
-        modifier = Modifier.selectableGroup(),
-        horizontalSpacing = 6.dp,
-        verticalSpacing = 6.dp,
-    ) {
-        val presetCapped = thermalFallbackActive || constrainedDeviceCapActive
-        for (preset in TurnaroundPreset.entries) {
+    val presetCapped = thermalFallbackActive || constrainedDeviceCapActive
+    val cappedPresetStateDescription = when {
+        thermalFallbackActive -> stringResource(R.string.phototools_turnaround_thermal_fallback)
+        constrainedDeviceCapActive -> stringResource(R.string.phototools_turnaround_constrained_cap)
+        else -> null
+    }
+    ThemedSingleSelectChipGroup(
+        options = TurnaroundPreset.entries,
+        isSelected = { effectivePreset == it },
+        onSelect = onSelectPreset,
+        optionLabel = { preset ->
             val labelRes = when (preset) {
                 TurnaroundPreset.LOOKBOOK_4 -> R.string.phototools_turnaround_preset_4
                 TurnaroundPreset.VENDOR_6 -> R.string.phototools_turnaround_preset_6
                 TurnaroundPreset.ORBIT_360_8 -> R.string.phototools_turnaround_preset_8
             }
-            val presetEnabled = !capturing && (!presetCapped || preset == TurnaroundPreset.LOOKBOOK_4)
-            ThemedChip(
-                selected = effectivePreset == preset,
-                enabled = presetEnabled,
-                onClick = { onSelectPreset(preset) },
-                label = { Text(stringResource(labelRes)) },
-                modifier = chipModifier.testTag("phototools_turnaround_preset_${preset.name.lowercase()}"),
-            )
-        }
-    }
-
-    ThemedSectionTitle(title = stringResource(R.string.phototools_turnaround_backdrop_title))
-    ThemedFlowActionRow(
-        modifier = Modifier.selectableGroup(),
+            Text(stringResource(labelRes))
+        },
+        enabled = !capturing,
+        optionEnabled = { preset -> !presetCapped || preset == TurnaroundPreset.LOOKBOOK_4 },
+        optionModifier = { preset ->
+            Modifier.testTag("phototools_turnaround_preset_${preset.name.lowercase()}")
+        },
+        optionStateDescription = { preset ->
+            if (presetCapped && preset != TurnaroundPreset.LOOKBOOK_4) {
+                cappedPresetStateDescription
+            } else {
+                null
+            }
+        },
         horizontalSpacing = 6.dp,
         verticalSpacing = 6.dp,
-    ) {
-        val quickBackdrops = listOf(
-            StudioBackdropMode.WORLD,
-            StudioBackdropMode.STUDIO_WHITE,
-            StudioBackdropMode.STUDIO_BLACK,
-            StudioBackdropMode.CHROMA_GREEN,
-            StudioBackdropMode.SOFT_SLATE,
-        )
-        for (backdrop in quickBackdrops) {
-            ThemedChip(
-                selected = selectedBackdrop == backdrop,
-                enabled = !capturing && !envLockedByRlva,
-                onClick = {
-                    if (!envLockedByRlva) {
-                        onSelectBackdrop(backdrop)
-                    }
-                },
-                label = { Text(backdrop.label) },
-                modifier = chipModifier.testTag("phototools_turnaround_backdrop_${backdrop.name.lowercase()}"),
-            )
-        }
-    }
+    )
+
+    ThemedSectionTitle(title = stringResource(R.string.phototools_turnaround_backdrop_title))
+    val quickBackdrops = listOf(
+        StudioBackdropMode.WORLD,
+        StudioBackdropMode.STUDIO_WHITE,
+        StudioBackdropMode.STUDIO_BLACK,
+        StudioBackdropMode.CHROMA_GREEN,
+        StudioBackdropMode.SOFT_SLATE,
+    )
+    ThemedSingleSelectChipGroup(
+        options = quickBackdrops,
+        isSelected = { selectedBackdrop == it },
+        onSelect = { backdrop ->
+            if (!envLockedByRlva) {
+                onSelectBackdrop(backdrop)
+            }
+        },
+        optionLabel = { backdrop -> Text(backdrop.label) },
+        enabled = !capturing && !envLockedByRlva,
+        optionModifier = { backdrop ->
+            Modifier.testTag("phototools_turnaround_backdrop_${backdrop.name.lowercase()}")
+        },
+        horizontalSpacing = 6.dp,
+        verticalSpacing = 6.dp,
+    )
 
     val turnaroundFormats = allowedSnapshotFormats.filter {
         it == SnapshotFormat.PNG || it == SnapshotFormat.JPEG
     }.ifEmpty { listOf(SnapshotFormat.PNG, SnapshotFormat.JPEG) }
-    ThemedFlowActionRow(
-        modifier = Modifier.selectableGroup(),
+    ThemedSingleSelectChipGroup(
+        options = turnaroundFormats,
+        isSelected = { effectiveSnapshotFormat == it },
+        onSelect = onSelectFormat,
+        optionLabel = { fmt -> Text(fmt.label) },
+        enabled = !capturing,
+        optionModifier = { fmt ->
+            Modifier.testTag("phototools_turnaround_format_${fmt.name.lowercase()}")
+        },
         horizontalSpacing = 6.dp,
         verticalSpacing = 6.dp,
-    ) {
-        for (fmt in turnaroundFormats) {
-            ThemedChip(
-                selected = effectiveSnapshotFormat == fmt,
-                enabled = !capturing,
-                onClick = { onSelectFormat(fmt) },
-                label = { Text(fmt.label) },
-                modifier = chipModifier.testTag("phototools_turnaround_format_${fmt.name.lowercase()}"),
-            )
-        }
-    }
+    )
 }
 
 @Composable

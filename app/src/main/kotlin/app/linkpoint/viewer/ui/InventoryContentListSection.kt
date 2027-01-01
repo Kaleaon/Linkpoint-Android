@@ -116,6 +116,8 @@ internal fun ColumnScope.InventoryContentListSection(
     val bulkPastDetached = stringResource(R.string.inventory_bulk_past_detached)
     val ctx = LocalContext.current
     val gridCapabilityProfile by host.session.gridCapabilityProfile.collectAsStateWithLifecycle()
+    val friends by host.session.friends.collectAsStateWithLifecycle()
+    val friendOnlineById = remember(friends) { friends.associate { it.id to it.online } }
     val isOpenSimGrid = gridCapabilityProfile.platform == GridPlatform.OPENSIM ||
         gridCapabilityProfile.platform == GridPlatform.LOCAL
     with(uiState) {
@@ -407,6 +409,9 @@ internal fun ColumnScope.InventoryContentListSection(
                     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 }
                 items(items, key = { "item_${it.id}" }) { i ->
+                    val callingCardFriendOnline = remember(inv, i, friendOnlineById) {
+                        InventoryActionLogic.callingCardRecipientId(inv, i)?.let { friendOnlineById[it] }
+                    }
                     ItemRow(
                         item = i,
                         inv = inv,
@@ -418,6 +423,7 @@ internal fun ColumnScope.InventoryContentListSection(
                         },
                         wornWearable = InventoryActionLogic.findWornWearable(inv, i, wornWearables),
                         isAttached = InventoryActionLogic.isItemAttached(i, inv, wornAttachmentIds),
+                        callingCardFriendOnline = callingCardFriendOnline,
                         isMultiSelectMode = selectionState.isMultiSelectMode,
                         isSelected = i.id in selectionState.selectedIds,
                         isHighlighted = i.id == highlightedEntryId,

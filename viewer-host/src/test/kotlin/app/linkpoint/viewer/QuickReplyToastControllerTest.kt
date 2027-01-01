@@ -301,8 +301,7 @@ class QuickReplyToastControllerTest {
             canSendIm = { true },
             dispatch = { _, _, _, _ -> throw IllegalStateException("circuit closed") },
         )
-        assertTrue(transportResult is QuickReplySendFailure.TransportError)
-        assertEquals("circuit closed", (transportResult as QuickReplySendFailure.TransportError).detail)
+        assertEquals(QuickReplySendFailure.TransportError, transportResult)
 
         // Proactive availability helper matches offline / RLVa / missing target / available
         assertEquals(

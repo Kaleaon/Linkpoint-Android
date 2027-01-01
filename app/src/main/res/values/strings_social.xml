@@ -861,6 +861,7 @@
     <string name="social_profile_delete_pick_title">Delete Pick?</string>
     <string name="social_profile_err_fl_photo_uuid">Enter a valid First Life photo UUID or leave blank.</string>
     <string name="social_profile_err_sl_portrait_uuid">Enter a valid SL portrait UUID or leave blank.</string>
+    <string name="social_profile_error_offer_calling_card">Could not offer calling card</string>
     <string name="social_profile_error_save_notes">Could not save notes.</string>
     <string name="social_profile_error_save_profile">Could not save profile.</string>
     <string name="social_profile_error_send_friend_request">Could not send friend request.</string>
@@ -911,6 +912,7 @@
     <string name="social_profile_no_description">(No description)</string>
     <string name="social_profile_notes_private_hint">Private notes stored on the grid (visible only to you)</string>
     <string name="social_profile_notes_unsaved">Unsaved changes · visible only to you</string>
+    <string name="social_profile_offer_calling_card">Offer Calling Card</string>
     <string name="social_profile_pick_detail_failed">Could not load details for %1$s.</string>
     <string name="social_profile_pick_loading_details">Loading pick details…</string>
     <string name="social_profile_pick_tap_to_inspect">Tap to inspect location</string>
@@ -933,6 +935,7 @@
         <item quantity="other">%1$d shared groups</item>
     </plurals>
     <string name="social_profile_status_blocked_resident">Blocked %1$s.</string>
+    <string name="social_profile_status_calling_card_offered">Offered calling card to %1$s</string>
     <string name="social_profile_status_deleted_classified">Deleted classified.</string>
     <string name="social_profile_status_deleted_pick">Deleted pick.</string>
     <string name="social_profile_status_saved">Profile saved to grid.</string>
