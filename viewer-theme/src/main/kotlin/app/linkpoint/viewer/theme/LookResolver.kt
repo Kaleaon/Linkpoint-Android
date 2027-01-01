@@ -1176,7 +1176,10 @@ object LookResolver {
         layout: LayoutPack,
         adaptation: DesktopAdaptation,
     ): DesktopAdaptation {
-        if (!layout.collapsesToZeroCornerRadius || layout.look.card == CardStyle.CHAMFER) {
+        if (!layout.collapsesToZeroCornerRadius ||
+            layout.look.card == CardStyle.CHAMFER ||
+            layout.navChrome == NavChrome.WINAMP_CLASSIC
+        ) {
             return adaptation
         }
         val wc = adaptation.windowChrome
