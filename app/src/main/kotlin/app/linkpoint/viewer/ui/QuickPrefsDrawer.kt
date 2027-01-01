@@ -219,7 +219,7 @@ fun QuickPrefsDrawer(
                 ) {
                     Text(stringResource(R.string.world_quick_prefs_edit_reset))
                 }
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 ThemedButton(
                     onClick = { isEditMode = false },
                     variant = ThemedButtonVariant.PRIMARY,
@@ -1049,7 +1049,7 @@ private fun QuickPrefsLabelsSection(
                         disabled()
                     }
                 },
-            verticalArrangement = Arrangement.spacedBy(4.dp), // guardrail-allow-literal-spacing: compact nameplate mode header
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
         ) {
             ThemedSectionTitle(stringResource(R.string.world_quick_prefs_avatar_nameplates))
             if (labelsOverrideSummary != null) {
@@ -1314,13 +1314,23 @@ private fun QuickPrefsPhoneClockControl(
 ) {
     val clockDisplayMode by host.clockDisplayMode.collectAsStateWithLifecycle()
     val hudClock = LocalWorldHudClock.current
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     val clockNow = rememberLiveWorldHudClockInstant(hudClock)
-    val sltTimeText = clockNow.atZone(SecondLifeTime.ZONE).format(WORLD_HUD_CLOCK_FORMATTER)
-    val localTimeText = clockNow.atZone(hudClock.zone).format(WORLD_HUD_CLOCK_FORMATTER)
+    val sltTimeText = LocaleFormatters.format24HourClock(
+        instant = clockNow,
+        zoneId = SecondLifeTime.ZONE,
+        locale = activeLocale,
+    )
+    val localTimeText = LocaleFormatters.format24HourClock(
+        instant = clockNow,
+        zoneId = hudClock.zone,
+        locale = activeLocale,
+    )
     val dualTimeReadout = formatWorldHudClockChipLabel(
         instant = clockNow,
         clockDisplayMode = ClockDisplayMode.BOTH,
         localZone = hudClock.zone,
+        locale = activeLocale,
     )
     val modeLabel = clockDisplayModeLabel(clockDisplayMode)
     val clockCd = stringResource(R.string.world_hud_slt_clock_cd, sltTimeText, localTimeText)

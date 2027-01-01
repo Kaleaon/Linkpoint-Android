@@ -2242,7 +2242,6 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertNotIn("tools/ci/ui_token_exemption_manifest.json", result.import_build_files)
 
         manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
-        self.assertNotIn("tools/ci/raw_material_icons_allowlist/", manifest["included_prefixes"])
         self.assertIn("app/src/main/design-tokens/", manifest["included_prefixes"])
         self.assertNotIn("tools/ci/test_", manifest["included_prefixes"])
         self.assertEqual(

@@ -1007,7 +1007,6 @@ private fun ProfileHeroHeader(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                // guardrail-allow-literal-padding: avatar hero banner overlap offset
                 .padding(
                     start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
                     end = LocalLinkpointDensity.current.screenPadding,
@@ -1039,7 +1038,6 @@ private fun ProfileHeroHeader(
                     identityColumn(
                         Modifier
                             .weight(1f)
-                            // guardrail-allow-literal-padding: align resident name and status below the 158dp hero banner
                             .padding(
                                 top = portraitOverlap + LocalLinkpointDensity.current.rowVerticalPadding,
                                 bottom = LocalLinkpointDensity.current.rowVerticalPadding,
