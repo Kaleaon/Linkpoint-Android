@@ -624,12 +624,6 @@ internal fun GlesWorldRenderer.bindBucketItemMaterial(
             )
         }
         uploadKhrUniform(
-            GlesDrawShadowState.KHR_SLOT_BASE,
-            prog.uKhrBaseXformLoc,
-            prog.uKhrBaseRotLoc,
-            item.baseKhr,
-        )
-        uploadKhrUniform(
             GlesDrawShadowState.KHR_SLOT_NORMAL,
             prog.uKhrNormalXformLoc,
             prog.uKhrNormalRotLoc,
@@ -812,6 +806,12 @@ internal fun GlesWorldRenderer.bindBucketItemMaterial(
             GLES20.glUniform2f(uvRotLoc, item.cosRot, item.sinRot)
         }
     }
+    uploadKhrUniform(
+        GlesDrawShadowState.KHR_SLOT_BASE,
+        prog.uKhrBaseXformLoc,
+        prog.uKhrBaseRotLoc,
+        item.baseKhr,
+    )
     val texFlipLoc = prog.uTexFlipYLoc
     val texFlip = item.textureGlId != 0 && item.textureFlipY
     if (drawShadowState.shouldUploadTexFlipY(texFlipLoc, texFlip)) {

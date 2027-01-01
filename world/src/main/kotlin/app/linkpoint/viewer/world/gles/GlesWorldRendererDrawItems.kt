@@ -1965,19 +1965,5 @@ internal fun GlesWorldRenderer.uploadKhrUniform(
     rLoc: Int,
     khr: TextureTransform?,
 ) {
-    val ou = khr?.offsetU ?: 0f
-    val ov = khr?.offsetV ?: 0f
-    val su = khr?.scaleU ?: 1f
-    val sv = khr?.scaleV ?: 1f
-    if (drawShadowState.shouldUploadKhrXform(slot, xLoc, ou, ov, su, sv)) {
-        GLES20.glUniform4f(xLoc, ou, ov, su, sv)
-    }
-    val rot = khr?.rotation ?: 0f
-    if (drawShadowState.shouldUploadKhrRot(slot, rLoc, rot)) {
-        if (rot != 0f) {
-            GLES20.glUniform2f(rLoc, cos(rot), sin(rot))
-        } else {
-            GLES20.glUniform2f(rLoc, 1f, 0f)
-        }
-    }
+    uploadKhrUniformWith(drawShadowState, slot, xLoc, rLoc, khr, GLES20::glUniform4f, GLES20::glUniform2f)
 }

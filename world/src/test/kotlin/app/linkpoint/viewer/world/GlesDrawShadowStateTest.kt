@@ -9,6 +9,7 @@ import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.buildGlesSunShadowLightView
 import app.linkpoint.viewer.world.gles.isTerrainChunkInGlesSunShadowVolume
+import app.linkpoint.viewer.world.gles.uploadKhrUniformWith
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -1251,5 +1252,99 @@ class GlesDrawShadowStateTest {
         // reset() forces re-upload.
         state.reset()
         assertTrue(state.shouldUploadExtChannelParams(42, 0f, 0f, 1f, diffuseTransmissionMask = 0f))
+    }
+
+    @Test
+    fun uploadKhrUniformWithHandlesNullNonNullNegativeLocationsAndReset() {
+        val state = GlesDrawShadowState()
+        val xformUploads = mutableListOf<FloatArray>()
+        val rotUploads = mutableListOf<Pair<Float, Float>>()
+        val record4f: (Int, Float, Float, Float, Float) -> Unit = { loc, x, y, z, w ->
+            xformUploads += floatArrayOf(loc.toFloat(), x, y, z, w)
+        }
+        val record2f: (Int, Float, Float) -> Unit = { loc, x, y ->
+            assertEquals(12, loc)
+            rotUploads += x to y
+        }
+
+        // Negative locations skip all GL uploads without poisoning shadow state.
+        uploadKhrUniformWith(
+            drawShadowState = state,
+            slot = GlesDrawShadowState.KHR_SLOT_BASE,
+            xLoc = -1,
+            rLoc = -1,
+            khr = null,
+            glUniform4f = record4f,
+            glUniform2f = record2f,
+        )
+        assertTrue(xformUploads.isEmpty())
+        assertTrue(rotUploads.isEmpty())
+
+        // Null baseKhr uploads identity transform (0, 0, 1, 1) and identity rotation (1, 0).
+        uploadKhrUniformWith(
+            drawShadowState = state,
+            slot = GlesDrawShadowState.KHR_SLOT_BASE,
+            xLoc = 11,
+            rLoc = 12,
+            khr = null,
+            glUniform4f = record4f,
+            glUniform2f = record2f,
+        )
+        assertEquals(1, xformUploads.size)
+        assertEquals(11f, xformUploads[0][0], 0f)
+        assertEquals(0f, xformUploads[0][1], 0f)
+        assertEquals(0f, xformUploads[0][2], 0f)
+        assertEquals(1f, xformUploads[0][3], 0f)
+        assertEquals(1f, xformUploads[0][4], 0f)
+        assertEquals(1, rotUploads.size)
+        assertEquals(1f, rotUploads[0].first, 0f)
+        assertEquals(0f, rotUploads[0].second, 0f)
+
+        // Repeated null baseKhr is deduplicated by shadow state.
+        uploadKhrUniformWith(
+            drawShadowState = state,
+            slot = GlesDrawShadowState.KHR_SLOT_BASE,
+            xLoc = 11,
+            rLoc = 12,
+            khr = null,
+            glUniform4f = record4f,
+            glUniform2f = record2f,
+        )
+        assertEquals(1, xformUploads.size)
+        assertEquals(1, rotUploads.size)
+
+        // Non-null baseKhr uploads custom offset/scale and cos/sin rotation.
+        val custom = TextureTransform(offsetU = 0.25f, offsetV = -0.5f, scaleU = 2f, scaleV = 3f, rotation = 0.75f)
+        uploadKhrUniformWith(
+            drawShadowState = state,
+            slot = GlesDrawShadowState.KHR_SLOT_BASE,
+            xLoc = 11,
+            rLoc = 12,
+            khr = custom,
+            glUniform4f = record4f,
+            glUniform2f = record2f,
+        )
+        assertEquals(2, xformUploads.size)
+        assertEquals(0.25f, xformUploads[1][1], 0f)
+        assertEquals(-0.5f, xformUploads[1][2], 0f)
+        assertEquals(2f, xformUploads[1][3], 0f)
+        assertEquals(3f, xformUploads[1][4], 0f)
+        assertEquals(2, rotUploads.size)
+        assertEquals(cos(0.75f), rotUploads[1].first, 1e-6f)
+        assertEquals(sin(0.75f), rotUploads[1].second, 1e-6f)
+
+        // Program switch (reset) invalidates cached KHR_SLOT_BASE state and re-uploads.
+        state.reset()
+        uploadKhrUniformWith(
+            drawShadowState = state,
+            slot = GlesDrawShadowState.KHR_SLOT_BASE,
+            xLoc = 11,
+            rLoc = 12,
+            khr = custom,
+            glUniform4f = record4f,
+            glUniform2f = record2f,
+        )
+        assertEquals(3, xformUploads.size)
+        assertEquals(3, rotUploads.size)
     }
 }
