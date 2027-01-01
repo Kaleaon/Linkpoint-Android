@@ -685,15 +685,42 @@ class GlesExtendedPbrTest {
         assertEquals(GlesShaderProgramId.PRIM_LIT_EXT, instBatch.programId)
         assertEquals(2, instBatch.instanceCount)
 
-        // GlesLitExtShaders samples uSheenMap for diffuse transmission masks 1, 2, 3 when uExtChannelParams.w > 0.5 && uExtChannelParams.y <= 0.5.
-        val extShader = GlesShaderCatalog.shaderPair(GlesShaderProgramId.PRIM_LIT_EXT, useEs3 = true, profile = GlesShaderProfile.STANDARD)
-        assertTrue(extShader.fragmentSource.contains("uExtChannelParams.y <= 0.5 && uExtChannelParams.w > 0.5"))
-        assertTrue(extShader.fragmentSource.contains("float dtMask = floor(uExtChannelParams.w + 0.5);"))
-        assertTrue(extShader.fragmentSource.contains("if (mod(dtMask, 2.0) > 0.5)"))
-        assertTrue(extShader.fragmentSource.contains("if (dtMask >= 1.5)"))
-        assertTrue(extShader.fragmentSource.contains("sssThickness *= clamp(dtTex.a, 0.0, 1.0);"))
-        assertTrue(extShader.fragmentSource.contains("sssColor *= dtRgb;"))
-        assertTrue(extShader.fragmentSource.contains("uExtChannelParams.y > 0.5"))
+        // GlesLitExtShaders samples uSheenMap for diffuse transmission masks 1, 2, 3 when uExtChannelParams.w > 0.5 && uExtChannelParams.y <= 0.5,
+        // modulates linear transmission with inverted sssThickness polarity, and unifies hasSss guards across sun, point, and spot-projector paths.
+        val extShaders = listOf(
+            GlesShaderCatalog.shaderPair(GlesShaderProgramId.PRIM_LIT_EXT, useEs3 = true, profile = GlesShaderProfile.STANDARD),
+            GlesShaderCatalog.shaderPair(GlesShaderProgramId.RIGGED_MESH_EXT, useEs3 = true, profile = GlesShaderProfile.STANDARD),
+        )
+        for (extShader in extShaders) {
+            val frag = extShader.fragmentSource
+            assertTrue(frag.contains("uExtChannelParams.y <= 0.5 && uExtChannelParams.w > 0.5"))
+            assertTrue(frag.contains("float dtMask = floor(uExtChannelParams.w + 0.5);"))
+            assertTrue(frag.contains("if (mod(dtMask, 2.0) > 0.5)"))
+            assertTrue(frag.contains("if (dtMask >= 1.5)"))
+            assertTrue(frag.contains("bool hasSss = sssThickness > 0.001 || uSubsurfaceParams.y > 0.001;"))
+            assertTrue(frag.contains("float effectiveTransmission = (1.0 - sssThickness) * clamp(dtTex.a, 0.0, 1.0);"))
+            assertTrue(frag.contains("sssThickness = clamp(1.0 - effectiveTransmission, 0.0, 1.0);"))
+            assertTrue(frag.contains("hasSss = hasSss && effectiveTransmission > 0.001;"))
+            assertFalse(frag.contains("sssThickness *= clamp(dtTex.a, 0.0, 1.0);"))
+            assertFalse(frag.contains("uSubsurfaceParams.y > 0.001 && uExtChannelParams.w <= 0.5"))
+            assertTrue(frag.contains("sssColor *= dtRgb;"))
+            assertTrue(frag.contains("uExtChannelParams.y > 0.5"))
+
+            // Spot-projector helper receives hasSss and guards subsurface with if (hasSss) instead of sssThickness > 0.001.
+            val spotStart = frag.indexOf("vec3 evalSpotProjectorsPbrExt(")
+            val mainStart = frag.indexOf("void main()")
+            assertTrue(spotStart >= 0 && mainStart > spotStart)
+            val spotHelper = frag.substring(spotStart, mainStart)
+            val mainBody = frag.substring(mainStart)
+            assertTrue(spotHelper.contains("bool hasSss,"))
+            assertTrue(spotHelper.contains("if (hasSss)"))
+            assertFalse(spotHelper.contains("if (sssThickness > 0.001)"))
+            assertTrue(mainBody.contains("evalSpotProjectorsPbrExt("))
+            assertTrue(Regex("""sheenMax,\s+hasSss,\s+sssThickness,""").containsMatchIn(mainBody))
+            // Sun and point-light loops both guard evalSkinSubsurface with if (hasSss).
+            val mainHasSssMatches = Regex("""if\s*\(\s*hasSss\s*\)""").findAll(mainBody).count()
+            assertEquals(2, mainHasSssMatches)
+        }
 
         // DrawListTextures binds pendingDiffuseTransmissionChannelMask on shared sheen slot and scrubs on eviction.
         val pendingDtItem = drawItem(

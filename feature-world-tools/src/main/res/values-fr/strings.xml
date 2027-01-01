@@ -774,6 +774,7 @@
     <string name="offline_outbox_sync_error_build_fee_approval_required">Les frais dépassent votre plafond L$ approuvé. Modifiez l\'élément pour approuver.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Les frais d\'envoi (L$%1$d) dépassent votre plafond L$ approuvé. Modifiez l\'élément en file d\'attente pour approuver.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">Impossible de lire le fichier .pfs en file.</string>
+    <string name="offline_outbox_sync_error_build_in_place_approval_required">Les mises à jour sur place des prims existants nécessitent une autorisation. Ouvrez Modifier pour les autoriser, puis réessayez.</string>
     <string name="offline_outbox_sync_error_build_interrupted">Synchronisation interrompue. Réessayez pour reprendre sans dupliquer les prims.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">Les droits de parcelle, le Land Impact ou RLVa bloquent cette construction.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">Vous n\'êtes pas dans la région cible de cette construction.</string>
