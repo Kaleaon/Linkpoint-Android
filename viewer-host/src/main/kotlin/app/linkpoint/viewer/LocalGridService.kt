@@ -478,7 +478,7 @@ object LocalGridRuntime {
         val rawResult = store.openWithRecovery(
             limits = tierDefaults.pfsReadLimits,
         )
-        val replayed = StudioProjectStore.replayJournalEntries(
+        val replayed = store.replayJournalEntries(
             project = rawResult.project,
             entries = rawResult.replayedJournalEntries,
             defaultProjectName = LocalGridServer.REGION_NAME,
