@@ -1255,6 +1255,7 @@ internal interface FilamentBuildStudioTrimHost<T : Any> {
     fun onBeforeDestroyTexture(texture: T)
     fun destroyTexture(texture: T)
     fun trimMaterials(aggressive: Boolean)
+    fun clearPostFlushGpuCaches() = Unit
     fun reclaimRetiredMaterials()
     fun clearStagingPool()
     fun clearSessionCaches() = Unit
@@ -1276,6 +1277,7 @@ internal class FilamentEngineBuildStudioTrimHost(
     private val textureLoadQueue: BuildStudioTextureLoadQueue,
     private val onCancelTextureLoadJobs: () -> Unit,
     private val onClearSceneGeometry: () -> Unit,
+    private val onClearPostFlushGpuCaches: () -> Unit = {},
     private val onReclaimRetiredMaterials: () -> Unit,
     private val onClearSessionCaches: () -> Unit = {},
     private val onMarkSceneGeometryDirty: () -> Unit,
@@ -1308,6 +1310,8 @@ internal class FilamentEngineBuildStudioTrimHost(
     override fun trimMaterials(aggressive: Boolean) {
         materialsProvider()?.trimCaches(aggressive = aggressive)
     }
+
+    override fun clearPostFlushGpuCaches() = onClearPostFlushGpuCaches()
 
     override fun reclaimRetiredMaterials() = onReclaimRetiredMaterials()
 
@@ -1351,6 +1355,7 @@ internal class BuildStudioTrimCoordinator<T : Any>(
             onBeforeDestroyTexture = host::onBeforeDestroyTexture,
             destroyTexture = host::destroyTexture,
         )
+        host.clearPostFlushGpuCaches()
         host.trimMaterials(aggressive = aggressive)
         host.reclaimRetiredMaterials()
         host.clearStagingPool()
@@ -1426,6 +1431,7 @@ internal class BuildStudioTrimCoordinator<T : Any>(
                 onBeforeDestroyTexture = host::onBeforeDestroyTexture,
                 destroyTexture = host::destroyTexture,
             )
+            host.clearPostFlushGpuCaches()
             host.trimMaterials(aggressive = false)
             host.reclaimRetiredMaterials()
             host.clearStagingPool()

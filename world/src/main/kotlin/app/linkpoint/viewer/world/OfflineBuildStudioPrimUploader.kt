@@ -887,6 +887,7 @@ internal fun OfflineBuildStudioRenderer.scheduleSplitExtendedPbrPacks(allowLitRe
                 }
             }
             if (uploadedAny) {
+                reclaimUnusedRetiredMaterials()
                 sceneGeometryDirty = true
                 framePacer.markDirty(started = started, destroyed = destroyed)
             }

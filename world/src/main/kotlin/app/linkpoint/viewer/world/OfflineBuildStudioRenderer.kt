@@ -252,8 +252,10 @@ class OfflineBuildStudioRenderer(
     internal val stagingBufferPool = DressingRoomStagingBufferPool()
     internal val uploadedTextures = DressingRoomTextureCache<Texture>(supportsSrgbTextureUpload)
     internal val textureBudgetController = BuildStudioTextureBudgetController(uploadedTextures)
+    internal val textureDestroyer: FilamentTextureDestroyer = FilamentTextureDestroyer(engine)
     internal val splitClearcoatGpuCache: FilamentSplitClearcoatCache = FilamentSplitClearcoatCache(
         engine = engine,
+        textureDestroyer = textureDestroyer,
         maxEntries = memoryBudgetProfile.gpuSplitClearcoatCacheEntries,
         maxBytes = memoryBudgetProfile.gpuSplitClearcoatCacheBytes,
     ).apply {
@@ -262,6 +264,7 @@ class OfflineBuildStudioRenderer(
     internal val splitSheenGpuCache: FilamentSplitSheenCache = FilamentSplitSheenCache(
         engine = engine,
         supportsSrgb8A8 = supportsSrgbTextureUpload,
+        textureDestroyer = textureDestroyer,
         maxEntries = memoryBudgetProfile.gpuSplitSheenCacheEntries,
         maxBytes = memoryBudgetProfile.gpuSplitSheenCacheBytes,
     ).apply {
@@ -723,6 +726,7 @@ class OfflineBuildStudioRenderer(
             splitSheenGpuCache.clear()
             attemptedSplitClearcoatKeys.clear()
             attemptedSplitSheenKeys.clear()
+            reclaimUnusedRetiredMaterials()
         } else {
             scheduleExtendedPbrMaterialAttachment()
         }
@@ -762,12 +766,15 @@ class OfflineBuildStudioRenderer(
             clearPrimScene()
             scene?.let { arrayGhostOverlayRenderer.clearGpuResources(engine, it) }
         },
-        onReclaimRetiredMaterials = ::reclaimUnusedRetiredMaterials,
-        onClearSessionCaches = {
+        onClearPostFlushGpuCaches = {
             splitClearcoatGpuCache.clear()
             splitSheenGpuCache.clear()
             attemptedSplitClearcoatKeys.clear()
             attemptedSplitSheenKeys.clear()
+            textureDestroyer.flushAll()
+        },
+        onReclaimRetiredMaterials = ::reclaimUnusedRetiredMaterials,
+        onClearSessionCaches = {
             session.clearCaches()
             this.assetResolver.clearAll()
         },
@@ -1107,6 +1114,7 @@ class OfflineBuildStudioRenderer(
                     )?.let(activeRenderer::setPresentationTime)
                     activeRenderer.render(activeView)
                     activeRenderer.endFrame()
+                    textureDestroyer.onFrameCompleted()
                     val workNanos = (System.nanoTime() - workStartNs).coerceAtLeast(1L)
                     performanceHintController.reportActualWorkDuration(
                         totalDurationNanos = workNanos,
@@ -1311,6 +1319,7 @@ class OfflineBuildStudioRenderer(
                     splitClearcoatGpuCache.destroy()
                     splitSheenGpuCache.onBeforeDestroyTexture = null
                     splitSheenGpuCache.destroy()
+                    textureDestroyer.flushAll()
                     attemptedSplitClearcoatKeys.clear()
                     attemptedSplitSheenKeys.clear()
                     val _ = textureBudgetController.evictAll(

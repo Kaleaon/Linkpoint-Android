@@ -7031,4 +7031,155 @@ class OfflineBuildStudioRendererTest {
             events,
         )
     }
+
+    @Test
+    fun postFlushGpuCacheHookRunsOnlyAfterSuccessfulFlushAndBeforeReclaimRetiredMaterials() {
+        val cache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val controller = BuildStudioTextureBudgetController(cache)
+        val coordinator = BuildStudioTrimCoordinator(controller)
+
+        val texId = UUID.randomUUID()
+        val texData = TextureData(
+            width = 16,
+            height = 16,
+            hasAlpha = false,
+            levels = listOf(ByteArray(16 * 16 * 4)),
+            isFullyTransparent = false,
+            isTopDown = true,
+        )
+        assertEquals(
+            1,
+            controller.commitDecodedTextures(
+                decoded = mapOf(texId to texData),
+                deviceTier = DeviceTier.STANDARD,
+            ) { _, _ -> "gpu-tex" },
+        )
+
+        var flushSucceeds = false
+        val events = ArrayList<String>()
+        val host = object : FilamentBuildStudioTrimHost<String> {
+            override fun cancelTextureLoad() {
+                events += "cancelLoad"
+            }
+
+            override fun clearSceneGeometry() {
+                events += "clearScene"
+            }
+
+            override fun flushAndWait(reason: String): Boolean {
+                events += "flush:$flushSucceeds"
+                return flushSucceeds
+            }
+
+            override fun onBeforeDestroyTexture(texture: String) {
+                events += "unbind:$texture"
+            }
+
+            override fun destroyTexture(texture: String) {
+                events += "destroy:$texture"
+            }
+
+            override fun trimMaterials(aggressive: Boolean) {
+                events += "trimMaterials:$aggressive"
+            }
+
+            override fun clearPostFlushGpuCaches() {
+                events += "clearPostFlushGpuCaches"
+            }
+
+            override fun reclaimRetiredMaterials() {
+                events += "reclaimRetired"
+            }
+
+            override fun clearStagingPool() {
+                events += "clearStagingPool"
+            }
+
+            override fun clearSessionCaches() {
+                events += "clearSessionCaches"
+            }
+
+            override fun releaseScratchBuffers() {
+                events += "releaseScratchBuffers"
+            }
+
+            override fun markSceneGeometryDirty() {
+                events += "markDirty"
+            }
+
+            override fun requestPostDrainFrame(fromStoppedHandler: Boolean) {
+                events += "requestFrame"
+            }
+        }
+
+        // 1. Normal trim flush timeout: CPU session caches clear, but post-flush GPU caches do NOT.
+        val timedOutTrim = coordinator.executeNormalTrim(host = host)
+        assertFalse(timedOutTrim.completed)
+        assertEquals(0, timedOutTrim.evictedTextures)
+        assertFalse("clearPostFlushGpuCaches" in events)
+        assertTrue("clearSessionCaches" in events)
+
+        // 2. Normal trim after flush succeeds: clearPostFlushGpuCaches runs after flush and before reclaimRetiredMaterials.
+        events.clear()
+        flushSucceeds = true
+        val completedTrim = coordinator.executeNormalTrim(host = host)
+        assertTrue(completedTrim.completed)
+        assertEquals(1, completedTrim.evictedTextures)
+        val trimFlushIdx = events.indexOf("flush:true")
+        val trimPostFlushIdx = events.indexOf("clearPostFlushGpuCaches")
+        val trimReclaimIdx = events.indexOf("reclaimRetired")
+        assertTrue(trimFlushIdx in 0 until trimPostFlushIdx)
+        assertTrue(trimPostFlushIdx < trimReclaimIdx)
+
+        // Re-populate texture for GPU cache flush checks.
+        assertEquals(
+            1,
+            controller.commitDecodedTextures(
+                decoded = mapOf(texId to texData),
+                deviceTier = DeviceTier.STANDARD,
+            ) { _, _ -> "gpu-tex-2" },
+        )
+
+        // 3. Texture GPU cache flush timeout: skips clearPostFlushGpuCaches while still clearing CPU session caches.
+        events.clear()
+        flushSucceeds = false
+        val timedOutFlush = coordinator.executeGpuCacheFlush(
+            flushTextures = true,
+            flushGeometry = true,
+            host = host,
+        )
+        assertFalse(timedOutFlush.completed)
+        assertFalse("clearPostFlushGpuCaches" in events)
+        assertTrue("clearSessionCaches" in events)
+
+        // 4. Geometry-only flush: skips flushAndWait and clearPostFlushGpuCaches, but clears session caches and reclaims retired materials.
+        events.clear()
+        val geometryOnly = coordinator.executeGpuCacheFlush(
+            flushTextures = false,
+            flushGeometry = true,
+            host = host,
+        )
+        assertTrue(geometryOnly.completed)
+        assertEquals(0, geometryOnly.evictedTextures)
+        assertFalse(events.any { it.startsWith("flush:") })
+        assertFalse("clearPostFlushGpuCaches" in events)
+        assertTrue("reclaimRetired" in events)
+        assertTrue("clearSessionCaches" in events)
+
+        // 5. Texture GPU cache flush retry after flush succeeds: clearPostFlushGpuCaches runs after flush and before reclaimRetiredMaterials.
+        events.clear()
+        flushSucceeds = true
+        val completedFlush = coordinator.executeGpuCacheFlush(
+            flushTextures = true,
+            flushGeometry = true,
+            host = host,
+        )
+        assertTrue(completedFlush.completed)
+        assertEquals(1, completedFlush.evictedTextures)
+        val flushIdx = events.indexOf("flush:true")
+        val postFlushIdx = events.indexOf("clearPostFlushGpuCaches")
+        val reclaimIdx = events.indexOf("reclaimRetired")
+        assertTrue(flushIdx in 0 until postFlushIdx)
+        assertTrue(postFlushIdx < reclaimIdx)
+    }
 }
