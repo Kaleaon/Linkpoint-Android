@@ -1379,7 +1379,7 @@ private fun LslScriptEditorCodePane(
                         Icon(
                             imageVector = LinkpointIcons.Action.Refresh,
                             contentDescription = null,
-                            modifier = Modifier.padding(end = 6.dp),
+                            modifier = Modifier.padding(end = LocalLinkpointDensity.current.compactSpacing),
                         )
                         Text(stringResource(R.string.world_lsl_script_editor_retry))
                     }

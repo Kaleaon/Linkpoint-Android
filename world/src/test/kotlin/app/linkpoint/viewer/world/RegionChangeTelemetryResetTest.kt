@@ -309,8 +309,7 @@ class RegionChangeTelemetryResetTest {
         assertEquals(1, frameTelemetry.snapshot().sampleCount)
         assertEquals(2L, skipFrameStats.totalCount)
 
-        val delegate = WorldRendererFrameLoopDelegate(renderer)
-        delegate.start()
+        renderer.start()
         assertEquals(0, frameTelemetry.snapshot().sampleCount)
         assertEquals(0L, skipFrameStats.totalCount)
         assertTrue(renderer.started)

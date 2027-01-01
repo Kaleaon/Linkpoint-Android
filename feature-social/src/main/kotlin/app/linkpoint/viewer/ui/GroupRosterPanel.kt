@@ -626,7 +626,7 @@ fun GroupRosterPanel(
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = 4.dp),
+                                                .padding(horizontal = LocalLinkpointDensity.current.microSpacing),
                                             contentAlignment = Alignment.CenterEnd,
                                         ) {
                                             participantActions()
