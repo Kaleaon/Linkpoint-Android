@@ -70,7 +70,10 @@ private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
     val initialEmptyFolderVisibility = remember(host) { EmptyFolderVisibility.fromPrefValue(host.prefs.inventoryEmptyFolderVisibility) }
     var lastFailedRefreshFolderId by remember { mutableStateOf<UUID?>(null) }
     val notecardEditorModeSaver = remember(host) {
-        notecardEditModeSaver { itemId -> host.session.inventory.value.findItem(itemId) }
+        notecardEditModeSaver(
+            findItem = { itemId -> host.session.inventory.value.findItem(itemId) },
+            sessionCache = host.notecardEditorSessions,
+        )
     }
     var notecardEditorMode by rememberSaveable(stateSaver = notecardEditorModeSaver) {
         mutableStateOf<NotecardEditMode?>(null)
@@ -1559,6 +1562,7 @@ private fun InventoryScreenBodyHost(
                 bulkCaps = bulkCaps,
                 quickRecentItems = quickRecentItems,
                 activeSubView = activeSubView,
+                showInlineTabs = showInlineTabs,
                 clearActiveSelection = clearActiveSelection,
                 clearSearchAndFilters = clearSearchAndFilters,
                 onPasteClipboard = onPasteClipboard,

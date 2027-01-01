@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -55,6 +56,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -70,6 +72,9 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.hasSavedPassword
 import app.linkpoint.viewer.data.inventoryLayoutModeOverride
+import app.linkpoint.viewer.enterGuestHandoffMode
+import app.linkpoint.viewer.exitGuestHandoffModeVerified
+import app.linkpoint.viewer.guestHandoffState
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.localizedShortLabel
@@ -77,6 +82,7 @@ import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.security.GateDecision
+import app.linkpoint.viewer.security.GuestHandoffEntryResult
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
@@ -315,12 +321,65 @@ internal fun HeaderActionIcons(
         }
     val rootContext = LocalContext.current
     val effectiveOnOpenSettings = onOpenSettings ?: host?.let { activeHost -> { activeHost.openSettingsRequested.value = true } }
+    val guestHandoffActive = if (host != null) {
+        val guestHandoffState by host.guestHandoffState.collectAsStateWithLifecycle()
+        guestHandoffState.active
+    } else {
+        false
+    }
+    LaunchedEffect(guestHandoffActive) {
+        if (guestHandoffActive && showAccountHub) {
+            setShowAccountHub(false)
+        }
+    }
 
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides actionMinSize) {
         // Active safety status pills (only rendered while explicitly enabled)
         if (host != null) {
+            if (guestHandoffActive) {
+                val unlockPromptTitle = stringResource(R.string.guest_handoff_unlock_prompt_title)
+                val unlockPromptSubtitle = stringResource(R.string.guest_handoff_unlock_prompt_subtitle)
+                val unlockCancelledMessage = stringResource(R.string.guest_handoff_unlock_cancelled)
+                val unlockFailedMessage = stringResource(R.string.guest_handoff_unlock_failed)
+                val unavailableMessage = stringResource(R.string.guest_handoff_unavailable_notice)
+                GuestHandoffHeaderPill(
+                    compact = compactStatusPills,
+                    onClick = {
+                        val currentCapability = BiometricGate.capability(rootContext)
+                        BiometricGatePolicy.dispatchGuestHandoffExit(
+                            guestHandoffActive = true,
+                            capability = currentCapability,
+                            prompt = { onResult ->
+                                BiometricGate.authenticate(
+                                    context = rootContext,
+                                    title = unlockPromptTitle,
+                                    subtitle = unlockPromptSubtitle,
+                                    onResult = onResult,
+                                )
+                            },
+                            onUnlocked = {
+                                host.exitGuestHandoffModeVerified()
+                            },
+                            onDenied = { reason ->
+                                val message = when (reason) {
+                                    BiometricAuthResult.Cancelled -> unlockCancelledMessage
+                                    is BiometricAuthResult.NotAvailable -> unavailableMessage
+                                    is BiometricAuthResult.Failed -> unlockFailedMessage
+                                    BiometricAuthResult.Succeeded -> null
+                                }
+                                if (!message.isNullOrBlank()) {
+                                    val _ = coroutineScope.launch {
+                                        val _ = resolvedSnack?.showSnackbar(message)
+                                    }
+                                }
+                            },
+                        )
+                    },
+                    modifier = Modifier.padding(end = 2.dp),
+                )
+            }
             val pocketModeEnabled by host.pocketModeEnabled.collectAsStateWithLifecycle()
-            if (pocketModeEnabled && slotVisibility.showPocketModePill) {
+            if (!guestHandoffActive && pocketModeEnabled && slotVisibility.showPocketModePill) {
                 PocketModeHeaderPill(
                     compact = compactStatusPills,
                     onClick = {
@@ -332,6 +391,7 @@ internal fun HeaderActionIcons(
             val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
             if (privacyShield.isActive && slotVisibility.showPrivacyShieldPill) {
                 val recordingLockedMessage = stringResource(R.string.privacy_shield_topbar_recording_locked_snackbar)
+                val guestHandoffLockedMessage = stringResource(R.string.guest_handoff_privacy_shield_locked_snackbar)
                 PrivacyShieldHeaderPill(
                     privacyShield = privacyShield,
                     compact = compactStatusPills,
@@ -344,6 +404,12 @@ internal fun HeaderActionIcons(
                             PrivacyShieldPolicy.HeaderTapOutcome.SHOW_RECORDING_LOCKED_NOTICE -> {
                                 val _ = coroutineScope.launch {
                                     val _ = resolvedSnack?.showSnackbar(recordingLockedMessage)
+                                }
+                            }
+
+                            PrivacyShieldPolicy.HeaderTapOutcome.SHOW_GUEST_HANDOFF_LOCKED_NOTICE -> {
+                                val _ = coroutineScope.launch {
+                                    val _ = resolvedSnack?.showSnackbar(guestHandoffLockedMessage)
                                 }
                             }
 
@@ -499,7 +565,7 @@ internal fun HeaderActionIcons(
         }
 
         // Slot 2: Notification Center Bell with unread badge across all shells and widths
-        if (host != null && slotVisibility.showNotificationsButton) {
+        if (host != null && !guestHandoffActive && slotVisibility.showNotificationsButton) {
             NotificationBellButton(
                 host = host,
                 onClick = host::openNotificationDrawer,
@@ -509,7 +575,7 @@ internal fun HeaderActionIcons(
         }
 
         // Slot 3: Unified Account & Overflow Hub (Balance, Appearance, Profile, Presence, TP History, Alts, Settings, Log Out)
-        if (slotVisibility.showAccountHubButton) {
+        if (!guestHandoffActive && slotVisibility.showAccountHubButton) {
             ThemedIconButton(
                 onClick = { setShowAccountHub(true) },
                 colors = retroActionColors,
@@ -722,6 +788,41 @@ internal fun HeaderActionIcons(
                         modifier = Modifier.testTag("account_hub_pocket_mode_switch"),
                     )
 
+                    // Guest Handoff Mode quick entry (<= 2 taps from any foreground tab)
+                    val guestUnavailableNotice = stringResource(R.string.guest_handoff_unavailable_notice)
+                    ThemedButton(
+                        onClick = {
+                            val currentCapability = BiometricGate.capability(rootContext)
+                            setShowAccountHub(false)
+                            when (host.enterGuestHandoffMode(currentCapability)) {
+                                GuestHandoffEntryResult.Entered -> Unit
+
+                                is GuestHandoffEntryResult.BlockedUnavailable -> {
+                                    val _ = coroutineScope.launch {
+                                        val _ = resolvedSnack?.showSnackbar(guestUnavailableNotice)
+                                    }
+                                }
+                            }
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("account_hub_guest_handoff_button"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.System.Locked,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                        Text(
+                            text = stringResource(R.string.guest_handoff_start_button),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
                     // Teleport History (only shown when Back/Forward is available)
                     val teleportHistory by host.session.teleportHistory.collectAsStateWithLifecycle()
                     if (teleportHistory.canGoBack || teleportHistory.canGoForward) {
@@ -922,6 +1023,8 @@ internal fun HeaderActionIcons(
                     is GateDecision.FallbackUnavailable,
                     -> host.promoteCompanionToPrimary(profile, biometricVerified = true)
 
+                    GateDecision.BlockedByGuestHandoff -> Unit
+
                     GateDecision.RequirePrompt -> {
                         BiometricGate.authenticate(
                             context = rootContext,
@@ -955,6 +1058,8 @@ internal fun HeaderActionIcons(
                     GateDecision.AllowDirectly,
                     is GateDecision.FallbackUnavailable,
                     -> onResult(host.reconnectCompanionAccount(profile))
+
+                    GateDecision.BlockedByGuestHandoff -> Unit
 
                     GateDecision.RequirePrompt -> {
                         BiometricGate.authenticate(
@@ -1328,7 +1433,7 @@ internal fun SubViewBarHost(
 ) {
     if (screenKey == null || !ScreenSubViewRegistry.hasLiveShellConsumer(screenKey)) return
     val isHostedByLcarsRail = LocalLcarsRailHostedSubViewKey.current == screenKey
-    if (hideOnLcars && isHostedByLcarsRail) return
+    val suppressSegmentedBarForLcarsRail = hideOnLcars && isHostedByLcarsRail
     val resolved = rememberResolvedSubViewState(host = host, screenKey = screenKey) ?: return
 
     val isInventoryScreen = screenKey.equals(ScreenSubViewRegistry.SCREEN_INVENTORY, ignoreCase = true)
@@ -1435,87 +1540,108 @@ internal fun SubViewBarHost(
 
         else -> null
     }
+    if (suppressSegmentedBarForLcarsRail && effectiveTrailingContent == null) return
     val renderBar: @Composable () -> Unit = {
         ResponsiveReadingChromeContainer(
             modifier = clampedModifier,
             widthPolicy = widthPolicy,
             maxWidth = Dp.Unspecified,
         ) {
-            ThemedSegmentedSubViewBar(
-                entries = resolved.entries,
-                selectedId = resolved.selectedId,
-                onSelect = resolved.onSelect,
-                hideOnLcars = hideOnLcars && isHostedByLcarsRail,
-                compact = compact,
-                labelProvider = { entry ->
-                    entry.labelRes?.let { stringResource(it) } ?: entry.label
-                },
-                badgeCountProvider = resolved::badgeCount,
-                badgeTagProvider = { entry ->
-                    when (screenKey) {
-                        ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
-                            "local" -> "chat_tab_local_badge"
-                            "im" -> "chat_tab_messages_badge"
-                            else -> "chat_tab_groups_badge"
+            if (suppressSegmentedBarForLcarsRail) {
+                val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("subview_rail_hosted_trailing_bar"),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .padding(horizontal = spacing)
+                            .testTag("themed_segmented_subview_bar_trailing"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(spacing / 2),
+                        content = checkNotNull(effectiveTrailingContent),
+                    )
+                }
+            } else {
+                ThemedSegmentedSubViewBar(
+                    entries = resolved.entries,
+                    selectedId = resolved.selectedId,
+                    onSelect = resolved.onSelect,
+                    hideOnLcars = false,
+                    compact = compact,
+                    labelProvider = { entry ->
+                        entry.labelRes?.let { stringResource(it) } ?: entry.label
+                    },
+                    badgeCountProvider = resolved::badgeCount,
+                    badgeTagProvider = { entry ->
+                        when (screenKey) {
+                            ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
+                                "local" -> "chat_tab_local_badge"
+                                "im" -> "chat_tab_messages_badge"
+                                else -> "chat_tab_groups_badge"
+                            }
+
+                            ScreenSubViewRegistry.SCREEN_INVENTORY -> if (entry.id == "inbox") {
+                                "inventory_tab_inbox_badge"
+                            } else {
+                                null
+                            }
+
+                            else -> null
                         }
+                    },
+                    testTagProvider = { entry ->
+                        when (screenKey) {
+                            ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
+                                "local" -> "chat_tab_local"
+                                "im" -> "chat_tab_messages"
+                                else -> "chat_tab_groups"
+                            }
 
-                        ScreenSubViewRegistry.SCREEN_INVENTORY -> if (entry.id == "inbox") {
-                            "inventory_tab_inbox_badge"
-                        } else {
-                            null
+                            ScreenSubViewRegistry.SCREEN_PEOPLE -> "people_tab_${entry.id}"
+
+                            ScreenSubViewRegistry.SCREEN_CONTACTS -> "contacts_tab_${entry.id}"
+
+                            ScreenSubViewRegistry.SCREEN_RADAR -> "radar_tab_${entry.id}"
+
+                            ScreenSubViewRegistry.SCREEN_MAP -> "map_tab_${entry.id}"
+
+                            ScreenSubViewRegistry.SCREEN_INVENTORY -> "inventory_tab_${entry.id}"
+
+                            ScreenSubViewRegistry.SCREEN_MUTE_LIST -> "blocked_filter_${entry.id}"
+
+                            ScreenSubViewRegistry.SCREEN_PARCEL -> "parcel_tab_${entry.id}"
+
+                            ScreenSubViewRegistry.SCREEN_SEARCH -> "grid_search_tab_${entry.id}"
+
+                            ScreenSubViewRegistry.SCREEN_PROFILE -> "profile_tab_${entry.id}"
+
+                            ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
+                                "outfits" -> "outfits_tab_outfits"
+                                "saved" -> "outfits_tab_saved"
+                                "starters" -> "outfits_tab_starters"
+                                else -> "outfits_tab_appearance"
+                            }
+
+                            ScreenSubViewRegistry.SCREEN_CALENDAR -> "calendar_tab_${entry.id}"
+
+                            ScreenSubViewRegistry.SCREEN_ASSET_BLACKLIST -> "blacklist_scope_${entry.id}"
+
+                            ScreenSubViewRegistry.SCREEN_ROUTINES_AND_RULES -> "automation_tab_${entry.id}"
+
+                            ScreenSubViewRegistry.SCREEN_SOUND -> "sound_screen_tab_${entry.id}"
+
+                            ScreenSubViewRegistry.SCREEN_DESTINATIONS -> "destinations_tab_${entry.id}"
+
+                            else -> "subview_tab_${screenKey.lowercase()}_${entry.id}"
                         }
-
-                        else -> null
-                    }
-                },
-                testTagProvider = { entry ->
-                    when (screenKey) {
-                        ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
-                            "local" -> "chat_tab_local"
-                            "im" -> "chat_tab_messages"
-                            else -> "chat_tab_groups"
-                        }
-
-                        ScreenSubViewRegistry.SCREEN_PEOPLE -> "people_tab_${entry.id}"
-
-                        ScreenSubViewRegistry.SCREEN_CONTACTS -> "contacts_tab_${entry.id}"
-
-                        ScreenSubViewRegistry.SCREEN_RADAR -> "radar_tab_${entry.id}"
-
-                        ScreenSubViewRegistry.SCREEN_MAP -> "map_tab_${entry.id}"
-
-                        ScreenSubViewRegistry.SCREEN_INVENTORY -> "inventory_tab_${entry.id}"
-
-                        ScreenSubViewRegistry.SCREEN_MUTE_LIST -> "blocked_filter_${entry.id}"
-
-                        ScreenSubViewRegistry.SCREEN_PARCEL -> "parcel_tab_${entry.id}"
-
-                        ScreenSubViewRegistry.SCREEN_SEARCH -> "grid_search_tab_${entry.id}"
-
-                        ScreenSubViewRegistry.SCREEN_PROFILE -> "profile_tab_${entry.id}"
-
-                        ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
-                            "outfits" -> "outfits_tab_outfits"
-                            "saved" -> "outfits_tab_saved"
-                            "starters" -> "outfits_tab_starters"
-                            else -> "outfits_tab_appearance"
-                        }
-
-                        ScreenSubViewRegistry.SCREEN_CALENDAR -> "calendar_tab_${entry.id}"
-
-                        ScreenSubViewRegistry.SCREEN_ASSET_BLACKLIST -> "blacklist_scope_${entry.id}"
-
-                        ScreenSubViewRegistry.SCREEN_ROUTINES_AND_RULES -> "automation_tab_${entry.id}"
-
-                        ScreenSubViewRegistry.SCREEN_SOUND -> "sound_screen_tab_${entry.id}"
-
-                        ScreenSubViewRegistry.SCREEN_DESTINATIONS -> "destinations_tab_${entry.id}"
-
-                        else -> "subview_tab_${screenKey.lowercase()}_${entry.id}"
-                    }
-                },
-                trailingContent = effectiveTrailingContent,
-            )
+                    },
+                    trailingContent = effectiveTrailingContent,
+                )
+            }
         }
     }
     if (shouldProvideAvailableWidth) {

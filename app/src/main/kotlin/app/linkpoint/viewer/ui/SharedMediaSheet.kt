@@ -7,7 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,6 +63,7 @@ import app.linkpoint.core.scene.ObjectMediaPlayback.MediaPlaybackState
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaPlugin
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.media.CastMediaSource
@@ -78,6 +78,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
+import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
@@ -350,7 +351,7 @@ fun SharedMediaSheet(
         }
         if (!SharedMediaLogic.canOpenExternalUrl(activeUrl, isBlockedByGuard, domainFilterCheck)) return
         scope.launch {
-            runCatching {
+            runCatchingCancellable {
                 val intent = Intent(Intent.ACTION_VIEW, activeUrl.toUri()).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
@@ -1085,29 +1086,31 @@ private fun SharedMediaVideoOverlayScrubber(
                     .defaultMinSize(minHeight = 48.dp)
                     .minimumInteractiveComponentSize(),
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("shared_media_video_timestamps"),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = SharedMediaLogic.formatMediaTimestamp(shownPosMs),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = videoOverlayColors.timestampColor,
-                    modifier = Modifier.testTag("shared_media_video_position"),
-                )
-                Text(
-                    text = if (durationMs > 0L) {
-                        SharedMediaLogic.formatMediaTimestamp(durationMs)
-                    } else {
-                        stringResource(R.string.world_shared_media_live)
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = videoOverlayColors.timestampColor,
-                    modifier = Modifier.testTag("shared_media_video_duration"),
-                )
-            }
+            ThemedAdaptiveKeyValueRow(
+                modifier = Modifier.testTag("shared_media_video_timestamps"),
+                labelWeight = 0.5f,
+                valueWeight = 0.5f,
+                label = { labelModifier ->
+                    Text(
+                        text = SharedMediaLogic.formatMediaTimestamp(shownPosMs),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = videoOverlayColors.timestampColor,
+                        modifier = labelModifier.testTag("shared_media_video_position"),
+                    )
+                },
+                value = { valueModifier ->
+                    Text(
+                        text = if (durationMs > 0L) {
+                            SharedMediaLogic.formatMediaTimestamp(durationMs)
+                        } else {
+                            stringResource(R.string.world_shared_media_live)
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = videoOverlayColors.timestampColor,
+                        modifier = valueModifier.testTag("shared_media_video_duration"),
+                    )
+                },
+            )
         }
     }
 }

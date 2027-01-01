@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,8 +23,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.env.Env
+import app.linkpoint.core.env.SkyArcEndpoints
+import app.linkpoint.core.env.SkyArcInterpolator
+import app.linkpoint.core.env.SkyHyperlapsePreset
 import app.linkpoint.core.scene.StudioBackdropMode
+import app.linkpoint.core.scene.TimelapseConfig
 import app.linkpoint.core.scene.TurnaroundPreset
+import app.linkpoint.core.scene.VideoCaptureMode
 import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -43,10 +48,10 @@ import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedRadioChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSingleSelectChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -109,6 +114,27 @@ internal fun PhototoolsCaptureTabContent(
     onSelectStudioBackdrop: (StudioBackdropMode) -> Unit = {},
     expandedAccordions: Set<String> = emptySet(),
     onToggleAccordion: (String) -> Unit = {},
+    videoCaptureMode: VideoCaptureMode = VideoCaptureMode.VIDEO,
+    selectedTimelapseIntervalMs: Long = TimelapseConfig.DEFAULT_INTERVAL_MS,
+    onSelectTimelapseIntervalMs: (Long) -> Unit = {},
+    selectedTimelapseOutputFps: Int = TimelapseConfig.DEFAULT_OUTPUT_FPS,
+    onSelectTimelapseOutputFps: (Int) -> Unit = {},
+    dimScreenDuringTimelapse: Boolean = false,
+    onToggleDimScreenDuringTimelapse: (Boolean) -> Unit = {},
+    skyHyperlapseStartPreset: SkyHyperlapsePreset = SkyHyperlapsePreset.SUNSET,
+    onSelectSkyHyperlapseStartPreset: (SkyHyperlapsePreset) -> Unit = {},
+    skyHyperlapseEndPreset: SkyHyperlapsePreset = SkyHyperlapsePreset.MIDNIGHT,
+    onSelectSkyHyperlapseEndPreset: (SkyHyperlapsePreset) -> Unit = {},
+    skyHyperlapseDurationSeconds: Int = 10,
+    onSelectSkyHyperlapseDurationSeconds: (Int) -> Unit = {},
+    skyHyperlapseCustomStartAzimuthDeg: Float = SkyHyperlapsePreset.SUNSET.azimuthDeg,
+    onSkyHyperlapseCustomStartAzimuthChange: (Float) -> Unit = {},
+    skyHyperlapseCustomStartElevationDeg: Float = SkyHyperlapsePreset.SUNSET.elevationDeg,
+    onSkyHyperlapseCustomStartElevationChange: (Float) -> Unit = {},
+    skyHyperlapseCustomEndAzimuthDeg: Float = SkyHyperlapsePreset.MIDNIGHT.azimuthDeg,
+    onSkyHyperlapseCustomEndAzimuthChange: (Float) -> Unit = {},
+    skyHyperlapseCustomEndElevationDeg: Float = SkyHyperlapsePreset.MIDNIGHT.elevationDeg,
+    onSkyHyperlapseCustomEndElevationChange: (Float) -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val capabilityLabel =
@@ -233,6 +259,27 @@ internal fun PhototoolsCaptureTabContent(
         onSelectStudioBackdrop = onSelectStudioBackdrop,
         expandedAccordions = expandedAccordions,
         onToggleAccordion = onToggleAccordion,
+        videoCaptureMode = videoCaptureMode,
+        selectedTimelapseIntervalMs = selectedTimelapseIntervalMs,
+        onSelectTimelapseIntervalMs = onSelectTimelapseIntervalMs,
+        selectedTimelapseOutputFps = selectedTimelapseOutputFps,
+        onSelectTimelapseOutputFps = onSelectTimelapseOutputFps,
+        dimScreenDuringTimelapse = dimScreenDuringTimelapse,
+        onToggleDimScreenDuringTimelapse = onToggleDimScreenDuringTimelapse,
+        skyHyperlapseStartPreset = skyHyperlapseStartPreset,
+        onSelectSkyHyperlapseStartPreset = onSelectSkyHyperlapseStartPreset,
+        skyHyperlapseEndPreset = skyHyperlapseEndPreset,
+        onSelectSkyHyperlapseEndPreset = onSelectSkyHyperlapseEndPreset,
+        skyHyperlapseDurationSeconds = skyHyperlapseDurationSeconds,
+        onSelectSkyHyperlapseDurationSeconds = onSelectSkyHyperlapseDurationSeconds,
+        skyHyperlapseCustomStartAzimuthDeg = skyHyperlapseCustomStartAzimuthDeg,
+        onSkyHyperlapseCustomStartAzimuthChange = onSkyHyperlapseCustomStartAzimuthChange,
+        skyHyperlapseCustomStartElevationDeg = skyHyperlapseCustomStartElevationDeg,
+        onSkyHyperlapseCustomStartElevationChange = onSkyHyperlapseCustomStartElevationChange,
+        skyHyperlapseCustomEndAzimuthDeg = skyHyperlapseCustomEndAzimuthDeg,
+        onSkyHyperlapseCustomEndAzimuthChange = onSkyHyperlapseCustomEndAzimuthChange,
+        skyHyperlapseCustomEndElevationDeg = skyHyperlapseCustomEndElevationDeg,
+        onSkyHyperlapseCustomEndElevationChange = onSkyHyperlapseCustomEndElevationChange,
     )
 }
 
@@ -279,6 +326,27 @@ internal fun PhototoolsCaptureModeSection(
     onSelectStudioBackdrop: (StudioBackdropMode) -> Unit = {},
     expandedAccordions: Set<String> = emptySet(),
     onToggleAccordion: (String) -> Unit = {},
+    videoCaptureMode: VideoCaptureMode = VideoCaptureMode.VIDEO,
+    selectedTimelapseIntervalMs: Long = TimelapseConfig.DEFAULT_INTERVAL_MS,
+    onSelectTimelapseIntervalMs: (Long) -> Unit = {},
+    selectedTimelapseOutputFps: Int = TimelapseConfig.DEFAULT_OUTPUT_FPS,
+    onSelectTimelapseOutputFps: (Int) -> Unit = {},
+    dimScreenDuringTimelapse: Boolean = false,
+    onToggleDimScreenDuringTimelapse: (Boolean) -> Unit = {},
+    skyHyperlapseStartPreset: SkyHyperlapsePreset = SkyHyperlapsePreset.SUNSET,
+    onSelectSkyHyperlapseStartPreset: (SkyHyperlapsePreset) -> Unit = {},
+    skyHyperlapseEndPreset: SkyHyperlapsePreset = SkyHyperlapsePreset.MIDNIGHT,
+    onSelectSkyHyperlapseEndPreset: (SkyHyperlapsePreset) -> Unit = {},
+    skyHyperlapseDurationSeconds: Int = 10,
+    onSelectSkyHyperlapseDurationSeconds: (Int) -> Unit = {},
+    skyHyperlapseCustomStartAzimuthDeg: Float = SkyHyperlapsePreset.SUNSET.azimuthDeg,
+    onSkyHyperlapseCustomStartAzimuthChange: (Float) -> Unit = {},
+    skyHyperlapseCustomStartElevationDeg: Float = SkyHyperlapsePreset.SUNSET.elevationDeg,
+    onSkyHyperlapseCustomStartElevationChange: (Float) -> Unit = {},
+    skyHyperlapseCustomEndAzimuthDeg: Float = SkyHyperlapsePreset.MIDNIGHT.azimuthDeg,
+    onSkyHyperlapseCustomEndAzimuthChange: (Float) -> Unit = {},
+    skyHyperlapseCustomEndElevationDeg: Float = SkyHyperlapsePreset.MIDNIGHT.elevationDeg,
+    onSkyHyperlapseCustomEndElevationChange: (Float) -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val recordingOrBusy = rememberVideoRecordingBusyState(
@@ -286,39 +354,37 @@ internal fun PhototoolsCaptureModeSection(
         videoRecordingStateFlow = videoRecordingStateFlow,
         includeReplayArmed = false,
     )
-    val chipModifier = Modifier.defaultMinSize(minHeight = 48.dp)
-    ThemedFlowActionRow(
-        modifier = Modifier.selectableGroup(),
+    ThemedRadioChipGroup(
         horizontalSpacing = 6.dp,
         verticalSpacing = 6.dp,
     ) {
-        ThemedChip(
+        RadioChip(
             selected = captureMode == PhototoolsCaptureMode.PHOTO,
             enabled = !recordingOrBusy,
             onClick = { onSelectCaptureMode(PhototoolsCaptureMode.PHOTO) },
             label = { Text(stringResource(R.string.phototools_mode_photo)) },
-            modifier = chipModifier.testTag("phototools_mode_photo"),
+            modifier = Modifier.testTag("phototools_mode_photo"),
         )
-        ThemedChip(
+        RadioChip(
             selected = captureMode == PhototoolsCaptureMode.VIDEO,
             enabled = !capturing,
             onClick = { onSelectCaptureMode(PhototoolsCaptureMode.VIDEO) },
             label = { Text(stringResource(R.string.phototools_mode_video)) },
-            modifier = chipModifier.testTag("phototools_mode_video"),
+            modifier = Modifier.testTag("phototools_mode_video"),
         )
-        ThemedChip(
+        RadioChip(
             selected = captureMode == PhototoolsCaptureMode.LENS,
             enabled = !capturing && !recordingOrBusy,
             onClick = { onSelectCaptureMode(PhototoolsCaptureMode.LENS) },
             label = { Text(stringResource(R.string.phototools_mode_lens)) },
-            modifier = chipModifier.testTag("phototools_mode_lens"),
+            modifier = Modifier.testTag("phototools_mode_lens"),
         )
-        ThemedChip(
+        RadioChip(
             selected = captureMode == PhototoolsCaptureMode.TURNAROUND,
             enabled = !capturing && !recordingOrBusy,
             onClick = { onSelectCaptureMode(PhototoolsCaptureMode.TURNAROUND) },
             label = { Text(stringResource(R.string.phototools_mode_turnaround)) },
-            modifier = chipModifier.testTag("phototools_mode_turnaround"),
+            modifier = Modifier.testTag("phototools_mode_turnaround"),
         )
     }
     when (captureMode) {
@@ -407,7 +473,8 @@ internal fun PhototoolsCaptureModeSection(
         PhototoolsCaptureMode.VIDEO -> {
             val videoHasOverride = effectiveVideoResolution != VideoResolution.HD_720P ||
                 selectedVideoAudioMode != VideoAudioMode.WORLD_AUDIO ||
-                selectedReplayWindowSeconds != VideoRecordingPolicy.DEFAULT_REPLAY_WINDOW_SECONDS
+                selectedReplayWindowSeconds != VideoRecordingPolicy.DEFAULT_REPLAY_WINDOW_SECONDS ||
+                videoCaptureMode != VideoCaptureMode.VIDEO
             ThemedAccordionSection(
                 title = stringResource(R.string.world_phototools_accordion_video_replay),
                 icon = LinkpointIcons.Media.Video,
@@ -429,6 +496,28 @@ internal fun PhototoolsCaptureModeSection(
                     selectedReplayWindowSeconds = selectedReplayWindowSeconds,
                     onSelectReplayWindowSeconds = onSelectReplayWindowSeconds,
                     onShareVideoClip = onShareVideoClip,
+                    videoCaptureMode = videoCaptureMode,
+                    envLockedByRlva = envLockedByRlva,
+                    selectedTimelapseIntervalMs = selectedTimelapseIntervalMs,
+                    onSelectTimelapseIntervalMs = onSelectTimelapseIntervalMs,
+                    selectedTimelapseOutputFps = selectedTimelapseOutputFps,
+                    onSelectTimelapseOutputFps = onSelectTimelapseOutputFps,
+                    dimScreenDuringTimelapse = dimScreenDuringTimelapse,
+                    onToggleDimScreenDuringTimelapse = onToggleDimScreenDuringTimelapse,
+                    skyHyperlapseStartPreset = skyHyperlapseStartPreset,
+                    onSelectSkyHyperlapseStartPreset = onSelectSkyHyperlapseStartPreset,
+                    skyHyperlapseEndPreset = skyHyperlapseEndPreset,
+                    onSelectSkyHyperlapseEndPreset = onSelectSkyHyperlapseEndPreset,
+                    skyHyperlapseDurationSeconds = skyHyperlapseDurationSeconds,
+                    onSelectSkyHyperlapseDurationSeconds = onSelectSkyHyperlapseDurationSeconds,
+                    skyHyperlapseCustomStartAzimuthDeg = skyHyperlapseCustomStartAzimuthDeg,
+                    onSkyHyperlapseCustomStartAzimuthChange = onSkyHyperlapseCustomStartAzimuthChange,
+                    skyHyperlapseCustomStartElevationDeg = skyHyperlapseCustomStartElevationDeg,
+                    onSkyHyperlapseCustomStartElevationChange = onSkyHyperlapseCustomStartElevationChange,
+                    skyHyperlapseCustomEndAzimuthDeg = skyHyperlapseCustomEndAzimuthDeg,
+                    onSkyHyperlapseCustomEndAzimuthChange = onSkyHyperlapseCustomEndAzimuthChange,
+                    skyHyperlapseCustomEndElevationDeg = skyHyperlapseCustomEndElevationDeg,
+                    onSkyHyperlapseCustomEndElevationChange = onSkyHyperlapseCustomEndElevationChange,
                 )
             }
             val guidesHasOverride = compositionGuideMode != CompositionGuideMode.OFF || showAspectFrameMask
@@ -485,7 +574,6 @@ private fun PhototoolsTurnaroundSection(
     capturing: Boolean,
 ) {
     val cs = MaterialTheme.colorScheme
-    val chipModifier = Modifier.defaultMinSize(minHeight = 48.dp)
 
     if (rlvaBlocked) {
         Text(
@@ -521,75 +609,80 @@ private fun PhototoolsTurnaroundSection(
     }
 
     ThemedSectionTitle(title = stringResource(R.string.phototools_turnaround_preset_title))
-    ThemedFlowActionRow(
-        modifier = Modifier.selectableGroup(),
-        horizontalSpacing = 6.dp,
-        verticalSpacing = 6.dp,
-    ) {
-        val presetCapped = thermalFallbackActive || constrainedDeviceCapActive
-        for (preset in TurnaroundPreset.entries) {
+    val presetCapped = thermalFallbackActive || constrainedDeviceCapActive
+    val cappedPresetStateDescription = when {
+        thermalFallbackActive -> stringResource(R.string.phototools_turnaround_thermal_fallback)
+        constrainedDeviceCapActive -> stringResource(R.string.phototools_turnaround_constrained_cap)
+        else -> null
+    }
+    ThemedSingleSelectChipGroup(
+        options = TurnaroundPreset.entries,
+        isSelected = { effectivePreset == it },
+        onSelect = onSelectPreset,
+        optionLabel = { preset ->
             val labelRes = when (preset) {
                 TurnaroundPreset.LOOKBOOK_4 -> R.string.phototools_turnaround_preset_4
                 TurnaroundPreset.VENDOR_6 -> R.string.phototools_turnaround_preset_6
                 TurnaroundPreset.ORBIT_360_8 -> R.string.phototools_turnaround_preset_8
             }
-            val presetEnabled = !capturing && (!presetCapped || preset == TurnaroundPreset.LOOKBOOK_4)
-            ThemedChip(
-                selected = effectivePreset == preset,
-                enabled = presetEnabled,
-                onClick = { onSelectPreset(preset) },
-                label = { Text(stringResource(labelRes)) },
-                modifier = chipModifier.testTag("phototools_turnaround_preset_${preset.name.lowercase()}"),
-            )
-        }
-    }
-
-    ThemedSectionTitle(title = stringResource(R.string.phototools_turnaround_backdrop_title))
-    ThemedFlowActionRow(
-        modifier = Modifier.selectableGroup(),
+            Text(stringResource(labelRes))
+        },
+        enabled = !capturing,
+        optionEnabled = { preset -> !presetCapped || preset == TurnaroundPreset.LOOKBOOK_4 },
+        optionModifier = { preset ->
+            Modifier.testTag("phototools_turnaround_preset_${preset.name.lowercase()}")
+        },
+        optionStateDescription = { preset ->
+            if (presetCapped && preset != TurnaroundPreset.LOOKBOOK_4) {
+                cappedPresetStateDescription
+            } else {
+                null
+            }
+        },
         horizontalSpacing = 6.dp,
         verticalSpacing = 6.dp,
-    ) {
-        val quickBackdrops = listOf(
-            StudioBackdropMode.WORLD,
-            StudioBackdropMode.STUDIO_WHITE,
-            StudioBackdropMode.STUDIO_BLACK,
-            StudioBackdropMode.CHROMA_GREEN,
-            StudioBackdropMode.SOFT_SLATE,
-        )
-        for (backdrop in quickBackdrops) {
-            ThemedChip(
-                selected = selectedBackdrop == backdrop,
-                enabled = !capturing && !envLockedByRlva,
-                onClick = {
-                    if (!envLockedByRlva) {
-                        onSelectBackdrop(backdrop)
-                    }
-                },
-                label = { Text(backdrop.label) },
-                modifier = chipModifier.testTag("phototools_turnaround_backdrop_${backdrop.name.lowercase()}"),
-            )
-        }
-    }
+    )
+
+    ThemedSectionTitle(title = stringResource(R.string.phototools_turnaround_backdrop_title))
+    val quickBackdrops = listOf(
+        StudioBackdropMode.WORLD,
+        StudioBackdropMode.STUDIO_WHITE,
+        StudioBackdropMode.STUDIO_BLACK,
+        StudioBackdropMode.CHROMA_GREEN,
+        StudioBackdropMode.SOFT_SLATE,
+    )
+    ThemedSingleSelectChipGroup(
+        options = quickBackdrops,
+        isSelected = { selectedBackdrop == it },
+        onSelect = { backdrop ->
+            if (!envLockedByRlva) {
+                onSelectBackdrop(backdrop)
+            }
+        },
+        optionLabel = { backdrop -> Text(backdrop.label) },
+        enabled = !capturing && !envLockedByRlva,
+        optionModifier = { backdrop ->
+            Modifier.testTag("phototools_turnaround_backdrop_${backdrop.name.lowercase()}")
+        },
+        horizontalSpacing = 6.dp,
+        verticalSpacing = 6.dp,
+    )
 
     val turnaroundFormats = allowedSnapshotFormats.filter {
         it == SnapshotFormat.PNG || it == SnapshotFormat.JPEG
     }.ifEmpty { listOf(SnapshotFormat.PNG, SnapshotFormat.JPEG) }
-    ThemedFlowActionRow(
-        modifier = Modifier.selectableGroup(),
+    ThemedSingleSelectChipGroup(
+        options = turnaroundFormats,
+        isSelected = { effectiveSnapshotFormat == it },
+        onSelect = onSelectFormat,
+        optionLabel = { fmt -> Text(fmt.label) },
+        enabled = !capturing,
+        optionModifier = { fmt ->
+            Modifier.testTag("phototools_turnaround_format_${fmt.name.lowercase()}")
+        },
         horizontalSpacing = 6.dp,
         verticalSpacing = 6.dp,
-    ) {
-        for (fmt in turnaroundFormats) {
-            ThemedChip(
-                selected = effectiveSnapshotFormat == fmt,
-                enabled = !capturing,
-                onClick = { onSelectFormat(fmt) },
-                label = { Text(fmt.label) },
-                modifier = chipModifier.testTag("phototools_turnaround_format_${fmt.name.lowercase()}"),
-            )
-        }
-    }
+    )
 }
 
 @Composable
@@ -696,11 +789,109 @@ internal fun WorldScreenState.WorldPhototoolsDrawer(
         onSelectVideoAudioMode = { selectedVideoAudioMode = it },
         onStartVideoRecording = {
             performHaptic(HapticEffect.CHIP_TAP)
-            val started = renderer.startVideoRecording(
-                resolution = selectedVideoResolution,
-                metadata = currentSnapshotMetadata(),
-                audioMode = selectedVideoAudioMode,
-            )
+            val envLocked = rlvaEnabled && !host.session.rlva.canSetEnvironment()
+            val started = when (selectedVideoCaptureMode) {
+                VideoCaptureMode.VIDEO -> {
+                    renderer.startVideoRecording(
+                        resolution = selectedVideoResolution,
+                        metadata = currentSnapshotMetadata(),
+                        audioMode = selectedVideoAudioMode,
+                    )
+                }
+
+                VideoCaptureMode.TIMELAPSE -> {
+                    timelapseDimScreenDismissed = false
+                    renderer.startVideoRecording(
+                        resolution = selectedVideoResolution,
+                        metadata = currentSnapshotMetadata(),
+                        audioMode = VideoAudioMode.MUTE,
+                        captureMode = VideoCaptureMode.TIMELAPSE,
+                        timelapseConfig = TimelapseConfig(
+                            intervalMs = selectedTimelapseIntervalMs,
+                            outputFps = selectedTimelapseOutputFps,
+                            targetFrameCount = 0,
+                        ),
+                    )
+                }
+
+                VideoCaptureMode.SKY_HYPERLAPSE -> {
+                    if (envLocked) {
+                        captureStatus = ctx.getString(R.string.phototools_sky_hyperlapse_rlva_locked)
+                        false
+                    } else {
+                        timelapseDimScreenDismissed = false
+                        val priorSky = host.phototoolsSkyState.value
+                        val targetFrames = (skyHyperlapseDurationSeconds.coerceIn(5, 30) * selectedTimelapseOutputFps)
+                            .coerceAtLeast(2)
+                        val startAz = if (skyHyperlapseStartPreset == SkyHyperlapsePreset.CUSTOM) {
+                            skyHyperlapseCustomStartAzimuthDeg
+                        } else {
+                            skyHyperlapseStartPreset.azimuthDeg
+                        }
+                        val startEl = if (skyHyperlapseStartPreset == SkyHyperlapsePreset.CUSTOM) {
+                            skyHyperlapseCustomStartElevationDeg
+                        } else {
+                            skyHyperlapseStartPreset.elevationDeg
+                        }
+                        val endAz = if (skyHyperlapseEndPreset == SkyHyperlapsePreset.CUSTOM) {
+                            skyHyperlapseCustomEndAzimuthDeg
+                        } else {
+                            skyHyperlapseEndPreset.azimuthDeg
+                        }
+                        val endEl = if (skyHyperlapseEndPreset == SkyHyperlapsePreset.CUSTOM) {
+                            skyHyperlapseCustomEndElevationDeg
+                        } else {
+                            skyHyperlapseEndPreset.elevationDeg
+                        }
+                        val endpoints = SkyArcEndpoints(
+                            startAzimuthDeg = startAz,
+                            startElevationDeg = startEl,
+                            endAzimuthDeg = endAz,
+                            endElevationDeg = endEl,
+                        )
+                        val step0 = SkyArcInterpolator.sampleAt(
+                            endpoints = endpoints,
+                            stepIndex = 0,
+                            totalSteps = targetFrames,
+                        )
+                        skyHyperlapseRestoreState = priorSky
+                        host.session.setFixedEnvironment(
+                            SkyArcInterpolator.buildSkyForSample(step0),
+                            Env.DEFAULT_WATER,
+                        )
+                        val ok = renderer.startVideoRecording(
+                            resolution = selectedVideoResolution,
+                            metadata = currentSnapshotMetadata(),
+                            audioMode = VideoAudioMode.MUTE,
+                            captureMode = VideoCaptureMode.SKY_HYPERLAPSE,
+                            timelapseConfig = TimelapseConfig(
+                                intervalMs = selectedTimelapseIntervalMs,
+                                outputFps = selectedTimelapseOutputFps,
+                                targetFrameCount = targetFrames,
+                            ),
+                            onTimelapseFrameEncoded = { encodedFrames ->
+                                if (rlvaEnabled && !host.session.rlva.canSetEnvironment()) {
+                                    renderer.stopVideoRecording(VideoStopReason.USER_STOPPED)
+                                } else if (encodedFrames < targetFrames) {
+                                    val nextSample = SkyArcInterpolator.sampleAt(
+                                        endpoints = endpoints,
+                                        stepIndex = encodedFrames,
+                                        totalSteps = targetFrames,
+                                    )
+                                    host.session.setFixedEnvironment(
+                                        SkyArcInterpolator.buildSkyForSample(nextSample),
+                                        Env.DEFAULT_WATER,
+                                    )
+                                }
+                            },
+                        )
+                        if (!ok) {
+                            restoreSkyHyperlapseEnvironment()
+                        }
+                        ok
+                    }
+                }
+            }
             if (started) {
                 setFreezeFrameEnabled(false)
             } else {
@@ -737,6 +928,33 @@ internal fun WorldScreenState.WorldPhototoolsDrawer(
         capturingTurnaround = capturingTurnaround,
         onCaptureTurnaround = { triggerTurnaroundCapture() },
         onCancelTurnaround = { cancelTurnaroundCapture() },
+        videoCaptureMode = selectedVideoCaptureMode,
+        onSelectVideoCaptureMode = { selectedVideoCaptureMode = it },
+        selectedTimelapseIntervalMs = selectedTimelapseIntervalMs,
+        onSelectTimelapseIntervalMs = { selectedTimelapseIntervalMs = it },
+        selectedTimelapseOutputFps = selectedTimelapseOutputFps,
+        onSelectTimelapseOutputFps = { selectedTimelapseOutputFps = it },
+        dimScreenDuringTimelapse = dimScreenDuringTimelapse,
+        onToggleDimScreenDuringTimelapse = { enabled ->
+            dimScreenDuringTimelapse = enabled
+            if (enabled) {
+                timelapseDimScreenDismissed = false
+            }
+        },
+        skyHyperlapseStartPreset = skyHyperlapseStartPreset,
+        onSelectSkyHyperlapseStartPreset = { skyHyperlapseStartPreset = it },
+        skyHyperlapseEndPreset = skyHyperlapseEndPreset,
+        onSelectSkyHyperlapseEndPreset = { skyHyperlapseEndPreset = it },
+        skyHyperlapseDurationSeconds = skyHyperlapseDurationSeconds,
+        onSelectSkyHyperlapseDurationSeconds = { skyHyperlapseDurationSeconds = it },
+        skyHyperlapseCustomStartAzimuthDeg = skyHyperlapseCustomStartAzimuthDeg,
+        onSkyHyperlapseCustomStartAzimuthChange = { skyHyperlapseCustomStartAzimuthDeg = it },
+        skyHyperlapseCustomStartElevationDeg = skyHyperlapseCustomStartElevationDeg,
+        onSkyHyperlapseCustomStartElevationChange = { skyHyperlapseCustomStartElevationDeg = it },
+        skyHyperlapseCustomEndAzimuthDeg = skyHyperlapseCustomEndAzimuthDeg,
+        onSkyHyperlapseCustomEndAzimuthChange = { skyHyperlapseCustomEndAzimuthDeg = it },
+        skyHyperlapseCustomEndElevationDeg = skyHyperlapseCustomEndElevationDeg,
+        onSkyHyperlapseCustomEndElevationChange = { skyHyperlapseCustomEndElevationDeg = it },
         modifier = modifier,
     )
 }

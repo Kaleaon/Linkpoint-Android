@@ -13,6 +13,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 class VoiceAudioFocusControllerTest {
 
@@ -49,6 +54,7 @@ class VoiceAudioFocusControllerTest {
         var setBluetoothScoOnError: Throwable? = null
         val telecomVoiceActiveHistory: MutableList<Boolean> = mutableListOf()
         val telecomVoiceHeldHistory: MutableList<Boolean> = mutableListOf()
+        var onRequestAudioFocusHook: (() -> Unit)? = null
 
         private var focusListener: ((Int) -> Unit)? = null
         private var noisyListener: (() -> Unit)? = null
@@ -71,6 +77,7 @@ class VoiceAudioFocusControllerTest {
 
         override fun requestAudioFocus(onFocusChange: (Int) -> Unit): Int {
             focusRequestCount++
+            onRequestAudioFocusHook?.invoke()
             if (nextFocusResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
                 focusListener = onFocusChange
             }
@@ -2204,5 +2211,228 @@ class VoiceAudioFocusControllerTest {
         assertEquals(AudioDeviceInfo.TYPE_USB_DEVICE, api29Controller.routingState.value.activeRoute?.deviceType)
         assertTrue(api29Controller.routingState.value.isHeadsetActive)
         api29Controller.release()
+    }
+
+    @Test
+    fun concurrentReleaseDuringTelecomFallbackRequestAudioFocusAbandonsFocusAndSkipsRawSetup() {
+        for (ipcResult in listOf(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, AudioManager.AUDIOFOCUS_REQUEST_FAILED)) {
+            val enteredRequest = CountDownLatch(1)
+            val allowRequestReturn = CountDownLatch(1)
+            val bridge = FakeAudioBridge(initialMode = AudioManager.MODE_NORMAL).apply {
+                availableCommDevices = listOf(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)
+                nextFocusResult = ipcResult
+                onRequestAudioFocusHook = {
+                    enteredRequest.countDown()
+                    assertTrue(allowRequestReturn.await(5, TimeUnit.SECONDS))
+                }
+            }
+            val suspendedCount = AtomicInteger(0)
+            val restoredCount = AtomicInteger(0)
+            val lostPermanentlyCount = AtomicInteger(0)
+            val controller = VoiceAudioFocusController(
+                bridge = bridge,
+                sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+                onFocusSuspended = { suspendedCount.incrementAndGet() },
+                onFocusRestored = { restoredCount.incrementAndGet() },
+                onFocusLostPermanently = { lostPermanentlyCount.incrementAndGet() },
+            )
+
+            controller.setTelecomManaged(true)
+            assertTrue(controller.acquire())
+
+            val workerError = AtomicReference<Throwable?>(null)
+            val fallbackThread = Thread {
+                try {
+                    controller.setTelecomManaged(false)
+                } catch (t: Throwable) {
+                    workerError.set(t)
+                }
+            }
+            fallbackThread.start()
+            assertTrue("Fallback did not reach requestAudioFocus", enteredRequest.await(5, TimeUnit.SECONDS))
+
+            // Concurrent teardown completes while requestAudioFocus IPC is still in flight.
+            controller.release()
+            assertFalse(controller.isAcquired)
+
+            allowRequestReturn.countDown()
+            fallbackThread.join(5_000L)
+            assertFalse("Fallback thread did not finish", fallbackThread.isAlive)
+            assertNull(workerError.get())
+
+            assertFalse(controller.isAcquired)
+            assertFalse(controller.isTelecomManaged)
+            assertEquals(AudioManager.MODE_NORMAL, bridge.currentMode)
+            assertFalse(bridge.noisyRegistered)
+            assertFalse(bridge.commListenerRegistered)
+            assertFalse(bridge.deviceCallbackRegistered)
+            assertEquals(
+                if (ipcResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) 1 else 0,
+                bridge.focusAbandonCount,
+            )
+            assertEquals(0, suspendedCount.get())
+            assertEquals(0, restoredCount.get())
+            assertEquals(0, lostPermanentlyCount.get())
+        }
+    }
+
+    @Test
+    fun concurrentSetTelecomManagedTrueDuringAcquireAbandonsGrantedFocusAndPreventsFalseMute() {
+        for (ipcResult in listOf(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, AudioManager.AUDIOFOCUS_REQUEST_FAILED)) {
+            val enteredRequest = CountDownLatch(1)
+            val allowRequestReturn = CountDownLatch(1)
+            val bridge = FakeAudioBridge(initialMode = AudioManager.MODE_NORMAL).apply {
+                availableCommDevices = listOf(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)
+                nextFocusResult = ipcResult
+                onRequestAudioFocusHook = {
+                    enteredRequest.countDown()
+                    assertTrue(allowRequestReturn.await(5, TimeUnit.SECONDS))
+                }
+            }
+            val suspendedCount = AtomicInteger(0)
+            val controller = VoiceAudioFocusController(
+                bridge = bridge,
+                sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+                onFocusSuspended = { suspendedCount.incrementAndGet() },
+                onFocusRestored = {},
+            )
+
+            val acquireResult = AtomicBoolean(false)
+            val workerError = AtomicReference<Throwable?>(null)
+            val acquireThread = Thread {
+                try {
+                    acquireResult.set(controller.acquire())
+                } catch (t: Throwable) {
+                    workerError.set(t)
+                }
+            }
+            acquireThread.start()
+            assertTrue("acquire() did not reach requestAudioFocus", enteredRequest.await(5, TimeUnit.SECONDS))
+
+            // Telecom takes ownership while raw acquire() is blocked in requestAudioFocus IPC.
+            controller.setTelecomManaged(true)
+            assertTrue(controller.isTelecomManaged)
+            assertEquals(listOf(true), bridge.telecomVoiceActiveHistory)
+
+            allowRequestReturn.countDown()
+            acquireThread.join(5_000L)
+            assertFalse("acquire() thread did not finish", acquireThread.isAlive)
+            assertNull(workerError.get())
+
+            assertTrue(acquireResult.get())
+            assertTrue(controller.isAcquired)
+            assertTrue(controller.isTelecomManaged)
+            assertFalse(controller.isFocusMuted)
+            assertEquals(AudioManager.MODE_NORMAL, bridge.currentMode)
+            assertFalse(bridge.noisyRegistered)
+            assertFalse(bridge.commListenerRegistered)
+            assertFalse(bridge.deviceCallbackRegistered)
+            assertEquals(
+                if (ipcResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) 1 else 0,
+                bridge.focusAbandonCount,
+            )
+            assertEquals(0, suspendedCount.get())
+
+            controller.release()
+        }
+    }
+
+    @Test
+    fun concurrentReleaseDuringReacquireAbandonsGrantedFocusAndSkipsModeRestore() {
+        val enteredReacquire = CountDownLatch(1)
+        val allowReacquireReturn = CountDownLatch(1)
+        val bridge = FakeAudioBridge(initialMode = AudioManager.MODE_NORMAL).apply {
+            availableCommDevices = listOf(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)
+        }
+        val controller = VoiceAudioFocusController(
+            bridge = bridge,
+            sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+            onFocusSuspended = {},
+            onFocusRestored = {},
+        )
+
+        assertTrue(controller.acquire())
+        bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertTrue(controller.isFocusMuted)
+        assertEquals(AudioManager.MODE_NORMAL, bridge.currentMode)
+
+        bridge.onRequestAudioFocusHook = {
+            enteredReacquire.countDown()
+            assertTrue(allowReacquireReturn.await(5, TimeUnit.SECONDS))
+        }
+
+        val reacquireResult = AtomicBoolean(true)
+        val workerError = AtomicReference<Throwable?>(null)
+        val reacquireThread = Thread {
+            try {
+                reacquireResult.set(controller.reacquire())
+            } catch (t: Throwable) {
+                workerError.set(t)
+            }
+        }
+        reacquireThread.start()
+        assertTrue("reacquire() did not reach requestAudioFocus", enteredReacquire.await(5, TimeUnit.SECONDS))
+
+        controller.release()
+        assertFalse(controller.isAcquired)
+        val abandonsAfterRelease = bridge.focusAbandonCount
+
+        allowReacquireReturn.countDown()
+        reacquireThread.join(5_000L)
+        assertFalse("reacquire() thread did not finish", reacquireThread.isAlive)
+        assertNull(workerError.get())
+
+        assertFalse(reacquireResult.get())
+        assertFalse(controller.isAcquired)
+        assertEquals(AudioManager.MODE_NORMAL, bridge.currentMode)
+        assertEquals(abandonsAfterRelease + 1, bridge.focusAbandonCount)
+    }
+
+    @Test
+    fun appAudioFocusCoordinatorRejectsRawVoiceFocusWhileTelecomVoiceActive() {
+        val voiceRequests = AtomicInteger(0)
+        val coordinatorBridge = object : AppAudioFocusCoordinator.FocusBridge {
+            override fun requestVoiceFocus(
+                token: Long,
+                onFocusChange: (Int) -> Unit,
+            ): Int {
+                voiceRequests.incrementAndGet()
+                return AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            }
+
+            override fun abandonVoiceFocus(token: Long) = Unit
+
+            override fun requestMediaFocus(
+                token: Long,
+                onFocusChange: (Int) -> Unit,
+            ): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+
+            override fun abandonMediaFocus(token: Long) = Unit
+        }
+        val coordinator = AppAudioFocusCoordinator(coordinatorBridge)
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+
+        coordinator.setTelecomVoiceActive(true)
+        assertTrue(coordinator.isTelecomVoiceActive)
+        assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+
+        // Raw voice focus request must fail immediately without touching OS AudioManager focus.
+        val owner = Any()
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_FAILED,
+            coordinator.requestVoiceFocus(owner) {},
+        )
+        assertEquals(0, voiceRequests.get())
+        assertTrue(coordinator.isTelecomVoiceActive)
+        assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+
+        // Once Telecom voice ends, raw voice focus can be acquired normally.
+        coordinator.setTelecomVoiceActive(false)
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestVoiceFocus(owner) {},
+        )
+        assertEquals(1, voiceRequests.get())
+        coordinator.abandonVoiceFocus(owner)
     }
 }

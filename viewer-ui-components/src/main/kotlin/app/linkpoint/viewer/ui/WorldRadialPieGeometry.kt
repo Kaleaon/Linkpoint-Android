@@ -187,6 +187,8 @@ fun computeRadialMenuAnchor(
     density: Float = 1f,
     containerOriginXPx: Float = 0f,
     containerOriginYPx: Float = 0f,
+    topLeadingClearanceWidthPx: Float = 0f,
+    topLeadingClearanceHeightPx: Float = 0f,
 ): Pair<Float, Float> {
     val safeW = viewportWidthPx.coerceAtLeast(0f)
     val safeH = viewportHeightPx.coerceAtLeast(0f)
@@ -208,17 +210,26 @@ fun computeRadialMenuAnchor(
     val bottomInset = maxOf(safeBottomPx.coerceAtLeast(0f), (safeH - safePane.bottomPx).coerceAtLeast(0f))
     val minX = leftInset + safeMargin
     val maxX = safeW - rightInset - safeMargin
-    val minY = topInset + safeMargin
-    val maxY = safeH - bottomInset - safeMargin
     val safeCenterX = leftInset + (safeW - leftInset - rightInset).coerceAtLeast(0f) * 0.5f
-    val safeCenterY = topInset + (safeH - topInset - bottomInset).coerceAtLeast(0f) * 0.5f
     val rawX = tapXPx?.takeIf { it.isFinite() } ?: safeCenterX
-    val rawY = tapYPx?.takeIf { it.isFinite() } ?: safeCenterY
     val clampedX = if (maxX <= minX) {
         safeCenterX
     } else {
         rawX.coerceIn(minX, maxX)
     }
+    val effectiveTopInset = resolveRegionalTopLeadingExclusionClampPx(
+        baseSafeTopPx = topInset,
+        overlayLeftPx = clampedX - safeMargin,
+        overlayRightPx = clampedX + safeMargin,
+        containerWidthPx = safeW,
+        leadingOccupiedWidthPx = topLeadingClearanceWidthPx,
+        leadingClearanceTopPx = topLeadingClearanceHeightPx,
+        layoutDirection = layoutDirection,
+    )
+    val minY = effectiveTopInset + safeMargin
+    val maxY = safeH - bottomInset - safeMargin
+    val safeCenterY = effectiveTopInset + (safeH - effectiveTopInset - bottomInset).coerceAtLeast(0f) * 0.5f
+    val rawY = tapYPx?.takeIf { it.isFinite() } ?: safeCenterY
     val clampedY = if (maxY <= minY) {
         safeCenterY
     } else {

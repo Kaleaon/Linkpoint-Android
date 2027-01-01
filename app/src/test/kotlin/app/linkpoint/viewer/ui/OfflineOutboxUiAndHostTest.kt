@@ -25,7 +25,6 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onChild
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -67,6 +66,7 @@ import app.linkpoint.viewer.validateStudioBuildSyncTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -278,9 +278,18 @@ class OfflineOutboxUiAndHostTest {
         val _ = composeRule.onNodeWithTag("more_menu_list")
             .performScrollToNode(hasTestTag("more_item_offline_outbox"))
         val _ = composeRule.onNodeWithTag("more_item_offline_outbox").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("more_item_offline_outbox_badge", useUnmergedTree = true)
-            .onChild()
-            .assertTextEquals("2")
+        val _ = composeRule.onNodeWithTag("more_item_offline_outbox_badge", useUnmergedTree = true).assertIsDisplayed()
+        val outboxNodeConfig = composeRule.onNodeWithTag("more_item_offline_outbox").fetchSemanticsNode().config
+        assertNull(outboxNodeConfig.getOrNull(SemanticsProperties.StateDescription))
+        val outboxMergedText = outboxNodeConfig.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+        assertFalse(
+            "Expected Offline Outbox merged text not to include bare badge count '2'",
+            "2" in outboxMergedText,
+        )
+        assertTrue(
+            "Expected Offline Outbox subtitle to announce queued item count",
+            app.resources.getQuantityString(R.plurals.offline_outbox_banner_subtitle, 2, 2) in outboxMergedText,
+        )
 
         val _ = composeRule.onNodeWithTag("more_item_offline_outbox").performClick()
         assertTrue(host.outboxReviewSheetOpen.value)

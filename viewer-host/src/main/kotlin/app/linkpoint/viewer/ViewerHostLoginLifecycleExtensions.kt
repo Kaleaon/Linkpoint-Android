@@ -14,6 +14,7 @@ import app.linkpoint.core.login.LoginValidationException
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.core.terrain.TerrainComposition
+import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.autoAcceptFriendTpForAccount
 import app.linkpoint.viewer.data.autoAwayOnBackgroundForAccount
@@ -467,6 +468,12 @@ internal fun ViewerHost.loginImpl(
             session.connect(result, grid, isAutoReconnect = isAutoReconnect)
             if (session.state.value == ConnectionState.CONNECTED) {
                 val _ = ensureConnectedPersistenceScope(session.selfId ?: nextSelfId)
+                val _ = EventReminderScheduler.reconcileGridEventNotifications(
+                    context = app,
+                    gridScope = activeGridCacheKey.value,
+                    notifications = result.eventNotifications,
+                    remoteSupported = result.hasEventNotifications,
+                )
             }
             _pendingHandoffSession.value?.let { pending ->
                 requestAppNavigation(
@@ -590,6 +597,7 @@ internal fun ViewerHost.clearSessionTransientStateImpl(
     if (clearTransientUserStores) {
         chatDrafts.clearAll()
         scriptEditorDrafts.clear()
+        notecardEditorSessions.clear()
         chatSentHistory.clearAll()
         dismissedImThreads.clearAll()
         chatNavigationState.clearAll()
@@ -727,6 +735,7 @@ internal fun ViewerHost.performLogoutImpl(includeCompanions: Boolean) {
     session.clearRetainedChat()
     sleepTimer.cancel()
     parcelAudio.clearReconnectMediaContinuity()
+    resetGuestHandoffOnLogout()
     clearSessionTransientStateImpl(userInitiated = true)
     ViewerHostBridge.clearScheduledGroupNoticeSession()
     invalidateSessionPersistenceScope()
@@ -739,7 +748,7 @@ internal fun ViewerHost.performLogoutImpl(includeCompanions: Boolean) {
         try {
             if (!parcelAudio.state.value.isAnyStreamActive) {
                 withContext(Dispatchers.Main) {
-                    parcelAudio.releaseMediaSession()
+                    parcelAudio.stopInactivePlaybackForLogout()
                     ViewerService.syncMediaNotification(
                         context = app,
                         mediaSession = null,

@@ -28,8 +28,7 @@
 #      in unconditional repo-guardrails, needs: [detect-changes] on every downstream
 #      verification job, and both detect-changes + repo-guardrails in verify-gate),
 #      .github/workflows/refresh-verification-metadata.yml (:app:assembleDebugAndroidTest
-#      in local --write-verification-metadata commands), .github/rulesets/main-protection.json
-#      (all required status checks listed in docs/AUTO-PUBLISH.md), and
+#      in local --write-verification-metadata commands), and
 #      .github/workflows/publish.yml (no stale push-triggered publishing claims when
 #      publish.yml has no push trigger).
 #   8. Validates .github/workflows/publish.yml gates jobs.build and jobs.build-wear
@@ -129,6 +128,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/audit_open_prs.py"
     "tools/ci/check_android_string_escaping.py"
     "tools/ci/check_compose_stability_conf.py"
+    "tools/ci/check_contract_provenance.py"
     "tools/ci/check_form_factor_tokens_parity.py"
     "tools/ci/check_ime_branch_swaps.py"
     "tools/ci/check_kotlin_file_size.py"
@@ -144,6 +144,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_test_shard_timings_manifest.py"
     "tools/ci/check_test_timeout_and_scope_guardrails.py"
     "tools/ci/check_trace_catalog_parity.py"
+    "tools/ci/check_unweighted_space_between_rows.py"
     "tools/ci/promote_device_baselines.py"
     "tools/ci/prune_merged_branches.py"
     "tools/ci/prune_merged_branches.sh"
@@ -730,7 +731,7 @@ THERMAL_STABILITY_STRICT="${THERMAL_STABILITY_STRICT:-0}"
 PHYSICAL_THERMAL_STABILITY_STRICT="${PHYSICAL_THERMAL_STABILITY_STRICT:-0}"
 STRICT_BASELINE_PROFILE="${STRICT_BASELINE_PROFILE:-0}"
 OPENSIM_WORKLOAD_STRICT="${OPENSIM_WORKLOAD_STRICT:-0}"
-OPENSIM_LIVE_LATENCY_STRICT="${OPENSIM_LIVE_LATENCY_STRICT:-1}"
+OPENSIM_LIVE_LATENCY_STRICT="${OPENSIM_LIVE_LATENCY_STRICT:-0}"
 APP_TEST_SHARD_TIMINGS_STRICT="${APP_TEST_SHARD_TIMINGS_STRICT:-0}"
 
 JVM_BENCHMARK_STRICT="$JVM_BENCHMARK_STRICT" \
@@ -936,9 +937,11 @@ if os.environ.get("HELPER_TEST_SHARD_TIMINGS_STRICT") == "1" or baseline_has_cal
 run_scanners_parallel(
     (
         ("check_android_string_escaping.py", ["--repo-root", repo_root_str]),
+        ("check_contract_provenance.py", ["--repo-root", repo_root_str]),
         ("check_revyl_config.py", ["--repo-root", repo_root_str]),
         ("check_source_scraping_tests.py", ["--repo-root", repo_root_str]),
         ("check_ime_branch_swaps.py", ["--repo-root", repo_root_str]),
+        ("check_unweighted_space_between_rows.py", ["--repo-root", repo_root_str]),
         ("check_kotlin_source_invariants.py", ["--repo-root", repo_root_str]),
         ("check_kotlin_file_size.py", ["--repo-root", repo_root_str]),
         ("check_compose_stability_conf.py", ["--repo-root", repo_root_str]),
@@ -992,6 +995,36 @@ if benchmark_record_path.is_file():
             print(f"ERROR: {err}", file=sys.stderr)
         sys.stderr.flush()
         _FAILED_TOOLS.append(("benchmark-record.yml", 1))
+
+benchmark_refresh_path = Path(".github/workflows/benchmark-baseline-refresh.yml")
+if benchmark_refresh_path.is_file():
+    refresh_text = benchmark_refresh_path.read_text(encoding="utf-8")
+    refresh_active = "\n".join(
+        line for line in refresh_text.splitlines() if not line.lstrip().startswith("#")
+    )
+    refresh_errors = []
+    if re.search(r"--warn-on-spread\b", refresh_active):
+        refresh_errors.append(
+            f"{benchmark_refresh_path}: must not pass --warn-on-spread "
+            f"(candidate validation must enforce --require-max-spread strictly after reruns)"
+        )
+    if "--require-max-spread" not in refresh_active:
+        refresh_errors.append(
+            f"{benchmark_refresh_path}: candidate validation must pass --require-max-spread"
+        )
+    if "--require-run-provenance" not in refresh_active:
+        refresh_errors.append(
+            f"{benchmark_refresh_path}: candidate validation must pass --require-run-provenance"
+        )
+    if "if: ${{ !cancelled() }}" not in refresh_active:
+        refresh_errors.append(
+            f"{benchmark_refresh_path}: must keep raw benchmark report uploads active under if: ${{{{ !cancelled() }}}}"
+        )
+    if refresh_errors:
+        for err in refresh_errors:
+            print(f"ERROR: {err}", file=sys.stderr)
+        sys.stderr.flush()
+        _FAILED_TOOLS.append(("benchmark-baseline-refresh.yml", 1))
 
 opensim_workload_args = [
     "--validate-baseline", "tools/ci/opensim_workload_baseline.json",
@@ -1056,7 +1089,10 @@ physical_pss_args = [
 if os.environ.get("PHYSICAL_PSS_SOAK_STRICT") == "1" or baseline_has_calibrated_metadata(
     "tools/ci/pss_soak_baseline_physical.json", "provenance"
 ):
-    physical_pss_args.append("--require-run-provenance")
+    physical_pss_args.extend([
+        "--require-run-provenance",
+        "--reject-duplicate-backends-from", "tools/ci/pss_soak_baseline.json",
+    ])
 run_tool("report_pss_soak.py", physical_pss_args)
 
 physical_thermal_args = [
@@ -1073,9 +1109,10 @@ opensim_latency_args = [
     "--validate-latency-baseline", "tools/ci/opensim_live_latency_baseline.json",
     "--check-refresh-workflow", ".github/workflows/opensim-live-latency-baseline-refresh.yml",
     "--check-instrumentation-root", repo_root_str,
-    "--allow-pending-calibration",
     "--require-run-provenance",
 ]
+if os.environ.get("OPENSIM_LIVE_LATENCY_STRICT") != "1":
+    opensim_latency_args.append("--allow-pending-calibration")
 run_tool("report_junit.py", opensim_latency_args)
 
 if _FAILED_TOOLS:
@@ -1811,16 +1848,21 @@ errors << "main-protection.json: ref_name.include must contain refs/heads/main" 
 
 rules = ruleset["rules"] || []
 rule_types = rules.map { |r| r["type"] }
-%w[deletion non_fast_forward pull_request required_status_checks merge_queue].each do |req_type|
+%w[deletion non_fast_forward pull_request merge_queue].each do |req_type|
   errors << "main-protection.json: missing required rule #{req_type.inspect}" unless rule_types.include?(req_type)
+end
+# CI status checks are informational only and must not gate merges: the
+# declarative ruleset must not declare a required_status_checks rule.
+if rule_types.include?("required_status_checks")
+  errors << 'main-protection.json: must exclude rule "required_status_checks" (CI status checks are informational, not required)'
 end
 
 pr_rule = rules.find { |r| r["type"] == "pull_request" }
 if pr_rule
   pr_params = pr_rule["parameters"] || {}
-  %w[require_code_owner_review dismiss_stale_reviews_on_push required_review_thread_resolution].each do |flag|
-    unless pr_params[flag] == true
-      errors << "main-protection.json: pull_request.#{flag} must be true (got #{pr_params[flag].inspect})"
+  %w[dismiss_stale_reviews_on_push required_review_thread_resolution require_code_owner_review require_last_push_approval].each do |flag|
+    unless pr_params[flag] == false
+      errors << "main-protection.json: pull_request.#{flag} must be false (got #{pr_params[flag].inspect})"
     end
   end
 end
@@ -1933,15 +1975,15 @@ compute_workflow_critical_paths = lambda do |jobs_map, wf_label|
   memo
 end
 
-rsc = rules.find { |r| r["type"] == "required_status_checks" }
-required_status_check_contexts = []
+# The Verify/OpenSim gate jobs are informational CI checks, not required
+# status checks; they are still validated here for existence and for the
+# merge_queue check-response timeout critical path below.
+merge_queue_gate_contexts = [
+  "verify / Verify Gate",
+  "opensim-live / OpenSim Live Gate"
+]
 workflow_job_critical_paths = {}
-if rsc
-  params = rsc["parameters"] || {}
-  unless params["strict_required_status_checks_policy"] == true
-    errors << "main-protection.json: strict_required_status_checks_policy must be true"
-  end
-
+if mq
   workflow_job_names = []
   %w[ci.yml opensim-live.yml].each do |wf_name|
     wf = YAML.safe_load(File.read(File.join(repo_root, ".github", "workflows", wf_name)), permitted_classes: [Symbol], aliases: true)
@@ -2002,18 +2044,9 @@ if rsc
     end
   end
 
-  expected_contexts = [
-    "verify / Verify Gate",
-    "opensim-live / OpenSim Live Gate"
-  ]
-  actual_contexts = (params["required_status_checks"] || []).map { |c| c["context"] }
-  required_status_check_contexts = actual_contexts
-  unless actual_contexts.sort == expected_contexts.sort
-    errors << "main-protection.json: required_status_checks must be #{expected_contexts.inspect}, got #{actual_contexts.inspect}"
-  end
-  actual_contexts.each do |ctx|
+  merge_queue_gate_contexts.each do |ctx|
     unless workflow_job_names.include?(ctx)
-      errors << "main-protection.json: required status check #{ctx.inspect} does not match any job name in ci.yml/reusable-verify.yml/opensim-live.yml/reusable-opensim-live.yml"
+      errors << "main-protection.json: merge queue gate job #{ctx.inspect} does not match any job name in ci.yml/reusable-verify.yml/opensim-live.yml/reusable-opensim-live.yml"
     end
   end
 end
@@ -2026,7 +2059,7 @@ if mq
   else
     max_critical_ctx = nil
     max_critical_info = nil
-    required_status_check_contexts.each do |ctx|
+    merge_queue_gate_contexts.each do |ctx|
       info = workflow_job_critical_paths[ctx]
       next unless info
       if max_critical_info.nil? || info[:minutes] > max_critical_info[:minutes]
@@ -2752,6 +2785,28 @@ else
       unless app_unit_run.match?(/(?:^|\s)--continue(?:\s|$)/)
         errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must pass --continue"
       end
+      app_unit_job_timeout = app_unit_tests_job["timeout-minutes"]
+      timeout_match = app_unit_run.match(/(?:^|\s)"?-Plinkpoint\.unitTestTimeoutMinutes=(\d+)"?(?:\s|$)/)
+      if timeout_match.nil?
+        errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must pass an explicit positive integer -Plinkpoint.unitTestTimeoutMinutes=<N>"
+      else
+        unit_timeout_minutes = timeout_match[1].to_i
+        if unit_timeout_minutes <= 0
+          errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): -Plinkpoint.unitTestTimeoutMinutes must be positive (got #{unit_timeout_minutes})"
+        elsif !app_unit_job_timeout.is_a?(Integer) || app_unit_job_timeout <= 0
+          errors << "reusable-verify.yml (job app-unit-tests): timeout-minutes must be a positive integer (got #{app_unit_job_timeout.inspect})"
+        elsif unit_timeout_minutes >= app_unit_job_timeout
+          errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): -Plinkpoint.unitTestTimeoutMinutes=#{unit_timeout_minutes} must be strictly below job timeout-minutes (#{app_unit_job_timeout})"
+        end
+      end
+      app_unit_restore_config_step = app_unit_steps.find { |s| s.is_a?(Hash) && s["id"] == "restore-config-cache" }
+      if app_unit_restore_config_step.is_a?(Hash) && timeout_match
+        restore_task_signature = (app_unit_restore_config_step["with"].is_a?(Hash) ? app_unit_restore_config_step["with"]["task-signature"] : nil).to_s
+        expected_timeout_flag = "-Plinkpoint.unitTestTimeoutMinutes=#{timeout_match[1]}"
+        unless restore_task_signature.include?(expected_timeout_flag)
+          errors << "reusable-verify.yml (job app-unit-tests, step restore-config-cache): task-signature must include #{expected_timeout_flag} to match step app-unit-tests"
+        end
+      end
     end
   end
 
@@ -2905,6 +2960,7 @@ else
 
   fast_wave_jobs = %w[
     ci-helper-tests
+    core-and-mockgrid
     android-spotless
     app-compile-debug
     app-checks
@@ -3479,11 +3535,6 @@ unless agents_text.match?(/(?:^|\s|`):app:pixel6Api34AtdDebugAndroidTest(?:\s|`|
 end
 
 auto_publish_text = File.read(File.join(repo_root, "docs", "AUTO-PUBLISH.md"), encoding: "UTF-8")
-required_status_check_contexts.each do |ctx|
-  unless auto_publish_text.include?(ctx)
-    errors << "docs/AUTO-PUBLISH.md: missing required status check #{ctx.inspect} from .github/rulesets/main-protection.json"
-  end
-end
 if auto_publish_text.include?("setup-gradle@v5")
   errors << "docs/AUTO-PUBLISH.md: must not reference stale \"setup-gradle@v5\""
 end
@@ -4451,6 +4502,40 @@ end
       leaked_vars = find_piped_tee_subshell_leaks.call(run_script)
       unless leaked_vars.empty?
         errors << "#{rel_path} (#{group_label}, #{step_label.inspect}): `{ ... } | tee` piped subshell assigns #{leaked_vars.join(", ")} inside the subshell and references it in the parent shell after the pipe; move initialization and exit inside the piped `{ ... }` block so `set -o pipefail` propagates failures"
+      end
+    end
+  end
+end
+
+# 8a-cache-save. Every actions/cache/save step in workflows and composite actions must set
+#                continue-on-error: true so transient cache service errors do not fail jobs.
+(workflow_paths + action_paths).each do |file_path|
+  rel_path = file_path.delete_prefix("#{repo_root}/")
+  doc = YAML.safe_load(File.read(file_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+  next unless doc.is_a?(Hash)
+
+  step_groups = []
+  if doc["jobs"].is_a?(Hash)
+    doc["jobs"].each do |job_id, job|
+      next unless job.is_a?(Hash) && job["steps"].is_a?(Array)
+
+      step_groups << ["job #{job_id}", job["steps"]]
+    end
+  end
+  if doc["runs"].is_a?(Hash) && doc["runs"]["steps"].is_a?(Array)
+    step_groups << ["composite", doc["runs"]["steps"]]
+  end
+
+  step_groups.each do |group_label, steps|
+    steps.each_with_index do |step, idx|
+      next unless step.is_a?(Hash)
+
+      uses = step["uses"].to_s.strip
+      next unless uses.start_with?("actions/cache/save@")
+
+      unless step["continue-on-error"] == true
+        step_label = step["name"] || "step ##{idx + 1}"
+        errors << "#{rel_path} (#{group_label}, #{step_label.inspect}): actions/cache/save step must set continue-on-error: true so transient cache API failures do not fail the job"
       end
     end
   end

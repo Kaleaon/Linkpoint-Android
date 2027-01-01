@@ -154,6 +154,9 @@ internal class WorldRendererDiagnosticsDelegate(
             if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
                 clearcoatIridescenceGpuCache.trimMemory(aggressive)
             }
+            if (diffuseTransmissionGpuCacheLazy.isInitialized()) {
+                diffuseTransmissionGpuCache.trimMemory(aggressive)
+            }
             terrainCoordinator.trimMemory(tier)
             materials.trimCaches(aggressive)
             preparedStaticCandidateCache.clear()
@@ -404,6 +407,10 @@ internal class WorldRendererDiagnosticsDelegate(
                     if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
                         clearcoatIridescenceGpuCache.clear()
                     }
+                    diffuseTransmissionPackCache.clear()
+                    if (diffuseTransmissionGpuCacheLazy.isInitialized()) {
+                        diffuseTransmissionGpuCache.clear()
+                    }
                 },
                 flushRefractionRepackCaches = {
                     splitTransmissionThicknessPackCache.clear()
@@ -518,6 +525,12 @@ internal class WorldRendererDiagnosticsDelegate(
                 clearcoatIridescenceGpuCache.resize(
                     newMaxEntries = budget.gpuOrmRepackCacheEntries,
                     newMaxBytes = budget.gpuOrmRepackCacheBytes,
+                )
+            }
+            if (diffuseTransmissionGpuCacheLazy.isInitialized()) {
+                diffuseTransmissionGpuCache.resize(
+                    newMaxEntries = budget.gpuSplitSpecularCacheEntries,
+                    newMaxBytes = budget.gpuSplitSpecularCacheBytes,
                 )
             }
             val tierPolicy = RenderTierPolicy.forTier(deviceTier)
@@ -674,6 +687,9 @@ internal class WorldRendererDiagnosticsDelegate(
                 if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
                     clearcoatIridescenceGpuCache.clear()
                 }
+                if (diffuseTransmissionGpuCacheLazy.isInitialized()) {
+                    diffuseTransmissionGpuCache.clear()
+                }
                 terrainCoordinator.resetPbrCaches()
                 terrainCoordinator.updateDeviceTier(deviceTier, effectiveTerrainMaxTextureDimension())
             }
@@ -751,6 +767,9 @@ internal class WorldRendererDiagnosticsDelegate(
             }
             if (clearcoatIridescenceGpuCacheLazy.isInitialized()) {
                 clearcoatIridescenceGpuCache.clear()
+            }
+            if (diffuseTransmissionGpuCacheLazy.isInitialized()) {
+                diffuseTransmissionGpuCache.clear()
             }
             val activeFaces = collectActiveGpuFaces()
             val activeMorphBuffers = collectActiveMorphTargetBuffers()

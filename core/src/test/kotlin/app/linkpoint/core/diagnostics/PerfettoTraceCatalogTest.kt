@@ -24,6 +24,8 @@ class PerfettoTraceCatalogTest {
             "Linkpoint.GpuMediaUpload" to "rendererGpuMediaUploadDurationMs",
             "Linkpoint.EventQueuePoll" to "rendererEventQueuePollDurationMs",
             "Linkpoint.First3DFrame" to "rendererFirst3DFrameDurationMs",
+            "Linkpoint.RegionFirst3DFrame" to "rendererRegionFirst3DFrameDurationMs",
+            "Linkpoint.SceneRezWindowStart" to "rendererSceneRezWindowStartDurationMs",
             "Linkpoint.SceneRezConverged" to "rendererSceneRezConvergedDurationMs",
         )
         for ((sliceName, expectedMetric) in expectedExact) {

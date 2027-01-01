@@ -22,6 +22,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -33,6 +34,7 @@ import app.linkpoint.core.model.AbuseReportCategory
 import app.linkpoint.core.model.AbuseReportRequest
 import app.linkpoint.core.model.AbuseReportResult
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -57,6 +59,7 @@ import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -98,6 +101,7 @@ fun ReportAbuseDialog(
     target: ViewerHost.AbuseReportTarget,
     onDismiss: () -> Unit,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
     val hasScreenshotCap = remember(host.session) { host.session.hasAbuseReportScreenshotCapability() }
@@ -214,34 +218,42 @@ fun ReportAbuseDialog(
                         isSubmitting = true
                         errorMessage = null
                         scope.launch {
-                            val result = runCatching {
-                                val j2kBytes = if (attachScreenshot && hasScreenshotCap) {
-                                    host.captureAbuseReportScreenshotJ2k()
-                                } else {
-                                    null
+                            val result = try {
+                                runCatchingCancellable {
+                                    val j2kBytes = if (attachScreenshot && hasScreenshotCap) {
+                                        host.captureAbuseReportScreenshotJ2k()
+                                    } else {
+                                        null
+                                    }
+                                    host.session.submitAbuseReport(
+                                        AbuseReportRequest(
+                                            category = cat,
+                                            summary = summary.trim(),
+                                            details = details.trim(),
+                                            abuserId = target.abuserId,
+                                            abuserName = target.abuserName,
+                                            objectId = target.objectId,
+                                            objectName = target.objectName,
+                                            position = target.position,
+                                            regionName = target.regionName,
+                                            regionId = target.regionId,
+                                            screenshotJ2kBytes = j2kBytes,
+                                            versionString = "Linkpoint Viewer ${BuildConfig.VERSION_NAME}",
+                                        ),
+                                    )
                                 }
-                                host.session.submitAbuseReport(
-                                    AbuseReportRequest(
-                                        category = cat,
-                                        summary = summary.trim(),
-                                        details = details.trim(),
-                                        abuserId = target.abuserId,
-                                        abuserName = target.abuserName,
-                                        objectId = target.objectId,
-                                        objectName = target.objectName,
-                                        position = target.position,
-                                        regionName = target.regionName,
-                                        regionId = target.regionId,
-                                        screenshotJ2kBytes = j2kBytes,
-                                        versionString = "Linkpoint Viewer ${BuildConfig.VERSION_NAME}",
-                                    ),
-                                )
+                            } finally {
+                                isSubmitting = false
                             }
-                            isSubmitting = false
                             result.onSuccess { res ->
                                 submittedResult = res
                             }.onFailure { err ->
-                                errorMessage = err.message ?: submitFailedMsg
+                                if (err is CancellationException) throw err
+                                errorMessage = err.toUserFacingError(
+                                    context = context,
+                                    fallbackMessage = submitFailedMsg,
+                                    logTag = "ReportAbuseDialog",
+                                )
                             }
                         }
                     },

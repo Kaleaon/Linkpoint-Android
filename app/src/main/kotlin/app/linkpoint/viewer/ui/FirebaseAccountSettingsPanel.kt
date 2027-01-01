@@ -33,8 +33,11 @@ import app.linkpoint.viewer.firebase.FirebaseAccountError
 import app.linkpoint.viewer.firebase.FirebaseAccountRepository
 import app.linkpoint.viewer.firebase.FirebaseAccountResult
 import app.linkpoint.viewer.firebase.LinkpointFirebaseAccountRepository
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.requestFocusSafely
@@ -107,12 +110,13 @@ internal fun FirebaseAccountSettingsPanel(
                 modifier = Modifier.testTag("settings_firebase_account_not_configured"),
             )
         } else if (signedInUser != null) {
-            Text(
-                text = stringResource(
+            ThemedInlineStatusBanner(
+                message = stringResource(
                     R.string.firebase_account_signed_in_as,
                     signedInUser.email ?: signedInUser.uid,
                 ),
-                style = MaterialTheme.typography.bodyMedium,
+                tone = StatusBadgeTone.POSITIVE,
+                icon = LinkpointIcons.Status.CheckCircle,
                 modifier = Modifier.testTag("settings_firebase_account_signed_in"),
             )
             Spacer(Modifier.height(8.dp))
@@ -145,10 +149,22 @@ internal fun FirebaseAccountSettingsPanel(
                 Text(stringResource(R.string.firebase_account_sign_out_action))
             }
         } else {
+            val emailErrorMessage = if (error == FirebaseAccountError.INVALID_EMAIL) {
+                stringResource(R.string.firebase_account_error_invalid_email)
+            } else {
+                null
+            }
+            val passwordErrorMessage = if (error == FirebaseAccountError.WEAK_PASSWORD) {
+                stringResource(R.string.firebase_account_error_weak_password)
+            } else {
+                null
+            }
             ThemedTextField(
                 value = email,
                 onValueChange = { email = it },
                 label = { Text(stringResource(R.string.firebase_account_email_label)) },
+                isError = emailErrorMessage != null,
+                errorMessage = emailErrorMessage,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Email,
@@ -167,6 +183,8 @@ internal fun FirebaseAccountSettingsPanel(
                 value = password,
                 onValueChange = { password = it },
                 label = { Text(stringResource(R.string.firebase_account_password_label)) },
+                isError = passwordErrorMessage != null,
+                errorMessage = passwordErrorMessage,
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(
@@ -227,8 +245,8 @@ internal fun FirebaseAccountSettingsPanel(
         }
         error?.let { failure ->
             Spacer(Modifier.height(8.dp))
-            Text(
-                text = stringResource(
+            ThemedInlineStatusBanner(
+                message = stringResource(
                     when (failure) {
                         FirebaseAccountError.NOT_CONFIGURED ->
                             R.string.firebase_account_not_configured
@@ -246,8 +264,7 @@ internal fun FirebaseAccountSettingsPanel(
                             R.string.firebase_account_error_generic
                     },
                 ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
+                tone = StatusBadgeTone.ERROR,
                 modifier = Modifier.testTag("settings_firebase_account_error"),
             )
         }

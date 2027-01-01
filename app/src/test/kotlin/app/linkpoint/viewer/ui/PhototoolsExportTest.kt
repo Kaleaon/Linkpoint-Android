@@ -126,8 +126,8 @@ class PhototoolsExportTest {
         assertTrue(worldSrc.contains("ConnectionState.DISCONNECTED || connectionState == ConnectionState.LOGGING_OUT"))
 
         // 2D snapshot routes through save2dSnapshot instead of captureBugReportSnapshot
-        val trigger2dStart = worldSrc.indexOf("fun trigger2dSnapshot()")
-        val triggerUploadStart = worldSrc.indexOf("fun triggerUploadSnapshotToSl()")
+        val trigger2dStart = worldSrc.indexOf("fun WorldScreenState.trigger2dSnapshot()")
+        val triggerUploadStart = worldSrc.indexOf("fun WorldScreenState.triggerUploadSnapshotToSl()")
         assertTrue("trigger2dSnapshot must exist", trigger2dStart >= 0)
         assertTrue("triggerUploadSnapshotToSl must exist", triggerUploadStart > trigger2dStart)
         val trigger2dBody = worldSrc.substring(trigger2dStart, triggerUploadStart)

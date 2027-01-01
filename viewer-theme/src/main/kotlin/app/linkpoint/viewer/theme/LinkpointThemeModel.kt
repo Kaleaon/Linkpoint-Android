@@ -1148,7 +1148,6 @@ fun buildLinkpointExtraColors(
     val surf2 = surfaces.surf2
     val rawInk = surfaces.rawInk
     val rawInk2 = surfaces.rawInk2
-    val panelSurfaces = surfaces.panelSurfaces
     val textSurfaces = surfaces.textSurfaces
     val textFloor = ColorContrast.textFloor(highContrast)
     val chromeFloor = ColorContrast.chromeFloor(highContrast)
@@ -1162,33 +1161,23 @@ fun buildLinkpointExtraColors(
 
     val ok: Color
     val warn: Color
+    val info: Color
     if (colorVisionMode.isActive) {
         val rawErr = ColorVisionPalette.errorAnchor(colorVisionMode, effectiveLight) ?: palette.color("err")
-        val jointTriad = ColorContrast.solveCvdStatusTriad(
+        val resolved = ColorContrastCvdSolver.resolveCvdExtraStatusColors(
             rawOk = rawOk,
             rawWarn = rawWarn,
-            rawError = rawErr,
+            rawErr = rawErr,
+            rawInfo = rawInfo,
+            resolvedPrimary = resolvedScheme.primary,
+            resolvedError = resolvedScheme.error,
             backgrounds = textSurfaces,
             minRatio = textFloor,
             mode = colorVisionMode,
-            primary = resolvedScheme.primary,
         )
-        val triad = if (jointTriad.error == resolvedScheme.error) {
-            jointTriad
-        } else {
-            ColorContrast.solveCvdStatusTriad(
-                rawOk = rawOk,
-                rawWarn = rawWarn,
-                rawError = rawErr,
-                backgrounds = textSurfaces,
-                minRatio = textFloor,
-                mode = colorVisionMode,
-                primary = resolvedScheme.primary,
-                fixedError = resolvedScheme.error,
-            )
-        }
-        ok = triad.ok
-        warn = triad.warn
+        ok = resolved.first
+        warn = resolved.second
+        info = resolved.third
     } else {
         ok = ColorContrast.ensureMinContrastAgainstAll(rawOk, textSurfaces, textFloor)
         val clampedWarn = ColorContrast.ensureMinContrastAgainstAll(rawWarn, textSurfaces, textFloor)
@@ -1199,10 +1188,10 @@ fun buildLinkpointExtraColors(
             minHueDeg = ColorContrast.STATUS_WARN_PAIR_MIN_HUE_DEG,
             minRatio = textFloor,
         )
+        info = ColorContrast.ensureMinContrastAgainstAll(rawInfo, textSurfaces, textFloor)
     }
-    val info = ColorContrast.ensureMinContrastAgainstAll(rawInfo, textSurfaces, textFloor)
     val badgeFloor = if (highContrast) textFloor else chromeFloor
-    val badge = ColorContrast.ensureMinContrastAgainstAll(palette.color("bdg"), panelSurfaces, badgeFloor)
+    val badge = ColorContrast.ensureMinContrastAgainstAll(palette.color("bdg"), textSurfaces, badgeFloor)
     val onBadge = ColorContrast.bestOnColor(badge, palette.color("onbdg"), ink, textFloor)
     val onOk = ColorContrast.bestOnColor(
         ok,
@@ -1268,9 +1257,9 @@ fun buildLinkpointExtraColors(
         minRatio = textFloor,
     )
 
-    val mutedTabOnBackground = ColorContrast.ensureMinContrast(
+    val mutedTabOnBackground = ColorContrast.ensureMinContrastAgainstAll(
         fg = ColorContrast.blend(ink, bg, 0.60f),
-        bg = bg,
+        backgrounds = listOf(bg, resolvedScheme.surfaceContainerLow),
         minRatio = textFloor,
     )
     val subtleTintedSurfaces = ContainerTone.entries.flatMap { tone ->
@@ -1769,7 +1758,6 @@ fun buildLinkpointExtraColors(
     val surf2 = surfaces.surf2
     val rawInk = surfaces.rawInk
     val rawInk2 = surfaces.rawInk2
-    val panelSurfaces = surfaces.panelSurfaces
     val textSurfaces = surfaces.textSurfaces
     val textFloor = ColorContrast.textFloor(highContrast)
     val chromeFloor = ColorContrast.chromeFloor(highContrast)
@@ -1790,34 +1778,24 @@ fun buildLinkpointExtraColors(
 
     val ok: Color
     val warn: Color
+    val info: Color
     if (colorVisionMode.isActive) {
         val rawDynamicErr = ColorVisionPalette.errorAnchor(colorVisionMode, effectiveLight)
             ?: dynamicScheme.error.copy(alpha = 1f)
-        val jointTriad = ColorContrast.solveCvdStatusTriad(
+        val resolved = ColorContrastCvdSolver.resolveCvdExtraStatusColors(
             rawOk = rawDynamicOk,
             rawWarn = rawDynamicWarn,
-            rawError = rawDynamicErr,
+            rawErr = rawDynamicErr,
+            rawInfo = rawDynamicInfo,
+            resolvedPrimary = resolvedScheme.primary,
+            resolvedError = resolvedScheme.error,
             backgrounds = textSurfaces,
             minRatio = textFloor,
             mode = colorVisionMode,
-            primary = resolvedScheme.primary,
         )
-        val triad = if (jointTriad.error == resolvedScheme.error) {
-            jointTriad
-        } else {
-            ColorContrast.solveCvdStatusTriad(
-                rawOk = rawDynamicOk,
-                rawWarn = rawDynamicWarn,
-                rawError = rawDynamicErr,
-                backgrounds = textSurfaces,
-                minRatio = textFloor,
-                mode = colorVisionMode,
-                primary = resolvedScheme.primary,
-                fixedError = resolvedScheme.error,
-            )
-        }
-        ok = triad.ok
-        warn = triad.warn
+        ok = resolved.first
+        warn = resolved.second
+        info = resolved.third
     } else {
         val clampedOk = ColorContrast.ensureMinContrastAgainstAll(
             rawDynamicOk,
@@ -1850,16 +1828,16 @@ fun buildLinkpointExtraColors(
             minHueDeg = ColorContrast.STATUS_WARN_PAIR_MIN_HUE_DEG,
             minRatio = textFloor,
         )
+        info = ColorContrast.ensureMinContrastAgainstAll(
+            rawDynamicInfo,
+            textSurfaces,
+            textFloor,
+        )
     }
-    val info = ColorContrast.ensureMinContrastAgainstAll(
-        rawDynamicInfo,
-        textSurfaces,
-        textFloor,
-    )
     val badgeFloor = if (highContrast) textFloor else chromeFloor
     val badge = ColorContrast.ensureMinContrastAgainstAll(
         dynamicScheme.secondary.copy(alpha = 1f),
-        panelSurfaces,
+        textSurfaces,
         badgeFloor,
     )
     val onBadge = ColorContrast.bestOnColor(
@@ -1927,9 +1905,9 @@ fun buildLinkpointExtraColors(
         minRatio = textFloor,
     )
 
-    val mutedTabOnBackground = ColorContrast.ensureMinContrast(
+    val mutedTabOnBackground = ColorContrast.ensureMinContrastAgainstAll(
         fg = ColorContrast.blend(ink, bg, 0.60f),
-        bg = bg,
+        backgrounds = listOf(bg, resolvedScheme.surfaceContainerLow),
         minRatio = textFloor,
     )
     val subtleTintedSurfaces = ContainerTone.entries.flatMap { tone ->

@@ -48,8 +48,11 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.resolveViewportDualToneStrokeColors
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -361,24 +364,69 @@ fun CameraColorEyedropperDialog(
                             },
                             modifier = Modifier.fillMaxSize(),
                         )
+                        val highContrast = LocalHighContrastEnabled.current || LocalLinkpointLook.current.highContrast
+                        val extra = LocalLinkpoint.current
+                        val outerRingColors = resolveViewportDualToneStrokeColors(
+                            strokeColor = contentCs.scrim,
+                            preferredHalo = extra.reticleHalo,
+                            alternateHalo = contentCs.onSurface,
+                            highContrast = highContrast,
+                            preferredHaloAlpha = 0.85f,
+                            preferredStrokeAlpha = 0.60f,
+                        )
+                        val swatchColor = Color(activeColor.r, activeColor.g, activeColor.b, 1f)
+                        val swatchRingColors = resolveViewportDualToneStrokeColors(
+                            strokeColor = swatchColor,
+                            highContrast = highContrast,
+                        )
+                        val centerDotColors = resolveViewportDualToneStrokeColors(
+                            strokeColor = contentCs.inverseOnSurface,
+                            preferredHalo = extra.reticleHalo,
+                            alternateHalo = contentCs.onSurface,
+                            highContrast = highContrast,
+                        )
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             val center = Offset(size.width / 2f, size.height / 2f)
                             val ringRadius = 26.dp.toPx()
+                            val outerRingRadius = ringRadius + 4.dp.toPx()
+                            val outerStrokeWidth = if (highContrast) 3.5.dp.toPx() else 3.dp.toPx()
+                            val outerHaloWidth = if (highContrast) 5.5.dp.toPx() else 5.dp.toPx()
+                            val swatchStrokeWidth = 6.dp.toPx()
+                            val swatchHaloWidth = if (highContrast) 8.5.dp.toPx() else 8.dp.toPx()
+                            val dotRadius = 3.dp.toPx()
+                            val dotHaloPadding = if (highContrast) 1.75.dp.toPx() else 1.5.dp.toPx()
                             drawCircle(
-                                color = contentCs.scrim.copy(alpha = 0.6f),
-                                radius = ringRadius + 4.dp.toPx(),
+                                color = outerRingColors.halo,
+                                radius = outerRingRadius,
                                 center = center,
-                                style = Stroke(width = 3.dp.toPx()),
+                                style = Stroke(width = outerHaloWidth),
                             )
                             drawCircle(
-                                color = Color(activeColor.r, activeColor.g, activeColor.b, 1f),
+                                color = outerRingColors.stroke,
+                                radius = outerRingRadius,
+                                center = center,
+                                style = Stroke(width = outerStrokeWidth),
+                            )
+                            drawCircle(
+                                color = swatchRingColors.halo,
                                 radius = ringRadius,
                                 center = center,
-                                style = Stroke(width = 6.dp.toPx()),
+                                style = Stroke(width = swatchHaloWidth),
                             )
                             drawCircle(
-                                color = contentCs.inverseOnSurface,
-                                radius = 3.dp.toPx(),
+                                color = swatchRingColors.stroke,
+                                radius = ringRadius,
+                                center = center,
+                                style = Stroke(width = swatchStrokeWidth),
+                            )
+                            drawCircle(
+                                color = centerDotColors.halo,
+                                radius = dotRadius + dotHaloPadding,
+                                center = center,
+                            )
+                            drawCircle(
+                                color = centerDotColors.stroke,
+                                radius = dotRadius,
                                 center = center,
                             )
                         }

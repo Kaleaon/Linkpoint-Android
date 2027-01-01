@@ -270,6 +270,7 @@ fun RezStudioPlanWizardDialog(
     var activeJob by remember { mutableStateOf<Job?>(null) }
     var isRunning by remember { mutableStateOf(false) }
     var isQueueing by remember { mutableStateOf(false) }
+    var queueError by remember { mutableStateOf<String?>(null) }
     var progress by remember { mutableStateOf<StudioPlanRezProgress?>(null) }
     var outcome by remember { mutableStateOf<StudioPlanRezOutcome?>(null) }
 
@@ -522,6 +523,7 @@ fun RezStudioPlanWizardDialog(
     LaunchedEffect(effectiveProject) {
         deleteRemovedPrims = false
         confirmInPlaceUpdates = false
+        queueError = null
         if (!isRunning) {
             coordinator.clearTranscodedCache()
         }
@@ -948,6 +950,7 @@ fun RezStudioPlanWizardDialog(
         if (project != null && callback != null && !isRunning && !isLoadingFile && !isQueueing) {
             val queuedUploadLocalTextures = uploadLocalTextures
             val queuedQuoteTotal = if (confirmUploadFee) activeQuoteSummary?.totalUploadPrice else null
+            queueError = null
             isQueueing = true
             scope.launch {
                 try {
@@ -981,13 +984,10 @@ fun RezStudioPlanWizardDialog(
                             OfflineOutboxBuildStagingFailureReason.IO_ERROR ->
                                 resources.getString(BuildStudioR.string.world_build_rez_studio_plan_queue_stage_failed)
                         }
-                        onStatus(errMsg, true)
+                        queueError = errMsg
                         return@launch
                     } catch (_: Exception) {
-                        onStatus(
-                            resources.getString(BuildStudioR.string.world_build_rez_studio_plan_queue_stage_failed),
-                            true,
-                        )
+                        queueError = resources.getString(BuildStudioR.string.world_build_rez_studio_plan_queue_stage_failed)
                         return@launch
                     }
                     when (enqueueResult) {
@@ -1001,13 +1001,10 @@ fun RezStudioPlanWizardDialog(
                         }
 
                         is OfflineOutboxResult.Error -> {
-                            onStatus(
-                                formatOfflineOutboxError(
-                                    context = context,
-                                    code = enqueueResult.code,
-                                    detail = enqueueResult.detail,
-                                ),
-                                true,
+                            queueError = formatOfflineOutboxError(
+                                context = context,
+                                code = enqueueResult.code,
+                                detail = enqueueResult.detail,
                             )
                         }
                     }
@@ -1125,6 +1122,13 @@ fun RezStudioPlanWizardDialog(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
         ) {
+            queueError?.let { errorMsg ->
+                ThemedInlineStatusBanner(
+                    message = errorMsg,
+                    tone = StatusBadgeTone.ERROR,
+                    modifier = Modifier.testTag("rez_studio_plan_queue_error"),
+                )
+            }
             if (!isRunning && !isQueueing) {
                 RezStudioPlanPickerSection(
                     project = effectiveProject,

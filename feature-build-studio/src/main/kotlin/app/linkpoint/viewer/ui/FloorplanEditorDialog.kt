@@ -1,0 +1,762 @@
+package app.linkpoint.viewer.ui
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.core.scene.BuildGridSettings
+import app.linkpoint.core.scene.FloorplanCompilationResult
+import app.linkpoint.core.scene.FloorplanCompiler
+import app.linkpoint.core.scene.FloorplanDocument
+import app.linkpoint.core.scene.FloorplanEditorHistory
+import app.linkpoint.core.scene.FloorplanEditorTool
+import app.linkpoint.core.scene.FloorplanGeometryUtils
+import app.linkpoint.core.scene.FloorplanLinkMode
+import app.linkpoint.core.scene.FloorplanOpening
+import app.linkpoint.core.scene.FloorplanOpeningKind
+import app.linkpoint.core.scene.FloorplanPoint
+import app.linkpoint.core.scene.FloorplanWallSegment
+import app.linkpoint.core.scene.LinksetRules
+import app.linkpoint.core.scene.StudioPlanPreflightBlocker
+import app.linkpoint.core.scene.StudioPlanPreflightResult
+import app.linkpoint.core.sim.PrimforgeProject
+import app.linkpoint.core.sim.PrimforgeProjectCodec
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.viewerStringResource
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.UUID
+
+/** Target environment for [FloorplanEditorDialog]. */
+enum class FloorplanEditorMode {
+    LIVE,
+    OFFLINE,
+}
+
+/**
+ * Interactive 2D Floorplan Editor dialog compiling snapped 2D wall chains, doorways, windows, and
+ * optional floor/ceiling slabs directly into a [PrimforgeProject] with live [evaluateStudioProjectPreflight]
+ * diagnostics, `.pfs` export, Offline Build Studio insertion, and live `StudioPlanRezCoordinator` handoff.
+ */
+@Composable
+fun FloorplanEditorDialog(
+    mode: FloorplanEditorMode,
+    gridSettings: BuildGridSettings,
+    onDismiss: () -> Unit,
+    onStatus: (String, Boolean) -> Unit = { _, _ -> },
+    initialDocument: FloorplanDocument = FloorplanDocument(),
+    connectionState: ConnectionState = if (mode == FloorplanEditorMode.LIVE) ConnectionState.CONNECTED else ConnectionState.DISCONNECTED,
+    parcel: ParcelInfo? = null,
+    selfId: UUID? = null,
+    activeGroupId: UUID? = null,
+    groups: List<GroupInfo> = emptyList(),
+    rlvaAllowsRez: Boolean = true,
+    rlvaAllowsEdit: Boolean = true,
+    anchorAvailable: Boolean = mode == FloorplanEditorMode.LIVE,
+    targetParcelBudget: Int? = null,
+    onRezProject: ((PrimforgeProject) -> Unit)? = null,
+    onInsertOfflineProject: ((PrimforgeProject) -> Unit)? = null,
+    onQueueOfflineProject: ((PrimforgeProject) -> Unit)? = null,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val density = LocalLinkpointLook.current.densityTokens
+
+    val history = remember(initialDocument) { FloorplanEditorHistory(initialDocument) }
+    var document by remember(initialDocument) { mutableStateOf(initialDocument) }
+    var historyRevision by remember { mutableIntStateOf(0) }
+    var activeTool by remember { mutableStateOf(FloorplanEditorTool.DRAW_WALL) }
+    var chainAnchor by remember { mutableStateOf<FloorplanPoint?>(null) }
+    var nextIdCounter by remember { mutableIntStateOf(1) }
+    var exportStatus by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+
+    fun commitDoc(next: FloorplanDocument) {
+        if (history.commit(next)) {
+            document = history.current
+            historyRevision++
+        }
+    }
+
+    val compilation: FloorplanCompilationResult = remember(document) {
+        FloorplanCompiler.compile(document)
+    }
+    val preflight: StudioPlanPreflightResult = remember(
+        compilation,
+        connectionState,
+        parcel,
+        selfId,
+        activeGroupId,
+        groups,
+        rlvaAllowsRez,
+        rlvaAllowsEdit,
+        anchorAvailable,
+        targetParcelBudget,
+    ) {
+        compilation.evaluatePreflight(
+            connectionState = connectionState,
+            parcel = parcel,
+            selfId = selfId,
+            activeGroupId = activeGroupId,
+            groups = groups,
+            rlvaAllowsRez = rlvaAllowsRez,
+            rlvaAllowsEdit = rlvaAllowsEdit,
+            anchorAvailable = anchorAvailable,
+            targetParcelBudget = targetParcelBudget,
+        )
+    }
+
+    val savePfsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val projectToWrite = compilation.project
+        val _ = scope.launch {
+            try {
+                val summary = withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        PrimforgeProjectCodec.write(projectToWrite, out)
+                    } ?: error("Unable to open output stream")
+                }
+                val msg = "Exported ${summary.primCount} prims to .pfs"
+                exportStatus = msg to false
+                onStatus(msg, false)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                val msg = e.toUserFacingError(
+                    context = context,
+                    fallbackMessage = "Failed to export .pfs",
+                    logTag = "FloorplanEditorDialog",
+                )
+                exportStatus = msg to true
+                onStatus(msg, true)
+            }
+        }
+    }
+
+    val canUndo = historyRevision >= 0 && history.canUndo
+    val canRedo = historyRevision >= 0 && history.canRedo
+
+    val handleCanvasTap: (FloorplanPoint) -> Unit = { rawPoint ->
+        when (activeTool) {
+            FloorplanEditorTool.DRAW_WALL -> {
+                val snapped = FloorplanGeometryUtils.snapPoint(rawPoint, gridSettings, forceGridSnap = true)
+                val anchor = chainAnchor
+                if (anchor == null) {
+                    chainAnchor = snapped
+                } else if (anchor.distanceTo(snapped) >= FloorplanCompiler.MIN_PRIM_DIM_METERS) {
+                    val wallId = "wall_${nextIdCounter++}"
+                    val newWall = FloorplanWallSegment(id = wallId, start = anchor, end = snapped)
+                    commitDoc(document.copy(walls = document.walls + newWall))
+                    chainAnchor = snapped
+                }
+            }
+
+            FloorplanEditorTool.ADD_DOORWAY, FloorplanEditorTool.ADD_WINDOW -> {
+                val hit = FloorplanGeometryUtils.findClosestWall(rawPoint, document.walls)
+                if (hit != null) {
+                    val kind = if (activeTool == FloorplanEditorTool.ADD_DOORWAY) {
+                        FloorplanOpeningKind.DOORWAY
+                    } else {
+                        FloorplanOpeningKind.WINDOW
+                    }
+                    val opening = FloorplanOpening(
+                        id = "open_${nextIdCounter++}",
+                        kind = kind,
+                        offsetMeters = hit.offsetAlongMeters,
+                    )
+                    val updatedWalls = document.walls.map { wall ->
+                        if (wall.id == hit.wallId) wall.copy(openings = wall.openings + opening) else wall
+                    }
+                    commitDoc(document.copy(walls = updatedWalls))
+                }
+            }
+
+            FloorplanEditorTool.ERASE -> {
+                val hit = FloorplanGeometryUtils.findClosestWall(rawPoint, document.walls)
+                if (hit != null) {
+                    val updatedWalls = document.walls.filterNot { it.id == hit.wallId }
+                    commitDoc(document.copy(walls = updatedWalls))
+                    chainAnchor = null
+                }
+            }
+
+            FloorplanEditorTool.PAN -> Unit
+        }
+    }
+
+    val title = viewerStringResource("world_build_floorplan_title", "2D Floorplan Editor")
+    val subtitle = viewerStringResource(
+        "world_build_floorplan_subtitle",
+        "Sketch snapped walls, add doors & windows, and compile to PrimForge (.pfs)",
+    )
+
+    ThemedDialog(
+        title = title,
+        subtitle = subtitle,
+        onDismissRequest = onDismiss,
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("floorplan_close"),
+            ) {
+                Text(viewerStringResource("world_build_studio_close", "Close"))
+            }
+        },
+        confirmButton = {
+            when (mode) {
+                FloorplanEditorMode.LIVE -> {
+                    val rezEnabled = compilation.totalPrimCount > 0 && preflight.canRez && rlvaAllowsRez
+                    ThemedButton(
+                        enabled = rezEnabled,
+                        onClick = { onRezProject?.invoke(compilation.project) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("floorplan_rez_plan"),
+                    ) {
+                        Text(viewerStringResource("world_build_floorplan_rez_plan", "Rez Plan"))
+                    }
+                }
+
+                FloorplanEditorMode.OFFLINE -> {
+                    ThemedButton(
+                        enabled = compilation.totalPrimCount > 0,
+                        onClick = { onInsertOfflineProject?.invoke(compilation.project) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("floorplan_insert_offline"),
+                    ) {
+                        Text(viewerStringResource("world_build_floorplan_insert_scene", "Insert into Scene"))
+                    }
+                }
+            }
+        },
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            if (!rlvaAllowsRez && mode == FloorplanEditorMode.LIVE) {
+                ThemedInlineStatusBanner(
+                    message = viewerStringResource(
+                        "world_build_floorplan_rlva_blocked",
+                        "RLVa rez restrictions block live rezzing in this session.",
+                    ),
+                    tone = StatusBadgeTone.WARNING,
+                    modifier = Modifier.testTag("floorplan_rlva_banner"),
+                )
+            }
+
+            // Tool selector chips (48dp minimum touch targets).
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ) {
+                FloorplanToolChip(
+                    label = viewerStringResource("world_build_floorplan_tool_wall", "Wall"),
+                    icon = LinkpointIcons.Action.Edit,
+                    selected = activeTool == FloorplanEditorTool.DRAW_WALL,
+                    tag = "floorplan_tool_draw_wall",
+                    onClick = { activeTool = FloorplanEditorTool.DRAW_WALL },
+                )
+                FloorplanToolChip(
+                    label = viewerStringResource("world_build_floorplan_tool_door", "Doorway"),
+                    icon = LinkpointIcons.Action.AddBox,
+                    selected = activeTool == FloorplanEditorTool.ADD_DOORWAY,
+                    tag = "floorplan_tool_add_doorway",
+                    onClick = { activeTool = FloorplanEditorTool.ADD_DOORWAY },
+                )
+                FloorplanToolChip(
+                    label = viewerStringResource("world_build_floorplan_tool_window", "Window"),
+                    icon = LinkpointIcons.Layout.Layers,
+                    selected = activeTool == FloorplanEditorTool.ADD_WINDOW,
+                    tag = "floorplan_tool_add_window",
+                    onClick = { activeTool = FloorplanEditorTool.ADD_WINDOW },
+                )
+                FloorplanToolChip(
+                    label = viewerStringResource("world_build_floorplan_tool_erase", "Erase"),
+                    icon = LinkpointIcons.Action.DeleteOutline,
+                    selected = activeTool == FloorplanEditorTool.ERASE,
+                    tag = "floorplan_tool_erase",
+                    onClick = { activeTool = FloorplanEditorTool.ERASE },
+                )
+                FloorplanToolChip(
+                    label = viewerStringResource("world_build_floorplan_tool_pan", "Pan"),
+                    icon = LinkpointIcons.Action.MoveObject,
+                    selected = activeTool == FloorplanEditorTool.PAN,
+                    tag = "floorplan_tool_pan",
+                    onClick = { activeTool = FloorplanEditorTool.PAN },
+                )
+            }
+
+            // Undo, Redo, New Chain, Room Preset, Clear.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ) {
+                ThemedChip(
+                    label = viewerStringResource("world_build_floorplan_undo", "Undo"),
+                    icon = LinkpointIcons.Action.ResetUndo,
+                    enabled = canUndo,
+                    onClick = {
+                        history.undo()?.let {
+                            document = it
+                            historyRevision++
+                            chainAnchor = null
+                        }
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("floorplan_undo"),
+                )
+                ThemedChip(
+                    label = viewerStringResource("world_build_floorplan_redo", "Redo"),
+                    icon = LinkpointIcons.Action.Refresh,
+                    enabled = canRedo,
+                    onClick = {
+                        history.redo()?.let {
+                            document = it
+                            historyRevision++
+                            chainAnchor = null
+                        }
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("floorplan_redo"),
+                )
+                ThemedChip(
+                    label = viewerStringResource("world_build_floorplan_new_chain", "New Chain"),
+                    icon = LinkpointIcons.Action.Add,
+                    enabled = chainAnchor != null,
+                    onClick = { chainAnchor = null },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("floorplan_new_chain"),
+                )
+                ThemedChip(
+                    label = viewerStringResource("world_build_floorplan_preset_room", "Room 8×6m"),
+                    icon = LinkpointIcons.World.GridNetwork,
+                    onClick = {
+                        val presetWalls = FloorplanGeometryUtils.createRectangularRoomWalls(
+                            widthMeters = 8f,
+                            depthMeters = 6f,
+                            idPrefix = "room_${nextIdCounter++}",
+                        )
+                        commitDoc(document.copy(walls = document.walls + presetWalls))
+                        chainAnchor = null
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("floorplan_preset_room"),
+                )
+                ThemedChip(
+                    label = viewerStringResource("world_build_floorplan_clear", "Clear"),
+                    icon = LinkpointIcons.Action.DeleteOutline,
+                    enabled = document.walls.isNotEmpty() || chainAnchor != null,
+                    onClick = {
+                        commitDoc(document.copy(walls = emptyList()))
+                        chainAnchor = null
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("floorplan_clear"),
+                )
+            }
+
+            // Interactive 2D Canvas.
+            FloorplanCanvas(
+                document = document,
+                activeTool = activeTool,
+                gridSettings = gridSettings,
+                chainAnchor = chainAnchor,
+                onCanvasTapMeters = handleCanvasTap,
+            )
+
+            // Wall height & thickness steppers.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ) {
+                FloorplanStepperControl(
+                    label = viewerStringResource(
+                        "world_build_floorplan_wall_height",
+                        "Height %1\$sm",
+                        LocaleFormatters.formatTrimmedDecimal(document.defaultWallHeightMeters.toDouble(), maxDecimals = 2),
+                    ),
+                    decreaseTag = "floorplan_height_dec",
+                    increaseTag = "floorplan_height_inc",
+                    onDecrease = {
+                        val nextH = (document.defaultWallHeightMeters - 0.2f)
+                            .coerceAtLeast(FloorplanDocument.MIN_WALL_HEIGHT_METERS)
+                        commitDoc(document.copy(defaultWallHeightMeters = nextH))
+                    },
+                    onIncrease = {
+                        val nextH = (document.defaultWallHeightMeters + 0.2f)
+                            .coerceAtMost(FloorplanDocument.MAX_WALL_HEIGHT_METERS)
+                        commitDoc(document.copy(defaultWallHeightMeters = nextH))
+                    },
+                )
+                FloorplanStepperControl(
+                    label = viewerStringResource(
+                        "world_build_floorplan_wall_thickness",
+                        "Thick %1\$sm",
+                        LocaleFormatters.formatTrimmedDecimal(document.defaultWallThicknessMeters.toDouble(), maxDecimals = 2),
+                    ),
+                    decreaseTag = "floorplan_thickness_dec",
+                    increaseTag = "floorplan_thickness_inc",
+                    onDecrease = {
+                        val nextT = (document.defaultWallThicknessMeters - 0.05f)
+                            .coerceAtLeast(FloorplanDocument.MIN_WALL_THICKNESS_METERS)
+                        commitDoc(document.copy(defaultWallThicknessMeters = nextT))
+                    },
+                    onIncrease = {
+                        val nextT = (document.defaultWallThicknessMeters + 0.05f)
+                            .coerceAtMost(FloorplanDocument.MAX_WALL_THICKNESS_METERS)
+                        commitDoc(document.copy(defaultWallThicknessMeters = nextT))
+                    },
+                )
+            }
+
+            // Slab toggles.
+            ThemedSwitchRow(
+                title = viewerStringResource("world_build_floorplan_floor_slab", "Include Floor Slab"),
+                checked = document.slabs.includeFloor,
+                onCheckedChange = { checked ->
+                    commitDoc(document.copy(slabs = document.slabs.copy(includeFloor = checked)))
+                },
+                modifier = Modifier.testTag("floorplan_toggle_floor_slab"),
+            )
+            ThemedSwitchRow(
+                title = viewerStringResource("world_build_floorplan_ceiling_slab", "Include Ceiling Slab"),
+                checked = document.slabs.includeCeiling,
+                onCheckedChange = { checked ->
+                    commitDoc(document.copy(slabs = document.slabs.copy(includeCeiling = checked)))
+                },
+                modifier = Modifier.testTag("floorplan_toggle_ceiling_slab"),
+            )
+
+            if (compilation.requiresMultipleLinksets || document.linkMode == FloorplanLinkMode.AUTO_PARTITION_LINKSETS) {
+                ThemedSwitchRow(
+                    title = viewerStringResource(
+                        "world_build_floorplan_auto_partition",
+                        "Auto-Split Large Floorplan into Multiple Linksets",
+                    ),
+                    checked = document.linkMode == FloorplanLinkMode.AUTO_PARTITION_LINKSETS,
+                    onCheckedChange = { split ->
+                        commitDoc(
+                            document.copy(
+                                linkMode = if (split) {
+                                    FloorplanLinkMode.AUTO_PARTITION_LINKSETS
+                                } else {
+                                    FloorplanLinkMode.SINGLE_LINKSET
+                                },
+                            ),
+                        )
+                    },
+                    modifier = Modifier.testTag("floorplan_toggle_auto_partition"),
+                )
+            }
+
+            // Live preflight & Land Impact budget card.
+            FloorplanPreflightCard(
+                mode = mode,
+                compilation = compilation,
+                preflight = preflight,
+            )
+
+            // Secondary actions: Export .pfs and (in offline mode) Queue Outbox.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ) {
+                ThemedChip(
+                    label = viewerStringResource("world_build_floorplan_export_pfs", "Export .pfs"),
+                    icon = LinkpointIcons.Action.UploadFile,
+                    enabled = compilation.totalPrimCount > 0,
+                    onClick = { savePfsLauncher.launch("${document.name.ifBlank { "floorplan" }}.pfs") },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("floorplan_export_pfs"),
+                )
+                if (mode == FloorplanEditorMode.OFFLINE && onQueueOfflineProject != null) {
+                    ThemedChip(
+                        label = viewerStringResource("world_build_floorplan_queue_outbox", "Queue for Sync"),
+                        icon = LinkpointIcons.System.CloudUpload,
+                        enabled = compilation.totalPrimCount > 0,
+                        onClick = { onQueueOfflineProject(compilation.project) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("floorplan_queue_outbox"),
+                    )
+                }
+            }
+
+            val localExportStatus = exportStatus
+            if (localExportStatus != null) {
+                ThemedInlineStatusBanner(
+                    message = localExportStatus.first,
+                    tone = if (localExportStatus.second) StatusBadgeTone.ERROR else StatusBadgeTone.POSITIVE,
+                    modifier = Modifier.testTag("floorplan_export_status"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloorplanToolChip(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    ThemedChip(
+        label = label,
+        icon = icon,
+        selected = selected,
+        onClick = onClick,
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag(tag),
+    )
+}
+
+@Composable
+private fun FloorplanStepperControl(
+    label: String,
+    decreaseTag: String,
+    increaseTag: String,
+    onDecrease: () -> Unit,
+    onIncrease: () -> Unit,
+) {
+    val density = LocalLinkpointLook.current.densityTokens
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+    ) {
+        ThemedChip(
+            label = "-",
+            icon = LinkpointIcons.Action.Decrease,
+            onClick = onDecrease,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag(decreaseTag),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        ThemedChip(
+            label = "+",
+            icon = LinkpointIcons.Action.Add,
+            onClick = onIncrease,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag(increaseTag),
+        )
+    }
+}
+
+@Composable
+private fun FloorplanPreflightCard(
+    mode: FloorplanEditorMode,
+    compilation: FloorplanCompilationResult,
+    preflight: StudioPlanPreflightResult,
+) {
+    val density = LocalLinkpointLook.current.densityTokens
+    val widthStr = LocaleFormatters.formatTrimmedDecimal(compilation.boundingWidthMeters.toDouble(), maxDecimals = 1)
+    val depthStr = LocaleFormatters.formatTrimmedDecimal(compilation.boundingDepthMeters.toDouble(), maxDecimals = 1)
+    val spanStr = LocaleFormatters.formatTrimmedDecimal(compilation.maxSpanMeters.toDouble(), maxDecimals = 1)
+
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("floorplan_preflight_card"),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = viewerStringResource(
+                    "world_build_floorplan_budget_summary",
+                    "Prims: %1\$d · Land Impact: ~%2\$d · Linksets: %3\$d",
+                    compilation.totalPrimCount,
+                    compilation.advisoryLandImpact.landImpact,
+                    compilation.linksetCount,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("floorplan_budget_summary"),
+            )
+            Text(
+                text = viewerStringResource(
+                    "world_build_floorplan_dimensions_summary",
+                    "Footprint: %1\$sm × %2\$sm · Max span: %3\$sm (limit %4\$dm)",
+                    widthStr,
+                    depthStr,
+                    spanStr,
+                    LinksetRules.MAX_LINK_DISTANCE_METERS.toInt(),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+
+            val warnings = buildPreflightMessages(mode = mode, compilation = compilation, preflight = preflight)
+            if (warnings.isEmpty() && compilation.totalPrimCount > 0) {
+                ThemedInlineStatusBanner(
+                    message = viewerStringResource(
+                        "world_build_floorplan_preflight_ready",
+                        "Preflight passed — ready to export, insert, or rez.",
+                    ),
+                    tone = StatusBadgeTone.POSITIVE,
+                    modifier = Modifier.testTag("floorplan_preflight_ok"),
+                )
+            } else {
+                for ((idx, warning) in warnings.withIndex()) {
+                    ThemedInlineStatusBanner(
+                        message = warning.first,
+                        tone = warning.second,
+                        modifier = Modifier.testTag("floorplan_preflight_warning_$idx"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun buildPreflightMessages(
+    mode: FloorplanEditorMode,
+    compilation: FloorplanCompilationResult,
+    preflight: StudioPlanPreflightResult,
+): List<Pair<String, StatusBadgeTone>> {
+    val messages = ArrayList<Pair<String, StatusBadgeTone>>()
+    if (compilation.totalPrimCount == 0) {
+        val _ = messages.add(
+            "Tap the grid to draw walls or choose Room 8×6m to begin." to StatusBadgeTone.NEUTRAL,
+        )
+        return messages
+    }
+    for (blocker in preflight.blockers) {
+        when (blocker) {
+            is StudioPlanPreflightBlocker.LinksetLimitExceeded -> {
+                val _ = messages.add(
+                    "Exceeds ${blocker.maxPrims}-prim single linkset limit (${blocker.primCount} prims). Enable Auto-Split Linksets." to StatusBadgeTone.ERROR,
+                )
+            }
+
+            is StudioPlanPreflightBlocker.LinksetDistanceExceeded -> {
+                val _ = messages.add(
+                    "Exceeds ${blocker.maxAllowedMeters.toInt()}m linkset span limit (${LocaleFormatters.formatTrimmedDecimal(blocker.maxDistanceMeters.toDouble(), 1)}m). Enable Auto-Split Linksets." to StatusBadgeTone.ERROR,
+                )
+            }
+
+            is StudioPlanPreflightBlocker.InsufficientPrimCapacity -> {
+                if (mode == FloorplanEditorMode.LIVE) {
+                    val _ = messages.add(
+                        "Parcel capacity exceeded: needs ${blocker.required} prims, only ${blocker.available} available." to StatusBadgeTone.ERROR,
+                    )
+                }
+            }
+
+            StudioPlanPreflightBlocker.ParcelCreateDenied -> {
+                if (mode == FloorplanEditorMode.LIVE) {
+                    val _ = messages.add(
+                        "Parcel permissions do not allow creating objects here." to StatusBadgeTone.ERROR,
+                    )
+                }
+            }
+
+            StudioPlanPreflightBlocker.RlvaRezRestricted -> {
+                if (mode == FloorplanEditorMode.LIVE) {
+                    val _ = messages.add(
+                        "RLVa restricts rezzing objects." to StatusBadgeTone.WARNING,
+                    )
+                }
+            }
+
+            StudioPlanPreflightBlocker.NotConnected -> {
+                if (mode == FloorplanEditorMode.LIVE) {
+                    val _ = messages.add(
+                        "Not connected to a simulator. Export .pfs to rez later." to StatusBadgeTone.WARNING,
+                    )
+                }
+            }
+
+            StudioPlanPreflightBlocker.ParcelUnavailable -> {
+                if (mode == FloorplanEditorMode.LIVE) {
+                    val _ = messages.add(
+                        "Parcel information unavailable for preflight." to StatusBadgeTone.WARNING,
+                    )
+                }
+            }
+
+            StudioPlanPreflightBlocker.AnchorUnavailable -> {
+                if (mode == FloorplanEditorMode.LIVE) {
+                    val _ = messages.add(
+                        "Rez anchor position unavailable." to StatusBadgeTone.WARNING,
+                    )
+                }
+            }
+
+            StudioPlanPreflightBlocker.RlvaEditRestricted,
+            StudioPlanPreflightBlocker.EmptyPlan,
+            is StudioPlanPreflightBlocker.InPlaceUpdateApprovalRequired,
+            is StudioPlanPreflightBlocker.UploadFeeQuoteRequired,
+            is StudioPlanPreflightBlocker.UploadFeeApprovalRequired,
+            -> Unit
+        }
+    }
+    if (preflight.offlineBudgetEvaluation?.isOverBudget == true) {
+        val budget = preflight.offlineBudgetEvaluation?.targetBudget
+        val _ = messages.add(
+            "Advisory Land Impact (~${compilation.advisoryLandImpact.landImpact}) exceeds target parcel budget ($budget)." to StatusBadgeTone.WARNING,
+        )
+    }
+    return messages
+}

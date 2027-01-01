@@ -16,12 +16,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.scene.CameraMode
@@ -30,10 +37,13 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RadialHudStyle
+import app.linkpoint.viewer.theme.resolveViewportDualToneStrokeColors
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.drawPipBoyViewportReticle
 import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.flow.StateFlow
 
@@ -119,22 +129,28 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
 
         ViewportHoverTooltipOverlay(
             hoveredTargetFlow = renderer.hoveredWorldTarget,
-            visible = !zenMode && !capturing360 && !anyOverlayOpen && !pointerCaptured,
+            visible = shouldShowViewportHoverTooltipOverlay(
+                anyOverlayOpen = anyOverlayOpen,
+                pointerCaptured = pointerCaptured,
+                isolationState = isolationState,
+            ),
         )
 
         StylusHoverReticleOverlay(
             hoverState = dragAndStylusState.stylusHoverState,
-            visible = !zenMode && !capturing360 && !anyOverlayOpen,
+            visible = shouldShowStylusHoverReticleOverlay(
+                anyOverlayOpen = anyOverlayOpen,
+                isolationState = isolationState,
+            ),
         )
 
         ViewportGizmoOverlay(
             stateFlow = renderer.projectedGizmoState,
-            visible = !zenMode && !capturing360 && !anyOverlayOpen &&
-                (
-                    activeTool == ActiveWorldTool.BUILD_STUDIO ||
-                        activeTool == ActiveWorldTool.POSER ||
-                        activeTool == ActiveWorldTool.TERRAIN_SCULPT
-                    ),
+            visible = shouldShowViewportGizmoOverlay(
+                activeTool = activeTool,
+                anyOverlayOpen = anyOverlayOpen,
+                isolationState = isolationState,
+            ),
             onModeChange = { gizmoMode = it },
             onCoordFrameToggle = {
                 host.updateBuildGridSettings { current ->
@@ -156,7 +172,12 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
             horizontalAnchor = resolveWorldOverlayHorizontalAnchor(dockedTrailingDrawerActive),
         )
 
-        if (activeTool == ActiveWorldTool.TERRAIN_SCULPT && !zenMode && !capturing360 && !anyOverlayOpen) {
+        if (shouldShowTerrainSculptTopStatusPill(
+                activeTool = activeTool,
+                anyOverlayOpen = anyOverlayOpen,
+                isolationState = isolationState,
+            )
+        ) {
             val terrainParcel = host.session.parcel.collectAsStateWithLifecycle().value
             val terrainRegion = host.session.region.collectAsStateWithLifecycle().value
             val terrainCanTerraform = host.session.canTerraformCurrentParcel(
@@ -165,6 +186,28 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
             )
             val regionBlocksTerraform = terrainRegion?.blockTerraform == true
             val screenPadding = LocalLinkpointDensity.current.screenPadding
+            val topLeadingClearance = LocalShellTopLeadingClearance.current
+            val composeDensity = LocalDensity.current
+            val layoutDirection = LocalLayoutDirection.current
+            val topSafeAreaInsetDp = with(composeDensity) { WindowInsets.safeDrawing.getTop(this).toDp() }
+            val safeStartDp = with(composeDensity) {
+                (
+                    if (layoutDirection == LayoutDirection.Rtl) {
+                        WindowInsets.safeDrawing.getRight(this, layoutDirection)
+                    } else {
+                        WindowInsets.safeDrawing.getLeft(this, layoutDirection)
+                    }
+                    ).toDp()
+            }
+            val safeEndDp = with(composeDensity) {
+                (
+                    if (layoutDirection == LayoutDirection.Rtl) {
+                        WindowInsets.safeDrawing.getLeft(this, layoutDirection)
+                    } else {
+                        WindowInsets.safeDrawing.getRight(this, layoutDirection)
+                    }
+                    ).toDp()
+            }
             HingeSafeOverlayFrame(
                 verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
                 horizontalAnchor = resolveWorldOverlayHorizontalAnchor(dockedTrailingDrawerActive),
@@ -177,6 +220,21 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
                 } else {
                     420.dp
                 }
+                var terrainPillWidthPx by remember { mutableIntStateOf(0) }
+                val effectiveTerrainPillWidthDp = if (terrainPillWidthPx > 0) {
+                    with(composeDensity) { terrainPillWidthPx.toDp() }
+                } else {
+                    minOf(maxPillWidth, 320.dp)
+                }
+                val effectiveTerrainTopClearance = topLeadingClearance.resolveCenteredOverlayTopClearanceDp(
+                    baseTopClearanceDp = hudTopClearance,
+                    topSafeAreaInsetDp = topSafeAreaInsetDp,
+                    containerWidthDp = overlayMetrics.paneWidthDp,
+                    centeredWidthDp = effectiveTerrainPillWidthDp,
+                    startPaddingDp = safeStartDp + screenPadding,
+                    endPaddingDp = safeEndDp + screenPadding,
+                    clearanceGapDp = HUD_SLOT_VERTICAL_GUTTER,
+                )
                 TerrainSculptTopStatusPill(
                     elevationMeters = terrainSculptLiveElevation,
                     lockedHeightMeters = if (terrainSculptAction == app.linkpoint.core.model.TerraformAction.FLATTEN) {
@@ -208,11 +266,16 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
                         .align(Alignment.TopCenter)
                         .windowInsetsPadding(WindowInsets.safeDrawing)
                         .padding(
-                            top = hudTopClearance,
+                            top = effectiveTerrainTopClearance,
                             start = screenPadding,
                             end = screenPadding,
                         )
-                        .widthIn(max = maxPillWidth),
+                        .widthIn(max = maxPillWidth)
+                        .onSizeChanged { size ->
+                            if (size.width != terrainPillWidthPx) {
+                                terrainPillWidthPx = size.width
+                            }
+                        },
                 )
             }
         }
@@ -264,12 +327,13 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
         )
 
         MouselookRecaptureHint(
-            visible = !capturing360 &&
-                !zenMode &&
-                !anyOverlayOpen &&
-                mouselookRecapturePromptVisible &&
-                !pointerCaptured &&
-                camMode == CameraMode.MOUSELOOK,
+            visible = shouldShowMouselookRecaptureHint(
+                anyOverlayOpen = anyOverlayOpen,
+                mouselookRecapturePromptVisible = mouselookRecapturePromptVisible,
+                pointerCaptured = pointerCaptured,
+                isMouselook = camMode == CameraMode.MOUSELOOK,
+                isolationState = isolationState,
+            ),
         )
     }
 }
@@ -292,10 +356,17 @@ private fun BoxScope.WorldCenterReticle(
             isolationState = isolationState,
         )
     ) {
-        val cs = MaterialTheme.colorScheme
-        val lp = LocalLinkpoint.current
-        val look = LocalLinkpointLook.current
-        if (look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON) {
+        WorldCenterReticleVisual()
+    }
+}
+
+@Composable
+internal fun BoxScope.WorldCenterReticleVisual() {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
+    when {
+        look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON -> {
             Canvas(
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -315,7 +386,41 @@ private fun BoxScope.WorldCenterReticle(
                     haloPadPx = haloPadPx,
                 )
             }
-        } else {
+        }
+
+        look.navChrome == NavChrome.PIP_BOY -> {
+            val haloColor = resolveViewportDualToneStrokeColors(
+                strokeColor = cs.primary,
+                preferredHalo = lp.reticleHalo,
+                alternateHalo = cs.onSurface,
+                highContrast = look.highContrast,
+            ).halo
+            Canvas(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(20.dp)
+                    .testTag("world_mouselook_reticle"),
+            ) {
+                val strokeWidthPx = 1.5.dp.toPx()
+                val haloPadPx = 2.dp.toPx()
+                val tickOverhangPx = 2.dp.toPx()
+                val outerInsetPx = (strokeWidthPx + haloPadPx) * 0.5f
+                val radius = (size.minDimension * 0.5f - outerInsetPx - tickOverhangPx)
+                    .coerceAtLeast(3.dp.toPx())
+                drawPipBoyViewportReticle(
+                    center = Offset(size.width * 0.5f, size.height * 0.5f),
+                    radius = radius,
+                    strokeColor = cs.primary,
+                    haloColor = haloColor,
+                    strokeWidthPx = strokeWidthPx,
+                    haloPadPx = haloPadPx,
+                    tickInnerPx = (radius - 1.dp.toPx()).coerceAtLeast(1f),
+                    tickOuterPx = radius + tickOverhangPx,
+                )
+            }
+        }
+
+        else -> {
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)

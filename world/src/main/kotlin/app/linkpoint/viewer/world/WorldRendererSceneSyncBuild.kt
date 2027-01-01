@@ -513,6 +513,8 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
                         staticExtPlan.anisotropyId?.let { referencedTextures += it }
                         staticExtPlan.iridescenceId?.let { referencedTextures += it }
                         staticExtPlan.iridescenceThicknessId?.let { referencedTextures += it }
+                        staticExtPlan.diffuseTransmissionId?.let { referencedTextures += it }
+                        staticExtPlan.diffuseTransmissionColorId?.let { referencedTextures += it }
                         val _ = fetchExtendedPbrTextures(
                             plan = staticExtPlan,
                             prioritize = false,

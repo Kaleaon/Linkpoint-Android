@@ -126,7 +126,7 @@ private fun quickReplyErrorText(failure: QuickReplySendFailure): String = when (
     QuickReplySendFailure.Offline -> viewerStringResource("quick_reply_error_offline", "Offline — reconnect to send.")
     QuickReplySendFailure.RlvaRestricted -> stringResource(UiComponentsR.string.quick_reply_error_rlva_sendim)
     QuickReplySendFailure.MissingTarget -> stringResource(UiComponentsR.string.quick_reply_error_missing_target)
-    is QuickReplySendFailure.TransportError -> stringResource(UiComponentsR.string.quick_reply_error_transport)
+    QuickReplySendFailure.TransportError -> stringResource(UiComponentsR.string.quick_reply_error_transport)
 }
 
 @Composable

@@ -5,7 +5,7 @@
   "description": "Canonical cross-platform UI declutter defaults governing parcel audio bar gating, voice bar gating, opt-in split pane visibility, More hub category collapse defaults, Settings panel collapse and filter auto-expand rules, chat chrome overflow with idle assist strip collapse, progressive-disclosure 3D World HUD clusters, and accordion/disclosure defaults for People Radar, People Friends, and Area Search filters.",
   "parcelAudioBar": {
     "defaultVisibleWhenIdle": false,
-    "showWhen": ["configuredUrl", "activeStream", "meteredPaused", "error"],
+    "showWhen": ["activeStream", "meteredPaused", "error"],
     "hideOnConstrainedIme": true,
     "imeVisibleMinHeightDp": 720
   },
@@ -14,6 +14,11 @@
     "visibleSessionStates": ["connecting", "connected", "failed"],
     "hiddenSessionStates": ["idle", "closing", "closed"],
     "visibleWhenPttActive": true
+  },
+  "activeAudioBarArbitration": {
+    "maxSimultaneousBarsOnChat": 1,
+    "voiceBarSuppressesParcelAudioBarOnChat": true,
+    "parcelAudioBarVisibleOnOtherNonWorldScreens": true
   },
   "splitPane": {
     "defaultVisible": false,
@@ -47,14 +52,8 @@
   },
   "worldHud": {
     "progressiveDisclosureClusters": true,
-    "defaultTopEssentialsCompact": ["VOICE", "QUICK_PREFS", "TOOLS_MENU"],
-    "defaultTopEssentialsTablet": [
-      "AUDIO_MUTE",
-      "VOICE",
-      "QUICK_PREFS",
-      "TOOLS_MENU",
-      "SLT_CLOCK"
-    ],
+    "defaultTopEssentialsCompact": ["SOUND", "QUICK_PREFS", "TOOLS_MENU"],
+    "defaultTopEssentialsTablet": ["SOUND", "QUICK_PREFS", "TOOLS_MENU", "SLT_CLOCK"],
     "defaultTransientOverlaysCollapsed": true,
     "transientOverlayDefaults": {
       "activeTool": "NONE",

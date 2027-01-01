@@ -156,6 +156,11 @@ interface WorldRenderEngine :
     var drawDistanceMeters: Float
     var maxDrawnObjects: Int
     var lodFactor: Float
+
+    /** Mirror of Second Life's `IgnoreFOVZoomForLODs` (`false` = scale mesh LOD by camera FOV zoom). */
+    var ignoreFovZoomForLods: Boolean
+        get() = false
+        set(_) {}
     var avatarPhysicsDetail: Float
         get() = RenderSettingBounds.DEFAULT_AVATAR_PHYSICS_DETAIL
         set(_) {}
@@ -475,6 +480,9 @@ interface WorldRenderEngine :
         resolution: VideoResolution,
         metadata: SnapshotMetadata? = null,
         audioMode: VideoAudioMode = VideoAudioMode.WORLD_AUDIO,
+        captureMode: app.linkpoint.core.scene.VideoCaptureMode = app.linkpoint.core.scene.VideoCaptureMode.VIDEO,
+        timelapseConfig: app.linkpoint.core.scene.TimelapseConfig? = null,
+        onTimelapseFrameEncoded: ((Int) -> Unit)? = null,
     ): Boolean = false
 
     fun stopVideoRecording(reason: VideoStopReason = VideoStopReason.USER_STOPPED) = Unit
