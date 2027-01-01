@@ -476,7 +476,9 @@ internal fun IncidentEvidenceLockerContent(
     ) {
         value = decodedThumbnail ?: thumbnailBytes?.takeIf { it.isNotEmpty() }?.let { bytes ->
             withContext(Dispatchers.IO) {
-                runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull()
+                runCatchingCancellable {
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                }.getOrNull()
             }
         }
     }
