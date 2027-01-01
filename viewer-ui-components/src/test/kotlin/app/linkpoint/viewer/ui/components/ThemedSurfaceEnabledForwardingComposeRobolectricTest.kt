@@ -35,17 +35,16 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * Behavioral Compose Robolectric tests verifying that shared `viewer-ui-components`
- * wrappers forward their effective `enabled` state to [ThemedSurface] /
- * `Modifier.roundedTactileBevel` under [LayoutPacks.SKEUOMORPH] in both standard and
- * High-Contrast modes:
+ * Behavioral Compose Robolectric tests verifying that all seven shared `viewer-ui-components`
+ * wrappers forward their effective `enabled` state to [ThemedSurface] / `roundedTactileBevel` under
+ * [LayoutPacks.SKEUOMORPH] in both standard and High-Contrast modes:
  * 1. [ThemedHoldActionButton]
  * 2. [LinkpointInlineTextField]
  * 3. Non-clickable [SafeListItem]
  * 4. [ThemedLabeledSlider] value pill
  * 5. [SteppedSkinSlider] decrease/increase stepper tiles
  * 6. [SliderNumericValueChip] (`hasDefaultValue = true` branch)
- * 7. [DesktopInlineChatInput] (outer surface + `saySubmitButton` bevel)
+ * 7. [DesktopInlineChatInput] (outer input surface + Say submit button bevel)
  */
 @RunWith(RobolectricTestRunner::class)
 class ThemedSurfaceEnabledForwardingComposeRobolectricTest {
@@ -205,14 +204,13 @@ class ThemedSurfaceEnabledForwardingComposeRobolectricTest {
 
                     Box(modifier = Modifier.testTag("wrap_desktop_inline_chat")) {
                         DesktopInlineChatInput(
-                            value = "Hello",
+                            value = "",
                             onValueChange = {},
                             onSubmit = {},
                             minWidth = 220.dp,
                             maxWidth = 340.dp,
                             height = 48.dp,
                             enabled = controlsEnabled,
-                            submitSound = null,
                         )
                     }
                 }
@@ -370,10 +368,10 @@ class ThemedSurfaceEnabledForwardingComposeRobolectricTest {
                 )
             }
 
-            // 7. DesktopInlineChatInput: outer surface and Say submit button bevels are both disabled.
+            // 7. DesktopInlineChatInput: outer form surface bevel + Say button bevel both disabled.
             val chatBevels = collectSubtreeBevels("wrap_desktop_inline_chat")
             assertTrue(
-                "$modeLabel DesktopInlineChatInput must attach outer and Say submit RoundedTactileBevelElements (got ${chatBevels.size})",
+                "$modeLabel DesktopInlineChatInput must attach outer + Say RoundedTactileBevelElements (got ${chatBevels.size})",
                 chatBevels.size >= 2,
             )
             assertTrue(
@@ -381,8 +379,14 @@ class ThemedSurfaceEnabledForwardingComposeRobolectricTest {
                 chatBevels.all { !it.enabled },
             )
             val sayBevels = collectSubtreeBevels("desktop_taskbar_chat_say")
-            assertTrue("$modeLabel DesktopInlineChatInput Say button must attach a RoundedTactileBevelElement", sayBevels.isNotEmpty())
-            assertTrue("$modeLabel disabled DesktopInlineChatInput Say button bevels must have enabled=false", sayBevels.all { !it.enabled })
+            assertTrue(
+                "$modeLabel DesktopInlineChatInput Say button must attach a RoundedTactileBevelElement",
+                sayBevels.isNotEmpty(),
+            )
+            assertTrue(
+                "$modeLabel disabled DesktopInlineChatInput Say button bevels must have enabled=false",
+                sayBevels.all { !it.enabled },
+            )
 
             // Re-enable and verify bevels return to enabled = true, and stepper tiles respect boundary clamping.
             composeRule.runOnUiThread {

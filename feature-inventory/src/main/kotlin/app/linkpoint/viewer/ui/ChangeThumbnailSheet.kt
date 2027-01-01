@@ -1350,10 +1350,10 @@ fun ChangeThumbnailActionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(density.sectionSpacing),
     ) {
+        // guardrail-allow-unforwarded-enabled: parent Row applies Modifier.themedEnabledState(enabled); forwarding would double-dim
         ThemedSurface(
             shape = look.badgeShape,
             containerColor = cs.surfaceContainer,
-            enabled = enabled,
             modifier = Modifier.size(40.dp),
         ) {
             val contentCs = MaterialTheme.colorScheme

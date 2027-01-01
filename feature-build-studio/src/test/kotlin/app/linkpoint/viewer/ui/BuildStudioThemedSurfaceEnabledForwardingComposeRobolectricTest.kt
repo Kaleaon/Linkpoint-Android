@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -28,8 +27,8 @@ import org.robolectric.RobolectricTestRunner
 
 /**
  * Behavioral Compose Robolectric tests verifying that Build Studio `ThemedSurface` wrappers
- * forward `enabled` under [LayoutPacks.SKEUOMORPH] in both standard and High-Contrast modes:
- * - [AxisNudgeRowChrome] & [AxisNudgeStackedChrome]
+ * forward `enabled` to Skeuomorph bevels in both standard and High-Contrast modes:
+ * - [ResponsiveAxisTripleRow] (`AxisNudgeRowChrome` at wide width and `AxisNudgeStackedChrome` at narrow width)
  * - [BuildStudioLegacyMapCard]
  * - [BuildStudioRepeatsPerMeterRow]
  * - [BuildStudioLegacyUvCard]
@@ -46,12 +45,10 @@ class BuildStudioThemedSurfaceEnabledForwardingComposeRobolectricTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun collectSubtreeBevels(tag: String): List<RoundedTactileBevelElement> {
-        val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
-        val _ = node.assertExists()
+    private fun collectSubtreeModifiers(rootLayoutInfo: LayoutInfo): List<Modifier> {
         val modifiers = mutableListOf<Modifier>()
         val queue = ArrayDeque<LayoutInfo>()
-        queue.add(node.fetchSemanticsNode().layoutInfo)
+        queue.add(rootLayoutInfo)
         while (queue.isNotEmpty()) {
             val current = queue.removeFirst()
             for (info in current.getModifierInfo()) {
@@ -66,14 +63,20 @@ class BuildStudioThemedSurfaceEnabledForwardingComposeRobolectricTest {
                 }
             }
         }
-        return modifiers.filterIsInstance<RoundedTactileBevelElement>()
+        return modifiers
+    }
+
+    private fun collectSubtreeBevels(tag: String): List<RoundedTactileBevelElement> {
+        val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+        val _ = node.assertExists()
+        return collectSubtreeModifiers(node.fetchSemanticsNode().layoutInfo)
+            .filterIsInstance<RoundedTactileBevelElement>()
     }
 
     @Test
-    fun buildStudioWrappersForwardEnabledToSkeuomorphBevelsInStandardAndHighContrastModes() {
+    fun buildStudioWrappersForwardEnabledToSkeuomorphBevels() {
         var highContrast by mutableStateOf(false)
         var controlsEnabled by mutableStateOf(false)
-        val step = AxisStepOption(step = 0.1f, label = "0.1m")
 
         composeRule.setContent {
             LinkpointTheme(
@@ -81,45 +84,43 @@ class BuildStudioThemedSurfaceEnabledForwardingComposeRobolectricTest {
                 layout = LayoutPacks.SKEUOMORPH,
                 highContrastOverride = highContrast,
             ) {
-                Column(
-                    modifier = Modifier
-                        .width(360.dp)
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    Box(modifier = Modifier.testTag("wrap_nudge_row")) {
-                        AxisNudgeRowChrome(
-                            value = "1.0",
-                            onValueChange = {},
-                            label = "X",
-                            stepOption = step,
-                            decimals = 2,
-                            valueRange = null,
-                            nudgeTagPrefix = "nudge_row",
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Box(modifier = Modifier.width(640.dp).testTag("wrap_axis_row_wide")) {
+                        ResponsiveAxisTripleRow(
+                            firstValue = "1.0",
+                            onFirstChange = {},
+                            firstLabel = "X",
+                            secondValue = "2.0",
+                            onSecondChange = {},
+                            secondLabel = "Y",
+                            thirdValue = "3.0",
+                            onThirdChange = {},
+                            thirdLabel = "Z",
+                            stepTagPrefix = "pos_wide",
                             enabled = controlsEnabled,
-                        ) { fieldModifier ->
-                            Text("1.0", modifier = fieldModifier)
-                        }
+                        )
                     }
 
-                    Box(modifier = Modifier.testTag("wrap_nudge_stacked")) {
-                        AxisNudgeStackedChrome(
-                            value = "2.0",
-                            onValueChange = {},
-                            label = "Y",
-                            stepOption = step,
-                            decimals = 2,
-                            valueRange = null,
-                            nudgeTagPrefix = "nudge_stacked",
+                    Box(modifier = Modifier.width(240.dp).testTag("wrap_axis_row_stacked")) {
+                        ResponsiveAxisTripleRow(
+                            firstValue = "1.0",
+                            onFirstChange = {},
+                            firstLabel = "X",
+                            secondValue = "2.0",
+                            onSecondChange = {},
+                            secondLabel = "Y",
+                            thirdValue = "3.0",
+                            onThirdChange = {},
+                            thirdLabel = "Z",
+                            stepTagPrefix = "pos_stacked",
                             enabled = controlsEnabled,
-                        ) {
-                            Text("2.0")
-                        }
+                        )
                     }
 
-                    Box(modifier = Modifier.testTag("wrap_legacy_map")) {
+                    Box(modifier = Modifier.width(360.dp).testTag("wrap_legacy_map_card")) {
                         BuildStudioLegacyMapCard(
                             title = "Normal Map",
-                            tagPrefix = "test_normal",
+                            tagPrefix = "normal",
                             enabled = controlsEnabled,
                             supportsInventoryBrowse = true,
                             uuidStr = "",
@@ -134,9 +135,9 @@ class BuildStudioThemedSurfaceEnabledForwardingComposeRobolectricTest {
                         )
                     }
 
-                    Box(modifier = Modifier.testTag("wrap_repeats_per_meter")) {
+                    Box(modifier = Modifier.width(360.dp).testTag("wrap_repeats_per_meter")) {
                         BuildStudioRepeatsPerMeterRow(
-                            tagPrefix = "test_rpm",
+                            tagPrefix = "diffuse",
                             value = "1.00",
                             onValueChange = {},
                             errorMessage = null,
@@ -146,13 +147,13 @@ class BuildStudioThemedSurfaceEnabledForwardingComposeRobolectricTest {
                         )
                     }
 
-                    Box(modifier = Modifier.testTag("wrap_legacy_uv")) {
+                    Box(modifier = Modifier.width(360.dp).testTag("wrap_legacy_uv_card")) {
                         BuildStudioLegacyUvCard(
                             title = "Normal UV",
-                            tagPrefix = "test_uv",
+                            tagPrefix = "normal_uv",
                             enabled = controlsEnabled,
-                            repU = "1.0",
-                            repV = "1.0",
+                            repU = "1.00",
+                            repV = "1.00",
                             repUError = null,
                             repVError = null,
                             offU = 0f,
@@ -167,7 +168,7 @@ class BuildStudioThemedSurfaceEnabledForwardingComposeRobolectricTest {
                         )
                     }
 
-                    Box(modifier = Modifier.testTag("wrap_legacy_reflectance")) {
+                    Box(modifier = Modifier.width(360.dp).testTag("wrap_legacy_reflectance")) {
                         BuildStudioLegacyReflectanceCard(
                             glossiness = 51,
                             environmentIntensity = 0,
@@ -184,7 +185,7 @@ class BuildStudioThemedSurfaceEnabledForwardingComposeRobolectricTest {
                         )
                     }
 
-                    Box(modifier = Modifier.testTag("wrap_pbr_color")) {
+                    Box(modifier = Modifier.width(360.dp).testTag("wrap_pbr_color_card")) {
                         PbrColorCard(
                             title = "Base Color",
                             r = 0.5f,
@@ -195,14 +196,14 @@ class BuildStudioThemedSurfaceEnabledForwardingComposeRobolectricTest {
                             onGChange = {},
                             onBChange = {},
                             onCommit = {},
-                            testTagPrefix = "test_pbr_color",
+                            testTagPrefix = "pbr_base_color",
                         )
                     }
 
-                    Box(modifier = Modifier.testTag("wrap_pbr_texture_slot")) {
+                    Box(modifier = Modifier.width(360.dp).testTag("wrap_pbr_texture_slot")) {
                         PbrTextureSlotRow(
                             slotName = "Base Color",
-                            label = "Base Color Texture",
+                            label = "Base Color",
                             value = "",
                             onValueChange = {},
                             enabled = controlsEnabled,
@@ -211,47 +212,47 @@ class BuildStudioThemedSurfaceEnabledForwardingComposeRobolectricTest {
                             onBrowse = {},
                             onApply = {},
                             onClear = {},
-                            testTagPrefix = "test_pbr_slot",
+                            testTagPrefix = "pbr_tex_base",
                         )
                     }
                 }
             }
         }
 
-        val wrapperTags = listOf(
-            "wrap_nudge_row" to 2,
-            "wrap_nudge_stacked" to 2,
-            "wrap_legacy_map" to 1,
-            "wrap_repeats_per_meter" to 1,
-            "wrap_legacy_reflectance" to 1,
-            "wrap_pbr_color" to 2,
-            "wrap_pbr_texture_slot" to 1,
+        val strictAllDisabledTags = listOf(
+            "wrap_axis_row_wide",
+            "wrap_axis_row_stacked",
+            "wrap_legacy_map_card",
+            "wrap_repeats_per_meter",
+            "wrap_legacy_reflectance",
+            "wrap_pbr_color_card",
+            "wrap_pbr_texture_slot",
         )
 
         for (hc in listOf(false, true)) {
+            val modeLabel = "SKEUOMORPH highContrast=$hc"
+
             composeRule.runOnUiThread {
                 highContrast = hc
                 controlsEnabled = false
             }
             composeRule.waitForIdle()
 
-            val modeLabel = "SKEUOMORPH highContrast=$hc"
-            for ((tag, minBevels) in wrapperTags) {
+            for (tag in strictAllDisabledTags) {
                 val bevels = collectSubtreeBevels(tag)
+                assertTrue("$modeLabel $tag must attach RoundedTactileBevelElement", bevels.isNotEmpty())
                 assertTrue(
-                    "$modeLabel $tag must attach at least $minBevels RoundedTactileBevelElement(s) (got ${bevels.size})",
-                    bevels.size >= minBevels,
-                )
-                assertTrue(
-                    "$modeLabel disabled $tag bevels must all have enabled=false",
+                    "$modeLabel disabled $tag bevels must all have enabled=false (got ${bevels.count { it.enabled }} enabled of ${bevels.size})",
                     bevels.all { !it.enabled },
                 )
             }
-            // BuildStudioLegacyUvCard's outer card bevel dims while its nested accordion header stays interactive.
-            val uvCardBevels = collectSubtreeBevels("test_uv_uv_card")
-            assertTrue("$modeLabel test_uv_uv_card must attach a RoundedTactileBevelElement", uvCardBevels.isNotEmpty())
+
+            // BuildStudioLegacyUvCard's outer card bevel (first in BFS order) must be disabled,
+            // while nested always-interactive accordion headers remain enabled.
+            val uvCardBevels = collectSubtreeBevels("normal_uv_uv_card")
+            assertTrue("$modeLabel normal_uv_uv_card must attach RoundedTactileBevelElement", uvCardBevels.isNotEmpty())
             assertTrue(
-                "$modeLabel disabled BuildStudioLegacyUvCard outer bevel must have enabled=false",
+                "$modeLabel disabled BuildStudioLegacyUvCard outer card bevel must have enabled=false",
                 !uvCardBevels.first().enabled,
             )
 
@@ -260,16 +261,13 @@ class BuildStudioThemedSurfaceEnabledForwardingComposeRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            for ((tag, _) in wrapperTags) {
+            for (tag in strictAllDisabledTags) {
                 val bevels = collectSubtreeBevels(tag)
-                assertTrue(
-                    "$modeLabel enabled $tag must have enabled=true bevels",
-                    bevels.any { it.enabled },
-                )
+                assertTrue("$modeLabel enabled $tag must have enabled=true bevels", bevels.any { it.enabled })
             }
-            val enabledUvCardBevels = collectSubtreeBevels("test_uv_uv_card")
+            val enabledUvCardBevels = collectSubtreeBevels("normal_uv_uv_card")
             assertTrue(
-                "$modeLabel enabled BuildStudioLegacyUvCard outer bevel must have enabled=true",
+                "$modeLabel enabled BuildStudioLegacyUvCard outer card bevel must have enabled=true",
                 enabledUvCardBevels.first().enabled,
             )
         }

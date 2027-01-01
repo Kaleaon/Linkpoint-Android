@@ -258,6 +258,14 @@ object SkinContractsVerifier {
                     "PIP_BOY",
                     "STANDARD",
                 ),
+            "ScreenHeaderDividerStyle" to
+                setOf(
+                    "NONE",
+                    "SINGLE",
+                    "DOUBLE_EDITORIAL",
+                    "ART_DECO_RULE",
+                    "STARGATE_TACTICAL_RULE",
+                ),
         )
     private const val UPSTREAM_DESIGN_RAW_BASE_URL =
         "https://raw.githubusercontent.com/Kaleaon/linkpoint-design"

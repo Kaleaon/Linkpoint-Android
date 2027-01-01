@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -21,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +47,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveTileGrid
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateDefaults
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -463,10 +467,7 @@ internal fun ParcelSharedMediaCard(
         shape = look.cardShape,
         containerColor = look.cardSurface,
         border = look.cardBorder,
-        modifier =
-        modifier
-            .fillMaxWidth()
-            .testTag("parcel_shared_media_card"),
+        modifier = modifier.fillMaxWidth(),
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
@@ -728,63 +729,69 @@ internal fun ParcelOwnershipAccessCard(
             else -> stringResource(R.string.parcel_ownership_snapshot_private_none)
         }
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        containerColor = cs.surfaceContainerLow,
-        modifier = modifier
+    var expanded by rememberSaveable {
+        mutableStateOf(isParcelEstateSectionDefaultExpanded(ParcelEstateSectionIds.PARCEL_OWNERSHIP_ACCESS))
+    }
+    ThemedAccordionSection(
+        title = stringResource(R.string.parcel_ownership_access_title),
+        expanded = expanded,
+        onToggle = { expanded = !expanded },
+        count = 4,
+        hasActiveOverride = isForSale || parcel.isGroupOwned,
+        modifier = Modifier.testTag("parcel_ownership_access_accordion"),
+        containerModifier = modifier
             .fillMaxWidth()
             .testTag("parcel_ownership_access_card"),
     ) {
-        val contentCs = MaterialTheme.colorScheme
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(LocalLinkpointDensity.current.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            Text(
-                text = stringResource(R.string.parcel_ownership_access_title),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = contentCs.onSurface,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ThemedAccordionBodyContainer(
+            containerColor = cs.surfaceContainerLow,
+            boxedContentPadding = PaddingValues(LocalLinkpointDensity.current.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
+        ) { contentPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                ParcelSummaryFieldTile(
-                    label = stringResource(R.string.parcel_ownership_owner_label),
-                    value = ownerValue,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("parcel_ownership_owner"),
-                )
-                ParcelSummaryFieldTile(
-                    label = stringResource(R.string.parcel_ownership_group_label),
-                    value = groupDeedValue,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("parcel_ownership_group"),
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                ParcelSummaryFieldTile(
-                    label = stringResource(R.string.parcel_ownership_sale_label),
-                    value = saleValue,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("parcel_ownership_sale"),
-                )
-                ParcelSummaryFieldTile(
-                    label = stringResource(R.string.parcel_ownership_snapshot_label),
-                    value = snapshotValue,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("parcel_ownership_snapshot"),
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    ParcelSummaryFieldTile(
+                        label = stringResource(R.string.parcel_ownership_owner_label),
+                        value = ownerValue,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("parcel_ownership_owner"),
+                    )
+                    ParcelSummaryFieldTile(
+                        label = stringResource(R.string.parcel_ownership_group_label),
+                        value = groupDeedValue,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("parcel_ownership_group"),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    ParcelSummaryFieldTile(
+                        label = stringResource(R.string.parcel_ownership_sale_label),
+                        value = saleValue,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("parcel_ownership_sale"),
+                    )
+                    ParcelSummaryFieldTile(
+                        label = stringResource(R.string.parcel_ownership_snapshot_label),
+                        value = snapshotValue,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("parcel_ownership_snapshot"),
+                    )
+                }
             }
         }
     }
@@ -923,7 +930,7 @@ private fun ParcelFlagStatusTile(
     val stateLabel = stringResource(
         if (enabled) R.string.parcel_flag_state_enabled else R.string.parcel_flag_state_disabled,
     )
-    // guardrail-allow-unforwarded-enabled: read-only parcel flag status tile; enabled reflects flag ON/OFF state rather than control interactivity
+    // guardrail-allow-unforwarded-enabled: enabled reflects read-only parcel flag state, not interactive enablement
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
         containerColor = cs.surfaceContainer,

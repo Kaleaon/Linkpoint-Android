@@ -764,7 +764,7 @@ private fun TerrainGroundSurfacesCard(
 
             if (surfaceMode == TerrainSurfaceMode.PBR && !hasModifyRegionCap) {
                 ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
+                    role = ThemedSurfaceRole.TILE,
                     containerColor = contentCs.surfaceContainerHigh,
                     contentPadding = PaddingValues(LocalLinkpointLook.current.densityTokens.rowVerticalPadding),
                     modifier = Modifier
@@ -1212,11 +1212,11 @@ private fun TerrainSurfaceSwatch(
             if (enabled) {
                 ThemedSurface(
                     onClick = onEditClick,
+                    enabled = enabled,
                     role = ThemedSurfaceRole.BADGE,
                     containerColor = contentCs.hudOverlaySurface(look),
                     borderColor = if (isSelected) contentCs.primary else null,
                     contentPadding = LocalLinkpointLook.current.densityTokens.compactContentPadding,
-                    enabled = enabled,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(LocalLinkpointLook.current.densityTokens.compactSpacing)

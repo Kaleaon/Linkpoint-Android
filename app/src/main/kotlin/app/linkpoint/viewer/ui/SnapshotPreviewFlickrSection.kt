@@ -389,67 +389,24 @@ internal fun SnapshotPreviewFlickrSection(
         // 1. Account Status / OAuth Connection Card
         val account = linkedAccount
         if (account != null) {
-            ThemedSurface(
-                role = ThemedSurfaceRole.TILE,
-                enabled = enabled,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("snapshot_preview_flickr_account_card"),
-            ) {
-                val contentCs = MaterialTheme.colorScheme
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = density.screenPadding, vertical = density.menuItemVerticalPadding),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(spacing),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(look.hudStatusIndicatorShape)
-                                .background(contentCs.primary),
-                        )
-                        Text(
-                            text = stringResource(R.string.snapshot_preview_flickr_connected_as, account.displayHandle()),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = contentCs.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("snapshot_preview_flickr_connected_handle"),
-                        )
-                    }
-                    ThemedButton(
-                        onClick = {
-                            FlickrAccountStore.disconnect(host.prefs)
-                            linkedAccount = null
-                            pendingRequestToken = null
-                            manualVerifier = ""
-                            uploadedPhotoUrl = null
-                            val msg = ctx.getString(R.string.snapshot_preview_flickr_disconnected_banner)
-                            onInlineStatus(msg, false)
-                            onStatusMessage(msg)
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("snapshot_preview_flickr_disconnect"),
-                        variant = ThemedButtonVariant.TEXT,
-                        enabled = controlsEnabled,
-                    ) {
-                        Text(stringResource(R.string.snapshot_preview_flickr_disconnect_action))
-                    }
-                }
-            }
+            SnapshotPreviewFlickrConnectedAccountCard(
+                displayHandle = account.displayHandle(),
+                enabled = controlsEnabled,
+                onDisconnect = {
+                    FlickrAccountStore.disconnect(host.prefs)
+                    linkedAccount = null
+                    pendingRequestToken = null
+                    manualVerifier = ""
+                    uploadedPhotoUrl = null
+                    val msg = ctx.getString(R.string.snapshot_preview_flickr_disconnected_banner)
+                    onInlineStatus(msg, false)
+                    onStatusMessage(msg)
+                },
+            )
         } else {
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
-                enabled = enabled,
+                enabled = controlsEnabled,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("snapshot_preview_flickr_unlinked_card"),
@@ -1044,6 +1001,65 @@ internal fun SnapshotPreviewFlickrSection(
                     if (posting) R.string.snapshot_preview_flickr_posting else R.string.snapshot_preview_flickr_post_action,
                 ),
             )
+        }
+    }
+}
+
+@Composable
+private fun SnapshotPreviewFlickrConnectedAccountCard(
+    displayHandle: String,
+    enabled: Boolean,
+    onDisconnect: () -> Unit,
+) {
+    val density = LocalLinkpointDensity.current
+    val look = LocalLinkpointLook.current
+    val spacing = look.densityTokens.listSpacing
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        enabled = enabled,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("snapshot_preview_flickr_account_card"),
+    ) {
+        val contentCs = MaterialTheme.colorScheme
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = density.screenPadding, vertical = density.menuItemVerticalPadding),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(spacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(look.hudStatusIndicatorShape)
+                        .background(contentCs.primary),
+                )
+                Text(
+                    text = stringResource(R.string.snapshot_preview_flickr_connected_as, displayHandle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = contentCs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("snapshot_preview_flickr_connected_handle"),
+                )
+            }
+            ThemedButton(
+                onClick = onDisconnect,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("snapshot_preview_flickr_disconnect"),
+                variant = ThemedButtonVariant.TEXT,
+                enabled = enabled,
+            ) {
+                Text(stringResource(R.string.snapshot_preview_flickr_disconnect_action))
+            }
         }
     }
 }

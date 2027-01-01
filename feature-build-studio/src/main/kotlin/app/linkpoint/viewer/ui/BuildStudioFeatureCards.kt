@@ -28,11 +28,10 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableReflowRowOrColumn
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedRadioChipGroup
-import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -49,21 +48,29 @@ fun BuildStudioPathfindingLinksetCard(
     canEdit: Boolean,
     currentType: PathfindingLinksetUseType,
     onSelectType: (PathfindingLinksetUseType) -> Unit,
+    expanded: Boolean = true,
+    onToggle: () -> Unit = {},
+    hasActiveOverride: Boolean = false,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
     val currentLabel = pathfindingUseTypeLabel(currentType)
 
-    ThemedCard(
-        modifier = Modifier
+    ThemedAccordionSection(
+        title = stringResource(BuildStudioR.string.world_build_studio_features_section_pathfinding),
+        expanded = expanded,
+        onToggle = onToggle,
+        hasActiveOverride = !expanded && hasActiveOverride,
+        activeBadgeTestTag = BuildStudioSectionTestTags.badge(BuildStudioSectionIds.FEATURES_PATHFINDING),
+        containerModifier = Modifier
             .fillMaxWidth()
             .testTag("features_pathfinding_card"),
+        modifier = Modifier.testTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.FEATURES_PATHFINDING)),
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_features_section_pathfinding))
             if (!hasPathfindingCaps) {
                 Text(
                     text = stringResource(BuildStudioR.string.world_build_studio_features_pathfinding_unavailable),
@@ -216,19 +223,27 @@ fun BuildStudioReflectionProbeCard(
     onAmbianceCommit: () -> Unit,
     onNearClipChange: (String) -> Unit,
     onApplyNearClip: () -> Unit,
+    expanded: Boolean = true,
+    onToggle: () -> Unit = {},
+    hasActiveOverride: Boolean = false,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
-    ThemedCard(
-        modifier = Modifier
+    ThemedAccordionSection(
+        title = stringResource(BuildStudioR.string.world_build_studio_features_section_reflection_probe),
+        expanded = expanded,
+        onToggle = onToggle,
+        hasActiveOverride = !expanded && hasActiveOverride,
+        activeBadgeTestTag = BuildStudioSectionTestTags.badge(BuildStudioSectionIds.FEATURES_REFLECTION_PROBE),
+        containerModifier = Modifier
             .fillMaxWidth()
             .testTag("features_reflection_probe_card"),
+        modifier = Modifier.testTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.FEATURES_REFLECTION_PROBE)),
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_features_section_reflection_probe))
             ThemedSwitchRow(
                 title = stringResource(BuildStudioR.string.world_build_studio_features_probe_enable),
                 checked = probeEnabled,

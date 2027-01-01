@@ -4,27 +4,25 @@ import app.linkpoint.core.UiSourceRootManifest
 import java.io.File
 
 /**
- * Fast JVM static CI guardrail scanner ensuring that `@Composable` functions declaring an
- * `enabled: Boolean` parameter forward `enabled = ...` into any [ThemedSurface] or
- * `Modifier.roundedTactileBevel` calls in their body.
+ * Fast JVM static CI guardrail scanner ensuring composables with an `enabled: Boolean` parameter
+ * forward `enabled` into [app.linkpoint.viewer.ui.components.ThemedSurface] and
+ * `Modifier.roundedTactileBevel` calls in production UI sources.
  *
- * Both `ThemedSurface` and `Modifier.roundedTactileBevel` default `enabled` to `true`, so
- * omitting `enabled` in an interactive wrapper skips `ROUNDED_TACTILE_BEVEL_DISABLED_ALPHA_SCALE`
- * (`0.38f`) bevel attenuation in Skeuomorph mode.
+ * Both `ThemedSurface` and `Modifier.roundedTactileBevel` default `enabled` to `true`, so callers
+ * that omit `enabled` skip `ROUNDED_TACTILE_BEVEL_DISABLED_ALPHA_SCALE` (`0.38f`) attenuation in
+ * Skeuomorph mode.
  *
- * Calls are exempt when:
- * 1. Top-level arguments explicitly pass `enabled = ...`.
- * 2. Top-level arguments pass `applySurfaceTreatment = false` (intentionally decorative swatch
- *    surfaces with no bevel treatment).
- * 3. The call line or immediately preceding line carries a documented opt-out comment:
- *    `// guardrail-allow-unforwarded-enabled: <reason>`.
+ * Intentionally decorative surfaces that pass `applySurfaceTreatment = false` are automatically
+ * exempted. Other intentional exceptions (such as informational banners or surfaces inside a
+ * parent that already applies `Modifier.themedEnabledState(enabled)`) can opt out with an inline
+ * `// guardrail-allow-unforwarded-enabled: <reason>` comment on or immediately above the call.
  *
  * Placed in `world/src/testFixtures` alongside [StatelessActionChipGuardrailScanner] so guardrail
  * tests remain fast, self-contained, and compliant with `tools/ci/check_source_scraping_tests.py`.
  */
 object ThemedSurfaceEnabledForwardingGuardrailScanner {
 
-    const val ALLOW_UNFORWARDED_ENABLED_COMMENT: String = "guardrail-allow-unforwarded-enabled:"
+    const val ALLOW_UNFORWARDED_ENABLED_COMMENT = "guardrail-allow-unforwarded-enabled:"
 
     data class ScanReport(
         val violations: List<String>,
@@ -40,14 +38,11 @@ object ThemedSurfaceEnabledForwardingGuardrailScanner {
         }
     }
 
-    private val COMPOSABLE_FUN_RE = Regex(
-        """@Composable\b(?:\s+@[A-Za-z_]\w*(?:\([^)]*\))?)*\s+(?:(?:private|internal|public)\s+)?fun\s+(?:<[^>]+>\s+)?(?:[A-Za-z_]\w*\.)?([A-Za-z_]\w*)\s*\(""",
-    )
+    private val FUN_DECL_RE = Regex("""\bfun\s+(?:<[^>]*>\s+)?(?:[A-Za-z0-9_?.]+\.)?([A-Za-z_][A-Za-z0-9_]*)\s*\(""")
     private val ENABLED_PARAM_RE = Regex("""\benabled\s*:\s*Boolean\b""")
     private val TARGET_CALL_RE = Regex("""(?<![.\w])(ThemedSurface)\s*\(|\.\s*(roundedTactileBevel)\s*\(""")
     private val ENABLED_ARG_RE = Regex("""\benabled\s*=""")
     private val APPLY_SURFACE_TREATMENT_FALSE_RE = Regex("""\bapplySurfaceTreatment\s*=\s*false\b""")
-    private val ALLOW_COMMENT_RE = Regex("""//\s*guardrail-allow-unforwarded-enabled:\s*\S+""")
 
     fun resolveRepoRoot(): File = TabletLayoutCoverageScanner.resolveRepoRoot()
 
@@ -61,79 +56,73 @@ object ThemedSurfaceEnabledForwardingGuardrailScanner {
     }
 
     fun scanUiSource(fileName: String, source: String): List<String> {
-        if (!source.contains("ThemedSurface") && !source.contains("roundedTactileBevel")) return emptyList()
+        if (!source.contains("ThemedSurface") && !source.contains("roundedTactileBevel")) {
+            return emptyList()
+        }
         val masked = CompactChromeLazyScrollGuardrailScanner.maskCommentsAndStrings(source)
         val rawLines = source.lines()
         val violations = mutableListOf<String>()
+        val reportedCallOffsets = HashSet<Int>()
 
-        for (funMatch in COMPOSABLE_FUN_RE.findAll(masked)) {
+        for (funMatch in FUN_DECL_RE.findAll(masked)) {
             val funName = funMatch.groupValues[1]
-            val openParen = funMatch.range.last
-            val closeParen = findMatchingDelimiter(masked, openParen, '(', ')')
-            if (closeParen == -1) continue
+            val paramsOpen = funMatch.range.last
+            val paramsClose = findMatchingDelimiter(masked, paramsOpen, '(', ')')
+            if (paramsClose == -1) continue
 
-            val rawParams = masked.substring(openParen + 1, closeParen)
-            val topLevelParams = maskNestedDelimiters(rawParams)
+            val topLevelParams = maskNestedDelimiters(masked.substring(paramsOpen + 1, paramsClose))
             if (!ENABLED_PARAM_RE.containsMatchIn(topLevelParams)) continue
 
-            var bodyCursor = closeParen + 1
-            while (bodyCursor < masked.length && masked[bodyCursor] != '{' && masked[bodyCursor] != '=') {
-                bodyCursor++
-            }
-            if (bodyCursor >= masked.length) continue
+            val bodyOpen = findFunctionBodyOpenBrace(masked, paramsClose + 1) ?: continue
+            val bodyClose = findMatchingDelimiter(masked, bodyOpen, '{', '}')
+            if (bodyClose == -1) continue
 
-            val bodyStart: Int
-            val bodyEnd: Int
-            if (masked[bodyCursor] == '{') {
-                val closeBrace = findMatchingDelimiter(masked, bodyCursor, '{', '}')
-                if (closeBrace == -1) continue
-                bodyStart = bodyCursor
-                bodyEnd = closeBrace + 1
-            } else {
-                // Expression-bodied composable: scan until next top-level @Composable / fun or EOF.
-                bodyStart = bodyCursor
-                val nextFun = COMPOSABLE_FUN_RE.find(masked, startIndex = bodyCursor + 1)
-                bodyEnd = nextFun?.range?.first ?: masked.length
-            }
-
-            val body = masked.substring(bodyStart, bodyEnd)
+            val body = masked.substring(bodyOpen, bodyClose + 1)
             for (callMatch in TARGET_CALL_RE.findAll(body)) {
-                val callName = callMatch.groupValues[1].ifEmpty { callMatch.groupValues[2] }
-                val callOpenParen = callMatch.range.last
-                val callCloseParen = findMatchingDelimiter(body, callOpenParen, '(', ')')
-                if (callCloseParen == -1) continue
+                val callOffset = bodyOpen + callMatch.range.first
+                if (!reportedCallOffsets.add(callOffset)) continue
 
-                val rawArgs = body.substring(callOpenParen + 1, callCloseParen)
+                val callName = callMatch.groupValues[1].ifEmpty { callMatch.groupValues[2] }
+                val argsOpen = bodyOpen + callMatch.range.last
+                val argsClose = findMatchingDelimiter(masked, argsOpen, '(', ')')
+                if (argsClose == -1) continue
+
+                val rawArgs = masked.substring(argsOpen + 1, argsClose)
                 val topLevelArgs = maskNestedDelimiters(rawArgs)
                 if (ENABLED_ARG_RE.containsMatchIn(topLevelArgs)) continue
                 if (callName == "ThemedSurface" && APPLY_SURFACE_TREATMENT_FALSE_RE.containsMatchIn(topLevelArgs)) {
                     continue
                 }
 
-                val absoluteOffset = bodyStart + callMatch.range.first
-                val line = lineNumberAt(masked, absoluteOffset)
-                if (hasAllowOptOutComment(rawLines, line)) continue
+                val line = lineNumberAt(masked, callOffset)
+                if (hasAllowCommentNearLine(rawLines, line, ALLOW_UNFORWARDED_ENABLED_COMMENT)) continue
 
-                violations += "$fileName:$line: `$callName` inside `$funName(enabled: Boolean)` omits `enabled = ...` " +
-                    "(forward `enabled = enabled` so Skeuomorph bevels dim when disabled, pass " +
-                    "`applySurfaceTreatment = false` for decorative swatches, or add " +
-                    "`// $ALLOW_UNFORWARDED_ENABLED_COMMENT <reason>`)."
+                violations += "$fileName:$line: `$callName(...)` inside `$funName(enabled: Boolean, ...)` omits " +
+                    "`enabled = ...`. Forward `enabled = enabled` so disabled Skeuomorph bevels dim, pass " +
+                    "`applySurfaceTreatment = false` for decorative swatches, or document an exception with " +
+                    "`// $ALLOW_UNFORWARDED_ENABLED_COMMENT <reason>`."
             }
         }
 
         return violations
     }
 
-    private fun hasAllowOptOutComment(rawLines: List<String>, lineNumber: Int): Boolean {
-        val currentIdx = lineNumber - 1
-        if (currentIdx in rawLines.indices && ALLOW_COMMENT_RE.containsMatchIn(rawLines[currentIdx])) {
-            return true
+    private fun findFunctionBodyOpenBrace(source: String, startIndex: Int): Int? {
+        var angleDepth = 0
+        var parenDepth = 0
+        var i = startIndex
+        while (i < source.length) {
+            when (source[i]) {
+                '<' -> angleDepth++
+                '>' -> if (angleDepth > 0) angleDepth--
+                '(' -> parenDepth++
+                ')' -> if (parenDepth > 0) parenDepth--
+                '{' -> if (angleDepth == 0 && parenDepth == 0) return i
+                '=' -> if (angleDepth == 0 && parenDepth == 0) return null
+            }
+            i++
         }
-        val prevIdx = currentIdx - 1
-        if (prevIdx in rawLines.indices && ALLOW_COMMENT_RE.containsMatchIn(rawLines[prevIdx])) {
-            return true
-        }
-        return false
+        return null
     }
 
     private fun findMatchingDelimiter(source: String, openIndex: Int, openChar: Char, closeChar: Char): Int {
@@ -151,8 +140,12 @@ object ThemedSurfaceEnabledForwardingGuardrailScanner {
         return -1
     }
 
-    private fun maskNestedDelimiters(args: String): String {
-        val out = args.toCharArray()
+    /**
+     * Replaces content inside nested `(...)`, `{...}`, and `[...]` with spaces so top-level
+     * parameter/argument regexes do not match identifiers inside nested lambdas or default values.
+     */
+    private fun maskNestedDelimiters(text: String): String {
+        val out = text.toCharArray()
         var parenDepth = 0
         var braceDepth = 0
         var bracketDepth = 0
@@ -173,6 +166,31 @@ object ThemedSurfaceEnabledForwardingGuardrailScanner {
             }
         }
         return String(out)
+    }
+
+    private fun hasAllowCommentNearLine(rawLines: List<String>, oneBasedLine: Int, marker: String): Boolean {
+        val startIdx = (oneBasedLine - 1).coerceIn(0, rawLines.lastIndex)
+        if (hasDocumentedMarker(rawLines[startIdx], marker)) return true
+        var idx = startIdx - 1
+        while (idx >= 0) {
+            val trimmed = rawLines[idx].trim()
+            if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) {
+                if (hasDocumentedMarker(trimmed, marker)) return true
+                idx--
+            } else if (trimmed.isEmpty()) {
+                idx--
+            } else {
+                break
+            }
+        }
+        return false
+    }
+
+    private fun hasDocumentedMarker(line: String, marker: String): Boolean {
+        val markerIdx = line.indexOf(marker)
+        if (markerIdx == -1) return false
+        val reason = line.substring(markerIdx + marker.length).trim()
+        return reason.isNotEmpty()
     }
 
     private fun lineNumberAt(source: String, offset: Int): Int {

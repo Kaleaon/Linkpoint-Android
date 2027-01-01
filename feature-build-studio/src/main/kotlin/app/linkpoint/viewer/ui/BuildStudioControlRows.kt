@@ -326,7 +326,7 @@ fun ResponsiveAxisTripleRow(
 }
 
 @Composable
-internal fun AxisNudgeRowChrome(
+private fun AxisNudgeRowChrome(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
@@ -409,7 +409,7 @@ internal fun AxisNudgeRowChrome(
 }
 
 @Composable
-internal fun AxisNudgeStackedChrome(
+private fun AxisNudgeStackedChrome(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,

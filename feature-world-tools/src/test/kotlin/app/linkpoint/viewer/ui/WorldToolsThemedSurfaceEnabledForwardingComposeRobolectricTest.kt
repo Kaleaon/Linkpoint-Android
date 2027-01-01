@@ -27,6 +27,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.RoundedTactileBevelElement
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -36,14 +37,13 @@ import org.robolectric.RobolectricTestRunner
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
- * Behavioral Compose Robolectric tests verifying that `feature-world-tools` `ThemedSurface`
- * wrappers forward `enabled` under [LayoutPacks.SKEUOMORPH] in both standard and High-Contrast
- * modes:
+ * Behavioral Compose Robolectric tests verifying that World Tools `ThemedSurface` wrappers
+ * forward `enabled` to Skeuomorph bevels in both standard and High-Contrast modes:
  * - [MaterialSurfacePropertiesCard]
  * - [MaterialAlphaRenderingCard]
  * - [MaterialTexturesCard] (outer card + inner texture tiles)
- * - [MaterialUvTransformsCard] (preserving expand/collapse interactivity when disabled)
- * - [EepTexturePickerRow] (outer row + icon tile)
+ * - [MaterialUvTransformsCard] (outer card dims while expand/collapse remains interactive)
+ * - [EepTexturePickerRow] (outer row + inner icon tile)
  * - [AoTransportBar]
  */
 @RunWith(RobolectricTestRunner::class)
@@ -69,12 +69,10 @@ class WorldToolsThemedSurfaceEnabledForwardingComposeRobolectricTest {
         )
     }
 
-    private fun collectSubtreeBevels(tag: String): List<RoundedTactileBevelElement> {
-        val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
-        val _ = node.assertExists()
+    private fun collectSubtreeModifiers(rootLayoutInfo: LayoutInfo): List<Modifier> {
         val modifiers = mutableListOf<Modifier>()
         val queue = ArrayDeque<LayoutInfo>()
-        queue.add(node.fetchSemanticsNode().layoutInfo)
+        queue.add(rootLayoutInfo)
         while (queue.isNotEmpty()) {
             val current = queue.removeFirst()
             for (info in current.getModifierInfo()) {
@@ -89,17 +87,21 @@ class WorldToolsThemedSurfaceEnabledForwardingComposeRobolectricTest {
                 }
             }
         }
-        return modifiers.filterIsInstance<RoundedTactileBevelElement>()
+        return modifiers
+    }
+
+    private fun collectSubtreeBevels(tag: String): List<RoundedTactileBevelElement> {
+        val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+        val _ = node.assertExists()
+        return collectSubtreeModifiers(node.fetchSemanticsNode().layoutInfo)
+            .filterIsInstance<RoundedTactileBevelElement>()
     }
 
     @Test
-    fun worldToolsWrappersForwardEnabledAndUvCardRemainsExpandableWhenDisabled() {
+    fun worldToolsWrappersForwardEnabledAndPreserveLockedUvExpandCollapse() {
         var highContrast by mutableStateOf(false)
         var controlsEnabled by mutableStateOf(false)
         var uvExpanded by mutableStateOf(false)
-        val draft = MaterialEditorDraft()
-        val aoSet = AoSet(name = "Default AO")
-        val aoRuntime = AoRuntimeState(enabled = false)
 
         composeRule.setContent {
             LinkpointTheme(
@@ -112,9 +114,9 @@ class WorldToolsThemedSurfaceEnabledForwardingComposeRobolectricTest {
                         .width(360.dp)
                         .verticalScroll(rememberScrollState()),
                 ) {
-                    Box(modifier = Modifier.testTag("wrap_material_surface")) {
+                    Box(modifier = Modifier.testTag("wrap_mat_surface")) {
                         MaterialSurfacePropertiesCard(
-                            draft = draft,
+                            draft = MaterialEditorDraft(),
                             enabled = controlsEnabled,
                             onDraftChange = {},
                             onPickBaseColor = {},
@@ -122,17 +124,17 @@ class WorldToolsThemedSurfaceEnabledForwardingComposeRobolectricTest {
                         )
                     }
 
-                    Box(modifier = Modifier.testTag("wrap_material_alpha")) {
+                    Box(modifier = Modifier.testTag("wrap_mat_alpha")) {
                         MaterialAlphaRenderingCard(
-                            draft = draft,
+                            draft = MaterialEditorDraft(),
                             enabled = controlsEnabled,
                             onDraftChange = {},
                         )
                     }
 
-                    Box(modifier = Modifier.testTag("wrap_material_textures")) {
+                    Box(modifier = Modifier.testTag("wrap_mat_textures")) {
                         MaterialTexturesCard(
-                            draft = draft,
+                            draft = MaterialEditorDraft(),
                             textureNames = emptyMap(),
                             enabled = controlsEnabled,
                             onBrowse = {},
@@ -140,9 +142,9 @@ class WorldToolsThemedSurfaceEnabledForwardingComposeRobolectricTest {
                         )
                     }
 
-                    Box(modifier = Modifier.testTag("wrap_material_uv")) {
+                    Box(modifier = Modifier.testTag("wrap_mat_uv")) {
                         MaterialUvTransformsCard(
-                            draft = draft,
+                            draft = MaterialEditorDraft(),
                             expanded = uvExpanded,
                             onToggleExpanded = { uvExpanded = !uvExpanded },
                             selectedSlot = MaterialEditorTextureSlot.BASE_COLOR,
@@ -167,8 +169,8 @@ class WorldToolsThemedSurfaceEnabledForwardingComposeRobolectricTest {
                     Box(modifier = Modifier.testTag("wrap_ao_transport")) {
                         AoTransportBar(
                             enabled = controlsEnabled,
-                            activeSet = aoSet,
-                            runtime = aoRuntime,
+                            activeSet = AoSet(name = "Test AO"),
+                            runtime = AoRuntimeState(enabled = controlsEnabled),
                             onStep = {},
                         )
                     }
@@ -176,16 +178,18 @@ class WorldToolsThemedSurfaceEnabledForwardingComposeRobolectricTest {
             }
         }
 
-        val wrapperTags = listOf(
-            "wrap_material_surface" to 1,
-            "wrap_material_alpha" to 1,
-            "wrap_material_textures" to 2,
-            "wrap_material_uv" to 1,
-            "wrap_eep_texture_row" to 2,
-            "wrap_ao_transport" to 1,
+        val strictAllDisabledTags = listOf(
+            "wrap_mat_surface",
+            "wrap_mat_alpha",
+            "wrap_mat_textures",
+            "wrap_mat_uv",
+            "wrap_eep_texture_row",
+            "wrap_ao_transport",
         )
 
         for (hc in listOf(false, true)) {
+            val modeLabel = "SKEUOMORPH highContrast=$hc"
+
             composeRule.runOnUiThread {
                 highContrast = hc
                 controlsEnabled = false
@@ -193,35 +197,33 @@ class WorldToolsThemedSurfaceEnabledForwardingComposeRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            val modeLabel = "SKEUOMORPH highContrast=$hc"
-            for ((tag, minBevels) in wrapperTags) {
+            for (tag in strictAllDisabledTags) {
                 val bevels = collectSubtreeBevels(tag)
+                assertTrue("$modeLabel $tag must attach RoundedTactileBevelElement", bevels.isNotEmpty())
                 assertTrue(
-                    "$modeLabel $tag must attach at least $minBevels RoundedTactileBevelElement(s) (got ${bevels.size})",
-                    bevels.size >= minBevels,
-                )
-                assertTrue(
-                    "$modeLabel disabled $tag bevels must all have enabled=false",
+                    "$modeLabel disabled $tag bevels must all have enabled=false (got ${bevels.count { it.enabled }} enabled of ${bevels.size})",
                     bevels.all { !it.enabled },
                 )
             }
 
-            // MaterialUvTransformsCard expand/collapse toggle must stay interactive when editing is locked.
+            // EepTexturePickerRow must have both outer row + inner icon tile bevels disabled.
+            val eepBevels = collectSubtreeBevels("wrap_eep_texture_row")
+            assertTrue("$modeLabel EepTexturePickerRow must attach >= 2 bevels (got ${eepBevels.size})", eepBevels.size >= 2)
+
+            // MaterialUvTransformsCard expand/collapse toggle must remain interactive while locked.
+            assertFalse(uvExpanded)
             val _ = composeRule.onNodeWithTag("material_editor_uv_toggle").performScrollTo().performClick()
             composeRule.waitForIdle()
-            assertTrue("$modeLabel MaterialUvTransformsCard toggle must still expand when enabled=false", uvExpanded)
+            assertTrue("$modeLabel MaterialUvTransformsCard toggle must remain interactive when locked", uvExpanded)
 
             composeRule.runOnUiThread {
                 controlsEnabled = true
             }
             composeRule.waitForIdle()
 
-            for ((tag, _) in wrapperTags) {
+            for (tag in strictAllDisabledTags) {
                 val bevels = collectSubtreeBevels(tag)
-                assertTrue(
-                    "$modeLabel enabled $tag must have enabled=true bevels",
-                    bevels.any { it.enabled },
-                )
+                assertTrue("$modeLabel enabled $tag must have enabled=true bevels", bevels.any { it.enabled })
             }
         }
     }

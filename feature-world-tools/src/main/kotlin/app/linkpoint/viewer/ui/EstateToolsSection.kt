@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -29,6 +30,8 @@ import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -412,33 +415,54 @@ fun EstateToolsSection(
                 variant = ThemedButtonVariant.OUTLINED,
             ) { Text(stringResource(FeatureWorldToolsR.string.settings_estate_tools_top_colliders)) }
         }
-        AdaptiveActionButtonGroup(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-        ) { itemModifier ->
-            ThemedButton(
-                onClick = { confirmAction = "RESTART" },
-                enabled = isConnected && canManageEstate,
-                modifier = itemModifier.defaultMinSize(minHeight = 48.dp).testTag("estate_restart_btn"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Icon(LinkpointIcons.Action.Restart, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                Text(stringResource(FeatureWorldToolsR.string.settings_estate_tools_restart_2m))
-            }
-            ThemedButton(
-                onClick = {
-                    if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
-                            host.session.sendEstateOwnerMessage("restart", listOf("-1"))
-                        }
+        var dangerActionsExpanded by rememberSaveable {
+            mutableStateOf(isParcelEstateSectionDefaultExpanded(ParcelEstateSectionIds.ESTATE_DANGER_ACTIONS))
+        }
+        ThemedAccordionSection(
+            title = stringResource(FeatureWorldToolsR.string.settings_estate_tools_restart_title),
+            expanded = dangerActionsExpanded,
+            onToggle = { dangerActionsExpanded = !dangerActionsExpanded },
+            count = 2,
+            isDanger = isParcelEstateDangerSection(ParcelEstateSectionIds.ESTATE_DANGER_ACTIONS),
+            modifier = Modifier.testTag("estate_tools_danger_actions_accordion"),
+            containerModifier = Modifier.fillMaxWidth(),
+        ) {
+            ThemedAccordionBodyContainer(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                boxedContentPadding = PaddingValues(LocalLinkpointDensity.current.menuItemHorizontalPadding),
+                modifier = Modifier.fillMaxWidth(),
+            ) { contentPadding ->
+                AdaptiveActionButtonGroup(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(contentPadding),
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                ) { itemModifier ->
+                    ThemedButton(
+                        onClick = { confirmAction = "RESTART" },
+                        enabled = isConnected && canManageEstate,
+                        modifier = itemModifier.defaultMinSize(minHeight = 48.dp).testTag("estate_restart_btn"),
+                        variant = ThemedButtonVariant.OUTLINED,
                     ) {
-                        onFeedback(AsyncActionFeedback.Success(context.getString(FeatureWorldToolsR.string.settings_estate_tools_restart_cancel_requested)))
+                        Icon(LinkpointIcons.Action.Restart, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                        Text(stringResource(FeatureWorldToolsR.string.settings_estate_tools_restart_2m))
                     }
-                },
-                enabled = isConnected && canManageEstate,
-                modifier = itemModifier.defaultMinSize(minHeight = 48.dp).testTag("estate_cancel_restart_btn"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) { Text(stringResource(FeatureWorldToolsR.string.settings_estate_tools_cancel_restart)) }
+                    ThemedButton(
+                        onClick = {
+                            if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                                    host.session.sendEstateOwnerMessage("restart", listOf("-1"))
+                                }
+                            ) {
+                                onFeedback(AsyncActionFeedback.Success(context.getString(FeatureWorldToolsR.string.settings_estate_tools_restart_cancel_requested)))
+                            }
+                        },
+                        enabled = isConnected && canManageEstate,
+                        modifier = itemModifier.defaultMinSize(minHeight = 48.dp).testTag("estate_cancel_restart_btn"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) { Text(stringResource(FeatureWorldToolsR.string.settings_estate_tools_cancel_restart)) }
+                }
+            }
         }
     }
 
