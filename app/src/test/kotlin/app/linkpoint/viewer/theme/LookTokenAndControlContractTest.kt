@@ -1979,6 +1979,37 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
+    fun pressControlThumbShapeMatchesTwoDpMicroRadiusWhilePipBoyRemainsOneDp() {
+        val palette = Palettes.ALL.first()
+        val press = LayoutPacks.PRESS
+        val pipBoy = LayoutPacks.PIP_BOY
+
+        val resolvedPress = LookResolver.resolve(
+            press,
+            buildLinkpointColorScheme(palette, press),
+            buildLinkpointExtraColors(palette, press),
+        )
+        val resolvedPipBoy = LookResolver.resolve(
+            pipBoy,
+            buildLinkpointColorScheme(palette, pipBoy),
+            buildLinkpointExtraColors(palette, pipBoy),
+        )
+
+        assertEquals(RoundedCornerShape(2.dp), LookResolver.controlThumbShapeFor(press))
+        assertEquals(RoundedCornerShape(2.dp), resolvedPress.controlThumbShape)
+        assertEquals(RoundedCornerShape(2.dp), LookResolver.controlTrackShapeFor(press))
+        assertEquals(RoundedCornerShape(2.dp), resolvedPress.controlTrackShape)
+        assertEquals(RoundedCornerShape(2.dp), LookResolver.checkboxShapeFor(press))
+        assertEquals(RoundedCornerShape(2.dp), resolvedPress.checkboxShape)
+        assertEquals(RoundedCornerShape(2.dp), LookResolver.radioShapeFor(press))
+        assertEquals(RoundedCornerShape(2.dp), resolvedPress.radioShape)
+        assertEquals(CircleShape, LookResolver.avatarClipShapeFor(press))
+
+        assertEquals(RoundedCornerShape(1.dp), LookResolver.controlThumbShapeFor(pipBoy))
+        assertEquals(RoundedCornerShape(1.dp), resolvedPipBoy.controlThumbShape)
+    }
+
+    @Test
     fun terminalAndPipBoySegmentedBlockStrokeScalesWithControlBorderWidth() {
         val palette = Palettes.ALL.first()
         val terminal = LayoutPacks.TERMINAL

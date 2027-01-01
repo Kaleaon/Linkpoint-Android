@@ -153,6 +153,7 @@
     <string name="enum_palette_family_daylight">日光</string>
     <string name="enum_palette_family_dynamic">动态</string>
     <string name="enum_palette_family_metal_jewel">金属与宝石</string>
+    <string name="enum_palette_family_modern_dark">现代与暗色</string>
     <string name="enum_palette_family_terminal_neon">终端与霓虹</string>
     <string name="enum_parcel_admin_tab_access">访问与归还</string>
     <string name="enum_parcel_admin_tab_environment">环境</string>
