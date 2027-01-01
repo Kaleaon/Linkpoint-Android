@@ -1039,6 +1039,8 @@ internal fun ViewerSession.createAttachmentRlvaGate(): AttachmentRlvaGate = Atta
     attachedItemIdsProvider = { attachmentStateReconciler.snapshotAttachedItemIds() },
     objectNameProvider = { fullId -> _objectProperties.value[fullId]?.name },
     expandAttachmentItemIds = ::expandAttachmentItemIds,
+    itemIdsAtPointProvider = attachmentStateReconciler::itemIdsAtPoint,
+    isRecentlyDetachedSceneObject = attachmentStateReconciler::isRecentlyDetachedSceneObject,
 )
 
 internal fun ViewerSession.createCofCoordinator(): CofSyncCoordinator = CofSyncCoordinator(

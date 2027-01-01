@@ -24,6 +24,8 @@ import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -288,6 +290,202 @@ class BatchWearAttachmentBudgetTest {
                 val reason = capNotices.single().typedReason as SessionNoticeReason.AttachmentLimitReached
                 assertEquals(38, reason.currentCount)
                 assertEquals(38, reason.maxCount)
+            } finally {
+                collector.cancel()
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `replace outfit swap from 30 live scene attachments to 30 incoming attachments succeeds before KillObject`(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val outfitsId = UUID.randomUUID()
+        val incomingOutfitId = UUID.randomUUID()
+        val outgoingPermanent = (1..28).map { idx ->
+            InventoryItem(UUID.randomUUID(), rootId, "Outgoing #$idx", 6, 6, "", UUID.randomUUID())
+        }
+        val incomingAttachments = (1..30).map { idx ->
+            InventoryItem(UUID.randomUUID(), incomingOutfitId, "Incoming #$idx", 6, 6, "", UUID.randomUUID())
+        }
+
+        val agentId = UUID.randomUUID()
+        CapturingTestSim(agentId).use { sim ->
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(noopHttp(), scope)
+            val notices = Collections.synchronizedList(mutableListOf<ViewerNotice>())
+            val collector = launch(Dispatchers.Unconfined) { session.notices.collect { notices += it } }
+            try {
+                session.connect(buildLogin(sim, rootId, cofId, outfitsId, incomingOutfitId))
+                waitForWearablesSynced(session)
+                setInventory(
+                    session,
+                    items = mapOf(
+                        rootId to outgoingPermanent,
+                        cofId to emptyList(),
+                        incomingOutfitId to incomingAttachments,
+                    ),
+                    loaded = setOf(rootId, cofId, outfitsId, incomingOutfitId),
+                )
+
+                val selfLocalId = 100L
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = agentId, pcode = PCode.AVATAR))
+                for ((idx, item) in outgoingPermanent.withIndex()) {
+                    val pointId = idx + 1
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 500L + idx,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            attachmentPoint = pointId,
+                            attachItemId = item.id,
+                        ),
+                    )
+                    assertTrue(session.attachInventoryItemResult(item, attachmentPt = pointId, add = true).isSuccess)
+                }
+                // Add 2 live temporary attachments (one with null attachItemId, one with null fullId+attachItemId) -> 30 total.
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 601L,
+                        fullId = UUID.randomUUID(),
+                        parentId = selfLocalId,
+                        attachmentPoint = 29,
+                        attachItemId = null,
+                        updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+                    ),
+                )
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 602L,
+                        fullId = null,
+                        parentId = selfLocalId,
+                        attachmentPoint = 30,
+                        attachItemId = null,
+                        updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+                    ),
+                )
+                assertEquals(30, session.attachmentOccupancySnapshot().totalWorn)
+                sim.clearRecorded()
+                notices.clear()
+
+                // Replace Outfit while all 30 outgoing SimObjects remain in SceneStore (no KillObject yet).
+                val result = session.wearOutfitFolderResult(incomingOutfitId, replace = true)
+                assertTrue("Expected full Replace Outfit success, got $result", result is OutfitActionResult.Success)
+                assertEquals(30, (result as OutfitActionResult.Success).itemCount)
+                assertEquals(incomingAttachments.map { it.id }, sim.allRezzedAttachmentIds())
+                assertEquals(30, session.attachmentOccupancySnapshot().totalWorn)
+                val capNotices = notices.filterIsInstance<ViewerNotice.Error>()
+                    .filter { it.typedReason is SessionNoticeReason.AttachmentLimitReached }
+                assertTrue("Expected zero AttachmentLimitReached notices, got $capNotices", capNotices.isEmpty())
+            } finally {
+                collector.cancel()
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `try-on revert near 38 cap detaches try-on items and restores all baseline attachments before KillObject`(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val outfitsId = UUID.randomUUID()
+        val baselineItems = (1..35).map { idx ->
+            InventoryItem(UUID.randomUUID(), rootId, "Baseline #$idx", 6, 6, "", UUID.randomUUID())
+        }
+        val tryOnItems = (1..8).map { idx ->
+            InventoryItem(UUID.randomUUID(), rootId, "TryOn #$idx", 6, 6, "", UUID.randomUUID())
+        }
+
+        val agentId = UUID.randomUUID()
+        CapturingTestSim(agentId).use { sim ->
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(noopHttp(), scope)
+            val notices = Collections.synchronizedList(mutableListOf<ViewerNotice>())
+            val collector = launch(Dispatchers.Unconfined) { session.notices.collect { notices += it } }
+            try {
+                session.connect(buildLogin(sim, rootId, cofId, outfitsId))
+                waitForWearablesSynced(session)
+                setInventory(
+                    session,
+                    items = mapOf(
+                        rootId to (baselineItems + tryOnItems),
+                        cofId to emptyList(),
+                    ),
+                    loaded = setOf(rootId, cofId, outfitsId),
+                )
+
+                val selfLocalId = 100L
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = agentId, pcode = PCode.AVATAR))
+                for ((idx, item) in baselineItems.withIndex()) {
+                    val pointId = idx + 1
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 700L + idx,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            attachmentPoint = pointId,
+                            attachItemId = item.id,
+                        ),
+                    )
+                    assertTrue(session.attachInventoryItemResult(item, attachmentPt = pointId, add = true).isSuccess)
+                }
+                val snapshot = session.captureTryOnSnapshot()
+                assertEquals(35, snapshot.attachmentsByItemId.size)
+
+                // Simulate try-on session: detach 5 baseline items (points 31..35) and attach 8 try-on items -> 38/38 live in SceneStore.
+                for (idx in 30 until 35) {
+                    val _ = session.detachInventoryItemInternal(baselineItems[idx].id, attachmentPointName = "", syncCof = false)
+                    // Simulate simulator KillObject for the 5 displaced baseline items so they must be restored.
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 700L + idx,
+                            fullId = UUID.randomUUID(),
+                            parentId = 0L,
+                            attachmentPoint = 0,
+                            attachItemId = null,
+                        ),
+                    )
+                }
+                // Keep COF aligned with the 30 remaining baseline items so collectCurrentAttachments sees the 5 displaced items as unworn.
+                setInventory(
+                    session,
+                    items = mapOf(
+                        rootId to (baselineItems + tryOnItems),
+                        cofId to emptyList(),
+                    ),
+                    loaded = setOf(rootId, cofId, outfitsId),
+                )
+                for ((idx, item) in tryOnItems.withIndex()) {
+                    val pointId = 31 + idx
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 800L + idx,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            attachmentPoint = pointId,
+                            attachItemId = item.id,
+                        ),
+                    )
+                    assertTrue(session.attachInventoryItemResult(item, attachmentPt = pointId, add = true).isSuccess)
+                }
+                assertEquals(38, session.attachmentOccupancySnapshot().totalWorn)
+                sim.clearRecorded()
+                notices.clear()
+
+                // Revert try-on session before KillObject arrives for the 8 detached try-on items.
+                // Pre-detach (38) + 5 baseline restores = 43 > 38, but post-detach (30) + 5 = 35 <= 38.
+                val revertResult = session.revertToTryOnSnapshotResultImpl(snapshot)
+                assertTrue("Expected Try-On Revert full success, got $revertResult", revertResult.isFullRevert)
+                assertTrue("Expected no skipped attachments, got ${revertResult.skippedAttachmentIds}", revertResult.skippedAttachmentIds.isEmpty())
+                assertEquals(8, revertResult.detachedAttachmentCount)
+                assertEquals(5, revertResult.restoredAttachmentCount)
+                assertEquals(35, session.attachmentOccupancySnapshot().totalWorn)
+                val capNotices = notices.filterIsInstance<ViewerNotice.Error>()
+                    .filter { it.typedReason is SessionNoticeReason.AttachmentLimitReached }
+                assertTrue("Expected zero AttachmentLimitReached notices on revert, got $capNotices", capNotices.isEmpty())
             } finally {
                 collector.cancel()
                 session.logout()
