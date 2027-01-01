@@ -57,6 +57,12 @@ interface PrefsMaturityAndPrivacy : PrefsGridScope {
      */
     var autoBackupSettingsEnabled: Boolean
 
+    /**
+     * Opt-in toggle controlling whether bounded allowlisted resident data stores (within 20 MiB)
+     * are staged for encrypted Android Auto Backup and Device-to-Device Transfer.
+     */
+    var autoBackupResidentStoresEnabled: Boolean
+
     var mediaAutoPlayEnable: Boolean
     var mediaTentativeAutoPlay: Boolean
 
@@ -183,6 +189,10 @@ internal class PrefsMaturityAndPrivacyDelegate(
     override var autoBackupSettingsEnabled: Boolean
         get() = host.sp.getBoolean(Prefs.KEY_AUTO_BACKUP_SETTINGS_ENABLED, true)
         set(v) = host.editPrefs { putBoolean(Prefs.KEY_AUTO_BACKUP_SETTINGS_ENABLED, v) }
+
+    override var autoBackupResidentStoresEnabled: Boolean
+        get() = host.sp.getBoolean(Prefs.KEY_AUTO_BACKUP_RESIDENT_STORES_ENABLED, false)
+        set(v) = host.editPrefs { putBoolean(Prefs.KEY_AUTO_BACKUP_RESIDENT_STORES_ENABLED, v) }
 
     override var mediaAutoPlayEnable: Boolean
         get() = host.sp.getBoolean("media_auto_play_enable", host.deviceTierDefaults.mediaAutoPlayEnable)
