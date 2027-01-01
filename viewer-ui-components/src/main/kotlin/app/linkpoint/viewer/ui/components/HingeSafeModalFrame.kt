@@ -252,19 +252,30 @@ fun HingeSafeModalFrame(
             }
         }
         Box(
-            modifier = modifier
+            modifier = Modifier
                 .then(
-                    if (effectiveMetrics.isConstrained || fillWindowWhenUnconstrained) {
+                    if (effectiveMetrics.isConstrained) {
                         Modifier.fillMaxSize()
+                    } else if (fillWindowWhenUnconstrained) {
+                        modifier.fillMaxSize()
                     } else {
-                        Modifier
+                        modifier
                     },
                 )
                 .then(paneTestTag?.let { Modifier.testTag(it) } ?: Modifier),
             contentAlignment = paneContentAlignment,
         ) {
             CompositionLocalProvider(LocalHingeSafeModalPaneMetrics provides effectiveMetrics) {
-                content(effectiveMetrics)
+                if (effectiveMetrics.isConstrained) {
+                    Box(
+                        modifier = modifier,
+                        contentAlignment = paneContentAlignment,
+                    ) {
+                        content(effectiveMetrics)
+                    }
+                } else {
+                    content(effectiveMetrics)
+                }
             }
         }
         return
@@ -285,6 +296,7 @@ fun HingeSafeModalFrame(
     val currentFillWindowWhenUnconstrained by rememberUpdatedState(fillWindowWhenUnconstrained)
     val currentPaneTestTag by rememberUpdatedState(paneTestTag)
     val currentOnScrimClick by rememberUpdatedState(onScrimClick)
+    val currentModifier by rememberUpdatedState(modifier)
 
     val stablePaneContent = remember {
         movableContentOf<HingeSafeModalPaneMetrics> { activeMetrics ->
@@ -317,7 +329,12 @@ fun HingeSafeModalFrame(
                         ),
                     contentAlignment = currentAlignment,
                 ) {
-                    currentContent(activeMetrics)
+                    Box(
+                        modifier = if (activeMetrics.isConstrained) currentModifier else Modifier,
+                        contentAlignment = currentAlignment,
+                    ) {
+                        currentContent(activeMetrics)
+                    }
                 }
             }
         }
@@ -337,7 +354,7 @@ fun HingeSafeModalFrame(
     if (!resolvedMetrics.isConstrained) {
         if (!fillWindowWhenUnconstrained) {
             Box(
-                modifier = modifier,
+                modifier = modifier.then(measureHostContainerModifier),
                 contentAlignment = paneContentAlignment,
             ) {
                 stablePaneContent(resolvedMetrics)
@@ -368,7 +385,7 @@ fun HingeSafeModalFrame(
 
     val safePanePx = resolvedMetrics.safePanePx
     Box(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .then(measureHostContainerModifier),
     ) {

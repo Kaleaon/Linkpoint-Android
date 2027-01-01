@@ -91,4 +91,25 @@ class ScreenSubViewRegistryTest {
         assertEquals(false, registry.radarTwoPaneActive.value)
         assertEquals(false, registry.friendsTwoPaneActive.value)
     }
+
+    @Test
+    fun soundScreenRegistersMixerUiSoundsAndAlertsAsLiveShellConsumer() {
+        val registry = ScreenSubViewRegistry()
+
+        assertEquals(
+            listOf("mixer", "ui_sounds", "alerts"),
+            registry.entriesFor(ScreenSubViewRegistry.SCREEN_SOUND).map { it.id },
+        )
+        assertEquals("mixer", registry.activeSubView(ScreenSubViewRegistry.SCREEN_SOUND))
+        assertEquals(true, ScreenSubViewRegistry.hasLiveShellConsumer(ScreenSubViewRegistry.SCREEN_SOUND))
+
+        registry.select(ScreenSubViewRegistry.SCREEN_SOUND, "ui_sounds")
+        assertEquals("ui_sounds", registry.activeSubView(ScreenSubViewRegistry.SCREEN_SOUND))
+
+        registry.select(ScreenSubViewRegistry.SCREEN_SOUND, "alerts")
+        assertEquals("alerts", registry.activeSubView(ScreenSubViewRegistry.SCREEN_SOUND))
+
+        registry.reset()
+        assertEquals("mixer", registry.activeSubView(ScreenSubViewRegistry.SCREEN_SOUND))
+    }
 }

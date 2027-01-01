@@ -140,7 +140,12 @@ internal fun ViewerSession.onAlertMessage(
                         "Region restart has been canceled."
                     }
                 }
-                system("[$title] $noticeBody")
+                system(
+                    SystemChatReason.RegionRestartCancelledNotice(
+                        regionName = parsed.regionName.takeIf { it.isNotBlank() },
+                        serverMessage = clean.takeIf { it.isNotBlank() },
+                    ),
+                )
                 val _ = _notices.tryEmit(
                     ViewerNotice.Info(
                         text = noticeBody,
@@ -156,8 +161,9 @@ internal fun ViewerSession.onAlertMessage(
 
             is RegionRestartAlertResult.Restarting -> {
                 val now = clock()
-                val displayBody = if (clean.isBlank() || clean.equals("RegionRestart", ignoreCase = true)) {
-                    val countdownText = parsed.remainingSeconds?.let { RegionRestartAlertParser.formatCountdown(it) }
+                val isSyntheticRestartBody = clean.isBlank() || clean.equals("RegionRestart", ignoreCase = true)
+                val countdownText = parsed.remainingSeconds?.let { RegionRestartAlertParser.formatCountdown(it) }
+                val displayBody = if (isSyntheticRestartBody) {
                     when {
                         parsed.regionName.isNotBlank() && countdownText != null ->
                             "${parsed.regionName} will restart in $countdownText."
@@ -174,7 +180,14 @@ internal fun ViewerSession.onAlertMessage(
                 } else {
                     clean
                 }
-                system(if (subtitle.isNotEmpty()) "[$title · $subtitle] $displayBody" else "[$title] $displayBody")
+                system(
+                    SystemChatReason.RegionRestartingNotice(
+                        regionName = parsed.regionName.takeIf { it.isNotBlank() },
+                        countdownText = countdownText,
+                        subtitle = subtitle.takeIf { it.isNotEmpty() },
+                        serverMessage = if (isSyntheticRestartBody) null else clean,
+                    ),
+                )
 
                 val existing = _regionRestartState.value
                 val isSameRegion = existing != null && (
@@ -268,7 +281,13 @@ internal fun ViewerSession.onAlertMessage(
     }
 
     if (clean.isEmpty()) return
-    system(if (subtitle.isNotEmpty()) "[$title · $subtitle] $clean" else "[$title] $clean")
+    system(
+        SystemChatReason.AlertNotice(
+            senderIsObject = senderIsObject,
+            subtitle = subtitle.takeIf { it.isNotEmpty() },
+            serverMessage = clean,
+        ),
+    )
     val record = NotificationRecord(
         id = "alert:${nextId()}:${clock()}",
         category = NotificationCategory.ALERTS,
@@ -400,11 +419,11 @@ internal fun ViewerSession.onLoadUrl(
     val senderLabel = objectName.ifBlank { "Scripted Object" }
     val cleanMessage = message.trim()
     system(
-        if (validHost != null) {
-            "[Web Link] $senderLabel sent a link ($validHost): $cleanUrl"
-        } else {
-            "[Web Link] $senderLabel sent a link: $cleanUrl"
-        },
+        SystemChatReason.WebLinkNotice(
+            senderName = objectName.takeIf { it.isNotBlank() },
+            host = validHost,
+            url = cleanUrl,
+        ),
     )
     val record = NotificationRecord(
         id = "url:${nextId()}:${clock()}",
@@ -614,6 +633,16 @@ internal fun ViewerSession.recordOfferNotification(offer: PendingOffer) {
             senderName = offer.fromName,
             isObject = false,
             offerSubtype = NotificationOfferSubtype.FRIEND,
+        )
+
+        is PendingOffer.CallingCard -> OfferNotifParts(
+            title = "Calling Card Offer",
+            subtitle = offer.fromName.ifBlank { "—" },
+            body = offer.text.ifBlank { "${offer.fromName} is offering you their calling card." },
+            senderId = offer.fromId.toString(),
+            senderName = offer.fromName,
+            isObject = false,
+            offerSubtype = NotificationOfferSubtype.CALLING_CARD,
         )
 
         is PendingOffer.InventoryOffer -> OfferNotifParts(

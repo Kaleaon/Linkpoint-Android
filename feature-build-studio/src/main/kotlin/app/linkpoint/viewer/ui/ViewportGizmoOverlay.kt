@@ -17,7 +17,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,6 +33,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -38,6 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -62,6 +66,7 @@ import app.linkpoint.viewer.world.shared.ProjectedAxisHandle
 import app.linkpoint.viewer.world.shared.ProjectedClearanceSpan
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.ProjectedHiddenSelectionOutline
+import app.linkpoint.viewer.world.shared.ProjectedIkEffector
 import app.linkpoint.viewer.world.shared.ProjectedJointPin
 import app.linkpoint.viewer.world.shared.ProjectedLightRadiusSphere
 import app.linkpoint.viewer.world.shared.ProjectedMeasurePin
@@ -557,6 +562,21 @@ fun ViewportGizmoOverlay(
                             selectedPinRadiusPx = selectedPinRadiusPx,
                         )
                     }
+                    val activeIkLimb = (state.activeHandle as? GizmoHandleId.IkEffector)?.limb
+                    val hoveredIkLimb = (state.hoveredHandle as? GizmoHandleId.IkEffector)?.limb
+                    for (effector in state.ikEffectors) {
+                        drawProjectedIkEffector(
+                            effector = effector,
+                            isActive = activeIkLimb == effector.limb,
+                            isHovered = hoveredIkLimb == effector.limb,
+                            activeColor = highlightColor,
+                            selectedColor = selectedPinColor,
+                            groundedColor = cs.tertiary,
+                            idleColor = cs.secondary,
+                            haloColor = haloColor,
+                            radiusPx = selectedPinRadiusPx * 1.45f,
+                        )
+                    }
                 } else {
                     val pivot = Offset(state.pivotScreenX, state.pivotScreenY)
                     drawCircle(
@@ -908,6 +928,26 @@ fun ViewportGizmoOverlay(
         if (modeBar != null) {
             val densityTokens = LocalLinkpointLook.current.densityTokens
             val screenPadding = LocalLinkpointDensity.current.screenPadding
+            val topLeadingClearance = LocalShellTopLeadingClearance.current
+            val topSafeAreaInsetDp = with(density) { safeDrawingInsets.getTop(this).toDp() }
+            val safeStartDp = with(density) {
+                (
+                    if (layoutDirection == LayoutDirection.Rtl) {
+                        safeDrawingInsets.getRight(this, layoutDirection)
+                    } else {
+                        safeDrawingInsets.getLeft(this, layoutDirection)
+                    }
+                    ).toDp()
+            }
+            val safeEndDp = with(density) {
+                (
+                    if (layoutDirection == LayoutDirection.Rtl) {
+                        safeDrawingInsets.getLeft(this, layoutDirection)
+                    } else {
+                        safeDrawingInsets.getRight(this, layoutDirection)
+                    }
+                    ).toDp()
+            }
             HingeSafeOverlayFrame(
                 verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
                 horizontalAnchor = horizontalAnchor,
@@ -922,14 +962,34 @@ fun ViewportGizmoOverlay(
                 } else {
                     Modifier
                 }
+                var modeBarWidthPx by remember { mutableIntStateOf(0) }
+                val effectiveModeBarWidthDp = if (modeBarWidthPx > 0) {
+                    with(density) { modeBarWidthPx.toDp() }
+                } else {
+                    320.dp
+                }
+                val effectiveModeBarTopClearance = topLeadingClearance.resolveCenteredOverlayTopClearanceDp(
+                    baseTopClearanceDp = topHudClearance,
+                    topSafeAreaInsetDp = topSafeAreaInsetDp,
+                    containerWidthDp = overlayMetrics.paneWidthDp,
+                    centeredWidthDp = effectiveModeBarWidthDp,
+                    startPaddingDp = safeStartDp + screenPadding,
+                    endPaddingDp = safeEndDp + screenPadding,
+                    clearanceGapDp = densityTokens.listSpacing,
+                )
                 ThemedFlowActionRow(
                     horizontalSpacing = densityTokens.listSpacing,
                     fillMaxWidth = false,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .windowInsetsPadding(safeDrawingInsets)
-                        .padding(top = topHudClearance, start = screenPadding, end = screenPadding)
+                        .padding(top = effectiveModeBarTopClearance, start = screenPadding, end = screenPadding)
                         .then(constrainedWidthModifier)
+                        .onSizeChanged { size ->
+                            if (size.width != modeBarWidthPx) {
+                                modeBarWidthPx = size.width
+                            }
+                        }
                         .testTag("viewport_gizmo_mode_bar"),
                 ) {
                     ThemedFlowActionRow(
@@ -1442,6 +1502,52 @@ private fun DrawScope.drawProjectedJointPin(
         radius = radius,
         center = center,
     )
+}
+
+private fun DrawScope.drawProjectedIkEffector(
+    effector: ProjectedIkEffector,
+    isActive: Boolean,
+    isHovered: Boolean,
+    activeColor: Color,
+    selectedColor: Color,
+    groundedColor: Color,
+    idleColor: Color,
+    haloColor: Color,
+    radiusPx: Float,
+) {
+    val center = Offset(effector.screenX, effector.screenY)
+    val r = when {
+        isActive -> radiusPx * 1.25f
+        isHovered -> radiusPx * 1.12f
+        else -> radiusPx
+    }
+    val fillColor = when {
+        isActive -> activeColor
+        effector.grounded -> groundedColor
+        effector.selected || isHovered -> selectedColor
+        else -> idleColor
+    }
+    val diamond = Path().apply {
+        moveTo(center.x, center.y - r)
+        lineTo(center.x + r, center.y)
+        lineTo(center.x, center.y + r)
+        lineTo(center.x - r, center.y)
+        close()
+    }
+    drawPath(
+        path = diamond,
+        color = haloColor.copy(alpha = 0.92f),
+        style = Stroke(width = 4.5f, join = StrokeJoin.Round),
+    )
+    drawPath(path = diamond, color = fillColor)
+    if (effector.grounded) {
+        drawCircle(
+            color = groundedColor,
+            radius = r + 5f,
+            center = center,
+            style = Stroke(width = 2.5f),
+        )
+    }
 }
 
 private fun resolveLightSphereTintColor(

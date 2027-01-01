@@ -733,6 +733,10 @@ internal fun resolveInstancedTintMaterialNameImpl(baseName: String, deviceTier: 
 
     RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK -> MATERIAL_PRIM_LIT_EXT_FL2_MASK_INSTANCED
 
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3 -> MATERIAL_PRIM_LIT_EXT_FL3_INSTANCED
+
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_MASK -> MATERIAL_PRIM_LIT_EXT_FL3_MASK_INSTANCED
+
     else -> null
 }
 
@@ -743,12 +747,14 @@ internal fun resolveDisabledInstancedTintMaterialNames(disabledNames: Set<String
                 this += Materials.MATERIAL_PRIM_LIT_EXT_INSTANCED
                 this += Materials.MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED
                 this += MATERIAL_PRIM_LIT_EXT_FL2_INSTANCED
+                this += MATERIAL_PRIM_LIT_EXT_FL3_INSTANCED
             }
 
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK -> {
                 this += Materials.MATERIAL_PRIM_LIT_EXT_MASK_INSTANCED
                 this += Materials.MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED
                 this += MATERIAL_PRIM_LIT_EXT_FL2_MASK_INSTANCED
+                this += MATERIAL_PRIM_LIT_EXT_FL3_MASK_INSTANCED
             }
 
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE -> {
@@ -774,6 +780,14 @@ internal fun resolveDisabledInstancedTintMaterialNames(disabledNames: Set<String
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK -> {
                 this += MATERIAL_PRIM_LIT_EXT_FL2_MASK_INSTANCED
             }
+
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3 -> {
+                this += MATERIAL_PRIM_LIT_EXT_FL3_INSTANCED
+            }
+
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_MASK -> {
+                this += MATERIAL_PRIM_LIT_EXT_FL3_MASK_INSTANCED
+            }
         }
     }
 }
@@ -785,10 +799,12 @@ internal fun resolveLitInstancedTintBaseName(
     useExtendedPbrProj: Boolean,
     defaultBaseName: String?,
     useExtendedPbrFl2: Boolean = false,
+    useExtendedPbrFl3: Boolean = false,
 ): String? {
     if (!useExtendedPbr) return defaultBaseName
     return when (cacheKind) {
         Materials.CacheKind.LIT -> when {
+            useExtendedPbrFl3 -> RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3
             useExtendedPbrFl2 -> RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2
             useExtendedPbrProj -> RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ
             useExtendedPbrProbe -> RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE
@@ -796,6 +812,7 @@ internal fun resolveLitInstancedTintBaseName(
         }
 
         Materials.CacheKind.LIT_MASKED -> when {
+            useExtendedPbrFl3 -> RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_MASK
             useExtendedPbrFl2 -> RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK
             useExtendedPbrProj -> RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK
             useExtendedPbrProbe -> RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK
@@ -821,6 +838,7 @@ internal inline fun <T> resolveLitInstancedTintSelection(
     stripTint: Boolean,
     deviceTier: DeviceTier,
     useExtendedPbrFl2: Boolean = false,
+    useExtendedPbrFl3: Boolean = false,
     loadInstancedTintMaterial: (String) -> T?,
 ): LitInstancedTintSelection<T> {
     val effectiveBaseName = resolveLitInstancedTintBaseName(
@@ -830,6 +848,7 @@ internal inline fun <T> resolveLitInstancedTintSelection(
         useExtendedPbrProj = useExtendedPbrProj,
         defaultBaseName = defaultBaseName,
         useExtendedPbrFl2 = useExtendedPbrFl2,
+        useExtendedPbrFl3 = useExtendedPbrFl3,
     )
     val loaded = if (stripTint && effectiveBaseName != null) {
         Materials.resolveInstancedTintMaterialName(effectiveBaseName, deviceTier)?.let(loadInstancedTintMaterial)
@@ -1309,8 +1328,14 @@ internal class MaterialVariantWarmupCoordinator {
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_MASK,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_BLEND,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_BLEND_2PASS,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_FL2,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN_FL2,
                 RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
                 RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
                 -> SKINNED_SCENE_VARIANT_MASK or ssrBit or vsmBit
@@ -1332,6 +1357,8 @@ internal class MaterialVariantWarmupCoordinator {
                 Materials.MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED,
                 MATERIAL_PRIM_LIT_EXT_FL2_INSTANCED,
                 MATERIAL_PRIM_LIT_EXT_FL2_MASK_INSTANCED,
+                MATERIAL_PRIM_LIT_EXT_FL3_INSTANCED,
+                MATERIAL_PRIM_LIT_EXT_FL3_MASK_INSTANCED,
                 -> SCENE_VARIANT_MASK or ssrBit or vsmBit
 
                 "terrain_low",
@@ -1693,6 +1720,7 @@ internal fun Materials.retireDisabledOptionalMaterials(disabledNames: Set<String
         primLitExt = null
         retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ)
         retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2)
+        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3)
     }
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK in disabledNames) {
         val _ = litMaskedInstances.evictWhere { it.useExtendedPbr }
@@ -1700,6 +1728,7 @@ internal fun Materials.retireDisabledOptionalMaterials(disabledNames: Set<String
         primLitExtMask = null
         retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK)
         retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK)
+        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_MASK)
     }
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND in disabledNames) {
         val _ = litBlendInstances.evictWhere { it.useExtendedPbr }
@@ -1707,6 +1736,7 @@ internal fun Materials.retireDisabledOptionalMaterials(disabledNames: Set<String
         primLitExtBlend = null
         retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND)
         retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND)
+        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_BLEND)
     }
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS in disabledNames) {
         val _ = litBlendInstances.evictWhere { it.useExtendedPbr && it.twoPassBlend }
@@ -1714,6 +1744,7 @@ internal fun Materials.retireDisabledOptionalMaterials(disabledNames: Set<String
         primLitExtBlend2Pass = null
         retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS)
         retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS)
+        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_BLEND_2PASS)
     }
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE in disabledNames) {
         val _ = litInstances.evictWhere { it.useExtendedPbrProbe }
@@ -1741,10 +1772,16 @@ internal fun Materials.retireDisabledOptionalMaterials(disabledNames: Set<String
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT in disabledNames) {
         primLitRefract?.let { retiredMaterials.add(it) }
         primLitRefract = null
+        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_FL2)
+    } else if (RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_FL2 in disabledNames) {
+        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_FL2)
     }
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN in disabledNames) {
         primLitRefractThin?.let { retiredMaterials.add(it) }
         primLitRefractThin = null
+        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN_FL2)
+    } else if (RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN_FL2 in disabledNames) {
+        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN_FL2)
     }
     if (RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS in disabledNames) {
         avatarSkinSss?.let { retiredMaterials.add(it) }

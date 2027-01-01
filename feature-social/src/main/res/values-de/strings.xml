@@ -95,7 +95,7 @@
         <item quantity="one">%1$d Einwohner entbannen</item>
         <item quantity="other">%1$d Einwohner entbannen</item>
     </plurals>
-    <string name="group_bans_cap_unavailable_body">Diese Region unterstützt die Funktion GroupBanList nicht, daher sind Gruppensperren hier deaktiviert.</string>
+    <string name="group_bans_cap_unavailable_body">Diese Region unterstützt keine Gruppen-Bannlisten, daher sind die Bann-Steuerelemente hier deaktiviert.</string>
     <string name="group_bans_cap_unavailable_title">Gruppen-Sperrliste nicht verfügbar</string>
     <string name="group_bans_empty">Derzeit sind keine Einwohner aus dieser Gruppe gesperrt.</string>
     <string name="group_bans_loading">Sperrliste wird geladen…</string>
@@ -387,7 +387,15 @@
     <string name="pocket_mode_voice_route_hearing_aid">Hörgerät</string>
     <string name="pocket_mode_voice_route_speaker">Lautsprecher</string>
     <string name="pocket_mode_voice_standby">Sprache bereit</string>
+    <string name="radar_alert_young_avatar_custom_days">Maximales Kontoalter</string>
+    <string name="radar_alert_young_avatar_days_short">%1$d T.</string>
+    <string name="radar_alert_young_avatar_decrease_cd">Maximales Kontoalter verringern</string>
+    <string name="radar_alert_young_avatar_desc">Warnen, wenn ein neu erstelltes Konto die Region betritt</string>
+    <string name="radar_alert_young_avatar_increase_cd">Maximales Kontoalter erhöhen</string>
+    <string name="radar_alert_young_avatar_threshold_label">Alarmschwelle</string>
+    <string name="radar_alert_young_avatar_title">Junger-Avatar-Alarm</string>
     <string name="radar_alerts_section_delivery">Zustellung</string>
+    <string name="radar_alerts_section_young_avatar">Junger-Avatar-Alarm</string>
     <string name="radar_alerts_section_zones">Hinweiszonen</string>
     <string name="radar_elevation_level">NEBENE</string>
     <string name="roleplay_dice_expression_hint">z. B. 2d6+3 oder 1d20</string>

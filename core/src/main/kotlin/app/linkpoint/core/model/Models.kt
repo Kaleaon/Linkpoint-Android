@@ -46,7 +46,9 @@ sealed interface AccountMaturityError {
     ) : AccountMaturityError
     data object UnsupportedCapabilities : AccountMaturityError
     data class HttpRejected(val statusCode: Int) : AccountMaturityError
-    data class UpdateFailed(val detail: String? = null) : AccountMaturityError
+    data object Timeout : AccountMaturityError
+    data object NetworkUnavailable : AccountMaturityError
+    data object UpdateFailed : AccountMaturityError
 }
 
 /** Server-synced account maturity state initialized from login and updated via capabilities. */
@@ -69,7 +71,8 @@ data class AccountMaturityState(
 sealed interface UserInfoError {
     data object Disconnected : UserInfoError
     data object Timeout : UserInfoError
-    data class UpdateFailed(val detail: String? = null) : UserInfoError
+    data object NetworkUnavailable : UserInfoError
+    data object UpdateFailed : UserInfoError
 }
 
 /** Server-synced account privacy preferences (`UserInfoRequest` / `UserInfoReply` / `UpdateUserInfo`). */
@@ -126,6 +129,12 @@ data class ChatEntry(
      * it to purge overhead bubbles by object owner and anchor llSay-object chat.
      */
     val ownerId: UUID? = null,
+    /**
+     * Optional pure-JVM typed reason for [ChatKind.SYSTEM] entries. UI surfaces localize this
+     * reason at render time while [text] keeps the English diagnostic fallback (or raw simulator
+     * message when [systemReason] is null or [SystemChatReason.RawServerNotice]).
+     */
+    val systemReason: SystemChatReason? = null,
 )
 
 /** Session-scoped unread chat counts derived from per-channel message ID read cursors. */
@@ -235,6 +244,11 @@ data class NearbyAvatar(
     val z: Int,
     val distance: Double?,
     val regionHandle: Long = 0L,
+    val firstSeenMs: Long? = null,
+    val ageDays: Int? = null,
+    val isSitting: Boolean = false,
+    val isTyping: Boolean = false,
+    val isOnSameParcel: Boolean = false,
 )
 
 data class RegionInfo(

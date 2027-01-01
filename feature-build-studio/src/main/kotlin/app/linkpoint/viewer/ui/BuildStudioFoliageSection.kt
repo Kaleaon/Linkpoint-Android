@@ -4,7 +4,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -35,10 +34,10 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenuBox
+import app.linkpoint.viewer.ui.components.ThemedRadioChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.feature.buildstudio.R as BuildStudioR
@@ -165,11 +164,12 @@ fun BuildStudioFoliageSection(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_section_linden_foliage))
-            Row(
+            ThemedRadioChipGroup(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
+                horizontalSpacing = density.itemSpacing,
+                verticalSpacing = density.compactSpacing,
             ) {
-                ThemedChip(
+                RadioChip(
                     selected = !isGrass,
                     onClick = {
                         selection.isGrassMode = false
@@ -178,10 +178,9 @@ fun BuildStudioFoliageSection(
                     label = { Text(stringResource(BuildStudioR.string.world_build_foliage_tree)) },
                     modifier = Modifier
                         .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
                         .testTag("build_foliage_mode_tree"),
                 )
-                ThemedChip(
+                RadioChip(
                     selected = isGrass,
                     onClick = {
                         selection.isGrassMode = true
@@ -190,7 +189,6 @@ fun BuildStudioFoliageSection(
                     label = { Text(stringResource(BuildStudioR.string.world_build_foliage_grass)) },
                     modifier = Modifier
                         .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
                         .testTag("build_foliage_mode_grass"),
                 )
             }

@@ -3,10 +3,6 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -53,6 +49,7 @@ import app.linkpoint.viewer.QuickReplyToastController
 import app.linkpoint.viewer.QuickReplyToastItem
 import app.linkpoint.viewer.QuickReplyToastKind
 import app.linkpoint.viewer.QuickReplyToastPolicy
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
@@ -185,9 +182,9 @@ class QuickReplyToastHostTest {
 
     @Test
     fun `channel icons are distinct per toast kind`() {
-        assertEquals(Icons.Filled.Person, quickReplyChannelIcon(QuickReplyToastKind.PRIVATE_IM))
-        assertEquals(Icons.Filled.Groups, quickReplyChannelIcon(QuickReplyToastKind.GROUP_IM))
-        assertEquals(Icons.Filled.Forum, quickReplyChannelIcon(QuickReplyToastKind.CONFERENCE_IM))
+        assertEquals(LinkpointIcons.Avatar.Profile, quickReplyChannelIcon(QuickReplyToastKind.PRIVATE_IM))
+        assertEquals(LinkpointIcons.Avatar.NearbyGroup, quickReplyChannelIcon(QuickReplyToastKind.GROUP_IM))
+        assertEquals(LinkpointIcons.Comms.ChatThread, quickReplyChannelIcon(QuickReplyToastKind.CONFERENCE_IM))
     }
 
     @Test
@@ -231,7 +228,7 @@ class QuickReplyToastHostTest {
         val draftStore = ChatDraftStore()
         val controller = QuickReplyToastController(draftStore = draftStore)
         offerToast(controller, kind = QuickReplyToastKind.PRIVATE_IM, targetId = peerId)
-        var nextResult: QuickReplySendResult = QuickReplySendFailure.TransportError("timeout")
+        var nextResult: QuickReplySendResult = QuickReplySendFailure.TransportError
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {

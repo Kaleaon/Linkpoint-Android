@@ -397,6 +397,76 @@ class PostUnpackTriageSheetComposeRobolectricTest {
     }
 
     @Test
+    fun tryOnSandboxUiSkipsReportingWhenScopeChangesDuringKeepAndFile() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.inventoryUndoCoordinator.clear()
+        setInventory(host.session, baseInventory())
+        setTryOnHandoff(
+            host,
+            TryOnPostSessionHandoff.KeepAndFile(
+                demoName = "Cyber Jacket Demo",
+                folderIds = listOf(unpackedFolderId),
+            ),
+        )
+
+        val switchingExecutor = object : NoOpUndoExecutor({ host.session.inventory.value }) {
+            override suspend fun moveFolder(folderId: UUID, destinationFolderId: UUID) {
+                host.inventoryUndoCoordinator.clear()
+                host.dismissTryOnHandoff()
+            }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("cyber_noir")) {
+                TryOnSandboxBannerHost(host = host, undoExecutor = switchingExecutor)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText("Clothing").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(null, host.tryOnHandoff.value)
+        assertTrue(host.inventoryUndoCoordinator.state.value.undoStack.isEmpty())
+    }
+
+    @Test
+    fun tryOnSandboxUiSkipsReportingWhenScopeChangesDuringRevertTrash() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.inventoryUndoCoordinator.clear()
+        setInventory(host.session, baseInventory())
+        setTryOnHandoff(
+            host,
+            TryOnPostSessionHandoff.RevertTrashPrompt(
+                demoName = "Cyber Jacket Demo",
+                folderIds = listOf(unpackedFolderId),
+            ),
+        )
+
+        val switchingExecutor = object : NoOpUndoExecutor({ host.session.inventory.value }) {
+            override suspend fun trashFolder(folderId: UUID) {
+                host.inventoryUndoCoordinator.clear()
+                host.dismissTryOnHandoff()
+            }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("cyber_noir")) {
+                TryOnSandboxBannerHost(host = host, undoExecutor = switchingExecutor)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("try_on_revert_trash_button").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(null, host.tryOnHandoff.value)
+        assertTrue(host.inventoryUndoCoordinator.state.value.undoStack.isEmpty())
+    }
+
+    @Test
     fun footerActionsStackVerticallyAt360dpAndLargeFontScale() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host

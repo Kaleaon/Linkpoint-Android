@@ -97,7 +97,7 @@
         <item quantity="many">Desbloquear %1$d residentes</item>
         <item quantity="other">Desbloquear %1$d residentes</item>
     </plurals>
-    <string name="group_bans_cap_unavailable_body">Esta región no anuncia la capacidad GroupBanList, por lo que los controles de veto de grupo están desactivados aquí.</string>
+    <string name="group_bans_cap_unavailable_body">Esta región no admite listas de bloqueo de grupo, por lo que estos controles están desactivados aquí.</string>
     <string name="group_bans_cap_unavailable_title">Lista de vetos del grupo no disponible</string>
     <string name="group_bans_empty">Actualmente no hay residentes vetados en este grupo.</string>
     <string name="group_bans_loading">Cargando lista de vetos…</string>
@@ -401,7 +401,15 @@
     <string name="pocket_mode_voice_route_hearing_aid">Audífono</string>
     <string name="pocket_mode_voice_route_speaker">Altavoz</string>
     <string name="pocket_mode_voice_standby">Voz en espera</string>
+    <string name="radar_alert_young_avatar_custom_days">Antigüedad máxima</string>
+    <string name="radar_alert_young_avatar_days_short">%1$d d</string>
+    <string name="radar_alert_young_avatar_decrease_cd">Reducir antigüedad máxima</string>
+    <string name="radar_alert_young_avatar_desc">Avisar cuando una cuenta recién creada entra en la región</string>
+    <string name="radar_alert_young_avatar_increase_cd">Aumentar antigüedad máxima</string>
+    <string name="radar_alert_young_avatar_threshold_label">Umbral de alerta</string>
+    <string name="radar_alert_young_avatar_title">Alerta de avatar nuevo</string>
     <string name="radar_alerts_section_delivery">Entrega</string>
+    <string name="radar_alerts_section_young_avatar">Alerta de avatar nuevo</string>
     <string name="radar_alerts_section_zones">Zonas de alerta</string>
     <string name="radar_elevation_level">MISMO NIVEL</string>
     <string name="roleplay_dice_expression_hint">ej. 2d6+3 o 1d20</string>

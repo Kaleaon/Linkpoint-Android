@@ -99,7 +99,7 @@
         <item quantity="many">Разбанить %1$d участников</item>
         <item quantity="other">Разбанить %1$d участников</item>
     </plurals>
-    <string name="group_bans_cap_unavailable_body">Этот регион не поддерживает возможность GroupBanList, поэтому управление банами здесь отключено.</string>
+    <string name="group_bans_cap_unavailable_body">Этот регион не поддерживает списки блокировки групп, поэтому управление банами здесь отключено.</string>
     <string name="group_bans_cap_unavailable_title">Список банов группы недоступен</string>
     <string name="group_bans_empty">В этой группе сейчас нет забаненных жителей.</string>
     <string name="group_bans_loading">Загрузка списка банов…</string>
@@ -415,7 +415,15 @@
     <string name="pocket_mode_voice_route_hearing_aid">Слуховой аппарат</string>
     <string name="pocket_mode_voice_route_speaker">Динамик</string>
     <string name="pocket_mode_voice_standby">Голос в ожидании</string>
+    <string name="radar_alert_young_avatar_custom_days">Макс. возраст аккаунта</string>
+    <string name="radar_alert_young_avatar_days_short">%1$d дн.</string>
+    <string name="radar_alert_young_avatar_decrease_cd">Уменьшить макс. возраст аккаунта</string>
+    <string name="radar_alert_young_avatar_desc">Предупреждать при входе нового аккаунта в регион</string>
+    <string name="radar_alert_young_avatar_increase_cd">Увеличить макс. возраст аккаунта</string>
+    <string name="radar_alert_young_avatar_threshold_label">Порог предупреждения</string>
+    <string name="radar_alert_young_avatar_title">Оповещение о новых аватарах</string>
     <string name="radar_alerts_section_delivery">Доставка</string>
+    <string name="radar_alerts_section_young_avatar">Оповещение о новых аватарах</string>
     <string name="radar_alerts_section_zones">Зоны оповещения</string>
     <string name="radar_elevation_level">НА ОДНОМ УРОВНЕ</string>
     <string name="roleplay_dice_expression_hint">напр. 2d6+3 или 1d20</string>

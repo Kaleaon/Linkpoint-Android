@@ -16,19 +16,25 @@ import androidx.core.net.toUri
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
+import app.linkpoint.core.diagnostics.AvatarComplexitySummary
 import app.linkpoint.core.diagnostics.BugBreadcrumb
 import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportFormatter
 import app.linkpoint.core.diagnostics.BugReportSanitizer
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.BugReportStatus
+import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
 import app.linkpoint.core.diagnostics.GitHubBugReportBuilder
 import app.linkpoint.core.diagnostics.GitHubIssuePayload
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
 import app.linkpoint.core.diagnostics.NetworkTelemetry
 import app.linkpoint.core.diagnostics.PersistedSessionContext
+import app.linkpoint.core.diagnostics.RenderPipelineTelemetry
 import app.linkpoint.core.diagnostics.SceneMeshScanSummary
+import app.linkpoint.core.diagnostics.TextureDecodeTelemetry
+import app.linkpoint.core.diagnostics.TextureStreamerTelemetry
 import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
+import app.linkpoint.core.diagnostics.UiFramePerformanceTelemetry
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.AppVersion
@@ -295,6 +301,12 @@ class AutoBugReporter(
         val layoutPack: String = "—",
         val palette: String = "—",
         val telemetryLines: List<String> = emptyList(),
+        val pipelineTelemetry: RenderPipelineTelemetry? = null,
+        val frameTelemetry: FramePerformanceTelemetry? = null,
+        val uiFrameTelemetry: UiFramePerformanceTelemetry? = null,
+        val textureDecodeTelemetry: TextureDecodeTelemetry? = null,
+        val streamerStats: TextureStreamerTelemetry? = null,
+        val avatarComplexity: AvatarComplexitySummary? = null,
         val thermalGovernor: ThermalGovernorTelemetry? = null,
         val simTelemetry: SimTelemetry? = null,
         val assetTelemetry: AssetPipelineTelemetry? = null,

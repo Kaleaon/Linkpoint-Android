@@ -211,6 +211,8 @@ internal suspend fun ViewerSession.connectImpl(result: LoginResult, grid: Grid? 
         _activeGestures.value = result.activeGestures.map { (itemId, assetId) ->
             ActiveGesture(itemId = itemId, assetId = assetId)
         }
+        _subscribedEventNotifications.value = result.eventNotifications
+        _eventNotificationsSupported.value = result.hasEventNotifications
         _friends.value = result.buddies.mapNotNull { b ->
             runCatching { Friend(UUID.fromString(b.id), null, null, b.rightsGiven, b.rightsHas) }.getOrNull()
         }

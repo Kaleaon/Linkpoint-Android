@@ -170,6 +170,10 @@ data class DeviceTierDefaults(
     val lindenLedgerMaxBytes: Long = DEFAULT_LINDEN_LEDGER_MAX_BYTES,
     val notecardDraftMaxDraftsPerAccount: Int = DEFAULT_NOTECARD_DRAFT_MAX_DRAFTS_PER_ACCOUNT,
     val notecardDraftMaxBytes: Long = DEFAULT_NOTECARD_DRAFT_MAX_BYTES,
+    val scriptRevisionMaxRevisionsPerScript: Int = DEFAULT_SCRIPT_REVISION_MAX_REVISIONS_PER_SCRIPT,
+    val scriptRevisionMaxBytes: Long = DEFAULT_SCRIPT_REVISION_MAX_BYTES,
+    val merchantReplyTemplateMaxBytes: Long = DEFAULT_MERCHANT_REPLY_TEMPLATE_MAX_BYTES,
+    val safPendingActionMaxBytes: Long = DEFAULT_SAF_PENDING_ACTION_MAX_BYTES,
     val offlineOutboxMaxCachedPeersPerAccount: Int = DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
     val offlineOutboxMaxBytes: Long = DEFAULT_OFFLINE_OUTBOX_MAX_BYTES,
     val offlineOutboxStagedBuildsMaxBytes: Long = DEFAULT_OFFLINE_OUTBOX_STAGED_BUILDS_MAX_BYTES,
@@ -372,6 +376,14 @@ data class DeviceTierDefaults(
         const val DEFAULT_NOTECARD_DRAFT_MAX_DRAFTS_PER_ACCOUNT: Int = 64
         const val CONSTRAINED_NOTECARD_DRAFT_MAX_BYTES: Long = 2L * 1024L * 1024L
         const val DEFAULT_NOTECARD_DRAFT_MAX_BYTES: Long = 16L * 1024L * 1024L
+        const val CONSTRAINED_SCRIPT_REVISION_MAX_REVISIONS_PER_SCRIPT: Int = 8
+        const val DEFAULT_SCRIPT_REVISION_MAX_REVISIONS_PER_SCRIPT: Int = 20
+        const val CONSTRAINED_SCRIPT_REVISION_MAX_BYTES: Long = 2L * 1024L * 1024L
+        const val DEFAULT_SCRIPT_REVISION_MAX_BYTES: Long = 16L * 1024L * 1024L
+        const val CONSTRAINED_MERCHANT_REPLY_TEMPLATE_MAX_BYTES: Long = 256L * 1024L
+        const val DEFAULT_MERCHANT_REPLY_TEMPLATE_MAX_BYTES: Long = 1L * 1024L * 1024L
+        const val CONSTRAINED_SAF_PENDING_ACTION_MAX_BYTES: Long = 8L * 1024L * 1024L
+        const val DEFAULT_SAF_PENDING_ACTION_MAX_BYTES: Long = 32L * 1024L * 1024L
         const val CONSTRAINED_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT: Int = 64
         const val DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT: Int = 200
         const val CONSTRAINED_OFFLINE_OUTBOX_MAX_BYTES: Long = 2L * 1024L * 1024L
@@ -504,7 +516,10 @@ data class DeviceTierDefaults(
         const val CONSTRAINED_LEGACY_BAKE_UPLOAD_CONCURRENCY: Int = 2
         const val STANDARD_LEGACY_BAKE_UPLOAD_CONCURRENCY: Int = 4
         const val HIGH_END_LEGACY_BAKE_UPLOAD_CONCURRENCY: Int = 4
-        const val DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX: Int = CONSTRAINED_MAX_TEXTURE_DIMENSION
+        const val CONSTRAINED_LEGACY_BAKE_DECODE_TARGET_PX: Int = 512
+        const val STANDARD_LEGACY_BAKE_DECODE_TARGET_PX: Int = 1024
+        const val HIGH_END_LEGACY_BAKE_DECODE_TARGET_PX: Int = 1024
+        const val DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX: Int = STANDARD_LEGACY_BAKE_DECODE_TARGET_PX
         const val CONSTRAINED_MAX_COMPANION_SESSIONS: Int = 1
         const val STANDARD_MAX_COMPANION_SESSIONS: Int = 2
         const val HIGH_END_MAX_COMPANION_SESSIONS: Int = 2
@@ -739,6 +754,10 @@ data class DeviceTierDefaults(
             lindenLedgerMaxBytes = CONSTRAINED_LINDEN_LEDGER_MAX_BYTES,
             notecardDraftMaxDraftsPerAccount = CONSTRAINED_NOTECARD_DRAFT_MAX_DRAFTS_PER_ACCOUNT,
             notecardDraftMaxBytes = CONSTRAINED_NOTECARD_DRAFT_MAX_BYTES,
+            scriptRevisionMaxRevisionsPerScript = CONSTRAINED_SCRIPT_REVISION_MAX_REVISIONS_PER_SCRIPT,
+            scriptRevisionMaxBytes = CONSTRAINED_SCRIPT_REVISION_MAX_BYTES,
+            merchantReplyTemplateMaxBytes = CONSTRAINED_MERCHANT_REPLY_TEMPLATE_MAX_BYTES,
+            safPendingActionMaxBytes = CONSTRAINED_SAF_PENDING_ACTION_MAX_BYTES,
             offlineOutboxMaxCachedPeersPerAccount = CONSTRAINED_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
             offlineOutboxMaxBytes = CONSTRAINED_OFFLINE_OUTBOX_MAX_BYTES,
             offlineOutboxStagedBuildsMaxBytes = CONSTRAINED_OFFLINE_OUTBOX_STAGED_BUILDS_MAX_BYTES,
@@ -773,7 +792,7 @@ data class DeviceTierDefaults(
             legacyBakeFetchConcurrency = CONSTRAINED_LEGACY_BAKE_FETCH_CONCURRENCY,
             legacyBakeCompositeConcurrency = CONSTRAINED_LEGACY_BAKE_COMPOSITE_CONCURRENCY,
             legacyBakeUploadConcurrency = CONSTRAINED_LEGACY_BAKE_UPLOAD_CONCURRENCY,
-            legacyBakeDecodeTargetPx = DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX,
+            legacyBakeDecodeTargetPx = CONSTRAINED_LEGACY_BAKE_DECODE_TARGET_PX,
             legacyBakeStrictDecodeBound = true,
             maxCompanionSessions = CONSTRAINED_MAX_COMPANION_SESSIONS,
             maxActiveNeighborRegions = CONSTRAINED_MAX_ACTIVE_NEIGHBOR_REGIONS,
@@ -889,6 +908,10 @@ data class DeviceTierDefaults(
             lindenLedgerMaxBytes = DEFAULT_LINDEN_LEDGER_MAX_BYTES,
             notecardDraftMaxDraftsPerAccount = DEFAULT_NOTECARD_DRAFT_MAX_DRAFTS_PER_ACCOUNT,
             notecardDraftMaxBytes = DEFAULT_NOTECARD_DRAFT_MAX_BYTES,
+            scriptRevisionMaxRevisionsPerScript = DEFAULT_SCRIPT_REVISION_MAX_REVISIONS_PER_SCRIPT,
+            scriptRevisionMaxBytes = DEFAULT_SCRIPT_REVISION_MAX_BYTES,
+            merchantReplyTemplateMaxBytes = DEFAULT_MERCHANT_REPLY_TEMPLATE_MAX_BYTES,
+            safPendingActionMaxBytes = DEFAULT_SAF_PENDING_ACTION_MAX_BYTES,
             offlineOutboxMaxCachedPeersPerAccount = DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
             offlineOutboxMaxBytes = DEFAULT_OFFLINE_OUTBOX_MAX_BYTES,
             offlineOutboxStagedBuildsMaxBytes = DEFAULT_OFFLINE_OUTBOX_STAGED_BUILDS_MAX_BYTES,
@@ -923,7 +946,7 @@ data class DeviceTierDefaults(
             legacyBakeFetchConcurrency = STANDARD_LEGACY_BAKE_FETCH_CONCURRENCY,
             legacyBakeCompositeConcurrency = STANDARD_LEGACY_BAKE_COMPOSITE_CONCURRENCY,
             legacyBakeUploadConcurrency = STANDARD_LEGACY_BAKE_UPLOAD_CONCURRENCY,
-            legacyBakeDecodeTargetPx = DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX,
+            legacyBakeDecodeTargetPx = STANDARD_LEGACY_BAKE_DECODE_TARGET_PX,
             legacyBakeStrictDecodeBound = false,
             maxCompanionSessions = STANDARD_MAX_COMPANION_SESSIONS,
             maxActiveNeighborRegions = STANDARD_MAX_ACTIVE_NEIGHBOR_REGIONS,
@@ -1039,6 +1062,10 @@ data class DeviceTierDefaults(
             lindenLedgerMaxBytes = DEFAULT_LINDEN_LEDGER_MAX_BYTES,
             notecardDraftMaxDraftsPerAccount = DEFAULT_NOTECARD_DRAFT_MAX_DRAFTS_PER_ACCOUNT,
             notecardDraftMaxBytes = DEFAULT_NOTECARD_DRAFT_MAX_BYTES,
+            scriptRevisionMaxRevisionsPerScript = DEFAULT_SCRIPT_REVISION_MAX_REVISIONS_PER_SCRIPT,
+            scriptRevisionMaxBytes = DEFAULT_SCRIPT_REVISION_MAX_BYTES,
+            merchantReplyTemplateMaxBytes = DEFAULT_MERCHANT_REPLY_TEMPLATE_MAX_BYTES,
+            safPendingActionMaxBytes = DEFAULT_SAF_PENDING_ACTION_MAX_BYTES,
             offlineOutboxMaxCachedPeersPerAccount = DEFAULT_OFFLINE_OUTBOX_MAX_CACHED_PEERS_PER_ACCOUNT,
             offlineOutboxMaxBytes = DEFAULT_OFFLINE_OUTBOX_MAX_BYTES,
             offlineOutboxStagedBuildsMaxBytes = DEFAULT_OFFLINE_OUTBOX_STAGED_BUILDS_MAX_BYTES,
@@ -1073,7 +1100,7 @@ data class DeviceTierDefaults(
             legacyBakeFetchConcurrency = HIGH_END_LEGACY_BAKE_FETCH_CONCURRENCY,
             legacyBakeCompositeConcurrency = HIGH_END_LEGACY_BAKE_COMPOSITE_CONCURRENCY,
             legacyBakeUploadConcurrency = HIGH_END_LEGACY_BAKE_UPLOAD_CONCURRENCY,
-            legacyBakeDecodeTargetPx = DEFAULT_LEGACY_BAKE_DECODE_TARGET_PX,
+            legacyBakeDecodeTargetPx = HIGH_END_LEGACY_BAKE_DECODE_TARGET_PX,
             legacyBakeStrictDecodeBound = false,
             maxCompanionSessions = HIGH_END_MAX_COMPANION_SESSIONS,
             maxActiveNeighborRegions = HIGH_END_MAX_ACTIVE_NEIGHBOR_REGIONS,

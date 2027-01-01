@@ -558,7 +558,7 @@ class DestructiveActionGuardsTest {
                 override fun stop(channel: Int) {}
             },
             assets = object : app.linkpoint.core.audio.SoundAssets {
-                override fun request(soundId: UUID) {}
+                override fun request(soundId: UUID): Boolean = true
                 override fun isReady(soundId: UUID): Boolean = true
             },
         )

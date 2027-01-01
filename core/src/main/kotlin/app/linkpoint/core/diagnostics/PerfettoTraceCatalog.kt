@@ -138,6 +138,16 @@ object PerfettoTraceCatalog {
             tier = PerfettoTraceTier.SUBSYSTEM,
         ),
         PerfettoTraceSectionEntry(
+            sliceName = "Linkpoint.RegionFirst3DFrame",
+            metricName = "rendererRegionFirst3DFrameDurationMs",
+            tier = PerfettoTraceTier.SUBSYSTEM,
+        ),
+        PerfettoTraceSectionEntry(
+            sliceName = "Linkpoint.SceneRezWindowStart",
+            metricName = "rendererSceneRezWindowStartDurationMs",
+            tier = PerfettoTraceTier.SUBSYSTEM,
+        ),
+        PerfettoTraceSectionEntry(
             sliceName = "Linkpoint.SceneRezConverged",
             metricName = "rendererSceneRezConvergedDurationMs",
             tier = PerfettoTraceTier.SUBSYSTEM,

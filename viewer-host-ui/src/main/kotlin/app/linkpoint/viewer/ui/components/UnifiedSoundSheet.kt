@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,8 +16,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -36,6 +41,13 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import kotlin.math.roundToInt
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+
+/** Target section to emphasize when opening [UnifiedSoundSheetDialog] or [UnifiedSoundSheetContent]. */
+enum class UnifiedSoundSection {
+    MASTER,
+    MUSIC,
+    VOICE,
+}
 
 /** Combined header indicator state for the unified topbar Sound button. */
 enum class HeaderSoundState {
@@ -132,6 +144,7 @@ fun UnifiedSoundSheetDialog(
     host: ViewerHost,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    initialSection: UnifiedSoundSection = UnifiedSoundSection.MASTER,
     voiceContent: @Composable () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -148,6 +161,7 @@ fun UnifiedSoundSheetDialog(
         UnifiedSoundSheetContent(
             host = host,
             onClose = onDismiss,
+            initialSection = initialSection,
             voiceContent = voiceContent,
         )
     }
@@ -162,6 +176,9 @@ fun UnifiedSoundSheetContent(
     host: ViewerHost,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    initialSection: UnifiedSoundSection = UnifiedSoundSection.MASTER,
+    scrollState: ScrollState = rememberScrollState(),
+    scrollable: Boolean = true,
     voiceContent: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -169,6 +186,15 @@ fun UnifiedSoundSheetContent(
     val performUiAudio = rememberUiAudioPerformer()
     val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
     val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
+    var voiceExpanded by rememberSaveable(initialSection) {
+        mutableStateOf(initialSection == UnifiedSoundSection.VOICE)
+    }
+    LaunchedEffect(initialSection) {
+        if (initialSection == UnifiedSoundSection.VOICE) {
+            voiceExpanded = true
+            scrollState.scrollTo(scrollState.maxValue)
+        }
+    }
 
     val noStreamFallback = viewerStringResource("parcel_audio_no_stream", "No parcel music stream configured")
     val streamTitle = remember(parcelAudioState, noStreamFallback) {
@@ -205,7 +231,7 @@ fun UnifiedSoundSheetContent(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState()),
+            .then(if (scrollable) Modifier.verticalScroll(scrollState) else Modifier),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
         // Section 1: Master Audio
@@ -221,6 +247,7 @@ fun UnifiedSoundSheetContent(
                 )
             },
             accentColor = if (audioSettings.masterMuted) cs.error else cs.primary,
+            embeddedInSheet = true,
             modifier = Modifier.testTag("sound_sheet_master_section"),
         ) {
             ThemedSwitchRow(
@@ -261,6 +288,7 @@ fun UnifiedSoundSheetContent(
                 StatusBadgeTone.POSITIVE -> cs.primary
                 else -> cs.outlineVariant
             },
+            embeddedInSheet = true,
             modifier = Modifier.testTag("sound_sheet_music_section"),
         ) {
             Row(
@@ -353,9 +381,20 @@ fun UnifiedSoundSheetContent(
             )
         }
 
-        // Section 3: Voice
+        // Section 3: Voice (collapsible section inside UnifiedSoundSheet)
         Box(modifier = Modifier.fillMaxWidth().testTag("sound_sheet_voice_section")) {
-            voiceContent()
+            ThemedToolPanel(
+                title = viewerStringResource("social_voice_title", "Voice"),
+                accentColor = cs.tertiary,
+                collapsible = true,
+                expanded = voiceExpanded,
+                onToggleExpanded = { voiceExpanded = !voiceExpanded },
+                collapseToggleTestTag = "sound_sheet_voice_toggle",
+                embeddedInSheet = true,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                voiceContent()
+            }
         }
     }
 }

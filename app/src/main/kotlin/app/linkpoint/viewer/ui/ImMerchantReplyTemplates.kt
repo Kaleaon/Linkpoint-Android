@@ -166,7 +166,6 @@ internal fun MerchantReplyTemplateManagerSheet(
     onMoveTemplate: (id: String, delta: Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
     val look = LocalLinkpointLook.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -198,6 +197,7 @@ internal fun MerchantReplyTemplateManagerSheet(
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("im_merchant_template_manager_sheet"),
     ) {
+        val cs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()

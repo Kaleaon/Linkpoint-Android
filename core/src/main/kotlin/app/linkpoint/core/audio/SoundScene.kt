@@ -30,6 +30,13 @@ interface SoundBackend {
     fun stop(channel: Int)
 
     /**
+     * Optional: updates whether an active [channel] loops. Returns `true` if the backend accepted
+     * the loop-state change (so a previously looping channel finishes at the end of its current
+     * cycle and reports [SoundScene.onChannelFinished]), or `false` if unsupported.
+     */
+    fun setLoop(channel: Int, loop: Boolean): Boolean = false
+
+    /**
      * Optional 3D listener pose update (region coordinates, Second Life Z-up).
      * Software binaural HRTF and spatializer backends override this to transform 3D sources into ear space.
      */
@@ -59,7 +66,8 @@ interface SoundBackend {
 
 /** Where sound data comes from. [request] must be cheap to call repeatedly (it is called every tick for sounds not yet ready). */
 interface SoundAssets {
-    fun request(soundId: UUID)
+    /** Requests [soundId]; returns whether a fetch entry exists or was created for it. */
+    fun request(soundId: UUID): Boolean
     fun isReady(soundId: UUID): Boolean
 }
 
@@ -210,11 +218,11 @@ class SoundScene(
         val key: Key,
         val id: Int,
         val soundId: UUID,
-        val loop: Boolean,
+        var loop: Boolean,
         val historyEntryId: Long,
         val nonSpatial: Boolean = false,
         val activeShot: Shot? = null,
-        val generation: Long = 0L,
+        var generation: Long = 0L,
     )
     private class Shot(
         val n: Long,
@@ -257,6 +265,7 @@ class SoundScene(
         data class ListenerPose(val listener: Listener) : BackendOp()
         data class AcousticEnvironment(val environment: AcousticEnvironmentState) : BackendOp()
         data class Stop(val channel: Int) : BackendOp()
+        data class SetLoop(val channel: Int, val loop: Boolean) : BackendOp()
         data class Volume(val channel: Int, val left: Float, val right: Float) : BackendOp()
         data class Play(
             val channel: Int,
@@ -510,7 +519,7 @@ class SoundScene(
 
                 is SoundEvent.Preload -> {
                     if (!paused && canFetchAssets) {
-                        e.soundIds.filterNot { it in blacklisted }.forEach(assets::request)
+                        e.soundIds.filterNot { it in blacklisted }.forEach { assets.request(it) }
                     }
                 }
             }
@@ -761,7 +770,8 @@ class SoundScene(
                         val gain = if (sourceMuted) 0f else rawGain * sourceMultiplier
                         val activeChannel = channels[Key.Obj(id)]
                         val stillPlayingOneShot = activeChannel != null && activeChannel.soundId == soundId
-                        if (!loops && playedOnce[id] == soundId && !stillPlayingOneShot) return
+                        val effectiveLoops = loops && attachedQueues[id].isNullOrEmpty()
+                        if (!effectiveLoops && playedOnce[id] == soundId && !stillPlayingOneShot) return
                         if (sourceMuted || sourceMultiplier <= 0f) {
                             // Keep locally silenced in-range emitters visible in activeSources so the
                             // Live Spatial Mixer can unmute or raise them without consuming a backend channel.
@@ -807,7 +817,7 @@ class SoundScene(
                                         label = label,
                                         distanceMeters = baselinePose.distance,
                                         loudness = 0f,
-                                        looping = loops,
+                                        looping = effectiveLoops,
                                         azimuthRad = baselinePose.azimuthRad,
                                         elevationRad = baselinePose.elevationRad,
                                         sourceCategory = category,
@@ -833,7 +843,20 @@ class SoundScene(
                             val label = o.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
                                 ?: "Object ${id.toString().take(8)}"
                             val category = classifySourceCategory(o, scene, id, o.ownerId)
-                            wanted += Candidate(Key.Obj(id), id, o.ownerId, label, category, soundId, loops, pos, p, pose, false, generation = generation)
+                            wanted += Candidate(
+                                Key.Obj(id),
+                                id,
+                                o.ownerId,
+                                label,
+                                category,
+                                soundId,
+                                effectiveLoops,
+                                pos,
+                                p,
+                                pose,
+                                false,
+                                generation = generation,
+                            )
                             return
                         }
                         val p = if (nonSpatial) {
@@ -874,7 +897,20 @@ class SoundScene(
                         val label = o.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
                             ?: "Object ${id.toString().take(8)}"
                         val category = classifySourceCategory(o, scene, id, o.ownerId)
-                        wanted += Candidate(Key.Obj(id), id, o.ownerId, label, category, soundId, loops, pos, p, pose, nonSpatial, generation = generation)
+                        wanted += Candidate(
+                            Key.Obj(id),
+                            id,
+                            o.ownerId,
+                            label,
+                            category,
+                            soundId,
+                            effectiveLoops,
+                            pos,
+                            p,
+                            pose,
+                            nonSpatial,
+                            generation = generation,
+                        )
                     }
                     val it = attached.entries.iterator()
                     while (it.hasNext()) {
@@ -1144,13 +1180,35 @@ class SoundScene(
                         }
                         for (cand in chosen) {
                             val existing = channels[cand.key]
+                            val unloopObjectId = if (
+                                existing != null &&
+                                existing.soundId == cand.soundId &&
+                                existing.nonSpatial == cand.nonSpatial &&
+                                existing.loop &&
+                                !cand.loop &&
+                                existing.generation == cand.generation &&
+                                cand.key is Key.Obj &&
+                                !attachedQueues[cand.key.id].isNullOrEmpty()
+                            ) {
+                                cand.key.id
+                            } else {
+                                null
+                            }
                             if (
                                 existing != null &&
                                 existing.soundId == cand.soundId &&
                                 existing.nonSpatial == cand.nonSpatial &&
-                                existing.loop == cand.loop &&
-                                (cand.loop || existing.generation == cand.generation)
+                                (
+                                    unloopObjectId != null ||
+                                        (existing.loop == cand.loop && (cand.loop || existing.generation == cand.generation))
+                                    )
                             ) {
+                                existing.generation = cand.generation
+                                if (unloopObjectId != null) {
+                                    existing.loop = false
+                                    playedOnce[unloopObjectId] = existing.soundId
+                                    ops += BackendOp.SetLoop(existing.id, false)
+                                }
                                 ops += BackendOp.Volume(existing.id, cand.params.left, cand.params.right)
                                 if (!cand.nonSpatial) {
                                     val spatial = SpatialAudio.channelSpatialState(
@@ -1167,6 +1225,7 @@ class SoundScene(
                                         label = cand.label,
                                         worldPosition = cand.worldPosition,
                                         distanceMeters = cand.params.distance,
+                                        looping = existing.loop,
                                         active = true,
                                     )
                                 }
@@ -1338,11 +1397,24 @@ class SoundScene(
         for (op in ops) {
             when (op) {
                 is BackendOp.ListenerPose -> backend.setListenerPose(op.listener)
+
                 is BackendOp.AcousticEnvironment -> backend.setAcousticEnvironment(op.environment)
+
                 is BackendOp.Stop -> backend.stop(op.channel)
+
+                is BackendOp.SetLoop -> {
+                    if (!backend.setLoop(op.channel, op.loop) && !op.loop) {
+                        backend.stop(op.channel)
+                        onChannelFinished(op.channel)
+                    }
+                }
+
                 is BackendOp.Volume -> backend.setVolume(op.channel, op.left, op.right)
+
                 is BackendOp.Play -> backend.play(op.channel, op.soundId, op.loop, op.left, op.right, op.nonSpatial)
+
                 is BackendOp.Spatial -> backend.setChannelSpatial(op.channel, op.spatial)
+
                 is BackendOp.SourcePose -> backend.setSourcePose(op.channel, op.pose)
             }
         }

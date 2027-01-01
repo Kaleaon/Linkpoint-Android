@@ -143,6 +143,7 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.BedtimeWindDownSheet
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -877,7 +878,6 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
             content = { host ->
-                val ctx = LocalContext.current
                 val scope = rememberCoroutineScope()
                 val snack = remember { SnackbarHostState() }
                 val clipboard = LocalClipboard.current
@@ -894,7 +894,6 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 }
                 MapScreenDialogs(
                     host = host,
-                    context = ctx,
                     uiState = uiState,
                     isConnected = true,
                     disconnectedMsg = "Disconnected",
@@ -905,10 +904,6 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     onJumpGridXInputChange = {},
                     jumpGridYInput = "1000",
                     onJumpGridYInputChange = {},
-                    landmarkUpdatedMsg = "Updated",
-                    landmarkUpdateFailedMsg = "Failed",
-                    landmarkDeletedMsg = "Deleted",
-                    landmarkDeleteFailedMsg = "Failed",
                 )
             },
         ),
@@ -1468,28 +1463,35 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             shellPolicy = OverlayShellPolicy.EXPLICIT_UNWRAPPED_OPT_OUT,
             shellOptOutReason = "Production TeleportRecoverySheet renders an inline recovery card inside TeleportScreen's scrollable column rather than a modal bottom sheet.",
             content = { _ ->
-                TeleportRecoverySheet(
-                    teleport = TeleportSessionState(
-                        active = true,
-                        destination = "Ahern (128, 128, 24)",
-                        regionName = "Ahern",
-                        phase = TeleportPhase.FAILED,
-                        stepPercent = 60,
-                        statusText = "Region handshake timed out",
-                        error = "Simulator did not acknowledge arrival in time.",
-                        startedAt = OverlayFixtureFactory.BASE_EPOCH_MS,
-                    ),
-                    accountMaturity = AccountMaturityState(),
-                    hideLocation = false,
-                    canSkipAndRetryLater = true,
-                    onRetry = {},
-                    onTeleportHome = {},
-                    onDismiss = {},
-                    onCancelAutoRetry = {},
-                    onRaiseMaturityAndRetry = {},
-                    onOpenMaturitySettings = {},
-                    onSkipAndRetryLater = {},
-                )
+                HingeSafeOverlayFrame(
+                    verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                    paneContentAlignment = Alignment.TopCenter,
+                    paneTestTag = "teleport_recovery_sheet_hinge_pane",
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    TeleportRecoverySheet(
+                        teleport = TeleportSessionState(
+                            active = true,
+                            destination = "Ahern (128, 128, 24)",
+                            regionName = "Ahern",
+                            phase = TeleportPhase.FAILED,
+                            stepPercent = 60,
+                            statusText = "Region handshake timed out",
+                            error = "Simulator did not acknowledge arrival in time.",
+                            startedAt = OverlayFixtureFactory.BASE_EPOCH_MS,
+                        ),
+                        accountMaturity = AccountMaturityState(),
+                        hideLocation = false,
+                        canSkipAndRetryLater = true,
+                        onRetry = {},
+                        onTeleportHome = {},
+                        onDismiss = {},
+                        onCancelAutoRetry = {},
+                        onRaiseMaturityAndRetry = {},
+                        onOpenMaturitySettings = {},
+                        onSkipAndRetryLater = {},
+                    )
+                }
             },
         ),
         // 70b. TextureConsoleSheet.kt
@@ -1684,37 +1686,43 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 val pitchDown = remember { MutableInteractionSource() }
                 val zoomOut = remember { MutableInteractionSource() }
                 val zoomIn = remember { MutableInteractionSource() }
-                ThemedToolPanel(
-                    title = "Camera Controls",
-                    accentColor = MaterialTheme.colorScheme.primary,
-                    onClose = {},
-                    playCloseSound = false,
-                    closeTestTag = "world_cam_sheet_close",
-                    scrollableBody = true,
-                    embeddedInSheet = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("world_cam_bottom_sheet"),
+                HingeSafeModalFrame(
+                    paneContentAlignment = Alignment.BottomCenter,
+                    fillWindowWhenUnconstrained = false,
+                    paneTestTag = "hinge_safe_world_camera_controls_pane",
                 ) {
-                    Column(
+                    ThemedToolPanel(
+                        title = "Camera Controls",
+                        accentColor = MaterialTheme.colorScheme.primary,
+                        onClose = {},
+                        playCloseSound = false,
+                        closeTestTag = "world_cam_sheet_close",
+                        scrollableBody = true,
+                        embeddedInSheet = true,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("world_camera_controls_panel"),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                            .testTag("world_cam_bottom_sheet"),
                     ) {
-                        WorldCameraControlsSheetContent(
-                            host = host,
-                            renderer = renderer,
-                            camMode = CameraMode.ORBIT,
-                            savedCameraBookmarks = emptyList(),
-                            savedCustomSnap = null,
-                            onSavedCustomSnapChange = {},
-                            pitchUpInteraction = pitchUp,
-                            pitchDownInteraction = pitchDown,
-                            zoomOutInteraction = zoomOut,
-                            zoomInInteraction = zoomIn,
-                            localHoverHeight = 0f,
-                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("world_camera_controls_panel"),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        ) {
+                            WorldCameraControlsSheetContent(
+                                host = host,
+                                renderer = renderer,
+                                camMode = CameraMode.ORBIT,
+                                savedCameraBookmarks = emptyList(),
+                                savedCustomSnap = null,
+                                onSavedCustomSnapChange = {},
+                                pitchUpInteraction = pitchUp,
+                                pitchDownInteraction = pitchDown,
+                                zoomOutInteraction = zoomOut,
+                                zoomInInteraction = zoomIn,
+                                localHoverHeight = 0f,
+                            )
+                        }
                     }
                 }
             },
@@ -1996,22 +2004,29 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             shellPolicy = OverlayShellPolicy.WRAPPED_CONTENT_IN_PRODUCTION_SHELL,
             content = { _ ->
-                TeleportModalSheetContent(
-                    teleport = TeleportSessionState(
-                        active = true,
-                        destination = "Ahern (128, 128, 24)",
-                        regionName = "Ahern",
-                        phase = TeleportPhase.CONTACTING,
-                        stepPercent = 55,
-                        statusText = "Establishing region circuit…",
-                        startedAt = OverlayFixtureFactory.BASE_EPOCH_MS,
-                    ),
-                    onRetry = {},
-                    onRetryHome = {},
-                    onCancel = {},
-                    reducedMotion = true,
-                    maxHeightDp = 320.dp,
-                )
+                HingeSafeOverlayFrame(
+                    verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                    paneContentAlignment = Alignment.TopCenter,
+                    paneTestTag = "teleport_banner_overlay_pane",
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    TeleportModalSheetContent(
+                        teleport = TeleportSessionState(
+                            active = true,
+                            destination = "Ahern (128, 128, 24)",
+                            regionName = "Ahern",
+                            phase = TeleportPhase.CONTACTING,
+                            stepPercent = 55,
+                            statusText = "Establishing region circuit…",
+                            startedAt = OverlayFixtureFactory.BASE_EPOCH_MS,
+                        ),
+                        onRetry = {},
+                        onRetryHome = {},
+                        onCancel = {},
+                        reducedMotion = true,
+                        maxHeightDp = 320.dp,
+                    )
+                }
             },
         ),
         // 87. lens/VisualLensSheet.kt
@@ -2523,10 +2538,16 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             archetype = OverlayArchetype.WORLD_HUD_DRAWER,
             rootTag = "parcel_budget_inspector_content",
             content = { host ->
-                ParcelBudgetInspectorSheet(
-                    host = host,
-                    onClose = {},
-                )
+                HingeSafeModalFrame(
+                    paneContentAlignment = Alignment.BottomCenter,
+                    fillWindowWhenUnconstrained = false,
+                    paneTestTag = "hinge_safe_parcel_budget_pane",
+                ) {
+                    ParcelBudgetInspectorSheet(
+                        host = host,
+                        onClose = {},
+                    )
+                }
             },
         ),
         // 100i. RegionDebugConsoleSheet.kt
@@ -3373,10 +3394,16 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             archetype = OverlayArchetype.WORLD_HUD_DRAWER,
             rootTag = "venue_profile_sheet",
             content = { host ->
-                ParcelVenueProfileSheet(
-                    host = host,
-                    onClose = {},
-                )
+                HingeSafeModalFrame(
+                    paneContentAlignment = Alignment.BottomCenter,
+                    fillWindowWhenUnconstrained = false,
+                    paneTestTag = "hinge_safe_parcel_venue_profile_pane",
+                ) {
+                    ParcelVenueProfileSheet(
+                        host = host,
+                        onClose = {},
+                    )
+                }
             },
         ),
         // 140. ShoppingWishlistDrawer.kt
@@ -3434,19 +3461,25 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             archetype = OverlayArchetype.WORLD_HUD_DRAWER,
             rootTag = "visual_comfort_shield_sheet",
             content = { _ ->
-                VisualComfortShieldSheet(
-                    settings = VisualComfortSettings(),
-                    panicShieldActive = false,
-                    activeQuarantineCount = 0,
-                    onSelectMode = {},
-                    onToggleStrobeRateCap = {},
-                    onToggleGlareCeiling = {},
-                    onToggleSmoothSkyLightning = {},
-                    onToggleAutoQuarantineStrobes = {},
-                    onOpenQuarantineTray = {},
-                    onTogglePanicShield = {},
-                    onClose = {},
-                )
+                HingeSafeModalFrame(
+                    paneContentAlignment = Alignment.BottomCenter,
+                    fillWindowWhenUnconstrained = false,
+                    paneTestTag = "hinge_safe_visual_comfort_pane",
+                ) {
+                    VisualComfortShieldSheet(
+                        settings = VisualComfortSettings(),
+                        panicShieldActive = false,
+                        activeQuarantineCount = 0,
+                        onSelectMode = {},
+                        onToggleStrobeRateCap = {},
+                        onToggleGlareCeiling = {},
+                        onToggleSmoothSkyLightning = {},
+                        onToggleAutoQuarantineStrobes = {},
+                        onOpenQuarantineTray = {},
+                        onTogglePanicShield = {},
+                        onClose = {},
+                    )
+                }
             },
         ),
         // 144. GriefGuardOverlays.kt#GriefGuardQuarantineTraySheet
@@ -3457,14 +3490,20 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             composableSymbol = "GriefGuardQuarantineTraySheet",
             archetype = OverlayArchetype.WORLD_HUD_DRAWER,
             content = { _ ->
-                GriefGuardQuarantineTraySheet(
-                    panicShield = GriefPanicShieldState(),
-                    griefGuardState = GriefGuardState(),
-                    onSetPanicShieldActive = {},
-                    onRestoreIncident = {},
-                    onPromotePermanent = {},
-                    onReportAbuse = {},
-                )
+                HingeSafeModalFrame(
+                    paneContentAlignment = Alignment.BottomCenter,
+                    fillWindowWhenUnconstrained = false,
+                    paneTestTag = "hinge_safe_grief_guard_tray_pane",
+                ) {
+                    GriefGuardQuarantineTraySheet(
+                        panicShield = GriefPanicShieldState(),
+                        griefGuardState = GriefGuardState(),
+                        onSetPanicShieldActive = {},
+                        onRestoreIncident = {},
+                        onPromotePermanent = {},
+                        onReportAbuse = {},
+                    )
+                }
             },
         ),
         // 145. GestureStepEditorDialogs.kt#GestureStepEditorDialog
@@ -3524,14 +3563,19 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                         activeDragGuide = null,
                         modifier = Modifier.fillMaxSize(),
                     )
-                    Hud2dLayoutEditBanner(
-                        hasCustomPositions = true,
-                        onResetLayout = {},
-                        onDone = {},
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(12.dp),
-                    )
+                    HingeSafeOverlayFrame(
+                        verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                        paneContentAlignment = Alignment.TopCenter,
+                        paneTestTag = "hud_2d_edit_banner_hinge_pane",
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        Hud2dLayoutEditBanner(
+                            hasCustomPositions = true,
+                            onResetLayout = {},
+                            onDone = {},
+                            modifier = Modifier.padding(12.dp),
+                        )
+                    }
                 }
             },
         ),
@@ -3543,33 +3587,38 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             archetype = OverlayArchetype.WORLD_HUD_DRAWER,
             rootTag = "hud_macro_strip_overlay",
             content = { _ ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(12.dp),
-                    contentAlignment = Alignment.BottomCenter,
+                HingeSafeOverlayFrame(
+                    verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                    paneContentAlignment = Alignment.BottomCenter,
+                    paneTestTag = "world_macro_strip_hinge_pane",
+                    modifier = Modifier.fillMaxSize(),
                 ) {
-                    HudMacroStripOverlay(
-                        macros = listOf(
-                            HudTapMacro(
-                                id = "macro_ao_stand",
-                                label = "Stand",
-                                hudKey = HudStableKey.ObjectUuid(UUID.fromString("00000000-0000-0000-0000-000000000901")),
-                                hudLabel = "Vista AO",
+                    Box(
+                        modifier = Modifier.padding(12.dp),
+                        contentAlignment = Alignment.BottomCenter,
+                    ) {
+                        HudMacroStripOverlay(
+                            macros = listOf(
+                                HudTapMacro(
+                                    id = "macro_ao_stand",
+                                    label = "Stand",
+                                    hudKey = HudStableKey.ObjectUuid(UUID.fromString("00000000-0000-0000-0000-000000000901")),
+                                    hudLabel = "Vista AO",
+                                ),
+                                HudTapMacro(
+                                    id = "macro_dance",
+                                    label = "Dance",
+                                    hudKey = HudStableKey.ObjectUuid(UUID.fromString("00000000-0000-0000-0000-000000000902")),
+                                    hudLabel = "Dance HUD",
+                                ),
                             ),
-                            HudTapMacro(
-                                id = "macro_dance",
-                                label = "Dance",
-                                hudKey = HudStableKey.ObjectUuid(UUID.fromString("00000000-0000-0000-0000-000000000902")),
-                                hudLabel = "Dance HUD",
-                            ),
-                        ),
-                        canShowHuds = true,
-                        recordModeEnabled = false,
-                        onTriggerMacro = {},
-                        onToggleRecordMode = {},
-                        onCollapse = {},
-                    )
+                            canShowHuds = true,
+                            recordModeEnabled = false,
+                            onTriggerMacro = {},
+                            onToggleRecordMode = {},
+                            onCollapse = {},
+                        )
+                    }
                 }
             },
         ),
@@ -3631,18 +3680,23 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                         onSplitRatioChange = {},
                         modifier = Modifier.fillMaxSize(),
                     )
-                    PhototoolsLookCompareBar(
-                        comparison = CinematicLookComparisonState(splitWipeEnabled = true),
-                        compareEnabled = true,
-                        liveSplitAvailability = LiveSplitWipeAvailability(available = true),
-                        onBypassChange = {},
-                        onSplitWipeToggle = {},
-                        onTogglePinReference = {},
-                        onResetLook = {},
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(12.dp),
-                    )
+                    HingeSafeOverlayFrame(
+                        verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                        paneContentAlignment = Alignment.BottomCenter,
+                        paneTestTag = "phototools_look_compare_bar_hinge_pane",
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        PhototoolsLookCompareBar(
+                            comparison = CinematicLookComparisonState(splitWipeEnabled = true),
+                            compareEnabled = true,
+                            liveSplitAvailability = LiveSplitWipeAvailability(available = true),
+                            onBypassChange = {},
+                            onSplitWipeToggle = {},
+                            onTogglePinReference = {},
+                            onResetLook = {},
+                            modifier = Modifier.padding(12.dp),
+                        )
+                    }
                 }
             },
         ),
@@ -3727,30 +3781,35 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             archetype = OverlayArchetype.WORLD_HUD_DRAWER,
             rootTag = "world_inline_sub_view_overlay",
             content = { _ ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(12.dp),
-                    contentAlignment = Alignment.TopCenter,
+                HingeSafeOverlayFrame(
+                    verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                    paneContentAlignment = Alignment.TopCenter,
+                    paneTestTag = "world_inline_subview_hinge_pane",
+                    modifier = Modifier.fillMaxSize(),
                 ) {
-                    WorldInlineSubViewOverlay(
-                        worldSubView = "camera",
-                        camMode = CameraMode.ORBIT,
-                        drawDistanceMeters = 128f,
-                        qualityPreset = GraphicsPreset.MID,
-                        frameRateCap = FrameRateCap.FPS_60,
-                        shadowDetail = 2,
-                        batterySaverEnabled = false,
-                        onSelectSubView = {},
-                        onSnapFront = {},
-                        onSelectOrbit = {},
-                        onSelectMouselook = {},
-                        onCycleDrawDistance = {},
-                        onCycleQuality = {},
-                        onCycleFrameRateCap = {},
-                        onCycleShadowDetail = {},
-                        onToggleBatterySaver = {},
-                    )
+                    Box(
+                        modifier = Modifier.padding(12.dp),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        WorldInlineSubViewOverlay(
+                            worldSubView = "camera",
+                            camMode = CameraMode.ORBIT,
+                            drawDistanceMeters = 128f,
+                            qualityPreset = GraphicsPreset.MID,
+                            frameRateCap = FrameRateCap.FPS_60,
+                            shadowDetail = 2,
+                            batterySaverEnabled = false,
+                            onSelectSubView = {},
+                            onSnapFront = {},
+                            onSelectOrbit = {},
+                            onSelectMouselook = {},
+                            onCycleDrawDistance = {},
+                            onCycleQuality = {},
+                            onCycleFrameRateCap = {},
+                            onCycleShadowDetail = {},
+                            onToggleBatterySaver = {},
+                        )
+                    }
                 }
             },
         ),
@@ -3762,28 +3821,33 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             archetype = OverlayArchetype.WORLD_HUD_DRAWER,
             rootTag = "world_lag_meter_overlay",
             content = { _ ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(12.dp),
-                    contentAlignment = Alignment.TopEnd,
+                HingeSafeOverlayFrame(
+                    verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                    paneContentAlignment = Alignment.TopEnd,
+                    paneTestTag = "world_lag_meter_hinge_pane",
+                    modifier = Modifier.fillMaxSize(),
                 ) {
-                    WorldLagMeterOverlay(
-                        worldStats = WorldStats(fps = 58, drawn = 142, objectsInRegion = 320, vramUsedMb = 180),
-                        simTelemetry = SimTelemetry(
-                            simFps = 44.8f,
-                            timeDilation = 0.99f,
-                            physicsFps = 45.0f,
-                            pingRttMs = 42L,
-                            packetLossRatio = 0.002f,
-                            updatedAtMs = OverlayFixtureFactory.BASE_EPOCH_MS,
-                        ),
-                        regionName = "Ahern",
-                        vramBudgetMb = 512,
-                        onDisableOverlay = {},
-                        initialExpanded = true,
-                        nowMsOverride = OverlayFixtureFactory.BASE_EPOCH_MS + 1_000L,
-                    )
+                    Box(
+                        modifier = Modifier.padding(12.dp),
+                        contentAlignment = Alignment.TopEnd,
+                    ) {
+                        WorldLagMeterOverlay(
+                            worldStats = WorldStats(fps = 58, drawn = 142, objectsInRegion = 320, vramUsedMb = 180),
+                            simTelemetry = SimTelemetry(
+                                simFps = 44.8f,
+                                timeDilation = 0.99f,
+                                physicsFps = 45.0f,
+                                pingRttMs = 42L,
+                                packetLossRatio = 0.002f,
+                                updatedAtMs = OverlayFixtureFactory.BASE_EPOCH_MS,
+                            ),
+                            regionName = "Ahern",
+                            vramBudgetMb = 512,
+                            onDisableOverlay = {},
+                            initialExpanded = true,
+                            nowMsOverride = OverlayFixtureFactory.BASE_EPOCH_MS + 1_000L,
+                        )
+                    }
                 }
             },
         ),
@@ -3829,19 +3893,24 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             archetype = OverlayArchetype.WORLD_HUD_DRAWER,
             rootTag = "world_performance_overlay",
             content = { _ ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(12.dp),
-                    contentAlignment = Alignment.TopEnd,
+                HingeSafeOverlayFrame(
+                    verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                    paneContentAlignment = Alignment.TopEnd,
+                    paneTestTag = "world_performance_hinge_pane",
+                    modifier = Modifier.fillMaxSize(),
                 ) {
-                    WorldPerformanceMonitorOverlay(
-                        stats = WorldStats(fps = 60, drawn = 180, objectsInRegion = 420, vramUsedMb = 210),
-                        vramBudgetMb = 512,
-                        preloadTelemetry = PredictivePreloadTelemetry(),
-                        diagnosticHudEnabled = true,
-                        onDisableOverlay = {},
-                    )
+                    Box(
+                        modifier = Modifier.padding(12.dp),
+                        contentAlignment = Alignment.TopEnd,
+                    ) {
+                        WorldPerformanceMonitorOverlay(
+                            stats = WorldStats(fps = 60, drawn = 180, objectsInRegion = 420, vramUsedMb = 210),
+                            vramBudgetMb = 512,
+                            preloadTelemetry = PredictivePreloadTelemetry(),
+                            diagnosticHudEnabled = true,
+                            onDisableOverlay = {},
+                        )
+                    }
                 }
             },
         ),
@@ -3857,22 +3926,27 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     MutableStateFlow(WorldStats(fps = 59, drawn = 160, objectsInRegion = 380, vramUsedMb = 195))
                 }
                 val preloadFlow = remember { MutableStateFlow(PredictivePreloadTelemetry()) }
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(12.dp),
-                    contentAlignment = Alignment.TopEnd,
+                HingeSafeOverlayFrame(
+                    verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                    paneContentAlignment = Alignment.TopEnd,
+                    paneTestTag = "world_stats_hinge_pane",
+                    modifier = Modifier.fillMaxSize(),
                 ) {
-                    WorldStatsAndPerformanceOverlay(
-                        perfMonitorEnabled = true,
-                        showRenderStats = true,
-                        latestWorldStatsFlow = statsFlow,
-                        preloadTelemetryFlow = preloadFlow,
-                        vramBudgetMb = 512,
-                        developerMode = true,
-                        onDisablePerfMonitor = {},
-                        regionName = "Ahern",
-                    )
+                    Box(
+                        modifier = Modifier.padding(12.dp),
+                        contentAlignment = Alignment.TopEnd,
+                    ) {
+                        WorldStatsAndPerformanceOverlay(
+                            perfMonitorEnabled = true,
+                            showRenderStats = true,
+                            latestWorldStatsFlow = statsFlow,
+                            preloadTelemetryFlow = preloadFlow,
+                            vramBudgetMb = 512,
+                            developerMode = true,
+                            onDisablePerfMonitor = {},
+                            regionName = "Ahern",
+                        )
+                    }
                 }
             },
         ),
@@ -4034,20 +4108,25 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             archetype = OverlayArchetype.WORLD_HUD_DRAWER,
             rootTag = "world_grief_guard_banner",
             content = { _ ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(12.dp),
-                    contentAlignment = Alignment.TopCenter,
+                HingeSafeOverlayFrame(
+                    verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                    paneContentAlignment = Alignment.TopCenter,
+                    paneTestTag = "grief_guard_banner_hinge_pane",
+                    modifier = Modifier.fillMaxSize(),
                 ) {
-                    GriefGuardHudBanner(
-                        panicShield = GriefPanicShieldState(active = true),
-                        griefGuardState = GriefGuardState(),
-                        onOpenQuarantineTray = {},
-                        onTurnOffPanicShield = {},
-                        onUndoIncident = {},
-                        onDismissBanner = {},
-                    )
+                    Box(
+                        modifier = Modifier.padding(12.dp),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        GriefGuardHudBanner(
+                            panicShield = GriefPanicShieldState(active = true),
+                            griefGuardState = GriefGuardState(),
+                            onOpenQuarantineTray = {},
+                            onTurnOffPanicShield = {},
+                            onUndoIncident = {},
+                            onDismissBanner = {},
+                        )
+                    }
                 }
             },
         ),
@@ -4084,29 +4163,34 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
             archetype = OverlayArchetype.WORLD_HUD_DRAWER,
             rootTag = "mcp_approval_card",
             content = { _ ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(12.dp),
-                    contentAlignment = Alignment.TopCenter,
+                HingeSafeOverlayFrame(
+                    verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                    paneContentAlignment = Alignment.TopCenter,
+                    paneTestTag = "mcp_approval_overlay_pane",
+                    modifier = Modifier.fillMaxSize(),
                 ) {
-                    McpApprovalOverlayCard(
-                        pending = McpPendingApproval(
-                            id = "mcp_req_001",
-                            clientName = "Claude Desktop",
-                            toolName = "teleport_to_region",
-                            toolTitle = "Teleport to Ahern",
-                            category = McpToolCategory.entries.first(),
-                            argumentsSummary = "region=Ahern, x=128, y=128, z=24",
-                            createdAtMs = OverlayFixtureFactory.BASE_EPOCH_MS,
-                            expiresAtMs = OverlayFixtureFactory.BASE_EPOCH_MS + 60_000L,
-                            canApproveForSession = true,
-                        ),
-                        queueCount = 1,
-                        onDecision = { _, _ -> },
-                        onKillSwitch = {},
-                        onExtend = {},
-                    )
+                    Box(
+                        modifier = Modifier.padding(12.dp),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        McpApprovalOverlayCard(
+                            pending = McpPendingApproval(
+                                id = "mcp_req_001",
+                                clientName = "Claude Desktop",
+                                toolName = "teleport_to_region",
+                                toolTitle = "Teleport to Ahern",
+                                category = McpToolCategory.entries.first(),
+                                argumentsSummary = "region=Ahern, x=128, y=128, z=24",
+                                createdAtMs = OverlayFixtureFactory.BASE_EPOCH_MS,
+                                expiresAtMs = OverlayFixtureFactory.BASE_EPOCH_MS + 60_000L,
+                                canApproveForSession = true,
+                            ),
+                            queueCount = 1,
+                            onDecision = { _, _ -> },
+                            onKillSwitch = {},
+                            onExtend = {},
+                        )
+                    }
                 }
             },
         ),

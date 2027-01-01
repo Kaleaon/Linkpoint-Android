@@ -287,6 +287,7 @@ class InventoryRepository(
         mutationGate.requireDeleteFolderAllowed(folderId)
         return withFallback(
             operation = AisOperation.DELETE_FOLDER,
+            onResourceError = { e -> if (e.statusCode == 404) true else throw e },
             aisCall = { it.deleteFolder(folderId) },
             udpCall = {
                 udpDataSource.deleteFolder(folderId).also { deleted ->
