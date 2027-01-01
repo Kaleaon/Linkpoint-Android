@@ -122,6 +122,11 @@
     <string name="wear_off_wrist_away_tap_to_disable">タップしてオフにする</string>
     <string name="wear_off_wrist_away_tap_to_enable">時計を外すと自動で離席</string>
     <string name="wear_off_wrist_away_unavailable">自動離席は利用不可</string>
+    <string name="wear_off_wrist_notification_action_stop">オフにする</string>
+    <string name="wear_off_wrist_notification_channel_description">スマートフォン接続中に時計を外した時の自動離席を維持します</string>
+    <string name="wear_off_wrist_notification_channel_name">自動離席</string>
+    <string name="wear_off_wrist_notification_text">時計を外すと自動で離席にします</string>
+    <string name="wear_off_wrist_notification_title">自動離席が有効</string>
     <string name="wear_offer_accept_cd">%2$sからの%1$sを承認</string>
     <string name="wear_offer_confirm_group_fee_body">L$%2$dで%1$sに参加しますか？</string>
     <string name="wear_offer_confirm_group_fee_title">有料グループに参加しますか？</string>
