@@ -1183,11 +1183,17 @@ object LoginClient {
         )
     }
 
+    /** Combined result of resolving a custom grid URI along with any parsed `/get_grid_info` metadata. */
+    data class ResolvedCustomGrid(
+        val grid: Grid,
+        val probedInfo: ProbedGridInfo?,
+    )
+
     /**
      * Normalize [rawUri], probe `/get_grid_info` for `gridnick`, `gridname`, and `login`, and
      * fall back to the normalized [rawUri] as `loginUrl` when `/get_grid_info` returns 404 or fails.
      */
-    suspend fun resolveCustomGrid(
+    suspend fun resolveCustomGridWithProbe(
         http: Http,
         rawUri: String,
         customLabel: String = "",
@@ -1195,7 +1201,7 @@ object LoginClient {
         allowInsecureTls: Boolean = false,
         endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
         tlsFingerprintSha256: String? = null,
-    ): Grid {
+    ): ResolvedCustomGrid {
         val fallbackLoginUrl = normalizeLoginUri(rawUri)
         val _ = EndpointPolicy.requireHttpsOrLoopback(fallbackLoginUrl, allowCleartext = allowCleartextCaps)
         val probeUrl = gridInfoUrlFor(fallbackLoginUrl)
@@ -1226,7 +1232,7 @@ object LoginClient {
             .ifEmpty { defaultGridLabel(resolvedLoginUrl) }
             .take(120)
         val key = customGridKey(resolvedLoginUrl, probed?.gridNick.orEmpty())
-        return Grid(
+        val grid = Grid(
             key = key,
             label = label,
             loginUrl = resolvedLoginUrl,
@@ -1241,5 +1247,31 @@ object LoginClient {
             allowInsecureTls = allowInsecureTls,
             tlsFingerprintSha256 = EndpointPolicy.normalizeTlsFingerprint(tlsFingerprintSha256),
         )
+        return ResolvedCustomGrid(
+            grid = grid,
+            probedInfo = probed?.copy(loginUrl = resolvedLoginUrl),
+        )
     }
+
+    /**
+     * Normalize [rawUri], probe `/get_grid_info` for `gridnick`, `gridname`, and `login`, and
+     * fall back to the normalized [rawUri] as `loginUrl` when `/get_grid_info` returns 404 or fails.
+     */
+    suspend fun resolveCustomGrid(
+        http: Http,
+        rawUri: String,
+        customLabel: String = "",
+        allowCleartextCaps: Boolean = false,
+        allowInsecureTls: Boolean = false,
+        endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
+        tlsFingerprintSha256: String? = null,
+    ): Grid = resolveCustomGridWithProbe(
+        http = http,
+        rawUri = rawUri,
+        customLabel = customLabel,
+        allowCleartextCaps = allowCleartextCaps,
+        allowInsecureTls = allowInsecureTls,
+        endpointPolicy = endpointPolicy,
+        tlsFingerprintSha256 = tlsFingerprintSha256,
+    ).grid
 }

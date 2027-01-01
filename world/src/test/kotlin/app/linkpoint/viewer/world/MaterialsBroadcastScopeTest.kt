@@ -244,30 +244,52 @@ class MaterialsBroadcastScopeTest {
 
     @Test
     fun `variantMaskFor uses non-skinned scene SSR and VSM bits for extended PBR instanced tint variants`() {
-        val expected = MaterialVariantWarmupCoordinator.SCENE_VARIANT_MASK or
+        val expectedWithSsr = MaterialVariantWarmupCoordinator.SCENE_VARIANT_MASK or
             Material.UserVariantFilterBit.SSR or
             Material.UserVariantFilterBit.VSM
-        val extInstancedNames = listOf(
+        val extInstancedSsrNames = listOf(
             Materials.MATERIAL_PRIM_LIT_EXT_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_EXT_MASK_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_EXT_PROBE_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_EXT_PROBE_MASK_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED,
-            MATERIAL_PRIM_LIT_EXT_FL2_INSTANCED,
-            MATERIAL_PRIM_LIT_EXT_FL2_MASK_INSTANCED,
         )
-        for (name in extInstancedNames) {
+        for (name in extInstancedSsrNames) {
             val mask = MaterialVariantWarmupCoordinator.variantMaskFor(name, ssrEnabled = true, vsmEnabled = true)
             assertEquals(
                 "$name must match non-skinned scene variant mask with SSR and VSM",
-                expected,
+                expectedWithSsr,
                 mask,
             )
             assertEquals(
                 "$name must omit SKINNING bit",
                 0,
                 mask and Material.UserVariantFilterBit.SKINNING,
+            )
+        }
+
+        val expectedFl2 = MaterialVariantWarmupCoordinator.SCENE_VARIANT_MASK or Material.UserVariantFilterBit.VSM
+        val fl2InstancedNames = listOf(
+            MATERIAL_PRIM_LIT_EXT_FL2_INSTANCED,
+            MATERIAL_PRIM_LIT_EXT_FL2_MASK_INSTANCED,
+        )
+        for (name in fl2InstancedNames) {
+            val mask = MaterialVariantWarmupCoordinator.variantMaskFor(name, ssrEnabled = true, vsmEnabled = true)
+            assertEquals(
+                "$name must match non-skinned scene variant mask with VSM and without SSR",
+                expectedFl2,
+                mask,
+            )
+            assertEquals(
+                "$name must omit SKINNING bit",
+                0,
+                mask and Material.UserVariantFilterBit.SKINNING,
+            )
+            assertEquals(
+                "$name must omit SSR bit",
+                0,
+                mask and Material.UserVariantFilterBit.SSR,
             )
         }
     }

@@ -298,7 +298,7 @@ internal fun WorldRenderer.abandonStalledEngineOnDestroy() {
     loadingAvatarSilhouetteMaterials.clear()
     avatarRevealCoordinator.clear()
     pendingRiggedAttachmentOwners.clear()
-    avatarRenderer.clear()
+    avatarRenderer.clearCpuOnly()
     ownerTransformCache.clear()
     lightEntities.clear()
     lightFader.reset()

@@ -80,9 +80,20 @@ internal fun SceneStore.processPacketHelper(
                 } else {
                     c.obj.avatarGroupTitle
                 }
+                val preservedOwnerId = if (
+                    c.obj.ownerId == null &&
+                    prev?.ownerId != null &&
+                    c.obj.fullId != null &&
+                    prev.fullId == c.obj.fullId
+                ) {
+                    prev.ownerId
+                } else {
+                    c.obj.ownerId
+                }
                 val baseIncoming = c.obj.copy(
                     attachItemId = preservedAttachItemId,
                     avatarGroupTitle = preservedGroupTitle,
+                    ownerId = preservedOwnerId,
                     motionTimestampNanos = now,
                     textureAnimStartNanos = animStartNanos,
                 )
@@ -481,6 +492,7 @@ private fun SceneStore.cleanUpRemovedObject(
     }
     if (removed.isAvatar && removed.fullId != null) {
         serverAvatarAnimations.remove(removed.fullId)
+        avatarAnimationCorrelations.remove(removed.fullId)
         localPreviewAnimations.remove(removed.fullId)
         val removedRecent = recentAvatarAnimations.remove(removed.fullId) != null
         return avatarStates.remove(removed.fullId) != null || removedRecent

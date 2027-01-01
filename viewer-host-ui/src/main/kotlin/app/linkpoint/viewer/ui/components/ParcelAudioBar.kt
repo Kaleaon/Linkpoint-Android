@@ -1,9 +1,7 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,11 +16,10 @@ import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +42,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -71,7 +69,6 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalAeroGlossHost
-import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -84,7 +81,6 @@ import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.cyberpunkChamferShape
-import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.SHELL_LARGE_FONT_SCALE_THRESHOLD
 import app.linkpoint.viewer.ui.rememberCompactNavBarAvailableWidthDp
 import app.linkpoint.viewer.ui.resolveHighContrastShellRuleWidth
@@ -903,10 +899,8 @@ fun ParcelAudioBarContent(
         !isSharpBevel &&
         !isRoundedBevel &&
         look.surfaceTreatment == SurfaceTreatment.GLOSS
-    val fallbackGlossSheenModifier = if (
-        isAeroGlossHost &&
-        !glassEnabled
-    ) {
+    val useFallbackGlossSheen = isAeroGlossHost && !glassEnabled
+    val fallbackGlossSheenModifier = if (useFallbackGlossSheen) {
         val upperPeak = ColorContrast.aeroGlossUpperPeak(ColorContrast.relativeLuminance(baseContainerColor))
         val upperFloor = upperPeak * ColorContrast.AERO_GLOSS_HORIZON_RATIO
         val edgeAlpha = (upperPeak * 1.8f).coerceAtMost(0.42f)
@@ -965,7 +959,7 @@ fun ParcelAudioBarContent(
         contentColor = porcelainBarColors?.titleColor,
         border = surfaceBorder,
         useDefaultBorder = false,
-        tonalElevation = if (useAquaPorcelain) 0.dp else barTonalElevation,
+        tonalElevation = if (useAquaPorcelain || useFallbackGlossSheen) 0.dp else barTonalElevation,
         shadowElevation = if (useAquaPorcelain) 0.dp else barElevation,
         applySurfaceTreatment = false,
         backdropColor = if (useAquaPorcelain) baseContainerColor else null,
@@ -1291,50 +1285,33 @@ private fun ParcelAudioBarActionButton(
     }
 
     val resolvedBorder = resolveParcelAudioControlBorder(look = look, borderColor = borderColor, borderWidth = borderWidth)
-    val interactionSource = remember { MutableInteractionSource() }
 
-    CompositionLocalProvider(LocalFocusRingShape provides shape) {
-        Box(
-            modifier = modifier
-                .defaultMinSize(
-                    minWidth = minTouchTarget,
-                    minHeight = minTouchTarget,
-                )
-                .minimumInteractiveComponentSize()
-                .linkpointFocusRingIndicator(interactionSource, shape = shape)
-                .themedEnabledState(enabled)
-                .clip(shape)
-                .background(containerColor, shape)
-                .themedInteractiveState(
-                    interactionSource = interactionSource,
-                    enabled = enabled,
-                    shape = shape,
-                )
-                .then(
-                    if (resolvedBorder != null) {
-                        Modifier.themedBorder(border = resolvedBorder, shape = shape)
-                    } else {
-                        Modifier
-                    },
-                )
-                .audioClickable(
-                    interactionSource = interactionSource,
-                    indication = LocalIndication.current,
-                    enabled = enabled,
-                    role = Role.Button,
-                    sound = null,
-                    onClick = onClick,
-                )
-                .semantics(mergeDescendants = true) {
-                    contentDescription = contentDescriptionText
-                    stateDescription = stateDescriptionText
-                },
-            contentAlignment = Alignment.Center,
-        ) {
+    ThemedSurface(
+        onClick = onClick,
+        enabled = enabled,
+        role = ThemedSurfaceRole.TILE,
+        shape = shape,
+        containerColor = containerColor,
+        contentColor = iconTint,
+        border = resolvedBorder,
+        useDefaultBorder = false,
+        playInteractionSound = false,
+        modifier = modifier
+            .defaultMinSize(
+                minWidth = minTouchTarget,
+                minHeight = minTouchTarget,
+            )
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                contentDescription = contentDescriptionText
+                stateDescription = stateDescriptionText
+            },
+    ) {
+        Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = iconTint,
+                tint = LocalContentColor.current,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -1425,49 +1402,33 @@ private fun ParcelAudioToggleButton(
     val look = LocalLinkpointLook.current
     val shape = look.buttonShape
     val resolvedBorder = resolveParcelAudioControlBorder(look = look, borderColor = borderColor, borderWidth = borderWidth)
-    val interactionSource = remember { MutableInteractionSource() }
 
-    CompositionLocalProvider(LocalFocusRingShape provides shape) {
-        Box(
-            modifier = modifier
-                .defaultMinSize(
-                    minWidth = minTouchTarget,
-                    minHeight = minTouchTarget,
-                )
-                .minimumInteractiveComponentSize()
-                .linkpointFocusRingIndicator(interactionSource, shape = shape)
-                .clip(shape)
-                .background(containerColor, shape)
-                .themedInteractiveState(
-                    interactionSource = interactionSource,
-                    enabled = true,
-                    shape = shape,
-                )
-                .then(
-                    if (resolvedBorder != null) {
-                        Modifier.themedBorder(border = resolvedBorder, shape = shape)
-                    } else {
-                        Modifier
-                    },
-                )
-                .audioToggleable(
-                    value = checked,
-                    interactionSource = interactionSource,
-                    indication = LocalIndication.current,
-                    role = Role.Switch,
-                    sound = { null },
-                    onValueChange = { _ -> onToggle() },
-                )
-                .semantics(mergeDescendants = true) {
-                    contentDescription = contentDescriptionText
-                    stateDescription = stateDescriptionText
-                },
-            contentAlignment = Alignment.Center,
-        ) {
+    ThemedSurface(
+        checked = checked,
+        onCheckedChange = { _ -> onToggle() },
+        role = ThemedSurfaceRole.TILE,
+        shape = shape,
+        containerColor = containerColor,
+        contentColor = iconTint,
+        border = resolvedBorder,
+        useDefaultBorder = false,
+        playInteractionSound = false,
+        semanticRole = Role.Switch,
+        modifier = modifier
+            .defaultMinSize(
+                minWidth = minTouchTarget,
+                minHeight = minTouchTarget,
+            )
+            .semantics(mergeDescendants = true) {
+                contentDescription = contentDescriptionText
+                stateDescription = stateDescriptionText
+            },
+    ) {
+        Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = iconTint,
+                tint = LocalContentColor.current,
                 modifier = Modifier.size(20.dp),
             )
         }

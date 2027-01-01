@@ -191,6 +191,7 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
             deviceTier = deviceTier,
             maxTextureAnisotropy = glContext.maxTextureAnisotropy,
             allowGpuMipmapGeneration = caps.allowGpuMipmapGeneration,
+            compressedSrgbCaps = if (es3Pipeline) glContext.compressedSrgbCaps else GlesCompressedSrgbCaps.NONE,
         ).also {
             it.budgetBytes = lastResolvedBudget.gpuTextureBudgetBytes
             it.initFallbacks()
@@ -466,6 +467,10 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     waterReflectionPass?.resetAfterContextLoss()
     waterReflectionPass = null
     reflectionCulling.reset()
+    offscreenPassCoordinator.reset()
+    lastMonoRenderWidth = 0
+    lastMonoRenderHeight = 0
+    lastMonoLinearSceneOutput = false
     lastRetainMouselookHeadForReflections = false
     lastGlesRefractionMapsAllowed = false
     envPasses = null
@@ -1898,6 +1903,10 @@ internal fun GlesWorldRenderer.destroyImpl() {
         activeLocalProbeTexId = 0
         activeLocalProbeUniforms = null
         localProbeCrossFade.reset()
+        offscreenPassCoordinator.reset()
+        lastMonoRenderWidth = 0
+        lastMonoRenderHeight = 0
+        lastMonoLinearSceneOutput = false
         textures?.collectActiveTextureIds = null
         textures?.onBeforeDestroyTexture = null
         textures?.onAssetTextureUploaded = null

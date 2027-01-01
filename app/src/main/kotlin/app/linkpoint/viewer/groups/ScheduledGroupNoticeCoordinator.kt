@@ -91,6 +91,15 @@ class ViewerHostScheduledNoticeAdapter(
     }
 }
 
+/** Outcome of evaluating audio & delivery policy for an offline [ScheduledGroupNotice] reminder. */
+enum class ScheduledGroupNoticeDeliveryResult {
+    SUPPRESSED_DISABLED,
+    SUPPRESSED_BUSY,
+    FOREGROUND_CHIME,
+    BACKGROUND_NOTIFICATION,
+    PERMISSION_DENIED,
+}
+
 /** Result of processing due scheduled group notices. */
 data class ScheduledNoticeDispatchReport(
     val sentCount: Int = 0,
@@ -145,6 +154,9 @@ object ScheduledGroupNoticeCoordinator {
     @Volatile
     internal var notifyInvokerForTest: ((NotificationManager, Int, android.app.Notification) -> Unit)? = null
 
+    @Volatile
+    internal var foregroundChimeInvokerForTest: ((ViewerHost?) -> Unit)? = null
+
     fun store(context: Context): GroupNoticeComposerStore {
         testStoreOverride?.let { return it }
         registeredHost?.groupNoticeComposerStore?.let { return it }
@@ -185,6 +197,7 @@ object ScheduledGroupNoticeCoordinator {
         workEnqueuer = ::enqueueWorkManagerJob
         workCanceller = ::cancelWorkManagerJob
         notifyInvokerForTest = null
+        foregroundChimeInvokerForTest = null
     }
 
     fun registerActiveHost(host: ViewerHost) {
@@ -673,6 +686,46 @@ object ScheduledGroupNoticeCoordinator {
         return currentChannelId
     }
 
+    /**
+     * Evaluates the unified reminder audio & delivery policy for an offline [notice]:
+     * - Suppresses delivery when [isEnabled] is `false` or [isBusy] (Busy / Do Not Disturb) is `true`.
+     * - When [isInForeground] is `true`, plays the foreground UI chime via [playForegroundChime]
+     *   and posts a silent notification (no duplicate OS heads-up chime) if permitted.
+     * - When backgrounded or cold-started, posts an audible notification on the versioned
+     *   `scheduled_group_notices_v<rev>` channel with Privacy Shield redaction intact.
+     */
+    internal fun deliverOfflineReminderNotification(
+        context: Context,
+        notice: ScheduledGroupNotice,
+        isEnabled: Boolean,
+        isBusy: Boolean,
+        isInForeground: Boolean,
+        playForegroundChime: () -> Unit = {},
+    ): ScheduledGroupNoticeDeliveryResult {
+        if (!isEnabled) return ScheduledGroupNoticeDeliveryResult.SUPPRESSED_DISABLED
+        if (isBusy) return ScheduledGroupNoticeDeliveryResult.SUPPRESSED_BUSY
+        if (isInForeground) {
+            playForegroundChime()
+            val _ = postOfflineReminderNotificationInternal(
+                context = context,
+                notice = notice,
+                silent = true,
+            )
+            return ScheduledGroupNoticeDeliveryResult.FOREGROUND_CHIME
+        }
+        return if (
+            postOfflineReminderNotificationInternal(
+                context = context,
+                notice = notice,
+                silent = false,
+            )
+        ) {
+            ScheduledGroupNoticeDeliveryResult.BACKGROUND_NOTIFICATION
+        } else {
+            ScheduledGroupNoticeDeliveryResult.PERMISSION_DENIED
+        }
+    }
+
     internal fun postOfflineReminderNotification(
         context: Context,
         notice: ScheduledGroupNotice,
@@ -683,7 +736,33 @@ object ScheduledGroupNoticeCoordinator {
         val isEnabled = runCatching { prefs?.notifyScheduledGroupNotices ?: true }
             .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
             .getOrDefault(true)
-        if (!isEnabled) return false
+        val appHost = ViewerHostBridge.hostOrNull(context)
+        val isBusy = appHost?.session?.doNotDisturb?.value == true
+        val isInForeground = appHost?.appInForeground?.value == true
+        val result = deliverOfflineReminderNotification(
+            context = context,
+            notice = notice,
+            isEnabled = isEnabled,
+            isBusy = isBusy,
+            isInForeground = isInForeground,
+            playForegroundChime = {
+                val invoker = foregroundChimeInvokerForTest
+                if (invoker != null) {
+                    invoker(appHost)
+                } else {
+                    appHost?.playScheduledGroupNoticeForegroundChime()
+                }
+            },
+        )
+        return result == ScheduledGroupNoticeDeliveryResult.FOREGROUND_CHIME ||
+            result == ScheduledGroupNoticeDeliveryResult.BACKGROUND_NOTIFICATION
+    }
+
+    private fun postOfflineReminderNotificationInternal(
+        context: Context,
+        notice: ScheduledGroupNotice,
+        silent: Boolean,
+    ): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
                 context,
@@ -692,6 +771,9 @@ object ScheduledGroupNoticeCoordinator {
             if (!granted) return false
         }
         val nm = context.getSystemService(NotificationManager::class.java) ?: return false
+        val prefs = runCatching { Prefs(context) }
+            .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
+            .getOrNull()
         val reconcileSoundMismatch = runCatching {
             prefs?.pendingNotificationChannelRestoreReconcile == true
         }.onFailure { throwable ->
@@ -731,6 +813,7 @@ object ScheduledGroupNoticeCoordinator {
             .setSmallIcon(android.R.drawable.ic_menu_my_calendar)
             .setContentTitle(title)
             .setContentText(body)
+            .setSilent(silent)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
             .setContentIntent(contentIntent)

@@ -205,6 +205,7 @@ interface ViewerHostRuntimeApi {
     val chatDrafts: ChatDraftStore
     val mouselookSelfVisibility: MutableStateFlow<MouselookSelfVisibility>
     val reduceMotionEnabled: MutableStateFlow<Boolean>
+    val telemetryPausedOverride: MutableStateFlow<Boolean?>
     val visualComfortSettings: MutableStateFlow<app.linkpoint.core.scene.VisualComfortSettings>
     val visualComfortMode: MutableStateFlow<app.linkpoint.core.scene.VisualComfortMode>
     val crtEffectsEnabled: MutableStateFlow<Boolean>
@@ -799,6 +800,21 @@ internal class ViewerHostRuntime(
                 companionSessionManagerRef?.profileFor(accountScope)?.residentName
             }
         },
+        primaryGroupNotificationRule = { groupId, nowMs ->
+            with(host) {
+                groupNotificationRule(groupId, nowMs)
+            }
+        },
+        primaryIsGroupUntilRelogSnoozed = { groupId ->
+            with(host) {
+                isGroupUntilRelogSnoozed(groupId)
+            }
+        },
+        groupNotificationRulesLoader = { gridScope, nowMs ->
+            with(host) {
+                prefs.loadGroupNotificationRules(gridScope = gridScope, nowMs = nowMs)
+            }
+        },
     )
 
     /** Standalone, project-scoped disk-backed Local Texture store persisted across sessions. */
@@ -1146,6 +1162,9 @@ internal class ViewerHostRuntime(
 
     /** In-app reduced motion preference that suppresses non-essential animations alongside system settings. */
     override val reduceMotionEnabled = MutableStateFlow(prefs.reduceMotionEnabled)
+
+    /** Optional explicit user override for pausing live telemetry (`null` = follow reduced motion). */
+    override val telemetryPausedOverride = MutableStateFlow(prefs.telemetryPausedOverride)
 
     /** Persisted 3D visual comfort shield preset and individual shield switches. */
     override val visualComfortSettings = MutableStateFlow(prefs.visualComfortSettings)

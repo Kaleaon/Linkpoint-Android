@@ -276,11 +276,11 @@ internal fun MoreHubTile(
         shadowElevation = tileElevation,
         applySurfaceTreatment = !hasCustomTileDecor,
         interactionSource = interactionSource,
+        frameModifier = tileDecor,
         modifier =
         modifier
             .defaultMinSize(minHeight = 64.dp)
             .clip(tileShape)
-            .then(tileDecor)
             .semantics {
                 role = Role.Button
                 tile.badgeContentDescription

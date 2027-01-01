@@ -171,6 +171,7 @@ enum class SkinProgressStyle {
     SEGMENTED_BLOCKS,
     SEGMENTED_PILLS,
     CHAMFERED_HUD,
+    STARGATE_CHEVRONS,
     HAIRLINE_RULE,
     SHARP_BLOCK,
     GLASS_SPECULAR,
@@ -1294,9 +1295,10 @@ data class ResolvedLook(
 
     /**
      * Effective [ShadowPolicy] for modal and floating overlay chrome. Flat wireframe
-     * `CardStyle.BOX` / `CardStyle.FLAT` packs and sharp zero-elevation Swiss `CardStyle.RULE`
-     * packs (e.g. `TERMINAL`, `BRUTALIST`, `METRO`, `SWISS`) suppress overlay tonal/drop-shadow
-     * elevation to [ShadowPolicy.NONE].
+     * `CardStyle.BOX` / `CardStyle.FLAT` packs, sharp zero-elevation Swiss `CardStyle.RULE`
+     * packs (e.g. `TERMINAL`, `BRUTALIST`, `METRO`, `SWISS`), and high-contrast rounded
+     * `CardStyle.BEVEL` (`SKEUOMORPH`) suppress overlay tonal/drop-shadow elevation to
+     * [ShadowPolicy.NONE].
      */
     val overlayShadowPolicy: ShadowPolicy
         get() = if (flatOverlayChrome) ShadowPolicy.NONE else shadowPolicy

@@ -1680,4 +1680,36 @@ class LoginTest {
         assertEquals("", parsedStrict.registerUrl)
         assertEquals("", parsedStrict.passwordUrl)
     }
+
+    @Test
+    fun resolveCustomGridWithProbeReturnsProbedMetadataIncludingNickAndEconomy() = runBlocking {
+        val xml = """
+            <gridinfo>
+              <gridnick>kitely</gridnick>
+              <gridname>Kitely</gridname>
+              <login>https://grid.kitely.example:8002/</login>
+              <welcome>https://www.kitely.example/welcome</welcome>
+              <register>https://www.kitely.example/register</register>
+              <help>https://www.kitely.example/help</help>
+              <password>https://www.kitely.example/reset-password</password>
+              <economy>https://www.kitely.example/market</economy>
+            </gridinfo>
+        """.trimIndent()
+        val http = FakeHttp { _, _ -> ok(xml) }
+        val resolved = LoginClient.resolveCustomGridWithProbe(
+            http = http,
+            rawUri = "https://grid.kitely.example:8002",
+        )
+        val probed = resolved.probedInfo!!
+        assertEquals("kitely", probed.gridNick)
+        assertEquals("Kitely", probed.gridName)
+        assertEquals("https://grid.kitely.example:8002/", probed.loginUrl)
+        assertEquals("https://www.kitely.example/welcome", probed.splashUrl)
+        assertEquals("https://www.kitely.example/register", probed.registerUrl)
+        assertEquals("https://www.kitely.example/help", probed.helpUrl)
+        assertEquals("https://www.kitely.example/reset-password", probed.passwordUrl)
+        assertEquals("https://www.kitely.example/market", probed.economyUrl)
+        assertEquals("https://www.kitely.example/market", resolved.grid.helperUri)
+        assertEquals("Kitely", resolved.grid.label)
+    }
 }
