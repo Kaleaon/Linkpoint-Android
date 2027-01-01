@@ -3368,6 +3368,10 @@
     <string name="world_ao_sit_mode_off_summary">Überschreibt Möbel-Sitzposen nie; pausiert den AO beim Sitzen</string>
     <string name="world_ao_sit_mode_smart">Automatisch</string>
     <string name="world_ao_sit_mode_smart_summary">Nutzt AO-Sitzpose auf ungeskripteten Sitzen; weicht geskripteten Möbeln</string>
+    <plurals name="world_build_rez_studio_plan_compat_foliage_unsupported_props">
+        <item quantity="one">%1$d Pflanzenobjekt enthält Prim-spezifische Eigenschaften oder eine Linkset-Verknüpfung, die Simulatoren nicht auf Bäume oder Gras anwenden können, und wird ausgelassen.</item>
+        <item quantity="other">%1$d Pflanzenobjekte enthalten Prim-spezifische Eigenschaften oder eine Linkset-Verknüpfung, die Simulatoren nicht auf Bäume oder Gras anwenden können, und werden ausgelassen.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
         <item quantity="one">%1$d Prim hat Schwebetext, der nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
         <item quantity="other">%1$d Prims haben Schwebetext, der nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>

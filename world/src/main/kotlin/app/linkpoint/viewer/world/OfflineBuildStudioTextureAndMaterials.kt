@@ -19,6 +19,7 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentLightSpec
 import app.linkpoint.core.scene.FilamentQualityLevel
+import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.LIGHT_FAR_CLIP
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.LegacyMaterial
@@ -395,6 +396,15 @@ internal data class BuildStudioFaceDecision(
         get() = shader == WorldRenderOptimization.FilamentFaceShader.HIDDEN
 }
 
+internal fun resolveOfflineStudioFaceAppearance(
+    obj: SimObject,
+    faceIndex: Int,
+): FaceAppearance = if (PCode.isFoliage(obj.pcode)) {
+    FoliageMeshGenerator.defaultFaceAppearance(obj, faceIndex)
+} else {
+    obj.textures?.face(faceIndex) ?: OfflineBuildStudioRenderer.DEFAULT_FACE_APPEARANCE
+}
+
 internal fun resolveBuildStudioFaceDecision(
     faceApp: FaceAppearance,
     textureHasAlpha: Boolean,
@@ -409,8 +419,18 @@ internal fun resolveBuildStudioFaceDecision(
     legacyAlphaMode: LegacyAlphaMode? = null,
     legacyAlphaCutoff: Float = 0f,
     thicknessFactor: Float = 0f,
+    isFoliageCard: Boolean = false,
 ): BuildStudioFaceDecision {
     val effectiveAlpha = (faceApp.color.getOrElse(3) { 1f } * pbrBaseColorAlpha).coerceIn(0f, 1f)
+    val effectivePbrAlphaMode = pbrAlphaMode
+        ?: if (isFoliageCard && legacyAlphaMode == null) AlphaMode.MASK else null
+    val effectivePbrAlphaCutoff = if (pbrAlphaMode != null) {
+        pbrAlphaCutoff
+    } else if (isFoliageCard) {
+        FoliageMeshGenerator.FOLIAGE_ALPHA_CUTOFF
+    } else {
+        pbrAlphaCutoff
+    }
     val resolvedAlpha = AlphaResolver.resolve(
         hud = false,
         isInvisibleTexture = false,
@@ -418,8 +438,8 @@ internal fun resolveBuildStudioFaceDecision(
         isBom = false,
         textureHasAlpha = textureHasAlpha,
         textureFullyTransparent = textureFullyTransparent,
-        pbrAlphaMode = pbrAlphaMode,
-        pbrAlphaCutoff = pbrAlphaCutoff,
+        pbrAlphaMode = effectivePbrAlphaMode,
+        pbrAlphaCutoff = effectivePbrAlphaCutoff,
         legacyAlphaMode = legacyAlphaMode,
         legacyAlphaCutoff = legacyAlphaCutoff,
     )

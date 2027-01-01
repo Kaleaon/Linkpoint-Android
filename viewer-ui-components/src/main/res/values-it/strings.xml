@@ -3495,6 +3495,11 @@
     <string name="world_ao_sit_mode_off_summary">Non sostituisce mai le pose dei mobili; mette in pausa l\'AO quando sei seduto</string>
     <string name="world_ao_sit_mode_smart">Automatico</string>
     <string name="world_ao_sit_mode_smart_summary">Usa la seduta AO su sedie senza script; cede ai mobili scriptati</string>
+    <plurals name="world_build_rez_studio_plan_compat_foliage_unsupported_props">
+        <item quantity="one">%1$d oggetto vegetazione ha proprietà esclusive dei prim o collegamenti linkset che i simulatori non possono applicare ad alberi o erba e verranno omessi.</item>
+        <item quantity="many">%1$d oggetti vegetazione hanno proprietà esclusive dei prim o collegamenti linkset che i simulatori non possono applicare ad alberi o erba e verranno omessi.</item>
+        <item quantity="other">%1$d oggetti vegetazione hanno proprietà esclusive dei prim o collegamenti linkset che i simulatori non possono applicare ad alberi o erba e verranno omessi.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
         <item quantity="one">%1$d prim ha testo fluttuante non sincronizzabile via protocollo e verrà omesso.</item>
         <item quantity="many">%1$d prim hanno testo fluttuante non sincronizzabile via protocollo e verrà omesso.</item>

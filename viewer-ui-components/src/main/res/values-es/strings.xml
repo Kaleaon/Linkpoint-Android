@@ -3495,6 +3495,11 @@
     <string name="world_ao_sit_mode_off_summary">Nunca anula poses de muebles; pausa el AO al sentarse</string>
     <string name="world_ao_sit_mode_smart">Inteligente</string>
     <string name="world_ao_sit_mode_smart_summary">Usa el asiento del AO en sillas sin script; cede ante muebles con script</string>
+    <plurals name="world_build_rez_studio_plan_compat_foliage_unsupported_props">
+        <item quantity="one">%1$d objeto de follaje tiene propiedades exclusivas de prims o vinculación de linkset que los simuladores no pueden aplicar a árboles o césped y se omitirán.</item>
+        <item quantity="many">%1$d objetos de follaje tienen propiedades exclusivas de prims o vinculación de linkset que los simuladores no pueden aplicar a árboles o césped y se omitirán.</item>
+        <item quantity="other">%1$d objetos de follaje tienen propiedades exclusivas de prims o vinculación de linkset que los simuladores no pueden aplicar a árboles o césped y se omitirán.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
         <item quantity="one">%1$d prim tiene texto flotante que no puede sincronizarse por protocolo y se omitirá.</item>
         <item quantity="many">%1$d prims tienen texto flotante que no puede sincronizarse por protocolo y se omitirá.</item>

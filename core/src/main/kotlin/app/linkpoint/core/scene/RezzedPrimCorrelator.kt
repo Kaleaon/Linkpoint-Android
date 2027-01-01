@@ -21,6 +21,7 @@ interface PrimRezSession {
     val objectProperties: StateFlow<Map<UUID, ObjectPropertiesInfo>>
 
     fun rezPrim(preset: PrimPreset, addFlags: Long = 0L): Vec3?
+    fun rezFoliage(pcode: Int, speciesId: Int? = null, addFlags: Long = 0L): Vec3? = null
     fun inspectObject(localId: Long)
     fun deselectObject(localId: Long)
 }
@@ -52,6 +53,17 @@ class RezzedPrimCorrelator(
         addFlags: Long = SimObject.FLAGS_CREATE_SELECTED,
     ): Vec3? = session.rezPrim(preset = preset, addFlags = addFlags)
 
+    /**
+     * Request a new foliage object ([PCode.TREE], [PCode.NEW_TREE], or [PCode.GRASS]) with
+     * [speciesId] and [addFlags] (defaulting to [SimObject.FLAGS_CREATE_SELECTED]) and return the
+     * expected world-space rez target, or `null` if blocked by the session.
+     */
+    fun rezFoliage(
+        pcode: Int,
+        speciesId: Int? = null,
+        addFlags: Long = SimObject.FLAGS_CREATE_SELECTED,
+    ): Vec3? = session.rezFoliage(pcode = pcode, speciesId = speciesId, addFlags = addFlags)
+
     /** Deselect [matched] if it was created selected or inspected during fallback correlation. */
     fun deselectIfNeeded(matched: MatchedRezzedPrim) {
         if (matched.needsDeselect) {
@@ -67,15 +79,41 @@ class RezzedPrimCorrelator(
         knownLocalIds: Set<Long>,
         rezTarget: Vec3,
         preset: PrimPreset,
-    ): MatchedRezzedPrim? {
-        val inspectedLocalIds = HashSet<Long>()
+    ): MatchedRezzedPrim? = awaitNextRezzedObject { props, inspectedLocalIds ->
         findMatchingRezzedPrim(
             knownLocalIds = knownLocalIds,
             rezTarget = rezTarget,
             preset = preset,
-            objectProperties = session.objectProperties.value,
+            objectProperties = props,
             inspectedLocalIds = inspectedLocalIds,
-        )?.let { return it }
+        )
+    }
+
+    /**
+     * Await the next newly rezzed root foliage object matching [rezTarget], [pcode], and
+     * [speciesId] that is not in [knownLocalIds], returning `null` on timeout or disconnect.
+     */
+    suspend fun awaitNextRezzedFoliage(
+        knownLocalIds: Set<Long>,
+        rezTarget: Vec3,
+        pcode: Int,
+        speciesId: Int?,
+    ): MatchedRezzedPrim? = awaitNextRezzedObject { props, inspectedLocalIds ->
+        findMatchingRezzedFoliage(
+            knownLocalIds = knownLocalIds,
+            rezTarget = rezTarget,
+            pcode = pcode,
+            speciesId = speciesId,
+            objectProperties = props,
+            inspectedLocalIds = inspectedLocalIds,
+        )
+    }
+
+    private suspend fun awaitNextRezzedObject(
+        findMatch: (Map<UUID, ObjectPropertiesInfo>, MutableSet<Long>) -> MatchedRezzedPrim?,
+    ): MatchedRezzedPrim? {
+        val inspectedLocalIds = HashSet<Long>()
+        findMatch(session.objectProperties.value, inspectedLocalIds)?.let { return it }
         return try {
             withTimeout(rezObjectTimeoutMs) {
                 var matched: MatchedRezzedPrim? = null
@@ -89,13 +127,7 @@ class RezzedPrimCorrelator(
                     if (connState != ConnectionState.CONNECTED) {
                         true
                     } else {
-                        matched = findMatchingRezzedPrim(
-                            knownLocalIds = knownLocalIds,
-                            rezTarget = rezTarget,
-                            preset = preset,
-                            objectProperties = props,
-                            inspectedLocalIds = inspectedLocalIds,
-                        )
+                        matched = findMatch(props, inspectedLocalIds)
                         matched != null
                     }
                 }
@@ -116,6 +148,43 @@ class RezzedPrimCorrelator(
         preset: PrimPreset,
         objectProperties: Map<UUID, ObjectPropertiesInfo>,
         inspectedLocalIds: MutableSet<Long>,
+    ): MatchedRezzedPrim? = findMatchingRezzedObject(
+        knownLocalIds = knownLocalIds,
+        rezTarget = rezTarget,
+        objectProperties = objectProperties,
+        inspectedLocalIds = inspectedLocalIds,
+        isCandidate = { obj -> obj.pcode == PCode.PRIM },
+        matchesFallback = { obj -> matchesPresetShapeCurve(obj.params, preset) },
+    )
+
+    /**
+     * Inspect current [SceneStore] and [objectProperties] to locate a matching newly rezzed
+     * foliage object ([PCode.TREE], [PCode.NEW_TREE], or [PCode.GRASS]) by foliage kind and
+     * normalized species ID.
+     */
+    fun findMatchingRezzedFoliage(
+        knownLocalIds: Set<Long>,
+        rezTarget: Vec3,
+        pcode: Int,
+        speciesId: Int?,
+        objectProperties: Map<UUID, ObjectPropertiesInfo>,
+        inspectedLocalIds: MutableSet<Long>,
+    ): MatchedRezzedPrim? = findMatchingRezzedObject(
+        knownLocalIds = knownLocalIds,
+        rezTarget = rezTarget,
+        objectProperties = objectProperties,
+        inspectedLocalIds = inspectedLocalIds,
+        isCandidate = { obj -> matchesFoliage(obj, pcode, speciesId) },
+        matchesFallback = { obj -> matchesFoliage(obj, pcode, speciesId) },
+    )
+
+    private fun findMatchingRezzedObject(
+        knownLocalIds: Set<Long>,
+        rezTarget: Vec3,
+        objectProperties: Map<UUID, ObjectPropertiesInfo>,
+        inspectedLocalIds: MutableSet<Long>,
+        isCandidate: (SimObject) -> Boolean,
+        matchesFallback: (SimObject) -> Boolean,
     ): MatchedRezzedPrim? {
         val selfId = session.selfId
         val maxDistSq = matchRadiusMeters * matchRadiusMeters
@@ -128,7 +197,7 @@ class RezzedPrimCorrelator(
 
         session.scene.forEachObject { obj ->
             if (
-                obj.pcode != PCode.PRIM ||
+                !isCandidate(obj) ||
                 obj.parentId != 0L ||
                 obj.attachmentPoint != 0 ||
                 obj.localId in knownLocalIds
@@ -151,7 +220,7 @@ class RezzedPrimCorrelator(
 
             if (knownOwner == null) {
                 val _ = nearbyUnknownOwner.add(obj)
-            } else if (selfId != null && knownOwner == selfId && matchesPresetShapeCurve(obj.params, preset)) {
+            } else if (selfId != null && knownOwner == selfId && matchesFallback(obj)) {
                 if (distSq < bestFallbackDistSq) {
                     bestFallback = obj
                     bestFallbackDistSq = distSq
@@ -184,7 +253,7 @@ class RezzedPrimCorrelator(
                 for (candidate in nearbyUnknownOwner) {
                     val refreshed = session.scene.get(candidate.localId) ?: candidate
                     if (
-                        refreshed.pcode != PCode.PRIM ||
+                        !isCandidate(refreshed) ||
                         refreshed.parentId != 0L ||
                         refreshed.attachmentPoint != 0 ||
                         refreshed.localId in knownLocalIds
@@ -194,7 +263,7 @@ class RezzedPrimCorrelator(
                     val distSq = distanceSquared(refreshed.position, rezTarget)
                     if (distSq > maxDistSq) continue
                     val knownOwner = resolveKnownOwner(refreshed, updatedProps)
-                    if (knownOwner == selfId && matchesPresetShapeCurve(refreshed.params, preset)) {
+                    if (knownOwner == selfId && matchesFallback(refreshed)) {
                         if (distSq < bestAfterInspectDistSq) {
                             bestAfterInspect = refreshed
                             bestAfterInspectDistSq = distSq
@@ -210,6 +279,19 @@ class RezzedPrimCorrelator(
             }
         }
         return null
+    }
+
+    private fun matchesFoliage(
+        obj: SimObject,
+        requestedPcode: Int,
+        requestedSpeciesId: Int?,
+    ): Boolean {
+        if (!PCode.isFoliage(obj.pcode)) return false
+        if (PCode.isGrass(obj.pcode) != PCode.isGrass(requestedPcode)) return false
+        if (requestedSpeciesId == null) return true
+        val expectedSpecies = FoliageMeshGenerator.normalizedSpeciesId(requestedPcode, requestedSpeciesId)
+        val actualSpecies = FoliageMeshGenerator.normalizedSpeciesId(obj.pcode, obj.treeSpecies)
+        return actualSpecies == expectedSpecies
     }
 
     private fun resolveKnownOwner(
