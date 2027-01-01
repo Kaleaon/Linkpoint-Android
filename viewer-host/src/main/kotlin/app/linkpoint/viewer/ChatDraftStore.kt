@@ -80,6 +80,8 @@ class ChatDraftStore(
 
     fun activeKeyFlowCountForTesting(): Int = synchronized(lock) { keyFlows.size }
 
+    fun activeCollectorCountForTesting(key: ChatDraftKey): Int = synchronized(lock) { keyFlows[key]?.activeCollectors ?: 0 }
+
     fun hasActiveAggregateDraftsCollectorsForTesting(): Boolean = synchronized(lock) { draftsCollectorCount > 0 }
 
     fun draftFor(key: ChatDraftKey): String = synchronized(lock) { lru[key].orEmpty() }
