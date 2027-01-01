@@ -158,8 +158,7 @@ viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/AlphaBodyMapSheet.kt::Alp
 viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/InventoryHygieneSheet.kt::InventoryHygieneSheetContent 835
 viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/InventorySharePickerSheet.kt::InventoryPickerBrowserContent 705
 viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/NotecardReaderSheet.kt::NotecardReaderBottomSheet 638
-viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/RoutineBuilderUi.kt::RoutineBuilderSheet 774
-viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt::AutomationRuleEditorSheet 590
+viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/RoutineBuilderUi.kt::RoutineBuilderSheet 758
 viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt::RoutinesAndRulesContent 554
 viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/WornHudPanel.kt::WornHudPanel 708
 viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/components/ParcelAudioBar.kt::ParcelAudioBarContent 519
