@@ -921,6 +921,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "tools/ci/thermal_stability_baseline.json",
             "tools/ci/thermal_stability_baseline_physical.json",
             "tools/ci/verify_thermal_stability_report.py",
+            "tools/ci/capture_gmd_logcat_diagnostics.py",
             *refresh_workflows,
             "tools/ci/report_benchmarks.py",
         ):
@@ -3517,19 +3518,17 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         )
         self.assertIn("app-lint-release", jobs, "Expected dedicated Stage 1b 'app-lint-release' job in reusable-verify.yml")
         self.assertIn("lib-lint-release", jobs, "Expected dedicated Stage 1b 'lib-lint-release' job in reusable-verify.yml")
-        stage1b_needs = ["detect-changes", "app-compile-debug"]
-        stage1b_if = "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped')"
         self.assertEqual(
             jobs["app-lint-release"].get("needs"),
-            stage1b_needs,
+            ["detect-changes", "app-compile-debug"],
         )
         self.assertEqual(
             jobs["lib-lint-release"].get("needs"),
-            stage1b_needs,
+            ["detect-changes", "app-compile-debug"],
         )
         self.assertEqual(
             jobs["app-lint-release"].get("if"),
-            f"${{{{ !cancelled() && needs.detect-changes.result == 'success' && {stage1b_if} && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}}}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}",
         )
         self.assertEqual(
             jobs["lib-lint-release"].get("if"),
@@ -3540,11 +3539,11 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertNotIn("./.github/actions/setup-filament-matc", release_lint_uses)
         self.assertEqual(
             jobs["app-build"].get("needs"),
-            stage1b_needs,
+            ["detect-changes", "app-compile-debug"],
         )
         self.assertEqual(
             jobs["app-build"].get("if"),
-            f"${{{{ !cancelled() && needs.detect-changes.result == 'success' && {stage1b_if} && inputs.assemble_apks && needs.detect-changes.outputs.app_build == 'true' }}}}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && inputs.assemble_apks && needs.detect-changes.outputs.app_build == 'true' }}",
         )
         self.assertEqual(
             jobs["app-instrumentation"].get("needs"),
@@ -4070,6 +4069,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             ("tools/ci/report_pss_soak.py", r"|tools/ci/report_pss_soak\.py$"),
             ("tools/ci/thermal_stability_baseline.json", r"|tools/ci/thermal_stability_baseline\.json$"),
             ("tools/ci/verify_thermal_stability_report.py", r"|tools/ci/verify_thermal_stability_report\.py$"),
+            ("tools/ci/capture_gmd_logcat_diagnostics.py", r"|tools/ci/capture_gmd_logcat_diagnostics\.py$"),
             ("tools/ci/report_benchmarks.py", r"|tools/ci/report_benchmarks\.py$"),
         )
         for rel_path, rule_fragment in blocking_rules:

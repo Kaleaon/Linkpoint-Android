@@ -195,9 +195,9 @@ class ThemedLinkpointAndRegionHealthBadgesComposeRobolectricTest {
                                 "RegionHealthBadge label contrast ${"%.2f".format(labelRatio)} < $expectedTextFloor for ${palette.key}/${pack.key}/hc=$highContrast/$health",
                                 labelRatio >= expectedTextFloor - 0.01,
                             )
-                            if (highContrast || look.chromeProfile == ChromeProfile.BRUTALIST) {
+                            if (highContrast || look.usesWireframeChromePolicy) {
                                 val dotBorder = requireNotNull(style.dotBorder) {
-                                    "RegionHealthBadge dot must have a border in HC/Brutalist for ${pack.key}/hc=$highContrast"
+                                    "RegionHealthBadge dot must have a border in HC/wireframe for ${pack.key}/hc=$highContrast"
                                 }
                                 assertEquals(look.controlBorderWidth, dotBorder.width)
                                 val borderColor = (dotBorder.brush as SolidColor).value
@@ -208,7 +208,7 @@ class ThemedLinkpointAndRegionHealthBadgesComposeRobolectricTest {
                                 )
                             } else {
                                 assertNull(
-                                    "RegionHealthBadge dot stays borderless outside HC/Brutalist for ${pack.key}",
+                                    "RegionHealthBadge dot stays borderless outside HC/wireframe for ${pack.key}",
                                     style.dotBorder,
                                 )
                             }

@@ -34,7 +34,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -451,11 +450,8 @@ private fun McpServerEndpointCard(
             ) {
                 Icon(LinkpointIcons.System.AutomationBot, contentDescription = null, tint = contentCs.primary)
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.settings_mcp_control_center_mcp_server_internet_bridge),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.semantics { heading() },
+                    ThemedSectionTitle(
+                        title = stringResource(R.string.settings_mcp_control_center_mcp_server_internet_bridge),
                     )
                     val statusSummary =
                         when (val st = status) {
@@ -1082,11 +1078,8 @@ private fun McpApprovalTimeoutCard(
         Column(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            Text(
-                text = stringResource(R.string.settings_mcp_control_center_approval_timeout_title),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.semantics { heading() },
+            ThemedSectionTitle(
+                title = stringResource(R.string.settings_mcp_control_center_approval_timeout_title),
             )
             Text(
                 text = stringResource(R.string.settings_mcp_control_center_approval_timeout_summary),
@@ -1125,11 +1118,8 @@ private fun McpPermissionProfilesCard(
         Column(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            Text(
-                text = stringResource(R.string.settings_mcp_control_center_quick_permission_profiles),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.semantics { heading() },
+            ThemedSectionTitle(
+                title = stringResource(R.string.settings_mcp_control_center_quick_permission_profiles),
             )
             Text(
                 text = stringResource(R.string.settings_mcp_control_center_switch_quickly_between_locked_down),
@@ -1305,11 +1295,8 @@ private fun QuickRoutinesMcpCard(host: ViewerHost) {
         Column(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            Text(
-                text = stringResource(R.string.quick_routines_section_title),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.semantics { heading() },
+            ThemedSectionTitle(
+                title = stringResource(R.string.quick_routines_section_title),
             )
             Text(
                 text = stringResource(R.string.quick_routines_mcp_card_summary),
@@ -1347,11 +1334,8 @@ private fun AppFunctionsControlCard(
                     Icon(LinkpointIcons.System.AutomationBot, contentDescription = null, tint = contentCs.primary)
                 },
                 title = {
-                    Text(
-                        text = stringResource(R.string.settings_mcp_appfunctions_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.semantics { heading() },
+                    ThemedSectionTitle(
+                        title = stringResource(R.string.settings_mcp_appfunctions_title),
                     )
                     val syncSummary = when {
                         killEngaged -> pluralStringResource(
@@ -1480,11 +1464,8 @@ private fun ExternalRoutineIntentCard(
         Column(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            Text(
-                text = stringResource(R.string.external_routine_intent_card_title),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.semantics { heading() },
+            ThemedSectionTitle(
+                title = stringResource(R.string.external_routine_intent_card_title),
             )
             Text(
                 text = stringResource(R.string.external_routine_intent_card_summary),
@@ -1693,18 +1674,15 @@ private fun McpKillSwitchCard(
                     tint = if (killEngaged) errorColors.content else contentCs.primary,
                 )
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(
+                    ThemedSectionTitle(
+                        title = stringResource(
                             if (killEngaged) {
                                 R.string.shell_mcp_emergency_kill_switch_engaged
                             } else {
                                 R.string.shell_mcp_agent_safety_kill_switch
                             },
                         ),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (killEngaged) contentCs.onErrorContainer else contentCs.onSurface,
-                        modifier = Modifier.semantics { heading() },
+                        colorOverride = if (killEngaged) contentCs.onErrorContainer else null,
                     )
                     Text(
                         text = stringResource(

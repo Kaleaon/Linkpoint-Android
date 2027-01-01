@@ -845,6 +845,16 @@ class MultiTeleportPssSoakInstrumentationTest {
                                 baseDeviceTier = app.deviceTier,
                             )
                             markStage("teleport-cycle-$cycle-settled")
+                            if (!useGles && localGrid != null) {
+                                // Proactively evict the departed region's textures and meshes from
+                                // Filament after settling in the target region so SwiftShader never
+                                // retains departed regions' native allocations across 10+ teleports,
+                                // while keeping the active target region's assets resident for
+                                // pre-trim and trim-reclamation assertions.
+                                val departedRegion = localGrid.regions[cycle - 1]
+                                filamentRenderer?.evictTextures(departedRegion.primTextureIds)
+                                filamentRenderer?.evictMeshes(departedRegion.meshAssetIds)
+                            }
                         }
                         android.util.Log.i(
                             "PssSoakSuite",

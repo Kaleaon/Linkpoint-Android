@@ -33,6 +33,16 @@ class Materials(
     internal var activeDeviceTier: DeviceTier = deviceTier
     internal var destroyed: Boolean = false
     internal val warmupCoordinator = MaterialVariantWarmupCoordinator()
+    internal var activeWarmupSettings: WarmupSettings? = null
+
+    internal data class WarmupSettings(
+        val handler: Handler?,
+        val ssrEnabled: Boolean,
+        val vsmEnabled: Boolean,
+        val allowShadows: Boolean,
+        val allowSkinning: Boolean,
+        val onVariantWarmed: ((completed: Int, scheduled: Int) -> Unit)?,
+    )
 
     /** Number of background Filament shader variant warmups that have completed. */
     val warmedVariantCount: Int get() = warmupCoordinator.completedCount

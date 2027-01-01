@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.maxAllowedTextureDimension
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
@@ -99,10 +100,12 @@ fun ParcelVenueProfileSheet(
     var justSaved by remember(savedProfileUpdatedAtEpochMs) { mutableStateOf(false) }
     var pendingDeleteProfile by remember { mutableStateOf(false) }
 
-    val matchedPreset = remember(graphicsSnapshot, renderBackendStatus.activeBackend) {
+    val maxAllowedTextureDimension = host.maxAllowedTextureDimension
+    val matchedPreset = remember(graphicsSnapshot, renderBackendStatus.activeBackend, maxAllowedTextureDimension) {
         GraphicsPresetMatching.matchingWorldPreset(
             snapshot = graphicsSnapshot,
             activeBackend = renderBackendStatus.activeBackend,
+            maxAllowedTextureDimension = maxAllowedTextureDimension,
         )
     }
     val graphicsPresetLabel = matchedPreset?.let { stringResource(it.shortLabelRes) }

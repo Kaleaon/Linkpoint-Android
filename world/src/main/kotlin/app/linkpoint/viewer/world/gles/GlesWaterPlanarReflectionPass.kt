@@ -10,6 +10,7 @@ import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.PlanarMirrorMath
 import app.linkpoint.core.scene.ResolvedPlanarMirror
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.CloudShadingTier
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.LocalProbeCullingVolume
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
@@ -1189,6 +1190,7 @@ internal fun GlesWorldRenderer.renderWaterPlanarReflectionPass(
                     allowAurora = false,
                     counters = offscreenFrameCounters,
                     cloudsProgram = if (env.hasActiveClouds) lib[GlesShaderProgramId.SKY_CLOUDS] else null,
+                    cloudShadingTier = CloudShadingTier.LEGACY_SINGLE_TAP,
                 )
             }
             if (effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null) {

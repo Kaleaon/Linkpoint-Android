@@ -218,6 +218,7 @@ internal fun SceneStore.applyAvatarAnimationHelper(
         animationSequences = resolvedSequences,
     )
     serverAvatarAnimations[avatarId] = serverState
+    updateAvatarAnimationCorrelations(avatarId, serverState.animations, cleanSources)
     if (recordHistory) {
         updateRecentAvatarAnimations(avatarId, resolvedSequences, cleanSources, timestampMs)
     }
@@ -286,6 +287,7 @@ internal fun SceneStore.markAvatarAnimationStoppedHelper(avatarId: UUID, animati
         }
     }
     if (updatedServer != null) {
+        pruneStoppedAvatarAnimationCorrelation(avatarId, animationId)
         recomputeAvatarAnimationState(avatarId, updatedServer)
     }
     if (historyChanged) {

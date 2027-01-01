@@ -1,12 +1,14 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.cache.AutoPurgeSummary
 import app.linkpoint.core.cache.BackgroundAssetCacheEngine
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeReason
 import app.linkpoint.core.cache.PurgeResult
+import app.linkpoint.core.cache.collectInactiveEvictionUnits
 import app.linkpoint.core.login.Grid
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -354,10 +356,11 @@ class InactiveGridCacheSweepTest {
             }
         }
 
+        val purgeSummary = AtomicReference<AutoPurgeSummary?>(null)
         val purgeError = AtomicReference<Throwable?>(null)
         val purgeThread = Thread {
             try {
-                val _ = manager.autoPurgeIfNeeded(nowMs = now)
+                purgeSummary.set(manager.autoPurgeIfNeeded(nowMs = now))
             } catch (t: Throwable) {
                 purgeError.set(t)
             }
@@ -376,16 +379,26 @@ class InactiveGridCacheSweepTest {
         // Switch active grid to Aditi while the sweep is mid-flight!
         assertTrue(manager.switchGrid(aditiKey))
 
-        // Resume the sweep and verify Aditi's files were skipped and survived intact while OSgrid was trimmed.
+        // Resume the sweep and verify the stale sweep aborted cleanly on mutationGeneration change.
         hookRelease.countDown()
+        manager.beforeInactiveGridDeleteHook = null
         purgeThread.join(5_000L)
         assertNull(purgeError.get())
+        assertEquals("Concurrent switchGrid must abort in-flight autoPurgeIfNeeded with 0 deletions", 0, purgeSummary.get()?.filesRemoved)
 
         assertTrue("Newly active grid's download file must survive concurrent sweep", aditiDl.exists())
         assertTrue("Newly active grid's streaming file must survive concurrent sweep", aditiStreamFile.exists())
         assertTrue("Newly active grid's texture file must survive concurrent sweep", aditiTex.exists())
         assertTrue(aditiDir.exists())
-        assertFalse("Remaining inactive grid (OSgrid) should be trimmed instead", osgridDl.exists())
+        assertTrue("Aborted sweep must not delete remaining inactive grid files", osgridDl.exists())
+
+        // A subsequent sweep after the switch trims OSgrid while protecting newly active Aditi.
+        val followUp = manager.autoPurgeIfNeeded(nowMs = now, forceSweep = true)
+        assertTrue("Follow-up sweep should trim remaining inactive grid", followUp.filesRemoved > 0)
+        assertTrue("Newly active grid's download file must survive follow-up sweep", aditiDl.exists())
+        assertTrue("Newly active grid's streaming file must survive follow-up sweep", aditiStreamFile.exists())
+        assertTrue("Newly active grid's texture file must survive follow-up sweep", aditiTex.exists())
+        assertFalse("Remaining inactive grid (OSgrid) should be trimmed by follow-up sweep", osgridDl.exists())
     }
 
     @Test
@@ -961,11 +974,12 @@ class InactiveGridCacheSweepTest {
             }
         }
 
+        val purgeSummary = AtomicReference<AutoPurgeSummary?>(null)
         val purgeError = AtomicReference<Throwable?>(null)
         val purgeFinished = AtomicBoolean(false)
         val purgeThread = Thread {
             try {
-                val _ = manager.autoPurgeIfNeeded(nowMs = now)
+                purgeSummary.set(manager.autoPurgeIfNeeded(nowMs = now))
             } catch (t: Throwable) {
                 purgeError.set(t)
             } finally {
@@ -994,12 +1008,21 @@ class InactiveGridCacheSweepTest {
 
         purgeThread.join(5_000L)
         assertNull("Purge thread must not throw", purgeError.get())
+        assertEquals("Stale sweep must abort on mutationGeneration increment with 0 deletions", 0, purgeSummary.get()?.filesRemoved)
 
-        // Newly active grid (Aditi) must be completely protected from eviction.
+        // Newly active grid (Aditi) and remaining inactive grid (OSgrid) both survive the aborted sweep.
         assertTrue("Newly active grid texture must survive mid-walk switchGrid", aditiTex.exists())
         assertTrue("Newly active grid download must survive mid-walk switchGrid", aditiDl.exists())
         assertTrue("Newly active grid atomic HTTP dir must survive mid-walk switchGrid", aditiHttpJournal.exists())
-        assertFalse("Remaining inactive grid (OSgrid) download should be trimmed instead", osgridDl.exists())
+        assertTrue("Aborted sweep must not delete remaining inactive grid files", osgridDl.exists())
+
+        // A subsequent sweep after the switch completes trims OSgrid while protecting newly active Aditi.
+        val followUp = manager.autoPurgeIfNeeded(nowMs = now, forceSweep = true)
+        assertTrue("Follow-up sweep should trim remaining inactive grid", followUp.filesRemoved > 0)
+        assertTrue("Newly active grid texture must survive follow-up sweep", aditiTex.exists())
+        assertTrue("Newly active grid download must survive follow-up sweep", aditiDl.exists())
+        assertTrue("Newly active grid atomic HTTP dir must survive follow-up sweep", aditiHttpJournal.exists())
+        assertFalse("Remaining inactive grid (OSgrid) download should be trimmed by follow-up sweep", osgridDl.exists())
     }
 
     @Test
@@ -1129,6 +1152,300 @@ class InactiveGridCacheSweepTest {
         } finally {
             manager.onCollectInactiveFileHook = null
         }
+    }
+
+    @Test
+    fun directAutoPurgeAbortsOnConcurrentSwitchGridClearBucketAndConfigureLocation() {
+        val baseDir = File(tempRoot, "auto-purge-gen-abort")
+        val relocatedDir = File(tempRoot, "auto-purge-gen-abort-relocated")
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val aditiKey = GridCacheKey.fromGrid(Grid.ADITI)
+        val osgridKey = GridCacheKey.fromGrid(Grid.OSGRID)
+        val now = 90_000_000L
+        val staleTime = now - 120_000L
+
+        val manager = AssetCacheManager(
+            initialRootDir = baseDir,
+            initialTotalLimitBytes = 64L * AssetCacheManager.BYTES_PER_MIB,
+            initialPolicy = DiskSpacePolicy(
+                minFreeDiskBytes = 1024L,
+                highWaterRatio = 0.90f,
+                lowWaterRatio = 0.75f,
+                maxAssetAgeMs = 60_000L,
+                autoPurgeEnabled = true,
+            ),
+            freeSpaceProvider = { 4L * AssetCacheManager.BYTES_PER_GIB },
+            initialGridKey = agniKey,
+        )
+
+        val aditiDir = manager.gridDirectory(aditiKey)
+        val aditiFile = writeFile(File(aditiDir, "${CacheBucket.DOWNLOADS.dirName}/stale.dat"), 4096, staleTime)
+
+        fun runPausedAutoPurgeWithMutation(mutationName: String, mutate: () -> Unit) {
+            val walkEntered = CountDownLatch(1)
+            val walkRelease = CountDownLatch(1)
+            val pausedOnce = AtomicBoolean(false)
+            manager.onCollectInactiveFileHook = { gridKey, _ ->
+                if (gridKey == aditiKey && pausedOnce.compareAndSet(false, true)) {
+                    walkEntered.countDown()
+                    val _ = walkRelease.await(5, TimeUnit.SECONDS)
+                }
+            }
+            val summaryRef = AtomicReference<AutoPurgeSummary?>(null)
+            val errorRef = AtomicReference<Throwable?>(null)
+            val purgeThread = Thread {
+                try {
+                    summaryRef.set(manager.autoPurgeIfNeeded(nowMs = now))
+                } catch (t: Throwable) {
+                    errorRef.set(t)
+                }
+            }
+            purgeThread.start()
+            assertTrue("autoPurgeIfNeeded should pause mid-walk before $mutationName", walkEntered.await(5, TimeUnit.SECONDS))
+            try {
+                mutate()
+            } finally {
+                walkRelease.countDown()
+                manager.onCollectInactiveFileHook = null
+            }
+            purgeThread.join(5_000L)
+            assertNull("$mutationName purge thread must not throw", errorRef.get())
+            assertEquals(
+                "Direct autoPurgeIfNeeded must abort with 0 files removed after $mutationName",
+                0,
+                summaryRef.get()?.filesRemoved,
+            )
+            assertTrue("Inactive grid file must survive aborted autoPurgeIfNeeded ($mutationName)", aditiFile.exists())
+        }
+
+        runPausedAutoPurgeWithMutation("switchGrid") {
+            assertTrue(manager.switchGrid(osgridKey))
+        }
+        runPausedAutoPurgeWithMutation("clearBucket") {
+            manager.clearBucket(CacheBucket.SOUNDS)
+        }
+        runPausedAutoPurgeWithMutation("configureLocation") {
+            val result = manager.configureLocation(
+                newRootDir = relocatedDir,
+                isExternal = true,
+                clearOldLocation = false,
+            )
+            assertTrue(result.changed)
+        }
+    }
+
+    @Test
+    fun staleAgeSweepReChecksTimestampsUnderMutationLockAndProtectsAbaReactivatedFiles() {
+        val baseDir = File(tempRoot, "timestamp-recheck-and-aba")
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val aditiKey = GridCacheKey.fromGrid(Grid.ADITI)
+        val now = 100_000_000L
+        val staleTime = now - 120_000L
+
+        val manager = AssetCacheManager(
+            initialRootDir = baseDir,
+            initialTotalLimitBytes = 64L * AssetCacheManager.BYTES_PER_MIB,
+            initialPolicy = DiskSpacePolicy(
+                minFreeDiskBytes = 1024L,
+                highWaterRatio = 0.90f,
+                lowWaterRatio = 0.75f,
+                maxAssetAgeMs = 60_000L,
+                autoPurgeEnabled = true,
+            ),
+            freeSpaceProvider = { 4L * AssetCacheManager.BYTES_PER_GIB },
+            initialGridKey = agniKey,
+        )
+
+        val aditiDir = manager.gridDirectory(aditiKey)
+        val refreshedFile = writeFile(File(aditiDir, "${CacheBucket.DOWNLOADS.dirName}/refreshed.dat"), 2048, staleTime)
+        val stillStaleFile = writeFile(File(aditiDir, "${CacheBucket.TEXTURES.dirName}/still_stale.dat"), 2048, staleTime)
+        val atomicHttpDir = File(aditiDir, "downloads_http")
+        val atomicJournal = writeFile(File(atomicHttpDir, "journal"), 4096, staleTime)
+
+        // 1. Direct timestamp refresh before deleteInactiveUnit acquires mutationLock (no mutationGeneration change).
+        manager.beforeInactiveGridDeleteHook = { _, target ->
+            when (target.absolutePath) {
+                refreshedFile.absolutePath -> assertTrue(refreshedFile.setLastModified(now))
+                atomicHttpDir.absolutePath -> assertTrue(atomicJournal.setLastModified(now))
+            }
+        }
+        try {
+            val summary = manager.autoPurgeIfNeeded(nowMs = now)
+            assertEquals("Only the genuinely stale file should be removed", 1, summary.filesRemoved)
+            assertTrue("Refreshed regular file must survive timestamp re-check", refreshedFile.exists())
+            assertTrue("Refreshed atomic directory must survive timestamp re-check", atomicJournal.exists())
+            assertFalse("Unrefreshed stale file should still be removed", stillStaleFile.exists())
+        } finally {
+            manager.beforeInactiveGridDeleteHook = null
+        }
+
+        // 2. ABA grid reactivation (inactive -> active -> inactive) mid-sweep refreshes a file and aborts the sweep.
+        val abaFile = writeFile(File(aditiDir, "${CacheBucket.DOWNLOADS.dirName}/aba.dat"), 2048, staleTime)
+        val hookEntered = CountDownLatch(1)
+        val hookRelease = CountDownLatch(1)
+        val pausedOnce = AtomicBoolean(false)
+        manager.beforeInactiveGridDeleteHook = { _, target ->
+            if (target.absolutePath == abaFile.absolutePath && pausedOnce.compareAndSet(false, true)) {
+                hookEntered.countDown()
+                val _ = hookRelease.await(5, TimeUnit.SECONDS)
+            }
+        }
+        val summaryRef = AtomicReference<AutoPurgeSummary?>(null)
+        val errorRef = AtomicReference<Throwable?>(null)
+        val purgeThread = Thread {
+            try {
+                summaryRef.set(manager.autoPurgeIfNeeded(nowMs = now))
+            } catch (t: Throwable) {
+                errorRef.set(t)
+            }
+        }
+        purgeThread.start()
+        assertTrue("autoPurgeIfNeeded should pause before deleting abaFile", hookEntered.await(5, TimeUnit.SECONDS))
+        try {
+            assertTrue(manager.switchGrid(aditiKey))
+            assertTrue(abaFile.setLastModified(now))
+            assertTrue(manager.switchGrid(agniKey))
+        } finally {
+            hookRelease.countDown()
+            manager.beforeInactiveGridDeleteHook = null
+        }
+        purgeThread.join(5_000L)
+        assertNull(errorRef.get())
+        assertEquals("ABA reactivation must prevent stale deletion", 0, summaryRef.get()?.filesRemoved)
+        assertTrue("ABA refreshed file must survive", abaFile.exists())
+    }
+
+    @Test
+    fun collectInactiveEvictionUnitsDiscardsPartialStagedUnitsWhenGridActivatesMidScan() {
+        val baseDir = File(tempRoot, "partial-unit-discard")
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val aditiKey = GridCacheKey.fromGrid(Grid.ADITI)
+        val osgridKey = GridCacheKey.fromGrid(Grid.OSGRID)
+        val now = 110_000_000L
+
+        val manager = AssetCacheManager(
+            initialRootDir = baseDir,
+            initialTotalLimitBytes = 64L * AssetCacheManager.BYTES_PER_MIB,
+            freeSpaceProvider = { 4L * AssetCacheManager.BYTES_PER_GIB },
+            initialGridKey = agniKey,
+        )
+
+        val aditiDir = manager.gridDirectory(aditiKey)
+        val _ = writeFile(File(aditiDir, "${CacheBucket.DOWNLOADS.dirName}/a.dat"), 1024, now - 50_000L)
+        val _ = writeFile(File(aditiDir, "${CacheBucket.TEXTURES.dirName}/b.dat"), 1024, now - 40_000L)
+        val _ = writeFile(File(aditiDir, "downloads_http/journal"), 1024, now - 30_000L)
+
+        val osgridDir = manager.gridDirectory(osgridKey)
+        val _ = writeFile(File(osgridDir, "${CacheBucket.DOWNLOADS.dirName}/os.dat"), 2048, now - 20_000L)
+
+        var aditiFilesVisited = 0
+        manager.onCollectInactiveFileHook = { gridKey, _ ->
+            if (gridKey == aditiKey) {
+                aditiFilesVisited++
+                if (aditiFilesVisited == 2) {
+                    assertTrue(manager.switchGrid(aditiKey))
+                }
+            }
+        }
+        try {
+            val gridsRoot = File(baseDir, AssetCacheManager.GRIDS_DIR_NAME)
+            val units = manager.collectInactiveEvictionUnits(
+                gridsRoot = gridsRoot,
+                currentActiveKey = agniKey,
+            )
+            assertTrue("Hook should have visited at least 2 files in Aditi before activation", aditiFilesVisited >= 2)
+            assertTrue(
+                "All partially staged units for newly activated Aditi must be discarded",
+                units.none { it.gridKey == aditiKey },
+            )
+            assertTrue(
+                "Still-inactive OSgrid units should remain collected",
+                units.any { it.gridKey == osgridKey },
+            )
+        } finally {
+            manager.onCollectInactiveFileHook = null
+        }
+    }
+
+    @Test
+    fun configureLocationToLowSpaceVolumeMidSweepReflectsNewVolumeDiskPressure() {
+        val spaciousBaseDir = File(tempRoot, "spacious-volume")
+        val crampedBaseDir = File(tempRoot, "cramped-volume")
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val aditiKey = GridCacheKey.fromGrid(Grid.ADITI)
+        val now = 120_000_000L
+        val staleTime = now - 120_000L
+
+        val manager = AssetCacheManager(
+            initialRootDir = spaciousBaseDir,
+            initialTotalLimitBytes = 64L * AssetCacheManager.BYTES_PER_MIB,
+            initialPolicy = DiskSpacePolicy(
+                minFreeDiskBytes = 1L * AssetCacheManager.BYTES_PER_MIB,
+                highWaterRatio = 0.90f,
+                lowWaterRatio = 0.75f,
+                maxAssetAgeMs = 60_000L,
+                autoPurgeEnabled = true,
+            ),
+            freeSpaceProvider = { dir ->
+                if (dir.absolutePath.startsWith(crampedBaseDir.absolutePath)) {
+                    50_000L
+                } else {
+                    4L * AssetCacheManager.BYTES_PER_GIB
+                }
+            },
+            initialGridKey = agniKey,
+        )
+
+        val aditiDir = manager.gridDirectory(aditiKey)
+        val aditiFile = writeFile(File(aditiDir, "${CacheBucket.DOWNLOADS.dirName}/stale.dat"), 4096, staleTime)
+
+        val walkEntered = CountDownLatch(1)
+        val walkRelease = CountDownLatch(1)
+        val pausedOnce = AtomicBoolean(false)
+        manager.onCollectInactiveFileHook = { gridKey, _ ->
+            if (gridKey == aditiKey && pausedOnce.compareAndSet(false, true)) {
+                walkEntered.countDown()
+                val _ = walkRelease.await(5, TimeUnit.SECONDS)
+            }
+        }
+
+        val summaryRef = AtomicReference<AutoPurgeSummary?>(null)
+        val errorRef = AtomicReference<Throwable?>(null)
+        val purgeThread = Thread {
+            try {
+                summaryRef.set(manager.autoPurgeIfNeeded(nowMs = now))
+            } catch (t: Throwable) {
+                errorRef.set(t)
+            }
+        }
+        purgeThread.start()
+        assertTrue("autoPurgeIfNeeded should pause mid-walk", walkEntered.await(5, TimeUnit.SECONDS))
+        try {
+            val relocated = manager.configureLocation(
+                newRootDir = crampedBaseDir,
+                isExternal = true,
+                clearOldLocation = false,
+            )
+            assertTrue("configureLocation should relocate rootDir", relocated.changed)
+        } finally {
+            walkRelease.countDown()
+            manager.onCollectInactiveFileHook = null
+        }
+
+        purgeThread.join(5_000L)
+        assertNull(errorRef.get())
+        val summary = summaryRef.get()
+        assertNotNull(summary)
+        assertEquals("Relocation mid-sweep must abort with 0 deletions", 0, summary!!.filesRemoved)
+        assertTrue(
+            "Returned diskPressureActive must reflect the relocated low-space volume",
+            summary.diskPressureActive,
+        )
+        assertTrue(
+            "Stored diskPressureState must reflect the relocated low-space volume",
+            manager.isDiskPressureActive(),
+        )
+        assertTrue("Old volume file must survive aborted sweep", aditiFile.exists())
     }
 
     private fun writeFile(file: File, sizeBytes: Int, lastModifiedMs: Long): File {
