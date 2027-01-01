@@ -709,6 +709,7 @@
     <string name="inventory_gift_bundle_nocopy_confirm_body">Dieses Paket enthält nicht kopierbare Objekte, die beim Senden an %1$s dauerhaft aus deinem Inventar entfernt werden.</string>
     <string name="inventory_gift_bundle_nocopy_confirm_title">Nicht kopierbare Übergabe bestätigen</string>
     <string name="inventory_gift_bundle_nocopy_recipient_limit">Nicht kopierbares Objekt enthalten — maximal 1 Empfänger.</string>
+    <string name="inventory_gift_bundle_nocopy_staging_kept_note">Der temporäre Ordner bleibt in deinem Inventar, um nicht kopierbare Objekte bis zum Abschluss der Übertragung zu schützen.</string>
     <string name="inventory_gift_bundle_nocopy_too_many_recipients">Entferne zusätzliche Empfänger oder wähle nicht kopierbare Objekte ab.</string>
     <string name="inventory_gift_bundle_notecard_body_placeholder">Kurze Grußnachricht schreiben…</string>
     <string name="inventory_gift_bundle_notecard_title_default">Geschenknotiz</string>
@@ -722,7 +723,12 @@
     <string name="inventory_gift_bundle_remove_recipient_cd">%1$s entfernen</string>
     <string name="inventory_gift_bundle_result_cancelled">Versand abgebrochen. Der temporäre Ordner wurde behalten.</string>
     <string name="inventory_gift_bundle_result_failed">Versand des Geschenkpakets fehlgeschlagen. Kein temporärer Ordner wurde gelöscht.</string>
+    <string name="inventory_gift_bundle_result_moved_to_trash">Der temporäre Ordner wurde in den Papierkorb verschoben.</string>
     <string name="inventory_gift_bundle_result_partial">An %1$d von %2$d Empfängern gesendet. Der temporäre Ordner wurde zum Wiederholen behalten.</string>
+    <string name="inventory_gift_bundle_result_retained_cleanup_failed">Der temporäre Ordner blieb in deinem Inventar, da er nicht in den Papierkorb verschoben werden konnte.</string>
+    <string name="inventory_gift_bundle_result_retained_local_copy">Der Geschenkordner wurde in deinem Inventar behalten.</string>
+    <string name="inventory_gift_bundle_result_retained_no_trash">Dieses Grid hat keinen Papierkorb-Ordner, daher blieb der temporäre Ordner in deinem Inventar.</string>
+    <string name="inventory_gift_bundle_result_retained_nocopy">Der temporäre Ordner blieb in deinem Inventar, um nicht kopierbare Objekte bis zum Abschluss der Übertragung zu schützen.</string>
     <string name="inventory_gift_bundle_section_items">Objekte &amp; Berechtigungen</string>
     <string name="inventory_gift_bundle_section_package">Geschenkpaket</string>
     <string name="inventory_gift_bundle_section_recipients">Empfänger (%1$d)</string>

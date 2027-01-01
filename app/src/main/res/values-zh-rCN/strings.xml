@@ -669,6 +669,7 @@
     <string name="inventory_gift_bundle_nocopy_confirm_body">此组合包包含不可复制的物品，发送给 %1$s 后将从您的库存中永久移除。</string>
     <string name="inventory_gift_bundle_nocopy_confirm_title">确认发送不可复制礼物</string>
     <string name="inventory_gift_bundle_nocopy_recipient_limit">包含不可复制物品 — 仅限 1 位接收者。</string>
+    <string name="inventory_gift_bundle_nocopy_staging_kept_note">为在传输完成前保护不可复制物品，临时文件夹将保留在您的库存中。</string>
     <string name="inventory_gift_bundle_nocopy_too_many_recipients">请移除多余接收者或取消勾选不可复制物品后再发送。</string>
     <string name="inventory_gift_bundle_notecard_body_placeholder">写一段简短的问候语…</string>
     <string name="inventory_gift_bundle_notecard_title_default">礼物留言</string>
@@ -682,7 +683,12 @@
     <string name="inventory_gift_bundle_remove_recipient_cd">移除 %1$s</string>
     <string name="inventory_gift_bundle_result_cancelled">已取消发送。临时文件夹已保留。</string>
     <string name="inventory_gift_bundle_result_failed">礼物组合包发送失败。未删除临时文件夹。</string>
+    <string name="inventory_gift_bundle_result_moved_to_trash">临时文件夹已移至回收站。</string>
     <string name="inventory_gift_bundle_result_partial">已发送给 %1$d / %2$d 位接收者。临时文件夹已保留以便重试。</string>
+    <string name="inventory_gift_bundle_result_retained_cleanup_failed">由于无法移至回收站，临时文件夹已保留在您的库存中。</string>
+    <string name="inventory_gift_bundle_result_retained_local_copy">礼物文件夹已保留在您的库存中。</string>
+    <string name="inventory_gift_bundle_result_retained_no_trash">此网格没有回收站文件夹，因此临时文件夹已保留在您的库存中。</string>
+    <string name="inventory_gift_bundle_result_retained_nocopy">为在传输完成前保护不可复制物品，临时文件夹将保留在您的库存中。</string>
     <string name="inventory_gift_bundle_section_items">物品与权限</string>
     <string name="inventory_gift_bundle_section_package">礼物包装</string>
     <string name="inventory_gift_bundle_section_recipients">接收者 (%1$d)</string>

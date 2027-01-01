@@ -1094,8 +1094,9 @@ internal suspend fun ViewerSession.shareInventoryTargetsBulkAsyncImpl(
  *
  * Enforces single-recipient delivery whenever any included item or folder descendant lacks
  * owner copy permission, respects RLVa share restrictions, reports per-recipient outcomes,
- * and removes the temporary staging folder only when [GiftBundleDeliveryRequest.keepLocalCopy]
- * is `false` and all deliveries succeeded.
+ * preserves staging folders containing no-copy targets, and moves copyable-only staging folders
+ * to Trash over the simulator UDP circuit when [GiftBundleDeliveryRequest.keepLocalCopy] is
+ * `false` and all deliveries succeeded.
  */
 internal suspend fun ViewerSession.deliverGiftBundleAsyncImpl(
     request: GiftBundleDeliveryRequest,
@@ -1177,13 +1178,15 @@ internal suspend fun ViewerSession.deliverGiftBundleAsyncImpl(
             }
         }
 
-        val hasNoCopyTarget = noCopyItemIds.isNotEmpty() || noCopyFolderIds.isNotEmpty()
-        require(!hasNoCopyTarget || recipients.size == 1) {
+        val hasNoCopyTargetInPreflight = noCopyItemIds.isNotEmpty() || noCopyFolderIds.isNotEmpty()
+        require(!hasNoCopyTargetInPreflight || recipients.size == 1) {
             "Gift bundles containing no-copy items can only be sent to one recipient."
         }
     } finally {
         releaseSubtreePrefetchPinsAndEvict(sharePins)
     }
+
+    val hasNoCopyTarget = noCopyItemIds.isNotEmpty() || noCopyFolderIds.isNotEmpty()
 
     val stagingParentId = request.stagingParentFolderId
         ?: _inventory.value.rootId
@@ -1217,6 +1220,7 @@ internal suspend fun ViewerSession.deliverGiftBundleAsyncImpl(
                 return GiftBundleDeliveryResult(
                     stagingFolderId = createdFolderId,
                     stagingFolderCleanedUp = false,
+                    stagingFolderDisposition = GiftBundleStagingFolderDisposition.RETAINED_ON_FAILURE,
                     assemblyError = firstError,
                 )
             }
@@ -1253,6 +1257,7 @@ internal suspend fun ViewerSession.deliverGiftBundleAsyncImpl(
         return GiftBundleDeliveryResult(
             stagingFolderId = stagingFolderId,
             stagingFolderCleanedUp = false,
+            stagingFolderDisposition = GiftBundleStagingFolderDisposition.RETAINED_ON_FAILURE,
             assemblyError = e.message ?: "Could not assemble gift bundle.",
         )
     }
@@ -1310,7 +1315,17 @@ internal suspend fun ViewerSession.deliverGiftBundleAsyncImpl(
 
     var cleanedUp = false
     var cleanupError: String? = null
-    if (!request.keepLocalCopy && outcomes.isNotEmpty() && outcomes.all { it.succeeded }) {
+    val stagingFolderDisposition: GiftBundleStagingFolderDisposition
+    val allDelivered = outcomes.isNotEmpty() && outcomes.all { it.succeeded }
+    if (!allDelivered) {
+        stagingFolderDisposition = GiftBundleStagingFolderDisposition.RETAINED_ON_FAILURE
+    } else if (request.keepLocalCopy) {
+        stagingFolderDisposition = GiftBundleStagingFolderDisposition.RETAINED_LOCAL_COPY
+    } else if (hasNoCopyTarget) {
+        // Preserve staging folders that held moved no-copy items/folders so an out-of-band
+        // cleanup cannot race ahead of simulator delivery and destroy resident assets.
+        stagingFolderDisposition = GiftBundleStagingFolderDisposition.RETAINED_NO_COPY_PROTECTION
+    } else {
         onProgress(
             GiftBundleDeliveryProgress(
                 phase = GiftBundleDeliveryPhase.CLEANING_UP,
@@ -1318,19 +1333,31 @@ internal suspend fun ViewerSession.deliverGiftBundleAsyncImpl(
                 totalRecipients = recipients.size,
             ),
         )
-        try {
-            removeInventoryFolderAsync(assembledFolderId)
-            cleanedUp = true
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            cleanupError = e.message ?: "Gift delivered, but temporary folder could not be removed."
+        val trashId = trashFolderId()
+        if (trashId == null) {
+            stagingFolderDisposition = GiftBundleStagingFolderDisposition.RETAINED_NO_TRASH
+            cleanupError = "Gift delivered, but this grid has no Trash folder so the staging folder was kept."
+        } else {
+            stagingFolderDisposition = try {
+                trashInventoryFolderViaUdpAsyncImpl(
+                    folderId = assembledFolderId,
+                    trashFolderId = trashId,
+                )
+                cleanedUp = true
+                GiftBundleStagingFolderDisposition.MOVED_TO_TRASH
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                cleanupError = e.message ?: "Gift delivered, but temporary folder could not be moved to Trash."
+                GiftBundleStagingFolderDisposition.RETAINED_ON_FAILURE
+            }
         }
     }
 
     return GiftBundleDeliveryResult(
         stagingFolderId = assembledFolderId,
         stagingFolderCleanedUp = cleanedUp,
+        stagingFolderDisposition = stagingFolderDisposition,
         outcomes = outcomes,
         cleanupError = cleanupError,
     )

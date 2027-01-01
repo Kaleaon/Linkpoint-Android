@@ -27,7 +27,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/DesktopTaskbar.kt::DesktopTaskbar 53
 app/src/main/kotlin/app/linkpoint/viewer/ui/FloaterWindowFrame.kt::FloaterWindowFrame 892
 app/src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailView.kt::GroupDetailView 916
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryContextualActionSheetHost.kt::InventoryContextualActionSheetHost 947
-app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt::InventoryOrganizeDialogsHost 668
+app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt::InventoryOrganizeDialogsHost 663
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt::InventoryScreen 994
 app/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt::LslScriptEditorDialogContent 978
 app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt::MapScreen 1001
