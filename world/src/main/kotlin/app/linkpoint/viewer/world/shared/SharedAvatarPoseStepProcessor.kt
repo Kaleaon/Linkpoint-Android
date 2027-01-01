@@ -393,12 +393,14 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
         val hoverZ = VisualParams.effectiveHoverHeightZ(appState?.hoverHeight?.z ?: 0f, morph.shapeHoverZ)
         val scaleZ = o.scale.z
         val animEpoch = scene.animationEpoch
+        val localPreviewState = o.fullId?.let(scene::localPreviewAnimationState)
+        val localPreviewRevision = localPreviewState?.transportRevision ?: Long.MIN_VALUE
         val workspace = AvatarPoseWorkspace()
         val useWorkspaceAnim = allowCustomAnims && animFetcher != null &&
             (activeAnimIds.isNotEmpty() || activeAnimSequences.isNotEmpty())
         if (useWorkspaceAnim) {
             AvatarRig.writeProceduralLocalRotationsInto(workspace, motion, 0f)
-            stepAnimationsInto(player, activeAnimSequences, 0f, workspace, animEpoch)
+            stepAnimationsInto(player, activeAnimSequences, 0f, workspace, animEpoch, localPreviewState)
         }
         val pose = AvatarRig.computePoseInto(
             workspace = workspace,
@@ -524,6 +526,7 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
             wasPhysicsActive = initialPhysicsActive,
             lastPhysicsStepNanos = if (initialPhysicsActive) nowNanos else Long.MIN_VALUE,
             cachedAnimationEpoch = animEpoch,
+            cachedLocalPreviewRevision = localPreviewRevision,
         )
     } else {
         val revealedFromVisibilityFilter = existing.wasHiddenByVisibilityFilter
@@ -832,6 +835,9 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
 
         val animEpoch = scene.animationEpoch
         val animEpochChanged = animEpoch != existing.cachedAnimationEpoch
+        val localPreviewState = o.fullId?.let(scene::localPreviewAnimationState)
+        val localPreviewRevision = localPreviewState?.transportRevision ?: Long.MIN_VALUE
+        val localPreviewDirty = localPreviewRevision != existing.cachedLocalPreviewRevision
         val poserOverridesDirty = isSelf && poserOverridesVer != existing.cachedPoserOverridesVersion
         val avatarPoserDirty = avatarPoserVer != existing.cachedAvatarPoserOverridesVersion &&
             (hasAvatarPoserForAvatar || existing.hadAvatarPoserOverride)
@@ -843,13 +849,14 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
             motionChanged || morphChanged || hoverChanged || scaleChanged || planeChanged ||
             rotChangedOnSlope || existing.overridesDirty || poserOverridesDirty ||
             avatarPoserDirty || selfLiveFaceDirty || voiceLipSyncDirty ||
-            physicsNeedsRecompute || animEpochChanged ||
+            physicsNeedsRecompute || animEpochChanged || localPreviewDirty ||
             nowNanos - existing.lastSkinNanos >= cadence
 
         if (shouldRecompute) {
             existing.overridesDirty = false
             existing.cachedPhysicsSettingsVersion = physicsVer
             existing.cachedAnimationEpoch = animEpoch
+            existing.cachedLocalPreviewRevision = localPreviewRevision
             if (physicsActive) {
                 if (reenteredFrustum || reenteredSkinRange || unJellyDolled || revealedFromVisibilityFilter || !existing.wasPhysicsActive) {
                     existing.physicsSolver.reset()
@@ -890,6 +897,7 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
                     existing.phaseSeconds,
                     existing.poseWorkspace,
                     animEpoch,
+                    localPreviewState,
                 )
             }
             val (poser, poserPos) = resolveEffectiveBoneOverrides(o.fullId, isSelf, voiceOverrideForAvatar)
@@ -921,9 +929,11 @@ internal fun SharedAvatarPoseCoordinator.stepAnimationsInto(
     nowSec: Float,
     workspace: AvatarPoseWorkspace,
     sequenceEpoch: Long,
+    localPreviewState: app.linkpoint.core.scene.LocalPreviewAnimState? = null,
 ) {
     if (animFetcher == null) return
     player.syncActiveSequenced(animSequences, nowSec, sequenceEpoch = sequenceEpoch)
+    player.syncLocalPreviewState(localPreviewState)
     if (!player.hasTracks()) return
     val _ = player.evaluateInto(nowSec, workspace, resolveAnim)
 }
