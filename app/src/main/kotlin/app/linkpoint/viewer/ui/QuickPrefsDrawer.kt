@@ -199,10 +199,15 @@ fun QuickPrefsDrawer(
         }
     }
 
+    val visiblePinnedControls = QuickPrefsCatalog.visiblePinnedControls(
+        pinnedControls = normalizedLayout.pinnedControls,
+        developerModeEnabled = developerModeEnabled,
+    )
+
     ThemedToolPanel(
         title = stringResource(R.string.world_quick_prefs_panel_title),
         subtitle = if (isEditMode) {
-            pluralStringResource(R.plurals.world_quick_prefs_edit_subtitle, normalizedLayout.pinnedControls.size, normalizedLayout.pinnedControls.size)
+            pluralStringResource(R.plurals.world_quick_prefs_edit_subtitle, visiblePinnedControls.size, visiblePinnedControls.size)
         } else {
             stringResource(R.string.world_quick_prefs_subtitle)
         },
@@ -270,6 +275,7 @@ fun QuickPrefsDrawer(
                 onMoveSectionUp = { sectionId -> host.updateQuickPrefsLayoutSettings { it.moveSectionUp(sectionId) } },
                 onMoveSectionDown = { sectionId -> host.updateQuickPrefsLayoutSettings { it.moveSectionDown(sectionId) } },
                 onToggleSectionHidden = { sectionId -> host.updateQuickPrefsLayoutSettings { it.toggleSectionHidden(sectionId) } },
+                developerModeEnabled = developerModeEnabled,
             )
         } else {
             val visibleSections = normalizedLayout.visibleSectionOrder().filter { sectionId ->
@@ -285,33 +291,19 @@ fun QuickPrefsDrawer(
                     QuickPrefsPhoneClockControl(host = host)
                 }
 
-                if (normalizedLayout.pinnedControls.isNotEmpty()) {
+                if (visiblePinnedControls.isNotEmpty()) {
                     PinnedQuickPrefsSection(
                         host = host,
                         pinnedControls = normalizedLayout.pinnedControls,
+                        developerModeEnabled = developerModeEnabled,
                     )
                     if (visibleSections.isNotEmpty()) {
                         ThemedHorizontalDivider()
                     }
                 }
 
-                if (normalizedLayout.pinnedControls.isEmpty() && visibleSections.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.world_quick_prefs_empty_hidden_hint),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.testTag("quick_prefs_all_hidden_hint"),
-                    )
-                    ThemedButton(
-                        onClick = { isEditMode = true },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("quick_prefs_empty_enter_edit"),
-                    ) {
-                        Text(stringResource(R.string.world_quick_prefs_edit_button))
-                    }
+                if (visiblePinnedControls.isEmpty() && visibleSections.isEmpty()) {
+                    QuickPrefsEmptyHiddenState(onEnterEditMode = { isEditMode = true })
                 }
 
                 visibleSections.forEachIndexed { index, sectionId ->
@@ -1080,6 +1072,26 @@ private fun QuickPrefsLabelsSection(
             },
             modifier = Modifier.testTag("quick_prefs_avatar_group_titles"),
         )
+    }
+}
+
+@Composable
+private fun QuickPrefsEmptyHiddenState(onEnterEditMode: () -> Unit) {
+    Text(
+        text = stringResource(R.string.world_quick_prefs_empty_hidden_hint),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.testTag("quick_prefs_all_hidden_hint"),
+    )
+    ThemedButton(
+        onClick = onEnterEditMode,
+        variant = ThemedButtonVariant.OUTLINED,
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("quick_prefs_empty_enter_edit"),
+    ) {
+        Text(stringResource(R.string.world_quick_prefs_edit_button))
     }
 }
 

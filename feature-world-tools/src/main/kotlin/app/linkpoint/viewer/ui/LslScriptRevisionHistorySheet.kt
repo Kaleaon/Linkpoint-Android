@@ -211,7 +211,7 @@ fun LslScriptRevisionHistoryDialog(
         archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         scrollableBody = false,
         compactHeightScrollAdaptive = true,
-        compactBodyHeaderReserve = 180.dp,
+        compactBodyHeaderReserve = 280.dp,
         closeTestTag = "lsl_history_close_button",
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
@@ -240,9 +240,13 @@ fun LslScriptRevisionHistoryDialog(
                 MovableTwoPaneContainer(
                     useTwoPane = twoColumn,
                     layoutKey = Pair(twoColumn, isUnifiedScroll),
-                    twoPaneModifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false),
+                    twoPaneModifier = if (isUnifiedScroll) {
+                        Modifier.fillMaxWidth()
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                    },
                     stackedModifier = if (isUnifiedScroll) {
                         Modifier.fillMaxWidth()
                     } else {

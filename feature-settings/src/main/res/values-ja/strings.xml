@@ -925,6 +925,13 @@
     <string name="settings_graphics_preset_high_ultra">高〜最高</string>
     <string name="settings_graphics_preset_low_mid">低〜中</string>
     <string name="settings_graphics_preset_mid_high">中〜高</string>
+    <string name="settings_graphics_preset_scope_all">すべて</string>
+    <string name="settings_graphics_preset_scope_avatar_only">アバターのみ</string>
+    <string name="settings_graphics_preset_scope_summary_all">プリセットスライダーとチップでワールド、負荷優先度、アバターの設定をすべてまとめて適用します。</string>
+    <string name="settings_graphics_preset_scope_summary_avatar_only">プリセットスライダーとチップでアバター設定のみを更新し、ワールド品質と負荷優先度は維持します。</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">プリセットスライダーとチップでワールド品質と負荷優先度のみを更新し、カスタムアバター設定を保持します。</string>
+    <string name="settings_graphics_preset_scope_title">プリセット適用範囲</string>
+    <string name="settings_graphics_preset_scope_world_only">ワールドのみ</string>
     <string name="settings_graphics_preset_texture_cap_notice">このデバイスではテクスチャは %1$dpx に制限されたままになります。</string>
     <string name="settings_graphics_preset_ultra">最高</string>
     <string name="settings_graphics_progressive_avatar_summary">自分のアバター、近くの住民、装着品を周囲の風景より優先して読み込みます</string>
@@ -991,6 +998,8 @@
     <string name="settings_graphics_telemetry_verbosity_title">テレメトリの表示詳細</string>
     <string name="settings_graphics_vram_budget_label">GPUテクスチャメモリ (VRAM上限)</string>
     <string name="settings_graphics_vram_budget_summary">デコード済みGPUテクスチャをLRU方式で管理し、モバイル描画を滑らかに保ちます</string>
+    <string name="settings_graphics_world_differs_from_saved_preset">ワールド設定が %1$s プリセットと異なります。</string>
+    <string name="settings_graphics_world_differs_from_tier">ワールド設定が %1$s ティアと異なります。</string>
     <string name="settings_guest_handoff_screen_pinning_summary_off">Androidの画面固定を使わずにLinkpointをゲストモードでロックします。</string>
     <string name="settings_guest_handoff_screen_pinning_summary_on">ゲストモード開始時にAndroidの画面固定を開始し、認証解除時に終了します。</string>
     <string name="settings_guest_handoff_screen_pinning_title">ゲストモード中に画面を固定</string>

@@ -2580,6 +2580,7 @@
     <string name="settings_graphics_badge_governor_conserve">Governor: Conserve</string>
     <string name="settings_graphics_badge_hardware_limit">Hardware limit</string>
     <string name="settings_graphics_badge_high_end_tier">High-End tier</string>
+    <string name="settings_graphics_badge_low_battery">Low battery</string>
     <string name="settings_graphics_badge_thermal_limit">Thermal limit</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">Managed by Android Game Mode (Battery)</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">Managed by system power saver</string>

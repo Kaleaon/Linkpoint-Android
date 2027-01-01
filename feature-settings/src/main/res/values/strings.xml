@@ -932,6 +932,13 @@
     <string name="settings_graphics_preset_high_ultra">High-Ultra</string>
     <string name="settings_graphics_preset_low_mid">Low-Mid</string>
     <string name="settings_graphics_preset_mid_high">Mid-High</string>
+    <string name="settings_graphics_preset_scope_all">All</string>
+    <string name="settings_graphics_preset_scope_avatar_only">Avatar Only</string>
+    <string name="settings_graphics_preset_scope_summary_all">Preset slider and chips apply all world, load priority, and avatar settings together.</string>
+    <string name="settings_graphics_preset_scope_summary_avatar_only">Preset slider and chips update avatar settings only, keeping world quality and load priority unchanged.</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">Preset slider and chips update world quality and load priority only, keeping custom avatar settings.</string>
+    <string name="settings_graphics_preset_scope_title">Preset Apply Scope</string>
+    <string name="settings_graphics_preset_scope_world_only">World Only</string>
     <string name="settings_graphics_preset_texture_cap_notice">Textures remain capped at %1$dpx on this device.</string>
     <string name="settings_graphics_preset_ultra">Ultra</string>
     <string name="settings_graphics_progressive_avatar_summary">Streams your avatar, nearby residents, and worn attachments ahead of world scenery</string>
@@ -999,6 +1006,8 @@
     <string name="settings_graphics_telemetry_verbosity_title">Telemetry verbosity</string>
     <string name="settings_graphics_vram_budget_label">GPU Texture Memory (VRAM Budget)</string>
     <string name="settings_graphics_vram_budget_summary">Caps decoded GPU texture memory with LRU eviction for smooth mobile performance</string>
+    <string name="settings_graphics_world_differs_from_saved_preset">World settings differ from %1$s preset.</string>
+    <string name="settings_graphics_world_differs_from_tier">World settings differ from %1$s tier.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_off">Keeps Linkpoint locked in Guest Mode without invoking Android screen pinning.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_on">Starts Android screen pinning when Guest Mode activates and releases it on verified unlock.</string>
     <string name="settings_guest_handoff_screen_pinning_title">Pin app to screen during Guest Mode</string>

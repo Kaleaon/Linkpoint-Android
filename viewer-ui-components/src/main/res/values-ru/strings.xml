@@ -2766,6 +2766,7 @@
     <string name="settings_graphics_badge_governor_conserve">Регулятор: Экономия</string>
     <string name="settings_graphics_badge_hardware_limit">Аппаратный предел</string>
     <string name="settings_graphics_badge_high_end_tier">Высокий уровень</string>
+    <string name="settings_graphics_badge_low_battery">Низкий заряд</string>
     <string name="settings_graphics_badge_thermal_limit">Тепловой предел</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">Управляется игровым режимом Android (Батарея)</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">Управляется системным режимом энергосбережения</string>
