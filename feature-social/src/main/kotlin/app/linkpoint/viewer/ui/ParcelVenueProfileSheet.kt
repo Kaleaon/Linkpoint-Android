@@ -43,7 +43,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
-import app.linkpoint.viewer.world.WorldRenderOptimization
+import app.linkpoint.viewer.world.GraphicsPresetMatching
 import kotlin.math.roundToInt
 import app.linkpoint.feature.social.R as FeatureSocialR
 
@@ -67,7 +67,9 @@ fun ParcelVenueProfileSheet(
     val miniMapState by host.miniMapState.collectAsStateWithLifecycle()
     val cellularSaverActive by host.cellularDataSaverActive.collectAsStateWithLifecycle()
     val batterySaverActive by host.batterySaverEnabled.collectAsStateWithLifecycle()
-    val powerTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
+    val thermalLimited by host.displayPowerThermalLimited.collectAsStateWithLifecycle(
+        initialValue = host.isDisplayPowerThermalLimited,
+    )
     val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
     val graphicsSnapshot by host.graphicsQualitySnapshot.collectAsStateWithLifecycle()
     val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
@@ -98,7 +100,7 @@ fun ParcelVenueProfileSheet(
     var pendingDeleteProfile by remember { mutableStateOf(false) }
 
     val matchedPreset = remember(graphicsSnapshot, renderBackendStatus.activeBackend) {
-        WorldRenderOptimization.matchingWorldPreset(
+        GraphicsPresetMatching.matchingWorldPreset(
             snapshot = graphicsSnapshot,
             activeBackend = renderBackendStatus.activeBackend,
         )
@@ -139,8 +141,7 @@ fun ParcelVenueProfileSheet(
     )
     val deviceLimitsActive = cellularSaverActive ||
         batterySaverActive ||
-        powerTelemetry.powerState.isThermalProtectionActive ||
-        powerTelemetry.powerState.isThermalPreThrottle ||
+        thermalLimited ||
         deviceTier == DeviceTier.CONSTRAINED
     val canSave = currentLocation?.parcel != null
 

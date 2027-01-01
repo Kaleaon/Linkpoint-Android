@@ -867,7 +867,7 @@ fun PbrScannerDialogHost(
     memoryTrimEvents: StateFlow<ViewerHost.MemoryTrimEvent>? = null,
 ) {
     if (!visible) return
-    CameraTextureCaptureDialog(
+    FeatureWorldToolsHostBridge.modals.CameraTextureCaptureDialog(
         mode = CameraCaptureMode.PBR_MATERIAL,
         maxDimension = maxDimension,
         memoryTrimEvents = memoryTrimEvents,
