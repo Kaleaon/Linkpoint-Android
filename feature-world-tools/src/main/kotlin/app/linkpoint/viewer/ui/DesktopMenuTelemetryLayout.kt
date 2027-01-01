@@ -2,14 +2,12 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.CanonicalLayoutPacks
 
-val DESKTOP_MENU_STARGATE_STRIP_WIDE_WIDTH = 96.dp
-private val DESKTOP_MENU_STARGATE_READOUT_BREAKPOINT = 960.dp
-private val DESKTOP_MENU_STARGATE_MEDIUM_BREAKPOINT = 700.dp
-private val DESKTOP_MENU_STARGATE_STRIP_MIN_BREAKPOINT = 560.dp
-private val DESKTOP_MENU_STARGATE_STRIP_MEDIUM_WIDTH = 76.dp
-private val DESKTOP_MENU_STARGATE_STRIP_COMPACT_WIDTH = 64.dp
-val DESKTOP_MENU_STARGATE_READOUT_MAX_WIDTH = 224.dp
+val DESKTOP_MENU_STARGATE_STRIP_WIDE_WIDTH: Dp
+    get() = CanonicalLayoutPacks.STARGATE_TELEMETRY.desktopMenuStripWideWidth
+val DESKTOP_MENU_STARGATE_READOUT_MAX_WIDTH: Dp
+    get() = CanonicalLayoutPacks.STARGATE_TELEMETRY.desktopMenuReadoutMaxWidth
 private val DESKTOP_MENU_TELEMETRY_WIDE_BREAKPOINT = 960.dp
 private val DESKTOP_MENU_TELEMETRY_MEDIUM_BREAKPOINT = 760.dp
 private val DESKTOP_MENU_TELEMETRY_COMPACT_BREAKPOINT = 640.dp
@@ -46,28 +44,29 @@ fun resolveDesktopMenuStargateTelemetryLayout(
     fontScale: Float = 1f,
     reservedWidth: Dp = 0.dp,
 ): DesktopMenuStargateTelemetryLayout {
+    val telemetry = CanonicalLayoutPacks.STARGATE_TELEMETRY
     val effectiveWidth = ((menuBarWidth.value / fontScale.coerceAtLeast(1f)) - reservedWidth.value)
         .coerceAtLeast(0f)
         .dp
     return when {
-        effectiveWidth >= DESKTOP_MENU_STARGATE_READOUT_BREAKPOINT -> DesktopMenuStargateTelemetryLayout(
+        effectiveWidth >= telemetry.desktopMenuReadoutBreakpoint -> DesktopMenuStargateTelemetryLayout(
             showChevronStrip = true,
             showReadout = true,
-            stripWidth = DESKTOP_MENU_STARGATE_STRIP_WIDE_WIDTH,
-            readoutMaxWidth = DESKTOP_MENU_STARGATE_READOUT_MAX_WIDTH,
+            stripWidth = telemetry.desktopMenuStripWideWidth,
+            readoutMaxWidth = telemetry.desktopMenuReadoutMaxWidth,
         )
 
-        effectiveWidth >= DESKTOP_MENU_STARGATE_MEDIUM_BREAKPOINT -> DesktopMenuStargateTelemetryLayout(
+        effectiveWidth >= telemetry.desktopMenuMediumBreakpoint -> DesktopMenuStargateTelemetryLayout(
             showChevronStrip = true,
             showReadout = false,
-            stripWidth = DESKTOP_MENU_STARGATE_STRIP_MEDIUM_WIDTH,
+            stripWidth = telemetry.desktopMenuStripMediumWidth,
             readoutMaxWidth = 0.dp,
         )
 
-        effectiveWidth >= DESKTOP_MENU_STARGATE_STRIP_MIN_BREAKPOINT -> DesktopMenuStargateTelemetryLayout(
+        effectiveWidth >= telemetry.desktopMenuStripMinBreakpoint -> DesktopMenuStargateTelemetryLayout(
             showChevronStrip = true,
             showReadout = false,
-            stripWidth = DESKTOP_MENU_STARGATE_STRIP_COMPACT_WIDTH,
+            stripWidth = telemetry.desktopMenuStripCompactWidth,
             readoutMaxWidth = 0.dp,
         )
 

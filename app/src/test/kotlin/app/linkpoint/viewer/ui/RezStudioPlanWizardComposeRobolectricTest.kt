@@ -90,6 +90,8 @@ import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.OfflineOutboxError
+import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CompletableDeferred
@@ -98,6 +100,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -627,15 +630,15 @@ class RezStudioPlanWizardComposeRobolectricTest {
         composeRule.onNodeWithTag("rez_studio_plan_compat_warning_1")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains("ModifyMaterialParams", substring = true)
+            .assertTextContains("PBR material editing", substring = true)
         composeRule.onNodeWithTag("rez_studio_plan_compat_warning_2")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains("RenderMaterials", substring = true)
+            .assertTextContains("legacy material editing", substring = true)
         composeRule.onNodeWithTag("rez_studio_plan_compat_warning_3")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains("ObjectMedia", substring = true)
+            .assertTextContains("Shared Media", substring = true)
         composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsEnabled()
     }
 
@@ -2973,6 +2976,139 @@ class RezStudioPlanWizardComposeRobolectricTest {
         assertTrue(
             "Expected connected capacity warning banner to clear once DELETE_REMOTE credits removed prim LI",
             composeRule.onAllNodesWithTag("rez_studio_plan_advisory_li_warning").fetchSemanticsNodes().isEmpty(),
+        )
+    }
+
+    @Test
+    fun offlineQueueStagingFailureRendersInlineErrorWithoutDismissing() {
+        val session = FakeUiRezSession(initialParcel = null)
+        session.state.value = ConnectionState.DISCONNECTED
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-stage-fail", projectName = "Staging Fail Build"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Root",
+                    x = 0f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                ),
+            ),
+            regionName = "Sandbox",
+        )
+        var dismissed = false
+        val statuses = mutableListOf<Pair<String, Boolean>>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = { dismissed = true },
+                    onStatus = { msg, isErr -> statuses += msg to isErr },
+                    initialProject = project,
+                    onQueueOfflineBuild = { _, _, _, _ ->
+                        throw OfflineOutboxBuildStagingException(
+                            reason = OfflineOutboxBuildStagingFailureReason.QUOTA_EXCEEDED,
+                            message = "quota exceeded",
+                        )
+                    },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_queue_offline_button")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            composeRule.onAllNodesWithTag("rez_studio_plan_queue_error").fetchSemanticsNodes().isNotEmpty()
+        }
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_queue_error")
+            .assertIsDisplayed()
+            .assertTextContains("storage limit", substring = true, ignoreCase = true)
+        assertFalse("Dialog must remain open on staging failure", dismissed)
+        assertTrue("Parent onStatus must not receive inline queue staging failure", statuses.isEmpty())
+    }
+
+    @Test
+    fun offlineQueueOutboxErrorRendersInlineWithoutDismissingAndClearsWhenProjectChanges() {
+        val session = FakeUiRezSession(initialParcel = null)
+        session.state.value = ConnectionState.DISCONNECTED
+        val projectA = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-outbox-a", projectName = "Outbox Build A"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "RootA",
+                    x = 0f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                ),
+            ),
+            regionName = "Sandbox",
+        )
+        val projectB = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-outbox-b", projectName = "Outbox Build B"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 2L,
+                    name = "RootB",
+                    x = 0f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                ),
+            ),
+            regionName = "Sandbox",
+        )
+        var activeProject by mutableStateOf(projectA)
+        var dismissed = false
+        val statuses = mutableListOf<Pair<String, Boolean>>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = { dismissed = true },
+                    onStatus = { msg, isErr -> statuses += msg to isErr },
+                    initialProject = activeProject,
+                    onQueueOfflineBuild = { _, _, _, _ ->
+                        OfflineOutboxResult.Error(OfflineOutboxError.QUEUE_FULL, "Queue is full")
+                    },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_queue_offline_button")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            composeRule.onAllNodesWithTag("rez_studio_plan_queue_error").fetchSemanticsNodes().isNotEmpty()
+        }
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_queue_error").assertIsDisplayed()
+        assertFalse("Dialog must remain open on outbox error", dismissed)
+        assertTrue("Parent onStatus must not receive inline outbox error", statuses.isEmpty())
+
+        composeRule.runOnIdle {
+            activeProject = projectB
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "Inline queue error should clear when effectiveProject changes",
+            composeRule.onAllNodesWithTag("rez_studio_plan_queue_error").fetchSemanticsNodes().isEmpty(),
         )
     }
 

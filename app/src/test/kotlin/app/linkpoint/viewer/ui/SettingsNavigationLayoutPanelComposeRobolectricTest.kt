@@ -197,8 +197,19 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
             SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, protectedState),
         )
 
-        // Verify row CustomAccessibilityActions are registered
-        val groupsNode = composeRule.onNodeWithTag("settings_nav_layout_row_groups").fetchSemanticsNode()
+        // Verify row spoken labels and CustomAccessibilityActions are registered
+        val groupsLabel = app.getString(NavDestination.GROUPS.labelRes)
+        val groupsRow = composeRule.onNodeWithTag("settings_nav_layout_row_groups")
+        val _ = groupsRow.assert(
+            SemanticsMatcher.expectValue(
+                SemanticsProperties.ContentDescription,
+                listOf(app.getString(FeatureSettingsR.string.settings_nav_layout_row_title, 6, groupsLabel)),
+            ),
+        )
+        val _ = groupsRow.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, moreHubStatus),
+        )
+        val groupsNode = groupsRow.fetchSemanticsNode()
         val customActions = groupsNode.config.getOrElseNullable(SemanticsActions.CustomActions) { null }
         assertNotNull("Destination row must expose CustomAccessibilityAction entries", customActions)
         assertTrue(
@@ -218,6 +229,15 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
 
         assertEquals(4, host.navigationLayoutSettings.value.destinationOrder.indexOf("groups"))
         assertEquals(5, host.navigationLayoutSettings.value.destinationOrder.indexOf("inventory"))
+        val _ = groupsRow.assert(
+            SemanticsMatcher.expectValue(
+                SemanticsProperties.ContentDescription,
+                listOf(app.getString(FeatureSettingsR.string.settings_nav_layout_row_title, 5, groupsLabel)),
+            ),
+        )
+        val _ = groupsRow.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, moreHubStatus),
+        )
         val _ = composeRule.onNodeWithTag("settings_nav_layout_live_announcement")
             .assertTextContains("Groups", substring = true)
 
@@ -234,6 +254,9 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         val _ = groupsSwap.assert(
             SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, swapSourceState),
         )
+        val _ = groupsRow.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, swapSourceState),
+        )
 
         val outfitsSwap = composeRule.onNodeWithTag("settings_nav_layout_swap_outfits")
         val _ = outfitsSwap.performScrollTo()
@@ -244,10 +267,22 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
 
         assertEquals(4, host.navigationLayoutSettings.value.destinationOrder.indexOf("outfits"))
         assertEquals(6, host.navigationLayoutSettings.value.destinationOrder.indexOf("groups"))
+        val _ = groupsRow.assert(
+            SemanticsMatcher.expectValue(
+                SemanticsProperties.ContentDescription,
+                listOf(app.getString(FeatureSettingsR.string.settings_nav_layout_row_title, 7, groupsLabel)),
+            ),
+        )
+        val _ = groupsRow.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, moreHubStatus),
+        )
         val _ = groupsSwap.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ToggleableState))
         val _ = groupsSwap.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
 
         // Verify Hide/Show toggle on non-protected destination
+        val parcelLabel = app.getString(NavDestination.PARCEL.labelRes)
+        val parcelIndex = host.navigationLayoutSettings.value.destinationOrder.indexOf("parcel")
+        val parcelRow = composeRule.onNodeWithTag("settings_nav_layout_row_parcel")
         val parcelVis = composeRule.onNodeWithTag("settings_nav_layout_visibility_parcel")
         val _ = parcelVis.performScrollTo()
         val _ = parcelVis.assertIsEnabled()
@@ -255,12 +290,34 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         val _ = parcelVis.assert(
             SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, visibleState),
         )
+        val _ = parcelRow.assert(
+            SemanticsMatcher.expectValue(
+                SemanticsProperties.ContentDescription,
+                listOf(app.getString(FeatureSettingsR.string.settings_nav_layout_row_title, parcelIndex + 1, parcelLabel)),
+            ),
+        )
+        val _ = parcelRow.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, moreHubStatus),
+        )
         val _ = parcelVis.performClick()
         composeRule.waitForIdle()
         assertTrue(host.navigationLayoutSettings.value.isHidden("parcel"))
         val _ = parcelVis.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ToggleableState))
         val _ = parcelVis.assert(
             SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, hiddenState),
+        )
+        val _ = parcelRow.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, hiddenState),
+        )
+        val _ = parcelVis.performClick()
+        composeRule.waitForIdle()
+        assertFalse(host.navigationLayoutSettings.value.isHidden("parcel"))
+        val _ = parcelVis.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ToggleableState))
+        val _ = parcelVis.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, visibleState),
+        )
+        val _ = parcelRow.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, moreHubStatus),
         )
 
         // Verify Workflow Preset chip
@@ -1152,6 +1209,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         }
 
         val savedCompactStatus = app.getString(R.string.settings_nav_layout_status_saved_compact_bar)
+        val savedCompactOnlyStatus = app.getString(R.string.settings_nav_layout_status_saved_compact_bar_only)
         val savedWideRailStatus = app.getString(R.string.settings_nav_layout_status_saved_wide_rail)
         val savedMoreHubStatus = app.getString(R.string.settings_nav_layout_status_saved_more_hub)
         val activeWideRailStatus = app.getString(R.string.settings_nav_layout_status_wide_rail)
@@ -1183,6 +1241,25 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("settings_nav_layout_status_groups")
             .performScrollTo()
             .assertTextEquals(savedMoreHubStatus)
+
+        // Switching saved compact slots to 6 puts Inventory in the 6th compact slot only (outside the 5-slot wide rail).
+        val sixSlotsChip = composeRule.onNodeWithTag("settings_nav_layout_compact_slots_6")
+        val _ = sixSlotsChip.performScrollTo()
+        val _ = sixSlotsChip.performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_chat")
+            .performScrollTo()
+            .assertTextEquals(savedCompactStatus)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_map")
+            .performScrollTo()
+            .assertTextEquals(savedCompactStatus)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_inventory")
+            .performScrollTo()
+            .assertTextEquals(savedCompactOnlyStatus)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_groups")
+            .performScrollTo()
+            .assertTextEquals(savedMoreHubStatus)
     }
 
     @Test
@@ -1194,6 +1271,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
 
         val wideRailStatus = app.getString(R.string.settings_nav_layout_status_wide_rail)
         val compactBarStatus = app.getString(R.string.settings_nav_layout_status_compact_bar)
+        val compactBarOnlyStatus = app.getString(R.string.settings_nav_layout_status_compact_bar_only)
         val moreHubStatus = app.getString(R.string.settings_nav_layout_status_more_hub)
         val pivotStatus = app.getString(R.string.settings_nav_layout_status_pivot_bar)
         val pivotOnlyStatus = app.getString(R.string.settings_nav_layout_status_pivot_only)
@@ -1331,6 +1409,29 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
                 .performScrollTo()
                 .assertTextEquals(case.outfitsStatus)
         }
+
+        // At 6 compact slots in COMPACT_BAR mode, slots 1..5 stay in compact & rail while slot 6 (Inventory) is compact-bar-only.
+        composeRule.runOnUiThread {
+            activeChromeMode = RenderedNavChromeMode.COMPACT_BAR
+        }
+        composeRule.waitForIdle()
+        val sixSlotsChip = composeRule.onNodeWithTag("settings_nav_layout_compact_slots_6")
+        val _ = sixSlotsChip.performScrollTo()
+        val _ = sixSlotsChip.performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_chat")
+            .performScrollTo()
+            .assertTextEquals(compactBarStatus)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_map")
+            .performScrollTo()
+            .assertTextEquals(compactBarStatus)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_inventory")
+            .performScrollTo()
+            .assertTextEquals(compactBarOnlyStatus)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_status_groups")
+            .performScrollTo()
+            .assertTextEquals(moreHubStatus)
     }
 
     @Test
@@ -1520,6 +1621,7 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
 
     @Test
     fun boundaryHandoffFallsBackToRowContainerWhenBothMoveButtonsDisable() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.setContent {
             var index by remember { mutableIntStateOf(1) }
             var totalCount by remember { mutableIntStateOf(2) }
@@ -1558,7 +1660,20 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("settings_nav_layout_move_up_groups").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("settings_nav_layout_move_down_groups").assertIsNotEnabled()
-        val _ = composeRule.onNodeWithTag("settings_nav_layout_row_groups").assertIsFocused()
+        val groupsRow = composeRule.onNodeWithTag("settings_nav_layout_row_groups")
+        val _ = groupsRow.assertIsFocused()
+        val _ = groupsRow.assert(
+            SemanticsMatcher.expectValue(
+                SemanticsProperties.ContentDescription,
+                listOf(app.getString(FeatureSettingsR.string.settings_nav_layout_row_title, 1, "Groups")),
+            ),
+        )
+        val _ = groupsRow.assert(
+            SemanticsMatcher.expectValue(
+                SemanticsProperties.StateDescription,
+                app.getString(R.string.settings_nav_layout_status_compact_bar),
+            ),
+        )
     }
 
     @Test

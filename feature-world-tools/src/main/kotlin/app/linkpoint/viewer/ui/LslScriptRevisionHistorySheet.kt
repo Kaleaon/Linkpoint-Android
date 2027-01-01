@@ -85,6 +85,7 @@ fun LslRecoveredDraftBanner(
             .testTag("lsl_recovered_draft_banner"),
         containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -98,14 +99,14 @@ fun LslRecoveredDraftBanner(
                 Icon(
                     imageVector = LinkpointIcons.Nav.History,
                     contentDescription = null,
-                    tint = cs.primary,
+                    tint = contentCs.primary,
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
                     text = "${stringResource(FeatureWorldToolsR.string.world_lsl_script_editor_recovered_draft_title)} · $formattedTime",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Medium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -162,7 +163,6 @@ fun LslScriptRevisionHistoryDialog(
     onRollback: (ScriptRevision) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val density = LocalLinkpointDensity.current
     val look = LocalLinkpointLook.current
@@ -213,6 +213,7 @@ fun LslScriptRevisionHistoryDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
+        val cs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -521,6 +522,7 @@ private fun RevisionRowItem(
             .fillMaxWidth()
             .testTag("lsl_revision_item_$index"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -533,7 +535,7 @@ private fun RevisionRowItem(
                     text = kindLabel,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -541,7 +543,7 @@ private fun RevisionRowItem(
                 Text(
                     text = formattedTime,
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -550,13 +552,13 @@ private fun RevisionRowItem(
             Box(
                 modifier = Modifier
                     .clip(look.badgeShape)
-                    .background(cs.surfaceContainerHigh)
+                    .background(contentCs.surfaceContainerHigh)
                     .padding(horizontal = look.densityTokens.compactSpacing, vertical = 2.dp),
             ) {
                 Text(
                     text = revision.target,
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -567,7 +569,7 @@ private fun RevisionRowItem(
                     Box(
                         modifier = Modifier
                             .clip(look.badgeShape)
-                            .background(cs.themedSubtleContainerTint(ContainerTone.SECONDARY))
+                            .background(contentCs.themedSubtleContainerTint(ContainerTone.SECONDARY))
                             .padding(horizontal = look.densityTokens.compactSpacing, vertical = 2.dp)
                             .testTag("lsl_revision_badge_compiled_$index"),
                     ) {
@@ -590,14 +592,14 @@ private fun RevisionRowItem(
                     Box(
                         modifier = Modifier
                             .clip(look.badgeShape)
-                            .background(cs.themedSubtleContainerTint(ContainerTone.ERROR))
+                            .background(contentCs.themedSubtleContainerTint(ContainerTone.ERROR))
                             .padding(horizontal = look.densityTokens.compactSpacing, vertical = 2.dp)
                             .testTag("lsl_revision_badge_failed_$index"),
                     ) {
                         Text(
                             text = failLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.error,
+                            color = contentCs.error,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

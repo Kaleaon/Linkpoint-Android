@@ -159,9 +159,14 @@ internal object ParcelAudioPlaybackControlLogic {
         connectionState: ConnectionState,
         hasParcelData: Boolean,
         mutedForBackground: Boolean = false,
+        userPaused: Boolean = false,
     ): Boolean {
         if (masterMuted || mutedForBackground) return false
-        if (musicConfigured || mediaConfigured) return true
+        if (musicConfigured || mediaConfigured) {
+            if (!userPaused) return true
+            return allowsParcelStreams(connectionState) ||
+                (reconnectContinuityActive && connectionState != ConnectionState.LOGGING_OUT)
+        }
         if (!wasContinuityActive) return false
         if (reconnectContinuityActive && connectionState != ConnectionState.LOGGING_OUT) {
             return true

@@ -1,14 +1,17 @@
 package app.linkpoint.viewer.ui
 
+import android.os.Looper
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -20,6 +23,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertRangeInfoEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
@@ -56,6 +60,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldStats
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -66,7 +71,14 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @RunWith(RobolectricTestRunner::class)
 class TextureConsoleComposeRobolectricTest {
@@ -641,5 +653,195 @@ class TextureConsoleComposeRobolectricTest {
         assertFalse(shouldStackTextureConsoleRowHeader(availableWidth = 400.dp, effectiveFontScale = 1.49f))
         assertTrue(shouldStackTextureConsoleRowHeader(availableWidth = 359.dp, effectiveFontScale = 1.0f))
         assertTrue(shouldStackTextureConsoleRowHeader(availableWidth = 400.dp, effectiveFontScale = 1.5f))
+    }
+
+    @Test
+    fun hostSheetDoesNotBlockInitialCompositionAndKeepsFrozenStateStableDuringBackgroundRefreshes() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val initialSnapshot = sampleSnapshot()
+        val updatedSnapshot = initialSnapshot.copy(
+            entries = initialSnapshot.entries + TextureConsoleEntry(
+                id = liveAddedId,
+                width = 512,
+                height = 512,
+                targetMaxDimension = 512,
+                streamState = TextureConsoleStreamState.POOLED_FULL,
+                residentGpuBytes = 2L * 1024L * 1024L,
+            ),
+            totalResidentCount = 3,
+            totalTrackedCount = 4,
+        )
+
+        val activeSnapshot = AtomicReference(initialSnapshot)
+        val firstSnapshotEntered = CountDownLatch(1)
+        val releaseFirstSnapshot = CountDownLatch(1)
+        val snapshotCalls = AtomicInteger(0)
+        val calledOnMainThread = AtomicBoolean(false)
+
+        val fakeEngine = Proxy.newProxyInstance(
+            WorldRenderEngine::class.java.classLoader,
+            arrayOf(WorldRenderEngine::class.java),
+        ) { proxy, method, args ->
+            when (method.name) {
+                "textureConsoleSnapshot" -> {
+                    if (Looper.myLooper() == Looper.getMainLooper()) {
+                        calledOnMainThread.set(true)
+                    }
+                    if (snapshotCalls.incrementAndGet() == 1) {
+                        firstSnapshotEntered.countDown()
+                        val _ = releaseFirstSnapshot.await(5, TimeUnit.SECONDS)
+                    }
+                    activeSnapshot.get()
+                }
+
+                "equals" -> proxy === args?.firstOrNull()
+
+                "hashCode" -> System.identityHashCode(proxy)
+
+                "toString" -> "FakeTextureConsoleWorldRenderEngine"
+
+                else -> when (method.returnType) {
+                    java.lang.Boolean.TYPE -> false
+                    java.lang.Integer.TYPE -> 0
+                    java.lang.Long.TYPE -> 0L
+                    java.lang.Float.TYPE -> 0f
+                    java.lang.Double.TYPE -> 0.0
+                    java.lang.Void.TYPE -> Unit
+                    else -> null
+                }
+            }
+        } as WorldRenderEngine
+
+        host.registerActiveRenderEngine(fakeEngine)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("material_design_dark")) {
+                    TextureConsoleHostSheet(
+                        host = host,
+                        onDismiss = {},
+                    )
+                }
+            }
+
+            // Initial composition must complete and render the sheet while the first snapshot call is still blocked.
+            val _ = composeRule.onNodeWithTag("texture_console_sheet").assertIsDisplayed()
+            assertTrue(
+                "Expected background polling to invoke host.textureConsoleSnapshot()",
+                firstSnapshotEntered.await(5, TimeUnit.SECONDS),
+            )
+            assertFalse(
+                "Expected textureConsoleSnapshot() to run off the main thread",
+                calledOnMainThread.get(),
+            )
+
+            releaseFirstSnapshot.countDown()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodes(hasTestTag("texture_console_row_$fullId"))
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+            val _ = composeRule.onNodeWithTag("texture_console_row_$fullId").assertIsDisplayed()
+
+            // Freeze and update the backing snapshot; frozen state must stay stable across poll intervals and eviction.
+            composeRule.onNodeWithTag("texture_console_freeze_button").performClick()
+            composeRule.waitForIdle()
+            activeSnapshot.set(updatedSnapshot)
+            composeRule.onNodeWithTag("texture_console_evict_$fullId").performClick()
+            Thread.sleep(TEXTURE_CONSOLE_POLL_INTERVAL_MS + 150L)
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("texture_console_row_$fullId").assertIsDisplayed()
+            composeRule.onNodeWithTag("texture_console_row_$liveAddedId").assertDoesNotExist()
+            assertFalse(
+                "Expected all textureConsoleSnapshot() calls to stay off the main thread",
+                calledOnMainThread.get(),
+            )
+        } finally {
+            releaseFirstSnapshot.countDown()
+            host.unregisterActiveRenderEngine(fakeEngine)
+        }
+    }
+
+    @Test
+    fun vramMeterExposesProgressBarRangeInfoAndLocalizedSeverityBadgeAcrossTiers() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val expectedCd = app.getString(FeatureWorldToolsR.string.texture_console_vram_bar_cd)
+        val normalLabel = app.getString(FeatureWorldToolsR.string.texture_console_vram_tier_normal)
+        val warningLabel = app.getString(FeatureWorldToolsR.string.texture_console_vram_tier_warning)
+        val criticalLabel = app.getString(FeatureWorldToolsR.string.texture_console_vram_tier_critical)
+
+        var trackedGpuMb by mutableIntStateOf(100)
+        var vramBudgetMb by mutableIntStateOf(256)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("material_design_dark")) {
+                TextureConsoleSheet(
+                    snapshot = sampleSnapshot(),
+                    trackedGpuMb = trackedGpuMb,
+                    vramBudgetMb = vramBudgetMb,
+                    assetTelemetry = null,
+                    streamerStats = null,
+                    isFrozen = false,
+                    onToggleFreeze = {},
+                    onEvictTexture = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Normal tier (< 60%)
+        val normalBar = composeRule.onNodeWithTag("texture_console_vram_bar")
+        val _ = normalBar
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals(expectedCd)
+            .assertRangeInfoEquals(ProgressBarRangeInfo(current = 100f / 256f, range = 0f..1f))
+        val normalState = normalBar.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
+        assertTrue("Expected Normal tier in stateDescription, got: $normalState", normalState?.contains(normalLabel) == true)
+        val _ = composeRule.onNodeWithTag("texture_console_vram_tier_badge")
+            .assertIsDisplayed()
+            .assertTextContains(normalLabel)
+
+        // Warning tier (>= 60%, < 85%)
+        composeRule.runOnUiThread { trackedGpuMb = 184 }
+        composeRule.waitForIdle()
+
+        val warningBar = composeRule.onNodeWithTag("texture_console_vram_bar")
+        val _ = warningBar
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals(expectedCd)
+            .assertRangeInfoEquals(ProgressBarRangeInfo(current = 184f / 256f, range = 0f..1f))
+        val warningState = warningBar.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
+        assertTrue("Expected Warning tier in stateDescription, got: $warningState", warningState?.contains(warningLabel) == true)
+        val _ = composeRule.onNodeWithTag("texture_console_vram_tier_badge")
+            .assertIsDisplayed()
+            .assertTextContains(warningLabel)
+
+        // Critical tier (>= 85%)
+        composeRule.runOnUiThread { trackedGpuMb = 224 }
+        composeRule.waitForIdle()
+
+        val criticalBar = composeRule.onNodeWithTag("texture_console_vram_bar")
+        val _ = criticalBar
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals(expectedCd)
+            .assertRangeInfoEquals(ProgressBarRangeInfo(current = 224f / 256f, range = 0f..1f))
+        val criticalState = criticalBar.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
+        assertTrue("Expected Critical tier in stateDescription, got: $criticalState", criticalState?.contains(criticalLabel) == true)
+        val _ = composeRule.onNodeWithTag("texture_console_vram_tier_badge")
+            .assertIsDisplayed()
+            .assertTextContains(criticalLabel)
+
+        // Zero budget clamps safely to 0f without NaN
+        composeRule.runOnUiThread { vramBudgetMb = 0 }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("texture_console_vram_bar")
+            .assertIsDisplayed()
+            .assertRangeInfoEquals(ProgressBarRangeInfo(current = 0f, range = 0f..1f))
+        val _ = composeRule.onNodeWithTag("texture_console_vram_tier_badge")
+            .assertIsDisplayed()
+            .assertTextContains(normalLabel)
     }
 }

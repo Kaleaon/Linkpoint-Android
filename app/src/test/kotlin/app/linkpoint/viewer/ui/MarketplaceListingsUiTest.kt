@@ -12,6 +12,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -37,8 +40,10 @@ import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -49,6 +54,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 @RunWith(RobolectricTestRunner::class)
 class MarketplaceListingsUiTest {
@@ -855,5 +861,121 @@ class MarketplaceListingsUiTest {
         }
         assertEquals(0, httpCalls)
         composeRule.onNodeWithText("RAW_SIM_TIMEOUT_SECRET", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `MarketplaceListingsView exposes entity-qualified semantics without duplicate text on all repeating row actions`() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val activeStockFolderId = UUID.fromString("00000000-0000-4000-8000-000000000401")
+        val activeStockVersionId = UUID.fromString("00000000-0000-4000-8000-000000000402")
+        val activeStockSubId = UUID.fromString("00000000-0000-4000-8000-000000000403")
+        val blankDraftFolderId = UUID.fromString("00000000-0000-4000-8000-000000000501")
+        val blankDraftVersionId = UUID.fromString("00000000-0000-4000-8000-000000000502")
+        val baseInv = sampleInventoryState()
+        val inv = baseInv.copy(
+            folders = linkedMapOf<UUID, InventoryFolder>().apply {
+                putAll(baseInv.folders)
+                put(activeStockFolderId, InventoryFolder(activeStockFolderId, mktRootId, "Summer Dress", -1, 1))
+                put(activeStockVersionId, InventoryFolder(activeStockVersionId, activeStockFolderId, "v1.0", ViewerSession.FT_MARKETPLACE_VERSION, 1))
+                put(activeStockSubId, InventoryFolder(activeStockSubId, activeStockVersionId, "Stock", ViewerSession.FT_MARKETPLACE_STOCK, 1))
+                put(blankDraftFolderId, InventoryFolder(blankDraftFolderId, mktRootId, "   ", -1, 1))
+                put(blankDraftVersionId, InventoryFolder(blankDraftVersionId, blankDraftFolderId, "v1.0", ViewerSession.FT_MARKETPLACE_VERSION, 1))
+            },
+            loaded = baseInv.loaded + setOf(activeStockFolderId, activeStockVersionId, activeStockSubId, blankDraftFolderId),
+        )
+        val listings = listOf(
+            MarketplaceListing(
+                listingId = 2849901,
+                listingUuid = activeStockFolderId,
+                versionFolderUuid = activeStockVersionId,
+                isListed = true,
+                editUrl = "https://marketplace.secondlife.com/merchants/store/products/2849901/edit",
+                countOnHand = 5,
+                title = "Summer Dress",
+            ),
+            MarketplaceListing(
+                listingId = 2849218,
+                listingUuid = katanaFolderId,
+                versionFolderUuid = katanaVersionId,
+                isListed = false,
+                editUrl = "https://marketplace.secondlife.com/merchants/store/products/2849218/edit",
+                countOnHand = 3,
+                title = "Neon Katana (No-Copy)",
+            ),
+        )
+
+        setSessionField(host.session, "_inventory", inv)
+        setSessionField(
+            host.session,
+            "_gridCapabilityProfile",
+            GridCapabilityProfile(
+                platform = GridPlatform.SECOND_LIFE,
+                capabilities = mapOf(Caps.CAP_DIRECT_DELIVERY to "https://sim.agni.lindenlab.com/cap/dd"),
+            ),
+        )
+        setSessionField(
+            host.session,
+            "_marketplaceListings",
+            MarketplaceListingsState(
+                merchantStatus = MarketplaceMerchantStatus.MERCHANT,
+                listings = listings,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val snack = remember { SnackbarHostState() }
+                val scope = rememberCoroutineScope()
+                MarketplaceListingsView(
+                    host = host,
+                    inv = inv,
+                    isConnected = false,
+                    searchQuery = "",
+                    onSearchQueryChange = {},
+                    uiScope = scope,
+                    snack = snack,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val unlistLabel = app.getString(FeatureInventoryR.string.inventory_marketplace_action_unlist)
+        val activateLabel = app.getString(FeatureInventoryR.string.inventory_marketplace_action_activate)
+        val syncStockLabel = app.getString(FeatureInventoryR.string.inventory_marketplace_action_sync_stock)
+        val webLabel = app.getString(ViewerResourceBridge.stringResByName("inventory_marketplace_action_web", "Web"))
+        val associateLabel = app.getString(FeatureInventoryR.string.inventory_marketplace_action_associate)
+
+        fun assertEntityButtonSemantics(tag: String, actionLabel: String, entityName: String) {
+            val node = composeRule.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode()
+            val expectedCd = AccessibleControlsDefaults.formatEntityActionLabel(actionLabel, entityName)
+            assertEquals(listOf(expectedCd), node.config.getOrNull(SemanticsProperties.ContentDescription))
+            assertTrue("Accessible name '$expectedCd' must start with '$actionLabel'", expectedCd.startsWith(actionLabel))
+            assertEquals(Role.Button, node.config.getOrNull(SemanticsProperties.Role))
+            assertTrue(
+                "Migrated button $tag should not duplicate child text in semantics",
+                node.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty(),
+            )
+        }
+
+        // ACTIVE row: Unlist, Sync Stock, Web
+        val _ = composeRule.onNodeWithTag("marketplace_filter_active").performClick()
+        composeRule.waitForIdle()
+        assertEntityButtonSemantics("marketplace_unlist_listing_2849901", unlistLabel, "Summer Dress")
+        assertEntityButtonSemantics("marketplace_sync_stock_listing_2849901", syncStockLabel, "Summer Dress")
+        assertEntityButtonSemantics("marketplace_web_listing_2849901", webLabel, "Summer Dress")
+
+        // INACTIVE row: Activate, Sync Stock, Web
+        val _ = composeRule.onNodeWithTag("marketplace_filter_inactive").performClick()
+        composeRule.waitForIdle()
+        assertEntityButtonSemantics("marketplace_activate_listing_2849218", activateLabel, "Neon Katana (No-Copy)")
+        assertEntityButtonSemantics("marketplace_sync_stock_listing_2849218", syncStockLabel, "Neon Katana (No-Copy)")
+        assertEntityButtonSemantics("marketplace_web_listing_2849218", webLabel, "Neon Katana (No-Copy)")
+
+        // UNASSOCIATED rows: named folder and blank-name fallback
+        val _ = composeRule.onNodeWithTag("marketplace_filter_unassociated").performClick()
+        composeRule.waitForIdle()
+        assertEntityButtonSemantics("marketplace_associate_folder_$draftFolderId", associateLabel, "Mesh Loft Skybox Draft")
+        assertEntityButtonSemantics("marketplace_associate_folder_$blankDraftFolderId", associateLabel, "   ")
     }
 }
