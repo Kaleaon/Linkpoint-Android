@@ -33,6 +33,7 @@ import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
@@ -251,7 +252,7 @@ fun AssetUploadFilePickerControls(
                             .testTag("upload_pick_photo_btn"),
                     ) {
                         Icon(LinkpointIcons.Media.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(FeatureWorldToolsR.string.commerce_mesh_upload_photo_picker))
                     }
                     ThemedButton(
@@ -262,7 +263,7 @@ fun AssetUploadFilePickerControls(
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(FeatureWorldToolsR.string.upload_capture_camera))
                     }
                 }
@@ -275,7 +276,7 @@ fun AssetUploadFilePickerControls(
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(FeatureWorldToolsR.string.commerce_mesh_upload_files_tga_j2k))
                 }
             }
