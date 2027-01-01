@@ -343,7 +343,7 @@ internal fun SpendGuardrailsConfigDialog(
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(LinkpointIcons.System.PermissionsShield, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-        title = { Text(stringResource(R.string.transactions_guardrails_title)) },
+        title = stringResource(R.string.transactions_guardrails_title),
         text = {
             val contentCs = MaterialTheme.colorScheme
             // No inner verticalScroll: ThemedAlertDialog's body already
