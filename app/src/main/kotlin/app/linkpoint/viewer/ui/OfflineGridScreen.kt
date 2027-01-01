@@ -356,7 +356,7 @@ fun OfflineGridScreen(
                                         variant = ThemedButtonVariant.OUTLINED,
                                     ) {
                                         Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(4.dp))
+                                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                         Text(stringResource(R.string.offline_grid_assets_refresh))
                                     }
                                 },
@@ -777,7 +777,7 @@ private fun OfflineGridAccountPanel(
                 .testTag("offline_grid_create_account_button"),
         ) {
             Icon(LinkpointIcons.Avatar.AddFriend, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
             Text(stringResource(R.string.offline_grid_create_account_btn))
         }
         accountNotice?.let { msg ->
@@ -824,7 +824,7 @@ private fun OfflineGridAccountPanel(
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Icon(LinkpointIcons.System.AuthKey, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                             Text(stringResource(R.string.offline_grid_reset_password_btn))
                         }
                     },

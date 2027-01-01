@@ -339,7 +339,7 @@ fun LinkManagerResultBanner(
                                     )
                                 },
                             )
-                            Spacer(modifier = Modifier.size(4.dp))
+                            Spacer(modifier = Modifier.size(LocalLinkpointDensity.current.microSpacing))
                             Icon(
                                 imageVector = if (detailsExpanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                                 contentDescription = null,
@@ -568,7 +568,7 @@ fun FindLinkRow(
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
-                    Spacer(modifier = Modifier.size(4.dp))
+                    Spacer(modifier = Modifier.size(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(FeatureInventoryR.string.link_manager_jump))
                 }
             },
@@ -715,7 +715,7 @@ fun BrokenLinkRow(
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
-                        Spacer(modifier = Modifier.size(4.dp))
+                        Spacer(modifier = Modifier.size(LocalLinkpointDensity.current.microSpacing))
                         Text(stringResource(FeatureInventoryR.string.link_manager_replace_source))
                     }
                 },

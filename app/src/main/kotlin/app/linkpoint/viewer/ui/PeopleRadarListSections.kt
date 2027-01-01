@@ -315,7 +315,7 @@ internal fun ColumnScope.RadarObjectListSection(
                         border = objectBorderStyle.border,
                         borderColor = objectBorderStyle.borderColor,
                         accentBarColor = objectBorderStyle.accentBarColor,
-                        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
+                        contentPadding = PaddingValues(),
                     ) {
                         val contentCs = MaterialTheme.colorScheme
                         Column(modifier = Modifier.fillMaxWidth()) {
@@ -977,7 +977,7 @@ private fun RadarAvatarCard(
             border = avatarBorderStyle.border,
             borderColor = avatarBorderStyle.borderColor,
             accentBarColor = avatarBorderStyle.accentBarColor,
-            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
+            contentPadding = PaddingValues(),
         ) {
             val contentCs = MaterialTheme.colorScheme
             val fontScale = currentEffectiveFontScale()

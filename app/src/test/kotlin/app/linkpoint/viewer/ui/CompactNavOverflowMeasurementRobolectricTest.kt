@@ -36,9 +36,11 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -56,6 +58,19 @@ class CompactNavOverflowMeasurementRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    private var previousAnimatorDurationScale: Float? = null
+
+    @Before
+    fun enableOsReducedMotionForIdle() {
+        previousAnimatorDurationScale = ReducedMotionTestHarness.enableOsReducedMotion()
+    }
+
+    @After
+    fun restoreAnimatorDurationScale() {
+        ReducedMotionTestHarness.restoreOsReducedMotion(previousAnimatorDurationScale)
+        previousAnimatorDurationScale = null
+    }
 
     private val longCustomCompactItems = listOf(
         NavDestination.WORLD,

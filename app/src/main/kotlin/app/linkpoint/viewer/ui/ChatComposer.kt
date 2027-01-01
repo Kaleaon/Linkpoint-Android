@@ -347,7 +347,7 @@ internal fun Composer(
                 ChatAutoReplaceUndoBanner(
                     edit = autoReplace.pendingUndo,
                     onUndo = autoReplace.onUndo,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                 )
                 smartReplyBanner?.invoke()
                 previewBanner?.invoke()
@@ -359,7 +359,7 @@ internal fun Composer(
                 }
                 ChatComposerAssistStrip(
                     controller = composerAssist,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                 )
                 val isListening = dictationState is DictationState.Listening
                 val dictateStateLabel = if (isListening) {
@@ -459,7 +459,7 @@ internal fun Composer(
                 val composerHorizontalPadding = LocalLinkpointDensity.current.textButtonHorizontalPadding
                 val composerHorizontalSpacing = 6.dp
                 AdaptiveComposerInputBar(
-                    contentPadding = PaddingValues(horizontal = composerHorizontalPadding, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = composerHorizontalPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                     horizontalSpacing = composerHorizontalSpacing,
                     compactWidthThreshold = maxOf(
                         680.dp,

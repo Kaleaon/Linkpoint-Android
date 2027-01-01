@@ -18,26 +18,19 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+_TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
+if _TOOLS_CI_DIR not in sys.path:
+    sys.path.insert(0, _TOOLS_CI_DIR)
+
+from android_res_modules import discover_android_string_res_modules  # noqa: E402
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_RES_DIRS: tuple[Path, ...] = (
-    REPO_ROOT / "app/src/main/res",
-    REPO_ROOT / "wear/src/main/res",
-    REPO_ROOT / "viewer-host/src/main/res",
-    REPO_ROOT / "viewer-theme/src/main/res",
-    REPO_ROOT / "viewer-ui-state/src/main/res",
-    REPO_ROOT / "viewer-ui-components/src/main/res",
-    REPO_ROOT / "feature-build-studio/src/main/res",
-    REPO_ROOT / "feature-settings/src/main/res",
-    REPO_ROOT / "feature-inventory/src/main/res",
-    REPO_ROOT / "feature-social/src/main/res",
-    REPO_ROOT / "feature-world-tools/src/main/res",
-)
 
 
-def resolve_default_res_dirs() -> list[Path]:
-    """Return existing default Android res directories (falling back to all defaults if none exist)."""
-    existing = [res_dir for res_dir in DEFAULT_RES_DIRS if res_dir.is_dir()]
-    return existing if existing else list(DEFAULT_RES_DIRS)
+def resolve_default_res_dirs(repo_root: Path = REPO_ROOT) -> list[Path]:
+    """Return all Gradle module Android res directories with string catalogs."""
+    discovered = [module.res_dir for module in discover_android_string_res_modules(repo_root)]
+    return discovered if discovered else [repo_root / "app/src/main/res"]
 
 # Match opening <resources ...> and closing </resources>
 RESOURCES_OPEN_RE = re.compile(r"<resources(?:\s[^>]*)?>", re.DOTALL)

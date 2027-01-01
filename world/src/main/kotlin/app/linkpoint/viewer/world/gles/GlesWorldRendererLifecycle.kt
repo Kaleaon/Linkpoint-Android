@@ -6,7 +6,6 @@ import android.view.Surface
 import android.view.SurfaceHolder
 import app.linkpoint.core.image.TextureCompressionProfile
 import app.linkpoint.core.scene.ClassicVertexMorphWeights
-import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PlanarUvCacheKey
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.RenderTierPolicy
@@ -19,10 +18,8 @@ import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.VirtualWorldNode
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.WorldRenderOptimization.RenderResolutionProfile
-import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.effectiveWorldLodFactor
 import app.linkpoint.viewer.world.isParcelOverlayActive
-import app.linkpoint.viewer.world.recomputeMemoryBudgetForDeviceTier
 import app.linkpoint.viewer.world.resizeAndSweepGpuGeometryCaches
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
@@ -102,61 +99,6 @@ internal fun GlesWorldRenderer.syncAppliedRenderScaleStats(
     }
 }
 
-internal fun GlesWorldRenderer.dispatchViewportHover(sv: WorldSurfaceView, hoverX: Float, hoverY: Float, viewWidth: Int, viewHeight: Int) {
-    if (isViewportHoverSuppressed()) {
-        clearViewportHover()
-        return
-    }
-    viewportPicker.dispatchViewportHover(
-        hoverX = hoverX,
-        hoverY = hoverY,
-        viewWidth = viewWidth,
-        viewHeight = viewHeight,
-        resolveHudLabel = { localId, hudRootId -> resolveHoverHudLabel(localId, hudRootId) },
-        resolveWorldLabel = { hit -> resolveHoverWorldLabel(hit) },
-        postToMainThread = { action -> sv.post(action) },
-        onHoverTarget = { target ->
-            if (isViewportHoverSuppressed()) {
-                _hoveredWorldTarget.value = null
-                if (attachedSurface === sv) {
-                    sv.clearMouseHoverState(notifyExit = false)
-                }
-                return@dispatchViewportHover
-            }
-            _hoveredWorldTarget.value = target
-            if (attachedSurface === sv) {
-                sv.applyHoverPointerIcon(target?.isInteractive == true)
-            }
-        },
-        isHoverSuppressed = { isViewportHoverSuppressed() },
-    )
-}
-
-internal fun GlesWorldRenderer.resolveHoverHudLabel(localId: Long, hudRootId: Long): String {
-    val prim = session.scene.get(localId)
-    val root = session.scene.get(hudRootId)
-    val primProps = session.objectPropertiesFor(localId, prim?.fullId)
-    val rootProps = session.objectPropertiesFor(hudRootId, root?.fullId)
-    return primProps?.name?.takeIf { it.isNotBlank() }
-        ?: prim?.fullId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
-        ?: rootProps?.name?.takeIf { it.isNotBlank() }
-        ?: root?.fullId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
-        ?: "HUD #$localId"
-}
-
-internal fun GlesWorldRenderer.resolveHoverWorldLabel(hit: PickHit): String {
-    val targetId = hit.fullId ?: hit.obj.fullId
-    return if (hit.isAvatar) {
-        targetId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
-            ?: "Resident"
-    } else {
-        val props = session.objectPropertiesFor(hit.obj.localId, targetId)
-        props?.name?.takeIf { it.isNotBlank() }
-            ?: targetId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
-            ?: "Object #${hit.obj.localId}"
-    }
-}
-
 internal fun GlesWorldRenderer.applySurfaceScaleIfNeeded(holder: SurfaceHolder?) {
     if (holder == null) return
     // A fixed buffer may not get a callback when its View layout changes.
@@ -224,6 +166,11 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
         isEs3 = es3Pipeline,
         maxHardwareAnisotropy = glContext.maxTextureAnisotropy,
     )
+    diffuseTransmissionGpuCache.configureContext(
+        maxTextureSize = glContext.maxTextureSize,
+        isEs3 = es3Pipeline,
+        maxHardwareAnisotropy = glContext.maxTextureAnisotropy,
+    )
     val texCache =
         GlesTextureCache(
             fetcher = textureFetcher,
@@ -253,6 +200,10 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
         newMaxBytes = lastResolvedBudget.gpuSplitSpecularCacheBytes,
     )
     splitSheenGpuCache.resize(
+        newMaxEntries = lastResolvedBudget.gpuSplitSpecularCacheEntries,
+        newMaxBytes = lastResolvedBudget.gpuSplitSpecularCacheBytes,
+    )
+    diffuseTransmissionGpuCache.resize(
         newMaxEntries = lastResolvedBudget.gpuSplitSpecularCacheEntries,
         newMaxBytes = lastResolvedBudget.gpuSplitSpecularCacheBytes,
     )
@@ -360,6 +311,7 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
     splitTransmissionThicknessGpuCache.onBeforeDestroyTexture = onAuxiliaryTextureBeforeDestroy
     splitClearcoatGpuCache.onBeforeDestroyTexture = onAuxiliaryTextureBeforeDestroy
     splitSheenGpuCache.onBeforeDestroyTexture = onAuxiliaryTextureBeforeDestroy
+    diffuseTransmissionGpuCache.onBeforeDestroyTexture = onAuxiliaryTextureBeforeDestroy
     val hud =
         GlesHudPass(
             session = session,
@@ -466,6 +418,7 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     splitTransmissionThicknessGpuCache.onBeforeDestroyTexture = null
     splitClearcoatGpuCache.onBeforeDestroyTexture = null
     splitSheenGpuCache.onBeforeDestroyTexture = null
+    diffuseTransmissionGpuCache.onBeforeDestroyTexture = null
     envPasses?.handleContextLost()
     skyIblManager?.handleContextLost()
     skyIblManager = null
@@ -496,6 +449,7 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     splitTransmissionThicknessGpuCache.resetAfterContextLoss()
     splitClearcoatGpuCache.resetAfterContextLoss()
     splitSheenGpuCache.resetAfterContextLoss()
+    diffuseTransmissionGpuCache.resetAfterContextLoss()
     uniformBuffers.resetAfterContextLoss()
     shaders = null
     glInitialized = false
@@ -942,6 +896,7 @@ internal fun GlesWorldRenderer.computeGpuMemoryBreakdown(
     val splitTransThick: GlesSplitTransmissionThicknessCache? = splitTransmissionThicknessGpuCache
     val splitClearcoat: GlesSplitClearcoatCache? = splitClearcoatGpuCache
     val splitSheen: GlesSplitSheenCache? = splitSheenGpuCache
+    val diffuseTransmission: GlesDiffuseTransmissionCache? = diffuseTransmissionGpuCache
     val ownedGeom: GlesOwnedGeometryTracker? = ownedDrawnGeometryTracker
     val waterPrims: GlesWaterPrimRenderer? = waterPrimRenderer
     val parcelOverlay: GlesParcelOverlayRenderer? = parcelOverlayRenderer
@@ -958,7 +913,8 @@ internal fun GlesWorldRenderer.computeGpuMemoryBreakdown(
         splitSpecularTextureBytes =
         (splitSpec?.estimatedGpuBytes ?: 0L) +
             (splitClearcoat?.estimatedGpuBytes ?: 0L) +
-            (splitSheen?.estimatedGpuBytes ?: 0L),
+            (splitSheen?.estimatedGpuBytes ?: 0L) +
+            (diffuseTransmission?.estimatedGpuBytes ?: 0L),
         splitTransmissionThicknessTextureBytes = splitTransThick?.estimatedGpuBytes ?: 0L,
         environmentTextureBytes = envPasses?.estimatedGpuTextureBytes ?: 0L,
         sharedGeometryCacheBytes = sharedGeometryBytes,
@@ -1021,27 +977,6 @@ internal fun GlesWorldRenderer.buildVirtualAccessibilityNodes(
     combined.addAll(hudNodes)
     combined.addAll(sceneNodes)
     return combined
-}
-
-internal fun GlesWorldRenderer.handleVirtualNodeClick(
-    node: VirtualWorldNode,
-    width: Int,
-    height: Int,
-): Boolean {
-    val sv = attachedSurface ?: return false
-    return if (node.isHudPrim) {
-        hudPass?.activateVirtualPrim(
-            effectiveVisibleHudIds,
-            ::hudTransformFor,
-            node.localId,
-            node.centerXPx,
-            node.centerYPx,
-            width,
-            height,
-        ) == true
-    } else {
-        dispatchViewportTap(sv, node.centerXPx, node.centerYPx)
-    }
 }
 
 internal fun GlesWorldRenderer.syncVSyncAndDisplayInfo() {
@@ -1185,6 +1120,7 @@ internal fun GlesWorldRenderer.drainPendingTrim(
             splitSpecularGpuCache.trimMemory(aggressive)
             splitClearcoatGpuCache.trimMemory(aggressive)
             splitSheenGpuCache.trimMemory(aggressive)
+            diffuseTransmissionGpuCache.trimMemory(aggressive)
         },
         trimSplitTransmissionThickness = { aggressive -> splitTransmissionThicknessGpuCache.trimMemory(aggressive) },
         refreshGpuMemoryStats = ::refreshGpuMemoryStatsAfterTrim,
@@ -1276,6 +1212,8 @@ internal fun GlesWorldRenderer.downgradeRemoteMorphedAvatarBodiesOnTrim() {
                     appliedSheenColorIds[i] = current.appliedSheenColorIds[i]
                     appliedSheenRoughnessIds[i] = current.appliedSheenRoughnessIds[i]
                     appliedAnisotropyIds[i] = current.appliedAnisotropyIds[i]
+                    appliedDiffuseTransmissionIds[i] = current.appliedDiffuseTransmissionIds[i]
+                    appliedDiffuseTransmissionColorIds[i] = current.appliedDiffuseTransmissionColorIds[i]
                     appliedPbrAlphaMode[i] = current.appliedPbrAlphaMode[i]
                 }
             }
@@ -1345,16 +1283,6 @@ internal fun GlesWorldRenderer.releaseOffscreenPostTargets() {
     resetLocalProbeBindingState()
 }
 
-internal fun GlesWorldRenderer.drainPendingBudget() {
-    val budget = pendingBudget.consume() ?: return
-    val effectiveBudget = if (budget.deviceTier == deviceTier) {
-        budget
-    } else {
-        recomputeMemoryBudgetForDeviceTier(budget, deviceTier)
-    }
-    applyResolvedBudgetOnGlThread(effectiveBudget)
-}
-
 internal fun GlesWorldRenderer.applyResolvedBudgetOnGlThread(budget: MemoryBudgetProfile) {
     lastResolvedBudget = budget
     textures?.applyBudgetBytes(budget.gpuTextureBudgetBytes)
@@ -1371,6 +1299,10 @@ internal fun GlesWorldRenderer.applyResolvedBudgetOnGlThread(budget: MemoryBudge
         newMaxBytes = budget.gpuSplitSpecularCacheBytes,
     )
     splitSheenGpuCache.resize(
+        newMaxEntries = budget.gpuSplitSpecularCacheEntries,
+        newMaxBytes = budget.gpuSplitSpecularCacheBytes,
+    )
+    diffuseTransmissionGpuCache.resize(
         newMaxEntries = budget.gpuSplitSpecularCacheEntries,
         newMaxBytes = budget.gpuSplitSpecularCacheBytes,
     )
@@ -1471,6 +1403,7 @@ internal fun GlesWorldRenderer.drainPendingGpuCacheFlush() {
         splitTransmissionThicknessGpuCache.clear()
         splitClearcoatGpuCache.clear()
         splitSheenGpuCache.clear()
+        diffuseTransmissionGpuCache.clear()
         envPasses?.resetTerrainPbrCaches()
         envPasses?.updateDeviceTier(
             tier = deviceTier,
@@ -1547,6 +1480,7 @@ internal fun GlesWorldRenderer.evictInactiveCachesOnRegionChange() {
             splitSpecularGpuCache.clear()
             splitClearcoatGpuCache.clear()
             splitSheenGpuCache.clear()
+            diffuseTransmissionGpuCache.clear()
         },
         clearSplitTransmissionThicknessCache = { splitTransmissionThicknessGpuCache.clear() },
         releaseParticleBuffers = { envPasses?.releaseParticleBuffers() },
@@ -1653,6 +1587,8 @@ internal fun GlesWorldRenderer.collectActiveTextureIds(): Set<UUID> {
         for (id in d.appliedSheenColorIds) if (id != null) active += id
         for (id in d.appliedSheenRoughnessIds) if (id != null) active += id
         for (id in d.appliedAnisotropyIds) if (id != null) active += id
+        for (id in d.appliedDiffuseTransmissionIds) if (id != null) active += id
+        for (id in d.appliedDiffuseTransmissionColorIds) if (id != null) active += id
     }
     for (d in neighborDrawn.values) {
         for (id in d.appliedTextureIds) if (id != null) active += id
@@ -1693,6 +1629,8 @@ internal fun GlesWorldRenderer.touchDrawnTextures(d: GlesDrawnObject) {
     for (id in d.appliedSheenColorIds) if (id != null) tex.touch(id)
     for (id in d.appliedSheenRoughnessIds) if (id != null) tex.touch(id)
     for (id in d.appliedAnisotropyIds) if (id != null) tex.touch(id)
+    for (id in d.appliedDiffuseTransmissionIds) if (id != null) tex.touch(id)
+    for (id in d.appliedDiffuseTransmissionColorIds) if (id != null) tex.touch(id)
 }
 
 internal fun GlesWorldRenderer.sweepRetiredJellyDollSilhouetteBuffers(
@@ -1801,6 +1739,7 @@ internal fun GlesWorldRenderer.destroyImpl() {
         splitTransmissionThicknessGpuCache.onBeforeDestroyTexture = null
         splitClearcoatGpuCache.onBeforeDestroyTexture = null
         splitSheenGpuCache.onBeforeDestroyTexture = null
+        diffuseTransmissionGpuCache.onBeforeDestroyTexture = null
         envPasses?.destroy()
         envPasses = null
         skyIblManager?.destroy()
@@ -1815,6 +1754,7 @@ internal fun GlesWorldRenderer.destroyImpl() {
         splitTransmissionThicknessGpuCache.destroy()
         splitClearcoatGpuCache.destroy()
         splitSheenGpuCache.destroy()
+        diffuseTransmissionGpuCache.destroy()
         uniformBuffers.destroy()
         shaders?.destroy()
         shaders = null
@@ -1838,6 +1778,7 @@ internal fun GlesWorldRenderer.destroyImpl() {
     lastSplitTransmissionThicknessReadyGeneration = -1L
     lastSplitClearcoatReadyGeneration = -1L
     lastSplitSheenReadyGeneration = -1L
+    lastDiffuseTransmissionReadyGeneration = -1L
     GlesGeometryBuilder.releaseScratchBuffers()
     glContext.destroy()
 }
@@ -1861,6 +1802,11 @@ internal fun GlesWorldRenderer.syncSplitMaterialPackGenerations() {
     val currentSplitSheenReadyGeneration = splitSheenPackCache.readyGeneration
     if (currentSplitSheenReadyGeneration != lastSplitSheenReadyGeneration) {
         lastSplitSheenReadyGeneration = currentSplitSheenReadyGeneration
+        retainedDrawCache.invalidate()
+    }
+    val currentDiffuseTransmissionReadyGeneration = diffuseTransmissionPackCache.readyGeneration
+    if (currentDiffuseTransmissionReadyGeneration != lastDiffuseTransmissionReadyGeneration) {
+        lastDiffuseTransmissionReadyGeneration = currentDiffuseTransmissionReadyGeneration
         retainedDrawCache.invalidate()
     }
 }
