@@ -266,6 +266,20 @@
     <string name="group_eject_failed">그룹에서 회원을 거부 할 수 없습니다.</string>
     <string name="group_enrollment_invite_only">Invite 만</string>
     <string name="group_enrollment_open">자주 묻는 질문</string>
+    <string name="group_experiences_action_refresh">새로고침</string>
+    <string name="group_experiences_cap_unavailable_body">이 그리드 또는 리전은 그룹 익스피리언스를 지원하지 않으므로 여기서는 이용할 수 없습니다.</string>
+    <string name="group_experiences_cap_unavailable_title">그룹 익스피리언스 사용 불가</string>
+    <string name="group_experiences_empty">이 그룹이 소유한 익스피리언스가 없습니다.</string>
+    <string name="group_experiences_header">그룹 익스피리언스</string>
+    <string name="group_experiences_header_count">그룹 익스피리언스 (%1$d)</string>
+    <string name="group_experiences_load_error">그룹 익스피리언스를 불러오지 못했습니다. 다시 시도해 주세요.</string>
+    <string name="group_experiences_loading">그룹 익스피리언스를 불러오는 중…</string>
+    <string name="group_experiences_maturity_adult">성인</string>
+    <string name="group_experiences_maturity_moderate">중간</string>
+    <string name="group_experiences_owner_label">소유자: %1$s</string>
+    <string name="group_experiences_reconnecting">시뮬레이터에 다시 연결하는 중입니다. 세션이 복구될 때까지 새로고침이 비활성화됩니다.</string>
+    <string name="group_experiences_refresh_cd">익스피리언스 새로고침</string>
+    <string name="group_experiences_unknown_owner">알 수 없음</string>
     <string name="group_fetching_profile">Fetching 그룹 전세 및 로스터 통계 …</string>
     <string name="group_filter_role_all">모든 역할</string>
     <string name="group_filter_roles_cd">필터 멤버 by 역할</string>
@@ -358,6 +372,7 @@
         <item quantity="other">%1$d 회원을 검색 …</item>
     </plurals>
     <string name="group_tab_bans">차단</string>
+    <string name="group_tab_experiences">익스피리언스</string>
     <string name="group_tab_land_and_money">토지 및 L$</string>
     <string name="group_tab_members">회원정보</string>
     <string name="group_tab_notices">의논하기</string>

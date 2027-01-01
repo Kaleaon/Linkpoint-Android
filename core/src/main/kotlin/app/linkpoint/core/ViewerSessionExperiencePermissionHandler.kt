@@ -564,6 +564,153 @@ internal fun ViewerSession.publishExperienceSummariesSnapshot() {
         _agentExperiences.update { it.copy(summaries = snapshot) }
         _parcelExperiences.update { it.copy(summaries = snapshot) }
         _regionExperiences.update { it.copy(summaries = snapshot) }
+        _groupExperiences.update { map ->
+            if (map.isEmpty()) map else map.mapValues { (_, state) -> state.copy(summaries = state.summaries + snapshot) }
+        }
+    }
+}
+
+/**
+ * Lazily fetches the list of Second Life Experience UUIDs owned by [groupId] from the
+ * `GroupExperiences` capability via HTTP GET and batch-enriches any uncached entries via
+ * `GetExperienceInfo`.
+ * Does not issue capability requests when [force] is `false` and the group's list is already
+ * loaded, or when the active grid does not advertise `GroupExperiences`.
+ */
+internal suspend fun ViewerSession.refreshGroupExperiencesImpl(
+    groupId: UUID,
+    force: Boolean = false,
+): Result<Unit> = run {
+    if (groupId == Messages.NULL_UUID) {
+        return@run Result.failure(IllegalArgumentException("Invalid group ID."))
+    }
+    groupExperiencesMutex.withLock {
+        val caps = awaitSettledCapabilities(listOf("GroupExperiences"))
+        val capUrl = caps["GroupExperiences"]?.takeIf { it.isNotBlank() }
+        val existing = _groupExperiences.value[groupId] ?: GroupExperiencesState(
+            groupId = groupId,
+            summaries = synchronized(experienceSummariesLock) { experienceSummaryCache.toMap() },
+            capabilitiesAvailable = capUrl != null,
+        )
+
+        if (_state.value != ConnectionState.CONNECTED) {
+            val err = "Session is reconnecting. Try again once connected."
+            _groupExperiences.update { map ->
+                val cur = map[groupId] ?: existing
+                map + (
+                    groupId to cur.copy(
+                        loading = false,
+                        error = err,
+                        capabilitiesAvailable = capUrl != null,
+                    )
+                    )
+            }
+            return@withLock Result.failure(IllegalStateException(err))
+        }
+
+        if (capUrl == null) {
+            _groupExperiences.update { map ->
+                val cur = map[groupId] ?: existing
+                map + (
+                    groupId to cur.copy(
+                        loading = false,
+                        error = null,
+                        capabilitiesAvailable = false,
+                    )
+                    )
+            }
+            return@withLock Result.success(Unit)
+        }
+
+        if (!force && existing.loaded && existing.error == null) {
+            val snapshot = synchronized(experienceSummariesLock) { experienceSummaryCache.toMap() }
+            val merged = existing.summaries + snapshot
+            if (existing.summaries != merged) {
+                _groupExperiences.update { map ->
+                    val cur = map[groupId] ?: existing
+                    map + (groupId to cur.copy(summaries = cur.summaries + snapshot, capabilitiesAvailable = true))
+                }
+            }
+            fetchUncachedExperienceSummaries(existing.experienceIds)
+            return@withLock Result.success(Unit)
+        }
+
+        _groupExperiences.update { map ->
+            val cur = map[groupId] ?: existing
+            map + (
+                groupId to cur.copy(
+                    loading = true,
+                    error = null,
+                    capabilitiesAvailable = true,
+                )
+                )
+        }
+
+        val requestUrl = ExperienceProtocol.buildGroupExperiencesUrl(capUrl, groupId)
+        val response = try {
+            endpointPolicy.validateUrl(requestUrl, allowUnresolvedHost = true)
+            withContext(Dispatchers.IO) {
+                http.get(
+                    url = requestUrl,
+                    headers = mapOf("Accept" to "application/llsd+xml"),
+                    timeoutMs = 15_000,
+                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                )
+            }
+        } catch (e: CancellationException) {
+            _groupExperiences.update { map ->
+                val cur = map[groupId] ?: return@update map
+                map + (groupId to cur.copy(loading = false))
+            }
+            throw e
+        } catch (e: Exception) {
+            val msg = e.message?.takeIf { it.isNotBlank() } ?: "Failed to load group Experiences."
+            _groupExperiences.update { map ->
+                val cur = map[groupId] ?: existing
+                map + (groupId to cur.copy(loading = false, error = msg))
+            }
+            return@withLock Result.failure(IllegalStateException(msg, e))
+        }
+
+        if (!response.ok) {
+            val msg = "Failed to load group Experiences (HTTP ${response.status})."
+            _groupExperiences.update { map ->
+                val cur = map[groupId] ?: existing
+                map + (groupId to cur.copy(loading = false, error = msg))
+            }
+            return@withLock Result.failure(HttpStatusException(response.status, msg))
+        }
+
+        val parsed = runCatching { Llsd.parseXml(response.body) }.getOrNull()
+        val ids = ExperienceProtocol.parseGroupExperiences(parsed)
+        if (ids == null) {
+            val msg = "Simulator returned an unreadable GroupExperiences response."
+            _groupExperiences.update { map ->
+                val cur = map[groupId] ?: existing
+                map + (groupId to cur.copy(loading = false, error = msg))
+            }
+            return@withLock Result.failure(IllegalStateException(msg))
+        }
+
+        synchronized(experienceSummariesLock) {
+            val snapshot = experienceSummaryCache.toMap()
+            _groupExperiences.update { map ->
+                val cur = map[groupId] ?: existing
+                map + (
+                    groupId to cur.copy(
+                        experienceIds = ids,
+                        summaries = snapshot,
+                        loading = false,
+                        loaded = true,
+                        error = null,
+                        capabilitiesAvailable = true,
+                    )
+                    )
+            }
+        }
+
+        fetchUncachedExperienceSummaries(ids)
+        Result.success(Unit)
     }
 }
 

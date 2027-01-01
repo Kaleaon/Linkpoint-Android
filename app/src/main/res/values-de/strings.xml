@@ -276,6 +276,20 @@
     <string name="group_eject_failed">Es konnte kein Mitglied aus der Gruppe auswerfen.</string>
     <string name="group_enrollment_invite_only">Nur einladen</string>
     <string name="group_enrollment_open">Offene Einschreibung</string>
+    <string name="group_experiences_action_refresh">Aktualisieren</string>
+    <string name="group_experiences_cap_unavailable_body">Dieses Grid oder diese Region unterstützt keine Gruppenerlebnisse, daher sind sie hier nicht verfügbar.</string>
+    <string name="group_experiences_cap_unavailable_title">Gruppenerlebnisse nicht verfügbar</string>
+    <string name="group_experiences_empty">Diese Gruppe besitzt keine Erlebnisse.</string>
+    <string name="group_experiences_header">Gruppenerlebnisse</string>
+    <string name="group_experiences_header_count">Gruppenerlebnisse (%1$d)</string>
+    <string name="group_experiences_load_error">Gruppenerlebnisse konnten nicht geladen werden. Bitte versuche es erneut.</string>
+    <string name="group_experiences_loading">Gruppenerlebnisse werden geladen…</string>
+    <string name="group_experiences_maturity_adult">Erwachsene</string>
+    <string name="group_experiences_maturity_moderate">Moderat</string>
+    <string name="group_experiences_owner_label">Eigentümer: %1$s</string>
+    <string name="group_experiences_reconnecting">Verbindung zum Simulator wird wiederhergestellt. Aktualisieren ist deaktiviert, bis die Sitzung verbunden ist.</string>
+    <string name="group_experiences_refresh_cd">Erlebnisse aktualisieren</string>
+    <string name="group_experiences_unknown_owner">Unbekannt</string>
     <string name="group_fetching_profile">Gruppencharter &amp; Roster-Statistiken holen…</string>
     <string name="group_filter_role_all">Alle Rollen</string>
     <string name="group_filter_roles_cd">Filtern Sie Mitglieder nach Rolle</string>
@@ -375,6 +389,7 @@
         <item quantity="other">%1$d Mitglieder suchen…</item>
     </plurals>
     <string name="group_tab_bans">Sperren</string>
+    <string name="group_tab_experiences">Erlebnisse</string>
     <string name="group_tab_land_and_money">Land und L$</string>
     <string name="group_tab_members">Mitglieder</string>
     <string name="group_tab_notices">Bekanntmachungen</string>

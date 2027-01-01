@@ -1881,6 +1881,7 @@ enum class GroupDetailTab {
     ROLES,
     BANS,
     LAND_AND_MONEY,
+    EXPERIENCES,
 }
 
 @Composable

@@ -588,6 +588,7 @@
     <string name="social_group_notice_meta_from">送信者: %1$s</string>
     <string name="social_group_notice_meta_group_and_from">%1$s · 送信者: %2$s</string>
     <string name="social_group_tab_bans">追放</string>
+    <string name="social_group_tab_experiences">エクスペリエンス</string>
     <string name="social_group_tab_land_and_money">土地とお金</string>
     <string name="social_group_tab_members">メンバー</string>
     <string name="social_group_tab_notices">通知</string>

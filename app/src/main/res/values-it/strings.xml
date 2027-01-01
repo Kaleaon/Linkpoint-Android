@@ -286,6 +286,20 @@
     <string name="group_eject_failed">Impossibile espellere il membro dal gruppo.</string>
     <string name="group_enrollment_invite_only">Solo su invito</string>
     <string name="group_enrollment_open">Iscrizione aperta</string>
+    <string name="group_experiences_action_refresh">Aggiorna</string>
+    <string name="group_experiences_cap_unavailable_body">Questa griglia o regione non supporta le esperienze di gruppo, quindi non sono disponibili qui.</string>
+    <string name="group_experiences_cap_unavailable_title">Esperienze del gruppo non disponibili</string>
+    <string name="group_experiences_empty">Questo gruppo non possiede alcuna esperienza.</string>
+    <string name="group_experiences_header">Esperienze del gruppo</string>
+    <string name="group_experiences_header_count">Esperienze del gruppo (%1$d)</string>
+    <string name="group_experiences_load_error">Impossibile caricare le esperienze del gruppo. Riprova.</string>
+    <string name="group_experiences_loading">Caricamento delle esperienze del gruppo…</string>
+    <string name="group_experiences_maturity_adult">Adulti</string>
+    <string name="group_experiences_maturity_moderate">Moderato</string>
+    <string name="group_experiences_owner_label">Proprietario: %1$s</string>
+    <string name="group_experiences_reconnecting">Riconnessione al simulatore. L\'aggiornamento è disattivato finché la sessione non si ripristina.</string>
+    <string name="group_experiences_refresh_cd">Aggiorna esperienze</string>
+    <string name="group_experiences_unknown_owner">Sconosciuto</string>
     <string name="group_fetching_profile">Recupero statuto e statistiche membri del gruppo…</string>
     <string name="group_filter_role_all">Tutti i ruoli</string>
     <string name="group_filter_roles_cd">Filtra membri per ruolo</string>
@@ -392,6 +406,7 @@
         <item quantity="other">Cerca %1$d membri…</item>
     </plurals>
     <string name="group_tab_bans">Ban</string>
+    <string name="group_tab_experiences">Esperienze</string>
     <string name="group_tab_land_and_money">Terreno e L$</string>
     <string name="group_tab_members">Membri</string>
     <string name="group_tab_notices">Avvisi</string>

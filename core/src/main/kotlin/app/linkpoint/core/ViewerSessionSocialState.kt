@@ -118,6 +118,7 @@ internal class ViewerSessionSocialState(
     val overheadChatBuffer = OverheadChatBuffer()
     val agentExperiencesMutex = kotlinx.coroutines.sync.Mutex()
     val regionExperiencesMutex = kotlinx.coroutines.sync.Mutex()
+    val groupExperiencesMutex = kotlinx.coroutines.sync.Mutex()
     val _meanCollisions = MutableStateFlow<List<MeanCollisionEvent>>(emptyList())
     val meanCollisionCooldowns = java.util.concurrent.ConcurrentHashMap<Pair<UUID, Int>, Long>()
     val notificationsLock = Any()
@@ -370,6 +371,7 @@ internal val ViewerSession.scriptDebugStore get() = socialState.scriptDebugStore
 internal val ViewerSession.overheadChatBuffer get() = socialState.overheadChatBuffer
 internal val ViewerSession.agentExperiencesMutex get() = socialState.agentExperiencesMutex
 internal val ViewerSession.regionExperiencesMutex get() = socialState.regionExperiencesMutex
+internal val ViewerSession.groupExperiencesMutex get() = socialState.groupExperiencesMutex
 internal val ViewerSession.meanCollisionCooldowns get() = socialState.meanCollisionCooldowns
 internal val ViewerSession.notificationsLock get() = socialState.notificationsLock
 internal var ViewerSession.notificationsAgentId: UUID?

@@ -743,6 +743,7 @@
     <string name="social_group_notice_meta_from">من %1$s</string>
     <string name="social_group_notice_meta_group_and_from">%1$s · من %2$s</string>
     <string name="social_group_tab_bans">المحظورون</string>
+    <string name="social_group_tab_experiences">التجارب</string>
     <string name="social_group_tab_land_and_money">الأرض والمال</string>
     <string name="social_group_tab_members">الأعضاء</string>
     <string name="social_group_tab_notices">الإشعارات</string>

@@ -277,6 +277,20 @@
     <string name="group_eject_failed">Could not eject member from group.</string>
     <string name="group_enrollment_invite_only">Invite only</string>
     <string name="group_enrollment_open">Open enrollment</string>
+    <string name="group_experiences_action_refresh">Refresh</string>
+    <string name="group_experiences_cap_unavailable_body">This grid or region does not support group experiences, so group experience browsing is unavailable here.</string>
+    <string name="group_experiences_cap_unavailable_title">Group Experiences Unavailable</string>
+    <string name="group_experiences_empty">This group does not own any experiences.</string>
+    <string name="group_experiences_header">Group Experiences</string>
+    <string name="group_experiences_header_count">Group Experiences (%1$d)</string>
+    <string name="group_experiences_load_error">Could not load group experiences. Please try again.</string>
+    <string name="group_experiences_loading">Loading group experiences…</string>
+    <string name="group_experiences_maturity_adult">Adult</string>
+    <string name="group_experiences_maturity_moderate">Moderate</string>
+    <string name="group_experiences_owner_label">Owner: %1$s</string>
+    <string name="group_experiences_reconnecting">Reconnecting to simulator. Refresh is disabled until the session recovers.</string>
+    <string name="group_experiences_refresh_cd">Refresh experiences</string>
+    <string name="group_experiences_unknown_owner">Unknown</string>
     <string name="group_fetching_profile">Fetching group charter &amp; roster stats…</string>
     <string name="group_filter_role_all">All roles</string>
     <string name="group_filter_roles_cd">Filter members by role</string>
@@ -376,6 +390,7 @@
         <item quantity="other">Search %1$d members…</item>
     </plurals>
     <string name="group_tab_bans">Bans</string>
+    <string name="group_tab_experiences">Experiences</string>
     <string name="group_tab_land_and_money">Land &amp; L$</string>
     <string name="group_tab_members">Members</string>
     <string name="group_tab_notices">Notices</string>
