@@ -268,6 +268,70 @@ class LcarsWorldFrameAndPillsRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun wideTabletWorldMode_slimRailFits3dWorldLabelWithoutVisualOverflow() {
+        runBlocking { testHost().errorRecoveryManager.setOnlineStatus(true) }
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsLayout) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                        state = makeState(
+                            isWide = true,
+                            selected = NavDestination.WORLD,
+                            onSelect = {},
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("lcars_test_viewport"))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val worldBounds = composeRule.onNodeWithTag("lcars_test_viewport").getUnclippedBoundsInRoot()
+        val railBounds = composeRule.onNodeWithTag("shell_lcars_rail").getUnclippedBoundsInRoot()
+        val unobstructedFraction = (worldBounds.width.value * worldBounds.height.value) / (1024f * 768f)
+
+        assertTrue("Wide LCARS rail width (${railBounds.width}) must preserve 76.dp contract", railBounds.width in 74.dp..78.dp)
+        assertTrue(
+            "Wide 1024x768 world unobstructed fraction ($unobstructedFraction) must meet >= 0.858",
+            unobstructedFraction >= 0.858f && unobstructedFraction >= LpLayoutModel.MIN_UNOBSTRUCTED_FRACTION,
+        )
+        val _ = composeRule.onNodeWithTag("shell_lcars_elbow_header").assertExists()
+
+        val worldLabelNode = composeRule.onNodeWithText("3D WORLD", useUnmergedTree = true).fetchSemanticsNode()
+        val layoutResults = mutableListOf<TextLayoutResult>()
+        val getTextLayoutAction = worldLabelNode.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+        assertNotNull("3D WORLD rail label must expose GetTextLayoutResult", getTextLayoutAction)
+        assertTrue("GetTextLayoutResult must succeed for 3D WORLD rail label", getTextLayoutAction!!.invoke(layoutResults))
+        assertTrue("Expected at least one TextLayoutResult for 3D WORLD rail label", layoutResults.isNotEmpty())
+        val layoutResult = layoutResults.first()
+        assertEquals("3D WORLD slim-rail label must stay single-line", 1, layoutResult.lineCount)
+        assertFalse("3D WORLD slim-rail label must not visually overflow inside 76.dp rail", layoutResult.hasVisualOverflow)
+
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "lcars_tablet_1024dp_world_slim_rail",
+            surfaceDisplayName = "LCARS Tablet 1024dp World Slim Rail",
+            configName = "w1024dp-h768dp-land",
+            viewportWidthDp = 1024f,
+            viewportHeightDp = 768f,
+            fontScale = 1.0f,
+        )
+        val worldLabelOverflows = violations.filter {
+            it.rule.id == "text_visual_overflow" && it.nodeDescriptor.contains("3D WORLD")
+        }
+        assertTrue(
+            "Expected zero text_visual_overflow violations on 3D WORLD, got:\n" +
+                worldLabelOverflows.joinToString("\n") { it.formatMessage() },
+            worldLabelOverflows.isEmpty(),
+        )
+    }
+
+    @Test
     fun compactLcarsPillColors_meetWcagAaContrastAcrossAllPalettes() {
         val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
         assertEquals(64, Palettes.ALL.size)

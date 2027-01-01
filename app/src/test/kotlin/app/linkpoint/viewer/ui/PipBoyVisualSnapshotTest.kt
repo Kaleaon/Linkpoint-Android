@@ -2182,7 +2182,7 @@ class PipBoyVisualSnapshotTest {
         advanceDeterministicFrames(frameCount = 4)
         composeRule.mainClock.autoAdvance = true
         val _ = composeRule.onNodeWithTag("inventory_content_grid")
-            .performScrollToNode(hasTestTag("inventory_grid_folder_protected_icon_$OUTFITS_FOLDER_ID"))
+            .performScrollToNode(hasTestTag("inventory_grid_folder_$OUTFITS_FOLDER_ID"))
         composeRule.mainClock.autoAdvance = false
         advanceDeterministicFrames(frameCount = 4)
         val _ = composeRule.onNodeWithTag(

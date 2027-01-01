@@ -91,7 +91,54 @@ private val M3_EXPRESSIVE_SWITCH_TRACK_WIDTH = 52.dp
 private val M3_EXPRESSIVE_SWITCH_TRACK_HEIGHT = 32.dp
 private val M3_EXPRESSIVE_SWITCH_CHECKED_THUMB_SIZE = 24.dp
 private val M3_EXPRESSIVE_SWITCH_UNCHECKED_THUMB_SIZE = 16.dp
-private val M3_EXPRESSIVE_SWITCH_INSET = 4.dp
+private val M3_EXPRESSIVE_SWITCH_PRESSED_THUMB_SIZE = 28.dp
+
+data class M3ExpressiveSwitchGeometry(
+    val trackWidth: Dp,
+    val trackHeight: Dp,
+    val thumbSize: Dp,
+    val maxThumbSize: Dp,
+    val horizontalInset: Dp,
+)
+
+fun resolveM3ExpressiveSwitchHorizontalInset(
+    thumbSize: Dp,
+    borderWidth: Dp = 0.dp,
+    trackHeight: Dp = M3_EXPRESSIVE_SWITCH_TRACK_HEIGHT,
+): Dp {
+    val safeBorderWidth = borderWidth.coerceAtLeast(0.dp)
+    val maxInset = (trackHeight / 2f).coerceAtLeast(0.dp)
+    val concentricInset = ((trackHeight - thumbSize) / 2f).coerceAtLeast(0.dp)
+    return concentricInset.coerceAtLeast(safeBorderWidth).coerceAtMost(maxInset)
+}
+
+fun resolveM3ExpressiveSwitchGeometry(
+    checked: Boolean,
+    enabled: Boolean,
+    pressed: Boolean,
+    borderWidth: Dp,
+): M3ExpressiveSwitchGeometry {
+    val safeBorderWidth = borderWidth.coerceAtLeast(0.dp)
+    val maxThumbSize = (M3_EXPRESSIVE_SWITCH_TRACK_HEIGHT - safeBorderWidth * 2f).coerceAtLeast(0.dp)
+    val rawThumbSize = when {
+        pressed && enabled -> M3_EXPRESSIVE_SWITCH_PRESSED_THUMB_SIZE
+        checked -> M3_EXPRESSIVE_SWITCH_CHECKED_THUMB_SIZE
+        else -> M3_EXPRESSIVE_SWITCH_UNCHECKED_THUMB_SIZE
+    }
+    val thumbSize = rawThumbSize.coerceAtMost(maxThumbSize)
+    val horizontalInset = resolveM3ExpressiveSwitchHorizontalInset(
+        thumbSize = thumbSize,
+        borderWidth = safeBorderWidth,
+        trackHeight = M3_EXPRESSIVE_SWITCH_TRACK_HEIGHT,
+    )
+    return M3ExpressiveSwitchGeometry(
+        trackWidth = M3_EXPRESSIVE_SWITCH_TRACK_WIDTH,
+        trackHeight = M3_EXPRESSIVE_SWITCH_TRACK_HEIGHT,
+        thumbSize = thumbSize,
+        maxThumbSize = maxThumbSize,
+        horizontalInset = horizontalInset,
+    )
+}
 
 data class ArtDecoDiamondSwitchGeometry(
     val trackWidth: Dp,
@@ -904,7 +951,7 @@ private fun SkinSwitchIndicatorContent(
         }
 
         SwitchControlStyle.M3_EXPRESSIVE_PILL -> {
-            // Bold M3 Expressive pill switch with standard Material 3 track/thumb geometry
+            // Bold M3 Expressive pill switch with concentric Material 3 cap geometry and pressed expansion
             val targetTrackBg = if (checked) resolved.controlTrackOn else resolved.controlTrackOff
             val animatedTrackBg by animateColorAsState(
                 targetValue = targetTrackBg,
@@ -913,33 +960,33 @@ private fun SkinSwitchIndicatorContent(
             )
             val trackBg = if (motion.isMotionCollapsed) targetTrackBg else animatedTrackBg
             val thumbBg = if (checked) resolved.controlThumbOn else resolved.controlThumbOff
-            val targetThumbSize = if (checked) {
-                M3_EXPRESSIVE_SWITCH_CHECKED_THUMB_SIZE
-            } else {
-                M3_EXPRESSIVE_SWITCH_UNCHECKED_THUMB_SIZE
-            }
+            val geometry = resolveM3ExpressiveSwitchGeometry(
+                checked = checked,
+                enabled = enabled,
+                pressed = pressed,
+                borderWidth = resolved.controlBorderWidth,
+            )
             val animatedThumbSize by animateDpAsState(
-                targetValue = targetThumbSize,
+                targetValue = geometry.thumbSize,
                 animationSpec = toggleDpSpec,
                 label = "skin_switch_m3_expressive_thumb_size",
             )
-            val thumbSize = if (motion.isMotionCollapsed) targetThumbSize else animatedThumbSize
+            val rawThumbSize = if (motion.isMotionCollapsed) geometry.thumbSize else animatedThumbSize
+            val thumbSize = rawThumbSize.coerceIn(0.dp, geometry.maxThumbSize)
+            val horizontalInset = resolveM3ExpressiveSwitchHorizontalInset(thumbSize, resolved.controlBorderWidth)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
-                    .size(width = M3_EXPRESSIVE_SWITCH_TRACK_WIDTH, height = M3_EXPRESSIVE_SWITCH_TRACK_HEIGHT)
+                    .size(width = geometry.trackWidth, height = geometry.trackHeight)
                     .clip(resolved.controlTrackShape)
                     .background(trackBg)
                     .border(resolved.controlBorderWidth, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
-                    .padding(M3_EXPRESSIVE_SWITCH_INSET)
+                    .padding(horizontal = horizontalInset)
                     .testTag("skin_switch_m3_expressive"),
             ) {
                 Box(
-                    modifier = Modifier
-                        .align(thumbAlignment)
-                        .size(thumbSize)
-                        .clip(resolved.controlThumbShape)
-                        .background(thumbBg)
+                    modifier = Modifier.align(thumbAlignment).size(thumbSize)
+                        .clip(resolved.controlThumbShape).background(thumbBg)
                         .testTag("skin_switch_m3_expressive_thumb"),
                 )
             }
