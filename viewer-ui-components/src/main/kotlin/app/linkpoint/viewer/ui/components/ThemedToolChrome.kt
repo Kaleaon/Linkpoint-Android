@@ -269,6 +269,7 @@ fun ThemedToolPanel(
     weightBody: Boolean = false,
     bodyPaddingOverride: PaddingValues? = null,
     bodySpacingOverride: Dp? = null,
+    bodyFocusModifier: Modifier = Modifier,
     applyReadingMeasure: Boolean = true,
     widthPolicy: PanelContentWidthPolicy = PanelContentWidthPolicy.READING,
     stargateChevronIndex: Int? = null,
@@ -528,6 +529,7 @@ fun ThemedToolPanel(
                     .then(if (maxMeasure != null) Modifier.widthIn(max = maxMeasure) else Modifier)
                     .fillMaxWidth()
                     .then(if (enableScroll) Modifier.verticalScroll(bodyScrollState) else Modifier)
+                    .then(bodyFocusModifier)
                     .padding(bodyPaddingOverride ?: style.bodyPadding),
                 verticalArrangement = Arrangement.spacedBy(bodySpacingOverride ?: style.bodySpacing),
             ) {

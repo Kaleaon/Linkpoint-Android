@@ -25,7 +25,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -496,111 +495,110 @@ fun InlineTranscriptSearchBar(
         val currentWorldInput = rememberUpdatedState(worldInput)
         val currentTestTagPrefix = rememberUpdatedState(testTagPrefix)
 
-        // Keep the input in movableContentOf so switching between single-row and stacked
-        // layouts preserves BasicTextField identity, FocusRequester, and soft keyboard focus.
-        val searchInputField = remember {
-            movableContentOf<Modifier> { inputModifier ->
-                val inputCs = MaterialTheme.colorScheme
-                val inputLook = LocalLinkpointLook.current
-                val inputShape = inputLook.inputShape
-                val placeholderText = viewerStringResource("chat_inline_search_placeholder", "Search messages…")
-                val queryValue = currentQuery.value
-                val searchEndPadding = resolveTranscriptSearchInputEndPadding(
-                    look = inputLook,
-                    isQueryEmpty = queryValue.isEmpty(),
-                )
-                val searchInteractionSource = remember { MutableInteractionSource() }
-                Row(
-                    modifier = inputModifier
-                        .heightIn(min = 48.dp)
-                        .linkpointFocusRing(
-                            interactionSource = searchInteractionSource,
-                            shape = inputShape,
-                        )
-                        .then(
-                            if (inputLook.retroControlBevel.enabled) {
-                                Modifier.retroInputWell(
-                                    look = inputLook,
-                                    testTag = "${currentTestTagPrefix.value}_search_input_well",
+        // Keep the input in a focus-preserving movable slot so switching between single-row and
+        // stacked layouts preserves BasicTextField identity, FocusRequester, and soft keyboard focus.
+        val searchFocusController = remember { MovableFocusController(null) }
+        val searchInputField = rememberMovableSlot(focusController = searchFocusController) { inputModifier ->
+            val inputCs = MaterialTheme.colorScheme
+            val inputLook = LocalLinkpointLook.current
+            val inputShape = inputLook.inputShape
+            val placeholderText = viewerStringResource("chat_inline_search_placeholder", "Search messages…")
+            val queryValue = currentQuery.value
+            val searchEndPadding = resolveTranscriptSearchInputEndPadding(
+                look = inputLook,
+                isQueryEmpty = queryValue.isEmpty(),
+            )
+            val searchInteractionSource = remember { MutableInteractionSource() }
+            Row(
+                modifier = inputModifier
+                    .heightIn(min = 48.dp)
+                    .linkpointFocusRing(
+                        interactionSource = searchInteractionSource,
+                        shape = inputShape,
+                    )
+                    .then(
+                        if (inputLook.retroControlBevel.enabled) {
+                            Modifier.retroInputWell(
+                                look = inputLook,
+                                testTag = "${currentTestTagPrefix.value}_search_input_well",
+                            )
+                        } else {
+                            Modifier
+                                .clip(inputShape)
+                                .background(
+                                    resolveLinkpointInlineTextFieldContainerColor(
+                                        look = inputLook,
+                                        colorScheme = inputCs,
+                                        explicitContainerColor = if (inputLook.look.card == CardStyle.TONAL) {
+                                            null
+                                        } else {
+                                            inputCs.surfaceContainerHigh
+                                        },
+                                    ),
                                 )
-                            } else {
-                                Modifier
-                                    .clip(inputShape)
-                                    .background(
-                                        resolveLinkpointInlineTextFieldContainerColor(
-                                            look = inputLook,
-                                            colorScheme = inputCs,
-                                            explicitContainerColor = if (inputLook.look.card == CardStyle.TONAL) {
-                                                null
-                                            } else {
-                                                inputCs.surfaceContainerHigh
-                                            },
-                                        ),
-                                    )
-                                    .themedBorder(color = if (currentHasQuery.value) inputCs.secondary else inputCs.outlineVariant, shape = inputShape)
-                                    .padding(start = LocalLinkpointDensity.current.screenPadding, end = searchEndPadding)
+                                .themedBorder(color = if (currentHasQuery.value) inputCs.secondary else inputCs.outlineVariant, shape = inputShape)
+                                .padding(start = LocalLinkpointDensity.current.screenPadding, end = searchEndPadding)
+                        },
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CompositionLocalProvider(
+                    LocalWorldInputController provides (LocalWorldInputController.current ?: currentWorldInput.value),
+                ) {
+                    BasicTextField(
+                        value = queryValue,
+                        onValueChange = { currentOnQueryChange.value(it) },
+                        singleLine = true,
+                        interactionSource = searchInteractionSource,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = inputCs.onSurface),
+                        cursorBrush = SolidColor(inputCs.secondary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
+                                if (currentHasMatches.value) currentOnPrevious.value()
                             },
                         ),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CompositionLocalProvider(
-                        LocalWorldInputController provides (LocalWorldInputController.current ?: currentWorldInput.value),
-                    ) {
-                        BasicTextField(
-                            value = queryValue,
-                            onValueChange = { currentOnQueryChange.value(it) },
-                            singleLine = true,
-                            interactionSource = searchInteractionSource,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = inputCs.onSurface),
-                            cursorBrush = SolidColor(inputCs.secondary),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(
-                                onSearch = {
-                                    if (currentHasMatches.value) currentOnPrevious.value()
-                                },
-                            ),
-                            decorationBox = { innerTextField ->
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 48.dp),
-                                    contentAlignment = Alignment.CenterStart,
-                                ) {
-                                    if (queryValue.isEmpty()) {
-                                        Text(
-                                            text = placeholderText,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = inputCs.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    innerTextField()
+                        decorationBox = { innerTextField ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                if (queryValue.isEmpty()) {
+                                    Text(
+                                        text = placeholderText,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = inputCs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .linkpointFieldLabel(placeholderText)
-                                .focusRequester(focusRequester)
-                                .autoWorldTextInputFocus()
-                                .testTag("${currentTestTagPrefix.value}_search_input"),
+                                innerTextField()
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .linkpointFieldLabel(placeholderText)
+                            .focusRequester(focusRequester)
+                            .autoWorldTextInputFocus()
+                            .testTag("${currentTestTagPrefix.value}_search_input"),
+                    )
+                }
+                if (queryValue.isNotEmpty()) {
+                    ThemedIconButton(
+                        onClick = { currentOnQueryChange.value("") },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("${currentTestTagPrefix.value}_search_clear"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Close,
+                            contentDescription = stringResource(UiComponentsR.string.chat_inline_search_clear_cd),
+                            tint = inputCs.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
                         )
-                    }
-                    if (queryValue.isNotEmpty()) {
-                        ThemedIconButton(
-                            onClick = { currentOnQueryChange.value("") },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("${currentTestTagPrefix.value}_search_clear"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Close,
-                                contentDescription = stringResource(UiComponentsR.string.chat_inline_search_clear_cd),
-                                tint = inputCs.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
                     }
                 }
             }
@@ -641,6 +639,7 @@ fun InlineTranscriptSearchBar(
                             maxWidth = maxWidth,
                             fontScale = currentEffectiveFontScale(),
                         )
+                        searchFocusController.onTransitionKey(useStackedLayout)
                         if (useStackedLayout) {
                             Column(
                                 modifier = Modifier

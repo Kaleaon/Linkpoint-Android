@@ -1,6 +1,7 @@
 package app.linkpoint.core.scene
 
 import app.linkpoint.core.RlvaViewRestrictedException
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.llsd.Llsd
@@ -50,6 +51,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -63,6 +65,9 @@ import kotlin.math.PI
 import kotlin.math.abs
 
 class OxpExportImportCoordinatorTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val creatorId = UUID.fromString("11111111-1111-1111-1111-111111111111")
     private val thirdPartyId = UUID.fromString("22222222-2222-2222-2222-222222222222")
     private val permittedTexId = UUID.fromString("33333333-3333-3333-3333-333333333333")
