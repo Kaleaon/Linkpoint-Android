@@ -954,112 +954,139 @@ fun TransactionsScreen(
     }
 
     if (showClearConfirm) {
-        ThemedAlertDialog(
-            onDismissRequest = { showClearConfirm = false },
-            icon = { Icon(LinkpointIcons.Action.ClearList, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = stringResource(R.string.transactions_clear_history_title),
-            text = { Text(stringResource(R.string.transactions_clear_history_message)) },
-            confirmButton = {
-                val contentCs = MaterialTheme.colorScheme
-                ThemedButton(
-                    onClick = {
-                        showClearConfirm = false
-                        scope.launch {
-                            host.clearLindenLedger()
-                            statusBanner = TransactionsStatusBanner(clearDoneText, isError = false)
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = contentCs.error,
-                        contentColor = contentCs.onError,
-                    ),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("transactions_clear_history_confirm_button"),
-                ) {
-                    Text(stringResource(R.string.transactions_clear_history_confirm))
-                }
-            },
-            dismissButton = {
-                ThemedButton(
-                    onClick = { showClearConfirm = false },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(stringResource(R.string.commerce_grid_search_cancel))
+        TransactionsClearHistoryDialog(
+            onDismiss = { showClearConfirm = false },
+            onConfirmClear = {
+                showClearConfirm = false
+                scope.launch {
+                    host.clearLindenLedger()
+                    statusBanner = TransactionsStatusBanner(clearDoneText, isError = false)
                 }
             },
         )
     }
 
     selectedReceipt?.let { receipt ->
-        val locale = Locale.getDefault()
-        val receiptLabels = rememberReceiptLabels()
-        val receiptClipLabel = stringResource(R.string.transactions_receipt_clip_label)
-        val formattedReceipt = remember(receipt, locale, receiptLabels) {
-            TransactionsLogic.formatReceiptText(receipt, locale = locale, labels = receiptLabels)
-        }
-        val residentTargetId = receipt.targetId?.takeIf { receipt.isResident }
-        ThemedAlertDialog(
-            onDismissRequest = { selectedReceipt = null },
-            icon = { Icon(LinkpointIcons.World.TransactionReceipt, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            title = stringResource(R.string.transactions_receipt_title),
-            text = {
-                val frostedCs = MaterialTheme.colorScheme
-                ThemedCard(
-                    shape = look.tileShape,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = formattedReceipt,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                        color = frostedCs.onSurface,
+        TransactionsReceiptDialog(
+            receipt = receipt,
+            onDismiss = { selectedReceipt = null },
+            onCopyReceipt = { clipLabel, formattedReceipt ->
+                scope.launch {
+                    clipboard.setClipEntry(
+                        ClipData.newPlainText(clipLabel, formattedReceipt).toClipEntry(),
                     )
+                    statusBanner = TransactionsStatusBanner(receiptCopiedText, isError = false)
+                    selectedReceipt = null
                 }
             },
-            confirmButton = {
-                ThemedButton(
-                    onClick = {
-                        scope.launch {
-                            clipboard.setClipEntry(
-                                ClipData.newPlainText(receiptClipLabel, formattedReceipt).toClipEntry(),
-                            )
-                            statusBanner = TransactionsStatusBanner(receiptCopiedText, isError = false)
-                            selectedReceipt = null
-                        }
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("transactions_copy_receipt_button"),
-                ) {
-                    Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                    Text(stringResource(R.string.transactions_receipt_copy))
-                }
-            },
-            dismissButton = {
-                ThemedButton(
-                    onClick = { selectedReceipt = null },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(stringResource(R.string.uri_dialog_close))
-                }
-                if (residentTargetId != null) {
-                    ThemedButton(
-                        onClick = {
-                            selectedReceipt = null
-                            host.openProfile(residentTargetId, receipt.targetName)
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("transactions_receipt_view_profile_button"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) {
-                        Icon(LinkpointIcons.Avatar.Profile, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                        Text(stringResource(R.string.transactions_action_view_profile))
-                    }
-                }
+            onOpenProfile = { targetId, targetName ->
+                selectedReceipt = null
+                host.openProfile(targetId, targetName)
             },
         )
     }
+}
+
+@Composable
+private fun TransactionsClearHistoryDialog(
+    onDismiss: () -> Unit,
+    onConfirmClear: () -> Unit,
+) {
+    ThemedAlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(LinkpointIcons.Action.ClearList, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+        title = stringResource(R.string.transactions_clear_history_title),
+        text = { Text(stringResource(R.string.transactions_clear_history_message)) },
+        confirmButton = {
+            val contentCs = MaterialTheme.colorScheme
+            ThemedButton(
+                onClick = onConfirmClear,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = contentCs.error,
+                    contentColor = contentCs.onError,
+                ),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("transactions_clear_history_confirm_button"),
+            ) {
+                Text(stringResource(R.string.transactions_clear_history_confirm))
+            }
+        },
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                variant = ThemedButtonVariant.TEXT,
+            ) {
+                Text(stringResource(R.string.commerce_grid_search_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun TransactionsReceiptDialog(
+    receipt: PaymentNotice,
+    onDismiss: () -> Unit,
+    onCopyReceipt: (clipLabel: String, formattedReceipt: String) -> Unit,
+    onOpenProfile: (targetId: java.util.UUID, targetName: String) -> Unit,
+) {
+    val look = LocalLinkpointLook.current
+    val locale = Locale.getDefault()
+    val receiptLabels = rememberReceiptLabels()
+    val receiptClipLabel = stringResource(R.string.transactions_receipt_clip_label)
+    val formattedReceipt = remember(receipt, locale, receiptLabels) {
+        TransactionsLogic.formatReceiptText(receipt, locale = locale, labels = receiptLabels)
+    }
+    val residentTargetId = receipt.targetId?.takeIf { receipt.isResident }
+    ThemedAlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(LinkpointIcons.World.TransactionReceipt, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+        title = stringResource(R.string.transactions_receipt_title),
+        text = {
+            val frostedCs = MaterialTheme.colorScheme
+            ThemedCard(
+                shape = look.tileShape,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = formattedReceipt,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+                    color = frostedCs.onSurface,
+                )
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = { onCopyReceipt(receiptClipLabel, formattedReceipt) },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("transactions_copy_receipt_button"),
+            ) {
+                Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                Text(stringResource(R.string.transactions_receipt_copy))
+            }
+        },
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                variant = ThemedButtonVariant.TEXT,
+            ) {
+                Text(stringResource(R.string.uri_dialog_close))
+            }
+            if (residentTargetId != null) {
+                ThemedButton(
+                    onClick = { onOpenProfile(residentTargetId, receipt.targetName) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("transactions_receipt_view_profile_button"),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Icon(LinkpointIcons.Avatar.Profile, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                    Text(stringResource(R.string.transactions_action_view_profile))
+                }
+            }
+        },
+    )
 }

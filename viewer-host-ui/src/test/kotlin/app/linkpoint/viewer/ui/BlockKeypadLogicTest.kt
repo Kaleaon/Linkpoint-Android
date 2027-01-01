@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.input.key.Key
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ObjectPayPrice
 import app.linkpoint.viewer.ui.components.BlockKeypadAxis
 import app.linkpoint.viewer.ui.components.BlockKeypadHardwareKey
@@ -11,11 +12,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.Locale
 import java.util.UUID
 
 class BlockKeypadLogicTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun singleValueLindenBoundsAndClampingWorkAsExpected() {
