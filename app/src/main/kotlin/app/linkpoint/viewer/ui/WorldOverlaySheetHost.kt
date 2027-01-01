@@ -562,9 +562,25 @@ internal fun shouldShowLiveCaptionsOverlay(
     camControlsExpanded: Boolean,
     hud2dEditLayoutMode: Boolean,
     activeToolPresentationMode: WorldToolPresentationMode,
-): Boolean = supported && enabled && (voiceConnected || hasTranscript) &&
+    allowVoiceCaptions: Boolean = true,
+): Boolean = allowVoiceCaptions && supported && enabled && (voiceConnected || hasTranscript) &&
     !zenMode && !camControlsExpanded &&
     activeToolPresentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT
+
+internal fun WorldScreenState.shouldShowLiveCaptionsOverlayFor(
+    liveCaptionState: app.linkpoint.viewer.voice.VoiceCaptionState,
+    liveVoiceState: app.linkpoint.core.voice.VoiceSessionState,
+): Boolean = shouldShowLiveCaptionsOverlay(
+    supported = liveCaptionState.supported,
+    enabled = liveCaptionState.enabled,
+    voiceConnected = liveVoiceState == app.linkpoint.core.voice.VoiceSessionState.CONNECTED,
+    hasTranscript = liveCaptionState.hasTranscript,
+    zenMode = zenMode,
+    camControlsExpanded = camControlsExpanded,
+    hud2dEditLayoutMode = hud2dEditLayoutMode,
+    activeToolPresentationMode = activeTool.presentationMode,
+    allowVoiceCaptions = rlvaCanReceiveChat && !privacyShield.isActive,
+)
 
 internal fun shouldShowLiveCaptionsPlaceholder(
     supported: Boolean,

@@ -1283,6 +1283,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.NOTIFICATION_EXTERNAL_WEB_LINK -> R.string.notification_external_web_link
         ViewerHostStringKey.SOCIAL_TELEPORT_DEFAULT_OFFER_MESSAGE -> R.string.social_teleport_default_offer_message
         ViewerHostStringKey.WORLD_SOUND_RADAR_UNKNOWN_SPEAKER -> R.string.world_sound_radar_unknown_speaker
+        ViewerHostStringKey.SOCIAL_VOICE_CAPTIONS_SPEAKER_REDACTED -> R.string.social_voice_captions_speaker_redacted
         ViewerHostStringKey.CORE_NOTICE_RLVA_TOUCH_RESTRICTED -> R.string.core_notice_rlva_touch_restricted
         ViewerHostStringKey.TAB_GROUPS -> R.string.tab_groups
         ViewerHostStringKey.HUD_LAYOUT_EDIT_2D_NUDGE_MOVED -> R.string.hud_layout_edit_2d_nudge_moved

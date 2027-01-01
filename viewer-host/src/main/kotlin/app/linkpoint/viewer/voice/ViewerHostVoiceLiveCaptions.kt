@@ -15,7 +15,13 @@ import app.linkpoint.viewer.host.ViewerHostStringKey
 fun ViewerHost.createVoiceLiveCaptionController(): VoiceLiveCaptionController = VoiceLiveCaptionController(
     context = app,
     voiceEngine = voiceEngine,
-    resolveSpeakerName = { session.knownName(it) },
+    resolveSpeakerName = { speakerId ->
+        if (privacyShieldState.value.isActive || (rlvaEnabled.value && !session.rlva.canShowNames(speakerId))) {
+            localizedHostString(ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_VOICE_CAPTIONS_SPEAKER_REDACTED))
+        } else {
+            session.knownName(speakerId)
+        }
+    },
     localAgentIdProvider = { session.selfId },
     initialEnabled = prefs.voiceLiveCaptionsEnabled,
     maxStoredSegments = prefs.deviceTierDefaults.voiceCaptionMaxStoredSegments,
