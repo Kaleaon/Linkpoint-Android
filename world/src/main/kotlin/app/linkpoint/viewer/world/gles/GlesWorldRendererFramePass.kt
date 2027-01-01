@@ -973,6 +973,20 @@ internal fun GlesWorldRenderer.renderWorldViewport(
         skyViewMat[13] = 0f
         skyViewMat[14] = 0f
         Matrix.multiplyMM(skyViewProjMat, 0, projMat, 0, skyViewMat, 0)
+        val cloudShadingTier =
+            resolveGlesCloudShadingTier(
+                presetLevel = basePresetLevel,
+                deviceTier = deviceTier,
+                batterySaverEnabled = effectiveBatterySaver,
+                thermalThrottling = isThermalThrottling,
+                gpuOverloaded = framePacing.isGpuOverloaded,
+                allowOptionalPostFx = currentBudget.allowOptionalPostFx,
+                postProcessingSupported = softwareRendererCaps.allowOffscreenPostProcessing,
+                volumetricCloudsEnabled = volumetricCloudsEnabled,
+                es3Pipeline = es3Pipeline,
+                pictureInPictureMode = pictureInPictureMode,
+                isOffscreenReflectionPass = false,
+            )
         env.drawSky(
             lib[GlesShaderProgramId.SKY],
             skyViewProjMat,
@@ -991,6 +1005,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                 !pictureInPictureMode,
             counters = frameCounters,
             cloudsProgram = if (env.hasActiveClouds) lib[GlesShaderProgramId.SKY_CLOUDS] else null,
+            cloudShadingTier = cloudShadingTier,
         )
     }
 
