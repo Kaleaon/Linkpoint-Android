@@ -26,6 +26,7 @@ data class ResolvedSurfaceAndBorderTokens(
     val glossHighlight: Color,
     val glossCardSurface: Color,
     val frostedCardEnvelope: List<Color>,
+    val aquaPorcelainCardEnvelope: List<Color>,
     val cardContentColor: Color,
     val rawBorderColor: Color,
     val cardBorder: BorderStroke?,
@@ -413,6 +414,16 @@ fun resolveSurfaceAndBorderTokens(
         isLightBackdrop = aquaPorcelainCardIsLight,
         specularHighlight = extra.specularHighlight,
     )
+    val aquaPorcelainCardEnvelope = if (isAquaPorcelain) {
+        ColorContrast.aquaPorcelainCompositeEnvelope(
+            base = cardContrastSurface,
+            highlight = aquaPorcelainCardHighlight,
+            shadow = colorScheme.scrim,
+            isLightBackdrop = aquaPorcelainCardIsLight,
+        )
+    } else {
+        emptyList()
+    }
     val aquaPorcelainBorderEnvelope = if (isAquaPorcelain) {
         val cardBases = buildList {
             add(cardContrastSurface.copy(alpha = 1f))
@@ -627,6 +638,7 @@ fun resolveSurfaceAndBorderTokens(
         glossHighlight = glossHighlight,
         glossCardSurface = glossCardSurface,
         frostedCardEnvelope = frostedCardEnvelope,
+        aquaPorcelainCardEnvelope = aquaPorcelainCardEnvelope,
         cardContentColor = cardContentColor,
         rawBorderColor = rawBorderColor,
         cardBorder = cardBorder,
