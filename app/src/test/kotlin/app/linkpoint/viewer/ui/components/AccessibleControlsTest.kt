@@ -2164,15 +2164,16 @@ class AccessibleControlsTest {
                     source.contains(".autoWorldTextInputFocus()"),
                 )
             }
-            if (file.name == "DesktopChromeControls.kt") {
-                val inlineChatFocusRegex =
-                    Regex("""internal\s+fun\s+DesktopInlineChatInput[\s\S]*?\.autoWorldTextInputFocus\(\)""")
-                assertNotNull(
-                    "Expected DesktopInlineChatInput in DesktopChromeControls.kt to apply Modifier.autoWorldTextInputFocus()",
-                    inlineChatFocusRegex.find(source),
-                )
-            }
         }
+        val inlineChatSource = KotlinPackageSourceLookup.readDeclarationBlock(
+            moduleDir = "viewer-ui-components",
+            packageName = "app.linkpoint.viewer.ui.components",
+            symbolName = "DesktopInlineChatInput",
+        )
+        assertTrue(
+            "Expected DesktopInlineChatInput to apply Modifier.autoWorldTextInputFocus()",
+            inlineChatSource.contains(".autoWorldTextInputFocus()"),
+        )
     }
 
     @Test
@@ -3915,7 +3916,7 @@ class AccessibleControlsTest {
                             (
                                 body.contains("rememberEffectiveLinkpointMotion(") &&
                                     body.contains("isMotionCollapsed")
-                            )
+                                )
                     if (!hasReducedMotionGate) {
                         violations +=
                             "${file.name}:$line ($fnName) calls rememberInfiniteTransition without " +
@@ -4410,7 +4411,7 @@ class AccessibleControlsTest {
         val allowedFocusRingWrapperFiles = setOf(
             "components/ThemedControls.kt",
             "components/ThemedDialogsAndMenus.kt",
-            "components/ThemedSurfacesAndCards.kt",
+            "components/ThemedCardsAndClickableSurfaces.kt",
         )
         val violations = mutableListOf<String>()
         for ((relPath, lines) in readUiKotlinFiles()) {
