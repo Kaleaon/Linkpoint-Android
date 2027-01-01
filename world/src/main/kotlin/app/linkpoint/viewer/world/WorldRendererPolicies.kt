@@ -1139,6 +1139,8 @@ internal object PostFrameGovernorReconciliation {
         gpuWaitNanos: Long = frameResult.measuredGpuDurationNanos,
         drainedGpuDurationsNanos: LongArray? = null,
         drainedGpuDurationCount: Int = 0,
+        offscreenDrawCalls: Int = 0,
+        offscreenTriangleCount: Int = 0,
     ) {
         frameTelemetry.recordRenderLoopFrame(
             frameDurationNanos = frameResult.effectiveFrameDurationNanos,
@@ -1162,6 +1164,8 @@ internal object PostFrameGovernorReconciliation {
             },
             gpuSamplesNanos = drainedGpuDurationsNanos,
             gpuSampleCount = drainedGpuDurationCount,
+            offscreenDrawCalls = offscreenDrawCalls,
+            offscreenTriangleCount = offscreenTriangleCount,
         )
     }
 
