@@ -60,7 +60,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.feature.social.R as FeatureSocialR
 
 /**
@@ -491,7 +491,9 @@ private fun AnimationExplorerRowItem(
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(look.buttonShape)
-                    .audioClickable(
+                    .themedAudioClickable(
+                        shape = look.buttonShape,
+                        drawBorder = false,
                         role = Role.Button,
                         onClickLabel = if (expanded) collapseDetailsLabel else expandDetailsLabel,
                         onClick = onToggleExpand,

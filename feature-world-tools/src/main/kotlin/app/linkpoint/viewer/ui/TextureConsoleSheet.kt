@@ -96,10 +96,10 @@ import app.linkpoint.viewer.ui.components.ThemedSelectionActionBar
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -958,7 +958,7 @@ private fun TextureConsoleRowCard(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(look.buttonShape)
-                            .audioClickable(role = Role.Button, onClick = onCopyUuid)
+                            .themedAudioClickable(role = Role.Button, onClick = onCopyUuid)
                             .then(if (isCopied) Modifier.linkpointPoliteStatus() else Modifier)
                             .semantics(mergeDescendants = true) { contentDescription = copyCd }
                             .testTag("texture_console_copy_${entry.id}"),
@@ -978,7 +978,7 @@ private fun TextureConsoleRowCard(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(look.buttonShape)
-                            .audioClickable(role = Role.Button, onClick = onEvict)
+                            .themedAudioClickable(role = Role.Button, onClick = onEvict)
                             .semantics(mergeDescendants = true) { contentDescription = evictCd }
                             .testTag("texture_console_evict_${entry.id}"),
                         contentAlignment = Alignment.Center,

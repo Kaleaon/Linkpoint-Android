@@ -74,7 +74,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -1013,7 +1013,8 @@ private fun InspectedAttachmentCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .audioClickable(
+                        .themedAudioClickable(
+                            drawBorder = false,
                             role = Role.Button,
                             onClick = onToggleExpand,
                         ),
@@ -1200,7 +1201,8 @@ private fun InspectedAttachmentCard(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .audioClickable(
+                        .themedAudioClickable(
+                            drawBorder = false,
                             role = Role.Button,
                             onClick = onToggleExpand,
                         ),

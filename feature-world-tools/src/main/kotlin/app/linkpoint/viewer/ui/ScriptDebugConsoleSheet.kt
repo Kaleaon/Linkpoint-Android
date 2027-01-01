@@ -100,13 +100,13 @@ import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
-import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.audioCombinedClickable
-import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.rememberHingeSafeModalPaneMetrics
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.themedAudioClickable
+import app.linkpoint.viewer.ui.components.themedAudioCombinedClickable
+import app.linkpoint.viewer.ui.components.themedAudioToggleable
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.world.shared.ProjectedScriptErrorBadge
 import kotlinx.coroutines.flow.StateFlow
@@ -860,7 +860,8 @@ fun ScriptDebugConsoleSheet(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .audioCombinedClickable(
+                                .themedAudioCombinedClickable(
+                                    drawBorder = false,
                                     role = Role.Button,
                                     onClickLabel = macroSendActionLabel,
                                     onLongClickLabel = macroDeleteActionLabel,
@@ -1332,7 +1333,8 @@ private fun ScriptDebugSwitchRow(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
-            .audioToggleable(
+            .themedAudioToggleable(
+                drawBorder = false,
                 value = checked,
                 role = Role.Switch,
                 onValueChange = onCheckedChange,
@@ -1444,7 +1446,7 @@ fun ProjectedScriptErrorOverlay(
                         .size(48.dp)
                         .clip(look.badgeShape)
                         .semantics { contentDescription = badgeCd }
-                        .audioClickable(role = Role.Button) { onSelectObject(item.objectId) }
+                        .themedAudioClickable(shape = look.badgeShape, drawBorder = false, role = Role.Button) { onSelectObject(item.objectId) }
                         .testTag("world_script_error_badge_${item.objectId}"),
                 ) {
                     val glassEnabled = LocalGlassEffectsEnabled.current

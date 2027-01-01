@@ -44,7 +44,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 
 /** Aggregated display snapshot for a simulator selected on the World Map. */
 internal data class WorldMapSimInfoSnapshot(
@@ -347,7 +347,7 @@ internal fun WorldMapSimInfoCard(
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
                                 .minimumInteractiveComponentSize()
-                                .audioClickable(role = Role.Button) { onSelectMapItem(item) }
+                                .themedAudioClickable(drawBorder = false, role = Role.Button) { onSelectMapItem(item) }
                                 .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,

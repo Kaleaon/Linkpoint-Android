@@ -57,9 +57,9 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import java.util.Locale
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
@@ -340,7 +340,7 @@ private fun ProtectedFolderRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 64.dp)
-            .audioClickable(role = Role.Button, onClick = onOpen)
+            .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onOpen)
             .padding(vertical = LocalLinkpointDensity.current.rowVerticalPadding)
             .testTag("protected_folder_row_${entry.folder.id}"),
         verticalAlignment = Alignment.CenterVertically,

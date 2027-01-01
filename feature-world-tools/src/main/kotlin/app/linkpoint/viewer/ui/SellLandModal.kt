@@ -58,7 +58,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.themedAudioSelectable
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -377,7 +377,8 @@ fun SellLandModal(
                                                     contentCs.surfaceContainerLow
                                                 },
                                             )
-                                            .audioSelectable(
+                                            .themedAudioSelectable(
+                                                drawBorder = false,
                                                 selected = isSelected,
                                                 role = Role.RadioButton,
                                                 onClick = {

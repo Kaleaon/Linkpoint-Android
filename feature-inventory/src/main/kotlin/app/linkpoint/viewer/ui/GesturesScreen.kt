@@ -60,8 +60,8 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
+import app.linkpoint.viewer.ui.components.themedAudioCombinedClickable
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -799,7 +799,8 @@ private fun ActiveGestureRow(
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .semantics { selected = isSelected }
-                        .audioCombinedClickable(
+                        .themedAudioCombinedClickable(
+                            drawBorder = false,
                             role = Role.Button,
                             onClickLabel = if (selectionMode) selectItemCd else playItemCd,
                             onLongClickLabel = if (selectionMode) null else selectItemCd,
@@ -953,7 +954,8 @@ fun InventoryGestureRow(
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .semantics { selected = isSelected }
-                        .audioCombinedClickable(
+                        .themedAudioCombinedClickable(
+                            drawBorder = false,
                             role = Role.Button,
                             onClickLabel = if (selectionMode) selectItemCd else playItemCd,
                             onLongClickLabel = if (selectionMode) null else selectItemCd,

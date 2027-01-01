@@ -87,12 +87,12 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.edgeDragGestureExclusion
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.themedAudioSelectable
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import kotlinx.coroutines.CancellationException
@@ -1374,7 +1374,9 @@ fun LocalTextureSketchpadDialog(
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(swatchShape)
-                                        .audioSelectable(
+                                        .themedAudioSelectable(
+                                            shape = swatchShape,
+                                            drawBorder = false,
                                             selected = isSelected,
                                             role = Role.RadioButton,
                                             sound = UiInteractionSound.SELECTION_TICK,

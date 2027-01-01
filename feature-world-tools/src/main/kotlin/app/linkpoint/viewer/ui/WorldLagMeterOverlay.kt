@@ -75,9 +75,9 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTelemetryCard
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.hudSurfaceColors
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import app.linkpoint.viewer.world.WorldStats
 import kotlinx.coroutines.delay
@@ -452,7 +452,7 @@ private fun LagMeterHeaderRow(
         FlowRow(
             modifier = flowModifier
                 .defaultMinSize(minHeight = HUD_MIN_TOUCH_TARGET)
-                .audioClickable(role = Role.Button, onClick = onToggleExpanded)
+                .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onToggleExpanded)
                 .linkpointExpandableState(
                     expanded = expanded,
                     expandedStateLabel = expandedStateLabel,
@@ -1233,7 +1233,7 @@ private fun LagMeterCollapsibleSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = HUD_MIN_TOUCH_TARGET)
-                    .audioClickable(role = Role.Button, onClick = onToggle)
+                    .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onToggle)
                     .linkpointExpandableState(
                         expanded = expanded,
                         expandedStateLabel = expandedStateLabel,

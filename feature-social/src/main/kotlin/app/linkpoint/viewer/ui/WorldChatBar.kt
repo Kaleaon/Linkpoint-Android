@@ -103,7 +103,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.autoWorldTextInputFocus
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
@@ -122,6 +121,7 @@ import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
 import app.linkpoint.viewer.voice.DictationState
@@ -1398,7 +1398,7 @@ private fun WorldChatBarLayoutContent(
                             modifier = Modifier
                                 .defaultMinSize(minWidth = resolvedTargetSize, minHeight = resolvedTargetSize)
                                 .clip(LocalLinkpointLook.current.tileShape)
-                                .audioClickable(role = Role.Button, onClick = onCycleRange)
+                                .themedAudioClickable(shape = LocalLinkpointLook.current.tileShape, drawBorder = false, role = Role.Button, onClick = onCycleRange)
                                 .semantics { contentDescription = rangeChannelCd }
                                 .testTag("world_chat_range_toggle"),
                             contentAlignment = Alignment.Center,
@@ -1547,7 +1547,7 @@ private fun WorldChatBarLayoutContent(
                         modifier = Modifier
                             .defaultMinSize(minWidth = resolvedTargetSize, minHeight = resolvedTargetSize)
                             .clip(LocalLinkpointLook.current.tileShape)
-                            .audioClickable(role = Role.Button, onClick = onCycleRange)
+                            .themedAudioClickable(shape = LocalLinkpointLook.current.tileShape, drawBorder = false, role = Role.Button, onClick = onCycleRange)
                             .semantics { contentDescription = rangeChannelCd }
                             .padding(vertical = LocalLinkpointDensity.current.microSpacing)
                             .testTag("world_chat_range_toggle"),
@@ -1628,7 +1628,7 @@ private fun WorldChatBarLayoutContent(
                     modifier = Modifier
                         .defaultMinSize(minWidth = resolvedTargetSize, minHeight = resolvedTargetSize)
                         .clip(LocalLinkpointLook.current.tileShape)
-                        .audioClickable(role = Role.Button, onClick = onCycleRange)
+                        .themedAudioClickable(shape = LocalLinkpointLook.current.tileShape, drawBorder = false, role = Role.Button, onClick = onCycleRange)
                         .semantics {
                             contentDescription = rangeOnlyCd
                         }
