@@ -100,7 +100,28 @@ internal fun ViewerSession.clearLandStatState() {
     }
 }
 
+private fun estateOwnerMessageRequiresRlvaLandEdit(method: String, params: List<String>): Boolean = when (method.trim().lowercase(java.util.Locale.ROOT)) {
+    "texturedetail",
+    "textureheights",
+    "texturecommit",
+    "setregionterrain",
+    "estateobjectreturn",
+    -> true
+
+    "terrain" -> {
+        val subcommand = params.firstOrNull()?.trim()?.lowercase(java.util.Locale.ROOT)
+        subcommand == "bake" || subcommand == "upload filename"
+    }
+
+    else -> false
+}
+
 internal fun ViewerSession.sendEstateOwnerMessageImpl(method: String, params: List<String> = emptyList()) {
+    if (estateOwnerMessageRequiresRlvaLandEdit(method, params) &&
+        !worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed
+    ) {
+        return
+    }
     requireConnected()
     circuit!!.send(Messages.estateOwnerMessage(agentId, sessionId, method, params))
     system(SystemChatReason.SentEstateCommand(method))
@@ -223,6 +244,7 @@ internal fun ViewerSession.setRegionDebugImpl(
  * Follow with [commitTerrainTextures] to publish the change to the region.
  */
 internal fun ViewerSession.setTerrainDetailTexturesImpl(textureIds: List<UUID>) {
+    if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return
     val normalized = List(4) { idx -> textureIds.getOrNull(idx) ?: Messages.NULL_UUID }
     sendEstateOwnerMessage(
         method = "texturedetail",
@@ -239,6 +261,7 @@ internal fun ViewerSession.setTerrainElevationRangesImpl(
     startHeights: FloatArray,
     heightRanges: FloatArray,
 ) {
+    if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return
     val params = List(4) { idx ->
         val rawStart = startHeights.getOrNull(idx) ?: 10f
         val rawRange = heightRanges.getOrNull(idx) ?: 40f
@@ -254,6 +277,7 @@ internal fun ViewerSession.setTerrainElevationRangesImpl(
 
 /** Commit pending `texturedetail` and `textureheights` updates via `EstateOwnerMessage("texturecommit")`. */
 internal fun ViewerSession.commitTerrainTexturesImpl() {
+    if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return
     sendEstateOwnerMessage(
         method = "texturecommit",
         params = emptyList(),
@@ -262,6 +286,7 @@ internal fun ViewerSession.commitTerrainTexturesImpl() {
 
 /** Bake the region's current terrain heightmap as the revert baseline via `EstateOwnerMessage("terrain", ["bake"])`. */
 internal fun ViewerSession.bakeTerrainImpl() {
+    if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return
     sendEstateOwnerMessage(
         method = "terrain",
         params = listOf("bake"),
@@ -304,6 +329,7 @@ internal suspend fun ViewerSession.uploadTerrainRawImpl(
     filename: String = this@uploadTerrainRawImpl.defaultTerrainRawFilename(),
     onProgress: (sentBytes: Int, totalBytes: Int) -> Unit = { _, _ -> },
 ) {
+    if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return
     require(payload.size == TERRAIN_RAW_SIZE_BYTES) {
         "Terrain RAW file must be exactly $TERRAIN_RAW_SIZE_BYTES bytes (256x256x13), got ${payload.size} bytes."
     }
@@ -554,6 +580,7 @@ internal fun ViewerSession.applyRegionTerrainTexturesAndHeightsImpl(
     startHeights: FloatArray,
     heightRanges: FloatArray,
 ) {
+    if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return
     setRegionTerrainTextures(textureIds)
     setRegionTerrainHeights(startHeights, heightRanges)
     commitRegionTerrainTextures()
