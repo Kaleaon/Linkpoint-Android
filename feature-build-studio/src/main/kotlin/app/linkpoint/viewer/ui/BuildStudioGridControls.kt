@@ -33,6 +33,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnFormRow
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalHingeSafeModalPaneMetrics
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -476,44 +477,44 @@ fun BuildStudioGridOptionsDialog(
             verticalArrangement = Arrangement.spacedBy(spacing),
         ) {
             ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_grid_section_title))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(spacing),
-                verticalAlignment = Alignment.Top,
-            ) {
-                ThemedTextField(
-                    value = unitsText,
-                    onValueChange = {
-                        unitsText = it
-                        unitsError = null
-                    },
-                    label = { Text(stringResource(BuildStudioR.string.world_build_studio_grid_units_label)) },
-                    isError = unitsError != null,
-                    errorMessage = unitsError,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier
-                        .weight(1f)
-                        .then(modifier)
-                        .testTag("build_grid_opt_units"),
-                )
-                ThemedTextField(
-                    value = rotationStepText,
-                    onValueChange = {
-                        rotationStepText = it
-                        rotStepError = null
-                    },
-                    label = { Text(stringResource(BuildStudioR.string.world_build_studio_grid_rotation_step_label)) },
-                    isError = rotStepError != null,
-                    errorMessage = rotStepError,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier
-                        .weight(1f)
-                        .then(modifier)
-                        .testTag("build_grid_opt_rotation_step"),
-                )
-            }
+            AdaptiveTwoColumnFormRow(
+                horizontalSpacing = spacing,
+                verticalSpacing = spacing,
+                first = { fieldModifier ->
+                    ThemedTextField(
+                        value = unitsText,
+                        onValueChange = {
+                            unitsText = it
+                            unitsError = null
+                        },
+                        label = { Text(stringResource(BuildStudioR.string.world_build_studio_grid_units_label)) },
+                        isError = unitsError != null,
+                        errorMessage = unitsError,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = fieldModifier
+                            .then(modifier)
+                            .testTag("build_grid_opt_units"),
+                    )
+                },
+                second = { fieldModifier ->
+                    ThemedTextField(
+                        value = rotationStepText,
+                        onValueChange = {
+                            rotationStepText = it
+                            rotStepError = null
+                        },
+                        label = { Text(stringResource(BuildStudioR.string.world_build_studio_grid_rotation_step_label)) },
+                        isError = rotStepError != null,
+                        errorMessage = rotStepError,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = fieldModifier
+                            .then(modifier)
+                            .testTag("build_grid_opt_rotation_step"),
+                    )
+                },
+            )
 
             ThemedSwitchRow(
                 title = stringResource(BuildStudioR.string.world_build_studio_grid_sub_units_label),

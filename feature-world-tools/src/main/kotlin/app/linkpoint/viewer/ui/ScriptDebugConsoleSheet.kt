@@ -326,6 +326,7 @@ fun ScriptDebugConsoleSheet(
             showBody = !collapsed,
             enableReaderTypographyToggle = true,
             compactBodyHeaderReserve = 420.dp,
+            headerActionCount = 2,
             headerActions = {
                 ThemedIconButton(
                     onClick = onClearAll,

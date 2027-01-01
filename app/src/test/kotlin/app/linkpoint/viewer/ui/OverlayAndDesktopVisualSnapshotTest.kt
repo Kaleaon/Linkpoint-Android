@@ -60,6 +60,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.io.File
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 import java.util.TimeZone
 import java.util.UUID
 
@@ -844,7 +847,10 @@ class OverlayAndDesktopVisualSnapshotTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+            CompositionLocalProvider(
+                LocalReduceMotionPreference provides true,
+                LocalWorldHudClock provides Clock.fixed(Instant.ofEpochMilli(1_700_000_000_000L), ZoneOffset.UTC),
+            ) {
                 LinkpointTheme(palette = darkPalette, layout = LayoutPacks.DEFAULT) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),
@@ -872,7 +878,10 @@ class OverlayAndDesktopVisualSnapshotTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+            CompositionLocalProvider(
+                LocalReduceMotionPreference provides true,
+                LocalWorldHudClock provides Clock.fixed(Instant.ofEpochMilli(1_700_000_000_000L), ZoneOffset.UTC),
+            ) {
                 LinkpointTheme(palette = darkPalette, layout = LayoutPacks.DEFAULT) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),

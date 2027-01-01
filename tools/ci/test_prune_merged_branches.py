@@ -1254,16 +1254,16 @@ class PruneMergedBranchesTest(unittest.TestCase):
 
     def test_workflows_configure_event_cleanup_and_full_prefix_reconciliation(self) -> None:
         pr_cleanup_wf = (REPO_ROOT / ".github/workflows/pr-branch-cleanup.yml").read_text(encoding="utf-8")
-        self.assertIn("pull_request:", pr_cleanup_wf)
-        self.assertIn("types: [closed]", pr_cleanup_wf)
+        self.assertNotIn("pull_request:", pr_cleanup_wf)
+        self.assertNotIn("types: [closed]", pr_cleanup_wf)
+        self.assertNotIn("pr-close-cleanup:", pr_cleanup_wf)
         self.assertNotIn("  push:", pr_cleanup_wf)
         self.assertNotIn("branches-ignore:", pr_cleanup_wf)
         self.assertNotIn("pull_request_target", pr_cleanup_wf)
         self.assertIn("contents: write", pr_cleanup_wf)
         self.assertIn("pull-requests: write", pr_cleanup_wf)
-        self.assertIn("--handle-pr-close", pr_cleanup_wf)
+        self.assertNotIn("--handle-pr-close", pr_cleanup_wf)
         self.assertNotIn("!github.event.pull_request.merged", pr_cleanup_wf)
-        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", pr_cleanup_wf)
         self.assertIn("--handle-post-merge-push", pr_cleanup_wf)
         self.assertIn("cancel-in-progress: false", pr_cleanup_wf)
         self.assertIn("PR_CREATE_TOKEN:", pr_cleanup_wf)
@@ -2127,46 +2127,29 @@ class PruneMergedBranchesTest(unittest.TestCase):
             triggers,
             "pr-branch-cleanup.yml must not trigger on branch pushes; scheduled recovery runs in branch-hygiene.yml",
         )
-        self.assertIn("pull_request", triggers)
-        self.assertIn("workflow_dispatch", triggers)
+        self.assertNotIn(
+            "pull_request",
+            triggers,
+            "pr-branch-cleanup.yml must not allocate runners on pull_request closed events; scheduled recovery runs in branch-hygiene.yml",
+        )
+        self.assertEqual(set(triggers.keys()), {"workflow_dispatch"})
 
         jobs = workflow.get("jobs", {})
-        close_if = str(jobs["pr-close-cleanup"].get("if") or "").strip()
-        self.assertIn("github.event_name == 'pull_request'", close_if)
-        self.assertIn("github.event.action == 'closed'", close_if)
-        self.assertNotIn("!github.event.pull_request.merged", close_if)
-        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", close_if)
+        self.assertNotIn("pr-close-cleanup", jobs)
+        self.assertEqual(set(jobs.keys()), {"post-merge-push-guard"})
         guard_if = " ".join(str(jobs["post-merge-push-guard"].get("if") or "").split())
         self.assertEqual(guard_if, "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'")
         guard_env = str(jobs["post-merge-push-guard"].get("environment") or "").strip()
         self.assertEqual(guard_env, "pr-automation")
-        close_conc = jobs["pr-close-cleanup"].get("concurrency")
         guard_conc = jobs["post-merge-push-guard"].get("concurrency")
-
-        self.assertIsInstance(close_conc, dict)
         self.assertIsInstance(guard_conc, dict)
 
-        close_group = close_conc.get("group")
         guard_group = guard_conc.get("group")
-
-        self.assertIsInstance(close_group, str)
         self.assertIsInstance(guard_group, str)
-        self.assertTrue(close_group.strip(), "pr-close-cleanup must define a non-empty concurrency.group")
         self.assertTrue(guard_group.strip(), "post-merge-push-guard must define a non-empty concurrency.group")
-        self.assertNotEqual(
-            close_group.strip(),
-            guard_group.strip(),
-            "pr-close-cleanup and post-merge-push-guard must use distinct concurrency.group expressions",
-        )
-        self.assertEqual(close_group.strip(), "pr-close-cleanup-${{ github.event.pull_request.head.ref }}")
         self.assertEqual(
             guard_group.strip(),
             "post-merge-push-guard-${{ inputs.branch || github.ref_name }}",
-        )
-        self.assertIs(
-            close_conc.get("cancel-in-progress"),
-            False,
-            "pr-close-cleanup must set cancel-in-progress: false to avoid cancelling pending branch deletions",
         )
         self.assertIs(
             guard_conc.get("cancel-in-progress"),

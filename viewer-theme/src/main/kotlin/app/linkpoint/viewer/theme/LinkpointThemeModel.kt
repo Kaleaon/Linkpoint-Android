@@ -132,6 +132,9 @@ val LocalLinkpointDensity = staticCompositionLocalOf { LookResolver.default().de
 /** Resolved motion tokens for the active layout pack, power/hardware policy, and reduced-motion state. */
 val LocalLinkpointMotion = staticCompositionLocalOf { MotionResolver.default() }
 
+/** Typed runtime status of the Pip-Boy CRT scanline & phosphor vignette overlay. */
+val LocalCrtStatus = staticCompositionLocalOf { CrtStatus.ON }
+
 /** Whether the optional Pip-Boy CRT scanline & phosphor vignette overlay is active. */
 val LocalCrtEffectsEnabled = staticCompositionLocalOf { true }
 

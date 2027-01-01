@@ -65,6 +65,9 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 import java.util.TimeZone
 import java.util.UUID
 import kotlin.math.PI
@@ -253,6 +256,7 @@ class StargateVisualSnapshotTest {
             LocalLayoutDirection provides layoutDirection,
             LocalReduceMotionPreference provides true,
             LocalDecorativeMotionAllowed provides false,
+            LocalWorldHudClock provides Clock.fixed(Instant.ofEpochMilli(FIXED_TIMESTAMP_MS), ZoneOffset.UTC),
         ) {
             LinkpointTheme(
                 palette = palette,

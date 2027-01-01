@@ -4,6 +4,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
+import app.linkpoint.viewer.data.ClockDisplayMode
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LookResolver
@@ -560,9 +561,10 @@ fun computeMinimapBudget(
  * rather than wrapping into multiple rows.
  *
  * All non-tablet viewports (portrait and landscape phones), compact phones, scaled bars
- * (`topEssentialsScale > 1.0f`), narrow/short viewports, and enlarged font scales stay single-row
- * so the 3D viewport center is never squeezed by multi-row chip wrapping. Wide tablet viewports
- * (`isTabletViewport`) at default/compact scale remain eligible for `ThemedFlowActionRow`.
+ * (`topEssentialsScale > 1.0f`), narrow/short viewports, enlarged font scales, and tablet bars
+ * whose modeled chip strip exceeds available top-start width stay single-row so the 3D viewport
+ * center is never squeezed by multi-row chip wrapping. Wide tablet viewports (`isTabletViewport`)
+ * with sufficient top-start width remain eligible for `ThemedFlowActionRow`.
  */
 fun shouldUseSingleRowTopEssentials(
     viewportWidthDp: Dp,
@@ -572,10 +574,34 @@ fun shouldUseSingleRowTopEssentials(
     topEssentialsScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     effectiveFontScale: Float = 1f,
     densityProfile: DensityProfile = DensityProfile.STANDARD,
-): Boolean = !isTabletViewport ||
-    isCompactPhone ||
-    topEssentialsScale > HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE ||
-    viewportWidthDp <= 360.dp ||
-    viewportHeightDp < 520.dp ||
-    effectiveFontScale >= 1.2f ||
-    (!isTabletViewport && densityProfile == DensityProfile.COMFORTABLE)
+    clockDisplayMode: ClockDisplayMode = ClockDisplayMode.LOCAL,
+    availableTopStartWidthDp: Dp? = null,
+    chipSpacingDp: Dp = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = topEssentialsScale),
+): Boolean {
+    if (!isTabletViewport ||
+        isCompactPhone ||
+        topEssentialsScale > HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE ||
+        viewportWidthDp <= 360.dp ||
+        viewportHeightDp < 520.dp ||
+        effectiveFontScale >= 1.2f
+    ) {
+        return true
+    }
+    val effectiveAvailableWidthDp = availableTopStartWidthDp ?: run {
+        val densityTokens = LookResolver.densityTokensFor(densityProfile)
+        val insets = resolveTopEssentialsContainerInsets(densityTokens = densityTokens)
+        computeTopStartAvailableWidth(
+            viewportWidthDp = viewportWidthDp,
+            topStartEndPadding = computeHudTopStartEndPadding(measuredTopEndWidth = HUD_MIN_TOP_END_WIDTH),
+            startPadding = insets.startPadding,
+        )
+    }
+    val modeledStripWidthDp = estimateDefaultTopEssentialsStripWidthDp(
+        isTabletViewport = isTabletViewport,
+        densityProfile = densityProfile,
+        fontScale = effectiveFontScale,
+        clockDisplayMode = clockDisplayMode,
+        spacingDp = chipSpacingDp,
+    )
+    return modeledStripWidthDp > effectiveAvailableWidthDp
+}

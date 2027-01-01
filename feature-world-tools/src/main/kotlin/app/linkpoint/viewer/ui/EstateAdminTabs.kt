@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +46,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -61,7 +63,6 @@ import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTab
 import app.linkpoint.viewer.ui.components.ThemedTabRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.launch
 import java.text.DecimalFormatSymbols
@@ -433,206 +434,234 @@ fun EstateAdminTabs(
                     }
                 }
 
-                // Quick Region Actions card (matches Stitch mockup)
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.surfaceContainerLow,
-                    modifier = Modifier
+                // Quick Region Actions / Kick danger zone (collapsed by default per contract)
+                var dangerActionsExpanded by rememberSaveable {
+                    mutableStateOf(isParcelEstateSectionDefaultExpanded(ParcelEstateSectionIds.ESTATE_DANGER_ACTIONS))
+                }
+                ThemedAccordionSection(
+                    title = stringResource(ViewerResourceBridge.stringResByName("settings_estate_admin_quick_actions", "Quick Region Actions")),
+                    expanded = dangerActionsExpanded,
+                    onToggle = { dangerActionsExpanded = !dangerActionsExpanded },
+                    count = 3,
+                    isDanger = isParcelEstateDangerSection(ParcelEstateSectionIds.ESTATE_DANGER_ACTIONS),
+                    modifier = Modifier.testTag("estate_danger_actions_accordion"),
+                    containerModifier = Modifier
                         .fillMaxWidth()
                         .testTag("estate_quick_region_actions_card"),
                 ) {
-                    val frostedCs = MaterialTheme.colorScheme
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = cs.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(
-                            text = stringResource(ViewerResourceBridge.stringResByName("settings_estate_admin_quick_actions", "Quick Region Actions")),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = frostedCs.onSurface,
-                            modifier = Modifier.linkpointHeading(),
-                        )
-                        ThemedButton(
-                            onClick = { residentPickerMode = EstateResidentPickerMode.TELEPORT_HOME },
-                            enabled = canEdit,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("estate_action_tp_home_resident_btn"),
+                        val frostedCs = MaterialTheme.colorScheme
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                            modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
                         ) {
-                            Text(stringResource(FeatureWorldToolsR.string.settings_estate_admin_tp_home_resident))
-                        }
-                        ThemedButton(
-                            onClick = { confirmTpAllHome = true },
-                            enabled = canEdit,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = frostedCs.error),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("estate_action_tp_home_all_btn"),
-                        ) {
-                            Text(stringResource(FeatureWorldToolsR.string.settings_estate_admin_tp_home_all))
-                        }
-                        ThemedButton(
-                            onClick = { residentPickerMode = EstateResidentPickerMode.KICK_FROM_ESTATE },
-                            enabled = canEdit,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = frostedCs.error),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("estate_action_kick_estate_btn"),
-                        ) {
-                            Text(stringResource(FeatureWorldToolsR.string.settings_estate_admin_kick_estate))
+                            ThemedButton(
+                                onClick = { residentPickerMode = EstateResidentPickerMode.TELEPORT_HOME },
+                                enabled = canEdit,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("estate_action_tp_home_resident_btn"),
+                            ) {
+                                Text(stringResource(FeatureWorldToolsR.string.settings_estate_admin_tp_home_resident))
+                            }
+                            ThemedButton(
+                                onClick = { confirmTpAllHome = true },
+                                enabled = canEdit,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = frostedCs.error),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("estate_action_tp_home_all_btn"),
+                            ) {
+                                Text(stringResource(FeatureWorldToolsR.string.settings_estate_admin_tp_home_all))
+                            }
+                            ThemedButton(
+                                onClick = { residentPickerMode = EstateResidentPickerMode.KICK_FROM_ESTATE },
+                                enabled = canEdit,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = frostedCs.error),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("estate_action_kick_estate_btn"),
+                            ) {
+                                Text(stringResource(FeatureWorldToolsR.string.settings_estate_admin_kick_estate))
+                            }
                         }
                     }
                 }
             }
 
             EstateAdminTab.REGION -> {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
+                var regionFlagsExpanded by rememberSaveable {
+                    mutableStateOf(isParcelEstateSectionDefaultExpanded(ParcelEstateSectionIds.ESTATE_REGION_FLAGS))
+                }
+                val activeRegionFlags = listOf(
+                    blockTerraform,
+                    blockFly,
+                    allowDamage,
+                    restrictPush,
+                    allowLandResell,
+                    allowParcelChanges,
+                ).count { it }
+                ThemedAccordionSection(
+                    title = stringResource(EstateAdminTab.REGION.labelRes),
+                    expanded = regionFlagsExpanded,
+                    onToggle = { regionFlagsExpanded = !regionFlagsExpanded },
+                    count = 6,
+                    activeCount = activeRegionFlags,
+                    modifier = Modifier.testTag("estate_region_flags_accordion"),
+                    containerModifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                        modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = cs.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        EstateSwitchRow(
-                            label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_region_block_terraform),
-                            checked = blockTerraform,
-                            enabled = canEdit,
-                            testTag = "estate_region_block_terraform",
-                            onCheckedChange = { blockTerraform = it },
-                        )
-                        EstateSwitchRow(
-                            label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_region_block_fly),
-                            checked = blockFly,
-                            enabled = canEdit,
-                            testTag = "estate_region_block_fly",
-                            onCheckedChange = { blockFly = it },
-                        )
-                        EstateSwitchRow(
-                            label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_region_allow_damage),
-                            checked = allowDamage,
-                            enabled = canEdit,
-                            testTag = "estate_region_allow_damage",
-                            onCheckedChange = { allowDamage = it },
-                        )
-                        EstateSwitchRow(
-                            label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_region_restrict_push),
-                            checked = restrictPush,
-                            enabled = canEdit,
-                            testTag = "estate_region_restrict_push",
-                            onCheckedChange = { restrictPush = it },
-                        )
-                        EstateSwitchRow(
-                            label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_region_allow_resell),
-                            checked = allowLandResell,
-                            enabled = canEdit,
-                            testTag = "estate_region_allow_resell",
-                            onCheckedChange = { allowLandResell = it },
-                        )
-                        EstateSwitchRow(
-                            label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_region_allow_parcel_changes),
-                            checked = allowParcelChanges,
-                            enabled = canEdit,
-                            testTag = "estate_region_allow_parcel_changes",
-                            onCheckedChange = { allowParcelChanges = it },
-                        )
-                        val regionNumericFields = listOf(
-                            RegionNumericFieldSpec(
-                                value = agentLimitText,
-                                onValueChange = { agentLimitText = it.filter(Char::isDigit).take(4) },
-                                label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_region_agent_limit),
-                                testTag = "estate_region_agent_limit_input",
-                            ),
-                            RegionNumericFieldSpec(
-                                value = objectBonusText,
-                                onValueChange = { objectBonusText = filterObjectBonusInput(it) },
-                                label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_region_object_bonus),
-                                testTag = "estate_region_object_bonus_input",
-                            ),
-                        )
-                        AdaptiveTwoColumnGrid(
-                            items = regionNumericFields,
-                            horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                            verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
-                        ) { field, itemModifier ->
-                            ThemedTextField(
-                                value = field.value,
-                                onValueChange = field.onValueChange,
-                                label = { Text(field.label) },
-                                singleLine = true,
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                            modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
+                        ) {
+                            EstateSwitchRow(
+                                label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_region_block_terraform),
+                                checked = blockTerraform,
                                 enabled = canEdit,
-                                modifier = itemModifier
-                                    .worldTextInputFocus(host.worldInput)
-                                    .testTag(field.testTag),
+                                testTag = "estate_region_block_terraform",
+                                onCheckedChange = { blockTerraform = it },
                             )
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        ThemedButton(
-                            onClick = {
-                                val limit = agentLimitText.toIntOrNull()?.coerceIn(1, 200) ?: 40
-                                val bonus = LocaleFormatters.parseDecimalFloat(objectBonusText)?.coerceIn(0f, 10f) ?: 1.0f
-                                val access = region?.access ?: 13
-                                if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
-                                        host.session.setRegionInfo(
-                                            blockTerraform = blockTerraform,
-                                            blockFly = blockFly,
-                                            allowDamage = allowDamage,
-                                            allowLandResell = allowLandResell,
-                                            agentLimit = limit,
-                                            objectBonus = bonus,
-                                            simAccess = access,
-                                            restrictPushObject = restrictPush,
-                                            allowParcelChanges = allowParcelChanges,
-                                        )
+                            EstateSwitchRow(
+                                label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_region_block_fly),
+                                checked = blockFly,
+                                enabled = canEdit,
+                                testTag = "estate_region_block_fly",
+                                onCheckedChange = { blockFly = it },
+                            )
+                            EstateSwitchRow(
+                                label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_region_allow_damage),
+                                checked = allowDamage,
+                                enabled = canEdit,
+                                testTag = "estate_region_allow_damage",
+                                onCheckedChange = { allowDamage = it },
+                            )
+                            EstateSwitchRow(
+                                label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_region_restrict_push),
+                                checked = restrictPush,
+                                enabled = canEdit,
+                                testTag = "estate_region_restrict_push",
+                                onCheckedChange = { restrictPush = it },
+                            )
+                            EstateSwitchRow(
+                                label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_region_allow_resell),
+                                checked = allowLandResell,
+                                enabled = canEdit,
+                                testTag = "estate_region_allow_resell",
+                                onCheckedChange = { allowLandResell = it },
+                            )
+                            EstateSwitchRow(
+                                label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_region_allow_parcel_changes),
+                                checked = allowParcelChanges,
+                                enabled = canEdit,
+                                testTag = "estate_region_allow_parcel_changes",
+                                onCheckedChange = { allowParcelChanges = it },
+                            )
+                            val regionNumericFields = listOf(
+                                RegionNumericFieldSpec(
+                                    value = agentLimitText,
+                                    onValueChange = { agentLimitText = it.filter(Char::isDigit).take(4) },
+                                    label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_region_agent_limit),
+                                    testTag = "estate_region_agent_limit_input",
+                                ),
+                                RegionNumericFieldSpec(
+                                    value = objectBonusText,
+                                    onValueChange = { objectBonusText = filterObjectBonusInput(it) },
+                                    label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_region_object_bonus),
+                                    testTag = "estate_region_object_bonus_input",
+                                ),
+                            )
+                            AdaptiveTwoColumnGrid(
+                                items = regionNumericFields,
+                                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                                verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                            ) { field, itemModifier ->
+                                ThemedTextField(
+                                    value = field.value,
+                                    onValueChange = field.onValueChange,
+                                    label = { Text(field.label) },
+                                    singleLine = true,
+                                    enabled = canEdit,
+                                    modifier = itemModifier
+                                        .worldTextInputFocus(host.worldInput)
+                                        .testTag(field.testTag),
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            ThemedButton(
+                                onClick = {
+                                    val limit = agentLimitText.toIntOrNull()?.coerceIn(1, 200) ?: 40
+                                    val bonus = LocaleFormatters.parseDecimalFloat(objectBonusText)?.coerceIn(0f, 10f) ?: 1.0f
+                                    val access = region?.access ?: 13
+                                    if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                                            host.session.setRegionInfo(
+                                                blockTerraform = blockTerraform,
+                                                blockFly = blockFly,
+                                                allowDamage = allowDamage,
+                                                allowLandResell = allowLandResell,
+                                                agentLimit = limit,
+                                                objectBonus = bonus,
+                                                simAccess = access,
+                                                restrictPushObject = restrictPush,
+                                                allowParcelChanges = allowParcelChanges,
+                                            )
+                                        }
+                                    ) {
+                                        onStatus(context.getString(ViewerResourceBridge.stringResByName("world_estate_status_applied_region_settings", "Applied region settings.")))
                                     }
-                                ) {
-                                    onStatus(context.getString(ViewerResourceBridge.stringResByName("world_estate_status_applied_region_settings", "Applied region settings.")))
-                                }
-                            },
-                            enabled = canEdit,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("estate_region_apply_btn"),
-                        ) {
-                            Text(stringResource(FeatureWorldToolsR.string.settings_estate_admin_region_apply))
-                        }
-                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                        ThemedButton(
-                            onClick = {
-                                if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
-                                        host.session.requestTelehubInfo()
+                                },
+                                enabled = canEdit,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("estate_region_apply_btn"),
+                            ) {
+                                Text(stringResource(FeatureWorldToolsR.string.settings_estate_admin_region_apply))
+                            }
+                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                            ThemedButton(
+                                onClick = {
+                                    if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                                            host.session.requestTelehubInfo()
+                                        }
+                                    ) {
+                                        showTelehubDialog = true
                                     }
-                                ) {
-                                    showTelehubDialog = true
-                                }
-                            },
-                            variant = ThemedButtonVariant.OUTLINED,
-                            enabled = isConnected,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("estate_region_manage_telehub_btn"),
-                        ) {
-                            Text(stringResource(FeatureWorldToolsR.string.settings_estate_admin_region_manage_telehub))
-                        }
-                        ThemedButton(
-                            onClick = { showCombatSettingsDialog = true },
-                            variant = ThemedButtonVariant.OUTLINED,
-                            enabled = isConnected,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("estate_region_combat_settings_btn"),
-                        ) {
-                            Text(stringResource(FeatureWorldToolsR.string.combat_settings_dialog_title))
+                                },
+                                variant = ThemedButtonVariant.OUTLINED,
+                                enabled = isConnected,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("estate_region_manage_telehub_btn"),
+                            ) {
+                                Text(stringResource(FeatureWorldToolsR.string.settings_estate_admin_region_manage_telehub))
+                            }
+                            ThemedButton(
+                                onClick = { showCombatSettingsDialog = true },
+                                variant = ThemedButtonVariant.OUTLINED,
+                                enabled = isConnected,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("estate_region_combat_settings_btn"),
+                            ) {
+                                Text(stringResource(FeatureWorldToolsR.string.combat_settings_dialog_title))
+                            }
                         }
                     }
                 }
@@ -681,150 +710,173 @@ fun EstateAdminTabs(
             )
 
             EstateAdminTab.ESTATE -> {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
+                var estateFlagsExpanded by rememberSaveable {
+                    mutableStateOf(isParcelEstateSectionDefaultExpanded(ParcelEstateSectionIds.ESTATE_FLAGS))
+                }
+                val activeEstateFlags = listOf(
+                    publicAccess,
+                    allowDirectTp,
+                    blockFlyOver,
+                    allowVoiceChat,
+                    denyAnonymous,
+                    denyAgeUnverified,
+                    allowAccessOverride,
+                    denyBots,
+                ).count { it }
+                ThemedAccordionSection(
+                    title = stringResource(EstateAdminTab.ESTATE.labelRes),
+                    expanded = estateFlagsExpanded,
+                    onToggle = { estateFlagsExpanded = !estateFlagsExpanded },
+                    count = 8,
+                    activeCount = activeEstateFlags,
+                    modifier = Modifier.testTag("estate_flags_accordion"),
+                    containerModifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                        modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = cs.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        EstateSwitchRow(
-                            label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_estate_public_access),
-                            checked = publicAccess,
-                            enabled = canEdit,
-                            testTag = "estate_setting_public_access",
-                            onCheckedChange = { publicAccess = it },
-                        )
-                        EstateSwitchRow(
-                            label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_estate_direct_tp),
-                            checked = allowDirectTp,
-                            enabled = canEdit,
-                            testTag = "estate_setting_direct_tp",
-                            onCheckedChange = { allowDirectTp = it },
-                        )
-                        EstateSwitchRow(
-                            label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_estate_block_flyover),
-                            checked = blockFlyOver,
-                            enabled = canEdit,
-                            testTag = "estate_setting_block_flyover",
-                            onCheckedChange = { blockFlyOver = it },
-                        )
-                        EstateSwitchRow(
-                            label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_estate_allow_voice),
-                            checked = allowVoiceChat,
-                            enabled = canEdit,
-                            testTag = "estate_setting_allow_voice",
-                            onCheckedChange = { allowVoiceChat = it },
-                        )
-                        EstateSwitchRow(
-                            label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_estate_deny_anonymous),
-                            checked = denyAnonymous,
-                            enabled = canEdit,
-                            testTag = "estate_setting_deny_anonymous",
-                            onCheckedChange = { denyAnonymous = it },
-                        )
-                        EstateSwitchRow(
-                            label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_estate_deny_age),
-                            checked = denyAgeUnverified,
-                            enabled = canEdit,
-                            testTag = "estate_setting_deny_age",
-                            onCheckedChange = { denyAgeUnverified = it },
-                        )
-                        EstateSwitchRow(
-                            label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_estate_allow_access_override),
-                            checked = allowAccessOverride,
-                            enabled = canEdit,
-                            testTag = "estate_setting_allow_access_override",
-                            onCheckedChange = { allowAccessOverride = it },
-                        )
-                        EstateSwitchRow(
-                            label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_estate_limit_scripted_agents),
-                            checked = denyBots,
-                            enabled = canEdit,
-                            testTag = "estate_setting_deny_bots",
-                            onCheckedChange = { denyBots = it },
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        ThemedButton(
-                            onClick = {
-                                val nextFlags = buildEstateFlags(
-                                    baseFlags = estateSettings.estateFlags,
-                                    publicAccess = publicAccess,
-                                    allowDirectTp = allowDirectTp,
-                                    blockFlyOver = blockFlyOver,
-                                    allowVoiceChat = allowVoiceChat,
-                                    denyAnonymous = denyAnonymous,
-                                    denyAgeUnverified = denyAgeUnverified,
-                                    allowAccessOverride = allowAccessOverride,
-                                    denyBots = denyBots,
-                                )
-                                val name = estateSettings.estateName.ifBlank { region?.name.orEmpty() }
-                                scope.launch {
-                                    var updated = false
-                                    val dispatched = runConnectedSessionAction(
-                                        session = host.session,
-                                        disconnectedMessage = disconnectedMsg,
-                                        onDisconnected = onStatus,
-                                        onFailure = { failure ->
-                                            onStatus(
-                                                failure.toUserFacingError(
-                                                    context = context,
-                                                    logTag = "EstateSettingsApply",
-                                                ),
-                                            )
-                                        },
-                                    ) {
-                                        updated = updateEstateInfo(name, nextFlags)
-                                    }
-                                    if (dispatched) {
-                                        if (updated) {
-                                            onStatus(
-                                                context.getString(
-                                                    ViewerResourceBridge.stringResByName(
-                                                        "world_estate_status_applied_estate_settings",
-                                                        "Applied estate settings.",
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                            modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
+                        ) {
+                            EstateSwitchRow(
+                                label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_estate_public_access),
+                                checked = publicAccess,
+                                enabled = canEdit,
+                                testTag = "estate_setting_public_access",
+                                onCheckedChange = { publicAccess = it },
+                            )
+                            EstateSwitchRow(
+                                label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_estate_direct_tp),
+                                checked = allowDirectTp,
+                                enabled = canEdit,
+                                testTag = "estate_setting_direct_tp",
+                                onCheckedChange = { allowDirectTp = it },
+                            )
+                            EstateSwitchRow(
+                                label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_estate_block_flyover),
+                                checked = blockFlyOver,
+                                enabled = canEdit,
+                                testTag = "estate_setting_block_flyover",
+                                onCheckedChange = { blockFlyOver = it },
+                            )
+                            EstateSwitchRow(
+                                label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_estate_allow_voice),
+                                checked = allowVoiceChat,
+                                enabled = canEdit,
+                                testTag = "estate_setting_allow_voice",
+                                onCheckedChange = { allowVoiceChat = it },
+                            )
+                            EstateSwitchRow(
+                                label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_estate_deny_anonymous),
+                                checked = denyAnonymous,
+                                enabled = canEdit,
+                                testTag = "estate_setting_deny_anonymous",
+                                onCheckedChange = { denyAnonymous = it },
+                            )
+                            EstateSwitchRow(
+                                label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_estate_deny_age),
+                                checked = denyAgeUnverified,
+                                enabled = canEdit,
+                                testTag = "estate_setting_deny_age",
+                                onCheckedChange = { denyAgeUnverified = it },
+                            )
+                            EstateSwitchRow(
+                                label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_estate_allow_access_override),
+                                checked = allowAccessOverride,
+                                enabled = canEdit,
+                                testTag = "estate_setting_allow_access_override",
+                                onCheckedChange = { allowAccessOverride = it },
+                            )
+                            EstateSwitchRow(
+                                label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_estate_limit_scripted_agents),
+                                checked = denyBots,
+                                enabled = canEdit,
+                                testTag = "estate_setting_deny_bots",
+                                onCheckedChange = { denyBots = it },
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            ThemedButton(
+                                onClick = {
+                                    val nextFlags = buildEstateFlags(
+                                        baseFlags = estateSettings.estateFlags,
+                                        publicAccess = publicAccess,
+                                        allowDirectTp = allowDirectTp,
+                                        blockFlyOver = blockFlyOver,
+                                        allowVoiceChat = allowVoiceChat,
+                                        denyAnonymous = denyAnonymous,
+                                        denyAgeUnverified = denyAgeUnverified,
+                                        allowAccessOverride = allowAccessOverride,
+                                        denyBots = denyBots,
+                                    )
+                                    val name = estateSettings.estateName.ifBlank { region?.name.orEmpty() }
+                                    scope.launch {
+                                        var updated = false
+                                        val dispatched = runConnectedSessionAction(
+                                            session = host.session,
+                                            disconnectedMessage = disconnectedMsg,
+                                            onDisconnected = onStatus,
+                                            onFailure = { failure ->
+                                                onStatus(
+                                                    failure.toUserFacingError(
+                                                        context = context,
+                                                        logTag = "EstateSettingsApply",
                                                     ),
-                                                ),
-                                            )
-                                        } else {
-                                            onStatus(
-                                                context.getString(
-                                                    ViewerResourceBridge.stringResByName(
-                                                        "core_error_generic",
-                                                        "Something went wrong. Please try again.",
+                                                )
+                                            },
+                                        ) {
+                                            updated = updateEstateInfo(name, nextFlags)
+                                        }
+                                        if (dispatched) {
+                                            if (updated) {
+                                                onStatus(
+                                                    context.getString(
+                                                        ViewerResourceBridge.stringResByName(
+                                                            "world_estate_status_applied_estate_settings",
+                                                            "Applied estate settings.",
+                                                        ),
                                                     ),
-                                                ),
-                                            )
+                                                )
+                                            } else {
+                                                onStatus(
+                                                    context.getString(
+                                                        ViewerResourceBridge.stringResByName(
+                                                            "core_error_generic",
+                                                            "Something went wrong. Please try again.",
+                                                        ),
+                                                    ),
+                                                )
+                                            }
                                         }
                                     }
-                                }
-                            },
-                            enabled = canEdit,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("estate_setting_apply_btn"),
-                        ) {
-                            Text(stringResource(FeatureWorldToolsR.string.settings_estate_admin_estate_apply))
-                        }
-                        ThemedButton(
-                            onClick = { showEstateMessageDialog = true },
-                            enabled = canEdit,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("estate_setting_message_estate_btn"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Comms.GroupNotice,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                            Text(stringResource(FeatureWorldToolsR.string.settings_estate_admin_estate_message_btn))
+                                },
+                                enabled = canEdit,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("estate_setting_apply_btn"),
+                            ) {
+                                Text(stringResource(FeatureWorldToolsR.string.settings_estate_admin_estate_apply))
+                            }
+                            ThemedButton(
+                                onClick = { showEstateMessageDialog = true },
+                                enabled = canEdit,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("estate_setting_message_estate_btn"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Comms.GroupNotice,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+                                Text(stringResource(FeatureWorldToolsR.string.settings_estate_admin_estate_message_btn))
+                            }
                         }
                     }
                 }
@@ -1257,46 +1309,61 @@ private fun EstateDebugSwitchesCard(
     onApply: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        containerColor = cs.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
+    var expanded by rememberSaveable {
+        mutableStateOf(isParcelEstateSectionDefaultExpanded(ParcelEstateSectionIds.ESTATE_DEBUG_SWITCHES))
+    }
+    val activeDebugCount = listOf(disableScripts, disableCollisions, disablePhysics).count { it }
+    ThemedAccordionSection(
+        title = stringResource(EstateAdminTab.DEBUG.labelRes),
+        expanded = expanded,
+        onToggle = { expanded = !expanded },
+        count = 3,
+        activeCount = activeDebugCount,
+        isDanger = isParcelEstateDangerSection(ParcelEstateSectionIds.ESTATE_DEBUG_SWITCHES),
+        modifier = Modifier.testTag("estate_debug_switches_accordion"),
+        containerModifier = Modifier.fillMaxWidth(),
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-            modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            containerColor = cs.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            EstateSwitchRow(
-                label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_debug_disable_scripts),
-                checked = disableScripts,
-                enabled = canEdit,
-                testTag = "estate_debug_disable_scripts",
-                onCheckedChange = onDisableScriptsChange,
-            )
-            EstateSwitchRow(
-                label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_debug_disable_collisions),
-                checked = disableCollisions,
-                enabled = canEdit,
-                testTag = "estate_debug_disable_collisions",
-                onCheckedChange = onDisableCollisionsChange,
-            )
-            EstateSwitchRow(
-                label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_debug_disable_physics),
-                checked = disablePhysics,
-                enabled = canEdit,
-                testTag = "estate_debug_disable_physics",
-                onCheckedChange = onDisablePhysicsChange,
-            )
-            Spacer(Modifier.height(4.dp))
-            ThemedButton(
-                onClick = onApply,
-                enabled = canEdit,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("estate_debug_apply_btn"),
+            Column(
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
             ) {
-                Text(stringResource(FeatureWorldToolsR.string.settings_estate_admin_debug_apply))
+                EstateSwitchRow(
+                    label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_debug_disable_scripts),
+                    checked = disableScripts,
+                    enabled = canEdit,
+                    testTag = "estate_debug_disable_scripts",
+                    onCheckedChange = onDisableScriptsChange,
+                )
+                EstateSwitchRow(
+                    label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_debug_disable_collisions),
+                    checked = disableCollisions,
+                    enabled = canEdit,
+                    testTag = "estate_debug_disable_collisions",
+                    onCheckedChange = onDisableCollisionsChange,
+                )
+                EstateSwitchRow(
+                    label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_debug_disable_physics),
+                    checked = disablePhysics,
+                    enabled = canEdit,
+                    testTag = "estate_debug_disable_physics",
+                    onCheckedChange = onDisablePhysicsChange,
+                )
+                Spacer(Modifier.height(4.dp))
+                ThemedButton(
+                    onClick = onApply,
+                    enabled = canEdit,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("estate_debug_apply_btn"),
+                ) {
+                    Text(stringResource(FeatureWorldToolsR.string.settings_estate_admin_debug_apply))
+                }
             }
         }
     }
@@ -1319,84 +1386,94 @@ private fun EstateObjectReturnCard(
     onReturnClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    ThemedSurface(
-        containerColor = cs.surfaceContainerLow,
-        modifier = Modifier
+    var expanded by rememberSaveable {
+        mutableStateOf(isParcelEstateSectionDefaultExpanded(ParcelEstateSectionIds.ESTATE_OBJECT_RETURN))
+    }
+    val activeReturnOptions = listOf(scriptedOnly, othersLandOnly, allEstateRegions).count { it }
+    ThemedAccordionSection(
+        title = stringResource(ViewerResourceBridge.stringResByName("settings_estate_admin_debug_return_title", "Object Return")),
+        expanded = expanded,
+        onToggle = { expanded = !expanded },
+        count = 3,
+        activeCount = activeReturnOptions,
+        hasActiveOverride = hasResolvedTarget,
+        isDanger = isParcelEstateDangerSection(ParcelEstateSectionIds.ESTATE_OBJECT_RETURN),
+        modifier = Modifier.testTag("estate_object_return_accordion"),
+        containerModifier = Modifier
             .fillMaxWidth()
             .testTag("estate_debug_object_return_card"),
     ) {
-        val contentCs = MaterialTheme.colorScheme
-        Column(
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
+        ThemedSurface(
+            containerColor = cs.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(
-                text = stringResource(ViewerResourceBridge.stringResByName("settings_estate_admin_debug_return_title", "Object Return")),
-                style = MaterialTheme.typography.titleMedium,
-                color = contentCs.onSurface,
-                modifier = Modifier.linkpointHeading(),
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                modifier = Modifier.fillMaxWidth(),
+            val contentCs = MaterialTheme.colorScheme
+            Column(
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
             ) {
-                ThemedTextField(
-                    value = targetInput,
-                    onValueChange = onTargetInputChange,
-                    label = { Text(stringResource(FeatureWorldToolsR.string.settings_estate_admin_debug_return_target_label)) },
-                    singleLine = true,
-                    enabled = canEdit,
-                    modifier = Modifier
-                        .weight(1f)
-                        .worldTextInputFocus(worldInput)
-                        .testTag("estate_debug_return_target_input"),
-                )
-                ThemedButton(
-                    onClick = onChooseResident,
-                    enabled = canEdit,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("estate_debug_return_choose_btn"),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(stringResource(FeatureWorldToolsR.string.settings_estate_admin_debug_return_choose))
+                    ThemedTextField(
+                        value = targetInput,
+                        onValueChange = onTargetInputChange,
+                        label = { Text(stringResource(FeatureWorldToolsR.string.settings_estate_admin_debug_return_target_label)) },
+                        singleLine = true,
+                        enabled = canEdit,
+                        modifier = Modifier
+                            .weight(1f)
+                            .worldTextInputFocus(worldInput)
+                            .testTag("estate_debug_return_target_input"),
+                    )
+                    ThemedButton(
+                        onClick = onChooseResident,
+                        enabled = canEdit,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("estate_debug_return_choose_btn"),
+                    ) {
+                        Text(stringResource(FeatureWorldToolsR.string.settings_estate_admin_debug_return_choose))
+                    }
                 }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
-                EstateSwitchRow(
-                    label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_debug_return_scripts_only),
-                    checked = scriptedOnly,
-                    enabled = canEdit,
-                    testTag = "estate_debug_return_scripts_only",
-                    onCheckedChange = onScriptedOnlyChange,
-                )
-                EstateSwitchRow(
-                    label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_debug_return_others_land),
-                    checked = othersLandOnly,
-                    enabled = canEdit,
-                    testTag = "estate_debug_return_others_land",
-                    onCheckedChange = onOthersLandOnlyChange,
-                )
-                EstateSwitchRow(
-                    label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_debug_return_all_estate),
-                    checked = allEstateRegions,
-                    enabled = canEdit,
-                    testTag = "estate_debug_return_all_estate",
-                    onCheckedChange = onAllEstateRegionsChange,
-                )
-            }
-            ThemedButton(
-                onClick = onReturnClick,
-                enabled = canEdit && hasResolvedTarget,
-                variant = ThemedButtonVariant.OUTLINED,
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = contentCs.error),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("estate_debug_return_btn"),
-            ) {
-                Text(stringResource(FeatureWorldToolsR.string.settings_estate_admin_debug_return_btn))
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
+                    EstateSwitchRow(
+                        label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_debug_return_scripts_only),
+                        checked = scriptedOnly,
+                        enabled = canEdit,
+                        testTag = "estate_debug_return_scripts_only",
+                        onCheckedChange = onScriptedOnlyChange,
+                    )
+                    EstateSwitchRow(
+                        label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_debug_return_others_land),
+                        checked = othersLandOnly,
+                        enabled = canEdit,
+                        testTag = "estate_debug_return_others_land",
+                        onCheckedChange = onOthersLandOnlyChange,
+                    )
+                    EstateSwitchRow(
+                        label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_debug_return_all_estate),
+                        checked = allEstateRegions,
+                        enabled = canEdit,
+                        testTag = "estate_debug_return_all_estate",
+                        onCheckedChange = onAllEstateRegionsChange,
+                    )
+                }
+                ThemedButton(
+                    onClick = onReturnClick,
+                    enabled = canEdit && hasResolvedTarget,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = contentCs.error),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("estate_debug_return_btn"),
+                ) {
+                    Text(stringResource(FeatureWorldToolsR.string.settings_estate_admin_debug_return_btn))
+                }
             }
         }
     }

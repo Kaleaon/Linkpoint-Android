@@ -30,9 +30,11 @@ import app.linkpoint.viewer.disconnectBannerActions
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.CrtStatus
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
+import app.linkpoint.viewer.theme.LocalCrtStatus
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -146,7 +148,9 @@ fun resolveOrbitalLoginBeaconColor(
 fun ColumnScope.LoginBrandHeader(
     brandHeader: String,
 ) {
+    val rawCrtStatus = LocalCrtStatus.current
     val crtEnabled = LocalCrtEffectsEnabled.current
+    val crtStatus = if (rawCrtStatus == CrtStatus.ON && !crtEnabled) CrtStatus.OFF else rawCrtStatus
     val layout = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -242,15 +246,46 @@ fun ColumnScope.LoginBrandHeader(
                             .weight(1f)
                             .semantics { contentDescription = spokenBannerLabel },
                     )
+                    val crtBadgeText = stringResource(
+                        when (crtStatus) {
+                            CrtStatus.ON -> ViewerResourceBridge.stringResByName("shell_login_crt_on", "CRT:ON")
+
+                            CrtStatus.OFF -> ViewerResourceBridge.stringResByName("shell_login_crt_off", "CRT:OFF")
+
+                            CrtStatus.PAUSED_POWER, CrtStatus.PAUSED_A11Y, CrtStatus.SUPPRESSED_VIEWPORT ->
+                                ViewerResourceBridge.stringResByName("shell_login_crt_paused", "CRT:PAUSED")
+                        },
+                    )
+                    val crtBadgeDescription = stringResource(
+                        when (crtStatus) {
+                            CrtStatus.ON -> ViewerResourceBridge.stringResByName("shell_crt_status_on_cd", "CRT scanlines on")
+
+                            CrtStatus.OFF -> ViewerResourceBridge.stringResByName("shell_crt_status_off_cd", "CRT scanlines off")
+
+                            CrtStatus.PAUSED_POWER -> ViewerResourceBridge.stringResByName(
+                                "shell_crt_status_paused_power_cd",
+                                "CRT scanlines paused by battery or thermal policy",
+                            )
+
+                            CrtStatus.PAUSED_A11Y -> ViewerResourceBridge.stringResByName(
+                                "shell_crt_status_paused_a11y_cd",
+                                "CRT scanlines paused by High Contrast or reduced motion",
+                            )
+
+                            CrtStatus.SUPPRESSED_VIEWPORT -> ViewerResourceBridge.stringResByName(
+                                "shell_crt_status_suppressed_viewport_cd",
+                                "CRT scanlines off over 3D viewport",
+                            )
+                        },
+                    )
                     Text(
-                        text = stringResource(
-                            if (crtEnabled) ViewerResourceBridge.stringResByName("shell_login_crt_on", "CRT:ON") else ViewerResourceBridge.stringResByName("shell_login_crt_off", "CRT:OFF"),
-                        ),
+                        text = crtBadgeText,
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.secondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         softWrap = false,
+                        modifier = Modifier.semantics { contentDescription = crtBadgeDescription },
                     )
                 }
                 ThemedHorizontalDivider()

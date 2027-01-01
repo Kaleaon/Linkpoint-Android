@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -515,7 +516,9 @@ fun AreaSearchPanel(
     var teleportStatus by remember { mutableStateOf<String?>(null) }
     var detailsHit by remember { mutableStateOf<PickHit?>(null) }
     val splitSelection = LocalNonWorldSplitSelection.current
-    var editStudioLocalIds by remember { mutableStateOf<List<Long>?>(null) }
+    var editStudioLocalIds by rememberSaveable(stateSaver = NullableLongListSaver) {
+        mutableStateOf<List<Long>?>(null)
+    }
     var pendingBulkAction by remember { mutableStateOf<PendingAreaSearchBulkAction?>(null) }
     val teleportLabel = stringResource(R.string.world_area_search_action_teleport)
     val teleportBlockedRlvaMessage = stringResource(R.string.world_area_search_teleport_blocked_rlva)
@@ -1871,3 +1874,18 @@ private fun AreaSearchDialogsHost(
         }
     }
 }
+
+/**
+ * Compact Bundle-safe [Saver] for a nullable list of local object IDs (`List<Long>?`),
+ * storing `false` for `null` and a primitive [LongArray] for non-null lists.
+ */
+internal val NullableLongListSaver: Saver<List<Long>?, Any> = Saver(
+    save = { ids -> ids?.toLongArray() ?: false },
+    restore = { saved ->
+        when (saved) {
+            is LongArray -> saved.toList()
+            is List<*> -> saved.map { (it as? Number)?.toLong() ?: return@Saver null }
+            else -> null
+        }
+    },
+)

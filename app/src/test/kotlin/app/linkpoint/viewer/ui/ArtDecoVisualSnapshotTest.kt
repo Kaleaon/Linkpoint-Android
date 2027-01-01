@@ -97,6 +97,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 import java.util.TimeZone
 import java.util.UUID
 import kotlin.math.PI
@@ -372,6 +375,7 @@ class ArtDecoVisualSnapshotTest {
             LocalDensity provides Density(density = baseDensity.density, fontScale = 1.0f),
             LocalDecorativeMotionAllowed provides false,
             LocalReduceMotionPreference provides reduceMotion,
+            LocalWorldHudClock provides Clock.fixed(Instant.ofEpochMilli(FIXED_TIMESTAMP_MS), ZoneOffset.UTC),
         ) {
             LinkpointTheme(
                 palette = palette,

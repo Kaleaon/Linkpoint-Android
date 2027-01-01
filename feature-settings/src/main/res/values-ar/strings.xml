@@ -572,6 +572,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_off">متوقف — عدم بث حالة الكتابة إلى السكان القريبين في الدردشة المحلية</string>
     <string name="settings_chat_send_local_typing_indicators_summary_on">مفعّل — بث حالة الكتابة إلى السكان القريبين في الدردشة المحلية</string>
     <string name="settings_chat_send_local_typing_indicators_title">إرسال حالة الكتابة في الدردشة المحلية</string>
+    <string name="settings_chat_text_colors_reset_undo">تمت إعادة تعيين ألوان نص الدردشة إلى افتراضيات السمة</string>
     <string name="settings_chat_text_colors_source_friends">الأصدقاء</string>
     <string name="settings_chat_text_colors_source_group">المجموعة</string>
     <string name="settings_chat_text_colors_source_im">الرسائل الفورية</string>
@@ -589,6 +590,9 @@
     <string name="settings_chat_translation_local_auto_title">ترجمة الدردشة المحلية تلقائيًا</string>
     <string name="settings_chat_translation_manage_packs_action">إدارة حزم اللغات غير المتصلة</string>
     <string name="settings_chat_translation_pack_delete">حذف</string>
+    <string name="settings_chat_translation_pack_delete_confirm_action">حذف</string>
+    <string name="settings_chat_translation_pack_delete_confirm_message">هل تريد حذف نموذج الترجمة دون اتصال الذي تم تنزيله للغة %1$s؟ ستحتاج إلى تنزيله مجددًا للترجمة دون اتصال.</string>
+    <string name="settings_chat_translation_pack_delete_confirm_title">حذف حزمة اللغة دون اتصال؟</string>
     <string name="settings_chat_translation_pack_download">تنزيل</string>
     <string name="settings_chat_translation_pack_downloaded">تم التنزيل · جاهز دون اتصال</string>
     <string name="settings_chat_translation_pack_downloading">جارٍ التنزيل…</string>
@@ -876,6 +880,7 @@
     <string name="settings_graphics_progressive_draw_distance_interval_value">%1$dث</string>
     <string name="settings_graphics_progressive_draw_distance_summary">يبدأ عند 32 م عند تسجيل الدخول أو الانتقال الفوري ويتضاعف حتى مسافة الرسم المستهدفة</string>
     <string name="settings_graphics_progressive_draw_distance_title">مسافة الرسم التدريجية</string>
+    <string name="settings_graphics_reset_undo">تمت إعادة تعيين الرسوميات إلى %1$s</string>
     <string name="settings_graphics_section_aurora_shaders">الغلاف الجوي الشفقي والمظلّلات</string>
     <string name="settings_graphics_section_custom">إعدادات الرسوميات المخصصة</string>
     <string name="settings_graphics_section_quality_speed">الجودة والسرعة (من منخفض إلى فائق)</string>

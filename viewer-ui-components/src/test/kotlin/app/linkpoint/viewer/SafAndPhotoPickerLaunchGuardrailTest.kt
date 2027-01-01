@@ -86,4 +86,50 @@ class SafAndPhotoPickerLaunchGuardrailTest {
         val violations = SafAndPhotoPickerLaunchScanner.scanSource("PermissionScreen.kt", sample)
         assertTrue(violations.isEmpty())
     }
+
+    @Test
+    fun noVolatileRememberModalHostFlagsForSafOrPhotoPickerSheetsInAppMain() {
+        val mainRoots = SafAndPhotoPickerLaunchScanner.resolveMainKotlinRoots()
+        val violations = SafAndPhotoPickerLaunchScanner.scanModalHostStateDirectories(mainRoots)
+
+        assertTrue(
+            "Volatile remember state flags hosting SAF or Photo Picker modals found in src/main/kotlin/ roots. " +
+                "Persist modal host state with rememberSaveable so Activity Result delivery survives recreation:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun scannerRejectsVolatileRememberModalHostFlagsAndAcceptsRememberSaveable() {
+        val sample =
+            """
+            package app.linkpoint.viewer.ui
+            @Composable
+            fun SampleHost(host: ViewerHost, selectedId: Long) {
+                var showLogs by remember { mutableStateOf(false) }
+                var localMeshTarget by remember(selectedId) { mutableStateOf<Long?>(null) }
+                var saveableLogs by rememberSaveable { mutableStateOf(false) }
+                var saveableMeshTarget by rememberSaveable(selectedId) { mutableStateOf<Long?>(null) }
+
+                if (showLogs) {
+                    ChatLogHistorySheet(host = host, onDismiss = { showLogs = false })
+                }
+                localMeshTarget?.let { targetId ->
+                    LocalMeshManagerSheet(host = host, initialTargetLocalId = targetId, onDismiss = { localMeshTarget = null })
+                }
+                if (saveableLogs) {
+                    ChatLogHistorySheet(host = host, onDismiss = { saveableLogs = false })
+                }
+                saveableMeshTarget?.let { targetId ->
+                    LocalMeshManagerSheet(host = host, initialTargetLocalId = targetId, onDismiss = { saveableMeshTarget = null })
+                }
+            }
+            """.trimIndent()
+
+        val violations = SafAndPhotoPickerLaunchScanner.scanModalHostStateSource("SampleHost.kt", sample)
+        assertEquals(2, violations.size)
+        assertEquals(listOf("showLogs", "localMeshTarget"), violations.map { it.stateName })
+        assertEquals(listOf("ChatLogHistorySheet", "LocalMeshManagerSheet"), violations.map { it.modalName })
+    }
 }
