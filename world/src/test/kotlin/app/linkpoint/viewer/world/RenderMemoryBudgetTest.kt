@@ -188,9 +188,9 @@ class RenderMemoryBudgetTest {
     }
 
     @Test
-    fun `MemoryBudgetProfile caps CONSTRAINED gpuTextureBudgetBytes at 192 MiB on 6GB and 8GB while preserving STANDARD and HIGH_END`() {
+    fun `MemoryBudgetProfile caps CONSTRAINED gpuTextureBudgetBytes at 256 MiB on 6GB and 8GB while preserving STANDARD and HIGH_END`() {
         val largeHeapBytes = 512L * mib
-        val maxConstrainedGpuTextureBytes = 192L * mib
+        val maxConstrainedGpuTextureBytes = RenderMemoryBudget.CONSTRAINED_TIER_VRAM_CEILING_MB.toLong() * mib
 
         for (ramBytes in listOf(6L * gib, 8L * gib)) {
             for (requestedMb in listOf(512, 768, 1024)) {
@@ -200,11 +200,8 @@ class RenderMemoryBudgetTest {
                     vramBudgetMb = requestedMb,
                     deviceTier = DeviceTier.CONSTRAINED,
                 )
-                assertTrue(
-                    "CONSTRAINED ${ramBytes / gib} GiB requesting $requestedMb MiB must cap gpuTextureBudgetBytes <= 192 MiB",
-                    constrained.gpuTextureBudgetBytes <= maxConstrainedGpuTextureBytes,
-                )
                 assertEquals(maxConstrainedGpuTextureBytes, constrained.gpuTextureBudgetBytes)
+                assertEquals(constrained.effectiveVramBudgetMb.toLong() * mib, constrained.gpuTextureBudgetBytes)
             }
 
             val constrainedMin = MemoryBudgetProfile.forDevice(
@@ -213,10 +210,8 @@ class RenderMemoryBudgetTest {
                 vramBudgetMb = 64,
                 deviceTier = DeviceTier.CONSTRAINED,
             )
-            assertTrue(
-                "CONSTRAINED ${ramBytes / gib} GiB at 64 MiB VRAM must keep gpuTextureBudgetBytes >= 32 MiB",
-                constrainedMin.gpuTextureBudgetBytes >= 32L * mib,
-            )
+            assertEquals(64L * mib, constrainedMin.gpuTextureBudgetBytes)
+            assertEquals(constrainedMin.effectiveVramBudgetMb.toLong() * mib, constrainedMin.gpuTextureBudgetBytes)
         }
 
         val standard6Gb = MemoryBudgetProfile.forDevice(

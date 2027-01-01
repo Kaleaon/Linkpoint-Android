@@ -182,8 +182,6 @@ fun settingsPanelSearchText(
             stringResource(FeatureSettingsR.string.settings_security_subtitle_off),
             stringResource(FeatureSettingsR.string.settings_clear_history_title),
         ).joinToString(" "),
-        SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY to
-            viewerStringResource("firebase_account_subtitle", "Email, Google, and cloud profile"),
         SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY to
             viewerStringResource("settings_backup_panel_subtitle", "Export, selectively restore, or reset viewer settings without touching saved passwords or device keys"),
         SETTINGS_DIAGNOSTICS_PANEL_KEY to diagnosticsSubtitle,

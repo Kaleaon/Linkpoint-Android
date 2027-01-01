@@ -921,6 +921,10 @@ object WearCompanionPublisher {
         )
     }
 
+    fun currentCameraStatus(): WearCameraStatusSnapshot = synchronized(lock) {
+        latestCameraStatus ?: WearCameraStatusSnapshot.IDLE
+    }
+
     fun publishCameraStatus(
         context: Context,
         snapshot: WearCameraStatusSnapshot,
