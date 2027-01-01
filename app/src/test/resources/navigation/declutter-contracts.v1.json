@@ -5,14 +5,26 @@
   "description": "Canonical cross-platform UI declutter defaults governing parcel audio bar gating, voice bar gating, opt-in split pane visibility, More hub category collapse defaults, Settings panel collapse and filter auto-expand rules, chat chrome overflow with idle assist strip collapse, progressive-disclosure 3D World HUD clusters, Build Studio tab accordion progressive disclosure, appearance editor accordions with compact header overflow, accordion/disclosure defaults for People Radar, People Friends, and Area Search filters, EEP Environment Editor accordion disclosure with compact footer, Parcel/Estate admin accordion disclosure, Sound accordions, World AO accordions, Routines and Rules accordions, Phototools sub-panel accordions, Quick-Prefs developer gating, and Vehicle HUD row wrapping.",
   "parcelAudioBar": {
     "defaultVisibleWhenIdle": false,
-    "showWhen": ["activeStream", "meteredPaused", "error"],
+    "showWhen": [
+      "activeStream",
+      "meteredPaused",
+      "error"
+    ],
     "hideOnConstrainedIme": true,
     "imeVisibleMinHeightDp": 720
   },
   "voiceBar": {
     "defaultVisibleWhenIdle": false,
-    "visibleSessionStates": ["connecting", "connected", "failed"],
-    "hiddenSessionStates": ["idle", "closing", "closed"],
+    "visibleSessionStates": [
+      "connecting",
+      "connected",
+      "failed"
+    ],
+    "hiddenSessionStates": [
+      "idle",
+      "closing",
+      "closed"
+    ],
     "visibleWhenPttActive": true
   },
   "activeAudioBarArbitration": {
@@ -26,13 +38,23 @@
     "preserveKeyboardShortcutsWhenOpen": ["Ctrl+Shift+K", "Ctrl+K", "Cmd+K"]
   },
   "moreHub": {
-    "defaultExpandedCategories": ["World and Assets", "Social and Grid"],
-    "defaultCollapsedCategories": ["System and Account"],
+    "defaultExpandedCategories": [
+      "World and Assets",
+      "Social and Grid"
+    ],
+    "defaultCollapsedCategories": [
+      "System and Account"
+    ],
     "allCategoriesToggleable": true
   },
   "settingsPanels": {
-    "nonCollapsiblePanelIds": ["brand_header"],
-    "defaultExpandedPanelIds": ["brand_header", "appearance"],
+    "nonCollapsiblePanelIds": [
+      "brand_header"
+    ],
+    "defaultExpandedPanelIds": [
+      "brand_header",
+      "appearance"
+    ],
     "defaultCollapsedOtherPanels": true,
     "singleRowCategoryPills": true,
     "autoExpandOnCategoryFilter": true,
@@ -110,8 +132,15 @@
     }
   },
   "chatChrome": {
-    "visibleTopBarControls": ["presence", "search", "overflowMenu"],
-    "overflowMenuActions": ["autoTranslate", "chatLogs"],
+    "visibleTopBarControls": [
+      "presence",
+      "search",
+      "overflowMenu"
+    ],
+    "overflowMenuActions": [
+      "autoTranslate",
+      "chatLogs"
+    ],
     "assistStripCollapsedWhenIdle": true,
     "assistStripShowTriggers": [
       "mentionSuggestions",
@@ -158,11 +187,18 @@
   "peopleFriends": {
     "defaultCardDisclosureExpanded": false,
     "primaryImAlwaysVisible": true,
-    "collapsedCardSections": ["permissions", "secondaryActions"],
+    "collapsedCardSections": [
+      "permissions",
+      "secondaryActions"
+    ],
     "preserveConferenceSelectMode": true
   },
   "areaSearchFilters": {
-    "defaultExpandedSections": ["display", "range", "sort"],
+    "defaultExpandedSections": [
+      "display",
+      "range",
+      "sort"
+    ],
     "defaultCollapsedSections": [
       "objectFlags",
       "clickAction",
@@ -402,7 +438,11 @@
     ]
   },
   "appearanceEditors": {
-    "defaultExpandedSections": ["activeCategory", "wornBody", "wornClothing"],
+    "defaultExpandedSections": [
+      "activeCategory",
+      "wornBody",
+      "wornClothing"
+    ],
     "defaultCollapsedSections": [
       "secondaryCategories",
       "hoverHeightWhenZero",
@@ -430,7 +470,10 @@
       "exportXml",
       "importXml"
     ],
-    "outfitsInspectorPrimaryActions": ["primaryAction", "overflowMenu"],
+    "outfitsInspectorPrimaryActions": [
+      "primaryAction",
+      "overflowMenu"
+    ],
     "outfitsInspectorOverflowActions": [
       "addToLook",
       "pin",

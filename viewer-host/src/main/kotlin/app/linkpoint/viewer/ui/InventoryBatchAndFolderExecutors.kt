@@ -320,7 +320,7 @@ internal fun InventoryActionLogic.matchesFiltersImpl(
     ) {
         return false
     }
-    if (preparedQuery.isNotEmpty && !state.matchesSearchQuery(item, preparedQuery, knownNames, resolved)) {
+    if (preparedQuery.isNotEmpty && !state.matchesSearchQuery(item, preparedQuery, knownNames, resolved, filter.searchScope)) {
         return false
     }
     val needsAssetType = filter.assetFilter != InventoryAssetFilter.ALL || selectedAssetTypes.isNotEmpty()
