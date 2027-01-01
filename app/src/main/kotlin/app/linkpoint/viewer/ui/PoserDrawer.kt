@@ -310,6 +310,7 @@ fun PoserDrawer(
         },
         scrollableBody = true,
         embeddedInSheet = embeddedInSheet,
+        stargateChevronIndex = selectedGroup.ordinal,
         modifier = modifier.testTag("poser_drawer_panel"),
     ) {
         Column(
@@ -980,7 +981,7 @@ private enum class PoserTransformMode {
 
 private const val POSER_SPATIAL_TRANSLATION_STEP_M = 0.1f
 private const val POSER_SPATIAL_YAW_STEP_DEG = 15f
-private const val POSER_NEARBY_PICKER_LIMIT = 12
+internal const val POSER_NEARBY_PICKER_LIMIT = 12
 
 private fun resolveAlignmentReferenceTransforms(
     host: ViewerHost,
@@ -1017,66 +1018,6 @@ private fun resolveAlignmentReferenceTransforms(
     val sourceRot = sourceTransform?.second ?: Quat.IDENTITY
     val refPos = findTransform(referenceUuid)?.first ?: fallbackPosition(referenceUuid)
     return Triple(sourcePos, sourceRot, refPos)
-}
-
-@Composable
-private fun PoserTargetAvatarPickerSection(
-    isSelfTarget: Boolean,
-    activeTargetId: UUID?,
-    nearbyAvatars: List<NearbyAvatar>,
-    complexityByAvatar: Map<UUID, AvatarComplexityReport>,
-    selectedTargetIsJellyDoll: Boolean,
-    canShowNames: Boolean = true,
-    onSelectTarget: (UUID?) -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    ThemedSectionTitle(stringResource(R.string.world_poser_section_target_avatar))
-    ThemedFlowActionRow(
-        modifier = Modifier.selectableGroup().testTag("poser_avatar_picker"),
-        horizontalSpacing = 6.dp,
-        verticalSpacing = 6.dp,
-    ) {
-        ThemedChip(
-            selected = isSelfTarget,
-            onClick = { onSelectTarget(null) },
-            label = { Text(stringResource(R.string.world_poser_target_self)) },
-            modifier =
-            Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("poser_target_self"),
-        )
-        for (avatar in nearbyAvatars.take(POSER_NEARBY_PICKER_LIMIT)) {
-            val isJellyDoll = complexityByAvatar[avatar.id]?.isJellyDoll == true
-            val rawName = avatar.name?.takeIf { it.isNotBlank() } ?: avatar.id.toString().take(8)
-            val baseName = RlvaPrivacyRedactor.redactResidentName(
-                rawName = rawName,
-                policy = RlvaPrivacyPolicy(canShowNames = canShowNames),
-            )
-            val label =
-                if (isJellyDoll) {
-                    stringResource(R.string.world_poser_target_jellydoll_badge, baseName)
-                } else {
-                    baseName
-                }
-            ThemedChip(
-                selected = !isSelfTarget && activeTargetId == avatar.id,
-                onClick = { onSelectTarget(avatar.id) },
-                label = { Text(label) },
-                modifier =
-                Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("poser_target_${avatar.id}"),
-            )
-        }
-    }
-    if (selectedTargetIsJellyDoll) {
-        Text(
-            text = stringResource(R.string.world_poser_target_jellydoll_notice),
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
-            modifier = Modifier.testTag("poser_target_jellydoll_notice"),
-        )
-    }
 }
 
 @Composable
@@ -1205,93 +1146,6 @@ private fun PoserSpatialStepperRow(
                 contentDescription = stringResource(R.string.world_poser_spatial_inc_cd, label),
                 modifier = Modifier.size(18.dp),
             )
-        }
-    }
-}
-
-@Composable
-private fun PoserGroupPresetsSection(
-    host: ViewerHost,
-    customGroupPresets: List<GroupPosePreset>,
-    groupSaveName: String,
-    onGroupSaveNameChange: (String) -> Unit,
-    canSaveGroupPreset: Boolean,
-    onApplyGroupPreset: (GroupPosePreset) -> Unit,
-    onSaveGroupPreset: () -> Unit,
-    onRequestDeleteGroupPreset: (GroupPosePreset) -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    Column(
-        modifier = Modifier.fillMaxWidth().testTag("poser_group_presets_section"),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        Text(
-            text = stringResource(R.string.world_poser_group_preset_apply_summary),
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
-        )
-        ThemedFlowActionRow(
-            horizontalSpacing = 6.dp,
-            verticalSpacing = 6.dp,
-        ) {
-            for (preset in AvatarPoser.BUILT_IN_GROUP_PRESETS) {
-                ThemedChip(
-                    label = preset.name,
-                    icon = LinkpointIcons.Avatar.NearbyGroup,
-                    onClick = { onApplyGroupPreset(preset) },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("poser_group_preset_${preset.id}"),
-                )
-            }
-            for (preset in customGroupPresets) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ThemedChip(
-                        label = preset.name,
-                        icon = LinkpointIcons.Avatar.NearbyGroup,
-                        onClick = { onApplyGroupPreset(preset) },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("poser_group_preset_${preset.id}"),
-                    )
-                    ThemedIconButton(
-                        onClick = { onRequestDeleteGroupPreset(preset) },
-                        modifier = Modifier.size(48.dp).testTag("poser_delete_group_preset_${preset.id}"),
-                    ) {
-                        Icon(
-                            LinkpointIcons.Action.Trash,
-                            contentDescription = stringResource(R.string.world_poser_delete_group_preset_cd, preset.name),
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedTextField(
-                value = groupSaveName,
-                onValueChange = onGroupSaveNameChange,
-                label = { Text(stringResource(R.string.world_poser_save_group_preset_name)) },
-                singleLine = true,
-                modifier =
-                Modifier
-                    .weight(1f)
-                    .worldTextInputFocus(host.worldInput)
-                    .testTag("poser_save_group_name_input"),
-            )
-            ThemedButton(
-                onClick = onSaveGroupPreset,
-                enabled = canSaveGroupPreset,
-                modifier =
-                Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("poser_save_group_preset_button"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.world_poser_save))
-            }
         }
     }
 }

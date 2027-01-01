@@ -427,6 +427,10 @@ class ThermalStabilityInstrumentationTest {
         val host = app.host
 
         // Stage progress markers & wedge watchdog modeled on MultiTeleportPssSoakInstrumentationTest.
+        val progressFileName = RegionCrossingPolicy.thermalStabilityProgressFileName(
+            backendName = backendName,
+            useRegionCrossing = useRegionCrossing,
+        )
         val currentStage = AtomicReference("start")
         val stageSinceMs = AtomicLong(System.currentTimeMillis())
         fun markStage(stage: String) {
@@ -436,7 +440,7 @@ class ThermalStabilityInstrumentationTest {
             val _ = runCatching {
                 val dir = resolveOutputDir(context)
                 val _ = dir.mkdirs()
-                File(dir, "thermal-stability-progress-$backendName.txt")
+                File(dir, progressFileName)
                     .appendText("$stage\n", Charsets.UTF_8)
             }
         }
@@ -754,6 +758,40 @@ class ThermalStabilityInstrumentationTest {
                         return ref.get()
                     }
 
+                    fun snapshotResidency(): RendererMemoryResidency {
+                        val ref = AtomicReference(RendererMemoryResidency(0L, 0L, false, 0))
+                        runOnMainBounded("snapshotResidency") {
+                            ref.set(
+                                if (useGles) {
+                                    glesRenderer?.memoryResidencySnapshot() ?: RendererMemoryResidency(0L, 0L, false, 0)
+                                } else {
+                                    filamentRenderer?.memoryResidencySnapshot() ?: RendererMemoryResidency(0L, 0L, false, 0)
+                                },
+                            )
+                        }
+                        return ref.get()
+                    }
+
+                    fun frameRegion() {
+                        val rig = if (useGles) glesRenderer?.cameraRig else filamentRenderer?.cameraRig
+                        checkNotNull(rig) { "Missing camera rig for $backendName" }
+                        val positions = localGrid.fixtureObjectPositions()
+                        runOnMainBounded("frameFixtureRegion") {
+                            AndroidRegionCrossingRunner.frameFixture(rig, positions)
+                        }
+                    }
+
+                    fun frameDiagnosticsSummary(): String = if (useGles) {
+                        "backend=gles"
+                    } else {
+                        val r = filamentRenderer
+                        if (r == null) {
+                            "rendered=-1 skipped=-1 consecutiveSkipped=-1"
+                        } else {
+                            "rendered=${r.renderedFrameCount} skipped=${r.skippedBeginFrameCount} consecutiveSkipped=${r.consecutiveSkippedBeginFrames}"
+                        }
+                    }
+
                     val isSoftwareEmulator = execConfig.isSoftwareEmulator
                     val executionProfile = execConfig.executionProfile
                     val nominalMaxPacingRatio = execConfig.nominalMaxPacingRatio
@@ -888,35 +926,20 @@ class ThermalStabilityInstrumentationTest {
                         if (useRegionCrossing && phaseIdx > 0) {
                             val targetIndex = crossingTargetSequence[(phaseIdx - 1) % crossingTargetSequence.size]
                                 .coerceAtMost(localGrid.regions.lastIndex)
-                            val targetRegion = localGrid.regions[targetIndex]
-                            val expectedCrossings = localGrid.completedRegionCrossingCount + 1
                             markStage("crossing-before-${phase.name}")
-                            localGrid.enableNeighbourSimulator(
-                                targetRegionIndex = targetIndex,
-                                sourceRegionIndex = activeRegionIndex,
-                            )
-                            assertTrue(
-                                "[$backendName] Timed out waiting for child simulator pre-warm for ${targetRegion.name}",
-                                localGrid.waitForChildCircuitPrewarm(targetIndex, timeoutMs = 15_000L),
-                            )
-                            localGrid.triggerRegionCrossing(
+                            val _ = AndroidRegionCrossingRunner.executeRegionCrossingAndSettle(
+                                backendName = backendName,
+                                workloadTier = workloadTier,
+                                host = host,
+                                localGrid = localGrid,
                                 sourceRegionIndex = activeRegionIndex,
                                 targetRegionIndex = targetIndex,
-                            )
-                            assertTrue(
-                                "[$backendName] Timed out waiting for border crossing to ${targetRegion.name} before ${phase.name}",
-                                awaitCondition(timeoutMs = 15_000L) {
-                                    host.session.region.value?.name.equals(targetRegion.name, ignoreCase = true) &&
-                                        localGrid.completedRegionCrossingCount >= expectedCrossings
-                                },
-                            )
-                            assertTrue(
-                                "[$backendName] Region crossing must preserve flight (clearFlight=false) before ${phase.name}",
-                                host.session.isFlying.value,
-                            )
-                            assertTrue(
-                                "[$backendName] Region-crossing thermal stability must not trigger TeleportFinish",
-                                localGrid.teleportHistory.isEmpty(),
+                                contextLabel = "before ${phase.name}",
+                                logTag = LOG_TAG,
+                                snapshotResidency = ::snapshotResidency,
+                                frameFixtureRegion = ::frameRegion,
+                                frameDiagnostics = ::frameDiagnosticsSummary,
+                                baseDeviceTier = execConfig.deviceTier,
                             )
                             activeRegionIndex = targetIndex
                         }

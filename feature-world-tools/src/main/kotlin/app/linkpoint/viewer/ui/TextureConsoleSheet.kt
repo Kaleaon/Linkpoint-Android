@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,7 +101,10 @@ import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.roundToInt
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
@@ -156,16 +160,24 @@ fun TextureConsoleHostSheet(
     val vramBudgetMb by host.vramBudgetMb.collectAsStateWithLifecycle()
 
     var isFrozen by remember { mutableStateOf(false) }
-    var snapshot by remember { mutableStateOf(host.textureConsoleSnapshot()) }
-    var assetTelemetry by remember { mutableStateOf<AssetPipelineTelemetry?>(host.assetPipelineTelemetrySnapshot()) }
-    var streamerStats by remember { mutableStateOf<TextureStreamerTelemetry?>(host.textureStreamerTelemetrySnapshot()) }
+    var snapshot by remember { mutableStateOf(TextureConsoleSnapshot.EMPTY) }
+    var assetTelemetry by remember { mutableStateOf<AssetPipelineTelemetry?>(null) }
+    var streamerStats by remember { mutableStateOf<TextureStreamerTelemetry?>(null) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(host, isFrozen) {
         if (isFrozen) return@LaunchedEffect
         while (true) {
-            snapshot = host.textureConsoleSnapshot()
-            assetTelemetry = host.assetPipelineTelemetrySnapshot()
-            streamerStats = host.textureStreamerTelemetrySnapshot()
+            val (nextSnapshot, nextAssetTelemetry, nextStreamerStats) = withContext(Dispatchers.Default) {
+                Triple(
+                    host.textureConsoleSnapshot(),
+                    host.assetPipelineTelemetrySnapshot(),
+                    host.textureStreamerTelemetrySnapshot(),
+                )
+            }
+            snapshot = nextSnapshot
+            assetTelemetry = nextAssetTelemetry
+            streamerStats = nextStreamerStats
             delay(TEXTURE_CONSOLE_POLL_INTERVAL_MS)
         }
     }
@@ -194,8 +206,15 @@ fun TextureConsoleHostSheet(
         onEvictTexture = { id ->
             val _ = host.evictSingleTexture(id)
             if (!isFrozen) {
-                snapshot = host.textureConsoleSnapshot()
-                streamerStats = host.textureStreamerTelemetrySnapshot()
+                val _ = scope.launch {
+                    val (nextSnapshot, nextStreamerStats) = withContext(Dispatchers.Default) {
+                        host.textureConsoleSnapshot() to host.textureStreamerTelemetrySnapshot()
+                    }
+                    if (!isFrozen) {
+                        snapshot = nextSnapshot
+                        streamerStats = nextStreamerStats
+                    }
+                }
             }
         },
         onDismiss = onDismiss,

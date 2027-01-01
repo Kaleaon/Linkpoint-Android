@@ -75,6 +75,10 @@
     <string name="enum_action_category_interaction">Interaction</string>
     <string name="enum_action_category_interface">Interface</string>
     <string name="enum_action_category_movement">Movement</string>
+    <string name="enum_action_wheel_mode_hold">Hold to Open</string>
+    <string name="enum_action_wheel_mode_hold_summary">Hold the trigger button to open, aim with the right stick, and release to confirm.</string>
+    <string name="enum_action_wheel_mode_toggle">Tap to Toggle</string>
+    <string name="enum_action_wheel_mode_toggle_summary">Press once to open, aim with the right stick or D-pad, press A to confirm or B to cancel.</string>
     <string name="enum_anti_aliasing_mode_fxaa">FXAA</string>
     <string name="enum_anti_aliasing_mode_fxaa_short_label">FXAA</string>
     <string name="enum_anti_aliasing_mode_msaa_4x">MSAA 4x</string>
@@ -200,6 +204,7 @@
     <string name="enum_world_action_jump_fly_up">Jump / Fly Up</string>
     <string name="enum_world_action_move_backward">Move Backward</string>
     <string name="enum_world_action_move_forward">Move Forward</string>
+    <string name="enum_world_action_open_action_wheel">Action Wheel</string>
     <string name="enum_world_action_open_quick_menu">Open Quick Menu</string>
     <string name="enum_world_action_orbit_down">Orbit Camera Down</string>
     <string name="enum_world_action_orbit_left">Orbit Camera Left</string>
@@ -258,7 +263,7 @@
     <string name="region_debug_console_copy_error_line">[%1$s] ERROR: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— Entered %1$s —</string>
     <string name="region_debug_console_error_badge">ERROR</string>
-    <string name="region_debug_console_error_capability_unavailable">Simulator does not advertise SimConsoleAsync or SimConsole.</string>
+    <string name="region_debug_console_error_capability_unavailable">This region does not support the debug console.</string>
     <string name="region_debug_console_error_http">%1$s failed (HTTP %2$d).</string>
     <string name="region_debug_console_error_not_connected">Not connected to a simulator.</string>
     <string name="region_debug_console_error_permission_denied">Estate manager or region owner permissions are required.</string>
@@ -908,6 +913,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">Bottom bar &amp; rail</string>
     <string name="settings_nav_layout_status_bottom_bar_only">Bottom bar only</string>
     <string name="settings_nav_layout_status_compact_bar">Compact bar &amp; rail</string>
+    <string name="settings_nav_layout_status_compact_bar_only">Compact bar only</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">Top pivot, bottom bar &amp; rail</string>
     <string name="settings_nav_layout_status_dual_bars_only">Top pivot &amp; bottom bar</string>
     <string name="settings_nav_layout_status_more_hub">More hub</string>
@@ -917,6 +923,7 @@
     <string name="settings_nav_layout_status_protected">Required · always reachable</string>
     <string name="settings_nav_layout_status_rail_only">Wide rail &amp; overflow</string>
     <string name="settings_nav_layout_status_saved_compact_bar">Saved · compact &amp; rail</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">Saved · compact bar only</string>
     <string name="settings_nav_layout_status_saved_more_hub">Saved · More hub</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Saved · wide rail</string>
     <string name="settings_nav_layout_status_swap_source">Selected to swap · choose another destination</string>

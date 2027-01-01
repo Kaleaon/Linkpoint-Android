@@ -1786,7 +1786,7 @@ def build_baseline_document(
             pacing_ratio_raw = phase_data.get("pacingRatio")
             if pacing_ratio_raw is None:
                 pacing_ratio_raw = prev_phase.get("pacingRatio", min(max_ratio_val, 1.0))
-            pacing_ratio_val = round(min(max(float(pacing_ratio_raw), 0.01), max_ratio_val), 2)
+            pacing_ratio_val = round(max(float(pacing_ratio_raw), 0.01), 2)
 
             jank_raw = phase_data.get("jankPercent")
             if jank_raw is None:

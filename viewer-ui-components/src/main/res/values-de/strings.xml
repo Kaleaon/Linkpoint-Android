@@ -1182,6 +1182,9 @@
         <item quantity="other">[Avatar-Status] %1$d Animationen gestoppt und %2$s widerrufen</item>
     </plurals>
     <string name="core_syschat_bought_parcel_access_pass">Zugangspass für Parzelle \"%1$s\" (%2$s) gekauft</string>
+    <string name="core_syschat_calling_card_accepted">%1$s hat deine Visitenkarte angenommen.</string>
+    <string name="core_syschat_calling_card_declined">%1$s hat deine Visitenkarte abgelehnt.</string>
+    <string name="core_syschat_calling_card_offered">Visitenkarte angeboten</string>
     <string name="core_syschat_canceled_parcel_sale">Parzellenverkauf für \"%1$s\" abgebrochen</string>
     <string name="core_syschat_cof_sync_failed">Synchronisierung des Ordners „Aktuelles Outfit“ für \"%1$s\" fehlgeschlagen.</string>
     <string name="core_syschat_conference_closed">Konferenz \"%1$s\" geschlossen</string>
@@ -2176,6 +2179,9 @@
     <string name="link_manager_error_unexpected_delete">Unerwarteter Fehler beim Löschen von Links.</string>
     <string name="link_manager_error_unexpected_replace">Unerwarteter Fehler beim Ersetzen von Links.</string>
     <string name="link_manager_error_unknown_folder">unbekannter Ordner</string>
+    <string name="manual_uuid_disclosure_hide">Manuelle UUID ausblenden</string>
+    <string name="manual_uuid_disclosure_show">UUID manuell eingeben</string>
+    <string name="manual_uuid_error_invalid">Gib eine gültige 36-stellige UUID ein.</string>
     <string name="mic_permission_recovery_cancel">Abbrechen</string>
     <string name="mic_permission_recovery_dictation_body">Die Mikrofonberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Mikrofonzugriff zum Diktieren von Chatnachrichten zuzulassen.</string>
     <string name="mic_permission_recovery_sound_upload_body">Die Mikrofonberechtigung ist deaktiviert. Öffne die Android-Einstellungen, um den Mikrofonzugriff zum Aufnehmen von Audioclips für den Upload zuzulassen.</string>
@@ -3283,6 +3289,9 @@
     <string name="social_texture_picker_search_label">Inventartexturen suchen</string>
     <string name="social_texture_picker_title_fl">Erstes Lebensfoto</string>
     <string name="social_texture_picker_title_sl">Wählen Sie Second Life Portrait</string>
+    <string name="technical_details_hide">Technische Details ausblenden</string>
+    <string name="technical_details_missing_capability">Fehlende Fähigkeit: %1$s</string>
+    <string name="technical_details_show">Technische Details</string>
     <string name="teleport_keypad_backspace_cd">Rücktaste</string>
     <string name="teleport_keypad_bounds_error">Koordinate muss %1$d–%2$d sein</string>
     <string name="teleport_keypad_clear_cd">Koordinate löschen</string>
@@ -3361,16 +3370,16 @@
         <item quantity="other">%1$d Prims haben Schwebetext, der nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_missing_legacy_mat_cap">
-        <item quantity="one">%1$d Prim verwendet ältere Materialien, aber diese Region unterstützt RenderMaterials nicht; ältere Materialien werden ausgelassen.</item>
-        <item quantity="other">%1$d Prims verwenden ältere Materialien, aber diese Region unterstützt RenderMaterials nicht; ältere Materialien werden ausgelassen.</item>
+        <item quantity="one">%1$d Prim verwendet ältere Materialien, aber diese Region unterstützt klassische Materialbearbeitung nicht; ältere Materialien werden ausgelassen.</item>
+        <item quantity="other">%1$d Prims verwenden ältere Materialien, aber diese Region unterstützt klassische Materialbearbeitung nicht; ältere Materialien werden ausgelassen.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_missing_media_cap">
-        <item quantity="one">%1$d Prim verwendet Prim-Medien, aber diese Region unterstützt ObjectMedia nicht; Prim-Medien werden ausgelassen.</item>
-        <item quantity="other">%1$d Prims verwenden Prim-Medien, aber diese Region unterstützt ObjectMedia nicht; Prim-Medien werden ausgelassen.</item>
+        <item quantity="one">%1$d Prim verwendet Prim-Medien, aber diese Region unterstützt Shared Media nicht; Prim-Medien werden ausgelassen.</item>
+        <item quantity="other">%1$d Prims verwenden Prim-Medien, aber diese Region unterstützt Shared Media nicht; Prim-Medien werden ausgelassen.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_missing_pbr_cap">
-        <item quantity="one">%1$d Prim verwendet PBR-Materialien oder -Überschreibungen, aber diese Region unterstützt ModifyMaterialParams nicht; PBR-Materialien werden ausgelassen.</item>
-        <item quantity="other">%1$d Prims verwenden PBR-Materialien oder -Überschreibungen, aber diese Region unterstützt ModifyMaterialParams nicht; PBR-Materialien werden ausgelassen.</item>
+        <item quantity="one">%1$d Prim verwendet PBR-Materialien oder -Überschreibungen, aber diese Region unterstützt PBR-Materialbearbeitung nicht; PBR-Materialien werden ausgelassen.</item>
+        <item quantity="other">%1$d Prims verwenden PBR-Materialien oder -Überschreibungen, aber diese Region unterstützt PBR-Materialbearbeitung nicht; PBR-Materialien werden ausgelassen.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="one">%1$d Prim hat ein Partikelsystem, das nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>

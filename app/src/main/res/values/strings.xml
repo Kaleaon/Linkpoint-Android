@@ -451,6 +451,8 @@
     </plurals>
     <string name="im_merchant_redeliver_action">Redeliver</string>
     <string name="im_merchant_redeliver_cd">Redeliver %1$s</string>
+    <string name="im_merchant_send_item_action">Send item</string>
+    <string name="im_merchant_send_item_cd">Send item for %1$s</string>
     <string name="im_merchant_template_amount_fallback" translatable="false">L$ 0</string>
     <string name="im_merchant_template_body_hint">Reply message</string>
     <string name="im_merchant_template_delete_cd">Delete template %1$s</string>
@@ -607,6 +609,7 @@
     <string name="inventory_bulk_verb_sharing">Sharing</string>
     <string name="inventory_bulk_verb_wearing">Wearing</string>
     <string name="inventory_bulk_wear_add">Wear / Add</string>
+    <string name="inventory_calling_card_conference_unavailable">No valid calling card contacts to start a conference chat.</string>
     <string name="inventory_clear_filters">Clear filters</string>
     <string name="inventory_clipboard_clear">Clear</string>
     <string name="inventory_clipboard_copied">Copied \"%1$s\" — open a folder and choose Paste.</string>
@@ -1542,6 +1545,7 @@
     <string name="system_dialog_anonymous_resident">A resident</string>
     <string name="system_dialog_block_object">Block object</string>
     <string name="system_dialog_block_owner">Block owner</string>
+    <string name="system_dialog_category_calling_card_offer">CALLING CARD OFFER</string>
     <string name="system_dialog_category_conference_invitation">CONFERENCE INVITATION</string>
     <string name="system_dialog_category_estate_message">ESTATE MESSAGE</string>
     <string name="system_dialog_category_experience_permission">EXPERIENCE PERMISSION</string>
@@ -1562,6 +1566,7 @@
     <string name="system_dialog_group_enrollment_fee_paid">Enrollment fee: %1$s (charged upon joining)</string>
     <string name="system_dialog_object_fallback">Object</string>
     <string name="system_dialog_offer_accept">Accept</string>
+    <string name="system_dialog_offer_action_calling_card">offered you a calling card</string>
     <string name="system_dialog_offer_action_friend">sent a friend request</string>
     <string name="system_dialog_offer_action_lure">offered a teleport</string>
     <string name="system_dialog_offer_action_tp_request">requested a teleport</string>

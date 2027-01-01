@@ -571,7 +571,7 @@
     <string name="material_editor_normal_map">Normalen-Textur</string>
     <string name="material_editor_pbr_textures">PBR-Texturen</string>
     <string name="material_editor_pick_texture_title">%1$s auswählen</string>
-    <string name="material_editor_readonly_cap_unavailable">Diese Region unterstützt UpdateMaterialAgentInventory nicht. Bearbeiten und Speichern von Materialien sind deaktiviert.</string>
+    <string name="material_editor_readonly_cap_unavailable">Diese Region unterstützt das Speichern von PBR-Materialien nicht. Bearbeiten und Speichern von Materialien sind deaktiviert.</string>
     <string name="material_editor_readonly_in_trash">Dieses Material befindet sich im Papierkorb. Stelle es zum Bearbeiten wieder her oder nutze „Speichern unter“ für eine neue Kopie.</string>
     <string name="material_editor_readonly_library">Bibliotheksmaterialien sind schreibgeschützt. Nutze „Speichern unter“, um eine bearbeitbare Kopie im Inventar zu speichern.</string>
     <string name="material_editor_readonly_no_modify">Du hast keine Änderungsberechtigung für dieses Material. Nutze „Speichern unter“ für eine bearbeitbare Kopie.</string>
@@ -836,7 +836,7 @@
     <string name="region_debug_console_send">Senden</string>
     <string name="region_debug_console_subtitle_format">%1$s · %2$s</string>
     <string name="region_debug_console_title">Regions-Debug-Konsole</string>
-    <string name="region_debug_console_unavailable_capability">Diese Region bietet weder SimConsoleAsync noch SimConsole an.</string>
+    <string name="region_debug_console_unavailable_capability">Diese Region unterstützt die Debug-Konsole nicht.</string>
     <string name="region_debug_console_unavailable_disconnected">Verbinde dich mit einem Simulator, um die Regions-Debug-Konsole zu verwenden.</string>
     <string name="region_debug_console_unavailable_permissions">Zum Ausführen von Simulator-Konsolenbefehlen sind Berechtigungen als Estate-Verwalter oder Regionsbesitzer erforderlich.</string>
     <string name="region_debug_console_unknown_region">—</string>
@@ -1010,7 +1010,7 @@
     <string name="settings_estate_pathfinding_terrain_edit">Bearbeiten</string>
     <string name="settings_estate_pathfinding_terrain_update_failed">Begehbarkeit des Geländes konnte nicht aktualisiert werden.</string>
     <string name="settings_estate_pathfinding_terrain_updated">Geländebegehbarkeit aktualisiert (Navmesh-Neuberechnung ausstehend)</string>
-    <string name="settings_estate_pathfinding_unavailable_body">Diese Region unterstützt keine Wegfindungsfunktionen von Second Life (RetrieveNavMeshSrc).</string>
+    <string name="settings_estate_pathfinding_unavailable_body">Diese Region unterstützt Second Life Pathfinding nicht.</string>
     <string name="settings_estate_pathfinding_walkability_a">Typ A (%)</string>
     <string name="settings_estate_pathfinding_walkability_b">Typ B (%)</string>
     <string name="settings_estate_pathfinding_walkability_c">Typ C (%)</string>
@@ -2070,7 +2070,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_parcel_budget_action_return">Zurückgeben</string>
     <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">LandResources in dieser Region nicht verfügbar — es werden Prim-Anzahlen und Schätzungen des residenten GPU-VRAM angezeigt.</string>
-    <string name="world_parcel_budget_cap_object_cost_unavailable">GetObjectCost in dieser Region nicht verfügbar — es werden Prim-Anzahlen und Schätzungen des residenten GPU-VRAM angezeigt.</string>
+    <string name="world_parcel_budget_cap_object_cost_unavailable">Der genaue Land Impact ist in dieser Region nicht verfügbar — es werden Prim-Anzahlen und geschätzter GPU-VRAM angezeigt.</string>
     <string name="world_parcel_budget_cost_scan_error">Land-Impact-Kosten der Objekte konnten nicht geladen werden. Es werden zwischengespeicherte Anzahlen und VRAM-Schätzungen angezeigt.</string>
     <string name="world_parcel_budget_empty">Auf dieser Parzelle wurden noch keine gerezzten Objekte gefunden.</string>
     <string name="world_parcel_budget_land_resources_error">Skriptmetriken der Parzelle konnten nicht geladen werden. Die Skriptsummen sind möglicherweise unvollständig.</string>

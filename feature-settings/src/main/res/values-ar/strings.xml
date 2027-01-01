@@ -343,7 +343,7 @@
     <string name="settings_auto_replace_entries_in_list">الإدخالات في %1$s</string>
     <string name="settings_auto_replace_export_failed">تعذر تصدير القوائم: %1$s</string>
     <string name="settings_auto_replace_export_list">تصدير القائمة</string>
-    <string name="settings_auto_replace_export_success">تم تصدير قوائم الاستبدال التلقائي إلى LLSD XML.</string>
+    <string name="settings_auto_replace_export_success">تم تصدير قوائم الاستبدال التلقائي إلى ملف XML متوافق.</string>
     <string name="settings_auto_replace_import_list">استيراد القائمة</string>
     <string name="settings_auto_replace_import_read_error">تعذرت قراءة الملف: %1$s</string>
     <string name="settings_auto_replace_import_too_large">الملف المحدد كبير جدًا للاستيراد.</string>
@@ -467,7 +467,7 @@
     <string name="settings_cache_settings_purge_older_assets_now">تنظيف الأصول الأقدم الآن</string>
     <string name="settings_cache_settings_remove_passwords">نقل كلمات السر</string>
     <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">تزيل كل كلمة سر مشفّرة من هذا الجهاز، ستحتاج إلى إعادة إدخال كلمة سرك في المرة القادمة التي تُوقع فيها.</string>
-    <string name="settings_cache_settings_saved_login_passwords_aes_gcm">كلمات مرور تسجيل الدخول المحفوظة (AES-GCM Keystore)</string>
+    <string name="settings_cache_settings_saved_login_passwords_aes_gcm">كلمات مرور تسجيل الدخول المحفوظة (مشفرة على الجهاز)</string>
     <string name="settings_cache_settings_store_caches_in_app_private">مخازن في المخزن الخارجي</string>
     <string name="settings_cache_shared_appsearch_index_label">فهرس البحث القديم</string>
     <string name="settings_cache_shared_bug_reports_label">تقارير الأخطاء التشخيصية</string>
@@ -662,6 +662,7 @@
     <string name="settings_controller_action_short_jump_fly_up">قفز / صعود</string>
     <string name="settings_controller_action_short_move_backward">تحرك للخلف</string>
     <string name="settings_controller_action_short_move_forward">تحرك للأمام</string>
+    <string name="settings_controller_action_short_open_action_wheel">العجلة</string>
     <string name="settings_controller_action_short_open_quick_menu">القائمة السريعة</string>
     <string name="settings_controller_action_short_orbit_down">مدار لأسفل</string>
     <string name="settings_controller_action_short_orbit_left">مدار لليسار</string>
@@ -714,6 +715,22 @@
     <string name="settings_controller_stick_deflection_left">يسار %1$d%%</string>
     <string name="settings_controller_stick_deflection_right">يمين %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">أعلى %1$d%%</string>
+    <string name="settings_controls_action_wheel_mode_label">وضع التفعيل</string>
+    <string name="settings_controls_action_wheel_move_next_cd">نقل %1$s للأمام</string>
+    <string name="settings_controls_action_wheel_move_prev_cd">نقل %1$s للخلف</string>
+    <string name="settings_controls_action_wheel_reset_slots">إعادة ضبط الأقسام</string>
+    <string name="settings_controls_action_wheel_slot_audio_mute">كتم الصوت</string>
+    <string name="settings_controls_action_wheel_slot_camera_presets">إعدادات الكاميرا</string>
+    <string name="settings_controls_action_wheel_slot_gestures">الإيماءات</string>
+    <string name="settings_controls_action_wheel_slot_landmarks">المعالم</string>
+    <string name="settings_controls_action_wheel_slot_outfits">الأزياء</string>
+    <string name="settings_controls_action_wheel_slot_quick_tools">أدوات سريعة</string>
+    <string name="settings_controls_action_wheel_slot_sit_stand">جلوس / وقوف</string>
+    <string name="settings_controls_action_wheel_slot_voice">الصوت</string>
+    <string name="settings_controls_action_wheel_slots_label">أقسام العجلة</string>
+    <string name="settings_controls_action_wheel_slots_summary">أعد ترتيب الفئات الثماني حول العجلة.</string>
+    <string name="settings_controls_action_wheel_subtitle">قائمة دائرية سريعة من 8 أقسام للإيماءات والأزياء وإعدادات الكاميرا والمعالم والأدوات والصوت والجلوس وكتم الصوت.</string>
+    <string name="settings_controls_action_wheel_title">عجلة إجراءات ذراع التحكم</string>
     <string name="settings_controls_camera_look_sensitivity">حساسية توجيه الكاميرا</string>
     <string name="settings_controls_clear_pad_undo">تم تطهير جميع الملزمات</string>
     <string name="settings_controls_hardware_input_connected">متصل: %1$s</string>
@@ -816,6 +833,8 @@
     <string name="settings_graphics_hw_bone_skinning">تكسية العظام عبر العتاد (GPU)</string>
     <string name="settings_graphics_hw_bone_skinning_summary_active">تحريك الأفاتار وAnimesh على معالج الرسوميات عبر مواد Filament الأساسية</string>
     <string name="settings_graphics_hw_bone_skinning_summary_off">متوقف — استخدام تحريك المعالج CPU كبديل لجميع الشبكات الهيكلية</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_summary">إبقاء الشبكات البعيدة عند مستوى التفاصيل الأساسي عند التقريب لتقليل حمل معالج الرسوميات</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_title">تجاهل تقريب مجال الرؤية لمستويات التفاصيل</string>
     <string name="settings_graphics_imu_head_tracking">تتبّع الرأس بمستشعر IMU العتادي</string>
     <string name="settings_graphics_imu_head_tracking_summary_available">يستخدم مستشعر دوران الجهاز لتوجيه العرض المجسم</string>
     <string name="settings_graphics_imu_head_tracking_summary_unavailable">لم يتم العثور على مستشعر دوران في هذا الجهاز</string>
@@ -1249,7 +1268,7 @@
     <string name="shell_bug_report_auto_reporting_title">الإبلاغ التلقائي عن الأخطاء</string>
     <string name="shell_bug_report_auto_save_summary">يحفظ تلقائيًا نسخ Markdown منقّحة في Downloads/Linkpoint عند التقاط الأعطال أو الأخطاء (Android 10+).</string>
     <string name="shell_bug_report_auto_save_title">حفظ التقارير تلقائيًا في التنزيلات</string>
-    <string name="shell_bug_report_auto_upload_summary">يرسل تلقائيًا تقارير JSON منقّحة (Schema v1) في الخلفية عند التشغيل وبعد الالتقاط وعند تسجيل الدخول وعند عودة الاتصال.</string>
+    <string name="shell_bug_report_auto_upload_summary">يرفع تقارير الأعطال المنقحة تلقائيًا في الخلفية عند التشغيل وبعد الالتقاط وعند تسجيل الدخول وعند عودة الاتصال.</string>
     <string name="shell_bug_report_auto_upload_title">رفع تلقائي إلى نقطة نهاية السجلات / التقارير</string>
     <string name="shell_bug_report_bug_collector_https_endpoint">نقطة نهاية HTTPS لجامع الأخطاء</string>
     <string name="shell_bug_report_capabilities">القدرات (%1$s): %2$s</string>

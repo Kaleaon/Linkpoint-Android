@@ -343,7 +343,7 @@
     <string name="settings_auto_replace_entries_in_list">Entries in %1$s</string>
     <string name="settings_auto_replace_export_failed">Could not export lists: %1$s</string>
     <string name="settings_auto_replace_export_list">Export List</string>
-    <string name="settings_auto_replace_export_success">Exported auto-replace lists to LLSD XML.</string>
+    <string name="settings_auto_replace_export_success">Exported auto-replace lists to a compatible XML file.</string>
     <string name="settings_auto_replace_import_list">Import List</string>
     <string name="settings_auto_replace_import_read_error">Could not read file: %1$s</string>
     <string name="settings_auto_replace_import_too_large">Selected file is too large to import.</string>
@@ -467,7 +467,7 @@
     <string name="settings_cache_settings_purge_older_assets_now">Purge Older Assets Now</string>
     <string name="settings_cache_settings_remove_passwords">Remove Passwords</string>
     <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">Removes all saved encrypted passwords from this device. You will need to re-enter your password next time you sign in.</string>
-    <string name="settings_cache_settings_saved_login_passwords_aes_gcm">Saved Login Passwords (AES-GCM Keystore)</string>
+    <string name="settings_cache_settings_saved_login_passwords_aes_gcm">Saved Login Passwords (Encrypted on Device)</string>
     <string name="settings_cache_settings_store_caches_in_app_private">Store Caches in App-Private External Storage</string>
     <string name="settings_cache_shared_appsearch_index_label">Legacy Search Index</string>
     <string name="settings_cache_shared_bug_reports_label">Diagnostic Bug Reports</string>
@@ -666,6 +666,7 @@
     <string name="settings_controller_action_short_jump_fly_up">Jump / Up</string>
     <string name="settings_controller_action_short_move_backward">Move Back</string>
     <string name="settings_controller_action_short_move_forward">Move Fwd</string>
+    <string name="settings_controller_action_short_open_action_wheel">Wheel</string>
     <string name="settings_controller_action_short_open_quick_menu">Quick Menu</string>
     <string name="settings_controller_action_short_orbit_down">Orbit Down</string>
     <string name="settings_controller_action_short_orbit_left">Orbit Left</string>
@@ -718,6 +719,22 @@
     <string name="settings_controller_stick_deflection_left">left %1$d%%</string>
     <string name="settings_controller_stick_deflection_right">right %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">up %1$d%%</string>
+    <string name="settings_controls_action_wheel_mode_label">Activation mode</string>
+    <string name="settings_controls_action_wheel_move_next_cd">Move %1$s later</string>
+    <string name="settings_controls_action_wheel_move_prev_cd">Move %1$s earlier</string>
+    <string name="settings_controls_action_wheel_reset_slots">Reset Slots</string>
+    <string name="settings_controls_action_wheel_slot_audio_mute">Audio Mute</string>
+    <string name="settings_controls_action_wheel_slot_camera_presets">Camera Presets</string>
+    <string name="settings_controls_action_wheel_slot_gestures">Gestures</string>
+    <string name="settings_controls_action_wheel_slot_landmarks">Landmarks</string>
+    <string name="settings_controls_action_wheel_slot_outfits">Outfits</string>
+    <string name="settings_controls_action_wheel_slot_quick_tools">Quick Tools</string>
+    <string name="settings_controls_action_wheel_slot_sit_stand">Sit / Stand</string>
+    <string name="settings_controls_action_wheel_slot_voice">Voice</string>
+    <string name="settings_controls_action_wheel_slots_label">Wheel slots</string>
+    <string name="settings_controls_action_wheel_slots_summary">Reorder the 8 categories around the wheel.</string>
+    <string name="settings_controls_action_wheel_subtitle">Quick 8-slice radial menu for gestures, outfits, camera presets, landmarks, tools, voice, sit/stand, and audio mute.</string>
+    <string name="settings_controls_action_wheel_title">Gamepad Action Wheel</string>
     <string name="settings_controls_camera_look_sensitivity">Camera Look Sensitivity</string>
     <string name="settings_controls_clear_pad_undo">Cleared all gamepad bindings</string>
     <string name="settings_controls_hardware_input_connected">Connected: %1$s</string>
@@ -820,6 +837,8 @@
     <string name="settings_graphics_hw_bone_skinning">Hardware Bone Skinning (GPU)</string>
     <string name="settings_graphics_hw_bone_skinning_summary_active">Rigged avatars &amp; Animesh skin on GPU via Filament\'s core prim materials</string>
     <string name="settings_graphics_hw_bone_skinning_summary_off">Off — CPU vertex skinning fallback for all rigged meshes</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_summary">Keep distant meshes at base LOD when zoomed in to reduce GPU load</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_title">Ignore FOV zoom for LODs</string>
     <string name="settings_graphics_imu_head_tracking">Hardware IMU Head Tracking</string>
     <string name="settings_graphics_imu_head_tracking_summary_available">Uses device rotation sensor to steer stereo view</string>
     <string name="settings_graphics_imu_head_tracking_summary_unavailable">No rotation-vector sensor detected on this device</string>
@@ -1257,7 +1276,7 @@
     <string name="shell_bug_report_auto_reporting_title">Automatic Bug Reporting</string>
     <string name="shell_bug_report_auto_save_summary">Automatically saves sanitized Markdown copies to Downloads/Linkpoint when crashes or errors are captured (Android 10+).</string>
     <string name="shell_bug_report_auto_save_title">Auto-Save Reports to Downloads</string>
-    <string name="shell_bug_report_auto_upload_summary">Automatically POSTs sanitized Schema v1 JSON bug reports in the background at launch, after capture, on login, and when connectivity returns.</string>
+    <string name="shell_bug_report_auto_upload_summary">Automatically uploads sanitized crash reports in the background at launch, after capture, on login, and when connectivity returns.</string>
     <string name="shell_bug_report_auto_upload_title">Auto-Upload to Logging / Reporting Endpoint</string>
     <string name="shell_bug_report_bug_collector_https_endpoint">Bug Collector HTTPS Endpoint</string>
     <string name="shell_bug_report_capabilities">Capabilities (%1$s): %2$s</string>

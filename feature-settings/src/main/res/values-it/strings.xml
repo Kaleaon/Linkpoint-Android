@@ -343,7 +343,7 @@
     <string name="settings_auto_replace_entries_in_list">Voci in %1$s</string>
     <string name="settings_auto_replace_export_failed">Impossibile esportare gli elenchi: %1$s</string>
     <string name="settings_auto_replace_export_list">Esporta elenco</string>
-    <string name="settings_auto_replace_export_success">Elenchi di sostituzione automatica esportati in LLSD XML.</string>
+    <string name="settings_auto_replace_export_success">Elenchi di sostituzione automatica esportati in un file XML compatibile.</string>
     <string name="settings_auto_replace_import_list">Importa elenco</string>
     <string name="settings_auto_replace_import_read_error">Impossibile leggere il file: %1$s</string>
     <string name="settings_auto_replace_import_too_large">Il file selezionato è troppo grande per l\'importazione.</string>
@@ -467,7 +467,7 @@
     <string name="settings_cache_settings_purge_older_assets_now">Pulisci asset vecchi ora</string>
     <string name="settings_cache_settings_remove_passwords">Rimuovi password</string>
     <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">Rimuove tutte le password crittografate salvate su questo dispositivo. Dovrai reinserire la password al prossimo accesso.</string>
-    <string name="settings_cache_settings_saved_login_passwords_aes_gcm">Password di accesso salvate (Keystore AES-GCM)</string>
+    <string name="settings_cache_settings_saved_login_passwords_aes_gcm">Password di accesso salvate (crittografate sul dispositivo)</string>
     <string name="settings_cache_settings_store_caches_in_app_private">Archivia le cache nella memoria esterna privata dell\'app</string>
     <string name="settings_cache_shared_appsearch_index_label">Indice di ricerca precedente</string>
     <string name="settings_cache_shared_bug_reports_label">Segnalazioni diagnostiche di bug</string>
@@ -662,6 +662,7 @@
     <string name="settings_controller_action_short_jump_fly_up">Salta / Sali</string>
     <string name="settings_controller_action_short_move_backward">Indietro</string>
     <string name="settings_controller_action_short_move_forward">Avanti</string>
+    <string name="settings_controller_action_short_open_action_wheel">Ruota</string>
     <string name="settings_controller_action_short_open_quick_menu">Menu rapido</string>
     <string name="settings_controller_action_short_orbit_down">Orbita giù</string>
     <string name="settings_controller_action_short_orbit_left">Orbita sinistra</string>
@@ -714,6 +715,22 @@
     <string name="settings_controller_stick_deflection_left">sinistra %1$d%%</string>
     <string name="settings_controller_stick_deflection_right">destra %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">su %1$d%%</string>
+    <string name="settings_controls_action_wheel_mode_label">Modalità di attivazione</string>
+    <string name="settings_controls_action_wheel_move_next_cd">Sposta %1$s dopo</string>
+    <string name="settings_controls_action_wheel_move_prev_cd">Sposta %1$s prima</string>
+    <string name="settings_controls_action_wheel_reset_slots">Ripristina spicchi</string>
+    <string name="settings_controls_action_wheel_slot_audio_mute">Audio muto</string>
+    <string name="settings_controls_action_wheel_slot_camera_presets">Preset fotocamera</string>
+    <string name="settings_controls_action_wheel_slot_gestures">Gesti</string>
+    <string name="settings_controls_action_wheel_slot_landmarks">Segnalibri</string>
+    <string name="settings_controls_action_wheel_slot_outfits">Completi</string>
+    <string name="settings_controls_action_wheel_slot_quick_tools">Strumenti rapidi</string>
+    <string name="settings_controls_action_wheel_slot_sit_stand">Siediti / Alzati</string>
+    <string name="settings_controls_action_wheel_slot_voice">Voce</string>
+    <string name="settings_controls_action_wheel_slots_label">Spicchi della ruota</string>
+    <string name="settings_controls_action_wheel_slots_summary">Riordina le 8 categorie attorno alla ruota.</string>
+    <string name="settings_controls_action_wheel_subtitle">Menu radiale rapido a 8 spicchi per gesti, completi, fotocamera, segnalibri, strumenti, voce, siediti/alzati e audio.</string>
+    <string name="settings_controls_action_wheel_title">Ruota azioni controller</string>
     <string name="settings_controls_camera_look_sensitivity">Sensibilità visuale fotocamera</string>
     <string name="settings_controls_clear_pad_undo">Tutte le assegnazioni del controller rimosse</string>
     <string name="settings_controls_hardware_input_connected">Connesso: %1$s</string>
@@ -816,6 +833,8 @@
     <string name="settings_graphics_hw_bone_skinning">Skinning osseo hardware (GPU)</string>
     <string name="settings_graphics_hw_bone_skinning_summary_active">Avatar con rig e Animesh calcolati su GPU tramite i materiali principali Filament</string>
     <string name="settings_graphics_hw_bone_skinning_summary_off">Disattivato — fallback skinning vertici su CPU per tutte le mesh con rig</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_summary">Mantieni le mesh distanti al LOD base durante lo zoom per ridurre il carico della GPU</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_title">Ignora zoom FOV per i LOD</string>
     <string name="settings_graphics_imu_head_tracking">Tracciamento testa IMU hardware</string>
     <string name="settings_graphics_imu_head_tracking_summary_available">Usa il sensore di rotazione del dispositivo per orientare la vista stereo</string>
     <string name="settings_graphics_imu_head_tracking_summary_unavailable">Nessun sensore vettore di rotazione rilevato su questo dispositivo</string>
@@ -1249,7 +1268,7 @@
     <string name="shell_bug_report_auto_reporting_title">Segnalazione automatica bug</string>
     <string name="shell_bug_report_auto_save_summary">Salva automaticamente copie Markdown ripulite in Downloads/Linkpoint quando vengono acquisiti crash o errori (Android 10+).</string>
     <string name="shell_bug_report_auto_save_title">Salva automaticamente i report in Download</string>
-    <string name="shell_bug_report_auto_upload_summary">Invia automaticamente in background report JSON Schema v1 ripuliti all’avvio, dopo l’acquisizione, all’accesso e al ripristino della connessione.</string>
+    <string name="shell_bug_report_auto_upload_summary">Carica automaticamente i report di arresto anonimizzati in background all\'avvio, dopo l\'acquisizione, all\'accesso e al ritorno della connessione.</string>
     <string name="shell_bug_report_auto_upload_title">Caricamento automatico all’endpoint di log / segnalazione</string>
     <string name="shell_bug_report_bug_collector_https_endpoint">Endpoint HTTPS raccolta bug</string>
     <string name="shell_bug_report_capabilities">Capacità (%1$s): %2$s</string>

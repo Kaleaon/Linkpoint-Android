@@ -3,30 +3,39 @@ package app.linkpoint.viewer.ui.components
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.SubViewEntry
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
@@ -263,5 +272,218 @@ class PipBoySegmentedBarRtlComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals("third", selectedMulti)
         val _ = composeRule.onNodeWithTag("seg_multi_third").assertIsSelected()
+    }
+
+    @Test
+    fun resolvePipBoyTelemetryVisualIndexMirrorsInRtlAndWrapsIndices() {
+        // activeIndex = 0
+        assertEquals(0, resolvePipBoyTelemetryVisualIndex(0, 8, LayoutDirection.Ltr))
+        assertEquals(7, resolvePipBoyTelemetryVisualIndex(0, 8, LayoutDirection.Rtl))
+        assertEquals(0, resolvePipBoyTelemetryVisualIndex(0, 5, LayoutDirection.Ltr))
+        assertEquals(4, resolvePipBoyTelemetryVisualIndex(0, 5, LayoutDirection.Rtl))
+
+        // Middle indices (odd and even segment counts)
+        assertEquals(2, resolvePipBoyTelemetryVisualIndex(2, 5, LayoutDirection.Ltr))
+        assertEquals(2, resolvePipBoyTelemetryVisualIndex(2, 5, LayoutDirection.Rtl))
+        assertEquals(1, resolvePipBoyTelemetryVisualIndex(1, 5, LayoutDirection.Ltr))
+        assertEquals(3, resolvePipBoyTelemetryVisualIndex(1, 5, LayoutDirection.Rtl))
+        assertEquals(3, resolvePipBoyTelemetryVisualIndex(3, 8, LayoutDirection.Ltr))
+        assertEquals(4, resolvePipBoyTelemetryVisualIndex(3, 8, LayoutDirection.Rtl))
+
+        // Negative indices wrap into 0 until segmentCount before RTL mirroring
+        assertEquals(4, resolvePipBoyTelemetryVisualIndex(-1, 5, LayoutDirection.Ltr))
+        assertEquals(0, resolvePipBoyTelemetryVisualIndex(-1, 5, LayoutDirection.Rtl))
+        assertEquals(3, resolvePipBoyTelemetryVisualIndex(-2, 5, LayoutDirection.Ltr))
+        assertEquals(1, resolvePipBoyTelemetryVisualIndex(-2, 5, LayoutDirection.Rtl))
+        assertEquals(4, resolvePipBoyTelemetryVisualIndex(-6, 5, LayoutDirection.Ltr))
+        assertEquals(0, resolvePipBoyTelemetryVisualIndex(-6, 5, LayoutDirection.Rtl))
+
+        // Out-of-range positive indices wrap into 0 until segmentCount before RTL mirroring
+        assertEquals(0, resolvePipBoyTelemetryVisualIndex(5, 5, LayoutDirection.Ltr))
+        assertEquals(4, resolvePipBoyTelemetryVisualIndex(5, 5, LayoutDirection.Rtl))
+        assertEquals(1, resolvePipBoyTelemetryVisualIndex(9, 8, LayoutDirection.Ltr))
+        assertEquals(6, resolvePipBoyTelemetryVisualIndex(9, 8, LayoutDirection.Rtl))
+
+        // segmentCount = 1 always resolves to 0 in both directions
+        assertEquals(0, resolvePipBoyTelemetryVisualIndex(0, 1, LayoutDirection.Ltr))
+        assertEquals(0, resolvePipBoyTelemetryVisualIndex(0, 1, LayoutDirection.Rtl))
+        assertEquals(0, resolvePipBoyTelemetryVisualIndex(-3, 1, LayoutDirection.Ltr))
+        assertEquals(0, resolvePipBoyTelemetryVisualIndex(-3, 1, LayoutDirection.Rtl))
+        assertEquals(0, resolvePipBoyTelemetryVisualIndex(4, 1, LayoutDirection.Ltr))
+        assertEquals(0, resolvePipBoyTelemetryVisualIndex(4, 1, LayoutDirection.Rtl))
+    }
+
+    @Test
+    fun pipBoyHeaderTelemetryRuleMirrorsActiveSegmentInRtlAndPreservesLtr() {
+        val segmentCount = 5
+        val tabs = listOf(
+            SubViewEntry(id = "0", label = "Move"),
+            SubViewEntry(id = "1", label = "Camera"),
+            SubViewEntry(id = "2", label = "Actions"),
+            SubViewEntry(id = "3", label = "Voice"),
+            SubViewEntry(id = "4", label = "Build"),
+        )
+
+        var layoutDirection by mutableStateOf(LayoutDirection.Rtl)
+        var activeIndex by mutableIntStateOf(0)
+        var rootView: View? = null
+        var capturedDensity: Density? = null
+        var expectedActiveColor: Color? = null
+        var expectedIdleColor: Color? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("pipboy_green"),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    rootView = LocalView.current
+                    capturedDensity = LocalDensity.current
+                    val cs = MaterialTheme.colorScheme
+                    val lp = LocalLinkpoint.current
+                    val highContrast = LocalHighContrastEnabled.current
+                    val surface = cs.surfaceContainerLow
+                    val opaqueSurface = surface.copy(alpha = 1f)
+                    val contrastTokens = resolvePipBoyRuntimeContrastTokens(
+                        colorScheme = cs,
+                        isLight = lp.isLight,
+                        trackOutline = lp.trackOutline,
+                        highContrast = highContrast,
+                    )
+                    expectedActiveColor = resolvePipBoyTacticalAccentColor(
+                        accentColor = cs.primary,
+                        surfaceBackground = opaqueSurface,
+                        highContrast = highContrast,
+                    )
+                    expectedIdleColor = ColorContrast.ensureMinContrast(
+                        fg = contrastTokens.telemetryIdleBar,
+                        bg = opaqueSurface,
+                        minRatio = ColorContrast.chromeFloor(highContrast),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(opaqueSurface)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
+                        PipBoyHeaderTelemetryRule(
+                            activeIndex = activeIndex,
+                            segmentCount = segmentCount,
+                            accentColor = cs.primary,
+                            surfaceBackground = surface,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(10.dp)
+                                .testTag("pipboy_telemetry_rule"),
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        ThemedSegmentedSubViewBar(
+                            entries = tabs,
+                            selectedId = activeIndex.toString(),
+                            onSelect = { activeIndex = it.toInt() },
+                            scrollable = false,
+                            testTagProvider = { "telemetry_tab_${it.id}" },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val view = requireNotNull(rootView)
+        val density = requireNotNull(capturedDensity)
+        val activeArgb = requireNotNull(expectedActiveColor).toArgb()
+        val idleArgb = requireNotNull(expectedIdleColor).toArgb()
+        assertNotEquals(
+            "Active and idle Pip-Boy telemetry bar colors must be distinct",
+            activeArgb,
+            idleArgb,
+        )
+
+        val ruleBounds = composeRule.onNodeWithTag("pipboy_telemetry_rule")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+        val gapPx = with(density) { 3.dp.toPx() }
+        val capWidthPx = with(density) { 2.dp.toPx() }
+        val innerStartPx = capWidthPx + gapPx
+        val innerWidthPx = (ruleBounds.width - (capWidthPx + gapPx) * 2f).coerceAtLeast(0f)
+        val segWidthPx = ((innerWidthPx - gapPx * (segmentCount - 1)) / segmentCount).coerceAtLeast(2f)
+        val sampleY = ((ruleBounds.top + ruleBounds.bottom) / 2f).roundToInt()
+
+        fun segmentCenterX(physicalIndex: Int): Int = (ruleBounds.left + innerStartPx + physicalIndex * (segWidthPx + gapPx) + segWidthPx * 0.5f).roundToInt()
+
+        fun captureBitmap(): Bitmap {
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap))
+            return bitmap
+        }
+
+        // RTL activeIndex = 0: illuminates the physical rightmost bar (matching tab 0 on the right).
+        val rtlZeroBitmap = captureBitmap()
+        assertEquals(
+            "RTL activeIndex = 0 must illuminate the physical rightmost segment",
+            activeArgb,
+            rtlZeroBitmap.getPixel(segmentCenterX(segmentCount - 1), sampleY),
+        )
+        assertEquals(
+            "RTL activeIndex = 0 must keep the physical leftmost segment idle",
+            idleArgb,
+            rtlZeroBitmap.getPixel(segmentCenterX(0), sampleY),
+        )
+
+        val screenshotDir = System.getenv("LINKPOINT_CAPTURE_SCREENSHOT_DIR")
+        val lastTabBounds = composeRule.onNodeWithTag("telemetry_tab_0")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+        if (!screenshotDir.isNullOrBlank()) {
+            val cropHeight = (lastTabBounds.bottom + 16f).roundToInt().coerceAtMost(rtlZeroBitmap.height)
+            val cropped = Bitmap.createBitmap(rtlZeroBitmap, 0, 0, rtlZeroBitmap.width, cropHeight)
+            FileOutputStream(File(screenshotDir, "pipboy_telemetry_rule_rtl.png")).use { out ->
+                cropped.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+        }
+
+        // RTL activeIndex = 1: active bar moves one slot leftward from the right edge.
+        composeRule.runOnIdle { activeIndex = 1 }
+        composeRule.waitForIdle()
+        val rtlOneBitmap = captureBitmap()
+        assertEquals(
+            "RTL activeIndex = 1 must illuminate the second segment from the physical right",
+            activeArgb,
+            rtlOneBitmap.getPixel(segmentCenterX(segmentCount - 2), sampleY),
+        )
+        assertEquals(
+            "RTL activeIndex = 1 must dim the physical rightmost segment",
+            idleArgb,
+            rtlOneBitmap.getPixel(segmentCenterX(segmentCount - 1), sampleY),
+        )
+
+        // LTR activeIndex = 0: illuminates the physical leftmost bar (matching tab 0 on the left).
+        composeRule.runOnIdle {
+            layoutDirection = LayoutDirection.Ltr
+            activeIndex = 0
+        }
+        composeRule.waitForIdle()
+        val ltrZeroBitmap = captureBitmap()
+        assertEquals(
+            "LTR activeIndex = 0 must illuminate the physical leftmost segment",
+            activeArgb,
+            ltrZeroBitmap.getPixel(segmentCenterX(0), sampleY),
+        )
+        assertEquals(
+            "LTR activeIndex = 0 must keep the physical rightmost segment idle",
+            idleArgb,
+            ltrZeroBitmap.getPixel(segmentCenterX(segmentCount - 1), sampleY),
+        )
+
+        if (!screenshotDir.isNullOrBlank()) {
+            val cropHeight = (lastTabBounds.bottom + 16f).roundToInt().coerceAtMost(ltrZeroBitmap.height)
+            val cropped = Bitmap.createBitmap(ltrZeroBitmap, 0, 0, ltrZeroBitmap.width, cropHeight)
+            FileOutputStream(File(screenshotDir, "pipboy_telemetry_rule_ltr.png")).use { out ->
+                cropped.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+        }
     }
 }

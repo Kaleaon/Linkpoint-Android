@@ -31,6 +31,7 @@ import java.util.UUID
 internal class InventoryActionSheetUiState(
     val sheetCtx: Context,
     val isConnected: Boolean,
+    val mutationGate: InventoryMutationGateState,
     val isOpenSimGrid: Boolean,
     val suitcaseFolderId: UUID?,
     val wornWearables: Map<WearableType, List<WornWearable>>,
@@ -91,6 +92,12 @@ internal fun rememberInventoryActionSheetUiState(
 ): InventoryActionSheetUiState {
     val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
+    val mutationGate = remember(isConnected, mutationBusy) {
+        InventoryMutationGateState(
+            isConnected = isConnected,
+            isBusy = mutationBusy,
+        )
+    }
     val gridCapabilityProfile by host.session.gridCapabilityProfile.collectAsStateWithLifecycle()
     val isOpenSimGrid = gridCapabilityProfile.platform == GridPlatform.OPENSIM ||
         gridCapabilityProfile.platform == GridPlatform.LOCAL
@@ -214,6 +221,8 @@ internal fun rememberInventoryActionSheetUiState(
         is InventoryTarget.Item -> when (inv.effectiveAssetType(target.item)) {
             InventoryActionLogic.ASSET_TEXTURE -> LinkpointIcons.Inventory.Texture
 
+            InventoryActionLogic.ASSET_CALLING_CARD -> LinkpointIcons.Avatar.Badge
+
             InventoryActionLogic.ASSET_LANDMARK -> LinkpointIcons.World.LocationPlace
 
             InventoryActionLogic.ASSET_NOTECARD -> LinkpointIcons.Inventory.Notecard
@@ -244,6 +253,7 @@ internal fun rememberInventoryActionSheetUiState(
     return InventoryActionSheetUiState(
         sheetCtx = sheetCtx,
         isConnected = isConnected,
+        mutationGate = mutationGate,
         isOpenSimGrid = isOpenSimGrid,
         suitcaseFolderId = suitcaseFolderId,
         wornWearables = wornWearables,
