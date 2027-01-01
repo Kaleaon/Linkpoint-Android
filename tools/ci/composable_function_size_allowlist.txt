@@ -113,7 +113,7 @@ feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/DeveloperSettingsScreen
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/GridConsoleScreen.kt::GridConsoleScreen 538
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/LoginHeaderAndBanners.kt::LoginBrandHeader 579
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt::LoginScreen 737
-feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/NotificationAlertsPanel.kt::NotificationAlertsAndTonesPanel 663
+feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/NotificationAlertsPanel.kt::NotificationAlertsAndTonesPanel 625
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt::SettingsScreen 644
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/ChatLogHistorySheet.kt::ChatLogHistorySheet 690
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/ChatVoiceBar.kt::ChatVoiceBar 533

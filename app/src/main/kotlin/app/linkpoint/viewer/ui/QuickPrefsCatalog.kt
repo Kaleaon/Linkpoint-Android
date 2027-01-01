@@ -1557,6 +1557,9 @@ object QuickPrefsCatalog {
                 write = { host, v -> host.setPlayTypingAnimation(v) },
             ),
         ),
+    ) + buildGridsSocialAndAdvancedCatalogEntries()
+
+    private fun buildGridsSocialAndAdvancedCatalogEntries(): List<QuickPrefsCatalogEntry> = listOf(
         // ---- Grids & Navigation ----
         catalogEntry(
             prefKey = "auto_reconnect",
@@ -1605,9 +1608,6 @@ object QuickPrefsCatalog {
                 write = { host, v -> host.setChatLogsEnabled(v) },
             ),
         ),
-    ) + buildAdvancedAndStorageCatalogEntries()
-
-    private fun buildAdvancedAndStorageCatalogEntries(): List<QuickPrefsCatalogEntry> = listOf(
         // ---- Advanced & Storage ----
         catalogEntry(
             prefKey = "performance_monitor_enabled",
