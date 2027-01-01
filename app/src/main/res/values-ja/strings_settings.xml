@@ -153,6 +153,7 @@
     <string name="enum_palette_family_daylight">昼光</string>
     <string name="enum_palette_family_dynamic">ダイナミック</string>
     <string name="enum_palette_family_metal_jewel">メタル＆ジュエル</string>
+    <string name="enum_palette_family_modern_dark">モダン＆ダーク</string>
     <string name="enum_palette_family_terminal_neon">ターミナル＆ネオン</string>
     <string name="enum_parcel_admin_tab_access">アクセスと返却</string>
     <string name="enum_parcel_admin_tab_environment">環境</string>
