@@ -467,6 +467,7 @@ fun GridSplashPanel(
                 modifier = Modifier
                     .fillMaxSize()
                     .safeAreaChromePadding()
+                    .imePadding()
                     .padding(if (bounds.isBoundedTabletModal) LocalLinkpointDensity.current.controlHorizontalPadding else LocalLinkpointDensity.current.cardPadding),
                 contentAlignment = Alignment.Center,
             ) {

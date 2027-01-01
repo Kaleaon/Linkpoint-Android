@@ -96,6 +96,9 @@ internal class ViewerSessionSocialState(
     @Volatile var setDisplayNameWait: CompletableDeferred<SetDisplayNameResult>? = null
     val _groupOwnedObjects = MutableStateFlow<Set<UUID>>(emptySet())
     val _notices = MutableSharedFlow<ViewerNotice>(extraBufferCapacity = 32)
+    val rlvaNoticeDedupeLock = Any()
+    var rlvaNoticeDedupeDepth: Int = 0
+    val rlvaNoticeDedupeEmitted = HashSet<SessionNoticeReason>()
     var directDeliveryTransportOverride: DirectDeliveryTransport? = null
     val activeUdpImages = ConcurrentHashMap<UUID, PendingUdpImage>()
     val _groups = MutableStateFlow<List<GroupInfo>>(emptyList())

@@ -2603,7 +2603,7 @@
     <string name="world_sound_spatial_status_no_head_tracker">ヘッドトラッキング対応イヤホンを待機中（ステレオフォールバック稼働中）。</string>
     <string name="world_sound_spatial_status_system_disabled">Androidのシステム設定で空間オーディオがオフになっています（ステレオフォールバック稼働中）。</string>
     <string name="world_sound_spatial_status_unsupported">空間オーディオ対応のAndroid 13以降が必要です（ステレオフォールバック稼働中）。</string>
-    <string name="world_sound_state_paused">パユース</string>
+    <string name="world_sound_state_paused">一時停止中</string>
     <string name="world_sound_state_playing">プレイ</string>
     <string name="world_sound_state_stopped">止まり</string>
     <string name="world_sound_stereo_test">ステレオ L→R テスト</string>

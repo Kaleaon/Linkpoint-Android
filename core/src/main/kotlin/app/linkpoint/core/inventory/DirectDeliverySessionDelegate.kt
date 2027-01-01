@@ -214,6 +214,60 @@ internal class DirectDeliverySessionDelegate(
         return updated
     }
 
+    suspend fun createMarketplaceListing(
+        listingFolderId: UUID,
+        versionFolderId: UUID? = null,
+        title: String? = null,
+    ): MarketplaceListing {
+        val client = requireClient()
+        val inv = inventoryState()
+        val listingFolder = inv.folders[listingFolderId]
+        val resolvedTitle = title?.trim()?.takeIf { it.isNotEmpty() }
+            ?: listingFolder?.name?.trim()?.takeIf { it.isNotEmpty() }
+        val resolvedVersionFolderId = versionFolderId ?: run {
+            val children = inv.folders.values.filter { it.parentId == listingFolderId }
+            children.firstOrNull { it.typeDefault == ViewerSession.FT_MARKETPLACE_VERSION }?.id
+                ?: children.firstOrNull { it.typeDefault == -1 }?.id
+        }
+        val stockFolder = resolvedVersionFolderId?.let { versionId ->
+            inv.folders.values.firstOrNull {
+                it.parentId == versionId && it.typeDefault == ViewerSession.FT_MARKETPLACE_STOCK
+            }
+        }
+        val stockCount = stockFolder?.let { sf ->
+            if (sf.id in inv.loaded) inv.items[sf.id].orEmpty().count { !it.isLink } else null
+        }
+        val created = client.createListing(
+            listingFolderId = listingFolderId,
+            versionFolderId = resolvedVersionFolderId,
+            title = resolvedTitle,
+            countOnHand = stockCount,
+        )
+        upsertMarketplaceListing(created)
+        return created
+    }
+
+    suspend fun disassociateMarketplaceListing(listingId: Int) {
+        val client = requireClient()
+        client.deleteListing(listingId)
+        val current = state.value
+        state.value = current.copy(
+            listings = current.listings.filterNot { it.listingId == listingId },
+            error = null,
+            lastSyncedEpochMs = System.currentTimeMillis(),
+        )
+    }
+
+    suspend fun validateMarketplaceListingFolder(
+        listingFolderId: UUID,
+        versionFolderId: UUID? = null,
+    ): MarketplaceValidationReport = MarketplaceListingValidator.validate(
+        listingFolderId = listingFolderId,
+        versionFolderId = versionFolderId,
+        inventoryState = inventoryState,
+        fetchInventoryFolder = fetchInventoryFolder,
+    )
+
     private fun upsertMarketplaceListing(updated: MarketplaceListing) {
         val current = state.value
         val existingIndex = current.listings.indexOfFirst { it.listingId == updated.listingId }
