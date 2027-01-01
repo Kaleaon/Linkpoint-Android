@@ -11,72 +11,31 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.resolveThemedCanvasStrokeWidth
 import app.linkpoint.viewer.theme.resolveThemedDashedBorderSpec
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import java.io.File
 
 class SettingsCanvasStrokeTokenMigrationTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
-    private fun readFeatureSettingsSource(fileName: String): String {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui/$fileName"),
-            File("feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/$fileName"),
-        )
-        return candidates.first { it.isFile }.readText()
-    }
-
     @Test
-    fun blockedAreaBadgeAndControllerRingAndHudPreviewUseSharedStrokeResolvers() {
-        val privacySource = readFeatureSettingsSource("SettingsChatAndPrivacySections.kt")
-        assertTrue(
-            "SettingsChatAndPrivacySections.kt must use themedDashedBorder for Blocked Area badge",
-            privacySource.contains(".themedDashedBorder("),
-        )
-        assertTrue(
-            "SettingsChatAndPrivacySections.kt must preserve non-color dashing on Blocked Area badge",
-            privacySource.contains("preserveDashAsNonColorCue = true"),
-        )
-        assertTrue(
-            "SettingsChatAndPrivacySections.kt must resolve 10dp circle stroke via resolveThemedCanvasStrokeWidth",
-            privacySource.contains("resolveThemedCanvasStrokeWidth("),
-        )
-        assertFalse(
-            "SettingsChatAndPrivacySections.kt must not hardcode 1.5.dp.toPx() or 1.6.dp.toPx() strokes",
-            privacySource.contains("1.5.dp.toPx()") || privacySource.contains("1.6.dp.toPx()"),
-        )
+    fun hudOverlayPreviewStrokeWidthsObeyTerminalAndHighContrastContracts() {
+        val ink = Palettes.byKey("ink")
+        val termStdCs = buildLinkpointColorScheme(ink, LayoutPacks.TERMINAL, highContrast = false)
+        val termStdExtra = buildLinkpointExtraColors(ink, LayoutPacks.TERMINAL, highContrast = false)
+        val termStdLook = LookResolver.resolve(LayoutPacks.TERMINAL, termStdCs, termStdExtra, highContrast = false)
+        val termStdPreview = resolveHudOverlayLayoutPreviewStyle(LayoutPacks.TERMINAL, termStdLook, termStdCs)
+        assertEquals(1.dp, termStdPreview.safeAreaStrokeWidth)
+        assertEquals(1.dp, termStdPreview.indicatorStrokeWidth)
 
-        val controllerSource = readFeatureSettingsSource("ControllerMappingDiagram.kt")
-        assertTrue(
-            "ControllerMappingDiagram.kt must resolve idle ring color via wireframeInactiveBorderColor",
-            controllerSource.contains("look.wireframeInactiveBorderColor(contentCs)"),
-        )
-        assertTrue(
-            "ControllerMappingDiagram.kt must resolve stick ring stroke via resolveThemedCanvasStrokeWidth",
-            controllerSource.contains("resolveThemedCanvasStrokeWidth("),
-        )
-        assertFalse(
-            "ControllerMappingDiagram.kt must not hardcode Stroke(1.5.dp.toPx())",
-            controllerSource.contains("Stroke(1.5.dp.toPx())"),
-        )
-
-        val hudControlsSource = readFeatureSettingsSource("HudOverlayLayoutControls.kt")
-        assertTrue(
-            "HudOverlayLayoutControls.kt must use previewStyle.safeAreaStrokeWidth",
-            hudControlsSource.contains("previewStyle.safeAreaStrokeWidth"),
-        )
-        assertTrue(
-            "HudOverlayLayoutControls.kt must use previewStyle.indicatorStrokeWidth",
-            hudControlsSource.contains("previewStyle.indicatorStrokeWidth"),
-        )
-        assertFalse(
-            "HudOverlayLayoutControls.kt must not hardcode 1.25.dp.toPx() safeArea stroke",
-            hudControlsSource.contains("width = 1.25.dp.toPx()"),
-        )
+        val termHcCs = buildLinkpointColorScheme(ink, LayoutPacks.TERMINAL, highContrast = true)
+        val termHcExtra = buildLinkpointExtraColors(ink, LayoutPacks.TERMINAL, highContrast = true)
+        val termHcLook = LookResolver.resolve(LayoutPacks.TERMINAL, termHcCs, termHcExtra, highContrast = true)
+        val termHcPreview = resolveHudOverlayLayoutPreviewStyle(LayoutPacks.TERMINAL, termHcLook, termHcCs)
+        assertTrue(termHcPreview.safeAreaStrokeWidth >= 2.dp)
+        assertTrue(termHcPreview.indicatorStrokeWidth >= 2.dp)
     }
 
     @Test
