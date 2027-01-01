@@ -3377,7 +3377,7 @@
     <string name="social_rlva_flag_pay_locked">Paiements verrouillés</string>
     <string name="social_rlva_flag_remattach_locked">Retrait d’attaches verrouillé</string>
     <string name="social_rlva_flag_remoutfit_locked">Retrait de tenue verrouillé</string>
-    <string name="social_rlva_flag_restriction_active">Restriction active</string>
+    <string name="social_rlva_flag_restriction_active">Restriction activée</string>
     <string name="social_rlva_flag_rez_locked">Rez verrouillé</string>
     <string name="social_rlva_flag_share_locked">Partage verrouillé</string>
     <string name="social_rlva_flag_sharedunwear_locked">Retrait partagé verrouillé</string>
@@ -3401,7 +3401,7 @@
     <string name="social_rlva_flag_vision_sphere">Sphère de vision</string>
     <string name="social_rlva_flag_world_hovertext_hidden">Texte flottant du monde masqué</string>
     <string name="social_rlva_flag_world_map_locked">Carte du monde verrouillée</string>
-    <string name="social_rlva_guard_cam_av_dist">Avatars ≤ %1$s</string>
+    <string name="social_rlva_guard_cam_av_dist">Distance avatars ≤ %1$s</string>
     <string name="social_rlva_guard_cam_fov_max">Champ visuel ≤ %1$s°</string>
     <string name="social_rlva_guard_cam_fov_min">Champ visuel ≥ %1$s°</string>
     <string name="social_rlva_guard_cam_max">Caméra ≤ %1$s</string>
