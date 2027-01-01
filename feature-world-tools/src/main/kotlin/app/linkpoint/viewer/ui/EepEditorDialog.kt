@@ -32,7 +32,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -51,7 +50,6 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
-import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -75,7 +73,6 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
-import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
@@ -1404,101 +1401,6 @@ private fun resolveTextureSlotLabel(
     if (assetId == defaultId) return defaultLabel
     if (assetId == null) return defaultLabel
     return textureNames[assetId]?.takeIf { it.isNotBlank() } ?: customFallback
-}
-
-@Composable
-private fun EepTexturePickerRow(
-    slotLabel: String,
-    currentLabel: String,
-    icon: ImageVector,
-    tagPrefix: String,
-    enabled: Boolean,
-    onPick: () -> Unit,
-    onReset: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val density = LocalLinkpointDensity.current
-    ThemedSurface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .testTag(tagPrefix),
-        containerColor = cs.surfaceContainerLow,
-        contentPadding = density.rowContentPadding,
-    ) {
-        val rowCs = MaterialTheme.colorScheme
-        AdaptiveContentActionRow(
-            horizontalSpacing = density.listSpacing,
-            verticalSpacing = density.compactSpacing,
-            content = {
-                ThemedSurface(
-                    modifier = Modifier.size(36.dp),
-                    containerColor = rowCs.surfaceContainerHighest,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-                Spacer(Modifier.width(density.listSpacing))
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
-                ) {
-                    Text(
-                        text = slotLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = rowCs.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = currentLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = rowCs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("${tagPrefix}_value"),
-                    )
-                }
-            },
-            actions = {
-                ThemedButton(
-                    onClick = onPick,
-                    enabled = enabled,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = density.textButtonContentPadding,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("${tagPrefix}_pick"),
-                ) {
-                    Text(
-                        text = stringResource(FeatureWorldToolsR.string.world_eep_texture_pick),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedIconButton(
-                    onClick = onReset,
-                    enabled = enabled,
-                    modifier = Modifier.testTag("${tagPrefix}_reset"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Restart,
-                        contentDescription = stringResource(
-                            FeatureWorldToolsR.string.world_eep_texture_reset_cd,
-                            slotLabel,
-                        ),
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            },
-        )
-    }
 }
 
 @Composable
