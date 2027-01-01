@@ -760,86 +760,9 @@ fun <T> applyUploadedTexturesToDrawItems(
  * Reverse index mapping pending or preview world texture UUIDs to the region-scoped
  * [RegionObjectKey]s (`regionHandle`, `localId`) of drawn objects that depend on them.
  *
- * Intersecting newly uploaded texture UUIDs against this index ensures HUD, particle, and
- * unreferenced texture uploads perform zero draw-cache work while world uploads patch only
- * the K affected objects without cross-region `localId` collisions.
+ * Source-compatible alias for [app.linkpoint.viewer.world.shared.SharedTextureDependencyIndex].
  */
-class GlesPendingTextureIndex {
-    private val textureToObjects = HashMap<UUID, HashSet<RegionObjectKey>>()
-    private val objectToTextures = HashMap<RegionObjectKey, HashSet<UUID>>()
-    private val recordedUploadedTextures = HashSet<UUID>()
-
-    val isNotEmpty: Boolean
-        get() = textureToObjects.isNotEmpty()
-
-    val trackedTextureCount: Int
-        get() = textureToObjects.size
-
-    fun record(
-        textureId: UUID,
-        key: RegionObjectKey,
-    ) {
-        val objSet = textureToObjects.getOrPut(textureId) { HashSet(4) }
-        val _ = objSet.add(key)
-        val texSet = objectToTextures.getOrPut(key) { HashSet(4) }
-        val _ = texSet.add(textureId)
-    }
-
-    fun clearObject(key: RegionObjectKey) {
-        val texSet = objectToTextures.remove(key) ?: return
-        for (texId in texSet) {
-            val objSet = textureToObjects[texId] ?: continue
-            val _ = objSet.remove(key)
-            if (objSet.isEmpty()) {
-                val _ = textureToObjects.remove(texId)
-            }
-        }
-    }
-
-    fun clear() {
-        textureToObjects.clear()
-        objectToTextures.clear()
-        recordedUploadedTextures.clear()
-    }
-
-    /**
-     * Record a successful asset upload regardless of which renderer pass triggered it.
-     * Only remember textures currently awaited by retained draw items; unrelated uploads
-     * need no object patch and cannot grow this set.
-     */
-    fun recordUploadedTexture(textureId: UUID) {
-        if (textureId in textureToObjects) {
-            val _ = recordedUploadedTextures.add(textureId)
-        }
-    }
-
-    /** Consume pending upload notifications once, after their GPU uploads have completed. */
-    fun collectRecordedUploads(outKeys: MutableSet<RegionObjectKey>): Boolean {
-        val matched = collectAffectedObjects(recordedUploadedTextures, outKeys)
-        recordedUploadedTextures.clear()
-        return matched
-    }
-
-    /**
-     * Collects all [RegionObjectKey]s affected by any texture UUID in [uploadedIds] into
-     * [outKeys]. Returns `true` if at least one object was matched.
-     */
-    fun collectAffectedObjects(
-        uploadedIds: Set<UUID>,
-        outKeys: MutableSet<RegionObjectKey>,
-    ): Boolean {
-        if (uploadedIds.isEmpty() || textureToObjects.isEmpty()) return false
-        var matched = false
-        for (texId in uploadedIds) {
-            val objSet = textureToObjects[texId] ?: continue
-            for (key in objSet) {
-                val _ = outKeys.add(key)
-                matched = true
-            }
-        }
-        return matched
-    }
-}
+typealias GlesPendingTextureIndex = app.linkpoint.viewer.world.shared.SharedTextureDependencyIndex
 
 /**
  * Replaces all entries for `([regionHandle], [localId])` inside a flat [scratchItems] build list

@@ -512,7 +512,8 @@ internal fun WorldRenderer.refreshTextures(
     hud: Boolean = false,
     distMeters: Float = 0f,
     sceneStore: SceneStore = session.scene,
-) = materialTextureDelegate.refreshTextures(d, o, hud, distMeters, sceneStore)
+    regionHandle: Long = 0L,
+) = materialTextureDelegate.refreshTextures(d, o, hud, distMeters, sceneStore, regionHandle)
 
 internal fun WorldRenderer.fetchResolvedBaseFaceTexture(
     effectiveId: UUID,

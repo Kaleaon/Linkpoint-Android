@@ -210,6 +210,8 @@ class WorldRenderer(
 
     internal val drawn = HashMap<Long, Drawn>()
     internal val neighborDrawn = HashMap<app.linkpoint.viewer.world.shared.RegionObjectKey, Drawn>()
+    internal val textureDependencyIndex = app.linkpoint.viewer.world.shared.SharedTextureDependencyIndex()
+    internal val scratchAffectedTextureKeys = HashSet<app.linkpoint.viewer.world.shared.RegionObjectKey>()
     internal val neighborTrimCooldown = app.linkpoint.viewer.world.shared.NeighborTrimCooldown()
     internal val ownedDrawnGeometryTracker = OwnedDrawnGeometryTracker()
     internal val staticInstancePool = StaticInstancePool(this)

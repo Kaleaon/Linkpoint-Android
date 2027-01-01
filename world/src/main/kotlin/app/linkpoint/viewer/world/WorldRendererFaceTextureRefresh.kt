@@ -115,6 +115,12 @@ internal fun WorldRendererMaterialTextureDelegate.hideWaterPrimFaces(
                 d.appliedOrmPacked[i] = false
                 d.appliedExtPbrReady[i] = false
                 d.appliedAllowSecondaryMaps[i] = false
+                d.desiredBase[i] = null
+                d.desiredNormal[i] = null
+                d.desiredMr[i] = null
+                d.desiredOcclusion[i] = null
+                d.desiredEmissive[i] = null
+                d.desiredSpecular[i] = null
                 d.pbrFp[i] = Int.MIN_VALUE
                 d.appliedShaderPath[i] = "hidden_water_prim"
                 d.appliedPbrAlpha[i] = null
