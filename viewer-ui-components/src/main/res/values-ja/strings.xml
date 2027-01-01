@@ -2530,6 +2530,8 @@
     <string name="settings_graphics_ssr_summary_needs_ibl">大気/動的空照明を有効にしてSSRをアクティブに</string>
     <string name="settings_graphics_ssr_summary_off">オフ — 空の IBL 反射のみを使用する (モバイル GPU の高速化)</string>
     <string name="settings_graphics_ssr_summary_on">アクティブ — 近くの表面を光沢のある PBR の床と水の上に反映します。</string>
+    <string name="settings_graphics_vram_budget_summary_constrained">テクスチャメモリを保護するため、制限付きデバイスでは %1$d MB に制限されます。保存済みの設定は保持されます。</string>
+    <string name="settings_graphics_vram_budget_summary_hardware">デバイスのメモリ上限により %1$d MB に制限されます。保存済みの設定は保持されます。</string>
     <string name="settings_graphics_vsync_live_target_compact">現在の目標: %1$s (%2$s)</string>
     <string name="settings_lovense_active_objects_header">アクティブスクリプトオブジェクト(%1$d)</string>
     <string name="settings_lovense_consent_allow_session">セッションの許可</string>

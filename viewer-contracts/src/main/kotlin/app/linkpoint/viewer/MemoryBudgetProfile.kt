@@ -175,6 +175,38 @@ data class MemoryBudgetProfile(
             gpuRiggedMeshCacheBytes +
             gpuSculptCacheBytes
 
+    /**
+     * Effective runtime GPU texture VRAM budget in MiB resolved via
+     * [RenderMemoryBudget.effectiveVramBudgetMb] for [vramBudgetMb], this profile's
+     * physical RAM / Java heap limits, and [deviceTier].
+     */
+    val effectiveVramBudgetMb: Int
+        get() = RenderMemoryBudget.effectiveVramBudgetMb(
+            requestedMb = vramBudgetMb,
+            memoryProfile = DeviceMemoryProfile(
+                totalPhysicalRamBytes = totalDeviceRamBytes,
+                isLowRamDevice = isLowRamDevice,
+                maxJavaHeapBytes = maxHeapBytes,
+            ),
+            deviceTier = deviceTier,
+        )
+
+    /**
+     * Maximum allowed GPU texture VRAM ceiling in MiB resolved via
+     * [RenderMemoryBudget.effectiveVramBudgetMb] for this profile's physical RAM,
+     * Java heap, and [deviceTier].
+     */
+    val maxAllowedVramBudgetMb: Int
+        get() = RenderMemoryBudget.effectiveVramBudgetMb(
+            requestedMb = RenderMemoryBudget.MAX_VRAM_BUDGET_MB,
+            memoryProfile = DeviceMemoryProfile(
+                totalPhysicalRamBytes = totalDeviceRamBytes,
+                isLowRamDevice = isLowRamDevice,
+                maxJavaHeapBytes = maxHeapBytes,
+            ),
+            deviceTier = deviceTier,
+        )
+
     companion object {
         private const val MIB: Long = 1024L * 1024L
         private const val GIB: Long = 1024L * 1024L * 1024L

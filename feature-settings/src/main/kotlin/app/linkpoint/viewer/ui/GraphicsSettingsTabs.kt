@@ -74,6 +74,7 @@ import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import app.linkpoint.viewer.xr.XrRuntimeKind
@@ -1159,13 +1160,60 @@ internal fun GraphicsHardwareTabSection(
     val xrStatus = remember(ctx) { OpenXrSessionManager(ctx).status.value }
     val controlCap = runtimePolicy.capabilities
 
+    val clampedVramBudgetMb = vramBudgetMb.coerceIn(
+        RenderMemoryBudget.MIN_VRAM_BUDGET_MB,
+        RenderMemoryBudget.MAX_VRAM_BUDGET_MB,
+    )
+    val effectiveVramBudgetMb = controlCap.effectiveVramBudgetMb(clampedVramBudgetMb)
+    val isVramBudgetCapped = effectiveVramBudgetMb < clampedVramBudgetMb
+    val vramBadgeLabel = if (isVramBudgetCapped) {
+        controlCap.vramBudgetBadgeKey?.localizedLabel()
+    } else {
+        null
+    }
+    val vramEffectiveLabel = if (isVramBudgetCapped) {
+        viewerStringResource(
+            "settings_graphics_slider_effective_value",
+            "%1\$s (active %2\$s)",
+            AccessibleControlsDefaults.formatSliderValue(clampedVramBudgetMb.toFloat(), SliderValueUnit.MEGABYTES),
+            AccessibleControlsDefaults.formatSliderValue(effectiveVramBudgetMb.toFloat(), SliderValueUnit.MEGABYTES),
+        )
+    } else {
+        null
+    }
+    val vramSummary = if (isVramBudgetCapped) {
+        vramBudgetSummaryText(
+            summaryKey = controlCap.vramBudgetSummaryKey,
+            maxAllowedVramBudgetMb = controlCap.maxAllowedVramBudgetMb,
+        )
+    } else {
+        viewerStringResource("settings_graphics_vram_budget_summary", "Caps decoded GPU texture memory with LRU eviction for smooth mobile performance")
+    }
     ThemedLabeledSlider(
         label = viewerStringResource("settings_graphics_vram_budget_label", "GPU Texture Memory (VRAM Budget)"),
-        summary = viewerStringResource("settings_graphics_vram_budget_summary", "Caps decoded GPU texture memory with LRU eviction for smooth mobile performance"),
-        value = vramBudgetMb.toFloat(),
+        summary = vramSummary,
+        value = clampedVramBudgetMb.toFloat(),
         onValueChange = { host.setVramBudgetMb(it.toInt()) },
-        valueRange = 64f..1024f,
+        valueRange = RenderMemoryBudget.MIN_VRAM_BUDGET_MB.toFloat()..RenderMemoryBudget.MAX_VRAM_BUDGET_MB.toFloat(),
         unit = SliderValueUnit.MEGABYTES,
+        valueFormatter = vramEffectiveLabel?.let { label ->
+            { sliderValue ->
+                if (sliderValue.roundToInt() == clampedVramBudgetMb) {
+                    label
+                } else {
+                    AccessibleControlsDefaults.formatSliderValue(sliderValue, SliderValueUnit.MEGABYTES)
+                }
+            }
+        },
+        titleAccessory = vramBadgeLabel?.let { badgeLabel ->
+            {
+                BackendCapabilityBadge(
+                    label = badgeLabel,
+                    modifier = Modifier.testTag("settings_vram_budget_badge"),
+                    mergeSemantics = true,
+                )
+            }
+        },
         sliderModifier = Modifier.testTag("settings_vram_slider"),
     )
     val textureBadgeLabel = controlCap.textureResolutionBadgeKey?.localizedLabel()

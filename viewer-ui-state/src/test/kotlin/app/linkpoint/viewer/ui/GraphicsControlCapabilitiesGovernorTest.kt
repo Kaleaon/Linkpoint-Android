@@ -425,4 +425,40 @@ class GraphicsControlCapabilitiesGovernorTest {
             assertEquals(AuroraWeatherSummaryKey.THERMAL_THROTTLING, thermal.auroraWeatherSummaryKey)
         }
     }
+
+    @Test
+    fun `resolveGraphicsControlCapabilities resolves VRAM ceiling badge summary and effective budget across tiers`() {
+        val constrained = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.CONSTRAINED,
+            maxAllowedVramBudgetMb = 256,
+        )
+        assertEquals(256, constrained.maxAllowedVramBudgetMb)
+        assertEquals(GraphicsCapabilityBadgeKey.CONSTRAINED_TIER, constrained.vramBudgetBadgeKey)
+        assertEquals(VramBudgetSummaryKey.CONSTRAINED_TIER, constrained.vramBudgetSummaryKey)
+        assertEquals(256, constrained.effectiveVramBudgetMb(1024))
+        assertEquals(192, constrained.effectiveVramBudgetMb(192))
+
+        val hardwareLimited4Gb = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.STANDARD,
+            maxAllowedVramBudgetMb = 256,
+        )
+        assertEquals(256, hardwareLimited4Gb.maxAllowedVramBudgetMb)
+        assertEquals(GraphicsCapabilityBadgeKey.HARDWARE_LIMIT, hardwareLimited4Gb.vramBudgetBadgeKey)
+        assertEquals(VramBudgetSummaryKey.HARDWARE_LIMIT, hardwareLimited4Gb.vramBudgetSummaryKey)
+        assertEquals(256, hardwareLimited4Gb.effectiveVramBudgetMb(1024))
+        assertEquals(128, hardwareLimited4Gb.effectiveVramBudgetMb(128))
+
+        val highEndUnrestricted = resolveGraphicsControlCapabilities(
+            status = filamentStatus,
+            deviceTier = DeviceTier.HIGH_END,
+            maxAllowedVramBudgetMb = 1024,
+        )
+        assertEquals(1024, highEndUnrestricted.maxAllowedVramBudgetMb)
+        assertNull(highEndUnrestricted.vramBudgetBadgeKey)
+        assertEquals(VramBudgetSummaryKey.UNRESTRICTED, highEndUnrestricted.vramBudgetSummaryKey)
+        assertEquals(1024, highEndUnrestricted.effectiveVramBudgetMb(1024))
+        assertEquals(512, highEndUnrestricted.effectiveVramBudgetMb(512))
+    }
 }

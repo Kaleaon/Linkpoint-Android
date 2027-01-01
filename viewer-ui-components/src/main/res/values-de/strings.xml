@@ -2628,6 +2628,8 @@
     <string name="settings_graphics_ssr_summary_needs_ibl">Aktivieren Sie Atmospheric / Dynamic Sky Lighting oben, um SSR zu aktivieren</string>
     <string name="settings_graphics_ssr_summary_off">Ausgeschaltet — verwendet nur Sky IBL-Reflexionen (schneller bei mobilen GPUs)</string>
     <string name="settings_graphics_ssr_summary_on">Aktiv – spiegelt nahe gelegene Oberflächen über glänzenden PBR-Böden und Wasser</string>
+    <string name="settings_graphics_vram_budget_summary_constrained">Auf eingeschränkten Geräten zum Schutz des Texturspeichers auf %1$d MB begrenzt. Gespeicherte Einstellung bleibt erhalten.</string>
+    <string name="settings_graphics_vram_budget_summary_hardware">Durch Gerätespeicherlimits auf %1$d MB begrenzt. Gespeicherte Einstellung bleibt erhalten.</string>
     <string name="settings_graphics_vsync_live_target_compact">Aktuelles Ziel: %1$s (%2$s)</string>
     <string name="settings_lovense_active_objects_header">Aktive Scripted Objects (%1$d)</string>
     <string name="settings_lovense_consent_allow_session">Erlauben der Sitzung</string>

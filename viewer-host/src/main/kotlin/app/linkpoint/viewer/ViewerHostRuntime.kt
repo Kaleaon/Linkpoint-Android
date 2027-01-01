@@ -183,6 +183,9 @@ interface ViewerHostRuntimeApi {
     val showLandOwners: MutableStateFlow<Boolean>
     val banLineMode: MutableStateFlow<BanLineMode>
     val vramBudgetMb: MutableStateFlow<Int>
+    val memoryBudgetProfileState: StateFlow<MemoryBudgetProfile>
+    val effectiveVramBudgetMb: StateFlow<Int>
+    val maxAllowedVramBudgetMb: StateFlow<Int>
     val assetBlacklistStore: AssetBlacklistStore
     val isInPictureInPictureMode: StateFlow<Boolean>
     val playTypingAnimation: MutableStateFlow<Boolean>
@@ -670,13 +673,35 @@ internal class ViewerHostRuntime(
     /** Display label of the grid whose cache namespace is currently active. */
     override val activeGridDisplayLabel = MutableStateFlow(initialGrid.label)
 
-    /** Centralized startup and live-VRAM memory budget profile scaled to JVM heap, device RAM, and VRAM budget. */
-    @Volatile
-    internal var memoryBudgetProfile: MemoryBudgetProfile = MemoryBudgetProfile.forAndroidContext(
-        context = app,
-        vramBudgetMb = prefs.vramBudgetMb,
-        deviceTier = deviceTier,
+    internal val _memoryBudgetProfile = MutableStateFlow(
+        MemoryBudgetProfile.forAndroidContext(
+            context = app,
+            vramBudgetMb = prefs.vramBudgetMb,
+            deviceTier = deviceTier,
+        ),
     )
+
+    /** Reactive startup and live-VRAM memory budget profile scaled to JVM heap, device RAM, and VRAM budget. */
+    override val memoryBudgetProfileState: StateFlow<MemoryBudgetProfile> = _memoryBudgetProfile.asStateFlow()
+
+    internal val _effectiveVramBudgetMb = MutableStateFlow(_memoryBudgetProfile.value.effectiveVramBudgetMb)
+
+    /** Effective runtime GPU texture VRAM budget in MiB after physical RAM, Java heap, and device tier caps. */
+    override val effectiveVramBudgetMb: StateFlow<Int> = _effectiveVramBudgetMb.asStateFlow()
+
+    internal val _maxAllowedVramBudgetMb = MutableStateFlow(_memoryBudgetProfile.value.maxAllowedVramBudgetMb)
+
+    /** Maximum allowed GPU texture VRAM ceiling in MiB for the current device RAM, Java heap, and device tier. */
+    override val maxAllowedVramBudgetMb: StateFlow<Int> = _maxAllowedVramBudgetMb.asStateFlow()
+
+    /** Centralized startup and live-VRAM memory budget profile scaled to JVM heap, device RAM, and VRAM budget. */
+    internal var memoryBudgetProfile: MemoryBudgetProfile
+        get() = _memoryBudgetProfile.value
+        set(value) {
+            _memoryBudgetProfile.value = value
+            _effectiveVramBudgetMb.value = value.effectiveVramBudgetMb
+            _maxAllowedVramBudgetMb.value = value.maxAllowedVramBudgetMb
+        }
 
     override val activeExoPlayerRegistry = ActiveExoPlayerRegistry()
 

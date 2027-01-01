@@ -63,4 +63,50 @@ class MemoryBudgetProfileSettingsAssetTest {
             )
         }
     }
+
+    @Test
+    fun effectiveAndMaxAllowedVramBudgetReflectConstrainedFourGbAndHighEndProfiles() {
+        val constrainedProfile = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 512L * MIB,
+            totalDeviceRamBytes = 8192L * MIB,
+            vramBudgetMb = 1024,
+            isLowRamDevice = false,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertEquals(1024, constrainedProfile.vramBudgetMb)
+        assertEquals(256, constrainedProfile.effectiveVramBudgetMb)
+        assertEquals(256, constrainedProfile.maxAllowedVramBudgetMb)
+
+        val constrainedBelowCap = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 512L * MIB,
+            totalDeviceRamBytes = 8192L * MIB,
+            vramBudgetMb = 192,
+            isLowRamDevice = false,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertEquals(192, constrainedBelowCap.effectiveVramBudgetMb)
+        assertEquals(256, constrainedBelowCap.maxAllowedVramBudgetMb)
+
+        val fourGbProfile = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 512L * MIB,
+            totalDeviceRamBytes = 4096L * MIB,
+            vramBudgetMb = 1024,
+            isLowRamDevice = false,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertEquals(1024, fourGbProfile.vramBudgetMb)
+        assertEquals(256, fourGbProfile.effectiveVramBudgetMb)
+        assertEquals(256, fourGbProfile.maxAllowedVramBudgetMb)
+
+        val highEndProfile = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 512L * MIB,
+            totalDeviceRamBytes = 8192L * MIB,
+            vramBudgetMb = 1024,
+            isLowRamDevice = false,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertEquals(1024, highEndProfile.vramBudgetMb)
+        assertEquals(1024, highEndProfile.effectiveVramBudgetMb)
+        assertEquals(1024, highEndProfile.maxAllowedVramBudgetMb)
+    }
 }
