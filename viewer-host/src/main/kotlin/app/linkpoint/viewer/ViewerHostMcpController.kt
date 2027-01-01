@@ -26,6 +26,8 @@ import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.data.applyGraphicsSnapshot
+import app.linkpoint.viewer.net.CellularDataSaverPreset
+import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
 import kotlinx.coroutines.CancellationException
@@ -160,6 +162,9 @@ data class AutomationUndoSnapshot(
     val weather: WeatherSettings,
     val cinematicLook: CinematicLookSettings,
     val privacyShieldManualEnabled: Boolean,
+    val pocketModeEnabled: Boolean = false,
+    val frameRateCap: FrameRateCap = FrameRateCap.DEFAULT,
+    val cellularDataSaverPreset: CellularDataSaverPreset = CellularDataSaverPreset.DEFAULT,
 )
 
 /**
@@ -791,6 +796,9 @@ class ViewerHostMcpController(
             weather = host.weatherSettings.value,
             cinematicLook = host.cinematicLook.value,
             privacyShieldManualEnabled = host.privacyShieldState.value.manualEnabled,
+            pocketModeEnabled = host.pocketModeEnabled.value,
+            frameRateCap = host.frameRateCap.value,
+            cellularDataSaverPreset = host.cellularDataSaverPreset.value,
         )
     }
 
@@ -813,6 +821,9 @@ class ViewerHostMcpController(
         host.auroraWeather.updateWeatherSettings(snapshot.weather)
         host.auroraWeather.updateCinematicLook(snapshot.cinematicLook)
         host.setPrivacyShieldManualEnabled(snapshot.privacyShieldManualEnabled)
+        host.setPocketModeEnabled(snapshot.pocketModeEnabled)
+        host.setFrameRateCap(snapshot.frameRateCap)
+        host.setCellularDataSaverPreset(snapshot.cellularDataSaverPreset)
     }
 
     fun onBeforeAutomaticRuleExecute(

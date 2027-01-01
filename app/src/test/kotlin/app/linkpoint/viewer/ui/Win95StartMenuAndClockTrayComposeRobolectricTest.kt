@@ -1,0 +1,385 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class Win95StartMenuAndClockTrayComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun testHost() = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+
+    @Composable
+    private fun makeWin95State(
+        isWide: Boolean,
+        viewportWidthDp: Dp,
+        selectedDestination: NavDestination = NavDestination.WORLD,
+        onSelectDestination: (NavDestination) -> Unit = {},
+        onOpenAppearance: () -> Unit = {},
+        onOpenBalance: () -> Unit = {},
+        onOpenMyProfile: () -> Unit = {},
+        onLogout: () -> Unit = {},
+        destinationBadges: Map<NavDestination, Int> = emptyMap(),
+        desktopChrome: DesktopChromeState = DesktopChromeState(enabled = false, clockText = "14:25"),
+    ): ShellChromeState = ShellChromeState(
+        title = "Ahern Welcome Hub",
+        subtitle = "128, 128, 25",
+        balance = "L$ 2,500",
+        isWide = isWide,
+        viewportWidthDp = viewportWidthDp,
+        snack = SnackbarHostState(),
+        host = testHost(),
+        destinationBadges = destinationBadges,
+        onOpenBalance = onOpenBalance,
+        onOpenMyProfile = onOpenMyProfile,
+        onOpenAppearance = onOpenAppearance,
+        onLogout = onLogout,
+        selectedDestination = selectedDestination,
+        onSelectDestination = onSelectDestination,
+        layout = LocalLinkpointLayout.current,
+        look = LocalLinkpointLook.current,
+        packGeometry = LpLayoutModel.geometryFor("win95"),
+        telemetry = ShellTelemetrySummary(
+            fps = 60,
+            simStatus = "SIM OK",
+            regionName = "Ahern",
+            regionMaturity = "G",
+            connectionState = ConnectionState.CONNECTED,
+        ),
+        desktopChrome = desktopChrome,
+        splitMode = if (isWide && desktopChrome.enabled) {
+            SplitCockpitMode.DESKTOP_FLOATERS
+        } else {
+            SplitCockpitMode.NONE
+        },
+    )
+
+    private fun bevelOnTag(tag: String): Bevel3DFrameElement {
+        val bevels = composeRule.onNodeWithTag(tag)
+            .fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .mapNotNull { it.modifier as? Bevel3DFrameElement }
+        assertEquals("Expected exactly one Bevel3DFrameElement on $tag", 1, bevels.size)
+        return bevels.single()
+    }
+
+    private fun assertInsetInsideBounds(
+        tag: String,
+        outerBounds: DpRect,
+        minInset: Dp = 4.dp,
+    ) {
+        val node = composeRule.onNodeWithTag(tag)
+        val _ = node.assertIsDisplayed()
+        val bounds = node.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected $tag left (${bounds.left}) >= outer left + $minInset (${outerBounds.left + minInset})",
+            bounds.left >= outerBounds.left + minInset - 0.5.dp,
+        )
+        assertTrue(
+            "Expected $tag right (${bounds.right}) <= outer right - $minInset (${outerBounds.right - minInset})",
+            bounds.right <= outerBounds.right - minInset + 0.5.dp,
+        )
+        assertTrue(
+            "Expected $tag top (${bounds.top}) >= outer top + $minInset (${outerBounds.top + minInset})",
+            bounds.top >= outerBounds.top + minInset - 0.5.dp,
+        )
+        assertTrue(
+            "Expected $tag bottom (${bounds.bottom}) <= outer bottom - $minInset (${outerBounds.bottom - minInset})",
+            bounds.bottom <= outerBounds.bottom - minInset + 0.5.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun classicWin95Shell_startMenuOpensSunkenTriggersAllActionsAndShowsWideClockTray() {
+        var selectedDestination by mutableStateOf(NavDestination.WORLD)
+        var appearanceClicks = 0
+        var balanceClicks = 0
+        var profileClicks = 0
+        var logoutClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.WIN95,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    Win95ClassicShell(
+                        state = makeWin95State(
+                            isWide = true,
+                            viewportWidthDp = 1024.dp,
+                            selectedDestination = selectedDestination,
+                            onSelectDestination = { selectedDestination = it },
+                            onOpenAppearance = { appearanceClicks++ },
+                            onOpenBalance = { balanceClicks++ },
+                            onOpenMyProfile = { profileClicks++ },
+                            onLogout = { logoutClicks++ },
+                            destinationBadges = mapOf(NavDestination.CHAT to 3),
+                            desktopChrome = DesktopChromeState(enabled = false, clockText = "14:25"),
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Wide ClassicWin95Shell mounts sunken clock tray at trailing edge inside 4dp bevel inset
+        val taskbarBounds = composeRule.onNodeWithTag("shell_win95_taskbar").getUnclippedBoundsInRoot()
+        assertInsetInsideBounds("win95_taskbar_clock_tray", taskbarBounds)
+        val trayBevel = bevelOnTag("win95_taskbar_clock_tray")
+        assertTrue("Win95 taskbar clock tray must be sunken", trayBevel.sunken)
+        val _ = composeRule.onNodeWithTag("win95_taskbar_clock_text", useUnmergedTree = true).assertTextContains("14:25")
+        val _ = composeRule.onNodeWithTag("win95_taskbar_tray_unread", useUnmergedTree = true).assertIsDisplayed()
+
+        // Start button starts raised and popup closed
+        assertFalse("Idle Start button must be raised", bevelOnTag("win95_start_button").sunken)
+        val _ = composeRule.onNodeWithTag("win95_start_button").assertIsNotSelected()
+        composeRule.onNodeWithTag("win95_start_menu_popup").assertDoesNotExist()
+
+        // Clicking Start opens beveled popup with vertical branding sidebar and sinks Start button
+        val _ = composeRule.onNodeWithTag("win95_start_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_start_menu_popup").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("win95_start_menu_sidebar").assertIsDisplayed()
+        assertTrue("Open Start button must sink", bevelOnTag("win95_start_button").sunken)
+        val _ = composeRule.onNodeWithTag("win95_start_button").assertIsSelected()
+        val popupBevel = bevelOnTag("win95_start_menu_popup")
+        assertTrue("Start menu popup must use double bevel", popupBevel.doubleBevel)
+        assertFalse("Start menu popup must be raised", popupBevel.sunken)
+
+        // All Start menu items preserve >= 48dp minimum touch targets
+        for (tag in listOf(
+            "win95_start_menu_item_world",
+            "win95_start_menu_item_chat",
+            "win95_start_menu_item_more",
+            "win95_start_menu_item_appearance",
+            "win95_start_menu_item_balance",
+            "win95_start_menu_item_profile",
+            "win95_start_menu_item_logout",
+        )) {
+            val itemNode = composeRule.onNodeWithTag(tag)
+            val _ = itemNode.assertWidthIsAtLeast(48.dp)
+            val _ = itemNode.assertHeightIsAtLeast(48.dp)
+        }
+
+        // Selecting More hub runs onSelectDestination(MORE) and closes popup
+        val _ = composeRule.onNodeWithTag("win95_start_menu_item_more").performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.MORE, selectedDestination)
+        composeRule.onNodeWithTag("win95_start_menu_popup").assertDoesNotExist()
+
+        // Re-open and verify account actions
+        val _ = composeRule.onNodeWithTag("win95_start_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_start_menu_item_appearance").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, appearanceClicks)
+        composeRule.onNodeWithTag("win95_start_menu_popup").assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("win95_start_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_start_menu_item_balance").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, balanceClicks)
+        composeRule.onNodeWithTag("win95_start_menu_popup").assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("win95_start_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_start_menu_item_profile").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, profileClicks)
+        composeRule.onNodeWithTag("win95_start_menu_popup").assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("win95_start_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_start_menu_item_logout").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, logoutClicks)
+        composeRule.onNodeWithTag("win95_start_menu_popup").assertDoesNotExist()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun desktopModeWin95_showsBottomClockTrayHidesTopBarClockAndDismissesStartMenuOnEscape() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.WIN95,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.WIN95_CLASSIC,
+                        state = makeWin95State(
+                            isWide = true,
+                            viewportWidthDp = 1024.dp,
+                            destinationBadges = mapOf(NavDestination.CHAT to 2),
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                floaters = defaultDesktopFloaters(),
+                                clockText = "14:25",
+                            ),
+                        ),
+                    ) {
+                        Text("Win95 Desktop Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Top menu bar hides duplicate clock while retaining balance, region, FPS, and Theme Studio
+        composeRule.onNodeWithTag("desktop_status_clock").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_status_balance").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_region").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_fps").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_theme_trigger").assertIsDisplayed()
+
+        // Bottom taskbar mounts recessed clock tray inside 4dp bevel inset while keeping pills & dock visible
+        val taskbarBounds = composeRule.onNodeWithTag("desktop_taskbar").getUnclippedBoundsInRoot()
+        assertInsetInsideBounds("win95_taskbar_clock_tray", taskbarBounds)
+        assertTrue("Desktop taskbar clock tray must be sunken", bevelOnTag("win95_taskbar_clock_tray").sunken)
+        val _ = composeRule.onNodeWithTag("win95_taskbar_clock_text", useUnmergedTree = true).assertTextContains("14:25")
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_floater_pills").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_dock_buttons").assertIsDisplayed()
+
+        // Open Start menu and dismiss via Escape key
+        val _ = composeRule.onNodeWithTag("win95_start_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_start_menu_popup").assertIsDisplayed()
+        assertTrue("Start button must sink while popup is open", bevelOnTag("win95_start_button").sunken)
+
+        val _ = composeRule.onNodeWithTag("win95_start_menu_popup").performKeyInput {
+            pressKey(Key.Escape)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("win95_start_menu_popup").assertDoesNotExist()
+        assertFalse("Start button must return to raised after Escape dismissal", bevelOnTag("win95_start_button").sunken)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp", fontScale = 2.0f)
+    fun compactPhone320dpAt2xFontScale_hidesClockTrayAndConstrainsStartMenuPopupToViewport() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.WIN95,
+            ) {
+                Box(Modifier.size(width = 320.dp, height = 533.dp)) {
+                    Win95ClassicShell(
+                        state = makeWin95State(
+                            isWide = false,
+                            viewportWidthDp = 320.dp,
+                            desktopChrome = DesktopChromeState(enabled = false, clockText = "14:25"),
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Compact phone omits trailing clock tray so navigation tabs keep full touch targets
+        composeRule.onNodeWithTag("win95_taskbar_clock_tray").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("win95_start_button").assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+
+        // Start menu popup constrains width and height within 320x533 viewport even at 2.0x font scale
+        val startNode = composeRule.onNodeWithTag("win95_start_button")
+        val _ = startNode.assertIsDisplayed()
+        val _ = startNode.performClick()
+        composeRule.waitForIdle()
+        val _ = startNode.assertIsSelected()
+        val popupBounds = composeRule.onNodeWithTag("win95_start_menu_popup").getUnclippedBoundsInRoot()
+        assertTrue("Start menu width (${popupBounds.width}) must fit 320dp viewport", popupBounds.width <= 320.dp)
+        assertTrue("Start menu height (${popupBounds.height}) must fit 533dp viewport", popupBounds.height <= 533.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun nonWin95DesktopThemes_keepTopBarClockAndOmitWin95ClockTray() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("mac_aqua"),
+                layout = LayoutPacks.MAC_AQUA,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.MAC_AQUA,
+                        state = makeWin95State(
+                            isWide = true,
+                            viewportWidthDp = 1024.dp,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                floaters = defaultDesktopFloaters(),
+                                clockText = "14:25",
+                            ),
+                        ),
+                    ) {
+                        Text("Mac Aqua Desktop Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_status_clock").assertIsDisplayed().assertTextContains("14:25")
+        composeRule.onNodeWithTag("win95_taskbar_clock_tray").assertDoesNotExist()
+    }
+}
