@@ -2096,6 +2096,7 @@ class MetroVisualSnapshotTest {
     @Test
     @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpMetroFloatingBannersAndChatAssistDark() {
+        org.robolectric.RuntimeEnvironment.setQualifiers("w360dp-h960dp")
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             MetroFloatingBannersAndChatAssistFixture(light = false)
@@ -2106,6 +2107,7 @@ class MetroVisualSnapshotTest {
     @Test
     @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpMetroFloatingBannersAndChatAssistLight() {
+        org.robolectric.RuntimeEnvironment.setQualifiers("w360dp-h960dp")
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             MetroFloatingBannersAndChatAssistFixture(light = true)

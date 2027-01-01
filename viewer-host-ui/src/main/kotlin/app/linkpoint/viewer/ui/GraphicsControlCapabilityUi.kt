@@ -479,11 +479,11 @@ fun effectsBudgetSummaryText(state: EffectsBudgetControlState): String {
 @Composable
 fun vramBudgetSummaryText(
     summaryKey: VramBudgetSummaryKey,
-    maxAllowedVramBudgetMb: Int,
+    maxAllowedVramMb: Int,
 ): String = when (summaryKey) {
-    VramBudgetSummaryKey.CONSTRAINED_TIER -> stringResource(UiComponentsR.string.settings_graphics_vram_budget_summary_constrained, maxAllowedVramBudgetMb)
+    VramBudgetSummaryKey.CONSTRAINED_TIER -> stringResource(UiComponentsR.string.settings_graphics_vram_budget_summary_constrained, maxAllowedVramMb)
 
-    VramBudgetSummaryKey.HARDWARE_LIMIT -> stringResource(UiComponentsR.string.settings_graphics_vram_budget_summary_hardware, maxAllowedVramBudgetMb)
+    VramBudgetSummaryKey.HARDWARE_LIMIT -> stringResource(UiComponentsR.string.settings_graphics_vram_budget_summary_hardware, maxAllowedVramMb)
 
     VramBudgetSummaryKey.UNRESTRICTED -> viewerStringResource(
         "settings_graphics_vram_budget_summary",

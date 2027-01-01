@@ -8,6 +8,7 @@ import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.blurHappySize
+import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.EffectsBudgetTier
 import app.linkpoint.viewer.world.FrameRateCap
@@ -16,6 +17,7 @@ import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.BudgetTier
+import app.linkpoint.viewer.world.shared.DeviceMemoryProfile
 import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import kotlin.math.roundToInt
 
@@ -836,11 +838,15 @@ fun resolveGraphicsControlCapabilities(
     osPowerSaveMode: Boolean = false,
     gameModeBattery: Boolean = false,
     maxAllowedTextureDimension: Int = TextureMemoryTier.fromDeviceTier(deviceTier).maxAllowedDimension,
-    maxAllowedVramBudgetMb: Int = if (deviceTier == DeviceTier.CONSTRAINED) {
-        RenderMemoryBudget.CONSTRAINED_TIER_VRAM_CEILING_MB
-    } else {
-        RenderMemoryBudget.MAX_VRAM_BUDGET_MB
-    },
+    maxAllowedVramBudgetMb: Int = RenderMemoryBudget.effectiveVramBudgetMb(
+        requestedMb = RenderMemoryBudget.MAX_VRAM_BUDGET_MB,
+        memoryProfile = DeviceMemoryProfile(
+            totalPhysicalRamBytes = (RenderMemoryBudget.RAM_CLASS_6GB_MAX_MB + 1L) * RenderMemoryBudget.BYTES_PER_MIB,
+            isLowRamDevice = false,
+            maxJavaHeapBytes = MemoryBudgetProfile.HIGH_END_HEAP_THRESHOLD_BYTES,
+        ),
+        deviceTier = deviceTier,
+    ),
 ): GraphicsControlCapabilities {
     val backend = resolveRenderBackendCapabilities(status, labels)
     val tierPolicy = RenderTierPolicy.forTier(deviceTier)
@@ -864,14 +870,14 @@ fun resolveGraphicsControlCapabilities(
         textureCappedByHardware -> TextureResolutionSummaryKey.HARDWARE_LIMIT
         else -> TextureResolutionSummaryKey.UNRESTRICTED
     }
-    val resolvedMaxVramBudgetMb = maxAllowedVramBudgetMb.coerceIn(
+    val resolvedMaxVramMb = maxAllowedVramBudgetMb.coerceIn(
         RenderMemoryBudget.MIN_VRAM_BUDGET_MB,
         RenderMemoryBudget.MAX_VRAM_BUDGET_MB,
     )
     val vramCappedByConstrainedTier = isConstrainedTier &&
-        resolvedMaxVramBudgetMb < RenderMemoryBudget.MAX_VRAM_BUDGET_MB
+        resolvedMaxVramMb < RenderMemoryBudget.MAX_VRAM_BUDGET_MB
     val vramCappedByHardware = !vramCappedByConstrainedTier &&
-        resolvedMaxVramBudgetMb < RenderMemoryBudget.MAX_VRAM_BUDGET_MB
+        resolvedMaxVramMb < RenderMemoryBudget.MAX_VRAM_BUDGET_MB
     val vramBudgetBadgeKey = when {
         vramCappedByConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
         vramCappedByHardware -> GraphicsCapabilityBadgeKey.HARDWARE_LIMIT
@@ -1182,7 +1188,7 @@ fun resolveGraphicsControlCapabilities(
         maxAllowedTextureDimension = resolvedMaxTextureDim,
         textureResolutionBadgeKey = textureResolutionBadgeKey,
         textureResolutionSummaryKey = textureResolutionSummaryKey,
-        maxAllowedVramBudgetMb = resolvedMaxVramBudgetMb,
+        maxAllowedVramBudgetMb = resolvedMaxVramMb,
         vramBudgetBadgeKey = vramBudgetBadgeKey,
         vramBudgetSummaryKey = vramBudgetSummaryKey,
         osPowerSaveMode = osPowerSaveMode,

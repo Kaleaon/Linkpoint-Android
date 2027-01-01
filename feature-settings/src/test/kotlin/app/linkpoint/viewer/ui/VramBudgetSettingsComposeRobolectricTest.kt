@@ -145,7 +145,7 @@ class VramBudgetSettingsComposeRobolectricTest {
             .assertTextContains("Hardware", substring = true)
         val _ = composeRule.onNodeWithText("1024 MB (active 256 MB)", substring = true)
             .assertIsDisplayed()
-        val _ = composeRule.onNodeWithText("Capped at 256 MB by device memory limits", substring = true)
+        val _ = composeRule.onNodeWithText("Capped at 256 MB by device RAM and heap limits", substring = true)
             .assertIsDisplayed()
     }
 

@@ -2727,7 +2727,7 @@
     <string name="settings_graphics_ssr_summary_off">Desactivado — utiliza solo reflejos IBL del cielo (más rápido en GPU móviles)</string>
     <string name="settings_graphics_ssr_summary_on">Activo — refleja superficies cercanas sobre suelos brillantes PBR y agua</string>
     <string name="settings_graphics_vram_budget_summary_constrained">Limitado a %1$d MB en dispositivos limitados para proteger la memoria de texturas. Se conserva la preferencia guardada.</string>
-    <string name="settings_graphics_vram_budget_summary_hardware">Limitado a %1$d MB por límites de memoria del dispositivo. Se conserva la preferencia guardada.</string>
+    <string name="settings_graphics_vram_budget_summary_hardware">Limitado a %1$d MB por los límites de RAM y memoria del dispositivo. Se conserva la preferencia guardada.</string>
     <string name="settings_graphics_vsync_live_target_compact">Objetivo en vivo: %1$s (%2$s)</string>
     <string name="settings_lovense_active_objects_header">Objetos scripts activos (%1$d)</string>
     <string name="settings_lovense_consent_allow_session">Permiso de período de sesiones</string>

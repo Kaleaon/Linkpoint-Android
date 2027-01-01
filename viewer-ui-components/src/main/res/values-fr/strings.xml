@@ -2727,7 +2727,7 @@
     <string name="settings_graphics_ssr_summary_off">Désactivé — utilise uniquement les reflets IBL du ciel (plus rapide sur les GPU mobiles)</string>
     <string name="settings_graphics_ssr_summary_on">Actif — reflète les surfaces voisines sur les sols et l\'eau PBR brillants</string>
     <string name="settings_graphics_vram_budget_summary_constrained">Plafonné à %1$d Mo sur les appareils limités pour préserver la mémoire des textures. La préférence enregistrée est conservée.</string>
-    <string name="settings_graphics_vram_budget_summary_hardware">Plafonné à %1$d Mo par les limites mémoire de l\'appareil. La préférence enregistrée est conservée.</string>
+    <string name="settings_graphics_vram_budget_summary_hardware">Plafonné à %1$d Mo par les limites de RAM et de tas de l\'appareil. La préférence enregistrée est conservée.</string>
     <string name="settings_graphics_vsync_live_target_compact">Cible active : %1$s (%2$s)</string>
     <string name="settings_lovense_active_objects_header">Objets en script actif (%1$d)</string>
     <string name="settings_lovense_consent_allow_session">Autoriser la session</string>
