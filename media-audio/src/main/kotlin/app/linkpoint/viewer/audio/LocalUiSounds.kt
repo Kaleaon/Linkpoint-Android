@@ -322,8 +322,7 @@ class LocalUiSounds constructor(
      * Preloads configured custom Second Life UI sound UUIDs into disk and memory caches off-thread.
      * Returns the UUIDs actually requested (a fetch entry exists or was created for each).
      */
-    fun preloadConfiguredSounds(cfg: AudioSettings = settings.value): List<UUID> =
-        soundAssetPlayer?.preload(cfg.customUiSoundUuids.values) ?: emptyList()
+    fun preloadConfiguredSounds(cfg: AudioSettings = settings.value): List<UUID> = soundAssetPlayer?.preload(cfg.customUiSoundUuids.values) ?: emptyList()
 
     internal fun playProcedural(
         effect: UiSoundEffect,

@@ -36,10 +36,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.viewer.ResidentVaultApplyOutcome
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.data.SafDocumentReadResult
-import app.linkpoint.viewer.data.SafDocumentReader
+import app.linkpoint.viewer.data.ResidentStoreGroup
+import app.linkpoint.viewer.data.ResidentVaultCodec
+import app.linkpoint.viewer.data.ResidentVaultInspectResult
+import app.linkpoint.viewer.data.ResidentVaultPreview
 import app.linkpoint.viewer.data.SafPendingActionStore
+import app.linkpoint.viewer.data.SafStagedImportResult
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupDocument
 import app.linkpoint.viewer.data.SettingsBackupError
@@ -47,10 +51,11 @@ import app.linkpoint.viewer.data.SettingsBackupParseResult
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
 import app.linkpoint.viewer.data.captureSettingsSnapshot
-import app.linkpoint.viewer.data.importSettingsBackup
-import app.linkpoint.viewer.data.resetSettingsCategories
-import app.linkpoint.viewer.data.restoreSettingsRollback
+import app.linkpoint.viewer.exportResidentVaultToStream
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.inspectResidentVault
+import app.linkpoint.viewer.measureResidentStoreGroupBytes
+import app.linkpoint.viewer.restoreResidentVault
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -103,14 +108,42 @@ fun BackupRestoreResetSection(
     var statusBanner by remember { mutableStateOf<String?>(null) }
     var statusIsError by remember { mutableStateOf(false) }
     val autoBackupSettingsEnabled by host.autoBackupSettingsEnabled.collectAsStateWithLifecycle()
+    val autoBackupResidentStoresEnabled by host.autoBackupResidentStoresEnabled.collectAsStateWithLifecycle()
 
     // Export state
     var showExportSheet by remember { mutableStateOf(false) }
     var exportSelectedCategories by remember { mutableStateOf(SettingsCategory.entries.toSet()) }
+    var exportSelectedStoreGroups by remember { mutableStateOf(ResidentStoreGroup.entries.toSet()) }
 
-    // Restore preview state
+    // Legacy JSON restore preview state
     var pendingRestoreDoc by remember { mutableStateOf<SettingsBackupDocument?>(null) }
     var restoreSelectedCategories by remember { mutableStateOf<Set<SettingsCategory>>(emptySet()) }
+
+    // Encrypted .lpvault restore state (ephemeral in-memory; passphrase never persisted)
+    var stagedVaultImportToken by remember { mutableStateOf<String?>(null) }
+    var pendingVaultUnlockError by remember { mutableStateOf<String?>(null) }
+    var vaultUnlocking by remember { mutableStateOf(false) }
+    var pendingVaultPreview by remember { mutableStateOf<ResidentVaultPreview?>(null) }
+    var pendingVaultPassphrase by remember { mutableStateOf<CharArray?>(null) }
+    var vaultRestoreSelectedCategories by remember { mutableStateOf<Set<SettingsCategory>>(emptySet()) }
+    var vaultRestoreSelectedGroups by remember { mutableStateOf<Set<ResidentStoreGroup>>(emptySet()) }
+    var vaultRestoring by remember { mutableStateOf(false) }
+
+    fun clearPendingVaultImport() {
+        val token = stagedVaultImportToken
+        stagedVaultImportToken = null
+        pendingVaultUnlockError = null
+        vaultUnlocking = false
+        pendingVaultPreview = null
+        pendingVaultPassphrase?.fill('\u0000')
+        pendingVaultPassphrase = null
+        vaultRestoring = false
+        if (token != null) {
+            val _ = scope.launch(Dispatchers.IO) {
+                val _ = SafPendingActionStore.discardStagedFile(ctx.cacheDir, token)
+            }
+        }
+    }
 
     // Reset state
     var showResetSheet by remember { mutableStateOf(false) }
@@ -124,6 +157,13 @@ fun BackupRestoreResetSection(
             activeRollbackSnapshot = null
             if (pending != null) {
                 host.finalizeSettingsRollback(pending)
+            }
+            pendingVaultPassphrase?.fill('\u0000')
+            pendingVaultPassphrase = null
+            val token = stagedVaultImportToken
+            stagedVaultImportToken = null
+            if (token != null) {
+                val _ = SafPendingActionStore.discardStagedFile(ctx.cacheDir, token)
             }
         }
     }
@@ -195,38 +235,100 @@ fun BackupRestoreResetSection(
         }
     }
 
+    val createVaultLauncher = rememberSafPendingCreateDocumentLauncher(
+        mimeType = ResidentVaultCodec.MIME_TYPE_VAULT,
+    ) { uri, token, metadata ->
+        val fileName = metadata.orEmpty()
+        val _ = scope.launch {
+            val writeOutcome = withContext(Dispatchers.IO) {
+                SafPendingActionStore.writeStagedPayloadToUri(
+                    context = ctx,
+                    uri = uri,
+                    token = token,
+                )
+            }
+            writeOutcome.fold(
+                onSuccess = {
+                    statusIsError = false
+                    statusBanner = ctx.getString(FeatureSettingsR.string.settings_backup_export_success, fileName)
+                },
+                onFailure = { err ->
+                    statusIsError = true
+                    statusBanner = ctx.getString(
+                        FeatureSettingsR.string.settings_backup_export_failed,
+                        err.toUserFacingError(
+                            context = ctx,
+                            fallbackResId = ViewerResourceBridge.stringResByName("core_error_generic", "Something went wrong. Please try again."),
+                            logTag = "BackupRestore",
+                        ),
+                    )
+                },
+            )
+        }
+    }
+
     val openDocLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
-                val readResult = withContext(Dispatchers.IO) {
-                    SafDocumentReader.readDocument(
+                val stagedResult = withContext(Dispatchers.IO) {
+                    SafPendingActionStore.stageFromUri(
                         context = ctx,
                         uri = uri,
-                        maxBytes = SettingsBackupCodec.MAX_BACKUP_FILE_BYTES,
+                        maxBytes = ResidentVaultCodec.MAX_VAULT_FILE_BYTES,
                     )
                 }
-                when (readResult) {
-                    is SafDocumentReadResult.Success -> {
-                        val raw = readResult.bytes.toString(Charsets.UTF_8)
-                        when (val parsed = SettingsBackupCodec.decode(raw)) {
-                            is SettingsBackupParseResult.Success -> {
-                                statusIsError = false
-                                statusBanner = null
-                                pendingRestoreDoc = parsed.document
-                                restoreSelectedCategories = parsed.document.nonEmptyCategories()
+                when (stagedResult) {
+                    is SafStagedImportResult.Success -> {
+                        val isVault = withContext(Dispatchers.IO) {
+                            ResidentVaultCodec.isVaultFile(stagedResult.file)
+                        }
+                        if (isVault) {
+                            clearPendingVaultImport()
+                            statusIsError = false
+                            statusBanner = null
+                            stagedVaultImportToken = stagedResult.token
+                        } else {
+                            // Legacy plaintext v1/v2 JSON backup path (2 MiB limit).
+                            val rawText = withContext(Dispatchers.IO) {
+                                try {
+                                    if (stagedResult.byteCount > SettingsBackupCodec.MAX_BACKUP_FILE_BYTES) {
+                                        null
+                                    } else {
+                                        stagedResult.file.readText(Charsets.UTF_8)
+                                    }
+                                } finally {
+                                    val _ = SafPendingActionStore.discardStagedFile(ctx.cacheDir, stagedResult.token)
+                                }
                             }
-
-                            is SettingsBackupParseResult.Failure -> {
+                            if (rawText == null) {
+                                val maxMb = (SettingsBackupCodec.MAX_BACKUP_FILE_BYTES / (1024L * 1024L)).coerceAtLeast(1L)
                                 statusIsError = true
-                                statusBanner = formatBackupError(ctx, parsed.error)
+                                statusBanner = ctx.getString(
+                                    FeatureSettingsR.string.settings_backup_restore_too_large,
+                                    maxMb,
+                                )
+                            } else {
+                                when (val parsed = SettingsBackupCodec.decode(rawText)) {
+                                    is SettingsBackupParseResult.Success -> {
+                                        statusIsError = false
+                                        statusBanner = null
+                                        pendingRestoreDoc = parsed.document
+                                        restoreSelectedCategories = parsed.document.nonEmptyCategories()
+                                    }
+
+                                    is SettingsBackupParseResult.Failure -> {
+                                        statusIsError = true
+                                        statusBanner = formatBackupError(ctx, parsed.error)
+                                    }
+                                }
                             }
                         }
                     }
 
-                    is SafDocumentReadResult.TooLarge -> {
-                        val maxMb = (readResult.maxBytes / (1024L * 1024L)).coerceAtLeast(1L)
+                    is SafStagedImportResult.TooLarge -> {
+                        val maxMb = (stagedResult.maxBytes / (1024L * 1024L)).coerceAtLeast(1L)
                         statusIsError = true
                         statusBanner = ctx.getString(
                             FeatureSettingsR.string.settings_backup_restore_too_large,
@@ -234,11 +336,11 @@ fun BackupRestoreResetSection(
                         )
                     }
 
-                    is SafDocumentReadResult.Unreadable -> {
+                    is SafStagedImportResult.Unreadable -> {
                         statusIsError = true
                         statusBanner = ctx.getString(
                             FeatureSettingsR.string.settings_backup_restore_read_failed,
-                            readResult.message,
+                            stagedResult.message,
                         )
                     }
                 }
@@ -270,6 +372,14 @@ fun BackupRestoreResetSection(
             modifier = Modifier.testTag("settings_backup_auto_backup_toggle"),
         )
 
+        ThemedSwitchRow(
+            title = stringResource(FeatureSettingsR.string.settings_backup_auto_backup_stores_title),
+            summary = stringResource(FeatureSettingsR.string.settings_backup_auto_backup_stores_summary),
+            checked = autoBackupResidentStoresEnabled,
+            onCheckedChange = { host.setAutoBackupResidentStoresEnabled(it) },
+            modifier = Modifier.testTag("settings_backup_auto_backup_stores_toggle"),
+        )
+
         statusBanner?.let { message ->
             ThemedCard(
                 modifier = Modifier
@@ -291,6 +401,7 @@ fun BackupRestoreResetSection(
             ThemedButton(
                 onClick = {
                     exportSelectedCategories = SettingsCategory.entries.toSet()
+                    exportSelectedStoreGroups = ResidentStoreGroup.entries.toSet()
                     showExportSheet = true
                 },
                 shape = buttonShape,
@@ -306,7 +417,7 @@ fun BackupRestoreResetSection(
 
             ThemedButton(
                 onClick = {
-                    val _ = openDocLauncher.safeLaunch(arrayOf(SettingsBackupCodec.MIME_TYPE_JSON, "text/plain")) {
+                    val _ = openDocLauncher.safeLaunch(arrayOf("*/*")) {
                         statusIsError = true
                         statusBanner = ctx.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
                     }
@@ -349,110 +460,203 @@ fun BackupRestoreResetSection(
         val snapshotCounts = remember(showExportSheet) {
             host.prefs.captureSettingsSnapshot().mapValues { it.value.size }
         }
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ThemedBottomSheet(
-            onDismissRequest = { showExportSheet = false },
-            sheetState = sheetState,
-            paneTitleText = stringResource(FeatureSettingsR.string.settings_backup_export_sheet_title),
-            compactHeightScrollAdaptive = false,
-            modifier = Modifier.testTag("settings_backup_export_sheet"),
-            archetype = AdaptiveSheetArchetype.CONTENT_READER,
-        ) {
-            val frostedCs = MaterialTheme.colorScheme
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                Text(
-                    text = stringResource(FeatureSettingsR.string.settings_backup_export_sheet_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = stringResource(FeatureSettingsR.string.settings_backup_export_sheet_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = frostedCs.onSurfaceVariant,
-                )
-                SelectAllNoneRow(
-                    onSelectAll = { exportSelectedCategories = SettingsCategory.entries.toSet() },
-                    onSelectNone = { exportSelectedCategories = emptySet() },
-                    buttonShape = buttonShape,
-                )
-                ThemedHorizontalDivider()
-                for (category in SettingsCategory.entries) {
-                    val count = snapshotCounts[category] ?: 0
-                    val summaryText = "${stringResource(category.summaryRes)} · ${
-                        viewerPluralStringResource("settings_backup_entry_count", "%1\$d saved entry", "%1\$d saved entries", count, count)
-                    }"
-                    ThemedCheckboxRow(
-                        title = stringResource(category.titleRes),
-                        summary = summaryText,
-                        checked = category in exportSelectedCategories,
-                        onCheckedChange = { checked ->
-                            exportSelectedCategories = if (checked) {
-                                exportSelectedCategories + category
-                            } else {
-                                exportSelectedCategories - category
-                            }
-                        },
-                        modifier = Modifier.testTag("settings_backup_export_cat_${category.wireKey}"),
-                    )
-                }
-                Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
-                AdaptiveActionButtonGroup(
-                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                ) { buttonModifier ->
-                    ThemedButton(
-                        onClick = { showExportSheet = false },
-                        shape = buttonShape,
-                        modifier = buttonModifier
-                            .defaultMinSize(minHeight = 48.dp),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) {
-                        Text(stringResource(FeatureSettingsR.string.settings_backup_cancel))
-                    }
-                    ThemedButton(
-                        onClick = {
-                            val selected = exportSelectedCategories
-                            showExportSheet = false
-                            val suggestedName = SettingsBackupCodec.defaultBackupFileName()
-                            val json = host.exportSettingsBackupJson(selected)
-                            createDocLauncher.launchWithStagedText(
-                                suggestedFileName = suggestedName,
-                                content = json,
-                                metadata = suggestedName,
-                                onStageFailed = { err ->
-                                    statusIsError = true
-                                    statusBanner = ctx.getString(
-                                        FeatureSettingsR.string.settings_backup_export_failed,
-                                        err.toUserFacingError(
-                                            context = ctx,
-                                            fallbackResId = ViewerResourceBridge.stringResByName("core_error_generic", "Something went wrong. Please try again."),
-                                            logTag = "BackupRestore",
-                                        ),
-                                    )
-                                },
-                                onUnavailable = {
-                                    statusIsError = true
-                                    statusBanner = ctx.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
-                                },
-                            )
-                        },
-                        enabled = exportSelectedCategories.isNotEmpty(),
-                        shape = buttonShape,
-                        modifier = buttonModifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("settings_backup_export_confirm_button"),
-                    ) {
-                        Text(stringResource(FeatureSettingsR.string.settings_backup_export_confirm))
-                    }
-                }
-                Spacer(Modifier.height(LocalLinkpointDensity.current.sectionSpacing))
-            }
+        val storeGroupBytes = remember(showExportSheet) {
+            host.measureResidentStoreGroupBytes()
         }
+        ExportResidentVaultSheet(
+            snapshotCounts = snapshotCounts,
+            storeGroupBytes = storeGroupBytes,
+            selectedCategories = exportSelectedCategories,
+            onSelectedCategoriesChange = { exportSelectedCategories = it },
+            selectedStoreGroups = exportSelectedStoreGroups,
+            onSelectedStoreGroupsChange = { exportSelectedStoreGroups = it },
+            buttonShape = buttonShape,
+            onDismiss = { showExportSheet = false },
+            onExportVault = { categories, groups, passphrase ->
+                showExportSheet = false
+                val suggestedName = ResidentVaultCodec.defaultVaultFileName()
+                createVaultLauncher.launchWithStagedStream(
+                    suggestedFileName = suggestedName,
+                    metadata = suggestedName,
+                    writer = { out ->
+                        try {
+                            host.exportResidentVaultToStream(
+                                categories = categories,
+                                storeGroups = groups,
+                                passphrase = passphrase,
+                                outputStream = out,
+                            )
+                        } finally {
+                            passphrase.fill('\u0000')
+                        }
+                    },
+                    onStageFailed = { err ->
+                        statusIsError = true
+                        statusBanner = ctx.getString(
+                            FeatureSettingsR.string.settings_backup_export_failed,
+                            err.toUserFacingError(
+                                context = ctx,
+                                fallbackResId = ViewerResourceBridge.stringResByName("core_error_generic", "Something went wrong. Please try again."),
+                                logTag = "BackupRestore",
+                            ),
+                        )
+                    },
+                    onUnavailable = {
+                        statusIsError = true
+                        statusBanner = ctx.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
+                    },
+                )
+            },
+            onExportPlaintextJson = { categories ->
+                showExportSheet = false
+                val suggestedName = SettingsBackupCodec.defaultBackupFileName()
+                val json = host.exportSettingsBackupJson(categories)
+                createDocLauncher.launchWithStagedText(
+                    suggestedFileName = suggestedName,
+                    content = json,
+                    metadata = suggestedName,
+                    onStageFailed = { err ->
+                        statusIsError = true
+                        statusBanner = ctx.getString(
+                            FeatureSettingsR.string.settings_backup_export_failed,
+                            err.toUserFacingError(
+                                context = ctx,
+                                fallbackResId = ViewerResourceBridge.stringResByName("core_error_generic", "Something went wrong. Please try again."),
+                                logTag = "BackupRestore",
+                            ),
+                        )
+                    },
+                    onUnavailable = {
+                        statusIsError = true
+                        statusBanner = ctx.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
+                    },
+                )
+            },
+        )
+    }
+
+    if (stagedVaultImportToken != null && pendingVaultPreview == null) {
+        UnlockResidentVaultSheet(
+            unlockError = pendingVaultUnlockError,
+            unlocking = vaultUnlocking,
+            buttonShape = buttonShape,
+            onDismiss = { clearPendingVaultImport() },
+            onUnlock = { passphrase ->
+                val token = stagedVaultImportToken ?: return@UnlockResidentVaultSheet
+                vaultUnlocking = true
+                pendingVaultUnlockError = null
+                val _ = scope.launch {
+                    val outcome = withContext(Dispatchers.IO) {
+                        val file = SafPendingActionStore.resolveStagedFile(ctx.cacheDir, token)
+                        if (file == null || !file.isFile) {
+                            null
+                        } else {
+                            host.inspectResidentVault(file, passphrase)
+                        }
+                    }
+                    vaultUnlocking = false
+                    when (outcome) {
+                        null -> {
+                            passphrase.fill('\u0000')
+                            clearPendingVaultImport()
+                            statusIsError = true
+                            statusBanner = ctx.getString(FeatureSettingsR.string.settings_backup_vault_error_malformed)
+                        }
+
+                        is ResidentVaultInspectResult.Failure -> {
+                            passphrase.fill('\u0000')
+                            pendingVaultUnlockError = formatVaultError(ctx, outcome.error)
+                        }
+
+                        is ResidentVaultInspectResult.Success -> {
+                            pendingVaultPassphrase?.fill('\u0000')
+                            pendingVaultPassphrase = passphrase
+                            pendingVaultPreview = outcome.preview
+                            vaultRestoreSelectedCategories = outcome.preview.settingsDocument?.nonEmptyCategories().orEmpty()
+                            vaultRestoreSelectedGroups = outcome.preview.nonEmptyStoreGroups
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    pendingVaultPreview?.let { preview ->
+        RestoreResidentVaultSheet(
+            preview = preview,
+            selectedCategories = vaultRestoreSelectedCategories,
+            onSelectedCategoriesChange = { vaultRestoreSelectedCategories = it },
+            selectedStoreGroups = vaultRestoreSelectedGroups,
+            onSelectedStoreGroupsChange = { vaultRestoreSelectedGroups = it },
+            restoring = vaultRestoring,
+            buttonShape = buttonShape,
+            onDismiss = { clearPendingVaultImport() },
+            onConfirmRestore = {
+                val token = stagedVaultImportToken ?: return@RestoreResidentVaultSheet
+                val passphrase = pendingVaultPassphrase ?: return@RestoreResidentVaultSheet
+                val selectedCats = vaultRestoreSelectedCategories
+                val selectedGroups = vaultRestoreSelectedGroups
+                vaultRestoring = true
+                val _ = scope.launch {
+                    val outcome = withContext(Dispatchers.IO) {
+                        val file = SafPendingActionStore.resolveStagedFile(ctx.cacheDir, token)
+                        if (file == null || !file.isFile) {
+                            null
+                        } else {
+                            host.restoreResidentVault(
+                                vaultFile = file,
+                                passphrase = passphrase,
+                                selectedCategories = selectedCats,
+                                selectedGroups = selectedGroups,
+                            )
+                        }
+                    }
+                    clearPendingVaultImport()
+                    when (outcome) {
+                        null -> {
+                            statusIsError = true
+                            statusBanner = ctx.getString(FeatureSettingsR.string.settings_backup_vault_error_malformed)
+                        }
+
+                        is ResidentVaultApplyOutcome.Failure -> {
+                            statusIsError = true
+                            statusBanner = formatVaultError(ctx, outcome.error)
+                        }
+
+                        is ResidentVaultApplyOutcome.Success -> {
+                            statusIsError = false
+                            val settingsImport = outcome.settingsImport
+                            val msg = if (settingsImport != null && outcome.restoredFileCount > 0) {
+                                ctx.getString(
+                                    FeatureSettingsR.string.settings_backup_vault_restore_success,
+                                    settingsImport.appliedEntryCount,
+                                    outcome.restoredFileCount,
+                                )
+                            } else if (settingsImport != null) {
+                                ctx.resources.getQuantityString(
+                                    ViewerResourceBridge.pluralResByName("settings_backup_restore_success_undo", "Restored %1\$d setting", "Restored %1\$d settings"),
+                                    settingsImport.appliedEntryCount,
+                                    settingsImport.appliedEntryCount,
+                                )
+                            } else {
+                                ctx.getString(
+                                    FeatureSettingsR.string.settings_backup_vault_restore_stores_only_success,
+                                )
+                            }
+                            statusBanner = msg
+                            if (settingsImport != null) {
+                                val undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))
+                                launchUndoSnackbar(
+                                    snapshot = settingsImport.rollbackSnapshot,
+                                    message = msg,
+                                    undoLabel = undoLabel,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+        )
     }
 
     pendingRestoreDoc?.let { doc ->
