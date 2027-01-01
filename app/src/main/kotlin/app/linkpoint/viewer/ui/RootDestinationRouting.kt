@@ -77,7 +77,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSplitCockpitWorldPaneBounds
@@ -92,6 +91,7 @@ import app.linkpoint.viewer.ui.components.ThemedScreenHeader
 import app.linkpoint.viewer.ui.components.TopBarLocationCluster
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveCompactScreenHeaderHeightBounds
 import app.linkpoint.viewer.ui.components.resolveHorizontalSplitWorldPaneBounds
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 
@@ -1194,7 +1194,6 @@ internal fun ShellHeaderRow(
     val onOpenParcelStatus = state.onOpenParcelStatus
     if (subscreenHeader == null && parcelStatus != null && onOpenParcelStatus != null) {
         val density = LocalDensity.current
-        val effectiveFontScale = currentEffectiveFontScale().coerceAtLeast(1f)
         val scaledTitleLineHeightDp = with(density) {
             val lineHeight = titleStyle.lineHeight
             when {
@@ -1203,19 +1202,20 @@ internal fun ShellHeaderRow(
                 else -> 0.dp
             }
         }
-        val baseCompactMinHeight = minOf(SHELL_COMPACT_HEADER_MIN_HEIGHT, minHeight)
-        val compactMinHeight = (baseCompactMinHeight * effectiveFontScale)
-            .coerceAtLeast(scaledTitleLineHeightDp)
-        val compactMaxHeight = (SHELL_COMPACT_HEADER_MAX_HEIGHT * effectiveFontScale)
-            .coerceAtLeast(compactMinHeight)
+        val compactHeightBounds = resolveCompactScreenHeaderHeightBounds(
+            minHeight = minHeight,
+            scaledTitleLineHeightDp = scaledTitleLineHeightDp,
+            compactMinHeightFloor = SHELL_COMPACT_HEADER_MIN_HEIGHT,
+            compactMaxHeightCeiling = SHELL_COMPACT_HEADER_MAX_HEIGHT,
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(
                     if (compactHeight) {
                         modifier.heightIn(
-                            min = compactMinHeight,
-                            max = compactMaxHeight,
+                            min = compactHeightBounds.minHeight,
+                            max = compactHeightBounds.maxHeight,
                         )
                     } else {
                         Modifier

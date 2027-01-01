@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui.components
 
 import android.view.View
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -334,6 +336,165 @@ class ThemedScreenHeaderComposeRobolectricTest {
                 availableWidthDp = 320.dp,
                 compactOnNarrowOrLargeFont = false,
             ),
+        )
+    }
+
+    @Test
+    fun resolveCompactScreenHeaderHeightBoundsStaysUnscaledWhenTextFitsAndExpandsWhenNeeded() {
+        // Standard labelMedium line height (16sp): 16dp at 1.0x, 24dp at 1.5x, 32dp at 2.0x.
+        for (scaledLineHeight in listOf(16.dp, 24.dp, 32.dp)) {
+            val bounds = resolveCompactScreenHeaderHeightBounds(
+                minHeight = 48.dp,
+                scaledTitleLineHeightDp = scaledLineHeight,
+            )
+            assertEquals(SCREEN_HEADER_COMPACT_MIN_HEIGHT, bounds.minHeight)
+            assertEquals(SCREEN_HEADER_COMPACT_MAX_HEIGHT, bounds.maxHeight)
+        }
+
+        // Tall title style (e.g. titleLarge 28sp line height at 2.0x = 56dp) expands both bounds smoothly.
+        val tallBounds = resolveCompactScreenHeaderHeightBounds(
+            minHeight = 64.dp,
+            scaledTitleLineHeightDp = 56.dp,
+        )
+        assertEquals(56.dp, tallBounds.minHeight)
+        assertEquals(56.dp, tallBounds.maxHeight)
+
+        // Vertical content padding is accounted for in required text height.
+        val paddedBounds = resolveCompactScreenHeaderHeightBounds(
+            minHeight = 64.dp,
+            scaledTitleLineHeightDp = 32.dp,
+            verticalPaddingDp = 24.dp,
+        )
+        assertEquals(56.dp, paddedBounds.minHeight)
+        assertEquals(56.dp, paddedBounds.maxHeight)
+
+        // Caller minHeight below 48dp is preserved when text fits.
+        val smallFloorBounds = resolveCompactScreenHeaderHeightBounds(
+            minHeight = 40.dp,
+            scaledTitleLineHeightDp = 24.dp,
+        )
+        assertEquals(40.dp, smallFloorBounds.minHeight)
+        assertEquals(SCREEN_HEADER_COMPACT_MAX_HEIGHT, smallFloorBounds.maxHeight)
+    }
+
+    @Test
+    fun compactLabelMediumHeaderStaysWithinUnscaledBoundsAt15xFontScale() {
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    ThemedScreenHeader(
+                        title = "World",
+                        subtitle = "Ahern · Resident",
+                        modifier = Modifier.testTag("compact_header_15x"),
+                        titleTestTag = "compact_title_15x",
+                        subtitleTestTag = "compact_subtitle_15x",
+                        titleStyleOverride = MaterialTheme.typography.labelMedium,
+                        applyDefaultContentPadding = false,
+                        minHeight = 48.dp,
+                        collapseToSingleLine = true,
+                        showDivider = false,
+                        showHeadDecorators = false,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("compact_title_15x", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("compact_subtitle_15x", useUnmergedTree = true).assertDoesNotExist()
+        val headerBounds = composeRule.onNodeWithTag("compact_header_15x", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected collapsed labelMedium header height >= 48.dp at 1.5x, was ${headerBounds.height}",
+            headerBounds.height >= SCREEN_HEADER_COMPACT_MIN_HEIGHT - 0.5.dp,
+        )
+        assertTrue(
+            "Expected collapsed labelMedium header height <= 52.dp at 1.5x, was ${headerBounds.height}",
+            headerBounds.height <= SCREEN_HEADER_COMPACT_MAX_HEIGHT + 0.5.dp,
+        )
+    }
+
+    @Test
+    fun compactLabelMediumHeaderStaysWithinUnscaledBoundsAt20xFontScale() {
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    ThemedScreenHeader(
+                        title = "World",
+                        subtitle = "Ahern · Resident",
+                        modifier = Modifier.testTag("compact_header_20x"),
+                        titleTestTag = "compact_title_20x",
+                        subtitleTestTag = "compact_subtitle_20x",
+                        titleStyleOverride = MaterialTheme.typography.labelMedium,
+                        applyDefaultContentPadding = false,
+                        minHeight = 48.dp,
+                        collapseToSingleLine = true,
+                        showDivider = false,
+                        showHeadDecorators = false,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("compact_title_20x", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("compact_subtitle_20x", useUnmergedTree = true).assertDoesNotExist()
+        val headerBounds = composeRule.onNodeWithTag("compact_header_20x", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected collapsed labelMedium header height >= 48.dp at 2.0x, was ${headerBounds.height}",
+            headerBounds.height >= SCREEN_HEADER_COMPACT_MIN_HEIGHT - 0.5.dp,
+        )
+        assertTrue(
+            "Expected collapsed labelMedium header height <= 52.dp at 2.0x, was ${headerBounds.height}",
+            headerBounds.height <= SCREEN_HEADER_COMPACT_MAX_HEIGHT + 0.5.dp,
+        )
+    }
+
+    @Test
+    fun compactLargeTitleHeaderExpandsSmoothlyWithoutClippingAt20xFontScale() {
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    ThemedScreenHeader(
+                        title = "Settings",
+                        subtitle = "Preferences",
+                        modifier = Modifier.testTag("compact_tall_header"),
+                        titleTestTag = "compact_tall_title",
+                        subtitleTestTag = "compact_tall_subtitle",
+                        titleStyleOverride = MaterialTheme.typography.headlineLarge,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        collapseToSingleLine = true,
+                        showDivider = false,
+                        showHeadDecorators = false,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val titleBounds = composeRule.onNodeWithTag("compact_tall_title", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag("compact_tall_subtitle", useUnmergedTree = true).assertDoesNotExist()
+        val headerBounds = composeRule.onNodeWithTag("compact_tall_header", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected tall headlineLarge compact header at 2.0x to expand beyond 52.dp, was ${headerBounds.height}",
+            headerBounds.height > SCREEN_HEADER_COMPACT_MAX_HEIGHT,
+        )
+        assertTrue(
+            "Expected tall title (${titleBounds.height}) to fit inside expanded header (${headerBounds.height}) without clipping",
+            headerBounds.height >= titleBounds.height + 7.5.dp,
         )
     }
 }
