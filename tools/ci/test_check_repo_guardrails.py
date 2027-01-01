@@ -1136,6 +1136,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ("app-lint-debug", "    name: Android App Debug Lint\n", "    needs: [detect-changes, app-compile-debug]\n"),
             ("lib-lint-debug", "    name: Android Library Debug Lint\n", "    needs: [detect-changes, app-compile-debug]\n"),
             ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-build]\n"),
+            ("lib-lint-release", "    name: Android Library Release Lint\n", "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-build]\n"),
             ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
             ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
             ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
@@ -1145,7 +1146,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (
                 "verify-gate",
                 "    name: Verify Gate\n",
-                "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n",
+                "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, lib-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n",
             ),
         )
         for job_id, name_line, needs_line in downstream_jobs:
@@ -1214,7 +1215,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         gate_target = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, lib-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
         )
         self.assertIn(gate_target, content2)
         workflow_path2.write_text(
@@ -1222,7 +1223,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 gate_target,
                 "  verify-gate:\n"
                 "    name: Verify Gate\n"
-                "    needs: [detect-changes, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n",
+                "    needs: [detect-changes, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, lib-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n",
                 1,
             ),
             encoding="utf-8",
@@ -1251,13 +1252,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         target = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, lib-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
             "    if: ${{ !cancelled() }}\n"
         )
         replacement = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, lib-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
             "    if: always()\n"
         )
         self.assertIn(target, content)
@@ -1275,13 +1276,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         target = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, lib-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
             "    if: ${{ !cancelled() }}\n"
         )
         replacement = (
             "  verify-gate:\n"
             "    name: Verify Gate\n"
-            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
+            "    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, lib-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]\n"
         )
         self.assertIn(target, content)
         workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
