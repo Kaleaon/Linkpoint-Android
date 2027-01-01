@@ -5217,7 +5217,7 @@ class UiLocalizationCoverageTest {
             "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryFilterSheet.kt" to setOf("locale_root"),
             "app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleFriendsTab.kt" to setOf("locale_root"),
             "app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileScreen.kt" to setOf("locale_root"),
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/RootHeaderActions.kt" to setOf("locale_root"),
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/RootSubViewBarHost.kt" to setOf("locale_root"),
             "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldScreenStateSyncEffects.kt" to setOf("locale_root"),
             "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/RecentPeopleScreen.kt" to setOf("locale_root"),
             "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/SocialAndRlvaUi.kt" to setOf("locale_root"),

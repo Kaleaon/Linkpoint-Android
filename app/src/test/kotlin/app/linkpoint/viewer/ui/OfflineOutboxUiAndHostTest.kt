@@ -813,6 +813,7 @@ class OfflineOutboxUiAndHostTest {
         var savedFeeCap: Int? = null
         var savedResolution: StudioBuildConflictResolution? = null
         var savedRegion: String? = null
+        var savedAllowInPlace: Boolean? = null
 
         val palette = Palettes.byKey(host.palette.value)
         composeRule.setContent {
@@ -821,11 +822,12 @@ class OfflineOutboxUiAndHostTest {
                     payload = payload,
                     quotedUploadFeeLinden = 50,
                     onDismiss = {},
-                    onSave = { upload, feeCap, resolution, regionName, _ ->
+                    onSave = { upload, feeCap, resolution, regionName, allowInPlace, _ ->
                         savedUpload = upload
                         savedFeeCap = feeCap
                         savedResolution = resolution
                         savedRegion = regionName
+                        savedAllowInPlace = allowInPlace
                     },
                 )
             }
@@ -846,7 +848,10 @@ class OfflineOutboxUiAndHostTest {
         }
         val _ = composeRule.onNodeWithTag("offline_outbox_build_conflict_skip_conflicts").assertIsSelected()
 
-        // Update targetRegionName and save without changing conflict policy -> preserves SKIP_CONFLICTS.
+        // Enable in-place updates toggle and update targetRegionName.
+        val _ = composeRule.onNodeWithTag("offline_outbox_build_allow_in_place_switch")
+            .assertIsDisplayed()
+            .performClick()
         val regionInput = composeRule.onNodeWithTag("offline_outbox_build_target_region_input")
         regionInput.performTextClearance()
         regionInput.performTextInput("Morris")
@@ -856,6 +861,7 @@ class OfflineOutboxUiAndHostTest {
         assertEquals(50, savedFeeCap)
         assertEquals(StudioBuildConflictResolution.SKIP_CONFLICTS, savedResolution)
         assertEquals("Morris", savedRegion)
+        assertEquals(true, savedAllowInPlace)
     }
 
     @Test
@@ -961,6 +967,92 @@ class OfflineOutboxUiAndHostTest {
         val _ = composeRule.onNodeWithTag("offline_outbox_error_build-linkset-warn-1")
             .assertIsDisplayed()
             .assertTextEquals(app.getString(R.string.offline_outbox_sync_error_build_linkset_warnings))
+    }
+
+    @Test
+    fun outboxItemCardRendersBuildInPlaceApprovalRequiredError() {
+        val approvalItem = OfflineOutboxItem(
+            id = "build-inplace-approval-1",
+            accountScope = "agni_builder",
+            createdAtMs = 1_700_000_000_000L,
+            updatedAtMs = 1_700_000_000_000L,
+            status = OfflineOutboxItemStatus.FAILED,
+            lastErrorCode = OfflineOutboxSyncFailureCode.BUILD_IN_PLACE_UPDATE_APPROVAL_REQUIRED,
+            payload = OfflineOutboxPayload.DeferredStudioBuildSync(
+                projectId = "p4",
+                projectName = "Harbor Lighthouse",
+                pfsFilePath = "/tmp/lighthouse.pfs",
+                targetRegionName = "Ahern",
+            ),
+        )
+        val palette = Palettes.byKey(host.palette.value)
+        composeRule.setContent {
+            LinkpointTheme(palette = palette) {
+                OfflineOutboxItemCard(
+                    item = approvalItem,
+                    selectable = false,
+                    selected = false,
+                    enabled = true,
+                    onToggleSelected = null,
+                    onEdit = {},
+                    onDiscard = {},
+                    onRetry = null,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_outbox_error_build-inplace-approval-1")
+            .assertIsDisplayed()
+            .assertTextEquals(app.getString(R.string.offline_outbox_sync_error_build_in_place_approval_required))
+    }
+
+    @Test
+    fun updatePendingOutboxStudioBuildPersistsAllowInPlaceAndClearsProvenanceOnlyOnRegionChange() {
+        host.prefs.gridKey = Grid.AGNI.key
+        host.prefs.rememberedName = "Alice Resident"
+        val item = (
+            host.queueOfflineStudioBuildSync(
+                projectId = "proj-inplace-host",
+                projectName = "Tower",
+                targetRegionName = "Ahern",
+                manifestProvenanceToken = "tok-origin-1",
+                allowInPlaceUpdates = false,
+            ) { out ->
+                out.write("tower-pfs".toByteArray())
+            } as OfflineOutboxResult.Ok
+            ).value
+
+        // Editing allowInPlaceUpdates without changing region preserves manifestProvenanceToken.
+        val sameRegion = host.updatePendingOutboxStudioBuild(
+            itemId = item.id,
+            uploadBundledAssets = true,
+            approvedUploadFeeLinden = 20,
+            conflictResolution = StudioBuildConflictResolution.SKIP_CONFLICTS,
+            targetRegionName = "Ahern",
+            updateTargetRegion = true,
+            allowInPlaceUpdates = true,
+        )
+        assertTrue(sameRegion is OfflineOutboxResult.Ok)
+        val afterSameRegion = host.pendingOutboxItems.value.single { it.id == item.id }
+            .payload as OfflineOutboxPayload.DeferredStudioBuildSync
+        assertTrue(afterSameRegion.allowInPlaceUpdates)
+        assertEquals("tok-origin-1", afterSameRegion.manifestProvenanceToken)
+
+        // Changing region clears manifestProvenanceToken while keeping allowInPlaceUpdates.
+        val changedRegion = host.updatePendingOutboxStudioBuild(
+            itemId = item.id,
+            uploadBundledAssets = true,
+            approvedUploadFeeLinden = 20,
+            conflictResolution = StudioBuildConflictResolution.SKIP_CONFLICTS,
+            targetRegionName = "Morris",
+            updateTargetRegion = true,
+            allowInPlaceUpdates = true,
+        )
+        assertTrue(changedRegion is OfflineOutboxResult.Ok)
+        val afterChangedRegion = host.pendingOutboxItems.value.single { it.id == item.id }
+            .payload as OfflineOutboxPayload.DeferredStudioBuildSync
+        assertTrue(afterChangedRegion.allowInPlaceUpdates)
+        assertNull(afterChangedRegion.manifestProvenanceToken)
     }
 
     @Test

@@ -299,6 +299,12 @@ val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
             "preset",
             "presets",
             "thermal",
+            "ssao",
+            "anti-aliasing",
+            "ssr",
+            "aurora",
+            "god rays",
+            "openxr",
         ),
         sectionTitleResIds = listOf(
             FeatureSettingsR.string.settings_graphics_section_custom,
@@ -400,6 +406,9 @@ val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
             "passwords",
             "mfa",
             "2fa",
+            "lookat",
+            "selection beam",
+            "crosshairs",
         ),
         sectionTitleResIds = listOf(
             FeatureSettingsR.string.settings_security_biometric_payment_title,

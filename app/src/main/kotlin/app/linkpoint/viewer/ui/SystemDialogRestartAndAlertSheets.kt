@@ -29,6 +29,7 @@ import app.linkpoint.core.model.RegionRestartState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -117,26 +118,51 @@ internal fun RegionRestartEvacuationSheet(
         sheetTestTag = "region_restart_sheet",
         transitionAudioKey = "region_restart:${record.id}",
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = headline,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
-                modifier = Modifier
-                    .weight(1f)
-                    .linkpointHeading()
-                    .testTag("region_restart_headline"),
-            )
-            if (remainingSeconds != null) {
-                RegionRestartCountdownBadge(
-                    remainingSeconds = remainingSeconds,
-                    testTagName = "region_restart_countdown",
+        val stackHeader = currentEffectiveFontScale() >= LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
+        if (stackHeader) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                Text(
+                    text = headline,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .linkpointHeading()
+                        .testTag("region_restart_headline"),
                 )
+                if (remainingSeconds != null) {
+                    RegionRestartCountdownBadge(
+                        remainingSeconds = remainingSeconds,
+                        testTagName = "region_restart_countdown",
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = headline,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                    modifier = Modifier
+                        .weight(1f)
+                        .linkpointHeading()
+                        .testTag("region_restart_headline"),
+                )
+                if (remainingSeconds != null) {
+                    RegionRestartCountdownBadge(
+                        remainingSeconds = remainingSeconds,
+                        testTagName = "region_restart_countdown",
+                    )
+                }
             }
         }
 

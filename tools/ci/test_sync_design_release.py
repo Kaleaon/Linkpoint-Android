@@ -507,9 +507,17 @@ class SyncDesignReleaseTest(unittest.TestCase):
                 for block in _extract_run_blocks(wf_text):
                     self.assertNotIn("${{", block)
 
-        # Design drift check fails closed on commits/main and passes --fail-on-drift.
+        # Design drift check fails closed on commits/main, passes --fail-on-drift
+        # on non-pull_request events (schedule/workflow_dispatch) while keeping PR drift
+        # informational, watches generated Kotlin token files, and runs :app:verifyDesignTokensParity.
         self.assertIn("repos/Kaleaon/linkpoint-design/commits/main", drift_wf)
+        self.assertIn("EVENT_NAME: ${{ github.event_name }}", drift_wf)
+        self.assertIn('if [ "${EVENT_NAME:-}" != "pull_request" ]; then', drift_wf)
         self.assertIn("--fail-on-drift", drift_wf)
+        self.assertIn("viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/**", drift_wf)
+        self.assertIn("wear/src/main/kotlin/app/linkpoint/wear/ui/GeneratedWearDesignTokens.kt", drift_wf)
+        self.assertIn(":app:verifyDesignTokensParity", drift_wf)
+        self.assertIn(":app:testSkinContractsVerifier", drift_wf)
         self.assertIn("app/src/test/resources/navigation/declutter-contracts.v1.json", drift_wf)
         self.assertIn("app/src/test/resources/navigation/declutter-contracts.v1.json", sync_wf)
 

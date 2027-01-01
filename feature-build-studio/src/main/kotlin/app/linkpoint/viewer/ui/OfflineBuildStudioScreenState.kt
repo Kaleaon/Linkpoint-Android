@@ -61,6 +61,7 @@ internal class OfflineBuildStudioScreenState(
     showOutboxQueueDialogState: MutableState<Boolean>,
     pendingOutboxProjectState: MutableState<PrimforgeProject?>,
     isQueueingToOutboxState: MutableState<Boolean>,
+    importedFromExternalPfsState: MutableState<Boolean>,
     gizmoModeState: MutableState<GizmoMode>,
     measurePointAState: MutableState<Vec3?>,
     measurePointBState: MutableState<Vec3?>,
@@ -97,6 +98,7 @@ internal class OfflineBuildStudioScreenState(
     var showOutboxQueueDialog by showOutboxQueueDialogState
     var pendingOutboxProject by pendingOutboxProjectState
     var isQueueingToOutbox by isQueueingToOutboxState
+    var importedFromExternalPfs by importedFromExternalPfsState
     var gizmoMode by gizmoModeState
     var measurePointA by measurePointAState
     var measurePointB by measurePointBState
@@ -159,6 +161,7 @@ internal fun rememberOfflineBuildStudioScreenState(
     val showOutboxQueueDialogState = rememberSaveable { mutableStateOf(false) }
     val pendingOutboxProjectState = remember { mutableStateOf<PrimforgeProject?>(null) }
     val isQueueingToOutboxState = remember { mutableStateOf(false) }
+    val importedFromExternalPfsState = rememberSaveable { mutableStateOf(false) }
     val gizmoModeState = rememberSaveable { mutableStateOf(GizmoMode.TRANSLATE) }
     val measurePointAState = remember(state) { mutableStateOf<Vec3?>(null) }
     val measurePointBState = remember(state) { mutableStateOf<Vec3?>(null) }
@@ -212,6 +215,7 @@ internal fun rememberOfflineBuildStudioScreenState(
             showOutboxQueueDialogState = showOutboxQueueDialogState,
             pendingOutboxProjectState = pendingOutboxProjectState,
             isQueueingToOutboxState = isQueueingToOutboxState,
+            importedFromExternalPfsState = importedFromExternalPfsState,
             gizmoModeState = gizmoModeState,
             measurePointAState = measurePointAState,
             measurePointBState = measurePointBState,
