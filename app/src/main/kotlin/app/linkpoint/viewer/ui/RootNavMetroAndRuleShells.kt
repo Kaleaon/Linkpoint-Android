@@ -436,6 +436,8 @@ internal fun RuleAndRailShell(
     val compactPolicy = rememberShellCompactHeightPolicy(state)
     val effectiveFontScale = currentEffectiveFontScale()
     val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
+    val fallbackWindowWidth = rememberWindowWidthDp()
+    val activeViewportWidth = state.viewportWidthDp?.takeIf { it > 0.dp } ?: fallbackWindowWidth
     val activeTabIndicatorColor = resolveRuleAndRailActiveTabIndicatorColor(
         primary = cs.primary,
         primaryContainer = cs.primaryContainer,
@@ -469,7 +471,11 @@ internal fun RuleAndRailShell(
             )
             val railLabelLineHeight = currentRailLabelLineHeight()
             ScrollableShellRail(
-                baseWidth = resolvePackRailBaseWidth(packGeometry),
+                baseWidth = resolvePackRailBaseWidthForViewport(
+                    packGeometry = packGeometry,
+                    viewportWidthDp = activeViewportWidth,
+                    preferSlimWorldRail = state.selectedDestination == NavDestination.WORLD,
+                ),
                 modifier =
                 Modifier
                     .fillMaxHeight()
@@ -705,11 +711,15 @@ internal fun RuleAndRailShell(
                             fontScale = effectiveFontScale,
                             isUltraCompactWidth = state.isUltraCompactWidth,
                         )
+                        val hasLeadingHeaderContent =
+                            subscreenHeader != null || (state.parcelStatus != null && state.onOpenParcelStatus != null)
+                        val headerTextAlign = if (hasLeadingHeaderContent) TextAlign.Start else TextAlign.Center
                         Column(Modifier.fillMaxWidth()) {
                             ShellHeaderRow(
                                 state = state,
                                 modifier =
                                 Modifier
+                                    .testTag("shell_rule_rail_header_row")
                                     .padding(
                                         start = if (subscreenHeader != null) {
                                             LocalLinkpointDensity.current.microSpacing
@@ -719,7 +729,7 @@ internal fun RuleAndRailShell(
                                         end = LocalLinkpointDensity.current.microSpacing,
                                         top = if (collapseHeader) 0.dp else LocalLinkpointDensity.current.compactSpacing,
                                         bottom = if (collapseHeader || showRuleSubtitle) 0.dp else LocalLinkpointDensity.current.compactSpacing,
-                                    ).testTag("shell_rule_rail_header_row"),
+                                    ),
                                 titleText = state.title,
                                 titleTransform = { it.uppercase() },
                                 subtitleText = "",
@@ -728,7 +738,7 @@ internal fun RuleAndRailShell(
                                 titleColor = headerTitleColor,
                                 titleFontWeight = FontWeight.SemiBold,
                                 titleLetterSpacing = titleLetterSpacing,
-                                titleTextAlign = TextAlign.Start,
+                                titleTextAlign = headerTextAlign,
                                 collapseToSingleLine = collapseHeader,
                             )
                             if (showRuleSubtitle) {
@@ -740,7 +750,7 @@ internal fun RuleAndRailShell(
                                         bg = cs.surface,
                                         minRatio = state.look.textFloor,
                                     ),
-                                    textAlign = TextAlign.Center,
+                                    textAlign = headerTextAlign,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier

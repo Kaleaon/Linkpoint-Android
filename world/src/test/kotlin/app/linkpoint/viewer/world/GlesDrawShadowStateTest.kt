@@ -1206,4 +1206,50 @@ class GlesDrawShadowStateTest {
         assertTrue(state.shouldChangeCullFaceMode(android.opengl.GLES20.GL_BACK))
         assertFalse(state.shouldRestoreCullFaceMode())
     }
+
+    @Test
+    fun shadowStateDeduplicatesExtChannelParamsIncludingDiffuseTransmissionMask() {
+        val state = GlesDrawShadowState()
+
+        // Negative location skips without mutating shadow state.
+        assertFalse(
+            state.shouldUploadExtChannelParams(
+                loc = -1,
+                clearcoatMask = 0f,
+                sheenMask = 0f,
+                clearcoatNormalScale = 1f,
+                diffuseTransmissionMask = 1f,
+            ),
+        )
+
+        // First upload succeeds; identical consecutive call skips.
+        assertTrue(
+            state.shouldUploadExtChannelParams(
+                loc = 42,
+                clearcoatMask = 0f,
+                sheenMask = 0f,
+                clearcoatNormalScale = 1f,
+                diffuseTransmissionMask = 1f,
+            ),
+        )
+        assertFalse(
+            state.shouldUploadExtChannelParams(
+                loc = 42,
+                clearcoatMask = 0f,
+                sheenMask = 0f,
+                clearcoatNormalScale = 1f,
+                diffuseTransmissionMask = 1f,
+            ),
+        )
+
+        // Changing diffuseTransmissionMask (1 -> 2 -> 3 -> 0) invalidates cache.
+        assertTrue(state.shouldUploadExtChannelParams(42, 0f, 0f, 1f, diffuseTransmissionMask = 2f))
+        assertFalse(state.shouldUploadExtChannelParams(42, 0f, 0f, 1f, diffuseTransmissionMask = 2f))
+        assertTrue(state.shouldUploadExtChannelParams(42, 0f, 0f, 1f, diffuseTransmissionMask = 3f))
+        assertTrue(state.shouldUploadExtChannelParams(42, 0f, 0f, 1f, diffuseTransmissionMask = 0f))
+
+        // reset() forces re-upload.
+        state.reset()
+        assertTrue(state.shouldUploadExtChannelParams(42, 0f, 0f, 1f, diffuseTransmissionMask = 0f))
+    }
 }

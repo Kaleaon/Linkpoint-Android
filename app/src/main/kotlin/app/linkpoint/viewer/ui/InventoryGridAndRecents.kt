@@ -146,7 +146,7 @@ internal fun InventoryQuickRecentsStrip(
                     expandedStateLabel = stringResource(R.string.a11y_state_expanded),
                     collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
                 )
-                .padding(horizontal = 4.dp)
+                .padding(horizontal = LocalLinkpointDensity.current.microSpacing)
                 .testTag("inventory_quick_recents_toggle"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -170,7 +170,7 @@ internal fun InventoryQuickRecentsStrip(
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 4.dp)
+                    .padding(bottom = LocalLinkpointDensity.current.microSpacing)
                     .testTag("inventory_quick_recents_row"),
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
@@ -350,7 +350,7 @@ internal fun FolderGridCard(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(4.dp),
+                        .padding(LocalLinkpointDensity.current.microSpacing),
                 ) {
                     SkinCheckboxIndicator(checked = isSelected, enabled = !busy)
                 }
@@ -394,7 +394,7 @@ internal fun FolderGridCard(
                 }
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(LocalLinkpointDensity.current.compactSpacing))
         val titleRowModifier = if (isPipBoyFocused) {
             Modifier
                 .fillMaxWidth()
@@ -586,7 +586,7 @@ internal fun ItemGridCard(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(4.dp),
+                        .padding(LocalLinkpointDensity.current.microSpacing),
                 ) {
                     SkinCheckboxIndicator(checked = isSelected, enabled = !busy)
                 }
@@ -608,7 +608,7 @@ internal fun ItemGridCard(
                     role = ThemedSurfaceRole.BADGE,
                     shape = LocalLinkpointLook.current.badgeShape,
                     containerColor = contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY),
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(LocalLinkpointDensity.current.microSpacing)
@@ -624,12 +624,12 @@ internal fun ItemGridCard(
                 }
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(LocalLinkpointDensity.current.compactSpacing))
         val titleRowModifier = if (isPipBoyFocused) {
             Modifier
                 .fillMaxWidth()
                 .background(contentCs.primary)
-                .padding(horizontal = 4.dp, vertical = 2.dp)
+                .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 2.dp)
                 .testTag("inventory_pipboy_focused_grid_card")
         } else {
             Modifier.fillMaxWidth()

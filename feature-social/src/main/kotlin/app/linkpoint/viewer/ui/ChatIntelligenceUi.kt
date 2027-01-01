@@ -343,12 +343,12 @@ private fun DigestInteractiveBadgesSection(
                                     onClickLabel = openSlurlLabel,
                                     role = Role.Button,
                                 ) { onOpenSlurl(slurl) }
-                                .padding(vertical = 6.dp)
+                                .padding(vertical = LocalLinkpointDensity.current.compactSpacing)
                                 .testTag("${testTagPrefix}_slurl_$index")
                         } else {
                             Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 4.dp)
+                                .padding(vertical = LocalLinkpointDensity.current.microSpacing)
                                 .testTag("${testTagPrefix}_slurl_$index")
                         }
                         Row(
@@ -481,7 +481,7 @@ fun SmartReplyChipStrip(
     ThemedFlowActionRow(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
             .testTag("chat_smart_reply_strip"),
         horizontalSpacing = 6.dp,
         verticalSpacing = 6.dp,
@@ -695,7 +695,7 @@ private fun PausedAiThreadsSection(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {

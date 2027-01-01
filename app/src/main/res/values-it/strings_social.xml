@@ -655,6 +655,7 @@
     <string name="social_group_tab_notices">Avvisi</string>
     <string name="social_group_tab_overview">Panoramica</string>
     <string name="social_group_tab_roles">Ruoli</string>
+    <string name="social_group_tab_titles">Titoli</string>
     <string name="social_groups_grid_sent_no_groups">La griglia non ha (ancora) inviato i tuoi gruppi.</string>
     <string name="social_info_attached_badge">Collegato</string>
     <string name="social_info_by_sender">Da %1$s</string>

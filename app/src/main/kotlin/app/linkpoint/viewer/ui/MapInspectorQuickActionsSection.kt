@@ -13,6 +13,7 @@ import app.linkpoint.core.model.TeleportHistoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -60,7 +61,7 @@ internal fun MapInspectorQuickActionsSection(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.Nav.Back, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(stringResource(R.string.world_map_back))
             }
             ThemedButton(
@@ -80,7 +81,7 @@ internal fun MapInspectorQuickActionsSection(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.Nav.Forward, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(stringResource(R.string.world_map_fwd))
             }
             ThemedButton(
@@ -100,7 +101,7 @@ internal fun MapInspectorQuickActionsSection(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.Nav.Home, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(R.string.world_map_teleport_home))
             }
         }
@@ -140,7 +141,7 @@ internal fun MapInspectorQuickActionsSection(
                 variant = ThemedButtonVariant.TONAL,
             ) {
                 Icon(LinkpointIcons.Action.Pin, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(R.string.world_map_set_home))
             }
             if (showBookmarkButton) {
@@ -174,7 +175,7 @@ internal fun MapInspectorQuickActionsSection(
                     variant = ThemedButtonVariant.TONAL,
                 ) {
                     Icon(LinkpointIcons.World.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(R.string.world_map_bookmark))
                 }
             }

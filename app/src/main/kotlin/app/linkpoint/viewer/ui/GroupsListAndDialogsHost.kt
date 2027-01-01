@@ -59,6 +59,7 @@ internal fun GroupsListAndNoticesView(
     onGroupSortModeChange: (GroupListSortMode) -> Unit,
     onSelectGroup: (GroupInfo) -> Unit,
     onOpenGroupRoles: (GroupInfo) -> Unit,
+    onSwitchTitle: () -> Unit,
     digestTotalCount: Int,
     digestUnreadCount: Int,
     digestAttachmentCount: Int,
@@ -111,6 +112,7 @@ internal fun GroupsListAndNoticesView(
                     onCreateGroup = { modals.showCreateGroup = true },
                     onClearActiveGroup = { val _ = host.session.activateGroup(null) },
                     canSetGroup = canSetGroup,
+                    onSwitchTitle = onSwitchTitle,
                 )
             }
             item(key = "groups_search_and_sort") {
