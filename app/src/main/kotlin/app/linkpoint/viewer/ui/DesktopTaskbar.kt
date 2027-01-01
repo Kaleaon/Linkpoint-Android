@@ -2,14 +2,15 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -661,19 +662,34 @@ private fun DesktopTaskbarOverflowStrip(
     val canScrollForward by remember(scrollState) {
         derivedStateOf { scrollState.canScrollForward }
     }
-    Box(
-        modifier = modifier.desktopDockFlatOverflowEdgeDividers(
-            showStart = canScrollBackward,
-            showEnd = canScrollForward,
-            enabled = useFlatWireframeOverflowChrome,
-            dividerColor = dividerColor,
-            dividerWidth = ruleWidth,
-        ),
-        contentAlignment = Alignment.CenterStart,
+    Row(
+        modifier = modifier
+            .height(IntrinsicSize.Min)
+            .desktopDockFlatOverflowEdgeDividers(
+                showStart = canScrollBackward,
+                showEnd = canScrollForward,
+                enabled = useFlatWireframeOverflowChrome,
+                dividerColor = dividerColor,
+                dividerWidth = ruleWidth,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (canScrollBackward) {
+            DesktopOverflowChevronButton(
+                isStart = true,
+                isRtl = isRtl,
+                scrollState = scrollState,
+                tint = chevronTint,
+                useFlatWireframeOverflowChrome = useFlatWireframeOverflowChrome,
+                ruleWidth = ruleWidth,
+                surfaceBackground = barContainerColor,
+                testTag = startChevronTestTag,
+                modifier = Modifier.fillMaxHeight(),
+            )
+        }
         Row(
             modifier = Modifier
-                .then(if (fillStripWidth) Modifier.fillMaxWidth() else Modifier)
+                .weight(1f, fill = fillStripWidth)
                 .desktopDockEdgeFadeMask(
                     showStart = canScrollBackward,
                     showEnd = canScrollForward,
@@ -686,39 +702,18 @@ private fun DesktopTaskbarOverflowStrip(
             horizontalArrangement = horizontalArrangement,
             content = content,
         )
-        if (canScrollBackward || canScrollForward) {
-            Box(modifier = Modifier.matchParentSize()) {
-                if (canScrollBackward) {
-                    DesktopOverflowChevronButton(
-                        isStart = true,
-                        isRtl = isRtl,
-                        scrollState = scrollState,
-                        tint = chevronTint,
-                        useFlatWireframeOverflowChrome = useFlatWireframeOverflowChrome,
-                        ruleWidth = ruleWidth,
-                        surfaceBackground = barContainerColor,
-                        testTag = startChevronTestTag,
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .fillMaxHeight(),
-                    )
-                }
-                if (canScrollForward) {
-                    DesktopOverflowChevronButton(
-                        isStart = false,
-                        isRtl = isRtl,
-                        scrollState = scrollState,
-                        tint = chevronTint,
-                        useFlatWireframeOverflowChrome = useFlatWireframeOverflowChrome,
-                        ruleWidth = ruleWidth,
-                        surfaceBackground = barContainerColor,
-                        testTag = endChevronTestTag,
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .fillMaxHeight(),
-                    )
-                }
-            }
+        if (canScrollForward) {
+            DesktopOverflowChevronButton(
+                isStart = false,
+                isRtl = isRtl,
+                scrollState = scrollState,
+                tint = chevronTint,
+                useFlatWireframeOverflowChrome = useFlatWireframeOverflowChrome,
+                ruleWidth = ruleWidth,
+                surfaceBackground = barContainerColor,
+                testTag = endChevronTestTag,
+                modifier = Modifier.fillMaxHeight(),
+            )
         }
     }
 }
