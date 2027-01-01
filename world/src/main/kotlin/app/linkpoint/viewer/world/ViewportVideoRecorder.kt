@@ -14,6 +14,9 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.audio.BinauralHrtfMixer
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.scene.GopReplayRingBuffer
+import app.linkpoint.core.scene.SyntheticPtsRetimer
+import app.linkpoint.core.scene.TimelapseConfig
+import app.linkpoint.core.scene.VideoCaptureMode
 import app.linkpoint.core.scene.VideoPolicyBlockReason
 import app.linkpoint.core.scene.VideoRecordingPolicy
 import com.google.android.filament.Camera
@@ -167,8 +170,33 @@ class ViewportVideoRecorder constructor(
     @Volatile var activeReplayWindowSeconds: Int = VideoRecordingPolicy.DEFAULT_REPLAY_WINDOW_SECONDS
         private set
 
+    @Volatile var activeCaptureMode: VideoCaptureMode = VideoCaptureMode.VIDEO
+        private set
+
+    @Volatile var activeTimelapseConfig: TimelapseConfig? = null
+        private set
+
+    @Volatile var activeMaxTempFileBytes: Long = maxTempFileBytes
+        private set
+
+    @Volatile private var activeOnTimelapseFrameEncoded: ((Int) -> Unit)? = null
+
+    /** True when the active session is an interval time-lapse or sky hyperlapse. */
+    val isTimelapseActive: Boolean
+        get() = activeTimelapseConfig != null
+
     /** Elapsed recording duration in milliseconds at [nowNanos], or `0L` before the first frame. */
     fun currentElapsedMs(nowNanos: Long): Long = framePacer.elapsedMs(nowNanos)
+
+    /** Encoded output duration in milliseconds based on captured frames and output fps. */
+    fun currentEncodedOutputDurationMs(): Long = framePacer.encodedOutputDurationMs()
+
+    /** Current temp file size in bytes (max of tracked written bytes and on-disk file length). */
+    fun currentWrittenTempFileBytes(): Long {
+        val res = activeResources ?: return 0L
+        val fileLen = res.tempFile?.length() ?: 0L
+        return maxOf(res.writtenBytes, fileLen)
+    }
 
     /**
      * Query available free bytes in `cacheDir` at most once per [STORAGE_CHECK_INTERVAL_NANOS]
@@ -197,12 +225,31 @@ class ViewportVideoRecorder constructor(
         lowStorageStopFloorBytes: Long = VideoRecordingPolicy.MIN_ACTIVE_FREE_STORAGE_BYTES,
         audioMode: VideoAudioMode = VideoAudioMode.MUTE,
         allowRotationFallback: Boolean = true,
+        captureMode: VideoCaptureMode = VideoCaptureMode.VIDEO,
+        timelapseConfig: TimelapseConfig? = null,
+        maxTempFileBytesOverride: Long? = null,
+        onTimelapseFrameEncoded: ((Int) -> Unit)? = null,
     ): Boolean {
-        val effectiveMaxDurationMs = when {
-            this.maxDurationMs > 0L && maxDurationMs > 0L -> minOf(this.maxDurationMs, maxDurationMs)
-            maxDurationMs > 0L -> maxDurationMs
-            else -> this.maxDurationMs
+        val isTimelapse = timelapseConfig != null
+        val effectiveCaptureMode = if (isTimelapse && captureMode == VideoCaptureMode.VIDEO) {
+            VideoCaptureMode.TIMELAPSE
+        } else if (!isTimelapse) {
+            VideoCaptureMode.VIDEO
+        } else {
+            captureMode
         }
+        val effectiveMaxDurationMs = if (isTimelapse) {
+            // In time-lapse mode, maxDurationMs caps *encoded output* duration, not wall-clock time.
+            maxDurationMs.coerceAtLeast(0L)
+        } else {
+            when {
+                this.maxDurationMs > 0L && maxDurationMs > 0L -> minOf(this.maxDurationMs, maxDurationMs)
+                maxDurationMs > 0L -> maxDurationMs
+                else -> this.maxDurationMs
+            }
+        }
+        val effectiveAudioMode = if (isTimelapse) VideoAudioMode.MUTE else audioMode
+        val effectiveMaxTempBytes = maxTempFileBytesOverride ?: this.maxTempFileBytes
         val effectiveMinFreeBytes = maxOf(minFreeDiskBytes, minFreeStorageBytes)
         var cacheDir: File? = null
         return launchEncoderSession(
@@ -211,7 +258,7 @@ class ViewportVideoRecorder constructor(
             metadata = metadata,
             maxDurationMs = effectiveMaxDurationMs,
             lowStorageStopFloorBytes = lowStorageStopFloorBytes,
-            audioMode = audioMode,
+            audioMode = effectiveAudioMode,
             allowRotationFallback = allowRotationFallback,
             beginTransition = stateMachine::beginStart,
             completeTransition = stateMachine::markStarted,
@@ -221,6 +268,30 @@ class ViewportVideoRecorder constructor(
             noCandidateMessage = { resolved -> "No supported AVC encoder candidate for ${resolved.key}" },
             aacUnavailableLogMessage = "World audio requested but AAC encoder unavailable; recording video-only clip",
             fallbackErrorKey = WorldStringKey.WORLD_VIDEO_ERROR_ENCODER_INIT_FAILED,
+            timelapseConfig = timelapseConfig,
+            maxTempFileBytesOverride = effectiveMaxTempBytes,
+            onResetModeFields = {
+                activeCaptureMode = effectiveCaptureMode
+                activeTimelapseConfig = timelapseConfig
+                activeMaxTempFileBytes = effectiveMaxTempBytes
+                activeOnTimelapseFrameEncoded = onTimelapseFrameEncoded
+                if (timelapseConfig != null) {
+                    framePacer.configureInterval(
+                        intervalNanos = timelapseConfig.intervalNanos,
+                        outputFps = timelapseConfig.outputFps,
+                    )
+                } else {
+                    framePacer.resetToRealtime()
+                }
+            },
+            transformSnapshot = { snapshot ->
+                snapshot.copy(
+                    captureMode = effectiveCaptureMode,
+                    timelapseIntervalMs = timelapseConfig?.intervalMs ?: 0L,
+                    timelapseOutputFps = timelapseConfig?.outputFps ?: effectiveTargetFps,
+                    timelapseTargetFrames = timelapseConfig?.targetFrameCount ?: 0,
+                )
+            },
             preflightCheck = {
                 val resolvedCacheDir = appContext.cacheDir
                 cacheDir = resolvedCacheDir
@@ -286,11 +357,20 @@ class ViewportVideoRecorder constructor(
             aacUnavailableLogMessage = "World audio requested for replay but AAC encoder unavailable; buffering video-only",
             fallbackErrorKey = WorldStringKey.WORLD_VIDEO_ERROR_REPLAY_ENCODER_INIT_FAILED,
             onResetModeFields = {
+                activeCaptureMode = VideoCaptureMode.VIDEO
+                activeTimelapseConfig = null
+                activeMaxTempFileBytes = this.maxTempFileBytes
+                activeOnTimelapseFrameEncoded = null
+                framePacer.resetToRealtime()
                 activeReplayBufferMaxBytes = effectiveMaxBufferBytes
                 activeReplayWindowSeconds = effectiveWindowSeconds
             },
             transformSnapshot = { snapshot ->
                 snapshot.copy(
+                    captureMode = VideoCaptureMode.VIDEO,
+                    timelapseIntervalMs = 0L,
+                    timelapseOutputFps = effectiveTargetFps,
+                    timelapseTargetFrames = 0,
                     replayWindowSeconds = effectiveWindowSeconds,
                     replayBufferedMs = 0L,
                     replayBufferedBytes = 0L,
@@ -327,6 +407,8 @@ class ViewportVideoRecorder constructor(
         noCandidateMessage: (VideoResolution) -> String,
         aacUnavailableLogMessage: String,
         fallbackErrorKey: WorldStringKey,
+        timelapseConfig: TimelapseConfig? = null,
+        maxTempFileBytesOverride: Long? = null,
         onResetModeFields: () -> Unit = {},
         transformSnapshot: (VideoRecordingSnapshot) -> VideoRecordingSnapshot = { it },
         preflightCheck: () -> Boolean = { true },
@@ -350,8 +432,12 @@ class ViewportVideoRecorder constructor(
         }
         val effectiveResolution = VideoResolution.clampForTier(resolution, deviceTier)
         val effectiveBitrateBps = bitrateBps.coerceIn(MIN_BITRATE_BPS, effectiveResolution.bitrateBps)
-        val effectiveFps = minOf(framePacer.targetFps, effectiveResolution.maxFps)
-        val requestAudio = audioMode == VideoAudioMode.WORLD_AUDIO
+        val effectiveFps = if (timelapseConfig != null) {
+            minOf(timelapseConfig.outputFps, effectiveResolution.maxFps).coerceAtLeast(1)
+        } else {
+            minOf(framePacer.targetFps, effectiveResolution.maxFps)
+        }
+        val requestAudio = audioMode == VideoAudioMode.WORLD_AUDIO && timelapseConfig == null
         framePacer.reset()
         activeResolution = effectiveResolution
         activeBitrateBps = effectiveBitrateBps
@@ -471,6 +557,7 @@ class ViewportVideoRecorder constructor(
             }
             val clockOriginNanos = clockNanos()
             val ringBuffer = createReplayBuffer()
+            val syntheticPtsRetimer = timelapseConfig?.let { SyntheticPtsRetimer(outputFps = effectiveFps) }
             resources = RecordingResources(
                 codec = createdSession.codec,
                 surface = createdSession.surface,
@@ -483,6 +570,8 @@ class ViewportVideoRecorder constructor(
                 encodedWidth = negotiatedEncodedWidth,
                 encodedHeight = negotiatedEncodedHeight,
                 orientationHintDegrees = negotiatedOrientationHint,
+                syntheticPtsRetimer = syntheticPtsRetimer,
+                maxTempFileBytesOverride = maxTempFileBytesOverride,
             )
 
             synchronized(resourceLock) {
@@ -725,8 +814,20 @@ class ViewportVideoRecorder constructor(
             return false
         }
         val isManualRecording = curState == VideoRecordingState.RECORDING
-        if (isManualRecording && activeMaxDurationMs > 0L && framePacer.encodedFrameCount > 0 && framePacer.elapsedMs(frameTimeNanos) >= activeMaxDurationMs) {
-            stop(VideoStopReason.MAX_DURATION_REACHED)
+        val timelapseCfg = activeTimelapseConfig
+        if (isManualRecording && activeMaxDurationMs > 0L && framePacer.encodedFrameCount > 0) {
+            val checkedDurationMs = if (timelapseCfg != null) {
+                framePacer.encodedOutputDurationMs()
+            } else {
+                framePacer.elapsedMs(frameTimeNanos)
+            }
+            if (checkedDurationMs >= activeMaxDurationMs) {
+                stop(VideoStopReason.MAX_DURATION_REACHED)
+                return false
+            }
+        }
+        if (isManualRecording && timelapseCfg != null && timelapseCfg.targetFrameCount > 0 && framePacer.encodedFrameCount >= timelapseCfg.targetFrameCount) {
+            stop(VideoStopReason.USER_STOPPED)
             return false
         }
         val sc = activeSwapChain ?: return false
@@ -782,13 +883,31 @@ class ViewportVideoRecorder constructor(
             )
         }
         if (rendered) {
-            framePacer.recordEncodedFrame(frameTimeNanos)
-            maybeUpdateUiElapsed(frameTimeNanos, force = true)
-            if (isManualRecording && activeMaxDurationMs > 0L && framePacer.elapsedMs(frameTimeNanos) >= activeMaxDurationMs) {
-                stop(VideoStopReason.MAX_DURATION_REACHED)
-            }
+            handleEncodedFrameAccounting(frameTimeNanos, isManualRecording)
         }
         return rendered
+    }
+
+    private fun handleEncodedFrameAccounting(
+        frameTimeNanos: Long,
+        isManualRecording: Boolean,
+    ) {
+        val timelapseCfg = activeTimelapseConfig
+        framePacer.recordEncodedFrame(frameTimeNanos)
+        maybeUpdateUiElapsed(frameTimeNanos, force = true)
+        val encodedCount = framePacer.encodedFrameCount
+        if (timelapseCfg != null) {
+            activeOnTimelapseFrameEncoded?.invoke(encodedCount)
+            if (isManualRecording && timelapseCfg.targetFrameCount > 0 && encodedCount >= timelapseCfg.targetFrameCount) {
+                stop(VideoStopReason.USER_STOPPED)
+                return
+            }
+            if (isManualRecording && activeMaxDurationMs > 0L && framePacer.encodedOutputDurationMs() >= activeMaxDurationMs) {
+                stop(VideoStopReason.MAX_DURATION_REACHED)
+            }
+        } else if (isManualRecording && activeMaxDurationMs > 0L && framePacer.elapsedMs(frameTimeNanos) >= activeMaxDurationMs) {
+            stop(VideoStopReason.MAX_DURATION_REACHED)
+        }
     }
 
     /**
@@ -843,8 +962,16 @@ class ViewportVideoRecorder constructor(
             drainFuture = null
         }
 
-        val durationMs = framePacer.recordedDurationMs()
+        val durationMs = if (isTimelapseActive) {
+            framePacer.encodedOutputDurationMs()
+        } else {
+            framePacer.recordedDurationMs()
+        }
         val encodedFrames = framePacer.encodedFrameCount
+        activeOnTimelapseFrameEncoded = null
+        activeTimelapseConfig = null
+        activeCaptureMode = VideoCaptureMode.VIDEO
+        framePacer.resetToRealtime()
 
         _state.update { cur ->
             cur.copy(
@@ -955,6 +1082,34 @@ class ViewportVideoRecorder constructor(
 
     fun recordEncodedFrameForTest(frameTimeNanos: Long) {
         framePacer.recordEncodedFrame(frameTimeNanos)
+    }
+
+    internal fun simulateEncodedFrameForTest(frameTimeNanos: Long): Boolean {
+        val curState = stateMachine.state
+        if (curState != VideoRecordingState.RECORDING && curState != VideoRecordingState.ARMED_REPLAY) return false
+        val isManualRecording = curState == VideoRecordingState.RECORDING
+        val timelapseCfg = activeTimelapseConfig
+        if (isManualRecording && activeMaxDurationMs > 0L && framePacer.encodedFrameCount > 0) {
+            val checkedDurationMs = if (timelapseCfg != null) {
+                framePacer.encodedOutputDurationMs()
+            } else {
+                framePacer.elapsedMs(frameTimeNanos)
+            }
+            if (checkedDurationMs >= activeMaxDurationMs) {
+                stop(VideoStopReason.MAX_DURATION_REACHED)
+                return false
+            }
+        }
+        if (isManualRecording && timelapseCfg != null && timelapseCfg.targetFrameCount > 0 && framePacer.encodedFrameCount >= timelapseCfg.targetFrameCount) {
+            stop(VideoStopReason.USER_STOPPED)
+            return false
+        }
+        if (!framePacer.shouldEncodeFrame(frameTimeNanos)) {
+            maybeUpdateUiElapsed(frameTimeNanos)
+            return false
+        }
+        handleEncodedFrameAccounting(frameTimeNanos, isManualRecording)
+        return true
     }
 
     private fun abandonActiveSwapChainOnFilamentThread() {

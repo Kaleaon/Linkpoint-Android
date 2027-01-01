@@ -45,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.CachedImPeer
@@ -70,7 +71,6 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -302,7 +302,7 @@ internal fun OfflineChatLogsTab(
                                         .replace(Regex("[^A-Za-z0-9._-]"), "_")
                                         .ifBlank { "linkpoint" }
                                     val shareResult = withContext(Dispatchers.IO) {
-                                        runCatching {
+                                        runCatchingCancellable {
                                             val sharedDir = prepareSharedChatExportDir(context.cacheDir)
                                             val shareFile = File(sharedDir, "linkpoint_chat_$safeName.txt")
                                             val exportedCount = FileOutputStream(shareFile).use { out ->
@@ -334,10 +334,9 @@ internal fun OfflineChatLogsTab(
                                                     account.displayLabel,
                                                 ),
                                             )
-                                            val _ = runCatching {
+                                            val _ = runCatchingCancellable {
                                                 context.startActivity(chooser)
-                                            }.onFailure { error ->
-                                                if (error is CancellationException) throw error
+                                            }.onFailure {
                                                 status = OfflineChatStatus(
                                                     message = context.getString(R.string.offline_hub_chat_share_unavailable),
                                                     isError = true,
@@ -345,7 +344,6 @@ internal fun OfflineChatLogsTab(
                                             }
                                         },
                                         onFailure = { error ->
-                                            if (error is CancellationException) throw error
                                             status = OfflineChatStatus(
                                                 message = context.getString(
                                                     R.string.offline_hub_chat_share_failed,

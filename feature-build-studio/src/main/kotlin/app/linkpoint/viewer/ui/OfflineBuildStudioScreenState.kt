@@ -43,6 +43,7 @@ internal class OfflineBuildStudioScreenState(
     showBudgetControlsState: MutableState<Boolean>,
     customBudgetInputState: MutableState<String>,
     showLinearArrayState: MutableState<Boolean>,
+    showFloorplanEditorState: MutableState<Boolean>,
     showColladaExportDialogState: MutableState<Boolean>,
     editingOfflineScriptTargetState: MutableState<OfflineTaskContentTarget?>,
     viewingOfflineNotecardTargetState: MutableState<OfflineTaskContentTarget?>,
@@ -76,6 +77,7 @@ internal class OfflineBuildStudioScreenState(
     var showBudgetControls by showBudgetControlsState
     var customBudgetInput by customBudgetInputState
     var showLinearArray by showLinearArrayState
+    var showFloorplanEditor by showFloorplanEditorState
     var showColladaExportDialog by showColladaExportDialogState
     var editingOfflineScriptTarget by editingOfflineScriptTargetState
     var viewingOfflineNotecardTarget by viewingOfflineNotecardTargetState
@@ -135,6 +137,7 @@ internal fun rememberOfflineBuildStudioScreenState(
     val showBudgetControlsState = rememberSaveable { mutableStateOf(false) }
     val customBudgetInputState = rememberSaveable { mutableStateOf("") }
     val showLinearArrayState = rememberSaveable { mutableStateOf(false) }
+    val showFloorplanEditorState = rememberSaveable { mutableStateOf(false) }
     val showColladaExportDialogState = rememberSaveable { mutableStateOf(false) }
     val editingOfflineScriptTargetState = remember { mutableStateOf<OfflineTaskContentTarget?>(null) }
     val viewingOfflineNotecardTargetState = remember { mutableStateOf<OfflineTaskContentTarget?>(null) }
@@ -185,6 +188,7 @@ internal fun rememberOfflineBuildStudioScreenState(
             showBudgetControlsState = showBudgetControlsState,
             customBudgetInputState = customBudgetInputState,
             showLinearArrayState = showLinearArrayState,
+            showFloorplanEditorState = showFloorplanEditorState,
             showColladaExportDialogState = showColladaExportDialogState,
             editingOfflineScriptTargetState = editingOfflineScriptTargetState,
             viewingOfflineNotecardTargetState = viewingOfflineNotecardTargetState,

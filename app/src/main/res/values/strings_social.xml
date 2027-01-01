@@ -336,14 +336,14 @@
     <string name="material_editor_alpha_mask">Mask</string>
     <string name="material_editor_alpha_opaque">Opaque</string>
     <string name="material_editor_discard_confirm">Discard</string>
-    <string name="material_editor_error_capability_unavailable">This region does not advertise UpdateMaterialAgentInventory.</string>
+    <string name="material_editor_error_capability_unavailable">This region does not support saving PBR materials.</string>
     <string name="material_editor_error_create_timeout">Timed out waiting for simulator to create material. Please try again.</string>
     <string name="material_editor_error_create_timeout_named">Timed out waiting for simulator to create material “%1$s”. Please try again.</string>
     <string name="material_editor_error_in_trash">Restore this material from Trash before editing.</string>
     <string name="material_editor_error_invalid_asset_id">The region returned an invalid material asset ID.</string>
     <string name="material_editor_error_library_folder_read_only">Cannot create materials inside the Library.</string>
     <string name="material_editor_error_library_read_only">Library materials are read-only. Use Save As to copy this material to your inventory.</string>
-    <string name="material_editor_error_malformed_response">Malformed UpdateMaterialAgentInventory response.</string>
+    <string name="material_editor_error_malformed_response">The region returned an unexpected response while saving the material.</string>
     <string name="material_editor_error_no_modify">You do not have modify permission for this material.</string>
     <string name="material_editor_error_no_modify_named">You do not have modify permission for “%1$s”.</string>
     <string name="material_editor_error_not_a_material">This item is not a PBR material.</string>
@@ -430,8 +430,10 @@
     <string name="radar_action_estate_ban">Estate Ban</string>
     <string name="radar_action_freeze">Freeze</string>
     <string name="radar_action_mute_owner">Mute Owner</string>
+    <string name="radar_age_alert_indicator">Age alert ≤ %1$dd</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
+    <string name="radar_avatar_age_days">Age %1$sd</string>
     <plurals name="radar_avatar_census">
         <item quantity="one">%1$d avatar · %2$d in chat range</item>
         <item quantity="other">%1$d avatars · %2$d in chat range</item>
@@ -441,6 +443,10 @@
         <item quantity="other">%1$d of %2$d avatars · %3$d in chat range</item>
     </plurals>
     <string name="radar_avatars_filtered_empty">No avatars match the current search or filter.</string>
+    <string name="radar_badge_on_parcel">On parcel</string>
+    <string name="radar_badge_sitting">Sitting</string>
+    <string name="radar_badge_typing">Typing</string>
+    <string name="radar_badge_young_avatar">Young (%1$sd)</string>
     <string name="radar_band_chat">chat</string>
     <string name="radar_band_far">out of range</string>
     <string name="radar_band_shout">shout</string>
@@ -455,7 +461,9 @@
     <string name="radar_filter_heavy">Heavy</string>
     <string name="radar_filter_lights">Lights</string>
     <string name="radar_filter_same_altitude">Same Altitude</string>
+    <string name="radar_filter_same_parcel">Same parcel</string>
     <string name="radar_filter_scripted">Scripted</string>
+    <string name="radar_filters_and_utilities">Filters &amp; utilities</string>
     <string name="radar_jellydoll_toggle_enable">JellyDoll</string>
     <string name="radar_moderation_avatar_header">MODERATOR — LONG PRESS</string>
     <string name="radar_moderation_no_land_permission">Requires parcel or estate moderation permission</string>
@@ -479,6 +487,8 @@
     <string name="radar_object_unnamed">Unnamed Object</string>
     <string name="radar_objects_empty">No nearby scene objects detected.</string>
     <string name="radar_objects_filtered_empty">No objects match the current search or filter.</string>
+    <string name="radar_overflow_object_actions">Object actions</string>
+    <string name="radar_overflow_secondary_actions">Secondary actions</string>
     <string name="radar_ring_chat_label">CHAT 20m</string>
     <string name="radar_ring_shout_label">SHOUT 100m</string>
     <string name="radar_ring_whisper_label">WHISPER 10m</string>
@@ -486,12 +496,14 @@
     <string name="radar_search_avatars_placeholder">Search avatars…</string>
     <string name="radar_search_clear_cd">Clear search</string>
     <string name="radar_search_objects_placeholder">Search objects…</string>
+    <string name="radar_sort_age">Account age</string>
     <string name="radar_sort_altitude">Altitude</string>
     <string name="radar_sort_chip_label">Sort: %1$s</string>
     <string name="radar_sort_complexity">Complexity (ARC)</string>
     <string name="radar_sort_distance">Distance</string>
     <string name="radar_sort_friends_first">Friends first</string>
     <string name="radar_sort_name">Name</string>
+    <string name="radar_sort_time_in_region">Time in region</string>
     <string name="radar_toggle_moderation_action">Toggle moderation actions</string>
     <string name="region_restart_dismiss">Dismiss</string>
     <string name="region_restart_landmark_fallback_name">Landmark</string>
@@ -584,6 +596,11 @@
     <string name="social_contacts_add_name_label">Resident name</string>
     <string name="social_contacts_add_note_label">Note (optional)</string>
     <string name="social_contacts_add_pick_section">Friends &amp; recent residents</string>
+    <string name="social_contacts_add_rlva_hidden">Resident names and directory search are hidden while RLVa privacy restrictions are active.</string>
+    <string name="social_contacts_add_search_clear_cd">Clear resident search</string>
+    <string name="social_contacts_add_search_empty">No matching residents found. Enter a UUID manually below if needed.</string>
+    <string name="social_contacts_add_search_label">Search residents</string>
+    <string name="social_contacts_add_search_placeholder">Type a resident name…</string>
     <string name="social_contacts_add_uuid_label">Resident UUID</string>
     <string name="social_contacts_blocked_empty">No blocked residents, objects, or groups.</string>
     <string name="social_contacts_blocked_filter_empty">No blocked entries match “%1$s”.</string>
@@ -780,6 +797,7 @@
     <string name="social_people_perm_short_edit">EDIT</string>
     <string name="social_people_perm_short_map">MAP</string>
     <string name="social_people_perm_short_online">ONLINE</string>
+    <string name="social_people_permissions_and_actions">Permissions &amp; actions</string>
     <string name="social_people_profile">Profile</string>
     <string name="social_people_radar_legend_blocked">Blocked</string>
     <string name="social_people_radar_legend_friend">Friend</string>

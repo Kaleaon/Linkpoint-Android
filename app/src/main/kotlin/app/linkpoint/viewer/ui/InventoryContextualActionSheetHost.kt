@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.ClipData
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalClipboard
@@ -330,6 +329,13 @@ internal fun InventoryContextualActionSheetHost(
                     }
                 },
                 onNewScript = { folderId ->
+                    if (!InventoryMutationGateState(
+                            isConnected = host.session.state.value == ConnectionState.CONNECTED,
+                            isBusy = mutationBusy,
+                        ).canMutate
+                    ) {
+                        return@InventoryActionBottomSheet
+                    }
                     activeSheetTarget = null
                     runMutation("create script") {
                         val created = host.session.createScriptAsync(folderId = folderId)
@@ -727,6 +733,13 @@ internal fun InventoryContextualActionSheetHost(
                     linkingTarget = item
                 },
                 onRestoreFromTrash = { t ->
+                    if (!InventoryMutationGateState(
+                            isConnected = host.session.state.value == ConnectionState.CONNECTED,
+                            isBusy = mutationBusy,
+                        ).canMutate
+                    ) {
+                        return@InventoryActionBottomSheet
+                    }
                     activeSheetTarget = null
                     runMutation("restore from Trash") {
                         val destId = when (t) {

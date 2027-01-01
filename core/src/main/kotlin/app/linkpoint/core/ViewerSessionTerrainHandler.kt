@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.RegionFlags
+import app.linkpoint.core.model.SystemChatReason
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.TextureTransform
 import kotlinx.coroutines.CancellationException
@@ -109,7 +110,7 @@ internal suspend fun ViewerSession.setRegionTerrainMaterialsInternal(
             val replyMap = runCatching { Llsd.parseXml(resp.body).asLlsdMap() }.getOrNull()
             val explicitSuccess = replyMap?.get("success") as? Boolean
             if (explicitSuccess != false) {
-                system("Updated region PBR terrain materials via ModifyRegion capability")
+                system(SystemChatReason.UpdatedRegionPbrTerrainMaterials)
                 true
             } else {
                 false

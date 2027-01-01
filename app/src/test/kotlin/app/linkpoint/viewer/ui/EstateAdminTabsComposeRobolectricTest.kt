@@ -374,6 +374,8 @@ class EstateAdminTabsComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("radar_row_$grieferId").performScrollTo().performTouchInput { longClick() }
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("radar_avatar_overflow_moderation_toggle_$grieferId").performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("radar_moderation_bar_$grieferId").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("radar_action_estate_ban").assertDoesNotExist()
     }
@@ -406,6 +408,8 @@ class EstateAdminTabsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("radar_row_$grieferId").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("radar_row_$grieferId").performScrollTo().performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("radar_avatar_overflow_moderation_toggle_$grieferId").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("radar_action_estate_ban").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()

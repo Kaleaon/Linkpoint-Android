@@ -28,10 +28,13 @@ import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.DetectedRentalSignal
+import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.core.model.ParcelObjectOwner
 import app.linkpoint.core.model.RentalDetectionSource
 import app.linkpoint.core.model.RentalNoticeKind
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.RentLeaseRecord
+import app.linkpoint.viewer.data.TenantLeaseRecord
 import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -44,6 +47,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.ZoneOffset
+import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class LandWatchdogComposeRobolectricTest {
@@ -438,6 +442,139 @@ class LandWatchdogComposeRobolectricTest {
             .assertContentDescriptionEquals("Edit Coral Bay Loft")
         val _ = composeRule.onNodeWithTag("rent_lease_delete_lease-fallback")
             .assertContentDescriptionEquals("Delete Coral Bay Loft")
+    }
+
+    @Test
+    fun landWatchdogPanelSwitchesToMyTenantsDisplaysGraceOverageAndRoutesRenewalIm() {
+        val nowMs = 1_800_000_000_000L
+        val tenantId = UUID.fromString("22222222-3333-4444-5555-666666666666")
+        val parcelId = UUID.fromString("77777777-8888-9999-aaaa-bbbbbbbbbbbb")
+        val graceTenant = TenantLeaseRecord(
+            id = "tenant-grace-1",
+            tenantId = tenantId,
+            tenantName = "Maya Resident",
+            parcelId = parcelId,
+            parcelName = "Harbor Loft",
+            regionName = "Blake Sea",
+            slurl = "https://maps.secondlife.com/secondlife/Blake%20Sea/128/64/25",
+            rentAmountLinden = 750,
+            billingCycleDays = 7,
+            paidThroughUtcMs = nowMs - 6L * 60L * 60_000L,
+            gracePeriodDays = 3,
+            primCap = 250,
+            gridScope = "secondlife_agni",
+        )
+        val liveCounts = computeLiveTenantPrimCounts(
+            leases = listOf(graceTenant),
+            currentParcel = ParcelInfo(
+                localId = 1,
+                name = "Harbor Loft",
+                description = "",
+                areaSqm = 1024,
+                ownerId = null,
+                maxPrims = 351,
+                totalPrims = 310,
+                musicUrl = "",
+                mediaUrl = "",
+                parcelId = parcelId,
+            ),
+            currentRegionName = "Blake Sea",
+            objectOwners = listOf(
+                ParcelObjectOwner(
+                    ownerId = tenantId,
+                    isGroupOwned = false,
+                    count = 310,
+                    name = "Maya Resident",
+                ),
+            ),
+        )
+        assertEquals(mapOf("tenant-grace-1" to 310), liveCounts)
+
+        var renewalImLeaseId = ""
+        var teleportLeaseId = ""
+        var deletedLeaseId = ""
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LandWatchdogPanelContent(
+                    leases = emptyList(),
+                    nowMs = nowMs,
+                    onAddLeaseClick = {},
+                    onEditLeaseClick = {},
+                    onDeleteLeaseClick = {},
+                    onTeleportLeaseClick = {},
+                    onExportCalendarClick = {},
+                    tenantLeases = listOf(graceTenant),
+                    livePrimCountsByLeaseId = liveCounts,
+                    onSendRenewalImClick = { renewalImLeaseId = it.id },
+                    onTeleportTenantLeaseClick = { teleportLeaseId = it.id },
+                    onDeleteTenantLeaseClick = { deletedLeaseId = it.id },
+                )
+            }
+        }
+
+        // Starts in My Leases mode, switches to My Tenants via segmented selector
+        val _ = composeRule.onNodeWithTag("land_watchdog_empty_state").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("land_watchdog_mode_my_tenants").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("tenant_lease_card_tenant-grace-1").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("tenant_lease_status_tenant-grace-1").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("tenant_lease_prim_overage_tenant-grace-1").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("tenant_lease_renewal_im_tenant-grace-1").performClick()
+        val _ = composeRule.onNodeWithTag("tenant_lease_teleport_tenant-grace-1").performClick()
+        val _ = composeRule.onNodeWithTag("tenant_lease_delete_tenant-grace-1").performClick()
+        assertEquals("tenant-grace-1", renewalImLeaseId)
+        assertEquals("tenant-grace-1", teleportLeaseId)
+        assertEquals("tenant-grace-1", deletedLeaseId)
+    }
+
+    @Test
+    fun tenantLeaseEditorDialogValidatesRequiredFieldsAndSavesPrefilledParcelLease() {
+        var savedTenant: TenantLeaseRecord? = null
+        val parcelUuid = UUID.fromString("aaaaaaaa-1111-2222-3333-bbbbbbbbbbbb")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                TenantLeaseEditorDialog(
+                    initial = null,
+                    defaultParcelId = parcelUuid,
+                    defaultParcelName = "Coral Cove Beach",
+                    defaultRegionName = "Blake Sea",
+                    defaultLocalX = 128,
+                    defaultLocalY = 64,
+                    defaultLocalZ = 22,
+                    defaultSlurl = "https://maps.secondlife.com/secondlife/Blake%20Sea/128/64/22",
+                    onSave = { savedTenant = it },
+                    onDismiss = {},
+                    zoneId = ZoneOffset.UTC,
+                )
+            }
+        }
+
+        // Blank tenant name shows error banner and does not save
+        val _ = composeRule.onNodeWithTag("tenant_lease_editor_save").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("tenant_lease_editor_error_banner").performScrollTo().assertIsDisplayed()
+        assertNull(savedTenant)
+
+        // Filling tenant name and rent amount saves with prefilled parcel metadata
+        val _ = composeRule.onNodeWithTag("tenant_lease_editor_name").performScrollTo()
+        composeRule.onNodeWithTag("tenant_lease_editor_name").performTextInput("Owen Resident")
+        val _ = composeRule.onNodeWithTag("tenant_lease_editor_rent").performScrollTo()
+        composeRule.onNodeWithTag("tenant_lease_editor_rent").performTextInput("650")
+        val _ = composeRule.onNodeWithTag("tenant_lease_editor_prim_cap").performScrollTo()
+        composeRule.onNodeWithTag("tenant_lease_editor_prim_cap").performTextInput("400")
+        val _ = composeRule.onNodeWithTag("tenant_lease_editor_save").performClick()
+        composeRule.waitForIdle()
+
+        val saved = requireNotNull(savedTenant)
+        assertEquals("Owen Resident", saved.tenantName)
+        assertEquals(parcelUuid, saved.parcelId)
+        assertEquals("Coral Cove Beach", saved.parcelName)
+        assertEquals("Blake Sea", saved.regionName)
+        assertEquals(650, saved.rentAmountLinden)
+        assertEquals(400, saved.primCap)
     }
 
     @Test

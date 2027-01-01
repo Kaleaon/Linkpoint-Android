@@ -1075,4 +1075,76 @@ class VoiceForegroundServiceAndCallNotificationTest {
             steps,
         )
     }
+
+    @Test
+    fun `ViewerService clears incomingCallRinging on explicit accept sync and applies deferred mic promotion on dismiss`() {
+        val micFgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING or
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+
+        // Case 1: explicit clearIncomingCallRinging = true promotes microphone immediately and
+        // makes a subsequent delayed dismissIncomingCallNotification() a no-op.
+        val service1 = FakeIncomingCallViewerService()
+        service1.currentFgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING
+        ViewerService.isRunning = true
+        ViewerService.activeInstance = service1
+        assertTrue(ViewerService.showIncomingCallNotification(Notification()))
+        assertTrue(service1.incomingCallRinging)
+
+        assertTrue(
+            ViewerService.syncMediaAndVoice(
+                context = service1,
+                statusText = "Connected · Voice connecting",
+                voiceActive = true,
+                mediaActive = false,
+                nowPlaying = null,
+                foregroundEligible = true,
+                clearIncomingCallRinging = true,
+                voiceConnecting = true,
+                voiceCallLabel = "Caller",
+            ),
+        )
+        assertFalse(service1.incomingCallRinging)
+        assertEquals(micFgsType, service1.currentFgsType)
+        assertEquals(
+            ViewerService.NOTIFICATION_ID to micFgsType,
+            service1.foregroundCalls.last(),
+        )
+        val foregroundCallsAfterPromote = service1.foregroundCalls.size
+        assertFalse(ViewerService.dismissIncomingCallNotification())
+        assertEquals(foregroundCallsAfterPromote, service1.foregroundCalls.size)
+        assertEquals(micFgsType, service1.currentFgsType)
+
+        // Case 2: routine foregroundEligible sync while ringing preserves incomingCallRinging and
+        // records deferred microphone promotion so dismissIncomingCallNotification promotes microphone.
+        val service2 = FakeIncomingCallViewerService()
+        service2.currentFgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING
+        ViewerService.isRunning = true
+        ViewerService.activeInstance = service2
+        assertTrue(ViewerService.showIncomingCallNotification(Notification()))
+        assertTrue(service2.incomingCallRinging)
+
+        assertTrue(
+            ViewerService.syncMediaAndVoice(
+                context = service2,
+                statusText = "Connected · Voice active",
+                voiceActive = true,
+                mediaActive = false,
+                nowPlaying = null,
+                foregroundEligible = true,
+                clearIncomingCallRinging = false,
+                voiceCallLabel = "Spatial Voice",
+            ),
+        )
+        assertTrue(service2.incomingCallRinging)
+        assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING, service2.currentFgsType)
+
+        assertTrue(ViewerService.dismissIncomingCallNotification())
+        assertFalse(service2.incomingCallRinging)
+        assertEquals(1, service2.cancelIncomingCallCount)
+        assertEquals(micFgsType, service2.currentFgsType)
+        assertEquals(
+            ViewerService.NOTIFICATION_ID to micFgsType,
+            service2.foregroundCalls.last(),
+        )
+    }
 }

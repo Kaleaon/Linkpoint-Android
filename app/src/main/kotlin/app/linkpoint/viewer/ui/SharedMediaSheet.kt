@@ -64,6 +64,7 @@ import app.linkpoint.core.scene.ObjectMediaPlayback.MediaPlaybackState
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaPlugin
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.media.CastMediaSource
@@ -350,7 +351,7 @@ fun SharedMediaSheet(
         }
         if (!SharedMediaLogic.canOpenExternalUrl(activeUrl, isBlockedByGuard, domainFilterCheck)) return
         scope.launch {
-            runCatching {
+            runCatchingCancellable {
                 val intent = Intent(Intent.ACTION_VIEW, activeUrl.toUri()).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }

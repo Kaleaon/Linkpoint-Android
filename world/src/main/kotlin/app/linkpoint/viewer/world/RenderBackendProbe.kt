@@ -119,18 +119,21 @@ object RenderBackendProbe {
 
     /**
      * Resolve effective PBR material and terrain enablement from the persisted [userEnabled]
-     * preference, active render backend/API, and detected [vulkanCapability].
+     * preference, active render backend/API, detected [vulkanCapability], and [deviceTier].
      */
     fun resolveEffectivePbrEnabled(
         userEnabled: Boolean,
         vulkanCapability: VulkanCapabilityInfo,
         activeBackend: RenderEngineBackend = RenderEngineBackend.FILAMENT,
         activeFilamentApi: FilamentBackendApi = FilamentBackendApi.VULKAN,
-    ): Boolean = userEnabled && !isPbrAutoDisabledForVulkan(
-        vulkanCapability = vulkanCapability,
-        activeBackend = activeBackend,
-        activeFilamentApi = activeFilamentApi,
-    )
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+    ): Boolean = userEnabled &&
+        deviceTier != DeviceTier.CONSTRAINED &&
+        !isPbrAutoDisabledForVulkan(
+            vulkanCapability = vulkanCapability,
+            activeBackend = activeBackend,
+            activeFilamentApi = activeFilamentApi,
+        )
 
     /** Minimum Android API level (Android 11 / API 30) for automatic Vulkan backend selection. */
     const val MIN_VULKAN_AUTO_SDK_INT: Int = Build.VERSION_CODES.R

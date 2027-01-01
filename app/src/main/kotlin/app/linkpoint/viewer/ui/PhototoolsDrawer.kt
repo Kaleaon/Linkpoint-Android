@@ -30,14 +30,17 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.env.PhototoolsSkyPresets
 import app.linkpoint.core.env.Sky
+import app.linkpoint.core.env.SkyHyperlapsePreset
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRail
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.StudioBackdropMode
+import app.linkpoint.core.scene.TimelapseConfig
 import app.linkpoint.core.scene.TurnaroundCapture
 import app.linkpoint.core.scene.TurnaroundPreset
+import app.linkpoint.core.scene.VideoCaptureMode
 import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
@@ -252,6 +255,28 @@ fun PhototoolsDrawer(
     capturingTurnaround: Boolean = false,
     onCaptureTurnaround: () -> Unit = {},
     onCancelTurnaround: () -> Unit = {},
+    videoCaptureMode: VideoCaptureMode = VideoCaptureMode.VIDEO,
+    onSelectVideoCaptureMode: (VideoCaptureMode) -> Unit = {},
+    selectedTimelapseIntervalMs: Long = TimelapseConfig.DEFAULT_INTERVAL_MS,
+    onSelectTimelapseIntervalMs: (Long) -> Unit = {},
+    selectedTimelapseOutputFps: Int = TimelapseConfig.DEFAULT_OUTPUT_FPS,
+    onSelectTimelapseOutputFps: (Int) -> Unit = {},
+    dimScreenDuringTimelapse: Boolean = false,
+    onToggleDimScreenDuringTimelapse: (Boolean) -> Unit = {},
+    skyHyperlapseStartPreset: SkyHyperlapsePreset = SkyHyperlapsePreset.SUNSET,
+    onSelectSkyHyperlapseStartPreset: (SkyHyperlapsePreset) -> Unit = {},
+    skyHyperlapseEndPreset: SkyHyperlapsePreset = SkyHyperlapsePreset.MIDNIGHT,
+    onSelectSkyHyperlapseEndPreset: (SkyHyperlapsePreset) -> Unit = {},
+    skyHyperlapseDurationSeconds: Int = 10,
+    onSelectSkyHyperlapseDurationSeconds: (Int) -> Unit = {},
+    skyHyperlapseCustomStartAzimuthDeg: Float = SkyHyperlapsePreset.SUNSET.azimuthDeg,
+    onSkyHyperlapseCustomStartAzimuthChange: (Float) -> Unit = {},
+    skyHyperlapseCustomStartElevationDeg: Float = SkyHyperlapsePreset.SUNSET.elevationDeg,
+    onSkyHyperlapseCustomStartElevationChange: (Float) -> Unit = {},
+    skyHyperlapseCustomEndAzimuthDeg: Float = SkyHyperlapsePreset.MIDNIGHT.azimuthDeg,
+    onSkyHyperlapseCustomEndAzimuthChange: (Float) -> Unit = {},
+    skyHyperlapseCustomEndElevationDeg: Float = SkyHyperlapsePreset.MIDNIGHT.elevationDeg,
+    onSkyHyperlapseCustomEndElevationChange: (Float) -> Unit = {},
 ) {
     val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
     val persistedShowHudInSnapshot by host.showHudInSnapshot.collectAsStateWithLifecycle()
@@ -444,6 +469,7 @@ fun PhototoolsDrawer(
         bodySpacingOverride = 8.dp,
         embeddedInSheet = embeddedInSheet,
         playCloseSound = false,
+        stargateChevronIndex = effectiveTab.ordinal,
         footer = {
             Column(
                 modifier = Modifier
@@ -555,6 +581,9 @@ fun PhototoolsDrawer(
                             onDisarmReplayBuffer = onDisarmReplayBuffer,
                             onSaveReplayClip = onSaveReplayClip,
                             onHideHud = onHideHud,
+                            videoCaptureMode = videoCaptureMode,
+                            onSelectVideoCaptureMode = onSelectVideoCaptureMode,
+                            envLockedByRlva = envLockedByRlva,
                         )
                     }
 
@@ -698,6 +727,27 @@ fun PhototoolsDrawer(
                         },
                         expandedAccordions = expandedAccordions,
                         onToggleAccordion = onToggleAccordion,
+                        videoCaptureMode = videoCaptureMode,
+                        selectedTimelapseIntervalMs = selectedTimelapseIntervalMs,
+                        onSelectTimelapseIntervalMs = onSelectTimelapseIntervalMs,
+                        selectedTimelapseOutputFps = selectedTimelapseOutputFps,
+                        onSelectTimelapseOutputFps = onSelectTimelapseOutputFps,
+                        dimScreenDuringTimelapse = dimScreenDuringTimelapse,
+                        onToggleDimScreenDuringTimelapse = onToggleDimScreenDuringTimelapse,
+                        skyHyperlapseStartPreset = skyHyperlapseStartPreset,
+                        onSelectSkyHyperlapseStartPreset = onSelectSkyHyperlapseStartPreset,
+                        skyHyperlapseEndPreset = skyHyperlapseEndPreset,
+                        onSelectSkyHyperlapseEndPreset = onSelectSkyHyperlapseEndPreset,
+                        skyHyperlapseDurationSeconds = skyHyperlapseDurationSeconds,
+                        onSelectSkyHyperlapseDurationSeconds = onSelectSkyHyperlapseDurationSeconds,
+                        skyHyperlapseCustomStartAzimuthDeg = skyHyperlapseCustomStartAzimuthDeg,
+                        onSkyHyperlapseCustomStartAzimuthChange = onSkyHyperlapseCustomStartAzimuthChange,
+                        skyHyperlapseCustomStartElevationDeg = skyHyperlapseCustomStartElevationDeg,
+                        onSkyHyperlapseCustomStartElevationChange = onSkyHyperlapseCustomStartElevationChange,
+                        skyHyperlapseCustomEndAzimuthDeg = skyHyperlapseCustomEndAzimuthDeg,
+                        onSkyHyperlapseCustomEndAzimuthChange = onSkyHyperlapseCustomEndAzimuthChange,
+                        skyHyperlapseCustomEndElevationDeg = skyHyperlapseCustomEndElevationDeg,
+                        onSkyHyperlapseCustomEndElevationChange = onSkyHyperlapseCustomEndElevationChange,
                     )
                 }
 
