@@ -47,6 +47,22 @@ class PartialBatchUpdateItemPropertiesException(
     val failedIndices: Set<Int> = emptySet(),
 ) : Exception(firstError.message ?: "Partial batch item property update failure", firstError)
 
+/** Input entry for a batched folder deletion via [InventoryRepository.deleteFolders]. */
+data class FolderDeleteRequest(
+    val folderId: String,
+    val parentFolderId: String? = null,
+)
+
+/** Per-folder outcome of a batched folder deletion via [InventoryRepository.deleteFolders]. */
+data class FolderDeleteOutcome(
+    val folderId: String,
+    val deleted: Boolean,
+    val error: Throwable? = null,
+    val usedAis: Boolean = false,
+) {
+    val succeeded: Boolean get() = deleted && error == null
+}
+
 /** Snapshot of a folder's direct child subfolders and items used to reconcile AISv3 creation faults. */
 data class FolderReconciliationSnapshot(
     val folders: List<InventoryFolder> = emptyList(),
@@ -120,6 +136,12 @@ class InventoryRepository(
         data class AisSuccess(val result: AisMutationResult<Boolean>) : DeleteItemOutcome
         data object FallbackToUdp : DeleteItemOutcome
         data class PropagateError(val error: Throwable) : DeleteItemOutcome
+    }
+
+    private sealed interface DeleteFolderInternalOutcome {
+        data class AisSuccess(val deleted: Boolean) : DeleteFolderInternalOutcome
+        data object FallbackToUdp : DeleteFolderInternalOutcome
+        data class PropagateError(val error: Throwable) : DeleteFolderInternalOutcome
     }
 
     private sealed interface UpdateItemPropertiesOutcome {
@@ -297,6 +319,121 @@ class InventoryRepository(
                 }
             },
         )
+    }
+
+    /**
+     * Deletes multiple folders with bounded concurrency (default [maxConcurrency] = 6),
+     * honoring per-folder [mutationGate] checks, AISv3 recovery-probe gating, circuit-breaker
+     * fallback, and UDP fallback while preserving per-folder partial-failure outcomes.
+     */
+    suspend fun deleteFolders(
+        requests: List<FolderDeleteRequest>,
+        maxConcurrency: Int = DEFAULT_BATCH_CONCURRENCY,
+    ): List<FolderDeleteOutcome> {
+        if (requests.isEmpty()) return emptyList()
+        val concurrency = maxConcurrency.coerceAtLeast(1)
+        val outcomes = arrayOfNulls<DeleteFolderInternalOutcome>(requests.size)
+        val eligibleIndices = ArrayList<Int>(requests.size)
+
+        for (idx in requests.indices) {
+            try {
+                mutationGate.requireDeleteFolderAllowed(requests[idx].folderId)
+                eligibleIndices += idx
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                outcomes[idx] = DeleteFolderInternalOutcome.PropagateError(e)
+            }
+        }
+
+        if (eligibleIndices.isNotEmpty()) {
+            val initialPermit = tryAcquireAisPermit(AisOperation.DELETE_FOLDER)
+            if (initialPermit == null) {
+                for (idx in eligibleIndices) {
+                    outcomes[idx] = DeleteFolderInternalOutcome.FallbackToUdp
+                }
+            } else {
+                var startPos = 0
+                if (initialPermit.isProbe) {
+                    val firstIdx = eligibleIndices[0]
+                    outcomes[firstIdx] = executeSingleAisFolderDelete(
+                        ais = initialPermit.ais,
+                        folderId = requests[firstIdx].folderId,
+                        isProbe = true,
+                    )
+                    startPos = 1
+                }
+
+                if (startPos < eligibleIndices.size) {
+                    val nextPos = AtomicInteger(startPos)
+                    val workerCount = minOf(concurrency, eligibleIndices.size - startPos)
+                    coroutineScope {
+                        repeat(workerCount) {
+                            launch {
+                                while (true) {
+                                    ensureActive()
+                                    val pos = nextPos.getAndIncrement()
+                                    if (pos >= eligibleIndices.size) break
+                                    val idx = eligibleIndices[pos]
+                                    val permit = tryAcquireAisPermit(AisOperation.DELETE_FOLDER)
+                                    outcomes[idx] = if (permit == null) {
+                                        DeleteFolderInternalOutcome.FallbackToUdp
+                                    } else {
+                                        executeSingleAisFolderDelete(
+                                            ais = permit.ais,
+                                            folderId = requests[idx].folderId,
+                                            isProbe = permit.isProbe,
+                                        )
+                                    }
+                                    yield()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return List(requests.size) { idx ->
+            val req = requests[idx]
+            when (val outcome = outcomes[idx] ?: DeleteFolderInternalOutcome.FallbackToUdp) {
+                is DeleteFolderInternalOutcome.AisSuccess -> FolderDeleteOutcome(
+                    folderId = req.folderId,
+                    deleted = outcome.deleted,
+                    error = null,
+                    usedAis = true,
+                )
+
+                DeleteFolderInternalOutcome.FallbackToUdp -> try {
+                    val deleted = udpDataSource.deleteFolder(req.folderId)
+                    if (deleted && req.parentFolderId != null) {
+                        onUdpFolderMutated?.invoke(req.parentFolderId)
+                    }
+                    FolderDeleteOutcome(
+                        folderId = req.folderId,
+                        deleted = deleted,
+                        error = null,
+                        usedAis = false,
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    FolderDeleteOutcome(
+                        folderId = req.folderId,
+                        deleted = false,
+                        error = e,
+                        usedAis = false,
+                    )
+                }
+
+                is DeleteFolderInternalOutcome.PropagateError -> FolderDeleteOutcome(
+                    folderId = req.folderId,
+                    deleted = false,
+                    error = outcome.error,
+                    usedAis = false,
+                )
+            }
+        }
     }
 
     suspend fun purgeFolder(folderId: String): Boolean {
@@ -1198,6 +1335,50 @@ class InventoryRepository(
         )
     }
 
+    private suspend fun executeSingleAisFolderDelete(
+        ais: AisOperations,
+        folderId: String,
+        isProbe: Boolean,
+    ): DeleteFolderInternalOutcome = try {
+        val deleted = ais.deleteFolder(folderId)
+        recordAisSuccess(isProbe)
+        DeleteFolderInternalOutcome.AisSuccess(deleted)
+    } catch (e: CancellationException) {
+        releaseProbeOnCancel(isProbe)
+        throw e
+    } catch (e: Throwable) {
+        when (classifyError(e)) {
+            AisErrorKind.RESOURCE_ERROR -> {
+                recordReachableNonFault(isProbe)
+                if (e is AisHttpException && e.statusCode == 404) {
+                    DeleteFolderInternalOutcome.AisSuccess(true)
+                } else {
+                    DeleteFolderInternalOutcome.PropagateError(e)
+                }
+            }
+
+            AisErrorKind.UNSUPPORTED_OPERATION -> {
+                recordOperationUnsupported(AisOperation.DELETE_FOLDER, isProbe)
+                DeleteFolderInternalOutcome.FallbackToUdp
+            }
+
+            AisErrorKind.CAPABILITY_GONE -> {
+                recordCapabilityGone(isProbe)
+                DeleteFolderInternalOutcome.FallbackToUdp
+            }
+
+            AisErrorKind.SERVICE_FAULT -> {
+                recordServiceFault(isProbe)
+                DeleteFolderInternalOutcome.FallbackToUdp
+            }
+
+            AisErrorKind.PROPAGATE -> {
+                recordPropagatedError(e, isProbe)
+                DeleteFolderInternalOutcome.PropagateError(e)
+            }
+        }
+    }
+
     private suspend fun executeSingleAisDelete(
         ais: AisOperations,
         itemId: String,
@@ -1612,5 +1793,6 @@ class InventoryRepository(
     companion object {
         const val DEFAULT_FAILURE_THRESHOLD = 3
         const val DEFAULT_COOLDOWN_MS = 30_000L
+        const val DEFAULT_BATCH_CONCURRENCY = 6
     }
 }
