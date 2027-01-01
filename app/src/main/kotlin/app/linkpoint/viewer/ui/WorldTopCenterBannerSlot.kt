@@ -241,6 +241,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                                 activeDragGuide = active2dDragGuide,
                                 bannerBoundsDp = topBannerBoundsDp,
                             ),
+                            scrollable = topBannerMaxHeight == Dp.Unspecified,
                         )
                     }
 

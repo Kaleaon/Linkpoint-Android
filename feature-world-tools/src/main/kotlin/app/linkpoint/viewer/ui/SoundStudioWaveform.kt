@@ -504,6 +504,7 @@ internal fun SoundStudioAutoSplitCard(
 
             ThemedHorizontalDivider()
 
+            val lslToggleLabel = stringResource(FeatureWorldToolsR.string.upload_mic_studio_lsl_toggle_label)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -514,7 +515,7 @@ internal fun SoundStudioAutoSplitCard(
                     verticalArrangement = Arrangement.spacedBy(density.microSpacing),
                 ) {
                     Text(
-                        text = stringResource(FeatureWorldToolsR.string.upload_mic_studio_lsl_toggle_label),
+                        text = lslToggleLabel,
                         style = MaterialTheme.typography.bodyMedium,
                         color = cs.onSurface,
                     )
@@ -533,7 +534,9 @@ internal fun SoundStudioAutoSplitCard(
                     checked = includeLslScript,
                     onCheckedChange = onToggleIncludeLsl,
                     enabled = enabled,
-                    modifier = Modifier.testTag("mic_studio_lsl_toggle"),
+                    modifier = Modifier
+                        .semantics { contentDescription = lslToggleLabel }
+                        .testTag("mic_studio_lsl_toggle"),
                 )
             }
         }
