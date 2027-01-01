@@ -11,6 +11,7 @@ import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.UploadedAssetResult
+import app.linkpoint.core.rezFoliage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -277,6 +278,8 @@ class ViewerSessionStudioPlanAdapter(
     ): Result<List<MediaEntry?>> = session.updateObjectMedia(localId, faceEntries)
 
     override fun rezPrim(preset: PrimPreset, addFlags: Long): Vec3? = session.rezPrim(preset, addFlags)
+
+    override fun rezFoliage(pcode: Int, speciesId: Int?, addFlags: Long): Vec3? = session.rezFoliage(pcode = pcode, speciesId = speciesId, addFlags = addFlags)
 
     override fun inspectObject(localId: Long) = session.inspectObject(localId)
 
