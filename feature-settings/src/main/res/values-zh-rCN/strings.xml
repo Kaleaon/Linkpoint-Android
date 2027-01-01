@@ -840,6 +840,7 @@
     <string name="settings_gamepad_rumble_title">手柄震动</string>
     <string name="settings_graphics_adaptive_exposure_title">自适应曝光</string>
     <string name="settings_graphics_atmospheric_sky">大气 / 动态天空光照</string>
+    <string name="settings_graphics_avatar_differs_from_saved_preset">虚拟形象设置与预设“%1$s”不同。</string>
     <string name="settings_graphics_avatar_differs_from_tier">虚拟形象设置与 %1$s 档位不同。</string>
     <string name="settings_graphics_avatar_physics_label">虚拟形象物理</string>
     <string name="settings_graphics_avatar_physics_summary">虚拟形象物理穿戴物（胸部、腹部、臀部）的实时弹跳与晃动模拟。</string>

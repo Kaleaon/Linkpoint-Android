@@ -840,6 +840,7 @@
     <string name="settings_gamepad_rumble_title">اهتزاز وحدة التحكم</string>
     <string name="settings_graphics_adaptive_exposure_title">التعريض التكيفي</string>
     <string name="settings_graphics_atmospheric_sky">إضاءة السماء الجوية / الديناميكية</string>
+    <string name="settings_graphics_avatar_differs_from_saved_preset">تختلف إعدادات الأفاتار عن الإعداد المسبق %1$s.</string>
     <string name="settings_graphics_avatar_differs_from_tier">تختلف إعدادات الأفاتار عن مستوى %1$s.</string>
     <string name="settings_graphics_avatar_physics_label">فيزياء الأفاتار</string>
     <string name="settings_graphics_avatar_physics_summary">محاكاة الارتداد والتمايل الفوري لملحقات فيزياء الأفاتار (الصدر والبطن والأرداف).</string>

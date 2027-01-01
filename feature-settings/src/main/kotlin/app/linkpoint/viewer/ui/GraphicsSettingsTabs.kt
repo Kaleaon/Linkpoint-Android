@@ -66,6 +66,7 @@ import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.GraphicsPreset
+import app.linkpoint.viewer.world.GraphicsPresetApplyScope
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.SavedGraphicsPreset
@@ -87,6 +88,8 @@ internal fun GraphicsSavedPresetsSection(
     state: GraphicsSettingsState,
     savedPresets: List<SavedGraphicsPreset>,
     activeSavedPreset: SavedGraphicsPreset?,
+    presetApplyScope: GraphicsPresetApplyScope,
+    savedPresetAvatarDiffers: Boolean = false,
     panelAccent: Color,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -150,7 +153,7 @@ internal fun GraphicsSavedPresetsSection(
                             selected = isCurrent,
                             role = Role.RadioButton,
                             accent = panelAccent,
-                            onClick = { host.applyGraphicsSnapshot(preset.snapshot) },
+                            onClick = { host.applyGraphicsSnapshot(preset.snapshot, scope = presetApplyScope) },
                             modifier = Modifier.testTag("settings_saved_preset_${preset.name.lowercase().replace(' ', '_')}"),
                         )
                         ThemedIconButton(
@@ -169,6 +172,17 @@ internal fun GraphicsSavedPresetsSection(
                     }
                 }
             }
+        }
+        if (savedPresetAvatarDiffers && activeSavedPreset != null) {
+            Text(
+                text = stringResource(
+                    FeatureSettingsR.string.settings_graphics_avatar_differs_from_saved_preset,
+                    activeSavedPreset.name,
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("settings_graphics_saved_preset_avatar_differs_notice"),
+            )
         }
     }
 }
