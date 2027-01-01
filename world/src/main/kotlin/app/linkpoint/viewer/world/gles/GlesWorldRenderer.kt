@@ -39,6 +39,7 @@ import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.FoliageMeshGenerator
+import app.linkpoint.core.scene.FovLodSyncDebouncer
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.GriefGuardCoordinator
@@ -544,6 +545,17 @@ class GlesWorldRenderer(
                 forceSync = true
             }
         }
+
+    /** Mirror of Second Life's `IgnoreFOVZoomForLODs` (false = scale mesh LOD by camera FOV zoom). */
+    @Volatile override var ignoreFovZoomForLods: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                forceSync = true
+            }
+        }
+
+    internal val fovLodSyncDebouncer = FovLodSyncDebouncer()
 
     override var avatarPhysicsDetail: Float
         get() = avatarTracker.avatarPhysicsDetail

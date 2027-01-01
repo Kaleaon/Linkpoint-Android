@@ -818,6 +818,7 @@
     <string name="social_profile_delete_pick_title">删除精选？</string>
     <string name="social_profile_err_fl_photo_uuid">请输入有效的现实照片 UUID 或留空。</string>
     <string name="social_profile_err_sl_portrait_uuid">请输入有效的 SL 头像 UUID 或留空。</string>
+    <string name="social_profile_error_offer_calling_card">无法发送名片</string>
     <string name="social_profile_error_save_notes">无法保存备注。</string>
     <string name="social_profile_error_save_profile">无法保存个人资料。</string>
     <string name="social_profile_error_send_friend_request">无法发送好友请求。</string>
@@ -867,6 +868,7 @@
     <string name="social_profile_no_description">（无描述）</string>
     <string name="social_profile_notes_private_hint">保存在网格上的私人备注（仅自己可见）</string>
     <string name="social_profile_notes_unsaved">有未保存的更改 · 仅自己可见</string>
+    <string name="social_profile_offer_calling_card">发送名片</string>
     <string name="social_profile_pick_detail_failed">无法加载 %1$s 的详情。</string>
     <string name="social_profile_pick_loading_details">正在加载精选详情…</string>
     <string name="social_profile_pick_tap_to_inspect">轻触查看位置</string>
@@ -888,6 +890,7 @@
         <item quantity="other">%1$d 个共同群组</item>
     </plurals>
     <string name="social_profile_status_blocked_resident">已屏蔽 %1$s。</string>
+    <string name="social_profile_status_calling_card_offered">已向 %1$s 发送名片</string>
     <string name="social_profile_status_deleted_classified">已删除分类广告。</string>
     <string name="social_profile_status_deleted_pick">已删除精选地点。</string>
     <string name="social_profile_status_saved">个人资料已保存到网格。</string>

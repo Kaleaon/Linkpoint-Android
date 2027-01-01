@@ -1,6 +1,8 @@
 package app.linkpoint.core.scene
 
+import kotlin.math.PI
 import kotlin.math.round
+import kotlin.math.tan
 
 /**
  * Mesh level-of-detail selection, ported from the official viewer (design §6,
@@ -8,22 +10,21 @@ import kotlin.math.round
  *
  * The viewer picks the LOD from the apparent angle: `LLVOVolume::calcLOD()`
  * (`llvovolume.cpp:~1525-1670`) computes `tan_angle = (lod_factor*radius)/distance`,
- * rounds it to 0.01 (`ll_round(tan_angle, 0.01f)`), and `getDetailFromTan()`
- * (`LLVolumeLODGroup`, `indra/llmath/llvolumemgr.cpp:328`) maps it through the
- * thresholds `{0.03, 0.06, 0.24, 3.0}` — 0 = lowest for tan ≤ 0.03, 1 ≤ 0.06,
- * 2 ≤ 0.24, else 3 = highest. `RenderVolumeLODFactor` defaults to 1.0
- * (`settings.xml:10285-10294`, clamped ≥ 0.01 in `llappviewer.cpp:570`; the
- * MAX_LOD_FACTOR upper clamp was not pinned, so this port clamps only the
- * lower bound). **No hysteresis**: the same thresholds apply both directions;
- * a level change applies as soon as the detail changes.
+ * scales it by the camera FOV zoom factor `tan(DEFAULT_FOV/2) / tan(fov/2)`
+ * (unless `IgnoreFOVZoomForLODs` is enabled, in which case callers pass
+ * [CameraRig.DEFAULT_FOV_DEGREES]), rounds it to 0.01 (`ll_round(tan_angle, 0.01f)`),
+ * and `getDetailFromTan()` (`LLVolumeLODGroup`, `indra/llmath/llvolumemgr.cpp:328`)
+ * maps it through the thresholds `{0.03, 0.06, 0.24, 3.0}` — 0 = lowest for
+ * tan ≤ 0.03, 1 ≤ 0.06, 2 ≤ 0.24, else 3 = highest. `RenderVolumeLODFactor`
+ * defaults to 1.0 (`settings.xml:10285-10294`, clamped ≥ 0.01 in
+ * `llappviewer.cpp:570`; the MAX_LOD_FACTOR upper clamp was not pinned, so this
+ * port clamps only the lower bound).
  *
  * Deliberately NOT modelled here (all recorded in the design §6 treatment):
  * the viewer's `sDistanceFactor` / `rampDist` squared-scale / `F_PI/3`
- * distance shaping (values unpinned, no trunk camera model yet), the FOV
- * factor (`DEFAULT_FIELD_OF_VIEW / getDefaultFOV()` unless
- * `IgnoreFOVZoomForLODs`), HUD volumes forcing detail 3, and rigged volumes
- * using the avatar's distance + dynamic-box radius. The resolver is the
- * tan/threshold core; callers supply the distance and radius.
+ * distance shaping, HUD volumes forcing detail 3, and rigged volumes using the
+ * avatar's distance + dynamic-box radius. The resolver is the tan/threshold
+ * core; callers supply the distance, radius, and active FOV.
  */
 object MeshLod {
     /** `LLVolumeLODGroup::getDetailFromTan()` thresholds (`llvolumemgr.cpp:328`). */
@@ -37,6 +38,33 @@ object MeshLod {
 
     /** Hysteresis band fraction (10%) applied around threshold crossings when [currentDetail] is known. */
     const val HYSTERESIS_MARGIN = 0.10f
+
+    /** Lower clamp on the camera FOV zoom multiplier (prevents ultra-wide FOV from collapsing all LODs). */
+    const val MIN_FOV_ZOOM_MULTIPLIER = 0.5f
+
+    /** Upper clamp on the camera FOV zoom multiplier (prevents extreme telephoto from forcing every object to high_lod). */
+    const val MAX_FOV_ZOOM_MULTIPLIER = 4.0f
+
+    private val DEFAULT_HALF_FOV_TAN = tan((CameraRig.DEFAULT_FOV_DEGREES.toDouble() * 0.5) * PI / 180.0)
+
+    /**
+     * Apparent-size zoom multiplier for [fovDegrees] relative to [CameraRig.DEFAULT_FOV_DEGREES]
+     * (`60°`): `tan(DEFAULT_FOV / 2) / tan(clampedFov / 2)`, clamped to
+     * `[MIN_FOV_ZOOM_MULTIPLIER, MAX_FOV_ZOOM_MULTIPLIER]` (`0.5x..4.0x`).
+     *
+     * Returns exact `1.0f` for [CameraRig.DEFAULT_FOV_DEGREES] or non-finite inputs.
+     */
+    fun fovZoomMultiplier(fovDegrees: Float): Float {
+        if (!fovDegrees.isFinite()) return 1.0f
+        val clampedFov = fovDegrees.coerceIn(CameraRig.MIN_FOV_DEGREES, CameraRig.MAX_FOV_DEGREES)
+        if (clampedFov == CameraRig.DEFAULT_FOV_DEGREES) return 1.0f
+        val halfFovRad = (clampedFov.toDouble() * 0.5) * PI / 180.0
+        val tanHalfFov = tan(halfFovRad)
+        if (!tanHalfFov.isFinite() || tanHalfFov <= 0.0) return 1.0f
+        return (DEFAULT_HALF_FOV_TAN / tanHalfFov)
+            .toFloat()
+            .coerceIn(MIN_FOV_ZOOM_MULTIPLIER, MAX_FOV_ZOOM_MULTIPLIER)
+    }
 
     /** LOD header keys in `LlMesh` order, indexed by viewer detail (0 = lowest). */
     val LOD_NAMES = listOf("lowest_lod", "low_lod", "medium_lod", "high_lod")
@@ -96,11 +124,17 @@ object MeshLod {
         radius: Float,
         lodFactor: Float = DEFAULT_LOD_FACTOR,
         currentDetail: Int? = null,
+        fovDegrees: Float = CameraRig.DEFAULT_FOV_DEGREES,
     ): Int {
         if (distance <= 0f || distance.isNaN()) return 3
         if (radius <= 0f || radius.isNaN()) return 0
         val factor = maxOf(lodFactor, MIN_LOD_FACTOR)
-        val rawTan = factor * radius / distance
+        val zoomMultiplier = fovZoomMultiplier(fovDegrees)
+        val rawTan = if (zoomMultiplier == 1.0f) {
+            factor * radius / distance
+        } else {
+            factor * zoomMultiplier * radius / distance
+        }
         // ll_round(tan_angle, 0.01f): round to the nearest hundredth first —
         // the rounding moves the effective boundaries (e.g. tan 0.0345 rounds
         // to 0.03, so detail 0 holds a little past the raw 0.03 threshold).
@@ -138,5 +172,6 @@ object MeshLod {
         radius: Float,
         lodFactor: Float = DEFAULT_LOD_FACTOR,
         currentLod: String? = null,
-    ): String = lodName(selectDetail(distance, radius, lodFactor, detailFromName(currentLod)))
+        fovDegrees: Float = CameraRig.DEFAULT_FOV_DEGREES,
+    ): String = lodName(selectDetail(distance, radius, lodFactor, detailFromName(currentLod), fovDegrees))
 }

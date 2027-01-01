@@ -70,7 +70,7 @@ class TestViewerHostAppTeardownTest {
         assertNotNull(decoded)
         AppLocaleController.applyAppLocaleAndRefresh(context = app, languageTag = "fr")
 
-        McpRuntime.updateStatus(McpRuntimeStatus.Failed(McpRuntimeFailureReason.ServerStartFailed("vh failure")))
+        McpRuntime.updateStatus(McpRuntimeStatus.Failed(McpRuntimeFailureReason.ServerStartFailed))
         McpRuntime.updateRelayState(
             McpRelayConnectionState(
                 active = true,

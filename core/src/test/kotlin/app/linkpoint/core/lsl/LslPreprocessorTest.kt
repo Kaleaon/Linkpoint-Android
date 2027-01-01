@@ -291,8 +291,13 @@ class LslPreprocessorTest {
 
         assertFalse(result.hasErrors)
         assertFalse(result.preprocessedCode.contains("switch"))
-        assertTrue(result.preprocessedCode.contains("if (gState == 0)"))
-        assertTrue(result.preprocessedCode.contains("else if ((gState) == (1) || (gState) == (2))"))
+        assertTrue(result.preprocessedCode.contains("list __lsl_sw_val_0 = [(gState)];"))
+        assertTrue(result.preprocessedCode.contains("if (llListFindList(__lsl_sw_val_0, [(0)]) != -1)"))
+        assertTrue(
+            result.preprocessedCode.contains(
+                "else if (llListFindList(__lsl_sw_val_0, [(1)]) != -1 || llListFindList(__lsl_sw_val_0, [(2)]) != -1)",
+            ),
+        )
         assertTrue(result.preprocessedCode.contains("else {"))
     }
 
@@ -317,11 +322,12 @@ class LslPreprocessorTest {
         )
 
         assertFalse(result.hasErrors)
+        assertTrue(result.preprocessedCode.contains("list lazy_list_get(list L, integer i)"))
         assertTrue(result.preprocessedCode.contains("list lazy_list_set(list L, integer i, list v)"))
         assertTrue(result.preprocessedCode.contains("gItems = lazy_list_set(gItems, 1, [\"updated\"]);"))
         assertTrue(result.preprocessedCode.contains("string s = llList2String(gItems, 1);"))
         assertTrue(result.preprocessedCode.contains("integer n = llList2Integer(gItems, 0);"))
-        assertTrue(result.preprocessedCode.contains("list sub = llList2List(gItems, 0, 0);"))
+        assertTrue(result.preprocessedCode.contains("list sub = lazy_list_get(gItems, 0);"))
     }
 
     @Test
@@ -688,5 +694,206 @@ class LslPreprocessorTest {
                 switchResult.errors.any { it.code == expectedCode },
             )
         }
+    }
+
+    @Test
+    fun `function-like macro calls expand with quoted strings and inline block comments while preserving literals`() = runTest {
+        val source = """
+            #define SAY(msg) llSay(0, msg)
+            #define ADD(a, b) ((a) + (b))
+            #define SECRET 999
+            default {
+                state_entry() {
+                    SAY("hello");
+                    SAY("hello, \"world\" /* SECRET */");
+                    integer x = ADD(1, /* SECRET, ) */ 2);
+                    string untouched = "SAY(\"no\") SECRET";
+                    // SAY("commented") SECRET
+                    /* SAY("block") SECRET */
+                }
+            }
+        """.trimIndent()
+
+        val result = LslPreprocessor.preprocess(
+            source = source,
+            config = LslPreprocessorConfig(enabled = true),
+            context = fixedContext,
+        )
+
+        assertFalse("Unexpected errors: ${result.errors}", result.hasErrors)
+        assertTrue(result.preprocessedCode.contains("llSay(0, \"hello\");"))
+        assertTrue(result.preprocessedCode.contains("llSay(0, \"hello, \\\"world\\\" /* SECRET */\");"))
+        assertTrue(result.preprocessedCode.contains("integer x = ((1) + (/* SECRET, ) */ 2));"))
+        assertTrue(result.preprocessedCode.contains("string untouched = \"SAY(\\\"no\\\") SECRET\";"))
+        assertTrue(result.preprocessedCode.contains("// SAY(\"commented\") SECRET"))
+        assertTrue(result.preprocessedCode.contains("/* SAY(\"block\") SECRET */"))
+    }
+
+    @Test
+    fun `if expressions short-circuit logical and ternary branches without division or modulo by zero`() = runTest {
+        val source = """
+            #define N 0
+            #if N != 0 && 10 / N > 1
+            integer BAD_AND = 1;
+            #else
+            integer GOOD_AND = 1;
+            #endif
+            #if N == 0 || 10 % N == 0
+            integer GOOD_OR = 1;
+            #else
+            integer BAD_OR = 1;
+            #endif
+            #if (N != 0 ? (10 / N) : 5) == 5
+            integer GOOD_TERNARY_FALSE = 1;
+            #endif
+            #if (N == 0 ? 7 : (10 % N)) == 7
+            integer GOOD_TERNARY_TRUE = 1;
+            #endif
+            default { state_entry() {} }
+        """.trimIndent()
+
+        val result = LslPreprocessor.preprocess(
+            source = source,
+            config = LslPreprocessorConfig(enabled = true),
+            context = fixedContext,
+        )
+
+        assertFalse("Unexpected errors: ${result.errors}", result.hasErrors)
+        assertFalse(result.preprocessedCode.contains("BAD_AND"))
+        assertTrue(result.preprocessedCode.contains("integer GOOD_AND = 1;"))
+        assertTrue(result.preprocessedCode.contains("integer GOOD_OR = 1;"))
+        assertFalse(result.preprocessedCode.contains("BAD_OR"))
+        assertTrue(result.preprocessedCode.contains("integer GOOD_TERNARY_FALSE = 1;"))
+        assertTrue(result.preprocessedCode.contains("integer GOOD_TERNARY_TRUE = 1;"))
+
+        // Skipped branch still validates syntax
+        val syntaxErr = LslPreprocessor.preprocess(
+            source = "#if 0 && (1 + 2\n#endif\ndefault { state_entry() {} }",
+            config = LslPreprocessorConfig(enabled = true),
+            context = fixedContext,
+        )
+        assertTrue(syntaxErr.errors.any { it.code == LslPreprocessorDiagnosticCode.IF_EXPR_MISSING_CLOSING_PAREN })
+    }
+
+    @Test
+    fun `nested fallthrough switches emit unique labels and bindings without collisions`() = runTest {
+        val source = """
+            default {
+                state_entry() {
+                    switch (outer) {
+                        case 0:
+                            switch (inner) {
+                                case 10:
+                                    llSay(0, "inner10");
+                                case 11:
+                                    llSay(0, "inner11");
+                                    break;
+                            }
+                        case 1:
+                            llSay(0, "outer1");
+                            break;
+                    }
+                }
+            }
+        """.trimIndent()
+
+        val result = LslPreprocessor.preprocess(
+            source = source,
+            config = LslPreprocessorConfig(enabled = true, switchStatementEnabled = true),
+            context = fixedContext,
+        )
+
+        assertFalse("Unexpected errors: ${result.errors}", result.hasErrors)
+        assertTrue(result.preprocessedCode.contains("list __lsl_sw_val_0 = [(outer)];"))
+        assertTrue(result.preprocessedCode.contains("list __lsl_sw_val_1 = [(inner)];"))
+        assertTrue(result.preprocessedCode.contains("@__lsl_sw_0_0;"))
+        assertTrue(result.preprocessedCode.contains("@__lsl_sw_end_0;"))
+        assertTrue(result.preprocessedCode.contains("@__lsl_sw_1_0;"))
+        assertTrue(result.preprocessedCode.contains("@__lsl_sw_end_1;"))
+        assertEquals(1, Regex("@__lsl_sw_0_0;").findAll(result.preprocessedCode).count())
+        assertEquals(1, Regex("@__lsl_sw_end_0;").findAll(result.preprocessedCode).count())
+        assertEquals(1, Regex("@__lsl_sw_1_0;").findAll(result.preprocessedCode).count())
+        assertEquals(1, Regex("@__lsl_sw_end_1;").findAll(result.preprocessedCode).count())
+    }
+
+    @Test
+    fun `switch lowering binds expression once preserves precedence handles comments early breaks and inner loops`() = runTest {
+        val source = """
+            default {
+                state_entry() {
+                    switch (nextVal() & 1) {
+                        case 0:
+                            work();break;
+                        case 1:
+                            if (abortNow) break;
+                            while (i < 5) {
+                                if (i == 3) break;
+                                i++;
+                            }
+                            llSay(0, "done");
+                            break; // trailing comment
+                        default:
+                            break;
+                    }
+                }
+            }
+        """.trimIndent()
+
+        val result = LslPreprocessor.preprocess(
+            source = source,
+            config = LslPreprocessorConfig(enabled = true, switchStatementEnabled = true),
+            context = fixedContext,
+        )
+
+        assertFalse("Unexpected errors: ${result.errors}", result.hasErrors)
+        // switchExpr evaluated exactly once and parenthesized
+        assertEquals(1, Regex("nextVal\\(\\) & 1").findAll(result.preprocessedCode).count())
+        assertTrue(result.preprocessedCode.contains("list __lsl_sw_val_0 = [(nextVal() & 1)];"))
+        assertTrue(result.preprocessedCode.contains("if (llListFindList(__lsl_sw_val_0, [(0)]) != -1)"))
+        assertTrue(result.preprocessedCode.contains("else if (llListFindList(__lsl_sw_val_0, [(1)]) != -1)"))
+        // Adjacent semicolon preserved in work();break;
+        assertTrue(result.preprocessedCode.contains("work();"))
+        // Early conditional break rewritten to jump __lsl_sw_end_0; and end label emitted
+        assertTrue(result.preprocessedCode.contains("if (abortNow) jump __lsl_sw_end_0;"))
+        assertTrue(result.preprocessedCode.contains("@__lsl_sw_end_0;"))
+        // Inner loop break preserved untouched
+        assertTrue(result.preprocessedCode.contains("if (i == 3) break;"))
+        // Trailing break with comment stripped cleanly without leaving raw break;
+        assertTrue(result.preprocessedCode.contains("// trailing comment"))
+        assertEquals(1, Regex("""\bbreak\s*;""").findAll(result.preprocessedCode).count())
+    }
+
+    @Test
+    fun `lazy list lowering evaluates index once and accepts whitespace before brackets and newlines before equals`() = runTest {
+        val source = """
+            list gItems = ["a", "b", "c"];
+            default {
+                state_entry() {
+                    integer i = 0;
+                    list first = gItems [i++];
+                    list second = (list) gItems [i++];
+                    string label = (string) gItems [i++];
+                    gItems [0]
+                        = gItems [1];
+                }
+            }
+        """.trimIndent()
+
+        val result = LslPreprocessor.preprocess(
+            source = source,
+            config = LslPreprocessorConfig(enabled = true, lazyListsEnabled = true),
+            context = fixedContext,
+        )
+
+        assertFalse("Unexpected errors: ${result.errors}", result.hasErrors)
+        // Helper injected exactly once at top level (not inside nested expressions)
+        assertEquals(1, Regex("""list lazy_list_get\(list L, integer i\)""").findAll(result.preprocessedCode).count())
+        assertEquals(1, Regex("""list lazy_list_set\(list L, integer i, list v\)""").findAll(result.preprocessedCode).count())
+        assertTrue(result.preprocessedCode.contains("list first = lazy_list_get(gItems, i++);"))
+        assertTrue(result.preprocessedCode.contains("list second = lazy_list_get(gItems, i++);"))
+        assertTrue(result.preprocessedCode.contains("string label = llList2String(gItems, i++);"))
+        assertTrue(result.preprocessedCode.contains("gItems = lazy_list_set(gItems, 0, [lazy_list_get(gItems, 1)]);"))
+        // Ensure no double-evaluation llList2List(gItems, i++, i++)
+        assertFalse(result.preprocessedCode.contains("llList2List(gItems, i++, i++)"))
     }
 }

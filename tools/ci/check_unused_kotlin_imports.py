@@ -18,6 +18,7 @@ Gradle/Spotless tasks run, flagging unused single-symbol imports while ignoring:
 from __future__ import annotations
 
 import argparse
+from collections.abc import Sequence
 from dataclasses import dataclass
 import re
 import sys
@@ -534,34 +535,109 @@ def find_unused_import_violations(source: str, repo_rel_path: str) -> list[str]:
     return violations
 
 
+def prune_unused_imports(source: str) -> tuple[str, list[ImportEntry]]:
+    """Remove unused (or exact-duplicate) import lines from *source*.
+
+    Preserves original line endings and trailing newline behavior.
+    Returns ``(updated_source, removed_entries)``.
+    """
+    unused = find_unused_imports(source)
+    if not unused:
+        return source, []
+
+    unused_lines = {entry.line for entry in unused}
+    kept_lines = [
+        raw_line
+        for line_no, raw_line in enumerate(source.splitlines(keepends=True), start=1)
+        if line_no not in unused_lines
+    ]
+    return "".join(kept_lines), unused
+
+
+def _resolve_target_kt_files(repo_root: Path, files: Sequence[Path] | None) -> list[Path]:
+    """Return sorted Kotlin files to inspect (either explicit *files* or all discovered roots)."""
+    if files:
+        resolved_files: list[Path] = []
+        seen: set[Path] = set()
+        for raw_path in files:
+            candidate = raw_path if raw_path.is_absolute() else (repo_root / raw_path)
+            resolved = candidate.resolve()
+            if (
+                resolved in seen
+                or not resolved.is_file()
+                or resolved.suffix != ".kt"
+                or resolved.name.startswith("GeneratedCanonical")
+            ):
+                continue
+            seen.add(resolved)
+            resolved_files.append(resolved)
+        resolved_files.sort(key=lambda p: p.as_posix())
+        return resolved_files
+
+    kt_files: list[Path] = []
+    for source_root in discover_kotlin_source_roots(repo_root):
+        root_dir = repo_root / source_root.rel_path
+        if not root_dir.is_dir():
+            continue
+        kt_files.extend(
+            sorted(
+                (p for p in root_dir.rglob("*.kt") if p.is_file() and not p.name.startswith("GeneratedCanonical")),
+                key=lambda p: p.relative_to(repo_root).as_posix(),
+            )
+        )
+    return kt_files
+
+
+def _display_rel_path(path: Path, repo_root: Path) -> str:
+    try:
+        return path.relative_to(repo_root).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def check_files(
+    repo_root: Path,
+    files: Sequence[Path] | None = None,
+    *,
+    fix: bool = False,
+) -> tuple[list[str], int, int]:
+    """Check (and optionally prune) unused imports across *files* or all discovered roots.
+
+    Returns ``(violations, files_scanned, imports_removed)``.
+    When *fix* is True, unused import lines are removed in-place and ``violations`` is empty
+    for all successfully pruned imports.
+    """
+    violations: list[str] = []
+    files_scanned = 0
+    imports_removed = 0
+
+    for kt_file in _resolve_target_kt_files(repo_root, files):
+        files_scanned += 1
+        rel_path = _display_rel_path(kt_file, repo_root)
+        source = kt_file.read_text(encoding="utf-8")
+        if fix:
+            updated, removed = prune_unused_imports(source)
+            if removed:
+                kt_file.write_text(updated, encoding="utf-8")
+                imports_removed += len(removed)
+        else:
+            violations.extend(find_unused_import_violations(source, rel_path))
+
+    return violations, files_scanned, imports_removed
+
+
 def check_repo(repo_root: Path) -> tuple[list[str], int]:
     """Scan all discovered Kotlin source roots (production and test) under *repo_root*.
 
     Returns (violations, files_scanned).
     """
-    violations: list[str] = []
-    files_scanned = 0
-
-    for source_root in discover_kotlin_source_roots(repo_root):
-        root_dir = repo_root / source_root.rel_path
-        if not root_dir.is_dir():
-            continue
-        kt_files = sorted(
-            (p for p in root_dir.rglob("*.kt") if p.is_file() and not p.name.startswith("GeneratedCanonical")),
-            key=lambda p: p.relative_to(repo_root).as_posix(),
-        )
-        for kt_file in kt_files:
-            files_scanned += 1
-            rel_path = kt_file.relative_to(repo_root).as_posix()
-            source = kt_file.read_text(encoding="utf-8")
-            violations.extend(find_unused_import_violations(source, rel_path))
-
+    violations, files_scanned, _ = check_files(repo_root, files=None, fix=False)
     return violations, files_scanned
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Detect unused imports in Kotlin source files (production and test roots)."
+        description="Detect (and optionally prune) unused imports in Kotlin source files."
     )
     parser.add_argument(
         "--repo-root",
@@ -569,10 +645,32 @@ def main(argv: list[str] | None = None) -> int:
         default=Path(__file__).resolve().parents[2],
         help="Repository root directory.",
     )
+    parser.add_argument(
+        "--fix",
+        action="store_true",
+        help="Prune unused import lines in-place instead of only reporting them.",
+    )
+    parser.add_argument(
+        "files",
+        nargs="*",
+        type=Path,
+        help="Optional Kotlin file paths to scope checking/fixing (relative to --repo-root or absolute).",
+    )
     args = parser.parse_args(argv)
     repo_root = args.repo_root.resolve()
 
-    violations, files_scanned = check_repo(repo_root)
+    violations, files_scanned, imports_removed = check_files(
+        repo_root,
+        files=args.files or None,
+        fix=args.fix,
+    )
+    if args.fix:
+        print(
+            f"[check_unused_kotlin_imports] Fixed: removed {imports_removed} unused import(s) "
+            f"across {files_scanned} Kotlin file(s)."
+        )
+        return 0
+
     if violations:
         for err in violations:
             sys.stderr.write(f"check_unused_kotlin_imports error: {err}\n")
