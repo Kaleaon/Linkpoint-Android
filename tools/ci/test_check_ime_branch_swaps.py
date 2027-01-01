@@ -873,6 +873,173 @@ fun GuardedPostureSheet(
         )
         self.assertEqual(findings, [])
 
+    def test_detects_generic_content_slot_swaps_on_is_compact_is_constrained_and_stack_predicates(
+        self,
+    ) -> None:
+        source = """
+package app.linkpoint.viewer.ui.components
+
+@Composable
+fun GenericAdaptiveContainers(
+    isCompact: Boolean,
+    effectiveMetrics: PaneMetrics,
+    stackControls: Boolean,
+    content: @Composable (Modifier) -> Unit,
+) {
+    if (!isCompact) {
+        Row { content(Modifier.weight(1f)) }
+    } else {
+        Column { content(Modifier.fillMaxWidth()) }
+    }
+
+    if (effectiveMetrics.isConstrained) {
+        Box(modifier = Modifier.fillMaxSize()) { content(Modifier) }
+    } else {
+        content(Modifier)
+    }
+
+    if (stackControls) {
+        Column { content(Modifier.fillMaxWidth()) }
+    } else {
+        Row { content(Modifier.weight(1f)) }
+    }
+}
+"""
+        findings = checker.analyze_kotlin_source(
+            source, "viewer-ui-components/src/main/kotlin/GenericAdaptiveContainers.kt"
+        )
+        self.assertEqual(len(findings), 3)
+        self.assertEqual([f.reason for f in findings], ["content-slot-swap"] * 3)
+        self.assertEqual(
+            [f.condition for f in findings],
+            ["!isCompact", "effectiveMetrics.isConstrained", "stackControls"],
+        )
+
+    def test_allows_guarded_generic_content_slot_and_single_tree_modifiers(self) -> None:
+        source = """
+package app.linkpoint.viewer.ui.components
+
+@Composable
+fun SafeAdaptiveContainers(
+    isCompact: Boolean,
+    effectiveMetrics: PaneMetrics,
+    stackControls: Boolean,
+    modifier: Modifier,
+    content: @Composable (Modifier) -> Unit,
+) {
+    val currentContent = rememberUpdatedState(content)
+    val movableSlot = remember {
+        movableContentOf<Modifier> { slotMod -> currentContent.value(slotMod) }
+    }
+    if (!isCompact) {
+        Row { movableSlot(Modifier.weight(1f)) }
+    } else {
+        Column { movableSlot(Modifier.fillMaxWidth()) }
+    }
+
+    Box(modifier = if (effectiveMetrics.isConstrained) modifier else Modifier) {
+        content(Modifier)
+    }
+
+    val spacing = if (stackControls) 4.dp else 12.dp
+    Row(horizontalArrangement = Arrangement.spacedBy(spacing)) {
+        Text("Read-only badge")
+    }
+}
+"""
+        findings = checker.analyze_kotlin_source(
+            source, "viewer-ui-components/src/main/kotlin/SafeAdaptiveContainers.kt"
+        )
+        self.assertEqual(findings, [])
+
+    def test_detects_themed_search_and_inline_text_field_branch_swaps_and_local_lambdas(
+        self,
+    ) -> None:
+        source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun SearchAndInlineForms(
+    stackSearchControls: Boolean,
+    isCompact: Boolean,
+    query: String,
+    onQueryChange: (String) -> Unit,
+) {
+    val searchFieldBlock: @Composable (Modifier) -> Unit = { fieldModifier ->
+        ThemedSearchTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            modifier = fieldModifier,
+        )
+    }
+    if (stackSearchControls) {
+        Column {
+            searchFieldBlock(Modifier.fillMaxWidth())
+            SearchButton()
+        }
+    } else {
+        Row {
+            searchFieldBlock(Modifier.weight(1f))
+            SearchButton()
+        }
+    }
+
+    if (isCompact) {
+        Column {
+            LinkpointInlineTextField(value = query, onValueChange = onQueryChange)
+        }
+    } else {
+        Row {
+            LinkpointInlineTextField(value = query, onValueChange = onQueryChange)
+        }
+    }
+}
+"""
+        findings = checker.analyze_kotlin_source(
+            source, "feature-social/src/main/kotlin/SearchAndInlineForms.kt"
+        )
+        self.assertEqual(len(findings), 2)
+        self.assertEqual([f.reason for f in findings], ["duplicated-text-input"] * 2)
+        self.assertIn("searchFieldBlock", findings[0].format_diagnostic())
+        self.assertIn("LinkpointInlineTextField", findings[1].format_diagnostic())
+
+    def test_allows_movable_reflow_row_or_column_for_search_and_inline_text_fields(self) -> None:
+        source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun SafeSearchAndInlineForms(
+    stackSearchControls: Boolean,
+    isCompact: Boolean,
+    query: String,
+    onQueryChange: (String) -> Unit,
+) {
+    val searchFieldBlock: @Composable (Modifier) -> Unit = { fieldModifier ->
+        ThemedSearchTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            modifier = fieldModifier,
+        )
+    }
+    MovableReflowRowOrColumn(
+        useRow = !stackSearchControls,
+        primaryContent = searchFieldBlock,
+        secondaryContent = { btnMod -> SearchButton(btnMod) },
+    )
+    MovableReflowRowOrColumn(
+        useRow = !isCompact,
+        primaryContent = { mod ->
+            LinkpointInlineTextField(value = query, onValueChange = onQueryChange, modifier = mod)
+        },
+        secondaryContent = { btnMod -> SubmitButton(btnMod) },
+    )
+}
+"""
+        findings = checker.analyze_kotlin_source(
+            source, "feature-social/src/main/kotlin/SafeSearchAndInlineForms.kt"
+        )
+        self.assertEqual(findings, [])
+
     def test_live_repository_passes_baseline(self) -> None:
         errors, findings = checker.check_ime_branch_swaps(REPO_ROOT)
         self.assertEqual(errors, [], f"Live repo guardrail failed: {errors}")

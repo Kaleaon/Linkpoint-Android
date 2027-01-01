@@ -76,6 +76,7 @@ import app.linkpoint.core.scene.PoseRetargetOptions
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.CameraPermissionReason
 import app.linkpoint.viewer.ui.CameraXLensFallbackPolicy
@@ -559,7 +560,7 @@ fun PoseCaptureDialog(
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(
                             stringResource(
                                 if (isRecording) {
@@ -826,7 +827,7 @@ fun PoseCaptureDialog(
                                 ),
                                 labelStyle = MaterialTheme.typography.bodySmall,
                                 labelColor = MaterialTheme.colorScheme.onSurface,
-                                contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: LinkpointLoadingLayout.Inline embedded inside dialog column
+                                contentPadding = PaddingValues(),
                                 modifier = Modifier.testTag("poser_capture_processing_indicator"),
                             )
                         }
@@ -861,7 +862,7 @@ fun PoseCaptureDialog(
                                     .testTag("poser_capture_live_camera_button"),
                             ) {
                                 Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                 Text(stringResource(R.string.world_poser_capture_camera_live))
                             }
                             ThemedButton(
@@ -880,7 +881,7 @@ fun PoseCaptureDialog(
                                     .testTag("poser_capture_pick_photo_button"),
                             ) {
                                 Icon(LinkpointIcons.Media.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                 Text(stringResource(R.string.world_poser_capture_pick_photo))
                             }
                         }
@@ -940,7 +941,7 @@ private fun CaptureModeAndCameraRow(
                 .testTag("poser_capture_camera_switch_button"),
         ) {
             Icon(LinkpointIcons.Media.CameraSwitch, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
             Text(
                 stringResource(
                     if (useFrontCamera) {

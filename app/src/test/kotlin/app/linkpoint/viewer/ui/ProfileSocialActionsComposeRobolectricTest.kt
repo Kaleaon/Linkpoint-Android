@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -597,5 +601,122 @@ class ProfileSocialActionsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("profile_friend_right_map_$residentId").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("profile_friend_right_modify_$residentId").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("profile_remove_friend_btn").assertIsNotEnabled()
+    }
+
+    @Test
+    fun profileFriendControlsDisplaysReceivedRightsAcrossBitmasksDisconnectedAndLiveUpdates() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        configureConnectedSession(
+            app.host.session,
+            friends = listOf(
+                Friend(
+                    id = residentId,
+                    name = "Aria Resident",
+                    online = true,
+                    rightsGiven = FriendRights.ONLINE,
+                    rightsHas = 0,
+                ),
+            ),
+            connectionState = ConnectionState.DISCONNECTED,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ProfileExtrasDialog(
+                    host = app.host,
+                    id = residentId,
+                    name = "Aria Resident",
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("profile_friend_controls_btn").performClick()
+        composeRule.waitForIdle()
+
+        // Disconnected: outgoing switches disabled, received badges stay visible as cached read-only state.
+        val _ = composeRule.onNodeWithTag("profile_friend_right_online_$residentId").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("profile_friend_rights_received_$residentId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("profile_friend_rights_received_none_$residentId")
+            .assertIsDisplayed()
+            .assertTextContains("No permissions granted")
+
+        val onlineBadge = composeRule.onNodeWithTag("profile_friend_right_has_online_$residentId")
+        val mapBadge = composeRule.onNodeWithTag("profile_friend_right_has_map_$residentId")
+        val modifyBadge = composeRule.onNodeWithTag("profile_friend_right_has_modify_$residentId")
+
+        val _ = onlineBadge.assertIsDisplayed().assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Not granted to you"),
+        )
+        val _ = mapBadge.assertIsDisplayed().assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Not granted to you"),
+        )
+        val _ = modifyBadge.assertIsDisplayed().assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Not granted to you"),
+        )
+        assertFalse(
+            "Profile received online badge must be non-interactive",
+            SemanticsActions.OnClick in onlineBadge.fetchSemanticsNode().config,
+        )
+        assertFalse(
+            "Profile received map badge must be non-interactive",
+            SemanticsActions.OnClick in mapBadge.fetchSemanticsNode().config,
+        )
+        assertFalse(
+            "Profile received modify badge must be non-interactive",
+            SemanticsActions.OnClick in modifyBadge.fetchSemanticsNode().config,
+        )
+
+        // Live update to partial received rights (ONLINE | MODIFY).
+        seedFriends(
+            app.host.session,
+            listOf(
+                Friend(
+                    id = residentId,
+                    name = "Aria Resident",
+                    online = true,
+                    rightsGiven = FriendRights.ONLINE,
+                    rightsHas = FriendRights.ONLINE or FriendRights.MODIFY,
+                ),
+            ),
+        )
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("profile_friend_rights_received_none_$residentId").assertDoesNotExist()
+        val _ = onlineBadge.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Granted to you"),
+        )
+        val _ = mapBadge.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Not granted to you"),
+        )
+        val _ = modifyBadge.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Granted to you"),
+        )
+
+        // Live update to full received rights (ONLINE | MAP | MODIFY).
+        seedFriends(
+            app.host.session,
+            listOf(
+                Friend(
+                    id = residentId,
+                    name = "Aria Resident",
+                    online = true,
+                    rightsGiven = FriendRights.ONLINE,
+                    rightsHas = FriendRights.ONLINE or FriendRights.MAP or FriendRights.MODIFY,
+                ),
+            ),
+        )
+        composeRule.waitForIdle()
+
+        val _ = onlineBadge.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Granted to you"),
+        )
+        val _ = mapBadge.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Granted to you"),
+        )
+        val _ = modifyBadge.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Granted to you"),
+        )
     }
 }

@@ -234,14 +234,12 @@ fun ThemedScreenHeader(
             val rowModifier = if (isCompact) {
                 Modifier
                     .fillMaxWidth()
-                    .then(if (applySafeTopBarPadding) Modifier.safeTopBarPadding() else Modifier)
                     .then(contentModifier)
                     .heightIn(min = compactMinHeight, max = compactMaxHeight)
                     .then(if (resolvedPadding != null) Modifier.padding(resolvedPadding) else Modifier)
             } else {
                 Modifier
                     .fillMaxWidth()
-                    .then(if (applySafeTopBarPadding) Modifier.safeTopBarPadding() else Modifier)
                     .heightIn(min = minHeight)
                     .then(contentModifier)
                     .then(if (resolvedPadding != null) Modifier.padding(resolvedPadding) else Modifier)
@@ -300,7 +298,7 @@ fun ThemedScreenHeader(
 
                 val showSubtitleInline = !isCompact &&
                     !subtitle.isNullOrBlank() &&
-                    !(showHeadDecorators && resolvedStyle.headStyle == HeadStyle.TITLEBAR)
+                    !(showHeadDecorators && (resolvedStyle.headStyle == HeadStyle.TITLEBAR || resolvedStyle.headStyle == HeadStyle.RULE))
 
                 Column(
                     modifier = Modifier
@@ -372,11 +370,20 @@ fun ThemedScreenHeader(
         }
 
         val renderInnerColumn: @Composable () -> Unit = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                if (showHeadDecorators && resolvedStyle.showTopRule) {
-                    ThemedScreenHeaderTopRule(
-                        color = resolvedStyle.dividerColor,
-                        thickness = resolvedStyle.dividerThickness,
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (applySafeTopBarPadding) Modifier.safeTopBarPadding() else Modifier),
+            ) {
+                if (!isCompact && showHeadDecorators && resolvedStyle.showTopRule) {
+                    ArtDecoRuleHeaderDivider(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("themed_screen_header_rule_top_bar"),
+                        metallic = lp.metallic,
+                        fallbackAccent = cs.primary,
+                        showSteppedTicks = true,
+                        surfaceBackground = resolvedStyle.opaqueReferenceBackground,
                     )
                 }
 
@@ -386,6 +393,46 @@ fun ThemedScreenHeader(
                     }
                 } else {
                     renderRow()
+                }
+
+                // Art Deco RULE renders subtitle centered and uppercase below the header row.
+                if (!isCompact && !subtitle.isNullOrBlank() && showHeadDecorators && resolvedStyle.headStyle == HeadStyle.RULE) {
+                    val resolvedSubtitleMaxLines = subtitleMaxLines.coerceAtLeast(1)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = densityTokens.screenPadding,
+                                end = densityTokens.screenPadding,
+                                top = 2.dp,
+                                bottom = densityTokens.compactSpacing,
+                            )
+                            .testTag("themed_screen_header_rule_subtitle_row"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = subtitle.uppercase(),
+                            modifier = Modifier
+                                .then(
+                                    if (subtitleMaxWidth != Dp.Unspecified) {
+                                        Modifier.widthIn(max = subtitleMaxWidth)
+                                    } else {
+                                        Modifier.fillMaxWidth()
+                                    },
+                                )
+                                .then(if (subtitleTestTag != null) Modifier.testTag(subtitleTestTag) else Modifier),
+                            style = effectiveSubtitleStyle,
+                            color = effectiveSubtitleColor,
+                            fontWeight = subtitleFontWeightOverride,
+                            textAlign = TextAlign.Center,
+                            maxLines = resolvedSubtitleMaxLines,
+                            overflow = if (resolvedSubtitleMaxLines == 1) {
+                                TextOverflow.Ellipsis
+                            } else {
+                                TextOverflow.Clip
+                            },
+                        )
+                    }
                 }
 
                 // Retro TITLEBAR renders subtitle as a recessed strip below the accent titlebar.
@@ -486,22 +533,6 @@ private fun ThemedScreenHeaderTitleText(
         textAlign = textAlign,
         modifier = headingModifier,
     )
-}
-
-@Composable
-private fun ThemedScreenHeaderTopRule(
-    color: Color,
-    thickness: Dp,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("themed_screen_header_rule_top_bar"),
-    ) {
-        ThemedHorizontalDivider(thickness = thickness, color = color)
-        Spacer(Modifier.height(2.dp))
-        ThemedHorizontalDivider(thickness = (thickness * 0.5f).coerceAtLeast(1.dp), color = color)
-    }
 }
 
 @Composable
