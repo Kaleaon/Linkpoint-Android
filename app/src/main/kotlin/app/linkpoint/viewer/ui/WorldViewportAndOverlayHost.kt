@@ -440,7 +440,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
             )
         }
         WorldTheaterAndSnapshotOverlays()
-        if (dimScreenDuringTimelapse && !timelapseDimScreenDismissed) {
+        if (timelapseDimScreenActive) {
             val videoState by renderer.videoRecordingState.collectAsStateWithLifecycle()
             if (videoState.isRecording && videoState.isTimelapseMode) {
                 TimelapseDimScreenOverlay(

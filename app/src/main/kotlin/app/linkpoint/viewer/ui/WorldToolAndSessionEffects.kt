@@ -462,6 +462,10 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
     )
     LaunchedEffect(renderer) {
         renderer.videoRecordingState.collect { snapshot ->
+            val timelapseActive = snapshot.isRecording && snapshot.isTimelapseMode
+            if (isTimelapseRecordingActive != timelapseActive) {
+                isTimelapseRecordingActive = timelapseActive
+            }
             if (!snapshot.isRecording && !snapshot.isBusy) {
                 if (skyHyperlapseRestoreState != null) {
                     restoreSkyHyperlapseEnvironment()
@@ -474,6 +478,7 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
     }
     DisposableEffect(renderer) {
         onDispose {
+            isTimelapseRecordingActive = false
             if (skyHyperlapseRestoreState != null) {
                 restoreSkyHyperlapseEnvironment()
             }
