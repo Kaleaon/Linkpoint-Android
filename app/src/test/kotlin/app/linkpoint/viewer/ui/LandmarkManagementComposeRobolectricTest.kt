@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
@@ -37,6 +38,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.core.tools.SlurlDestination
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -874,6 +876,187 @@ class LandmarkManagementComposeRobolectricTest {
         assertFalse(
             "Checking Library landmark mutability must leave InventoryState.itemById uninitialized",
             inv.isItemByIdInitialized(),
+        )
+    }
+
+    @Test
+    fun landmarkDialogsHostDeleteShowsTrashOrPermanentPromptAndRespectsCallerTestTags() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val item = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = UUID.randomUUID(),
+            name = "Ahern Plaza",
+            assetType = ViewerSession.FT_LANDMARK,
+            invType = ViewerSession.FT_LANDMARK,
+            description = "Central hub",
+            assetId = UUID.randomUUID(),
+        )
+        val state = LandmarkDialogsState().apply {
+            landmarkToDelete = item to item
+        }
+        var hasTrashFolder by mutableStateOf(false)
+        var tags by mutableStateOf(LandmarkDialogTestTags.Map)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LandmarkDialogsHost(
+                    host = host,
+                    state = state,
+                    isConnected = true,
+                    hasTrashFolder = hasTrashFolder,
+                    disconnectedMsg = "Disconnected",
+                    testTags = tags,
+                    onStatus = { _, _ -> },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val permanentMsg = app.getString(R.string.world_places_delete_landmark_permanent_message, item.name)
+        val trashMsg = app.getString(R.string.world_places_delete_landmark_message, item.name)
+
+        // Map caller without Trash folder shows permanent-deletion prompt and map_* tags.
+        val _ = composeRule.onNodeWithText(permanentMsg).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("map_delete_landmark_confirm")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("map_delete_landmark_dismiss")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+
+        // Places caller with Trash folder shows move-to-Trash prompt and places_* tags.
+        hasTrashFolder = true
+        tags = LandmarkDialogTestTags.Places
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText(trashMsg).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("places_delete_landmark_confirm")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("places_delete_landmark_dismiss")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun landmarkDialogsHostCreateClampsInputsAndRespectsCallerTestTags() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val state = LandmarkDialogsState()
+        val overLongName = "N".repeat(PlacesUiLogic.MAX_LANDMARK_NAME_LENGTH + 20)
+        val overLongDesc = "D".repeat(PlacesUiLogic.MAX_LANDMARK_DESCRIPTION_LENGTH + 20)
+        state.openCreate(
+            name = overLongName,
+            description = overLongDesc,
+            pinToFavorites = true,
+        )
+        assertEquals(PlacesUiLogic.MAX_LANDMARK_NAME_LENGTH, state.createNameInput.length)
+        assertEquals(PlacesUiLogic.MAX_LANDMARK_DESCRIPTION_LENGTH, state.createDescriptionInput.length)
+
+        var tags by mutableStateOf(LandmarkDialogTestTags.Map)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LandmarkDialogsHost(
+                    host = host,
+                    state = state,
+                    isConnected = true,
+                    hasTrashFolder = true,
+                    disconnectedMsg = "Disconnected",
+                    testTags = tags,
+                    onStatus = { _, _ -> },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Map caller renders map_bookmark_* tags and clamps live text entry.
+        val _ = composeRule.onNodeWithTag("map_bookmark_dialog").assertIsDisplayed()
+        val mapNameField = composeRule.onNodeWithTag("map_bookmark_name_input")
+        val mapDescField = composeRule.onNodeWithTag("map_bookmark_description_input")
+        val _ = composeRule.onNodeWithTag("map_bookmark_pin_switch").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("map_bookmark_save_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+
+        mapNameField.performTextClearance()
+        mapNameField.performTextInput("A".repeat(PlacesUiLogic.MAX_LANDMARK_NAME_LENGTH + 15))
+        mapDescField.performTextClearance()
+        mapDescField.performTextInput("B".repeat(PlacesUiLogic.MAX_LANDMARK_DESCRIPTION_LENGTH + 15))
+        composeRule.waitForIdle()
+
+        assertEquals(PlacesUiLogic.MAX_LANDMARK_NAME_LENGTH, state.createNameInput.length)
+        assertEquals(PlacesUiLogic.MAX_LANDMARK_DESCRIPTION_LENGTH, state.createDescriptionInput.length)
+
+        // Places caller renders places_create_landmark_* tags.
+        tags = LandmarkDialogTestTags.Places
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("places_create_landmark_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("places_create_landmark_name_input").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("places_create_landmark_description_input").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("places_create_landmark_pin_switch").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("places_create_landmark_save_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun landmarkDialogsHostDeleteWithoutTrashFolderDoesNotThrowNoTrashError() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val rootId = UUID.randomUUID()
+        val landmarksFolderId = UUID.randomUUID()
+        val item = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = landmarksFolderId,
+            name = "Ahern Plaza",
+            assetType = ViewerSession.FT_LANDMARK,
+            invType = ViewerSession.FT_LANDMARK,
+            description = "Central hub",
+            assetId = UUID.randomUUID(),
+        )
+        val invWithoutTrash = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                landmarksFolderId to InventoryFolder(landmarksFolderId, rootId, "Landmarks", 3, 1),
+            ),
+            items = mapOf(landmarksFolderId to listOf(item)),
+            loaded = setOf(rootId, landmarksFolderId),
+        )
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(host.session, "_inventory", invWithoutTrash)
+        assertEquals(null, host.session.trashFolderId())
+
+        val state = LandmarkDialogsState().apply {
+            landmarkToDelete = item to item
+        }
+        val statuses = mutableListOf<Pair<Boolean, String>>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                LandmarkDialogsHost(
+                    host = host,
+                    state = state,
+                    isConnected = true,
+                    hasTrashFolder = false,
+                    disconnectedMsg = "Disconnected",
+                    testTags = LandmarkDialogTestTags.Map,
+                    onStatus = { isError, msg -> statuses += isError to msg },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("map_delete_landmark_confirm").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(null, state.landmarkToDelete)
+        assertFalse(
+            "Delete without a Trash folder must fall back to removeInventoryItemAsync instead of failing with no Trash folder: $statuses",
+            statuses.any { (_, msg) -> msg.contains("no Trash folder", ignoreCase = true) },
         )
     }
 

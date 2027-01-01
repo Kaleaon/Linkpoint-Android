@@ -7,6 +7,7 @@ import app.linkpoint.core.inventory.LinkBulkProgress
 import app.linkpoint.core.inventory.LinkReplacementBatch
 import app.linkpoint.core.inventory.MarketplaceListing
 import app.linkpoint.core.inventory.MarketplaceListingsState
+import app.linkpoint.core.inventory.MarketplaceValidationReport
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.inventory.ParsedNotecard
@@ -37,6 +38,15 @@ interface ViewerSessionInventoryApi {
     /** Live progress of the throttled background inventory folder crawler. */
     val inventoryCrawlProgress: StateFlow<InventoryCrawlProgress>
     val inventory: StateFlow<InventoryState>
+
+    /** Reactive item count inside the resident's `Received Items` system folder (`typeDefault == 50`). */
+    val receivedItemsCount: StateFlow<Int>
+
+    /**
+     * Monotonic revision counter advanced only when a [ViewerSessionSocialApi.knownNames] entry
+     * belonging to a creator UUID referenced by a loaded inventory item changes.
+     */
+    val inventoryCreatorNamesRevision: StateFlow<Long>
 
     /** Reactive Second Life Marketplace Direct Delivery merchant status and listings snapshot. */
     val marketplaceListings: StateFlow<MarketplaceListingsState>
@@ -110,6 +120,16 @@ interface ViewerSessionInventoryApi {
         listingFolderId: UUID,
         versionFolderId: UUID? = null,
     ): MarketplaceListing
+    suspend fun createMarketplaceListing(
+        listingFolderId: UUID,
+        versionFolderId: UUID? = null,
+        title: String? = null,
+    ): MarketplaceListing
+    suspend fun disassociateMarketplaceListing(listingId: Int)
+    suspend fun validateMarketplaceListingFolder(
+        listingFolderId: UUID,
+        versionFolderId: UUID? = null,
+    ): MarketplaceValidationReport
     fun setActiveInventoryPath(folderIds: Collection<UUID>)
     fun setActiveInventoryPath(paneId: String, folderIds: Collection<UUID>)
     fun clearActiveInventoryPath(paneId: String)
@@ -298,6 +318,10 @@ interface ViewerSessionInventoryApi {
         recipientName: String = "",
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): BulkInventoryResult
+    suspend fun deliverGiftBundleAsync(
+        request: GiftBundleDeliveryRequest,
+        onProgress: (GiftBundleDeliveryProgress) -> Unit = {},
+    ): GiftBundleDeliveryResult
     suspend fun restoreInventoryTargetsBulkAsync(
         folderIds: List<UUID>,
         itemIds: List<UUID>,

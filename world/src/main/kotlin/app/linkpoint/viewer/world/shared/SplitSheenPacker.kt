@@ -1,7 +1,10 @@
 package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.image.TextureBlockCompressor
 import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TextureOps
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.TextureTransform
@@ -12,23 +15,25 @@ import java.util.UUID
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
-import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Shader channel-mask constants for `uSheenChannelMask` in GLES ES 3.0 extended PBR shaders:
- * bit 0 (`1f`) = sRGB RGB -> `sheenColor`, bit 1 (`2f`) = linear A -> `sheenRoughness`.
+ * Shader channel-mask constants for `uSheenChannelMask` in `pbr_lit_ext_channels.glsl`:
+ * bit 0 (`1f`) = sRGB RGB -> `material.sheenColor`, bit 1 (`2f`) = linear A -> `material.sheenRoughness`.
  */
 object SheenChannelMask {
     const val NONE: Float = 0f
-    const val COLOR: Float = 1f
-    const val ROUGHNESS: Float = 2f
-    const val COLOR_AND_ROUGHNESS: Float = 3f
+    const val SHEEN_COLOR: Float = 1f
+    const val COLOR: Float = SHEEN_COLOR
+    const val SHEEN_ROUGHNESS: Float = 2f
+    const val ROUGHNESS: Float = SHEEN_ROUGHNESS
+    const val SHEEN_COLOR_AND_ROUGHNESS: Float = 3f
+    const val COLOR_AND_ROUGHNESS: Float = SHEEN_COLOR_AND_ROUGHNESS
 }
 
 /**
- * Cache key for a CPU-composited `RGBA8` split `KHR_materials_sheen`
+ * Cache key for a CPU-composited `RGBA8` (`TextureUsage.SRGB_COLOR`) split `KHR_materials_sheen`
  * (`sheenColorTexture` sRGB RGB + `sheenRoughnessTexture` linear A) texture pair.
  */
 data class SplitSheenKey(
@@ -43,26 +48,31 @@ data class SplitSheenKey(
 fun SplitSheenKey.hasDisallowedTextureId(): Boolean = isDisallowedSplitSpecularTextureId(sheenColorTextureId) ||
     isDisallowedSplitSpecularTextureId(sheenRoughnessTextureId)
 
+/** True when this split-sheen entry depends on [sourceId] in either texture slot. */
+fun SplitSheenKey.referencesSourceTexture(sourceId: UUID): Boolean = sheenColorTextureId == sourceId || sheenRoughnessTextureId == sourceId
+
+/** True when either source texture in this key is a synthetic Local Texture UUID. */
+fun SplitSheenKey.referencesLocalTexture(): Boolean = LocalTextureRegistry.isLocalTextureId(sheenColorTextureId) ||
+    LocalTextureRegistry.isLocalTextureId(sheenRoughnessTextureId)
+
 /** A repeating packed tile is valid for arbitrary UVs only when its baked transforms repeat at unit intervals. */
+internal fun canPackSplitSheenTransforms(
+    sheenColor: TextureTransform,
+    sheenRoughness: TextureTransform,
+): Boolean = sheenColor == sheenRoughness ||
+    (isUnitPeriodicTransform(sheenColor) && isUnitPeriodicTransform(sheenRoughness))
+
 internal fun canPackSheenTransforms(
     color: TextureTransform,
     roughness: TextureTransform,
-): Boolean = color == roughness || (isSheenUnitPeriodicTransform(color) && isSheenUnitPeriodicTransform(roughness))
+): Boolean = canPackSplitSheenTransforms(color, roughness)
 
-private fun isSheenUnitPeriodicTransform(transform: TextureTransform): Boolean = transform.rotation == 0f &&
-    transform.offsetU.isFinite() &&
-    transform.offsetV.isFinite() &&
-    transform.scaleU.isFinite() &&
-    transform.scaleV.isFinite() &&
-    transform.scaleU.toDouble() == floor(transform.scaleU.toDouble()) &&
-    transform.scaleV.toDouble() == floor(transform.scaleV.toDouble())
-
-internal fun SplitSheenKey.hasUnsupportedTransforms(): Boolean = !canPackSheenTransforms(sheenColorTransform, sheenRoughnessTransform)
+internal fun SplitSheenKey.hasUnsupportedTransforms(): Boolean = !canPackSplitSheenTransforms(sheenColorTransform, sheenRoughnessTransform)
 
 /**
- * Output of [packSplitSheenRgba]: a bottom-up `RGBA8` [TextureData] whose RGB channels come from
- * `sheenColorTexture` (sRGB byte space) and whose A channel comes from `sheenRoughnessTexture`
- * (linear byte space).
+ * Output of [packSplitSheenRgba]: a bottom-up `RGBA8` (`TextureUsage.SRGB_COLOR`) [TextureData]
+ * whose RGB channels come from `sheenColorTexture` (sRGB byte space) and whose alpha channel comes
+ * from `sheenRoughnessTexture` (linear byte space).
  */
 data class PackedSheenResult(
     val data: TextureData,
@@ -72,19 +82,29 @@ data class PackedSheenResult(
 )
 
 /**
- * Result of resolving the active sheen texture, UV transform, and shader channel mask for a face
- * on GLES ES 3.0 extended PBR shaders.
+ * Result of resolving the active sheen texture, UV transform, color-space flag, and shader channel
+ * mask for a face.
+ *
+ * - When only one slot is populated or both slots share the same UUID and UV transform, binds the
+ *   source texture directly on a zero-copy fast path with no CPU compositing.
+ * - When both slots are populated with distinct UUIDs or distinct unit-periodic UV transforms,
+ *   binds the cached packed `RGBA8` texture when ready (`mask = 3f`, `usesSrgb = true`), or falls
+ *   back progressively to whichever source texture is already resident (`1f` sRGB color or `2f`
+ *   linear roughness) while signaling [needsPacking].
+ * - When distinct non-periodic UV transforms (rotated or fractional scales) cannot safely bake
+ *   into a single repeating tile, rejects packing and keeps the primary sheen color map (`mask = 1f`).
  */
 data class ProgressiveSheenSelection<T>(
     val texture: T?,
     val transform: TextureTransform,
     val channelMask: Float,
+    val usesSrgb: Boolean,
     val usingPackedRgba: Boolean,
     val needsPacking: Boolean,
 )
 
 /**
- * Pure-Kotlin progressive sheen selection for GLES ES 3.0 extended PBR shaders.
+ * Pure-Kotlin progressive sheen selection shared by `WorldRenderer` and Offline Build Studio.
  */
 fun <T> resolveProgressiveSheen(
     sheenColorTextureId: UUID?,
@@ -97,38 +117,41 @@ fun <T> resolveProgressiveSheen(
     packedTransform: TextureTransform?,
 ): ProgressiveSheenSelection<T> {
     val hasColor = sheenColorTextureId != null
-    val hasRough = sheenRoughnessTextureId != null
-    if (!hasColor && !hasRough) {
+    val hasRoughness = sheenRoughnessTextureId != null
+    if (!hasColor && !hasRoughness) {
         return ProgressiveSheenSelection(
             texture = null,
             transform = TextureTransform(),
             channelMask = SheenChannelMask.NONE,
+            usesSrgb = false,
             usingPackedRgba = false,
             needsPacking = false,
         )
     }
-    if (hasColor && !hasRough) {
+    if (hasColor && !hasRoughness) {
         return ProgressiveSheenSelection(
             texture = sheenColorTexture,
             transform = sheenColorTransform,
             channelMask = if (sheenColorTexture != null) {
-                SheenChannelMask.COLOR
+                SheenChannelMask.SHEEN_COLOR
             } else {
                 SheenChannelMask.NONE
             },
+            usesSrgb = true,
             usingPackedRgba = false,
             needsPacking = false,
         )
     }
-    if (!hasColor && hasRough) {
+    if (!hasColor && hasRoughness) {
         return ProgressiveSheenSelection(
             texture = sheenRoughnessTexture,
             transform = sheenRoughnessTransform,
             channelMask = if (sheenRoughnessTexture != null) {
-                SheenChannelMask.ROUGHNESS
+                SheenChannelMask.SHEEN_ROUGHNESS
             } else {
                 SheenChannelMask.NONE
             },
+            usesSrgb = false,
             usingPackedRgba = false,
             needsPacking = false,
         )
@@ -139,20 +162,22 @@ fun <T> resolveProgressiveSheen(
             texture = shared,
             transform = sheenColorTransform,
             channelMask = if (shared != null) {
-                SheenChannelMask.COLOR_AND_ROUGHNESS
+                SheenChannelMask.SHEEN_COLOR_AND_ROUGHNESS
             } else {
                 SheenChannelMask.NONE
             },
+            usesSrgb = true,
             usingPackedRgba = false,
             needsPacking = false,
         )
     }
-    val canPack = canPackSheenTransforms(sheenColorTransform, sheenRoughnessTransform)
+    val canPack = canPackSplitSheenTransforms(sheenColorTransform, sheenRoughnessTransform)
     return when {
         canPack && packedTexture != null -> ProgressiveSheenSelection(
             texture = packedTexture,
             transform = packedTransform ?: TextureTransform(),
-            channelMask = SheenChannelMask.COLOR_AND_ROUGHNESS,
+            channelMask = SheenChannelMask.SHEEN_COLOR_AND_ROUGHNESS,
+            usesSrgb = true,
             usingPackedRgba = true,
             needsPacking = false,
         )
@@ -160,7 +185,8 @@ fun <T> resolveProgressiveSheen(
         sheenColorTexture != null -> ProgressiveSheenSelection(
             texture = sheenColorTexture,
             transform = sheenColorTransform,
-            channelMask = SheenChannelMask.COLOR,
+            channelMask = SheenChannelMask.SHEEN_COLOR,
+            usesSrgb = true,
             usingPackedRgba = false,
             needsPacking = canPack,
         )
@@ -168,7 +194,8 @@ fun <T> resolveProgressiveSheen(
         sheenRoughnessTexture != null -> ProgressiveSheenSelection(
             texture = sheenRoughnessTexture,
             transform = sheenRoughnessTransform,
-            channelMask = SheenChannelMask.ROUGHNESS,
+            channelMask = SheenChannelMask.SHEEN_ROUGHNESS,
+            usesSrgb = false,
             usingPackedRgba = false,
             needsPacking = canPack,
         )
@@ -177,6 +204,7 @@ fun <T> resolveProgressiveSheen(
             texture = null,
             transform = TextureTransform(),
             channelMask = SheenChannelMask.NONE,
+            usesSrgb = true,
             usingPackedRgba = false,
             needsPacking = canPack,
         )
@@ -187,8 +215,9 @@ fun <T> resolveProgressiveSheen(
  * Pure-Kotlin CPU compositor for split `KHR_materials_sheen` (`sheenColorTexture` sRGB RGB +
  * `sheenRoughnessTexture` linear A) textures.
  *
- * Packs sRGB RGB from [sheenColorData] and linear A from [sheenRoughnessData] into a single
- * bottom-up `RGBA8` [TextureData] with an sRGB-aware RGB + linear-A box-filter mip chain.
+ * Packs sRGB RGB from [sheenColorData] and linear alpha from [sheenRoughnessData] into a single
+ * bottom-up `RGBA8` [TextureData] (`TextureUsage.SRGB_COLOR`) with an sRGB-correct mip chain built
+ * via [TextureOps.buildSrgbMipChain].
  */
 fun packSplitSheenRgba(
     sheenColorData: TextureData,
@@ -197,20 +226,24 @@ fun packSplitSheenRgba(
     sheenRoughnessTransform: TextureTransform = TextureTransform(),
     maxDimension: Int = 1024,
     generateMipChain: Boolean = true,
+    targetPixelFormat: TexturePixelFormat = TexturePixelFormat.RGBA8,
+    blockCompressor: TextureBlockCompressor? = null,
 ): PackedSheenResult? {
-    if (!canPackSheenTransforms(sheenColorTransform, sheenRoughnessTransform)) return null
-    if (sheenColorData.pixelFormat != TexturePixelFormat.RGBA8 ||
-        sheenRoughnessData.pixelFormat != TexturePixelFormat.RGBA8
-    ) {
+    val colorData = sheenColorData
+    val roughnessData = sheenRoughnessData
+    val colorTransform = sheenColorTransform
+    val roughnessTransform = sheenRoughnessTransform
+    if (!canPackSplitSheenTransforms(colorTransform, roughnessTransform)) return null
+    if (colorData.pixelFormat != TexturePixelFormat.RGBA8 || roughnessData.pixelFormat != TexturePixelFormat.RGBA8) {
         return null
     }
-    val cw = sheenColorData.width
-    val ch = sheenColorData.height
-    val rw = sheenRoughnessData.width
-    val rh = sheenRoughnessData.height
+    val cw = colorData.width
+    val ch = colorData.height
+    val rw = roughnessData.width
+    val rh = roughnessData.height
     if (cw <= 0 || ch <= 0 || rw <= 0 || rh <= 0) return null
-    val colorSrc = sheenColorData.levels.firstOrNull() ?: return null
-    val roughSrc = sheenRoughnessData.levels.firstOrNull() ?: return null
+    val colorSrc = colorData.levels.firstOrNull() ?: return null
+    val roughSrc = roughnessData.levels.firstOrNull() ?: return null
     if (colorSrc.size < cw * ch * 4 || roughSrc.size < rw * rh * 4) return null
 
     val limit = maxDimension.coerceAtLeast(1)
@@ -225,26 +258,26 @@ fun packSplitSheenRgba(
             max(1, (rawH * scale).roundToInt()).coerceAtMost(limit)
     }
 
-    val bakeTransforms = sheenColorTransform != sheenRoughnessTransform
+    val bakeTransforms = colorTransform != roughnessTransform
     val outRgba = ByteArray(outW * outH * 4)
 
     if (!bakeTransforms && cw == outW && ch == outH && rw == outW && rh == outH &&
-        !sheenColorData.isTopDown && !sheenRoughnessData.isTopDown
+        !colorData.isTopDown && !roughnessData.isTopDown
     ) {
-        val pixelCount = outW * outH
-        var off = 0
-        for (p in 0 until pixelCount) {
-            outRgba[off] = colorSrc[off]
-            outRgba[off + 1] = colorSrc[off + 1]
-            outRgba[off + 2] = colorSrc[off + 2]
-            outRgba[off + 3] = roughSrc[off + 3]
-            off += 4
+        var i = 0
+        val totalBytes = outRgba.size
+        while (i < totalBytes) {
+            outRgba[i] = colorSrc[i]
+            outRgba[i + 1] = colorSrc[i + 1]
+            outRgba[i + 2] = colorSrc[i + 2]
+            outRgba[i + 3] = roughSrc[i + 3]
+            i += 4
         }
     } else {
-        val cCos = cos(sheenColorTransform.rotation.toDouble()).toFloat()
-        val cSin = sin(sheenColorTransform.rotation.toDouble()).toFloat()
-        val rCos = cos(sheenRoughnessTransform.rotation.toDouble()).toFloat()
-        val rSin = sin(sheenRoughnessTransform.rotation.toDouble()).toFloat()
+        val colorCos = cos(colorTransform.rotation.toDouble()).toFloat()
+        val colorSin = sin(colorTransform.rotation.toDouble()).toFloat()
+        val roughCos = cos(roughnessTransform.rotation.toDouble()).toFloat()
+        val roughSin = sin(roughnessTransform.rotation.toDouble()).toFloat()
         val invOutW = 1f / outW.toFloat()
         val invOutH = 1f / outH.toFloat()
 
@@ -257,86 +290,98 @@ fun packSplitSheenRgba(
                 val ru: Float
                 val rv: Float
                 if (bakeTransforms) {
-                    val su = u * sheenColorTransform.scaleU
-                    val sv = v * sheenColorTransform.scaleV
-                    cu = su * cCos - sv * cSin + sheenColorTransform.offsetU
-                    cv = su * cSin + sv * cCos + sheenColorTransform.offsetV
+                    val cKuvX = u * colorTransform.scaleU
+                    val cKuvY = v * colorTransform.scaleV
+                    cu = cKuvX * colorCos + cKuvY * colorSin + colorTransform.offsetU
+                    cv = -cKuvX * colorSin + cKuvY * colorCos + colorTransform.offsetV
 
-                    val rsu = u * sheenRoughnessTransform.scaleU
-                    val rsv = v * sheenRoughnessTransform.scaleV
-                    ru = rsu * rCos - rsv * rSin + sheenRoughnessTransform.offsetU
-                    rv = rsu * rSin + rsv * rCos + sheenRoughnessTransform.offsetV
+                    val rKuvX = u * roughnessTransform.scaleU
+                    val rKuvY = v * roughnessTransform.scaleV
+                    ru = rKuvX * roughCos + rKuvY * roughSin + roughnessTransform.offsetU
+                    rv = -rKuvX * roughSin + rKuvY * roughCos + roughnessTransform.offsetV
                 } else {
                     cu = u
                     cv = v
                     ru = u
                     rv = v
                 }
+
                 val dst = (y * outW + x) * 4
-                sampleSheenColorBilinear(
+                sampleSheenBilinearRgb(
                     src = colorSrc,
                     width = cw,
                     height = ch,
-                    isTopDown = sheenColorData.isTopDown,
+                    isTopDown = colorData.isTopDown,
                     u = cu,
                     v = cv,
                     dst = outRgba,
                     dstOffset = dst,
                 )
-                outRgba[dst + 3] = sampleSheenAlphaBilinear(
+                outRgba[dst + 3] = sampleSplitPackBilinearChannel(
                     src = roughSrc,
                     width = rw,
                     height = rh,
-                    isTopDown = sheenRoughnessData.isTopDown,
+                    stride = 4,
+                    channelOffset = 3,
+                    isTopDown = roughnessData.isTopDown,
                     u = ru,
                     v = rv,
-                ).toByte()
+                )
             }
         }
     }
 
-    val levels = if (generateMipChain) {
-        buildSheenSrgbRgba8MipChain(outRgba, outW, outH)
+    val compressedLevels = if (generateMipChain && blockCompressor != null && isSupportedSyntheticPbrCompressedFormat(targetPixelFormat)) {
+        val topDown = flipBottomUpRgbaToTopDown(outRgba, outW, outH)
+        compressSyntheticPbrMipChain(
+            rgbaTopDown = topDown,
+            width = outW,
+            height = outH,
+            targetFormat = targetPixelFormat,
+            usage = TextureUsage.SRGB_COLOR,
+            blockCompressor = blockCompressor,
+        )
     } else {
-        listOf(outRgba)
+        null
     }
-    var totalBytes = 0L
-    for (level in levels) {
-        totalBytes += level.size.toLong()
+    val levels: List<ByteArray>
+    val outputPixelFormat: TexturePixelFormat
+    val outputIsTopDown: Boolean
+    if (compressedLevels != null) {
+        levels = compressedLevels
+        outputPixelFormat = targetPixelFormat
+        outputIsTopDown = true
+    } else {
+        levels = if (generateMipChain) {
+            TextureOps.buildSrgbMipChain(outRgba, outW, outH)
+        } else {
+            listOf(outRgba)
+        }
+        outputPixelFormat = TexturePixelFormat.RGBA8
+        outputIsTopDown = false
     }
-    val data = TextureData(
+    val totalBytes = computeMipChainBytes(levels)
+    val packedData = TextureData(
         width = outW,
         height = outH,
-        levels = levels,
         hasAlpha = true,
-        isTopDown = false,
-        pixelFormat = TexturePixelFormat.RGBA8,
+        levels = levels,
+        isFullyTransparent = false,
+        isPreviewMip = false,
+        targetMaxDimension = max(outW, outH),
+        pixelFormat = outputPixelFormat,
         usage = TextureUsage.SRGB_COLOR,
+        isTopDown = outputIsTopDown,
     )
     return PackedSheenResult(
-        data = data,
+        data = packedData,
         bakedTransforms = bakeTransforms,
-        outputTransform = if (bakeTransforms) TextureTransform() else sheenColorTransform,
+        outputTransform = if (bakeTransforms) TextureTransform() else colorTransform,
         estimatedBytes = totalBytes,
     )
 }
 
-private val SHEEN_SRGB_TO_LINEAR_LUT: FloatArray = FloatArray(256) { i ->
-    val s = i / 255f
-    if (s <= 0.04045f) s / 12.92f else ((s + 0.055f) / 1.055f).toDouble().pow(2.4).toFloat()
-}
-
-private fun sheenLinearToSrgbByte(linear: Float): Int {
-    val c = linear.coerceIn(0f, 1f)
-    val s = if (c <= 0.0031308f) {
-        c * 12.92f
-    } else {
-        (1.055 * c.toDouble().pow(1.0 / 2.4) - 0.055).toFloat()
-    }
-    return (s * 255f).roundToInt().coerceIn(0, 255)
-}
-
-private fun sampleSheenColorBilinear(
+private fun sampleSheenBilinearRgb(
     src: ByteArray,
     width: Int,
     height: Int,
@@ -346,120 +391,43 @@ private fun sampleSheenColorBilinear(
     dst: ByteArray,
     dstOffset: Int,
 ) {
-    val wu = u - floor(u.toDouble()).toFloat()
-    val wv = v - floor(v.toDouble()).toFloat()
-    val fx = wu * width.toFloat() - 0.5f
-    val fy = (if (isTopDown) 1f - wv else wv) * height.toFloat() - 0.5f
-    val x0 = floor(fx.toDouble()).toInt()
-    val y0 = floor(fy.toDouble()).toInt()
-    val tx = fx - x0.toFloat()
-    val ty = fy - y0.toFloat()
-    val ix0 = ((x0 % width) + width) % width
-    val ix1 = (ix0 + 1) % width
-    val iy0 = ((y0 % height) + height) % height
-    val iy1 = (iy0 + 1) % height
+    val wu = wrapUnitCoord(u)
+    val wv = wrapUnitCoord(v)
+    val vOriented = if (isTopDown) 1f - wv else wv
+    val fx = wu * width - 0.5f
+    val fy = vOriented * height - 0.5f
+    val x0i = floor(fx.toDouble()).toInt()
+    val y0i = floor(fy.toDouble()).toInt()
+    val tx = fx - x0i
+    val ty = fy - y0i
+    val x0 = Math.floorMod(x0i, width)
+    val x1 = Math.floorMod(x0i + 1, width)
+    val y0 = Math.floorMod(y0i, height)
+    val y1 = Math.floorMod(y0i + 1, height)
 
-    val i00 = (iy0 * width + ix0) * 4
-    val i10 = (iy0 * width + ix1) * 4
-    val i01 = (iy1 * width + ix0) * 4
-    val i11 = (iy1 * width + ix1) * 4
+    val i00 = (y0 * width + x0) * 4
+    val i10 = (y0 * width + x1) * 4
+    val i01 = (y1 * width + x0) * 4
+    val i11 = (y1 * width + x1) * 4
 
-    for (ch in 0 until 3) {
-        val c00 = SHEEN_SRGB_TO_LINEAR_LUT[src[i00 + ch].toInt() and 0xFF]
-        val c10 = SHEEN_SRGB_TO_LINEAR_LUT[src[i10 + ch].toInt() and 0xFF]
-        val c01 = SHEEN_SRGB_TO_LINEAR_LUT[src[i01 + ch].toInt() and 0xFF]
-        val c11 = SHEEN_SRGB_TO_LINEAR_LUT[src[i11 + ch].toInt() and 0xFF]
-        val top = c00 + (c10 - c00) * tx
-        val bot = c01 + (c11 - c01) * tx
-        dst[dstOffset + ch] = sheenLinearToSrgbByte(top + (bot - top) * ty).toByte()
+    val w00 = (1f - tx) * (1f - ty)
+    val w10 = tx * (1f - ty)
+    val w01 = (1f - tx) * ty
+    val w11 = tx * ty
+
+    for (c in 0..2) {
+        val v00 = src[i00 + c].toInt() and 0xFF
+        val v10 = src[i10 + c].toInt() and 0xFF
+        val v01 = src[i01 + c].toInt() and 0xFF
+        val v11 = src[i11 + c].toInt() and 0xFF
+        val blended = v00 * w00 + v10 * w10 + v01 * w01 + v11 * w11
+        dst[dstOffset + c] = blended.roundToInt().coerceIn(0, 255).toByte()
     }
-}
-
-private fun sampleSheenAlphaBilinear(
-    src: ByteArray,
-    width: Int,
-    height: Int,
-    isTopDown: Boolean,
-    u: Float,
-    v: Float,
-): Int {
-    val wu = u - floor(u.toDouble()).toFloat()
-    val wv = v - floor(v.toDouble()).toFloat()
-    val fx = wu * width.toFloat() - 0.5f
-    val fy = (if (isTopDown) 1f - wv else wv) * height.toFloat() - 0.5f
-    val x0 = floor(fx.toDouble()).toInt()
-    val y0 = floor(fy.toDouble()).toInt()
-    val tx = fx - x0.toFloat()
-    val ty = fy - y0.toFloat()
-    val ix0 = ((x0 % width) + width) % width
-    val ix1 = (ix0 + 1) % width
-    val iy0 = ((y0 % height) + height) % height
-    val iy1 = (iy0 + 1) % height
-
-    val c00 = src[(iy0 * width + ix0) * 4 + 3].toInt() and 0xFF
-    val c10 = src[(iy0 * width + ix1) * 4 + 3].toInt() and 0xFF
-    val c01 = src[(iy1 * width + ix0) * 4 + 3].toInt() and 0xFF
-    val c11 = src[(iy1 * width + ix1) * 4 + 3].toInt() and 0xFF
-
-    val top = c00 + (c10 - c00) * tx
-    val bot = c01 + (c11 - c01) * tx
-    return (top + (bot - top) * ty).roundToInt().coerceIn(0, 255)
-}
-
-private fun buildSheenSrgbRgba8MipChain(
-    baseRgba: ByteArray,
-    width: Int,
-    height: Int,
-): List<ByteArray> {
-    val levels = ArrayList<ByteArray>(12)
-    levels.add(baseRgba)
-    var cur = baseRgba
-    var cw = width
-    var ch = height
-    while (cw > 1 || ch > 1) {
-        val nw = max(1, cw / 2)
-        val nh = max(1, ch / 2)
-        val next = ByteArray(nw * nh * 4)
-        for (y in 0 until nh) {
-            val sy0 = (y * 2).coerceAtMost(ch - 1)
-            val sy1 = (sy0 + 1).coerceAtMost(ch - 1)
-            for (x in 0 until nw) {
-                val sx0 = (x * 2).coerceAtMost(cw - 1)
-                val sx1 = (sx0 + 1).coerceAtMost(cw - 1)
-                val i00 = (sy0 * cw + sx0) * 4
-                val i10 = (sy0 * cw + sx1) * 4
-                val i01 = (sy1 * cw + sx0) * 4
-                val i11 = (sy1 * cw + sx1) * 4
-                val dst = (y * nw + x) * 4
-                for (chIdx in 0 until 3) {
-                    val lin = 0.25f * (
-                        SHEEN_SRGB_TO_LINEAR_LUT[cur[i00 + chIdx].toInt() and 0xFF] +
-                            SHEEN_SRGB_TO_LINEAR_LUT[cur[i10 + chIdx].toInt() and 0xFF] +
-                            SHEEN_SRGB_TO_LINEAR_LUT[cur[i01 + chIdx].toInt() and 0xFF] +
-                            SHEEN_SRGB_TO_LINEAR_LUT[cur[i11 + chIdx].toInt() and 0xFF]
-                        )
-                    next[dst + chIdx] = sheenLinearToSrgbByte(lin).toByte()
-                }
-                val a = (
-                    (cur[i00 + 3].toInt() and 0xFF) +
-                        (cur[i10 + 3].toInt() and 0xFF) +
-                        (cur[i01 + 3].toInt() and 0xFF) +
-                        (cur[i11 + 3].toInt() and 0xFF) + 2
-                    ) shr 2
-                next[dst + 3] = a.toByte()
-            }
-        }
-        levels.add(next)
-        cur = next
-        cw = nw
-        ch = nh
-    }
-    return levels
 }
 
 /**
- * Thread-safe bounded LRU background cache for CPU-packed `RGBA8` split `KHR_materials_sheen`
- * textures (sRGB RGB color + linear A roughness).
+ * Thread-safe bounded LRU background cache for CPU-packed `RGBA8` (`TextureUsage.SRGB_COLOR`)
+ * split `KHR_materials_sheen` textures.
  */
 class SplitSheenPackCache(
     maxEntries: Int = DEFAULT_MAX_ENTRIES,
@@ -468,7 +436,13 @@ class SplitSheenPackCache(
     ownsScope: Boolean = true,
     initialMaxConcurrentWorkers: Int = SharedTextureStreamer.workerCountForDeviceTier(DeviceTier.STANDARD),
     workerPermitLimiter: SplitPackWorkerPermitLimiter = SplitPackWorkerPermitLimiter(initialMaxConcurrentWorkers),
+    targetPixelFormat: TexturePixelFormat = TexturePixelFormat.RGBA8,
+    blockCompressor: TextureBlockCompressor? = null,
 ) {
+    private val compressionLock = Any()
+    private var activeTargetPixelFormat: TexturePixelFormat = targetPixelFormat
+    private var activeBlockCompressor: TextureBlockCompressor? = blockCompressor
+
     private val delegate = AsyncSplitPackCache<SplitSheenKey, PackedSheenResult>(
         maxEntries = maxEntries,
         maxBytes = maxBytes,
@@ -500,19 +474,69 @@ class SplitSheenPackCache(
         onReady: ((SplitSheenKey) -> Unit)? = null,
     ): PackedSheenResult? = delegate.getOrEnqueue(key = key, onReady = onReady) { k ->
         val colorData = fetchUncompressed(k.sheenColorTextureId, k.targetMaxDimension)
-        val roughData = fetchUncompressed(k.sheenRoughnessTextureId, k.targetMaxDimension)
-        if (colorData != null && roughData != null) {
+        val roughnessData = if (k.sheenRoughnessTextureId == k.sheenColorTextureId) {
+            colorData
+        } else {
+            fetchUncompressed(k.sheenRoughnessTextureId, k.targetMaxDimension)
+        }
+        if (colorData != null && roughnessData != null) {
+            val (targetFormat, compressor) = synchronized(compressionLock) {
+                activeTargetPixelFormat to activeBlockCompressor
+            }
             packSplitSheenRgba(
                 sheenColorData = colorData,
-                sheenRoughnessData = roughData,
+                sheenRoughnessData = roughnessData,
                 sheenColorTransform = k.sheenColorTransform,
                 sheenRoughnessTransform = k.sheenRoughnessTransform,
                 maxDimension = k.targetMaxDimension,
+                targetPixelFormat = targetFormat,
+                blockCompressor = compressor,
             )
         } else {
             null
         }
     }
+
+    /**
+     * Configures background block compression for newly packed split-sheen textures. Clears cached
+     * entries and cancels stale in-flight jobs whenever the effective output pixel format changes
+     * (e.g. across Filament <-> OpenGL ES backend swaps).
+     */
+    fun configureCompression(
+        targetPixelFormat: TexturePixelFormat,
+        blockCompressor: TextureBlockCompressor?,
+    ) {
+        val shouldClear = synchronized(compressionLock) {
+            val previousEffective = resolveEffectiveSyntheticPbrTargetFormat(
+                targetFormat = activeTargetPixelFormat,
+                blockCompressor = activeBlockCompressor,
+                fallbackUncompressedFormat = TexturePixelFormat.RGBA8,
+            )
+            val nextEffective = resolveEffectiveSyntheticPbrTargetFormat(
+                targetFormat = targetPixelFormat,
+                blockCompressor = blockCompressor,
+                fallbackUncompressedFormat = TexturePixelFormat.RGBA8,
+            )
+            activeTargetPixelFormat = targetPixelFormat
+            activeBlockCompressor = blockCompressor
+            previousEffective != nextEffective
+        }
+        if (shouldClear) {
+            clear()
+        }
+    }
+
+    /**
+     * Evicts all cached split-sheen results (and cancels any matching in-flight pack jobs)
+     * whose [SplitSheenKey] references [sourceId] in either texture slot.
+     */
+    fun evictBySourceTextureId(sourceId: UUID): Int = delegate.evictWhere { it.referencesSourceTexture(sourceId) }
+
+    /**
+     * Evicts all cached split-sheen results (and cancels any matching in-flight pack jobs)
+     * referencing any synthetic Local Texture UUID.
+     */
+    fun evictLocalTextures(): Int = delegate.evictWhere { it.referencesLocalTexture() }
 
     fun resize(newMaxEntries: Int, newMaxBytes: Long) {
         delegate.resize(newMaxEntries, newMaxBytes)
@@ -541,7 +565,7 @@ class SplitSheenPackCache(
     }
 
     companion object {
-        const val DEFAULT_MAX_ENTRIES: Int = RenderMemoryBudget.DEFAULT_MAX_SPLIT_SPECULAR_PACK_ENTRIES
-        const val DEFAULT_MAX_BYTES: Long = RenderMemoryBudget.DEFAULT_MAX_SPLIT_SPECULAR_PACK_BYTES
+        const val DEFAULT_MAX_ENTRIES: Int = RenderMemoryBudget.DEFAULT_MAX_SPLIT_SHEEN_PACK_ENTRIES
+        const val DEFAULT_MAX_BYTES: Long = RenderMemoryBudget.DEFAULT_MAX_SPLIT_SHEEN_PACK_BYTES
     }
 }

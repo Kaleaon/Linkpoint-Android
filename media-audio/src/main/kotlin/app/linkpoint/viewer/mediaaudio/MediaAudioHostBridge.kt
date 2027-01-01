@@ -79,6 +79,7 @@ enum class MediaAudioStringKey(
     RADAR_ALERT_LEFT_REGION("%s left the region"),
     RADAR_ALERT_NOTICE_TITLE("Radar"),
     RADAR_ALERT_UNKNOWN_RESIDENT("Resident"),
+    RADAR_ALERT_YOUNG_AVATAR("%1\$s entered the region (account age %2\$dd)"),
     SOCIAL_CHAT_TRANSLATION_ERROR_TRANSLATION_FAILED("Translation failed"),
     SOCIAL_VOICE_CALL_ACCEPT("Accept"),
     SOCIAL_VOICE_CALL_DECLINE("Decline"),
@@ -502,11 +503,12 @@ object MediaAudioHostBridge {
         val provider = resourceProviderImpl
         if (provider != null) {
             val resId = provider.stringResId(key)
+            val localizedContext = wrapLocalizedContext(context)
             val resolved = runCatching {
                 if (formatArgs.isEmpty()) {
-                    context.getString(resId)
+                    localizedContext.getString(resId)
                 } else {
-                    context.getString(resId, *formatArgs)
+                    localizedContext.getString(resId, *formatArgs)
                 }
             }.getOrNull()
             if (resolved != null) return resolved
@@ -529,11 +531,12 @@ object MediaAudioHostBridge {
         val provider = resourceProviderImpl
         if (provider != null) {
             val resId = provider.pluralsResId(key)
+            val localizedContext = wrapLocalizedContext(context)
             val resolved = runCatching {
                 if (formatArgs.isEmpty()) {
-                    context.resources.getQuantityString(resId, quantity)
+                    localizedContext.resources.getQuantityString(resId, quantity)
                 } else {
-                    context.resources.getQuantityString(resId, quantity, *formatArgs)
+                    localizedContext.resources.getQuantityString(resId, quantity, *formatArgs)
                 }
             }.getOrNull()
             if (resolved != null) return resolved
@@ -549,7 +552,7 @@ object MediaAudioHostBridge {
 
     fun wrapLocalizedContext(context: Context): Context {
         ensureInitialized()
-        return wrapLocalizedContextImpl(context)
+        return runCatching { wrapLocalizedContextImpl(context) }.getOrDefault(context)
     }
 
     fun resolveEffectiveLocale(context: Context): Locale {

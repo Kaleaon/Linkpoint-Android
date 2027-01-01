@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -20,6 +21,8 @@ import app.linkpoint.core.mcp.McpKillSwitchSource
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.activeEvidenceAccountScope
+import app.linkpoint.viewer.clipGriefGuardIncidentToEvidenceLocker
 import app.linkpoint.viewer.openShoppingWishlist
 import app.linkpoint.viewer.setVisualComfortAutoQuarantineStrobes
 import app.linkpoint.viewer.setVisualComfortGlareCeiling
@@ -30,6 +33,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.UnifiedSoundSection
+import app.linkpoint.viewer.ui.components.UnifiedSoundSheetContent
 import app.linkpoint.viewer.ui.components.predictiveBackSheetPreview
 import app.linkpoint.viewer.unblockAllGriefGuardSpam
 import app.linkpoint.viewer.world.SnapshotCapture
@@ -276,11 +281,10 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                             ) {
                                 when (activeTool) {
                                     ActiveWorldTool.VOICE_MIXER -> if (!isSplitCockpitDocked && !isDesktopFloatersActive) {
-                                        VoiceControlsSheet(
+                                        UnifiedSoundSheetContent(
                                             host = host,
                                             onClose = { activeTool = ActiveWorldTool.NONE },
-                                            embeddedInSheet = true,
-                                            includePanelChrome = false,
+                                            initialSection = UnifiedSoundSection.VOICE,
                                             modifier = Modifier.fillMaxWidth(),
                                         )
                                     }
@@ -363,25 +367,40 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                         modifier = Modifier.fillMaxWidth(),
                                     )
 
-                                    ActiveWorldTool.GRIEF_GUARD_TRAY -> GriefGuardQuarantineTraySheet(
-                                        panicShield = griefPanicShield,
-                                        griefGuardState = griefGuardState,
-                                        onSetPanicShieldActive = host::setGriefPanicShieldActive,
-                                        onRestoreIncident = { targetId ->
-                                            val _ = host.restoreGriefGuardIncident(targetId)
-                                        },
-                                        onPromotePermanent = { incident ->
-                                            val _ = host.promoteGriefGuardIncidentPermanent(incident)
-                                        },
-                                        onReportAbuse = { incident ->
-                                            activeTool = ActiveWorldTool.NONE
-                                            host.openAbuseReportForIncident(incident)
-                                        },
-                                        onUnblockAll = {
-                                            val _ = host.unblockAllGriefGuardSpam()
-                                        },
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
+                                    ActiveWorldTool.GRIEF_GUARD_TRAY -> {
+                                        val evidenceRevision by host.incidentEvidenceLockerStore.revision.collectAsStateWithLifecycle()
+                                        val evidenceAccountScope = host.activeEvidenceAccountScope()
+                                        val evidenceCount = remember(evidenceRevision, evidenceAccountScope) {
+                                            host.incidentEvidenceLockerStore.loadDossiers(evidenceAccountScope).size
+                                        }
+                                        GriefGuardQuarantineTraySheet(
+                                            panicShield = griefPanicShield,
+                                            griefGuardState = griefGuardState,
+                                            onSetPanicShieldActive = host::setGriefPanicShieldActive,
+                                            onRestoreIncident = { targetId ->
+                                                val _ = host.restoreGriefGuardIncident(targetId)
+                                            },
+                                            onPromotePermanent = { incident ->
+                                                val _ = host.promoteGriefGuardIncidentPermanent(incident)
+                                            },
+                                            onClipToEvidenceLocker = { incident ->
+                                                val _ = host.clipGriefGuardIncidentToEvidenceLocker(incident)
+                                            },
+                                            onOpenEvidenceLocker = {
+                                                activeTool = ActiveWorldTool.NONE
+                                                host.openEvidenceLocker()
+                                            },
+                                            evidenceDossierCount = evidenceCount,
+                                            onReportAbuse = { incident ->
+                                                activeTool = ActiveWorldTool.NONE
+                                                host.openAbuseReportForIncident(incident)
+                                            },
+                                            onUnblockAll = {
+                                                val _ = host.unblockAllGriefGuardSpam()
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
 
                                     ActiveWorldTool.VISUAL_COMFORT -> {
                                         val comfortSettings by host.visualComfortSettings.collectAsStateWithLifecycle()

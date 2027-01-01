@@ -1,0 +1,319 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.RegionBorderDirection
+import app.linkpoint.core.RegionBorderGuardState
+import app.linkpoint.core.RegionBorderRiskLevel
+import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class VehicleCockpitOverlayComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun vehicleCockpitOverlayDisplaysTelemetryAndDispatchesControlCallbacks() {
+        var controlState by mutableStateOf(VehicleCockpitControlState())
+        var telemetry by mutableStateOf(
+            VehicleTelemetrySnapshot(
+                horizontalSpeedMps = 12.4f,
+                headingDegrees = 90,
+                altitudeMeters = 45.2f,
+            ),
+        )
+        val latchEvents = mutableListOf<Int>()
+        val gearEvents = mutableListOf<Int>()
+        var stopCount = 0
+        val trimEvents = mutableListOf<Int>()
+        var centerTrimCount = 0
+        var modeToggleCount = 0
+        var autoSlowToggleCount = 0
+        var standardPadCount = 0
+        var releaseKeysCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Box(modifier = Modifier.width(340.dp)) {
+                    VehicleCockpitOverlay(
+                        controlState = controlState,
+                        telemetry = telemetry,
+                        borderGuard = RegionBorderGuardState.SAFE,
+                        inputEnabled = true,
+                        recessed = false,
+                        onToggleThrottleLatch = { direction ->
+                            latchEvents += direction
+                            controlState = applyVehicleThrottleLatchToggle(controlState, direction)
+                        },
+                        onPulseGearStep = { direction -> gearEvents += direction },
+                        onStopThrottle = {
+                            stopCount++
+                            controlState = controlState.copy(latchedThrottle = 0)
+                        },
+                        onToggleThrottleMode = {
+                            modeToggleCount++
+                            val nextMode = if (controlState.throttleMode == VehicleThrottleMode.CONTINUOUS_LATCH) {
+                                VehicleThrottleMode.GEAR_STEP
+                            } else {
+                                VehicleThrottleMode.CONTINUOUS_LATCH
+                            }
+                            controlState = applyVehicleThrottleModeChange(controlState, nextMode)
+                        },
+                        onNudgeSteeringTrim = { direction ->
+                            trimEvents += direction
+                            controlState = applyVehicleSteeringTrimNudge(controlState, direction)
+                        },
+                        onCenterSteeringTrim = {
+                            centerTrimCount++
+                            controlState = controlState.copy(steeringTrim = 0)
+                        },
+                        onToggleAutoSlow = {
+                            autoSlowToggleCount++
+                            controlState = controlState.copy(autoSlowEnabled = !controlState.autoSlowEnabled)
+                        },
+                        onSwitchToStandardPad = { standardPadCount++ },
+                        onReleaseScriptControls = { releaseKeysCount++ },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("world_vehicle_cockpit_overlay").assertIsDisplayed()
+        composeRule.onNodeWithTag("vehicle_cockpit_telemetry_strip").assertIsDisplayed()
+        composeRule.onNodeWithText("12.4 m/s", substring = true, useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("90° E", substring = true, useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("45m", substring = true, useUnmergedTree = true).assertIsDisplayed()
+
+        // Continuous latch controls
+        composeRule.onNodeWithTag("vehicle_cockpit_throttle_forward").performClick()
+        composeRule.onNodeWithTag("vehicle_cockpit_throttle_stop").performClick()
+        composeRule.onNodeWithTag("vehicle_cockpit_throttle_reverse").performClick()
+
+        // Steering trim controls
+        composeRule.onNodeWithTag("vehicle_cockpit_trim_left").performClick()
+        composeRule.onNodeWithTag("vehicle_cockpit_trim_right").performClick()
+        composeRule.onNodeWithTag("vehicle_cockpit_trim_center").performClick()
+
+        // Mode toggle to gear step and pulse gears
+        composeRule.onNodeWithTag("vehicle_cockpit_throttle_mode_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("vehicle_cockpit_gear_up").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("vehicle_cockpit_gear_down").assertIsDisplayed().performClick()
+
+        // Utility toggles & release keys
+        composeRule.onNodeWithTag("vehicle_cockpit_auto_slow_toggle").performClick()
+        composeRule.onNodeWithTag("vehicle_cockpit_standard_pad_toggle").performClick()
+        composeRule.onNodeWithTag("vehicle_cockpit_release_keys_button").performClick()
+
+        // Unknown telemetry falls back to em-dash placeholders (FAKE_DATA_POLICY)
+        composeRule.runOnIdle {
+            telemetry = VehicleTelemetrySnapshot(
+                horizontalSpeedMps = null,
+                headingDegrees = null,
+                altitudeMeters = null,
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("vehicle_cockpit_telemetry_speed").assertIsDisplayed()
+
+        assertEquals(listOf(1, -1), latchEvents)
+        assertEquals(1, stopCount)
+        assertEquals(listOf(1, -1), trimEvents)
+        assertEquals(1, centerTrimCount)
+        assertEquals(1, modeToggleCount)
+        assertEquals(listOf(1, -1), gearEvents)
+        assertEquals(1, autoSlowToggleCount)
+        assertEquals(1, standardPadCount)
+        assertEquals(1, releaseKeysCount)
+    }
+
+    @Test
+    fun regionBorderGuardBannerRendersWarningDetailsAndTogglesAutoSlow() {
+        var borderState by mutableStateOf(
+            RegionBorderGuardState(
+                riskLevel = RegionBorderRiskLevel.WARNING,
+                nearestEdgeDistanceMeters = 14.5f,
+                horizontalSpeedMps = 18.0f,
+                approachingDirection = RegionBorderDirection.NORTH_EAST,
+                isDoubleEdgeCorner = true,
+                isVoidBoundary = false,
+            ),
+        )
+        var autoSlowEnabled by mutableStateOf(true)
+        var autoSlowTriggered by mutableStateOf(false)
+        var toggleCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Box(modifier = Modifier.width(340.dp)) {
+                    RegionBorderGuardBanner(
+                        borderGuard = borderState,
+                        autoSlowEnabled = autoSlowEnabled,
+                        autoSlowTriggered = autoSlowTriggered,
+                        onToggleAutoSlow = {
+                            toggleCount++
+                            autoSlowEnabled = !autoSlowEnabled
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("world_region_border_guard_banner").assertIsDisplayed()
+        composeRule.onNodeWithText("NE", substring = true, useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("15", substring = true, useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("world_region_border_guard_auto_slow_toggle").performClick()
+
+        // Switch to void boundary critical state with auto-slow triggered
+        composeRule.runOnIdle {
+            borderState = borderState.copy(
+                riskLevel = RegionBorderRiskLevel.CRITICAL,
+                approachingDirection = RegionBorderDirection.WEST,
+                nearestEdgeDistanceMeters = 6.0f,
+                isDoubleEdgeCorner = false,
+                isVoidBoundary = true,
+            )
+            autoSlowTriggered = true
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Void", substring = true, useUnmergedTree = true).assertIsDisplayed()
+        assertEquals(1, toggleCount)
+        assertTrue(!autoSlowEnabled)
+    }
+
+    @Test
+    fun vehicleCockpitOverlaySupportsHoldToSteerTapPulseAndTrimWithinCompactWidth() {
+        var controlState by mutableStateOf(VehicleCockpitControlState())
+        val leftInteraction = MutableInteractionSource()
+        val rightInteraction = MutableInteractionSource()
+        var leftPressedState = false
+        var rightPressedState = false
+        val steerPulseEvents = mutableListOf<Int>()
+        val trimEvents = mutableListOf<Int>()
+        var centerTrimCount = 0
+
+        composeRule.setContent {
+            val leftPressed by leftInteraction.collectIsPressedAsState()
+            val rightPressed by rightInteraction.collectIsPressedAsState()
+            leftPressedState = leftPressed
+            rightPressedState = rightPressed
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Box(modifier = Modifier.width(216.dp)) {
+                    VehicleCockpitOverlay(
+                        controlState = controlState,
+                        telemetry = VehicleTelemetrySnapshot(),
+                        borderGuard = RegionBorderGuardState.SAFE,
+                        inputEnabled = true,
+                        recessed = false,
+                        onToggleThrottleLatch = {},
+                        onPulseGearStep = {},
+                        onStopThrottle = {},
+                        onToggleThrottleMode = {},
+                        onNudgeSteeringTrim = { direction ->
+                            trimEvents += direction
+                            controlState = applyVehicleSteeringTrimNudge(controlState, direction)
+                        },
+                        onCenterSteeringTrim = {
+                            centerTrimCount++
+                            controlState = controlState.copy(steeringTrim = 0)
+                        },
+                        onToggleAutoSlow = {},
+                        onSwitchToStandardPad = {},
+                        onReleaseScriptControls = {},
+                        leftSteerInteraction = leftInteraction,
+                        rightSteerInteraction = rightInteraction,
+                        onPulseSteerStep = { direction -> steerPulseEvents += direction },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Verify >= 48dp touch targets within compact 216dp overlay width.
+        listOf(
+            "vehicle_cockpit_steer_left",
+            "vehicle_cockpit_steer_right",
+            "vehicle_cockpit_trim_left",
+            "vehicle_cockpit_trim_center",
+            "vehicle_cockpit_trim_right",
+        ).forEach { tag ->
+            composeRule.onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+        }
+
+        // Press and hold Steer L sustains pressed interaction state until pointer release.
+        assertFalse(leftPressedState)
+        composeRule.onNodeWithTag("vehicle_cockpit_steer_left").performTouchInput {
+            down(center)
+        }
+        composeRule.waitForIdle()
+        assertTrue(leftPressedState)
+        composeRule.onNodeWithTag("vehicle_cockpit_steer_left").performTouchInput {
+            up()
+        }
+        composeRule.waitForIdle()
+        assertFalse(leftPressedState)
+
+        // Press and hold Steer R sustains pressed interaction state until pointer release.
+        assertFalse(rightPressedState)
+        composeRule.onNodeWithTag("vehicle_cockpit_steer_right").performTouchInput {
+            down(center)
+        }
+        composeRule.waitForIdle()
+        assertTrue(rightPressedState)
+        composeRule.onNodeWithTag("vehicle_cockpit_steer_right").performTouchInput {
+            up()
+        }
+        composeRule.waitForIdle()
+        assertFalse(rightPressedState)
+
+        // Short taps on Steer L / Steer R dispatch turn step pulses.
+        steerPulseEvents.clear()
+        composeRule.onNodeWithTag("vehicle_cockpit_steer_left").performClick()
+        composeRule.onNodeWithTag("vehicle_cockpit_steer_right").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(1, -1), steerPulseEvents)
+
+        // Trim chips continue to dispatch nudge and center callbacks.
+        composeRule.onNodeWithTag("vehicle_cockpit_trim_left").performClick()
+        composeRule.onNodeWithTag("vehicle_cockpit_trim_right").performClick()
+        composeRule.onNodeWithTag("vehicle_cockpit_trim_center").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(1, -1), trimEvents)
+        assertEquals(1, centerTrimCount)
+    }
+}

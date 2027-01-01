@@ -10,8 +10,6 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.audio.DocumentAudioReaderController
-import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.world.ArSpatialInspectorSubject
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import java.util.UUID
@@ -73,8 +71,7 @@ object FeatureBuildStudioHostBridge {
             onEdit: () -> Unit,
             onTeleportSlurl: (SlurlDestination) -> Unit,
             onCopyItem: suspend (NotecardEmbeddedItem) -> Unit,
-            translationController: ChatTranslationController? = null,
-            documentAudioReader: DocumentAudioReaderController? = null,
+            host: ViewerHost? = null,
         ) {
         }
 

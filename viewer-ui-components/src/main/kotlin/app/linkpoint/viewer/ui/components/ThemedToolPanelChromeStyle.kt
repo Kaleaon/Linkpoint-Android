@@ -10,10 +10,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
@@ -24,6 +22,7 @@ import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.ScreenHeaderDividerStyle
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -93,6 +92,7 @@ data class PanelChromeStyle(
     val leadingBadge: PanelLeadingBadge = PanelLeadingBadge.NONE,
     val leadingBadgeColor: Color,
     val headerBackground: Color = Color.Transparent,
+    val headerGradientEnd: Color? = null,
     val useMacAquaPinstripeHeader: Boolean = false,
     val headerPadding: PaddingValues,
     val headerSpacing: Dp = 0.dp,
@@ -199,23 +199,12 @@ fun panelChromeStyle(
 
         else -> null
     }
-    val divider = when {
-        // BOTTOM_EDITORIAL (PressEditorialShell) gets the double editorial rule
-        // explicitly, not only via HeadStyle.EDITORIAL fall-through.
-        pack.navChrome == NavChrome.BOTTOM_EDITORIAL ||
-            look.head == HeadStyle.EDITORIAL -> PanelDividerStyle.DOUBLE_EDITORIAL
-
-        look.head == HeadStyle.RULE -> PanelDividerStyle.ART_DECO_RULE
-
-        pack.navChrome == NavChrome.STARGATE_COMMAND -> PanelDividerStyle.STARGATE_TACTICAL_RULE
-
-        look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER -> PanelDividerStyle.NONE
-
-        look.head == HeadStyle.TITLEBAR -> PanelDividerStyle.NONE
-
-        look.card == CardStyle.FLAT || look.card == CardStyle.TONAL -> PanelDividerStyle.NONE
-
-        else -> PanelDividerStyle.SINGLE
+    val divider = when (LookResolver.resolveHeadStyleDivider(pack)) {
+        ScreenHeaderDividerStyle.DOUBLE_EDITORIAL -> PanelDividerStyle.DOUBLE_EDITORIAL
+        ScreenHeaderDividerStyle.ART_DECO_RULE -> PanelDividerStyle.ART_DECO_RULE
+        ScreenHeaderDividerStyle.STARGATE_TACTICAL_RULE -> PanelDividerStyle.STARGATE_TACTICAL_RULE
+        ScreenHeaderDividerStyle.NONE -> PanelDividerStyle.NONE
+        ScreenHeaderDividerStyle.SINGLE -> PanelDividerStyle.SINGLE
     }
     val subtitlePlacement = when {
         look.card == CardStyle.CAP || pack.navChrome == NavChrome.WINAMP_CLASSIC -> PanelSubtitlePlacement.BELOW_HEADER
@@ -240,7 +229,19 @@ fun panelChromeStyle(
     } else {
         emptyList()
     }
+    val win95TitlebarGradient = if (pack.navChrome == NavChrome.WIN95_CLASSIC) {
+        resolveWin95TitlebarGradientColors(
+            colorScheme = colorScheme,
+            highContrast = resolved.highContrast,
+            startColor = accentColor,
+            preferredContent = headerFg,
+        )
+    } else {
+        null
+    }
     val headerBackground = when {
+        win95TitlebarGradient != null -> win95TitlebarGradient.start
+
         (look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER) ||
             look.head == HeadStyle.TITLEBAR -> accentColor
 
@@ -264,49 +265,13 @@ fun panelChromeStyle(
 
         else -> Color.Transparent
     }
-    val titleStyle = when (look.head) {
-        HeadStyle.SWEEP -> typography.labelLarge.copy(
-            letterSpacing = if (look.card == CardStyle.CAP) resolved.lcars.sweepTitleLetterSpacing else pack.headerLetterSpacing.sp,
-            fontWeight = FontWeight.Bold,
-        )
-
-        HeadStyle.TITLEBAR -> typography.labelLarge.copy(
-            fontWeight = FontWeight.Bold,
-            letterSpacing = pack.headerLetterSpacing.sp,
-        )
-
-        HeadStyle.PIVOT -> typography.headlineSmall.copy(fontWeight = FontWeight.Light, letterSpacing = pack.headerLetterSpacing.sp)
-
-        HeadStyle.EDITORIAL -> LayoutPacks.editorialMastheadTitleStyle(pack, typography)
-
-        HeadStyle.RULE -> typography.labelLarge.copy(letterSpacing = pack.headerLetterSpacing.sp)
-
-        HeadStyle.STACK -> when {
-            pack.navChrome == NavChrome.WINAMP_CLASSIC -> typography.labelMedium.copy(fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
-
-            chromeProfile == ChromeProfile.TERMINAL_CRT || chromeProfile == ChromeProfile.BRUTALIST ->
-                typography.labelLarge.copy(letterSpacing = pack.headerLetterSpacing.sp)
-
-            look.card == CardStyle.TONAL -> typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-
-            pack.navChrome == NavChrome.ORBITAL_HUD -> typography.titleSmall.copy(letterSpacing = 1.1.sp)
-
-            pack.navChrome == NavChrome.COMPACT_DOCK || pack.navChrome == NavChrome.MAC_AQUA -> typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
-
-            pack.navChrome == NavChrome.SWISS_GRID -> typography.titleMedium.copy(
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = pack.headerLetterSpacing.sp,
-            )
-
-            else -> typography.titleMedium
-        }
-    }
-    val formatTitle: (String) -> String = when {
-        look.card == CardStyle.FLAT -> { s -> s.lowercase() }
-        chromeProfile == ChromeProfile.TERMINAL_CRT -> { s -> "[ ${s.uppercase()} ]" }
-        pack.uppercaseHeaders -> { s -> s.uppercase() }
-        else -> { s -> s }
-    }
+    val titleStyle = LookResolver.resolveHeadStyleTitleTypography(
+        layout = pack,
+        typography = typography,
+        lcarsSweepTitleLetterSpacing = resolved.lcars.sweepTitleLetterSpacing,
+    )
+    val titleCasing = LookResolver.resolveHeadStyleTitleCasing(pack)
+    val formatTitle: (String) -> String = { s -> titleCasing.format(s) }
     val formatSubtitle: (String) -> String = when {
         pack.navChrome == NavChrome.BOTTOM_TERMINAL -> { s -> "> $s" }
         chromeProfile == ChromeProfile.TERMINAL_CRT -> { s -> "// $s" }
@@ -336,10 +301,33 @@ fun panelChromeStyle(
     } else {
         emptyList()
     }
+    val translucentHeaderEnvelope = if (
+        (look.card == CardStyle.CHAMFER || look.card == CardStyle.RULE) &&
+        containerColor.alpha < 1f &&
+        headerBackground.alpha < 1f
+    ) {
+        val panelOverBlack = ColorContrast.compositeOver(containerColor, ColorContrast.BLACK)
+        val panelOverWhite = ColorContrast.compositeOver(containerColor, ColorContrast.WHITE)
+        listOf(
+            effectiveHeaderBackground,
+            ColorContrast.compositeOver(headerBackground, panelOverBlack),
+            ColorContrast.compositeOver(headerBackground, panelOverWhite),
+        )
+    } else {
+        emptyList()
+    }
     val titleColor = when {
+        win95TitlebarGradient != null -> win95TitlebarGradient.content
+
         isOrbitalFrosted -> ColorContrast.ensureMinContrastAgainstAll(
             headerFg,
             orbitalHeaderEnvelope,
+            resolved.textFloor,
+        )
+
+        translucentHeaderEnvelope.isNotEmpty() -> ColorContrast.ensureMinContrastAgainstAll(
+            headerFg,
+            translucentHeaderEnvelope,
             resolved.textFloor,
         )
 
@@ -386,7 +374,7 @@ fun panelChromeStyle(
             resolved.textFloor,
         )
 
-        look.head == HeadStyle.TITLEBAR -> headerFg
+        look.head == HeadStyle.TITLEBAR -> win95TitlebarGradient?.content ?: headerFg
 
         pack.navChrome == NavChrome.ORBITAL_HUD -> if (isOrbitalFrosted) {
             ColorContrast.ensureMinContrastAgainstAll(
@@ -407,6 +395,12 @@ fun panelChromeStyle(
             resolved.textFloor,
         )
 
+        translucentHeaderEnvelope.isNotEmpty() -> ColorContrast.ensureMinContrastAgainstAll(
+            subtitleColor,
+            translucentHeaderEnvelope,
+            resolved.textFloor,
+        )
+
         chromeProfile == ChromeProfile.TERMINAL_CRT || look.card == CardStyle.CHAMFER -> ColorContrast.ensureMinContrast(
             subtitleColor,
             effectiveHeaderBackground,
@@ -417,6 +411,15 @@ fun panelChromeStyle(
     }
     val closeIconTint = when {
         isBeveled -> colorScheme.onSurface
+
+        translucentHeaderEnvelope.isNotEmpty() -> {
+            val baseTint = if (look.card == CardStyle.CHAMFER) headerFg else colorScheme.onSurfaceVariant
+            ColorContrast.ensureMinContrastAgainstAll(
+                baseTint,
+                translucentHeaderEnvelope,
+                resolved.textFloor,
+            )
+        }
 
         look.head == HeadStyle.SWEEP || look.head == HeadStyle.TITLEBAR ||
             chromeProfile == ChromeProfile.TERMINAL_CRT ||
@@ -430,6 +433,12 @@ fun panelChromeStyle(
         isOrbitalFrosted -> ColorContrast.ensureMinContrastAgainstAll(
             accentColor,
             orbitalHeaderEnvelope,
+            resolved.chromeFloor,
+        )
+
+        translucentHeaderEnvelope.isNotEmpty() -> ColorContrast.ensureMinContrastAgainstAll(
+            accentColor,
+            translucentHeaderEnvelope,
             resolved.chromeFloor,
         )
 
@@ -468,12 +477,13 @@ fun panelChromeStyle(
         elevatedChrome = elevatedChrome,
         flatOverlayChrome = resolved.flatOverlayChrome,
         suppressTonalElevation = resolved.look.card == CardStyle.TONAL,
-        outerPadding = if (pack.navChrome == NavChrome.WIN95_CLASSIC) 3.dp else 0.dp,
+        outerPadding = resolveSharpBevelFrameInset(look = resolved, layout = pack),
         topStripHeight = topStripHeight,
         spine = spine,
         leadingBadge = leadingBadge,
         leadingBadgeColor = leadingBadgeColor,
         headerBackground = headerBackground,
+        headerGradientEnd = win95TitlebarGradient?.end,
         useMacAquaPinstripeHeader = pack.navChrome == NavChrome.MAC_AQUA,
         headerPadding = resolved.overlayHeaderPadding.toPaddingValues(),
         headerSpacing = if (leadingBadge != PanelLeadingBadge.NONE || pack.navChrome == NavChrome.WIN95_CLASSIC) 8.dp else 0.dp,

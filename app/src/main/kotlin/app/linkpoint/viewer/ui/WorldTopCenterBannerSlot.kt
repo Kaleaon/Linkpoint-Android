@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.RegionBorderGuardState
 import app.linkpoint.core.mcp.McpKillSwitchSource
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.model.AutoPilotState
@@ -85,6 +86,10 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     onResumeFreezeFrame: () -> Unit,
     camMode: CameraMode,
     camFocusTarget: CameraFocusTarget?,
+    regionBorderGuard: RegionBorderGuardState = RegionBorderGuardState.SAFE,
+    vehicleAutoSlowEnabled: Boolean = true,
+    vehicleAutoSlowTriggered: Boolean = false,
+    onToggleVehicleAutoSlow: () -> Unit = {},
     griefPanicShield: GriefPanicShieldState,
     safeArrivalOverride: SafeArrivalOverrideState = SafeArrivalOverrideState(),
     griefGuardState: GriefGuardState,
@@ -290,6 +295,15 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                                     }
                                 }
                             },
+                        )
+                    }
+
+                    TopCenterBannerKind.REGION_BORDER_GUARD -> {
+                        RegionBorderGuardBanner(
+                            borderGuard = regionBorderGuard,
+                            autoSlowEnabled = vehicleAutoSlowEnabled,
+                            autoSlowTriggered = vehicleAutoSlowTriggered,
+                            onToggleAutoSlow = onToggleVehicleAutoSlow,
                         )
                     }
 

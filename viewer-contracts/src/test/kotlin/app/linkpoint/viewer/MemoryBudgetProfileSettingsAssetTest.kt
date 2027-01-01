@@ -24,9 +24,11 @@ class MemoryBudgetProfileSettingsAssetTest {
 
         assertEquals(SettingsAssetFetcher.DEFAULT_MAX_SETTINGS_CACHE_BYTES, profile.settingsAssetCacheBytes)
         val breakdown = profile.jvmHeapCacheBreakdownBytes
-        assertEquals(23, breakdown.size)
+        assertEquals(25, breakdown.size)
         assertEquals(profile.settingsAssetCacheBytes, breakdown["settingsAssetCacheBytes"])
         assertEquals(profile.ormRepackPackCacheBytes, breakdown["ormRepackPackCacheBytes"])
+        assertEquals(profile.splitClearcoatPackCacheBytes, breakdown["splitClearcoatPackCacheBytes"])
+        assertEquals(profile.splitSheenPackCacheBytes, breakdown["splitSheenPackCacheBytes"])
         assertEquals(breakdown.values.sum(), profile.totalJvmHeapCacheBytes)
     }
 
@@ -60,5 +62,52 @@ class MemoryBudgetProfileSettingsAssetTest {
                 profile.totalJvmHeapCacheBytes <= maxAllowed,
             )
         }
+    }
+
+    @Test
+    fun effectiveAndMaxAllowedVramBudgetMbReflectConstrained4GbAndUnrestrictedDevices() {
+        val constrained = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 512L * MIB,
+            totalDeviceRamBytes = 8192L * MIB,
+            vramBudgetMb = 1024,
+            isLowRamDevice = false,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertEquals(1024, constrained.vramBudgetMb)
+        assertEquals(256, constrained.maxAllowedVramBudgetMb)
+        assertEquals(256, constrained.effectiveVramBudgetMb)
+
+        val fourGbStandard = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 512L * MIB,
+            totalDeviceRamBytes = 4096L * MIB,
+            vramBudgetMb = 1024,
+            isLowRamDevice = false,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertEquals(1024, fourGbStandard.vramBudgetMb)
+        assertEquals(256, fourGbStandard.maxAllowedVramBudgetMb)
+        assertEquals(256, fourGbStandard.effectiveVramBudgetMb)
+
+        val fourGbBelowCap = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 512L * MIB,
+            totalDeviceRamBytes = 4096L * MIB,
+            vramBudgetMb = 128,
+            isLowRamDevice = false,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertEquals(128, fourGbBelowCap.vramBudgetMb)
+        assertEquals(256, fourGbBelowCap.maxAllowedVramBudgetMb)
+        assertEquals(128, fourGbBelowCap.effectiveVramBudgetMb)
+
+        val unrestrictedHighEnd = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 512L * MIB,
+            totalDeviceRamBytes = 8192L * MIB,
+            vramBudgetMb = 1024,
+            isLowRamDevice = false,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        assertEquals(1024, unrestrictedHighEnd.vramBudgetMb)
+        assertEquals(1024, unrestrictedHighEnd.maxAllowedVramBudgetMb)
+        assertEquals(1024, unrestrictedHighEnd.effectiveVramBudgetMb)
     }
 }

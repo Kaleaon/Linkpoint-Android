@@ -35,6 +35,9 @@ import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.MapItemInfo
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
+import app.linkpoint.core.tools.ContiguousRoute
+import app.linkpoint.core.tools.ExplorationContinents
+import app.linkpoint.core.tools.ExplorationProgressSummary
 import app.linkpoint.core.tools.LocalCoordinates
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.ResolvedLandmark
@@ -42,6 +45,7 @@ import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.VisitedRegionRecord
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -54,8 +58,8 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
@@ -104,6 +108,13 @@ internal fun MapInspectorSheet(
     isExpanded: Boolean = true,
     onExpandedChange: (Boolean) -> Unit = {},
     expandedMaxHeight: Dp = Dp.Unspecified,
+    visitedRegions: Map<Pair<Int, Int>, VisitedRegionRecord> = emptyMap(),
+    explorationSummary: ExplorationProgressSummary = ExplorationContinents.summarize(emptyMap()),
+    activeRoute: ContiguousRoute? = null,
+    suppressExplorationOverlays: Boolean = false,
+    onPlanRoute: ((WorldMapSimInfoSnapshot) -> Unit)? = null,
+    onClearRoute: (() -> Unit)? = null,
+    onOpenPassport: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
@@ -278,6 +289,13 @@ internal fun MapInspectorSheet(
                             syncSelectedCoords = syncSelectedCoords,
                             activeMapItemTypes = activeMapItemTypes,
                             sel = sel,
+                            visitedRegions = visitedRegions,
+                            explorationSummary = explorationSummary,
+                            activeRoute = activeRoute,
+                            suppressExplorationOverlays = suppressExplorationOverlays,
+                            onPlanRoute = onPlanRoute,
+                            onClearRoute = onClearRoute,
+                            onOpenPassport = onOpenPassport,
                         )
                         MapInspectorQuickActionsSection(
                             host = host,
@@ -349,7 +367,7 @@ internal fun MapInspectorPeekHandle(
                     dragDeltaPx = 0f
                 },
             )
-            .audioClickable(role = Role.Button) { onExpandedChange(!isExpanded) }
+            .themedAudioClickable(drawBorder = false, role = Role.Button) { onExpandedChange(!isExpanded) }
             .padding(vertical = LocalLinkpointDensity.current.microSpacing)
             .testTag("map_inspector_handle"),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -419,6 +437,7 @@ internal fun MapBookmarkDialog(
                 enabled = isConnected,
                 onClick = {
                     val pinned = bookmarkPinToFavorites
+                    val cleanName = PlacesUiLogic.sanitizeLandmarkName(bookmarkNameInput).ifEmpty { null }
                     var id: java.util.UUID? = null
                     if (runConnectedSessionAction(
                             session = host.session,
@@ -426,7 +445,7 @@ internal fun MapBookmarkDialog(
                             onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
                         ) {
                             id = host.session.createLandmarkHere(
-                                customName = bookmarkNameInput,
+                                customName = cleanName,
                                 addToFavorites = pinned,
                             )
                         }
@@ -462,7 +481,7 @@ internal fun MapBookmarkDialog(
     ) {
         ThemedTextField(
             value = bookmarkNameInput,
-            onValueChange = { onBookmarkNameInputChange(it) },
+            onValueChange = { onBookmarkNameInputChange(it.take(PlacesUiLogic.MAX_LANDMARK_NAME_LENGTH)) },
             label = { Text(stringResource(R.string.world_map_bookmark_name_label)) },
             singleLine = true,
             modifier = Modifier

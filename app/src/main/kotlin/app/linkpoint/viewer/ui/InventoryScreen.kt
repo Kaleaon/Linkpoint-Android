@@ -70,7 +70,10 @@ private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
     val initialEmptyFolderVisibility = remember(host) { EmptyFolderVisibility.fromPrefValue(host.prefs.inventoryEmptyFolderVisibility) }
     var lastFailedRefreshFolderId by remember { mutableStateOf<UUID?>(null) }
     val notecardEditorModeSaver = remember(host) {
-        notecardEditModeSaver { itemId -> host.session.inventory.value.findItem(itemId) }
+        notecardEditModeSaver(
+            findItem = { itemId -> host.session.inventory.value.findItem(itemId) },
+            sessionCache = host.notecardEditorSessions,
+        )
     }
     var notecardEditorMode by rememberSaveable(stateSaver = notecardEditorModeSaver) {
         mutableStateOf<NotecardEditMode?>(null)
@@ -119,7 +122,6 @@ fun InventoryScreen(
     val inv by host.session.inventory.collectAsStateWithLifecycle()
     val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
-    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
     val activeOutfitOperationFolderId by host.session.activeOutfitOperationFolderId.collectAsStateWithLifecycle()
     val isSessionOutfitMutationBusy by host.session.isOutfitMutationBusy.collectAsStateWithLifecycle()
     val isOutfitMutationBusy = isSessionOutfitMutationBusy || activeOutfitOperationFolderId != null
@@ -949,7 +951,6 @@ fun InventoryScreen(
             filterState = filterState,
             wornWearables = wornWearables,
             wornAttachmentIds = wornAttachmentIds,
-            knownNames = knownNames,
             crawlProgress = crawlProgress,
             minCreationDateSec = minCreationDateSec,
             nowEpochSec = nowEpochSec,
@@ -1561,6 +1562,7 @@ private fun InventoryScreenBodyHost(
                 bulkCaps = bulkCaps,
                 quickRecentItems = quickRecentItems,
                 activeSubView = activeSubView,
+                showInlineTabs = showInlineTabs,
                 clearActiveSelection = clearActiveSelection,
                 clearSearchAndFilters = clearSearchAndFilters,
                 onPasteClipboard = onPasteClipboard,

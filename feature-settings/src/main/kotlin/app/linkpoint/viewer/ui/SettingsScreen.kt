@@ -28,6 +28,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.*
+import app.linkpoint.viewer.maxAllowedTextureDimension
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -105,18 +106,24 @@ fun SettingsScreen(
     }
     val state = rememberSettingsScreenState(lovenseConfig)
 
+    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
     val excludeAntiAliasingForDisplay = renderBackendStatus.activeBackend == RenderEngineBackend.OPENGL_ES
-    val matchingGraphicsPreset = remember(graphicsSnapshot, excludeAntiAliasingForDisplay) {
+    val maxAllowedTextureDimension = remember(deviceTier, graphicsSnapshot.maxTextureDimension) {
+        host.maxAllowedTextureDimension
+    }
+    val matchingGraphicsPreset = remember(graphicsSnapshot, excludeAntiAliasingForDisplay, maxAllowedTextureDimension) {
         WorldRenderOptimization.matchingPreset(
             graphicsSnapshot,
             excludeAntiAliasing = excludeAntiAliasingForDisplay,
+            maxAllowedTextureDimension = maxAllowedTextureDimension,
         )
     }
-    val nearestGraphicsPreset = remember(graphicsSnapshot, excludeAntiAliasingForDisplay) {
+    val nearestGraphicsPreset = remember(graphicsSnapshot, excludeAntiAliasingForDisplay, maxAllowedTextureDimension) {
         GraphicsPreset.byLevel(
             WorldRenderOptimization.nearestPresetLevel(
                 graphicsSnapshot,
                 excludeAntiAliasing = excludeAntiAliasingForDisplay,
+                maxAllowedTextureDimension = maxAllowedTextureDimension,
             ),
         )
     }
@@ -174,7 +181,7 @@ fun SettingsScreen(
     }
     val advancedSubtitle = settingsAdvancedSubtitle(rlvaEnabled, rlvaRestrictions.size)
     val diagnosticsSubtitle = settingsDiagnosticsSubtitle(autoCapture, reportCount.size)
-    val (panelSubtitles, panelCategories) = settingsPanelSearchText(
+    val (panelSubtitles, panelSectionTitles, panelCategories) = settingsPanelSearchText(
         brandSubtitle = "${activeLayout.localizedName()} · ${activePalette.localizedName()} · ${stringResource(activeGroup.labelRes)}",
         graphicsLabel = graphicsLabel,
         lovenseSubtitle = lovenseSubtitle,
@@ -189,6 +196,7 @@ fun SettingsScreen(
         state.searchQuery,
         panelTitles,
         panelSubtitles,
+        panelSectionTitles,
         panelCategories,
         panelKeywords,
         activeLocale,
@@ -199,6 +207,7 @@ fun SettingsScreen(
             titleProvider = { descriptor -> panelTitles[descriptor.key].orEmpty() },
             subtitleProvider = { descriptor -> panelSubtitles[descriptor.key].orEmpty() },
             keywordsProvider = { descriptor -> panelKeywords[descriptor.key].orEmpty() },
+            sectionTitlesProvider = { descriptor -> panelSectionTitles[descriptor.key].orEmpty() },
             categoryProvider = { descriptor -> panelCategories[descriptor.key].orEmpty() },
             locale = activeLocale,
         )
@@ -333,12 +342,14 @@ fun SettingsScreen(
                                 }
 
                                 SETTINGS_APPEARANCE_PANEL_KEY -> item(key = "settings_appearance_panel") {
+                                    val crtEffectsEnabled by host.crtEffectsEnabled.collectAsStateWithLifecycle()
                                     val uiEffects by host.uiEffectsState.collectAsStateWithLifecycle()
                                     var showAppearanceStudio by rememberSaveable { mutableStateOf(false) }
                                     AppearanceStudioLauncherCard(
                                         currentPaletteKey = currentPalette,
-                                        crtEffectsEnabled = uiEffects.crtEffectsEnabled,
+                                        crtEffectsEnabled = crtEffectsEnabled,
                                         crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
+                                        crtPausedByReducedMotion = uiEffects.crtPausedByReducedMotion,
                                         onOpenStudio = { showAppearanceStudio = true },
                                         collapsible = descriptor.collapsible,
                                         expanded = panelExpanded,
@@ -437,6 +448,28 @@ fun SettingsScreen(
                                         onOpenCacheManager = {
                                             host.subViews.select(ScreenSubViewRegistry.SCREEN_SETTINGS, "cache")
                                         },
+                                        collapsible = descriptor.collapsible,
+                                        expanded = panelExpanded,
+                                        onToggleExpanded = togglePanel,
+                                        collapseToggleTestTag = headerTag,
+                                    )
+                                }
+
+                                SETTINGS_CELLULAR_DATA_SAVER_PANEL_KEY -> item(key = SETTINGS_CELLULAR_DATA_SAVER_PANEL_KEY) {
+                                    CellularDataSaverSettingsPanel(
+                                        host = host,
+                                        presetGroup = activeGroup,
+                                        collapsible = descriptor.collapsible,
+                                        expanded = panelExpanded,
+                                        onToggleExpanded = togglePanel,
+                                        collapseToggleTestTag = headerTag,
+                                    )
+                                }
+
+                                SETTINGS_PROXY_HANDOFF_PANEL_KEY -> item(key = SETTINGS_PROXY_HANDOFF_PANEL_KEY) {
+                                    ProxyAndHandoffSettingsPanel(
+                                        host = host,
+                                        presetGroup = activeGroup,
                                         collapsible = descriptor.collapsible,
                                         expanded = panelExpanded,
                                         onToggleExpanded = togglePanel,

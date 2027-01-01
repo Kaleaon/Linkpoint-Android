@@ -5,6 +5,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
@@ -36,8 +37,11 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.readAppLocaleCatalogText
+import app.linkpoint.viewer.theme.CrtStatus
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
+import app.linkpoint.viewer.theme.LocalCrtStatus
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -48,6 +52,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.util.Locale
 
@@ -684,6 +689,219 @@ class PipBoyTelemetryGaugeComposeRobolectricTest {
             app.host.setPresenceStatus(PresenceStatus.ONLINE)
             setSessionFlow(app.host.session, "_simTelemetry", SimTelemetry())
             setSessionFlow<Vec3?>(app.host.session, "_agentPosition", null)
+        }
+    }
+
+    @Test
+    fun resolvePipBoyShellCrtStatusPreservesPausePrecedenceOverWorldViewportSuppression() {
+        assertEquals(
+            CrtStatus.SUPPRESSED_VIEWPORT,
+            resolvePipBoyShellCrtStatus(CrtStatus.ON, NavDestination.WORLD),
+        )
+        assertEquals(
+            CrtStatus.ON,
+            resolvePipBoyShellCrtStatus(CrtStatus.ON, NavDestination.INVENTORY),
+        )
+        assertEquals(
+            CrtStatus.PAUSED_POWER,
+            resolvePipBoyShellCrtStatus(CrtStatus.PAUSED_POWER, NavDestination.WORLD),
+        )
+        assertEquals(
+            CrtStatus.PAUSED_A11Y,
+            resolvePipBoyShellCrtStatus(CrtStatus.PAUSED_A11Y, NavDestination.WORLD),
+        )
+        assertEquals(
+            CrtStatus.OFF,
+            resolvePipBoyShellCrtStatus(CrtStatus.OFF, NavDestination.WORLD),
+        )
+    }
+
+    @Test
+    fun pipBoyTelemetryStripAndRailReflectPausedAndWorldSuppressedCrtStatesWithTalkBackDescriptions() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var crtStatus by mutableStateOf(CrtStatus.ON)
+        var selectedDestination by mutableStateOf(NavDestination.WORLD)
+        var isWide by mutableStateOf(true)
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            val state = ShellChromeState(
+                title = "World",
+                subtitle = "Connected",
+                balance = "L$ 1,250",
+                isWide = isWide,
+                isCompactHeight = isWide,
+                snack = snack,
+                host = app.host,
+                onOpenBalance = {},
+                onOpenMyProfile = {},
+                onOpenAppearance = {},
+                onLogout = {},
+                selectedDestination = selectedDestination,
+                onSelectDestination = {},
+            )
+            LinkpointTheme(palette = Palettes.byKey("pipboy"), layout = LayoutPacks.byKey("pipboy")) {
+                CompositionLocalProvider(
+                    LocalCrtStatus provides crtStatus,
+                    LocalCrtEffectsEnabled provides (crtStatus == CrtStatus.ON),
+                ) {
+                    PipBoyConsoleShell(state) { Text("PipBoy body") }
+                }
+            }
+        }
+
+        val state3dOff = app.getString(R.string.shell_state_3d_off)
+        val statePaused = app.getString(R.string.shell_state_paused)
+        val cdViewport = app.getString(R.string.shell_crt_status_suppressed_viewport_cd)
+        val cdPower = app.getString(R.string.shell_crt_status_paused_power_cd)
+        val cdA11y = app.getString(R.string.shell_crt_status_paused_a11y_cd)
+
+        // Wide rail on World tab with CRT ON -> shows 3D OFF, hides overlay, announces full TalkBack description
+        val _ = composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").performScrollTo()
+        composeRule.waitForIdle()
+        val inRailTelemetry = hasAnyAncestor(hasTestTag("shell_pipboy_rail_telemetry"))
+        val _ = composeRule.onNode(inRailTelemetry and hasText(state3dOff), useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNode(inRailTelemetry and hasContentDescription(cdViewport)).assertIsDisplayed()
+        composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertDoesNotExist()
+
+        // Power pause on World tab preserves PAUSED precedence over 3D OFF
+        crtStatus = CrtStatus.PAUSED_POWER
+        composeRule.waitForIdle()
+        val _ = composeRule.onNode(inRailTelemetry and hasText(statePaused), useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNode(inRailTelemetry and hasContentDescription(cdPower)).assertIsDisplayed()
+        composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertDoesNotExist()
+
+        // Compact top telemetry strip on non-World tab under accessibility pause -> shows PAUSED + spoken a11y description
+        isWide = false
+        selectedDestination = NavDestination.INVENTORY
+        crtStatus = CrtStatus.PAUSED_A11Y
+        composeRule.waitForIdle()
+        val inTelemetryBar = hasAnyAncestor(hasTestTag("shell_pipboy_telemetry_bar"))
+        val _ = composeRule.onNode(inTelemetryBar and hasText(statePaused), useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNode(inTelemetryBar and hasContentDescription(cdA11y)).assertIsDisplayed()
+        composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertDoesNotExist()
+    }
+
+    @Test
+    fun phone384dpTelemetryBarUsesTwoByTwoGridWithoutVisualOverflowAt10xAnd13x() {
+        assertPhoneWidthTelemetryTwoByTwoWithoutOverflow(
+            qualifiers = "w384dp-h800dp",
+            maxWidthDp = 384,
+        )
+    }
+
+    @Test
+    fun phone412dpTelemetryBarUsesTwoByTwoGridWithoutVisualOverflowAt10xAnd13x() {
+        assertPhoneWidthTelemetryTwoByTwoWithoutOverflow(
+            qualifiers = "w412dp-h800dp",
+            maxWidthDp = 412,
+        )
+    }
+
+    private fun assertPhoneWidthTelemetryTwoByTwoWithoutOverflow(
+        qualifiers: String,
+        maxWidthDp: Int,
+    ) {
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var activeFontScale by mutableFloatStateOf(1.0f)
+        try {
+            app.host.setPresenceStatus(PresenceStatus.ONLINE)
+            setSessionFlow(app.host.session, "_simTelemetry", SimTelemetry())
+            setSessionFlow<Vec3?>(app.host.session, "_agentPosition", Vec3(255f, 255f, 4096f))
+
+            composeRule.setContent {
+                val baseDensity = LocalDensity.current
+                val snack = remember { SnackbarHostState() }
+                val state = ShellChromeState(
+                    title = "World",
+                    subtitle = "Connected",
+                    balance = "L$ 42,500",
+                    isWide = false,
+                    snack = snack,
+                    host = app.host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.INVENTORY,
+                    onSelectDestination = {},
+                )
+                CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = activeFontScale)) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
+                        PipBoyConsoleShell(state) { Text("PipBoy body") }
+                    }
+                }
+            }
+
+            val inTelemetryBar = hasAnyAncestor(hasTestTag("shell_pipboy_telemetry_bar"))
+            val crtOnText = app.getString(R.string.shell_state_on)
+            for (scale in listOf(1.0f, 1.3f)) {
+                composeRule.runOnUiThread { activeFontScale = scale }
+                composeRule.waitForIdle()
+
+                val barBounds = composeRule.onNode(hasTestTag("shell_pipboy_telemetry_bar")).getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Telemetry bar at ${maxWidthDp}dp ${scale}x must fit within ${maxWidthDp}dp width",
+                    barBounds.right <= maxWidthDp.dp,
+                )
+
+                val posLabel = composeRule.onNode(inTelemetryBar and hasText("POS"), useUnmergedTree = true).assertIsDisplayed()
+                val posValue = composeRule.onNode(inTelemetryBar and hasText("255,255,4096"), useUnmergedTree = true).assertIsDisplayed()
+                val linkLabel = composeRule.onNode(inTelemetryBar and hasText("LINK"), useUnmergedTree = true).assertIsDisplayed()
+                val balanceLabel = composeRule.onNode(inTelemetryBar and hasText("L$"), useUnmergedTree = true).assertIsDisplayed()
+                val balanceValue = composeRule.onNode(inTelemetryBar and hasText("42,500"), useUnmergedTree = true).assertIsDisplayed()
+                val crtLabel = composeRule.onNode(inTelemetryBar and hasText("CRT"), useUnmergedTree = true).assertIsDisplayed()
+                val crtValue = composeRule.onNode(inTelemetryBar and hasText(crtOnText), useUnmergedTree = true).assertIsDisplayed()
+
+                val posLabelBounds = posLabel.getUnclippedBoundsInRoot()
+                val posValueBounds = posValue.getUnclippedBoundsInRoot()
+                val linkLabelBounds = linkLabel.getUnclippedBoundsInRoot()
+                val balanceLabelBounds = balanceLabel.getUnclippedBoundsInRoot()
+                val balanceValueBounds = balanceValue.getUnclippedBoundsInRoot()
+                val crtLabelBounds = crtLabel.getUnclippedBoundsInRoot()
+                val crtValueBounds = crtValue.getUnclippedBoundsInRoot()
+
+                // Row 1: POS on left, LINK on right (unstacked inline label/value at 1.0x and 1.3x).
+                assertTrue(
+                    "At ${maxWidthDp}dp ${scale}x POS label and value must stay inline with horizontal separation",
+                    posLabelBounds.right < posValueBounds.left,
+                )
+                assertTrue(
+                    "At ${maxWidthDp}dp ${scale}x LINK must sit to the right of POS on row 1",
+                    linkLabelBounds.left > posValueBounds.right,
+                )
+                // Row 2: L$ on left, CRT on right, positioned below row 1.
+                assertTrue(
+                    "At ${maxWidthDp}dp ${scale}x L$ must wrap onto row 2 below POS",
+                    balanceLabelBounds.top > posLabelBounds.bottom,
+                )
+                assertTrue(
+                    "At ${maxWidthDp}dp ${scale}x L$ label and value must stay inline with horizontal separation",
+                    balanceLabelBounds.right < balanceValueBounds.left,
+                )
+                assertTrue(
+                    "At ${maxWidthDp}dp ${scale}x CRT must sit to the right of L$ on row 2",
+                    crtLabelBounds.left > balanceValueBounds.right,
+                )
+                assertTrue(
+                    "At ${maxWidthDp}dp ${scale}x CRT must wrap onto row 2 below LINK",
+                    crtLabelBounds.top > linkLabelBounds.bottom,
+                )
+                assertTrue(
+                    "At ${maxWidthDp}dp ${scale}x CRT value must stay within telemetry bar bounds",
+                    crtValueBounds.right <= barBounds.right,
+                )
+
+                posValue.assertNoTextVisualOverflow("POS coordinate 255,255,4096 at ${maxWidthDp}dp ${scale}x font scale")
+                balanceValue.assertNoTextVisualOverflow("L$ balance 42,500 at ${maxWidthDp}dp ${scale}x font scale")
+                crtValue.assertNoTextVisualOverflow("CRT value $crtOnText at ${maxWidthDp}dp ${scale}x font scale")
+            }
+        } finally {
+            app.host.setPresenceStatus(PresenceStatus.ONLINE)
+            setSessionFlow(app.host.session, "_simTelemetry", SimTelemetry())
+            setSessionFlow<Vec3?>(app.host.session, "_agentPosition", null)
+            RuntimeEnvironment.setQualifiers("en-w411dp-h891dp")
         }
     }
 

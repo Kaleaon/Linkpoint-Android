@@ -57,10 +57,10 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedAudioToggleable
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
@@ -339,7 +339,7 @@ fun LinkManagerResultBanner(
                                     )
                                 },
                             )
-                            Spacer(modifier = Modifier.size(4.dp))
+                            Spacer(modifier = Modifier.size(LocalLinkpointDensity.current.microSpacing))
                             Icon(
                                 imageVector = if (detailsExpanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                                 contentDescription = null,
@@ -509,6 +509,7 @@ fun FindLinkRow(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
+        enabled = enabled,
         modifier = modifier
             .fillMaxWidth()
             .testTag("link_manager_find_row_${match.linkItem.id}"),
@@ -568,7 +569,7 @@ fun FindLinkRow(
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
-                    Spacer(modifier = Modifier.size(4.dp))
+                    Spacer(modifier = Modifier.size(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(FeatureInventoryR.string.link_manager_jump))
                 }
             },
@@ -590,7 +591,8 @@ fun ReplaceAffectedRow(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
-            .audioToggleable(
+            .themedAudioToggleable(
+                drawBorder = false,
                 value = checked,
                 enabled = enabled,
                 role = Role.Checkbox,
@@ -653,6 +655,7 @@ fun BrokenLinkRow(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
+        enabled = enabled,
         modifier = modifier
             .fillMaxWidth()
             .testTag("link_manager_broken_row_${entry.linkItem.id}"),
@@ -714,7 +717,7 @@ fun BrokenLinkRow(
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
-                        Spacer(modifier = Modifier.size(4.dp))
+                        Spacer(modifier = Modifier.size(LocalLinkpointDensity.current.microSpacing))
                         Text(stringResource(FeatureInventoryR.string.link_manager_replace_source))
                     }
                 },

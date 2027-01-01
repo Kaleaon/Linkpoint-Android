@@ -5,10 +5,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,6 +52,7 @@ import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.util.UUID
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /**
  * Target reference for an offline staged task-inventory item (prim `localId` + item `itemId`).
@@ -113,6 +117,7 @@ fun OfflineBuildStudioContentEditorsHost(
             onDismissNotecardReader()
         } else {
             val isLocked = state.isPrimLocked(viewingNotecardTarget.localId)
+            val lockedObjectMsg = stringResource(BuildStudioR.string.offline_build_error_locked_object)
             val rawBody = backend.taskNotecardBodyFor(item)
             val parsed = remember(rawBody) {
                 NotecardParser.parse(rawBody.toByteArray(Charsets.UTF_8))
@@ -129,7 +134,7 @@ fun OfflineBuildStudioContentEditorsHost(
                 onRetryLoad = {},
                 onEdit = {
                     if (isLocked) {
-                        onStatus(OfflineSceneBuildBackend.OFFLINE_LOCKED_OBJECT_MESSAGE, true)
+                        onStatus(lockedObjectMsg, true)
                     } else {
                         onDismissNotecardReader()
                         onOpenNotecardEditor(viewingNotecardTarget)
@@ -504,6 +509,10 @@ fun OfflineLslScriptEditorModal(
                 },
                 readOnly = readOnly,
                 accessibilityLabel = scriptName,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    autoCorrectEnabled = false,
+                ),
                 minLines = 8,
                 maxLines = 14,
                 modifier = Modifier
@@ -634,10 +643,9 @@ fun OfflineNotecardEditorModal(
                     .testTag("offline_notecard_editor_input"),
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
+            ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = viewerPluralStringResource(
@@ -772,6 +780,17 @@ private fun OfflineScriptSearchBar(
                 singleLine = true,
                 accessibilityLabel = viewerStringResource("world_lsl_script_editor_replace_placeholder", "Replace with…"),
                 placeholder = { Text(viewerStringResource("world_lsl_script_editor_replace_placeholder", "Replace with…")) },
+                keyboardOptions = KeyboardOptions(
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        if (matches.isNotEmpty()) {
+                            onReplaceCurrent()
+                        }
+                    },
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("offline_script_editor_replace_input"),

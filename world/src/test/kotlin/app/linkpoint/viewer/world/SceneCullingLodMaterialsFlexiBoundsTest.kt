@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.FaceAppearance
@@ -190,17 +192,29 @@ class SceneCullingLodMaterialsFlexiBoundsTest {
             worldRendererSrc.contains("lodFactorProvider = { effectiveLodFactor() }"),
         )
         assertTrue(
-            "WorldRenderer must implement effectiveLodFactor() using currentBudget.lodScaleMultiplier",
-            worldRendererSrc.contains("override fun effectiveLodFactor(): Float = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier)"),
+            "WorldRenderer must implement effectiveLodFactor() using currentBudget.lodScaleMultiplier and deviceTier",
+            worldRendererSrc.contains("override fun effectiveLodFactor(): Float = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier, deviceTier)"),
         )
         assertTrue(
             "WorldRenderer water prim sync must pass effectiveLodFactor() to waterPrimSyncCache.reconcile",
             worldRendererSrc.contains("lodFactor = effectiveLodFactor()"),
         )
+        val patchMovedBlock = worldRendererSrc
+            .substringAfter("private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(")
+            .substringBefore("\nprivate fun ")
+        assertTrue(
+            "WorldRendererSceneSyncFrameUpdate.patchMovedDrawnTransforms must delegate moved-object LOD calculation to effectiveWorldLodFactor with deviceTier or effectiveLodFactor()",
+            patchMovedBlock.contains("effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier, deviceTier)") ||
+                patchMovedBlock.contains("val effectiveLodFactor = effectiveLodFactor()"),
+        )
+        assertFalse(
+            "WorldRendererSceneSyncFrameUpdate.patchMovedDrawnTransforms must not compute an uncapped lodFactor product",
+            patchMovedBlock.contains("(lodFactor * currentBudget.lodScaleMultiplier)"),
+        )
         val glesWorldSrc = loadPackage("world", "app.linkpoint.viewer.world.gles")
         assertTrue(
-            "GlesWorldRenderer must implement effectiveLodFactor() using currentBudget.lodScaleMultiplier",
-            glesWorldSrc.contains("override fun effectiveLodFactor(): Float = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier)"),
+            "GlesWorldRenderer must implement effectiveLodFactor() using currentBudget.lodScaleMultiplier and deviceTier",
+            glesWorldSrc.contains("override fun effectiveLodFactor(): Float = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier, deviceTier)"),
         )
         assertTrue(
             "GlesWorldRenderer water prim sync must pass effectiveLodFactor() to waterPrimSyncCache.reconcile",
@@ -552,6 +566,53 @@ class SceneCullingLodMaterialsFlexiBoundsTest {
         assertTrue(
             "WorldRenderer.stepDynamicEffects must update Filament AABB for deformed flexi prims",
             worldRendererSrc.contains("rm.setAxisAlignedBoundingBox(ri, buildClampedFlexiAabb(minX, minY, minZ, maxX, maxY, maxZ))"),
+        )
+    }
+
+    @Test
+    fun effectiveWorldLodFactorEnforcesConstrainedCeilingBeforeGovernorScalingAndPreservesFloor() {
+        val ultraLod = GraphicsPreset.ULTRA.lodFactor
+        val clubArrivalLod = GraphicsPreset.MID.lodFactor
+
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED.lodFactor,
+            effectiveWorldLodFactor(ultraLod, 1.0f, DeviceTier.CONSTRAINED),
+            1e-4f,
+        )
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED.lodFactor,
+            effectiveWorldLodFactor(clubArrivalLod, 1.0f, DeviceTier.CONSTRAINED),
+            1e-4f,
+        )
+        // Governor scaling applies after capping at 0.75f.
+        assertEquals(
+            0.375f,
+            effectiveWorldLodFactor(ultraLod, 0.5f, DeviceTier.CONSTRAINED),
+            1e-4f,
+        )
+        // 0.25f floor is preserved even under aggressive governor throttling.
+        assertEquals(
+            0.25f,
+            effectiveWorldLodFactor(ultraLod, 0.2f, DeviceTier.CONSTRAINED),
+            1e-4f,
+        )
+        // Lower user LOD values are preserved on CONSTRAINED.
+        assertEquals(
+            0.5f,
+            effectiveWorldLodFactor(0.5f, 1.0f, DeviceTier.CONSTRAINED),
+            1e-4f,
+        )
+
+        // STANDARD and HIGH_END remain uncapped and match the default signature.
+        assertEquals(
+            effectiveWorldLodFactor(ultraLod, 0.8f),
+            effectiveWorldLodFactor(ultraLod, 0.8f, DeviceTier.STANDARD),
+            1e-4f,
+        )
+        assertEquals(
+            ultraLod,
+            effectiveWorldLodFactor(ultraLod, 1.0f, DeviceTier.HIGH_END),
+            1e-4f,
         )
     }
 }

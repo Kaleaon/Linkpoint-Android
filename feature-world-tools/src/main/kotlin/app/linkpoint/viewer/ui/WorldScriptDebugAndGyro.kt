@@ -18,6 +18,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.sendScriptConsoleCommand
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.addLslChannelMacro
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.lslChannelMacros
 import app.linkpoint.viewer.removeLslChannelMacro
 import app.linkpoint.viewer.scriptDebugMirrorObjectChat
@@ -36,6 +37,7 @@ fun WorldScriptDebugHudChip(
     active: Boolean,
     onClick: () -> Unit,
     minHeight: Dp = HUD_MIN_TOUCH_TARGET,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val state by host.session.scriptDebugState.collectAsStateWithLifecycle()
     if (!active && state.entries.isEmpty()) return
@@ -49,6 +51,7 @@ fun WorldScriptDebugHudChip(
         active = state.unreadCount > 0,
         accent = lp.warn,
         playInteractionSound = false,
+        scale = scale,
         onClick = onClick,
         modifier = Modifier
             .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = minHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET))

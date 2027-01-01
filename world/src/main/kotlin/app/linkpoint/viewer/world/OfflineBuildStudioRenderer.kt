@@ -13,6 +13,7 @@ import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.image.StudioLocalAssetStore
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.EditableStudioMesh
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentEngineWorkload
@@ -243,9 +244,32 @@ class OfflineBuildStudioRenderer(
     internal val allowGpuMipmapGeneration: Boolean =
         activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
             RenderBackendProbe.isGpuMipmapGenerationSupportedOnOpenGlEs(context)
+    internal val studioUploadCapabilities: StudioTextureUploadCapabilities =
+        StudioTextureUploadCapabilities.probe(
+            engine = engine,
+            allowGpuMipmapGeneration = allowGpuMipmapGeneration,
+        )
     internal val stagingBufferPool = DressingRoomStagingBufferPool()
     internal val uploadedTextures = DressingRoomTextureCache<Texture>(supportsSrgbTextureUpload)
     internal val textureBudgetController = BuildStudioTextureBudgetController(uploadedTextures)
+    internal val splitClearcoatGpuCache: FilamentSplitClearcoatCache = FilamentSplitClearcoatCache(
+        engine = engine,
+        maxEntries = memoryBudgetProfile.gpuSplitClearcoatCacheEntries,
+        maxBytes = memoryBudgetProfile.gpuSplitClearcoatCacheBytes,
+    ).apply {
+        onBeforeDestroyTexture = { tex -> materials?.onBeforeDestroyTexture(tex, null) }
+    }
+    internal val splitSheenGpuCache: FilamentSplitSheenCache = FilamentSplitSheenCache(
+        engine = engine,
+        supportsSrgb8A8 = supportsSrgbTextureUpload,
+        maxEntries = memoryBudgetProfile.gpuSplitSheenCacheEntries,
+        maxBytes = memoryBudgetProfile.gpuSplitSheenCacheBytes,
+    ).apply {
+        onBeforeDestroyTexture = { tex -> materials?.onBeforeDestroyTexture(tex, null) }
+    }
+    internal val attemptedSplitClearcoatKeys = LinkedHashSet<app.linkpoint.viewer.world.shared.SplitClearcoatKey>()
+    internal val attemptedSplitSheenKeys = LinkedHashSet<app.linkpoint.viewer.world.shared.SplitSheenKey>()
+    internal var splitExtendedPackJob: Job? = null
     internal val textureLoadQueue = BuildStudioTextureLoadQueue()
     internal val trimCoordinator = BuildStudioTrimCoordinator(textureBudgetController)
     internal val assetResolver: BuildStudioAsyncAssetResolver = assetResolver ?: BuildStudioAsyncAssetResolver(
@@ -260,6 +284,7 @@ class OfflineBuildStudioRenderer(
     internal var assetResolutionJob: Job? = null
     private var extendedPbrMaterialsJob: Job? = null
     internal var activeRequiredColorSpaces: Map<UUID, Set<TextureColorSpace>> = emptyMap()
+    internal var activeRequiredUsages: Map<UUID, Set<TextureUsage>> = emptyMap()
 
     internal val floorGrid = OfflineStudioFloorGrid(StudioFloorGridPalette.BUILD_STUDIO)
     internal val arrayGhostOverlayRenderer = FilamentArrayGhostOverlayRenderer()
@@ -692,6 +717,12 @@ class OfflineBuildStudioRenderer(
         if (!nextExtendedPbrEnabled) {
             extendedPbrMaterialsJob?.cancel()
             extendedPbrMaterialsJob = null
+            splitExtendedPackJob?.cancel()
+            splitExtendedPackJob = null
+            splitClearcoatGpuCache.clear()
+            splitSheenGpuCache.clear()
+            attemptedSplitClearcoatKeys.clear()
+            attemptedSplitSheenKeys.clear()
         } else {
             scheduleExtendedPbrMaterialAttachment()
         }
@@ -722,6 +753,8 @@ class OfflineBuildStudioRenderer(
         onCancelTextureLoadJobs = {
             textureLoadJob?.cancel()
             textureLoadJob = null
+            splitExtendedPackJob?.cancel()
+            splitExtendedPackJob = null
             assetResolutionJob?.cancel()
             assetResolutionJob = null
         },
@@ -731,6 +764,10 @@ class OfflineBuildStudioRenderer(
         },
         onReclaimRetiredMaterials = ::reclaimUnusedRetiredMaterials,
         onClearSessionCaches = {
+            splitClearcoatGpuCache.clear()
+            splitSheenGpuCache.clear()
+            attemptedSplitClearcoatKeys.clear()
+            attemptedSplitSheenKeys.clear()
             session.clearCaches()
             this.assetResolver.clearAll()
         },
@@ -805,6 +842,7 @@ class OfflineBuildStudioRenderer(
             enabled = resProfile.enabled
             minScale = resProfile.minScale
             maxScale = resProfile.maxScale
+            homogeneousScaling = resProfile.homogeneousScaling
             quality = if (resProfile.highQualityUpscaling) View.QualityLevel.MEDIUM else View.QualityLevel.LOW
         }
         applyStudioViewShadowAndSsao(
@@ -1019,15 +1057,12 @@ class OfflineBuildStudioRenderer(
                     stageAnchorDirty = true
                 } else {
                     if (dirtyPrimGeometryIds.isNotEmpty()) {
-                        val toRebuild = ArrayList<Long>(dirtyPrimGeometryIds.size)
-                        val iter = dirtyPrimGeometryIds.iterator()
-                        while (iter.hasNext()) {
-                            toRebuild += iter.next()
-                            iter.remove()
-                        }
-                        for (id in toRebuild) {
-                            rebuildSinglePrim(id)
-                        }
+                        drainDirtyPrimGeometryRebuilds(
+                            dirtyPrimGeometryIds = dirtyPrimGeometryIds,
+                            rebuildSinglePrim = ::rebuildSinglePrim,
+                            reclaimRetiredMaterials = ::reclaimUnusedRetiredMaterials,
+                            markStageAnchorDirty = { stageAnchorDirty = true },
+                        )
                     }
                     if (sceneTransformsDirty) {
                         sceneTransformsDirty = false
@@ -1232,6 +1267,8 @@ class OfflineBuildStudioRenderer(
         textureLoadQueue.clear()
         textureLoadJob?.cancel()
         textureLoadJob = null
+        splitExtendedPackJob?.cancel()
+        splitExtendedPackJob = null
         assetResolutionJob?.cancel()
         assetResolutionJob = null
         extendedPbrMaterialsJob?.cancel()
@@ -1270,6 +1307,12 @@ class OfflineBuildStudioRenderer(
                     colorGrading = null
                     materials?.destroy()
                     materials = null
+                    splitClearcoatGpuCache.onBeforeDestroyTexture = null
+                    splitClearcoatGpuCache.destroy()
+                    splitSheenGpuCache.onBeforeDestroyTexture = null
+                    splitSheenGpuCache.destroy()
+                    attemptedSplitClearcoatKeys.clear()
+                    attemptedSplitSheenKeys.clear()
                     val _ = textureBudgetController.evictAll(
                         onBeforeDestroyTexture = {},
                         destroyTexture = { tex -> engine.destroyTexture(tex) },
@@ -1311,6 +1354,12 @@ class OfflineBuildStudioRenderer(
         arrayGhostOverlayRenderer.abandonCpuOnly()
         textureLoadQueue.clear()
         textureBudgetController.clearCpuOnly()
+        splitClearcoatGpuCache.onBeforeDestroyTexture = null
+        splitClearcoatGpuCache.clearCpuOnly()
+        splitSheenGpuCache.onBeforeDestroyTexture = null
+        splitSheenGpuCache.clearCpuOnly()
+        attemptedSplitClearcoatKeys.clear()
+        attemptedSplitSheenKeys.clear()
         assetResolver.clearAll()
         activeRequiredColorSpaces = emptyMap()
         shadowCatcherFloor.abandonCpuOnly()
@@ -1331,5 +1380,25 @@ class OfflineBuildStudioRenderer(
             repeatV = 1f,
             glow = 0f,
         )
+
+        internal fun drainDirtyPrimGeometryRebuilds(
+            dirtyPrimGeometryIds: MutableSet<Long>,
+            rebuildSinglePrim: (Long) -> Unit,
+            reclaimRetiredMaterials: () -> Unit,
+            markStageAnchorDirty: () -> Unit,
+        ) {
+            if (dirtyPrimGeometryIds.isEmpty()) return
+            val toRebuild = ArrayList<Long>(dirtyPrimGeometryIds.size)
+            val iter = dirtyPrimGeometryIds.iterator()
+            while (iter.hasNext()) {
+                toRebuild += iter.next()
+                iter.remove()
+            }
+            for (id in toRebuild) {
+                rebuildSinglePrim(id)
+            }
+            reclaimRetiredMaterials()
+            markStageAnchorDirty()
+        }
     }
 }

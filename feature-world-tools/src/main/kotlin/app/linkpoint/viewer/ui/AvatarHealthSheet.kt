@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.AvatarHealthOutcome
 import app.linkpoint.core.AvatarHealthSnapshot
+import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.AttachmentResourcesReport
 import app.linkpoint.core.model.CharacterTestGender
 import app.linkpoint.core.model.ConnectionState
@@ -73,11 +74,12 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTelemetryCard
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.util.Locale
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
@@ -558,7 +560,7 @@ fun AvatarHealthSheet(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 4.dp)
+                                    .padding(vertical = LocalLinkpointDensity.current.microSpacing)
                                     .testTag("avatar_health_complexity_row_${entry.localId}"),
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -591,7 +593,7 @@ fun AvatarHealthSheet(
                                     ThemedButton(
                                         onClick = {
                                             if (!canMutateOutfit) return@ThemedButton
-                                            val pointNameLower = pointLabel.lowercase()
+                                            val pointNameLower = resolveCanonicalDetachPointName(entry.attachmentPoint)
                                             val attachId = entry.attachItemId
                                             val res = if (attachId != null) {
                                                 host.session.detachInventoryItemResult(
@@ -759,7 +761,7 @@ fun AvatarHealthSheet(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(vertical = 4.dp),
+                                        .padding(vertical = LocalLinkpointDensity.current.microSpacing),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -829,7 +831,7 @@ fun AvatarHealthSheet(
                 fontWeight = FontWeight.SemiBold,
             )
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
     }
 
     pendingCharacterTestGender?.let { targetGender ->
@@ -897,7 +899,7 @@ private fun AvatarHealthDiagnosticCell(
         textAlign = TextAlign.Center,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
-        modifier = modifier.padding(horizontal = 4.dp),
+        modifier = modifier.padding(horizontal = LocalLinkpointDensity.current.microSpacing),
     )
 }
 
@@ -945,8 +947,8 @@ private fun AvatarHealthActionRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
             .clip(cardShape)
-            .audioClickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+            .themedAudioClickable(shape = cardShape, drawBorder = false, role = Role.Button, onClick = onClick)
+            .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
@@ -994,6 +996,20 @@ fun resolveComplexityAttachmentName(
     } else {
         fallbackAttachmentLabel
     }
+}
+
+/**
+ * Resolves the canonical lowercase English attachment point name (`1..55`) for RLVa-checked
+ * detach APIs, or `""` when [pointId] is `0` or out of range so session-side resolution applies.
+ */
+fun resolveCanonicalDetachPointName(pointId: Int): String = if (pointId > 0) {
+    AttachmentPoints.ALL
+        .firstOrNull { it.first == pointId }
+        ?.second
+        ?.lowercase(Locale.ROOT)
+        .orEmpty()
+} else {
+    ""
 }
 
 @Composable

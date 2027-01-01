@@ -1,12 +1,10 @@
 package app.linkpoint.viewer.ui.components
 
+import android.view.View
+import android.view.inputmethod.EditorInfo
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -15,10 +13,12 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.AccessibilityManager
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -35,14 +35,17 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.ChatDraftStore
 import app.linkpoint.viewer.QuickReplySendFailure
@@ -50,13 +53,21 @@ import app.linkpoint.viewer.QuickReplySendResult
 import app.linkpoint.viewer.QuickReplyToastCandidate
 import app.linkpoint.viewer.QuickReplyToastContext
 import app.linkpoint.viewer.QuickReplyToastController
+import app.linkpoint.viewer.QuickReplyToastFallbacks
 import app.linkpoint.viewer.QuickReplyToastItem
 import app.linkpoint.viewer.QuickReplyToastKind
 import app.linkpoint.viewer.QuickReplyToastPolicy
+import app.linkpoint.viewer.QuickReplyToastWiring
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -185,9 +196,9 @@ class QuickReplyToastHostTest {
 
     @Test
     fun `channel icons are distinct per toast kind`() {
-        assertEquals(Icons.Filled.Person, quickReplyChannelIcon(QuickReplyToastKind.PRIVATE_IM))
-        assertEquals(Icons.Filled.Groups, quickReplyChannelIcon(QuickReplyToastKind.GROUP_IM))
-        assertEquals(Icons.Filled.Forum, quickReplyChannelIcon(QuickReplyToastKind.CONFERENCE_IM))
+        assertEquals(LinkpointIcons.Avatar.Profile, quickReplyChannelIcon(QuickReplyToastKind.PRIVATE_IM))
+        assertEquals(LinkpointIcons.Avatar.NearbyGroup, quickReplyChannelIcon(QuickReplyToastKind.GROUP_IM))
+        assertEquals(LinkpointIcons.Comms.ChatThread, quickReplyChannelIcon(QuickReplyToastKind.CONFERENCE_IM))
     }
 
     @Test
@@ -231,7 +242,7 @@ class QuickReplyToastHostTest {
         val draftStore = ChatDraftStore()
         val controller = QuickReplyToastController(draftStore = draftStore)
         offerToast(controller, kind = QuickReplyToastKind.PRIVATE_IM, targetId = peerId)
-        var nextResult: QuickReplySendResult = QuickReplySendFailure.TransportError("timeout")
+        var nextResult: QuickReplySendResult = QuickReplySendFailure.TransportError
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -621,5 +632,184 @@ class QuickReplyToastHostTest {
         composeRule.onNodeWithTag("quick_reply_send_$key")
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `mid-string cursor edits and rapid sequential keystrokes preserve text and cursor position`() {
+        val draftStore = ChatDraftStore()
+        val controller = QuickReplyToastController(draftStore = draftStore)
+        offerToast(controller, kind = QuickReplyToastKind.PRIVATE_IM, targetId = peerId)
+        var sentText: String? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                QuickReplyToastHost(
+                    controller = controller,
+                    draftStore = draftStore,
+                    onSend = { _, text ->
+                        sentText = text
+                        QuickReplySendResult.Sent
+                    },
+                    onOpen = {},
+                )
+            }
+        }
+
+        val key = "im:$peerId"
+        composeRule.onNodeWithTag("quick_reply_toggle_$key").performClick()
+        composeRule.waitForIdle()
+
+        val field = composeRule.onNodeWithTag("quick_reply_field_$key")
+        // Rapid sequential single-character keystrokes must not drop characters.
+        for (ch in "hello world") {
+            field.performTextInput(ch.toString())
+        }
+        composeRule.waitForIdle()
+        field.assertTextContains("hello world")
+        assertEquals("hello world", draftStore.draftFor(ChatDraftKey.Im(peerId)))
+
+        // Move cursor into the middle ("hello| world") and insert " there" without cursor jumping to end.
+        field.performTextInputSelection(TextRange(5))
+        composeRule.waitForIdle()
+        field.performTextInput(" there")
+        composeRule.waitForIdle()
+
+        field.assertTextContains("hello there world")
+        assertEquals(
+            TextRange(11),
+            field.fetchSemanticsNode().config.getOrNull(SemanticsProperties.TextSelectionRange),
+        )
+        assertEquals("hello there world", draftStore.draftFor(ChatDraftKey.Im(peerId)))
+
+        composeRule.onNodeWithTag("quick_reply_send_$key").performClick()
+        composeRule.waitForIdle()
+        assertEquals("hello there world", sentText)
+    }
+
+    @Test
+    fun `active IME composing span and leading whitespace survive draft store sync`() {
+        val draftStore = ChatDraftStore()
+        val controller = QuickReplyToastController(draftStore = draftStore)
+        offerToast(controller, kind = QuickReplyToastKind.PRIVATE_IM, targetId = peerId)
+        var composeView: View? = null
+
+        composeRule.setContent {
+            composeView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                QuickReplyToastHost(
+                    controller = controller,
+                    draftStore = draftStore,
+                    onSend = { _, _ -> QuickReplySendResult.Sent },
+                    onOpen = {},
+                )
+            }
+        }
+
+        val key = "im:$peerId"
+        composeRule.onNodeWithTag("quick_reply_toggle_$key").performClick()
+        composeRule.waitForIdle()
+
+        val field = composeRule.onNodeWithTag("quick_reply_field_$key")
+        // Leading whitespace pruned by ChatDraftStore must not be clobbered while typing.
+        field.performTextInput("  ")
+        composeRule.waitForIdle()
+        assertEquals("", draftStore.draftFor(ChatDraftKey.Im(peerId)))
+        field.performTextInput("hi")
+        composeRule.waitForIdle()
+        field.assertTextContains("  hi")
+        assertEquals("  hi", draftStore.draftFor(ChatDraftKey.Im(peerId)))
+
+        // Exercise a real Android IME composing span via InputConnection.
+        val inputConnection = composeRule.runOnIdle {
+            requireNotNull(composeView).onCreateInputConnection(EditorInfo())
+        }
+        assertNotNull("Focused quick-reply field must provide an InputConnection", inputConnection)
+        composeRule.runOnIdle {
+            val _ = inputConnection!!.setComposingText("にほん", 1)
+        }
+        composeRule.waitForIdle()
+        field.assertTextContains("  hiにほん")
+
+        // Updating the active composing span must replace "にほん" rather than duplicating it.
+        composeRule.runOnIdle {
+            val _ = inputConnection!!.setComposingText("にほんご", 1)
+        }
+        composeRule.waitForIdle()
+        field.assertTextContains("  hiにほんご")
+
+        // Committing the composing text replaces the composing span cleanly.
+        composeRule.runOnIdle {
+            val _ = inputConnection!!.commitText("日本語", 1)
+        }
+        composeRule.waitForIdle()
+        field.assertTextContains("  hi日本語")
+        assertEquals("  hi日本語", draftStore.draftFor(ChatDraftKey.Im(peerId)))
+    }
+
+    @Test
+    fun `single draftFlow collector runs per visible toast when both wiring and host are active`() {
+        val draftStore = ChatDraftStore()
+        val controller = QuickReplyToastController(draftStore = draftStore)
+        val wiringScope = CoroutineScope(Dispatchers.Unconfined)
+        val wiring = QuickReplyToastWiring(
+            scope = wiringScope,
+            controller = controller,
+            chat = MutableStateFlow(emptyList()),
+            groupChat = MutableStateFlow(emptyMap()),
+            conferenceChat = MutableStateFlow(emptyMap()),
+            connectionState = MutableStateFlow(ConnectionState.CONNECTED),
+            fallbacksProvider = {
+                QuickReplyToastFallbacks("Resident", "Group", "Conference", "Member")
+            },
+            selfIdProvider = { null },
+            appInForeground = { true },
+            doNotDisturb = { false },
+            notificationsEnabled = { true },
+            mutedIds = { emptySet() },
+            isGroupMuted = { false },
+            openConversationKey = { null },
+            openBubbleConversationKeys = { emptySet() },
+            isPrivacyShieldActive = { false },
+            canShowNames = { true },
+            groupNameProvider = { "Builders" },
+            conferenceTitleProvider = { "Call" },
+            draftStore = draftStore,
+        )
+        wiring.start()
+        try {
+            offerToast(controller, kind = QuickReplyToastKind.PRIVATE_IM, targetId = peerId)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    QuickReplyToastHost(
+                        controller = controller,
+                        draftStore = draftStore,
+                        onSend = { _, _ -> QuickReplySendResult.Sent },
+                        onOpen = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val draftKey = ChatDraftKey.Im(peerId)
+            assertEquals(1, draftStore.activeKeyFlowCountForTesting())
+            assertEquals(1, draftStore.activeCollectorCountForTesting(draftKey))
+
+            // External draft updates from full chat still sync into the visible toast and pause expiry.
+            draftStore.setDraft(draftKey, "Synced via single collector")
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("quick_reply_field_im:$peerId")
+                .assertIsDisplayed()
+                .assertTextContains("Synced via single collector")
+            assertTrue(controller.items.value.single().expiryPaused)
+
+            // External clear syncs back to empty.
+            draftStore.clear(draftKey)
+            composeRule.waitForIdle()
+            assertEquals("", controller.items.value.single().draft)
+        } finally {
+            wiringScope.cancel()
+        }
     }
 }

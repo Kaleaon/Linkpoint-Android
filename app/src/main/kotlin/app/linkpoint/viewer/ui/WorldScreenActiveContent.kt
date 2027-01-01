@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,7 +21,10 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.env.SkyHyperlapsePreset
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.TimelapseConfig
+import app.linkpoint.core.scene.VideoCaptureMode
 import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AudioSettings
@@ -132,6 +136,17 @@ internal fun WorldScreenActiveContent(
     val selectedReplayWindowSecondsState = rememberSaveable {
         mutableIntStateOf(VideoRecordingPolicy.DEFAULT_REPLAY_WINDOW_SECONDS)
     }
+    val selectedVideoCaptureModeState = rememberSaveable { mutableStateOf(VideoCaptureMode.VIDEO) }
+    val selectedTimelapseIntervalMsState = rememberSaveable { mutableStateOf(TimelapseConfig.DEFAULT_INTERVAL_MS) }
+    val selectedTimelapseOutputFpsState = rememberSaveable { mutableIntStateOf(TimelapseConfig.DEFAULT_OUTPUT_FPS) }
+    val dimScreenDuringTimelapseState = rememberSaveable { mutableStateOf(false) }
+    val skyHyperlapseStartPresetState = rememberSaveable { mutableStateOf(SkyHyperlapsePreset.SUNSET) }
+    val skyHyperlapseEndPresetState = rememberSaveable { mutableStateOf(SkyHyperlapsePreset.MIDNIGHT) }
+    val skyHyperlapseDurationSecondsState = rememberSaveable { mutableIntStateOf(10) }
+    val skyHyperlapseCustomStartAzimuthState = rememberSaveable { mutableFloatStateOf(SkyHyperlapsePreset.SUNSET.azimuthDeg) }
+    val skyHyperlapseCustomStartElevationState = rememberSaveable { mutableFloatStateOf(SkyHyperlapsePreset.SUNSET.elevationDeg) }
+    val skyHyperlapseCustomEndAzimuthState = rememberSaveable { mutableFloatStateOf(SkyHyperlapsePreset.MIDNIGHT.azimuthDeg) }
+    val skyHyperlapseCustomEndElevationState = rememberSaveable { mutableFloatStateOf(SkyHyperlapsePreset.MIDNIGHT.elevationDeg) }
     val dockedDetentState = rememberSaveable { mutableStateOf(DockedViewportDetent.EXPANDED) }
     val lastNonPeekDetentState = rememberSaveable { mutableStateOf(DockedViewportDetent.EXPANDED) }
     val activeToolState = rememberSaveable { mutableStateOf(ActiveWorldTool.NONE) }
@@ -145,6 +160,35 @@ internal fun WorldScreenActiveContent(
     }
     val buildStudioTargetState = rememberSaveable(stateSaver = savedBuildStudioTargetSaver) {
         mutableStateOf<Pair<PickHit?, BuildStudioTab>?>(null)
+    }
+    val theaterCockpitTabState = rememberSaveable { mutableStateOf(TouchCockpitTab.TRACKPAD) }
+    val savedSelectedPickSaver = remember(host) {
+        selectedPickSaver(
+            resolveObject = { localId -> host.session.scene.get(localId) },
+            resolveWorldPosition = { obj ->
+                host.session.scene.worldTransform(obj)?.first ?: obj.position
+            },
+        )
+    }
+    val selectedPickState = rememberSaveable(stateSaver = savedSelectedPickSaver) {
+        mutableStateOf<PickHit?>(null)
+    }
+    val selectedPickPresentationState = rememberSaveable {
+        mutableStateOf(WorldPickPresentation.ACTION_SHEET)
+    }
+    val savedInspectAvatarAttachmentsTargetSaver = remember(host) {
+        inspectAvatarAttachmentsTargetSaver(
+            isTargetAvailable = { avatarId, avatarLocalId ->
+                avatarId == host.session.selfId ||
+                    host.session.scene.get(avatarLocalId) != null ||
+                    host.session.scene.findByFullId(avatarId) != null
+            },
+        )
+    }
+    val inspectAvatarAttachmentsTargetState = rememberSaveable(
+        stateSaver = savedInspectAvatarAttachmentsTargetSaver,
+    ) {
+        mutableStateOf<InspectAvatarAttachmentsTarget?>(null)
     }
 
     val state = remember(renderer, host) {
@@ -174,12 +218,27 @@ internal fun WorldScreenActiveContent(
             selectedVideoResolutionState = selectedVideoResolutionState,
             selectedVideoAudioModeState = selectedVideoAudioModeState,
             selectedReplayWindowSecondsState = selectedReplayWindowSecondsState,
+            selectedVideoCaptureModeState = selectedVideoCaptureModeState,
+            selectedTimelapseIntervalMsState = selectedTimelapseIntervalMsState,
+            selectedTimelapseOutputFpsState = selectedTimelapseOutputFpsState,
+            dimScreenDuringTimelapseState = dimScreenDuringTimelapseState,
+            skyHyperlapseStartPresetState = skyHyperlapseStartPresetState,
+            skyHyperlapseEndPresetState = skyHyperlapseEndPresetState,
+            skyHyperlapseDurationSecondsState = skyHyperlapseDurationSecondsState,
+            skyHyperlapseCustomStartAzimuthState = skyHyperlapseCustomStartAzimuthState,
+            skyHyperlapseCustomStartElevationState = skyHyperlapseCustomStartElevationState,
+            skyHyperlapseCustomEndAzimuthState = skyHyperlapseCustomEndAzimuthState,
+            skyHyperlapseCustomEndElevationState = skyHyperlapseCustomEndElevationState,
             dockedDetentState = dockedDetentState,
             lastNonPeekDetentState = lastNonPeekDetentState,
             initialIsActive = isActive,
             initialLifecycleResumed = owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),
             activeToolState = activeToolState,
             buildStudioTargetState = buildStudioTargetState,
+            theaterCockpitTabState = theaterCockpitTabState,
+            selectedPickState = selectedPickState,
+            selectedPickPresentationState = selectedPickPresentationState,
+            inspectAvatarAttachmentsTargetState = inspectAvatarAttachmentsTargetState,
         )
     }
 
@@ -247,6 +306,7 @@ internal fun WorldScreenActiveContent(
         SyncGyroViewfinderState()
         SyncLiveFacePuppeteerBinding()
         SyncViewportGizmoEffects()
+        SyncTimelapseRecordingState()
         WorldToolAndSessionEffects()
         WorldRendererPickEffects()
         WorldEngineLifecycleEffects()

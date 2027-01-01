@@ -21,6 +21,10 @@ import app.linkpoint.viewer.world.gles.GlesTerrainAndWaterShaders.evalPbrLightF0
  * Keeps the fragment sampler count strictly within the OpenGL ES 3.0 minimum of 16 texture units
  * (units 0..15) by preserving the 12 core units (0..8, 10, 11, 13) and reallocating units 9, 12,
  * 14, and 15 to `uClearcoatMap`, `uClearcoatNormalMap`, `uSheenMap`, and `uAnisotropyMap`.
+ * Unit 12 (`uClearcoatNormalMap`) is multiplexed between `KHR_materials_clearcoat` normal maps
+ * (`uExtMapFlags.y > 0.5`) and `KHR_materials_specular` maps (`uExtMapFlags.y <= 0.5 &&
+ * uSpecularMapParams.x > 0.5 && uSpecularMapParams.w > 0.5`) so extended PBR faces preserve
+ * specular textures without exceeding the 16-sampler budget.
  *
  * Base [GlesLitShaders.primLitShader] and [GlesLitShaders.riggedMeshShader] remain completely
  * untouched. On ES 2.0 or [GlesShaderProfile.CONSTRAINED], these entry points delegate cleanly
@@ -67,6 +71,7 @@ internal object GlesLitExtShaders {
         return """
             ${d.header}
             precision mediump float;
+            precision mediump samplerCube;
             ${d.vIn} highp vec3 vWorldPos;
             ${d.vIn} vec3 vNormal;
             ${d.vIn} vec2 vUv;
@@ -91,6 +96,7 @@ internal object GlesLitExtShaders {
             uniform vec4 uPbrParams;
             uniform vec4 uPbrMapFlags;
             uniform vec4 uPbrMapFlipY;
+            uniform vec4 uSpecularMapParams;
             uniform float uNormalScale;
             uniform float uOcclusionStrength;
             uniform float uIor;
@@ -121,6 +127,8 @@ internal object GlesLitExtShaders {
             uniform vec2 uKhrEmissiveRot;
             uniform vec4 uKhrOcclusionXform;
             uniform vec2 uKhrOcclusionRot;
+            uniform vec4 uKhrSpecularXform;
+            uniform vec2 uKhrSpecularRot;
             uniform vec4 uKhrClearcoatXform;
             uniform vec2 uKhrClearcoatRot;
             uniform vec4 uKhrClearcoatNormalXform;
@@ -382,18 +390,23 @@ internal object GlesLitExtShaders {
                 vec3 N,
                 vec3 V,
                 vec3 L,
-                vec3 radiance,
+                vec3 lightColor,
                 vec3 albedo,
                 vec3 sssColor,
                 float thickness,
                 float power
             ) {
-                float backNdotL = clamp(dot(-N, L), 0.0, 1.0);
-                float wrapNdotL = clamp((dot(N, L) + 0.5) / 1.5, 0.0, 1.0);
-                vec3 scatterDir = normalize(L + N * 0.35);
-                float viewScatter = pow(clamp(dot(V, -scatterDir), 0.0, 1.0), max(power, 1.0));
-                float scatter = (viewScatter * 0.75 + wrapNdotL * 0.35 + backNdotL * 0.25) * thickness;
-                return radiance * albedo * sssColor * scatter * 0.45;
+                float rawNdotL = dot(N, L);
+                float wrap = 0.5 * thickness;
+                float wrappedNdotL = clamp((rawNdotL + wrap) / (1.0 + wrap), 0.0, 1.0);
+                float standardNdotL = max(rawNdotL, 0.0);
+                float wrapDelta = max(wrappedNdotL - standardNdotL, 0.0);
+                vec3 wrapTerm = sssColor * albedo * (wrapDelta * thickness);
+                float backScatter = pow(clamp(dot(V, -L), 0.0, 1.0), max(power, 1.0)) * (1.0 - thickness);
+                float rimScatter = pow(1.0 - max(dot(N, V), 0.0), 2.0) * wrappedNdotL * thickness * 0.25;
+                float backlitScale = max(thickness, 0.25);
+                vec3 backlitTerm = sssColor * ((backScatter + rimScatter) * backlitScale * 0.65);
+                return lightColor * (wrapTerm + backlitTerm);
             }
 
             ${GlesSkyIblShaderSnippets.localProbeBoxProjectionSnippet("            ")}
@@ -503,7 +516,7 @@ internal object GlesLitExtShaders {
             }
 
             void main() {
-                vec2 baseUv = (uPbrParams.z > 0.5) ? khrUv(vUv, uKhrBaseXform, uKhrBaseRot) : vUv;
+                vec2 baseUv = khrUv(vUv, uKhrBaseXform, uKhrBaseRot);
                 vec2 baseSampleUv = vec2(baseUv.x, mix(baseUv.y, 1.0 - baseUv.y, uTexFlipY));
                 vec4 tex = ${d.texFn}(uTex, baseSampleUv);
                 vec4 base = tex * $colorVar;
@@ -555,6 +568,15 @@ internal object GlesLitExtShaders {
                     vec2 occSampleUv = vec2(occUv.x, mix(occUv.y, 1.0 - occUv.y, uPbrMapFlipY.w));
                     occSample = ${d.texFn}(uOcclusionMap, occSampleUv).r;
                 }
+                vec4 specTex = vec4(1.0);
+                if (uPbrParams.z > 0.5 && uLegacySpecularMode <= 0.5 && uExtMapFlags.y <= 0.5 && uSpecularMapParams.x > 0.5 && uSpecularMapParams.w > 0.5) {
+                    vec2 specUv = khrUv(vUv, uKhrSpecularXform, uKhrSpecularRot);
+                    vec2 specSampleUv = vec2(specUv.x, mix(specUv.y, 1.0 - specUv.y, uSpecularMapParams.y));
+                    specTex = ${d.texFn}(uClearcoatNormalMap, specSampleUv);
+                    if (uSpecularMapParams.z > 0.5 && floor(uSpecularMapParams.w + 0.5) >= 1.5) {
+                        specTex.rgb = srgbToLinear(clamp(specTex.rgb, 0.0, 1.0));
+                    }
+                }
                 if (vWorldPos.z < uWaterClipZ) discard;
                 if (uAlphaCutoff > 0.0 && base.a < uAlphaCutoff) discard;
                 vec3 lDir = normalize(uLightDir);
@@ -582,6 +604,15 @@ internal object GlesLitExtShaders {
                     float iorRatio = (clampedIor - 1.0) / (clampedIor + 1.0);
                     vec3 specularColorFactor = max(uGltfSpecular.rgb, vec3(0.0));
                     float specularFactor = clamp(uGltfSpecular.a, 0.0, 1.0);
+                    if (uLegacySpecularMode <= 0.5 && uExtMapFlags.y <= 0.5 && uSpecularMapParams.x > 0.5 && uSpecularMapParams.w > 0.5) {
+                        float specMask = floor(uSpecularMapParams.w + 0.5);
+                        if (specMask >= 1.5) {
+                            specularColorFactor *= specTex.rgb;
+                        }
+                        if (mod(specMask, 2.0) > 0.5) {
+                            specularFactor *= specTex.a;
+                        }
+                    }
                     float ndv = max(dot(n, viewDir), 0.0);
                     float iridFactor = (uLegacySpecularMode > 0.5) ? 0.0 : clamp(uIridescenceParams.x, 0.0, 1.0);
                     float iridThickness = max(uIridescenceParams.z, 0.0);
@@ -641,9 +672,12 @@ internal object GlesLitExtShaders {
                     clearcoat = clamp(clearcoat, 0.0, 1.0);
                     clearcoatRoughness = clamp(clearcoatRoughness, 0.04, 1.0);
 
-                    // Extended KHR_materials_sheen (unit 14: packed RGBA8 sRGB RGB + linear A or single-channel with bitmask).
+                    // Extended KHR_materials_sheen / KHR_materials_diffuse_transmission (unit 14: shared uSheenMap).
                     vec3 sheenColor = (uLegacySpecularMode > 0.5) ? vec3(0.0) : clamp(uSheenParams.rgb, vec3(0.0), vec3(1.0));
                     float sheenRoughness = (uLegacySpecularMode > 0.5) ? 0.0 : clamp(uSheenParams.a, 0.0, 1.0);
+                    float sssThickness = clamp(uSubsurfaceParams.x, 0.0, 1.0);
+                    float sssPower = max(uSubsurfaceParams.y, 1.0);
+                    vec3 sssColor = max(uSubsurfaceColor, vec3(0.0));
                     if (uLegacySpecularMode <= 0.5 && uExtMapFlags.z > 0.5 && uExtChannelParams.y > 0.5) {
                         vec2 shUv = khrUv(vUv, uKhrSheenXform, uKhrSheenRot);
                         vec2 shSampleUv = vec2(shUv.x, mix(shUv.y, 1.0 - shUv.y, uExtMapFlipY.z));
@@ -655,6 +689,18 @@ internal object GlesLitExtShaders {
                         }
                         if (shMask >= 1.5) {
                             sheenRoughness *= shTex.a;
+                        }
+                    } else if (uLegacySpecularMode <= 0.5 && uExtMapFlags.z > 0.5 && uExtChannelParams.y <= 0.5 && uExtChannelParams.w > 0.5) {
+                        vec2 dtUv = khrUv(vUv, uKhrSheenXform, uKhrSheenRot);
+                        vec2 dtSampleUv = vec2(dtUv.x, mix(dtUv.y, 1.0 - dtUv.y, uExtMapFlipY.z));
+                        vec4 dtTex = ${d.texFn}(uSheenMap, dtSampleUv);
+                        float dtMask = floor(uExtChannelParams.w + 0.5);
+                        if (mod(dtMask, 2.0) > 0.5) {
+                            sssThickness *= clamp(dtTex.a, 0.0, 1.0);
+                        }
+                        if (dtMask >= 1.5) {
+                            vec3 dtRgb = (uExtMapFlags.z > 1.5) ? srgbToLinear(clamp(dtTex.rgb, 0.0, 1.0)) : clamp(dtTex.rgb, 0.0, 1.0);
+                            sssColor *= dtRgb;
                         }
                     }
                     sheenColor = clamp(sheenColor, vec3(0.0), vec3(1.0));
@@ -723,17 +769,17 @@ internal object GlesLitExtShaders {
                         sheenRoughness,
                         sheenMax
                     );
-                    if (uSubsurfaceParams.x > 0.001) {
+                    if (sssThickness > 0.001 || (uSubsurfaceParams.y > 0.001 && uExtChannelParams.w <= 0.5)) {
                         direct += evalSkinSubsurface(
                             n,
                             viewDir,
                             lDir,
                             sunRadiance,
                             albedoLin,
-                            max(uSubsurfaceColor, vec3(0.0)),
-                            clamp(uSubsurfaceParams.x, 0.0, 1.0),
-                            max(uSubsurfaceParams.y, 1.0)
-                        );
+                            sssColor,
+                            sssThickness,
+                            sssPower
+                        ) * (1.0 - metallic);
                     }
                     for (int i = 0; i < $MAX_POINT_LIGHTS_ES3; i++) {
                         if (i >= uLightCount) break;
@@ -750,7 +796,7 @@ internal object GlesLitExtShaders {
                                 anisoB,
                                 viewDir,
                                 pDir,
-                                uLightColorInt[i].rgb * (att * 1.35),
+                                uLightColorInt[i].rgb * (att * 2.2),
                                 albedoLin,
                                 metallic,
                                 roughness,
@@ -762,17 +808,17 @@ internal object GlesLitExtShaders {
                                 sheenRoughness,
                                 sheenMax
                             );
-                            if (uSubsurfaceParams.x > 0.001) {
+                            if (sssThickness > 0.001 || (uSubsurfaceParams.y > 0.001 && uExtChannelParams.w <= 0.5)) {
                                 direct += evalSkinSubsurface(
                                     n,
                                     viewDir,
                                     pDir,
-                                    uLightColorInt[i].rgb * (att * 1.35),
+                                    uLightColorInt[i].rgb * (att * 2.2),
                                     albedoLin,
-                                    max(uSubsurfaceColor, vec3(0.0)),
-                                    clamp(uSubsurfaceParams.x, 0.0, 1.0),
-                                    max(uSubsurfaceParams.y, 1.0)
-                                );
+                                    sssColor,
+                                    sssThickness,
+                                    sssPower
+                                ) * (1.0 - metallic);
                             }
                         }
                     }
@@ -794,9 +840,9 @@ internal object GlesLitExtShaders {
                         sheenColor,
                         sheenRoughness,
                         sheenMax,
-                        clamp(uSubsurfaceParams.x, 0.0, 1.0),
-                        max(uSubsurfaceParams.y, 1.0),
-                        max(uSubsurfaceColor, vec3(0.0))
+                        sssThickness,
+                        sssPower,
+                        sssColor
                     );
                     vec3 ambEnv = uAmbientColor * mix(0.68, 1.18, hemi) * ao;
                     vec3 Fenv = F0 + (max(vec3(1.0 - roughness), F0) - F0) * pow(1.0 - ndv, 5.0);
@@ -811,55 +857,52 @@ internal object GlesLitExtShaders {
                             iblNormal = normalize(mix(n, anisoBentNormal / bentLen, bentFactor));
                         }
                     }
+                    float iblScale = uIblParams.z * uIblAmbiance;
+                    vec3 R = reflect(-viewDir, iblNormal);
+                    vec2 brdf = texture(uBrdfLut, vec2(clamp(ndv, 0.0, 1.0), roughness)).rg;
                     vec3 envDiff;
                     vec3 envSpec;
                     if (uIblParams.x > 0.5) {
                         vec3 shIrr = evalShIrradiance(n);
                         vec3 kDEnv = (vec3(1.0) - Fenv) * (1.0 - metallic);
-                        envDiff = kDEnv * albedoLin * shIrr * (ao * uIblParams.z);
-                        vec3 R = reflect(-viewDir, iblNormal);
+                        envDiff = kDEnv * albedoLin * shIrr * (ao * iblScale);
                         float lod = roughness * uIblParams.y;
                         vec3 prefiltered = textureLod(uIblEnvMap, R, lod).rgb;
-                        vec2 brdf = texture(uBrdfLut, vec2(clamp(ndv, 0.0, 1.0), roughness)).rg;
-                        envSpec = prefiltered * (F0 * brdf.x + brdf.y) * (ao * uIblParams.z);
+                        envSpec = prefiltered * (F0 * brdf.x + brdf.y) * (ao * iblScale);
                     } else {
                         envDiff = albedoLin * (1.0 - metallic) * ambEnv * 0.72;
                         envSpec = Fenv * ambEnv * (0.28 + 0.55 * (1.0 - roughness));
                     }
-                    vec3 envSpecRefl = envSpec;
-                    if (uLocalProbeParams.x > 0.5) {
-                        vec3 Rprobe = reflect(-viewDir, iblNormal);
-                        vec3 probeCol = sampleLocalProbe(vWorldPos, Rprobe, roughness);
-                        float probeBlend = computeLocalProbeBlend(vWorldPos);
-                        vec3 probeSpec = probeCol * (Fenv * ao * uLocalProbeParams.z);
-                        envSpecRefl = mix(envSpecRefl, probeSpec, probeBlend);
+                    float baseProbeBlend;
+                    vec3 baseProbeRad = sampleLocalProbeRadiance(R, roughness, baseProbeBlend);
+                    if (baseProbeBlend > 0.001) {
+                        envSpec = mix(envSpec, baseProbeRad * (F0 * brdf.x + brdf.y) * ao, baseProbeBlend);
                     }
-                    vec3 envCombined = envDiff + envSpecRefl;
+                    vec3 envCombined = envDiff + envSpec;
                     if (sheenMax > 0.001) {
                         float sheenE = sheenDirectionalAlbedo(ndv, sheenRoughness);
                         float sheenScale = clamp(1.0 - sheenMax * sheenE, 0.0, 1.0);
                         vec3 sheenEnvRad = (uIblParams.x > 0.5)
-                            ? (evalShIrradiance(n) * (ao * uIblParams.z))
+                            ? (evalShIrradiance(n) * (ao * iblScale))
                             : ambEnv;
                         envCombined = envCombined * sheenScale + sheenColor * sheenEnvRad * (sheenE * 0.85);
                     }
                     if (clearcoat > 0.001) {
                         float ccNdotV = max(dot(ccN, viewDir), 0.0);
                         float ccFenv = (0.04 + 0.96 * pow(1.0 - ccNdotV, 5.0)) * clearcoat;
+                        vec3 ccR = reflect(-viewDir, ccN);
+                        vec2 ccBrdf = texture(uBrdfLut, vec2(clamp(ccNdotV, 0.0, 1.0), clearcoatRoughness)).rg;
                         vec3 ccSpecEnv;
                         if (uIblParams.x > 0.5) {
-                            vec3 ccR = reflect(-viewDir, ccN);
                             vec3 ccPref = textureLod(uIblEnvMap, ccR, clearcoatRoughness * uIblParams.y).rgb;
-                            vec2 ccBrdf = texture(uBrdfLut, vec2(clamp(ccNdotV, 0.0, 1.0), clearcoatRoughness)).rg;
-                            ccSpecEnv = ccPref * (0.04 * ccBrdf.x + ccBrdf.y) * (clearcoat * ao * uIblParams.z);
+                            ccSpecEnv = ccPref * (0.04 * ccBrdf.x + ccBrdf.y) * (clearcoat * ao * iblScale);
                         } else {
                             ccSpecEnv = vec3(ccFenv) * ambEnv * (0.28 + 0.55 * (1.0 - clearcoatRoughness));
                         }
-                        if (uLocalProbeParams.x > 0.5) {
-                            vec3 ccRprobe = reflect(-viewDir, ccN);
-                            vec3 ccProbeCol = sampleLocalProbe(vWorldPos, ccRprobe, clearcoatRoughness);
-                            float ccProbeBlend = computeLocalProbeBlend(vWorldPos);
-                            ccSpecEnv = mix(ccSpecEnv, ccProbeCol * (ccFenv * ao * uLocalProbeParams.z), ccProbeBlend);
+                        float ccProbeBlend;
+                        vec3 ccProbeRad = sampleLocalProbeRadiance(ccR, clearcoatRoughness, ccProbeBlend);
+                        if (ccProbeBlend > 0.001) {
+                            ccSpecEnv = mix(ccSpecEnv, ccProbeRad * (0.04 * ccBrdf.x + ccBrdf.y) * (clearcoat * ao), ccProbeBlend);
                         }
                         envCombined = envCombined * (1.0 - ccFenv) + ccSpecEnv;
                     }
@@ -878,9 +921,9 @@ internal object GlesLitExtShaders {
                     ${GlesSkyIblShaderSnippets.iblDiffuseAmbientSnippet("                    ")}
                     vec3 accum = legacyAmb + uLightColor * (ndl * shadow);
                     ${blinnPhongPointLightsSnippet(d.highp, MAX_POINT_LIGHTS_ES3, "                    ", includeSubsurface = true)}
-                    vec3 shaded = base.rgb * accum + evalSpotProjectorsDiffuse(vWorldPos, n, base.rgb, clamp(uSubsurfaceParams.x, 0.0, 1.0), max(uSubsurfaceParams.y, 1.0), max(uSubsurfaceColor, vec3(0.0)));
+                    vec3 shaded = base.rgb * accum + evalSpotProjectorsDiffuse(vWorldPos, n, base.rgb, viewDir);
                     if (uSubsurfaceParams.x > 0.001) {
-                        shaded += evalSkinSubsurface(n, viewDir, lDir, uLightColor * shadow, base.rgb, max(uSubsurfaceColor, vec3(0.0)), clamp(uSubsurfaceParams.x, 0.0, 1.0), max(uSubsurfaceParams.y, 1.0));
+                        shaded += evalSkinSubsurface(n, viewDir, lDir, uLightColor * shadow, base.rgb, max(uSubsurfaceColor, vec3(0.0)), clamp(uSubsurfaceParams.x, 0.0, 1.0), max(uSubsurfaceParams.y, 1.0)) + pointLightSss;
                     }
                     lit = mix(shaded, base.rgb, clamp(uFullbright, 0.0, 1.0)) + emissive + base.rgb * (uGlow * (0.85 + uBloomStrength * 0.55));
                 }

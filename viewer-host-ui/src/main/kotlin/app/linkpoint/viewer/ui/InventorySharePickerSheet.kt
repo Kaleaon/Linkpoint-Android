@@ -66,10 +66,10 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -1683,9 +1683,9 @@ fun InventoryPickerBrowserContent(
                                 .fillMaxWidth()
                                 .padding(
                                     start = LocalLinkpointDensity.current.screenPadding,
-                                    end = if (folderAction != null) 4.dp else LocalLinkpointDensity.current.screenPadding,
-                                    top = 4.dp,
-                                    bottom = 4.dp,
+                                    end = if (folderAction != null) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.screenPadding,
+                                    top = LocalLinkpointDensity.current.microSpacing,
+                                    bottom = LocalLinkpointDensity.current.microSpacing,
                                 ),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -1694,7 +1694,7 @@ fun InventoryPickerBrowserContent(
                                 modifier = Modifier
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .audioClickable(role = Role.Button) {
+                                    .themedAudioClickable(drawBorder = false, role = Role.Button) {
                                         currentFolderId = folder.id
                                         searchQuery = ""
                                     },
@@ -1772,9 +1772,9 @@ fun InventoryPickerBrowserContent(
                                 .fillMaxWidth()
                                 .padding(
                                     start = LocalLinkpointDensity.current.screenPadding,
-                                    end = if (itemAction != null) 4.dp else LocalLinkpointDensity.current.screenPadding,
-                                    top = if (itemAction != null) 4.dp else LocalLinkpointDensity.current.rowVerticalPadding,
-                                    bottom = if (itemAction != null) 4.dp else LocalLinkpointDensity.current.rowVerticalPadding,
+                                    end = if (itemAction != null) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.screenPadding,
+                                    top = if (itemAction != null) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.rowVerticalPadding,
+                                    bottom = if (itemAction != null) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.rowVerticalPadding,
                                 ),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(
@@ -1796,7 +1796,7 @@ fun InventoryPickerBrowserContent(
                                     .weight(1f)
                                     .then(
                                         if (itemAction != null) {
-                                            Modifier.padding(vertical = 6.dp)
+                                            Modifier.padding(vertical = LocalLinkpointDensity.current.compactSpacing)
                                         } else {
                                             Modifier
                                         },

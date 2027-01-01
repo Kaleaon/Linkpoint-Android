@@ -55,8 +55,11 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         if (activeRegionHandle != lastFreezeRegionHandle) {
             val previousFreezeRegion = lastFreezeRegionHandle
             lastFreezeRegionHandle = activeRegionHandle
-            if (previousFreezeRegion != 0L && freezeFrameEnabled) {
-                freezeFrameEnabled = false
+            if (previousFreezeRegion != 0L) {
+                cameraRig.resetMotionDamping()
+                if (freezeFrameEnabled) {
+                    freezeFrameEnabled = false
+                }
             }
         }
         val frozen = freezeFrameEnabled
@@ -125,7 +128,12 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             avatarHeadingRad = avatarHeadingRad,
         )
         val _ = cameraRig.stepCameraRail(dt)
-        val pose = cameraRig.resolveMono(avatarPos, avatarEyeHeight = eyeHeight)
+        val pose = cameraRig.resolveMono(
+            avatarPos = avatarPos,
+            avatarEyeHeight = eyeHeight,
+            dtSeconds = dt,
+            terrainHeightAt = terrainHeightSampler,
+        )
         lastCameraPose = pose
         onCameraPoseUpdated?.invoke(pose)
         onSpatialPoseUpdated?.invoke(pose, avatarPos)
@@ -251,17 +259,21 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             }
         }
         for (event in session.drainParcelVideoFrames()) {
-            val wasResident = gpuTextures.hasResidentMedia(event.mediaId)
-            if (gpuTextures.updateMediaFrame(
-                    event.mediaId,
-                    event.frame,
-                    event.backgroundColorArgb,
-                    event.clearFirst,
-                )
-            ) {
-                if (!wasResident || event.clearFirst) {
-                    val _ = changedParcelMediaIds.add(event.mediaId)
+            try {
+                val wasResident = gpuTextures.hasResidentMedia(event.mediaId)
+                if (gpuTextures.updateMediaFrame(
+                        event.mediaId,
+                        event.frame,
+                        event.backgroundColorArgb,
+                        event.clearFirst,
+                    )
+                ) {
+                    if (!wasResident || event.clearFirst) {
+                        val _ = changedParcelMediaIds.add(event.mediaId)
+                    }
                 }
+            } finally {
+                event.frame.release()
             }
         }
         if (changedParcelMediaIds.isNotEmpty()) {
@@ -287,7 +299,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         ) {
             forceSync = true
         }
-        val currentPbrMaterialsEnabled = pbrMaterialsEnabled
+        val currentPbrMaterialsEnabled = effectivePbrMaterialsEnabled()
         if (currentPbrMaterialsEnabled != lastPbrMaterialsEnabled) {
             lastPbrMaterialsEnabled = currentPbrMaterialsEnabled
             staticInstancePool.destroyAll()
@@ -317,9 +329,16 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             forceSync = true
         }
         val regionHandleForFrame = session.region.value?.handle ?: 0L
-        if (regionHandleForFrame != lastLightRegionHandle && lastLightRegionHandle != 0L) {
-            terrain.onRegionChanged()
-            neighborTrimCooldown.clear()
+        val _ = regionFirstFrameGate.onRegionHandleObserved(regionHandleForFrame)
+        val previousLightRegionHandle = lastLightRegionHandle
+        val _ = onRegionChangedBeforeSync(regionHandleForFrame)
+        if (regionHandleForFrame != previousLightRegionHandle && previousLightRegionHandle != 0L) {
+            frameTelemetry.resetWindow()
+            skipFrameStats.reset()
+        }
+        val effectiveLodFov = effectiveLodFovDegrees()
+        val fovZoomPolicy = resolveFovZoomPolicy()
+        if (fovLodSyncDebouncer.shouldTriggerSync(effectiveLodFov, now, fovZoomPolicy)) {
             forceSync = true
         }
         val anyPendingStreams = hasPendingStreams || hudRenderer.hasPendingHudAssets || geometryWorker.hasPendingWork()
@@ -346,12 +365,22 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 lastLegacyMaterialCompletionVersion = legacyMaterialVer
                 lastSync = now
                 forceSync = false
+                fovLodSyncDebouncer.recordSynced(effectiveLodFov, now, fovZoomPolicy)
                 syncObjects(now, simDt, preUploadedTextures = uploadedInUpdate)
                 posesUpdatedThisFrame = !frozen
                 if (!frozen) {
                     patchActiveMovingTransforms(now)
                 }
                 recomputeDrawnLoadMetrics()
+                lastDrawLoadCameraSignature = computeFilamentCameraDrawLoadSignature(
+                    camX = pose.eye.x,
+                    camY = pose.eye.y,
+                    camZ = pose.eye.z,
+                    targetX = pose.center.x,
+                    targetY = pose.center.y,
+                    targetZ = pose.center.z,
+                    fovDegrees = fovDegrees,
+                )
             } else {
                 if (!frozen) {
                     if (motionBatch.localIds.isNotEmpty()) {
@@ -363,6 +392,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                     refreshDrawnTexturesForUploads(uploadedInUpdate)
                 }
                 scheduleBackgroundCullingIfStale()
+                refreshVisibleDrawLoadOnNonSyncFrame(pose)
                 if (!currentBudget.predictivePreloadsAllowed) {
                     predictivePreloadCoordinator.clearAll()
                 } else if (now - predictivePreloadCoordinator.lastScheduleNanos >= PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS) {
@@ -430,7 +460,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             )
             val terrainPowerPolicy = currentPowerLoadPolicy()
             val terrainPbrEnabled = resolveTerrainPbrEnabled(
-                pbrMaterialsEnabled = pbrMaterialsEnabled,
+                pbrMaterialsEnabled = effectivePbrMaterialsEnabled(),
                 allowSecondaryMaterialMaps = currentBudget.allowSecondaryMaterialMaps,
                 batterySaverEnabled = effectiveBatterySaver,
                 thermalThrottling = terrainPowerPolicy.thermalThrottling,
@@ -458,7 +488,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         syncEnvironment(now)
         syncAdaptiveExposure(dt, pose)
         val waterH = session.region.value?.waterHeight ?: 20f
-        if (environmentRenderer.updateFrame(waterH, camPos, envTimeSeconds, lighting)) {
+        if (environmentRenderer.updateFrame(waterH, camPos, envTimeSeconds, lighting, cloudsPaused = auroraSettings.cloudsPaused)) {
             materials.refog(lighting)
         }
         val waterPowerPolicy = currentPowerLoadPolicy()
@@ -697,6 +727,8 @@ internal fun shouldForceSyncForMovedMeshLod(
     currentMeshLod: String?,
     effectiveLodFactor: Float,
     isAvatarAttachment: Boolean,
+    fovDegrees: Float = CameraRig.DEFAULT_FOV_DEGREES,
+    maxFovZoomMultiplier: Float = MeshLod.MAX_FOV_ZOOM_MULTIPLIER,
 ): Boolean {
     if (obj.isAvatar || currentMeshLod == null) return false
     if (obj.pcode != PCode.PRIM && !PCode.isFoliage(obj.pcode)) return false
@@ -710,7 +742,14 @@ internal fun shouldForceSyncForMovedMeshLod(
     } else {
         baseRadius
     }
-    val desiredLod = MeshLod.selectLodName(dist, effectiveRadius, effectiveLodFactor, currentLod = currentMeshLod)
+    val desiredLod = MeshLod.selectLodName(
+        dist,
+        effectiveRadius,
+        effectiveLodFactor,
+        currentLod = currentMeshLod,
+        fovDegrees = fovDegrees,
+        maxFovZoomMultiplier = maxFovZoomMultiplier,
+    )
     return desiredLod != currentMeshLod
 }
 
@@ -867,7 +906,9 @@ private fun WorldRendererSceneSyncDelegate.collectSecondaryPassVisibilityVolumes
 private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: LongArray, nowNanos: Long, skipIds: LongArray? = null) {
     with(host) {
         if (movedIds.isEmpty()) return
-        val effectiveLodFactor = (lodFactor * currentBudget.lodScaleMultiplier).coerceAtLeast(0.25f)
+        val effectiveLodFactor = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier, deviceTier)
+        val lodFovDegrees = effectiveLodFovDegrees()
+        val maxFovZoomMultiplier = resolveFovZoomPolicy().maxZoomMultiplier
         val avatarQuality = resolveAvatarQualityPolicy()
         batchScope.withLocalTransformTransaction {
             for (i in movedIds.indices) {
@@ -891,6 +932,8 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
                                 currentMeshLod = staticInstancePool.meshLodFor(localId),
                                 effectiveLodFactor = effectiveLodFactor,
                                 isAvatarAttachment = false,
+                                fovDegrees = lodFovDegrees,
+                                maxFovZoomMultiplier = maxFovZoomMultiplier,
                             )
                         ) {
                             forceSync = true
@@ -939,6 +982,8 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
                             currentMeshLod = d.meshLod,
                             effectiveLodFactor = effectiveLodFactor,
                             isAvatarAttachment = false,
+                            fovDegrees = lodFovDegrees,
+                            maxFovZoomMultiplier = maxFovZoomMultiplier,
                         )
                     ) {
                         forceSync = true
@@ -992,6 +1037,8 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
                             currentMeshLod = d.meshLod,
                             effectiveLodFactor = avatarQuality.effectiveAvatarLodFactor,
                             isAvatarAttachment = true,
+                            fovDegrees = lodFovDegrees,
+                            maxFovZoomMultiplier = maxFovZoomMultiplier,
                         )
                     ) {
                         forceSync = true
@@ -1021,6 +1068,8 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
                             currentMeshLod = d.meshLod,
                             effectiveLodFactor = effectiveLodFactor,
                             isAvatarAttachment = false,
+                            fovDegrees = lodFovDegrees,
+                            maxFovZoomMultiplier = maxFovZoomMultiplier,
                         )
                     ) {
                         forceSync = true
@@ -1064,24 +1113,15 @@ private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale() {
             baseFilter
         }
         val avatarQuality = resolveAvatarQualityPolicy()
-        bgPrepWorker.scheduleIfStale(
+        scheduleBackgroundCullingIfStale(
             cullingParams = cullingParams,
-            scene = session.scene,
             drawDistanceMeters = effectiveDrawDistanceMeters(),
             culler = frustumCuller,
             filter = filter,
             selfLocalId = selfLocalId,
             isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
-            waterHiddenLocalIds = emptySet(),
-            isAvatarJellyDolled = avatarRenderer::isJellyDolled,
-            derenderedIds = assetBlacklist.objectAndAvatarIds,
-            selfAvatarId = me,
-            blacklistVersion = blacklistVersion.get(),
             minScreenSizePx = WorldRenderOptimization.resolveScreenSizeCullMinPx(deviceTier, appliedThermalTier, effectiveBatterySaver),
             exemptLocalIds = selectedLocalIds,
-            priorVisibleLocalIds = lastVisibleCandidateIds,
-            meshDecodeVersion = meshes.decodeCompletionVersion,
-            isHeadRiggedMesh = meshes::peekIsHeadRigged,
             jellyDollStateVersion = avatarRenderer.jellyDollStateVersion,
             crowdBudget = SharedCrowdBudgetPolicy.resolve(
                 tierPolicy = RenderTierPolicy.forTier(deviceTier),
@@ -1095,16 +1135,49 @@ private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale() {
                 batterySaverEnabled = effectiveBatterySaver,
                 budgetTier = currentBudget.tier,
             ),
-            friendAvatarIds = friendAvatarIds,
-            friendIdsVersion = friendIdsVersion.get(),
             maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
             maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
-            isRiggedMesh = meshes::peekIsRigged,
             alwaysShowFriends = avatarRenderer.alwaysShowFriends,
-            retainMouselookSelfForReflections = secondaryPassVisibility.hasAnyReflectionOrProbeVolume,
             avatarOverrides = avatarRenderer.avatarOverrides,
             avatarOverridesVersion = avatarRenderer.avatarOverridesVersion,
+            retainMouselookSelfForReflections = secondaryPassVisibility.hasAnyReflectionOrProbeVolume,
         )
+    }
+}
+
+private fun WorldRendererSceneSyncDelegate.refreshVisibleDrawLoadOnNonSyncFrame(pose: CameraPose) {
+    with(host) {
+        if (destroyed) return
+        val culler = frustumCuller ?: return
+        val signature = computeFilamentCameraDrawLoadSignature(
+            camX = pose.eye.x,
+            camY = pose.eye.y,
+            camZ = pose.eye.z,
+            targetX = pose.center.x,
+            targetY = pose.center.y,
+            targetZ = pose.center.z,
+            fovDegrees = fovDegrees,
+        )
+        if (signature == lastDrawLoadCameraSignature && hasVisibleCandidateSnapshot) {
+            return
+        }
+        lastDrawLoadCameraSignature = signature
+        val drawnChanged = refreshVisibleCandidateIdsFromFrustum(
+            scene = session.scene,
+            residentIds = drawn.keys,
+            culler = culler,
+            outVisibleIds = lastVisibleCandidateIds,
+        )
+        val staticChanged = refreshVisibleCandidateIdsFromFrustum(
+            scene = session.scene,
+            residentIds = staticInstancePool.stickyPool.memberToBatch.keys,
+            culler = culler,
+            outVisibleIds = lastVisibleCandidateIds,
+        )
+        if (drawnChanged || staticChanged || !hasVisibleCandidateSnapshot) {
+            hasVisibleCandidateSnapshot = true
+            recomputeDrawnLoadMetrics()
+        }
     }
 }
 
@@ -1227,4 +1300,14 @@ internal fun WorldRenderer.applyAuroraAndGodRaysForAspect(
         sampleCount = godRaysSampleCount,
     )
     return auroraFrame
+}
+
+internal fun WorldRenderer.handleRegionChangeForFrame(regionHandleForFrame: Long) {
+    if (regionHandleForFrame != lastLightRegionHandle && lastLightRegionHandle != 0L) {
+        terrain.onRegionChanged()
+        neighborTrimCooldown.clear()
+        frameTelemetry.resetWindow()
+        skipFrameStats.reset()
+        forceSync = true
+    }
 }

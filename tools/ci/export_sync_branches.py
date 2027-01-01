@@ -63,7 +63,14 @@ IMPORT_BUILD_DIR_PREFIXES: tuple[str, ...] = IMPORT_BUILD_PREFIXES
 REQUIRED_IMPORT_BUILD_FILES: tuple[str, ...] = (
     "settings.gradle.kts",
     "build.gradle.kts",
-    "compose_stability.conf",
+    "config/compose-stability/core.conf",
+    "config/compose-stability/world.conf",
+    "config/compose-stability/viewer-contracts.conf",
+    "config/compose-stability/viewer-data.conf",
+    "config/compose-stability/media-audio.conf",
+    "config/compose-stability/viewer-host.conf",
+    "config/compose-stability/viewer-theme.conf",
+    "config/compose-stability/viewer-ui-state.conf",
     "gradle.properties",
     "gradle/libs.versions.toml",
     "gradlew",
@@ -108,10 +115,12 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "world/src/testFixtures/",
     "world/src/benchmarkTest/",
     "viewer-data/src/test/",
+    "viewer-data/src/testFixtures/",
     "viewer-data/src/benchmarkTest/",
     "media-audio/src/test/",
     "media-audio/src/benchmarkTest/",
     "viewer-host/src/test/",
+    "viewer-host/src/testFixtures/",
     "viewer-theme/src/test/",
     "viewer-ui-state/src/test/",
     "viewer-ui-components/src/test/",
@@ -127,7 +136,6 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "test-vectors/",
     "tools/opensim/",
     "tools/j2k/",
-    "tools/ci/raw_material_icons_allowlist/",
 )
 
 TESTS_ONLY_EXACT_FILES: frozenset[str] = frozenset(
@@ -380,7 +388,7 @@ def tune_import_build_gradle_properties(text: str) -> str:
 
     `main` keeps `-Xmx5120m` so Android Lint (`lintAnalyzeDebug` / `lintVitalAnalyzeRelease`)
     does not OOM in CI. Because `import-build` skips Android Lint, lowering the Gradle daemon
-    heap while preserving `kotlin.daemon.jvmargs` (`-Xmx4g`) and capping concurrent workers
+    heap while preserving `kotlin.daemon.jvmargs` (`-Xmx6g`) and capping concurrent workers
     leaves headroom for parallel native CMake/clang and AAPT2 builds.
     """
     updated_lines: list[str] = []

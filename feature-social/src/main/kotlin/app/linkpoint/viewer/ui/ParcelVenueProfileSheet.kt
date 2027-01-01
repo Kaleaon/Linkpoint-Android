@@ -32,9 +32,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.maxAllowedTextureDimension
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -42,7 +44,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
-import app.linkpoint.viewer.world.WorldRenderOptimization
+import app.linkpoint.viewer.world.GraphicsPresetMatching
 import kotlin.math.roundToInt
 import app.linkpoint.feature.social.R as FeatureSocialR
 
@@ -66,7 +68,9 @@ fun ParcelVenueProfileSheet(
     val miniMapState by host.miniMapState.collectAsStateWithLifecycle()
     val cellularSaverActive by host.cellularDataSaverActive.collectAsStateWithLifecycle()
     val batterySaverActive by host.batterySaverEnabled.collectAsStateWithLifecycle()
-    val powerTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
+    val thermalLimited by host.displayPowerThermalLimited.collectAsStateWithLifecycle(
+        initialValue = host.isDisplayPowerThermalLimited,
+    )
     val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
     val graphicsSnapshot by host.graphicsQualitySnapshot.collectAsStateWithLifecycle()
     val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
@@ -94,11 +98,14 @@ fun ParcelVenueProfileSheet(
         mutableStateOf(savedProfileAutoRevert ?: true)
     }
     var justSaved by remember(savedProfileUpdatedAtEpochMs) { mutableStateOf(false) }
+    var pendingDeleteProfile by remember { mutableStateOf(false) }
 
-    val matchedPreset = remember(graphicsSnapshot, renderBackendStatus.activeBackend) {
-        WorldRenderOptimization.matchingWorldPreset(
+    val maxAllowedTextureDimension = host.maxAllowedTextureDimension
+    val matchedPreset = remember(graphicsSnapshot, renderBackendStatus.activeBackend, maxAllowedTextureDimension) {
+        GraphicsPresetMatching.matchingWorldPreset(
             snapshot = graphicsSnapshot,
             activeBackend = renderBackendStatus.activeBackend,
+            maxAllowedTextureDimension = maxAllowedTextureDimension,
         )
     }
     val graphicsPresetLabel = matchedPreset?.let { stringResource(it.shortLabelRes) }
@@ -137,8 +144,7 @@ fun ParcelVenueProfileSheet(
     )
     val deviceLimitsActive = cellularSaverActive ||
         batterySaverActive ||
-        powerTelemetry.powerState.isThermalProtectionActive ||
-        powerTelemetry.powerState.isThermalPreThrottle ||
+        thermalLimited ||
         deviceTier == DeviceTier.CONSTRAINED
     val canSave = currentLocation?.parcel != null
 
@@ -306,10 +312,7 @@ fun ParcelVenueProfileSheet(
                         )
                     }
                     ThemedButton(
-                        onClick = {
-                            host.deleteCurrentParcelVenueProfile()
-                            justSaved = false
-                        },
+                        onClick = { pendingDeleteProfile = true },
                         variant = ThemedButtonVariant.TEXT,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -321,6 +324,22 @@ fun ParcelVenueProfileSheet(
             }
         }
         Spacer(Modifier.height(densityTokens.microSpacing))
+    }
+
+    if (pendingDeleteProfile && savedProfile != null) {
+        ConfirmDestructiveDialog(
+            title = stringResource(FeatureSocialR.string.venue_profile_delete_confirm_title),
+            message = stringResource(FeatureSocialR.string.venue_profile_delete_confirm_message, parcelName),
+            confirmLabel = stringResource(FeatureSocialR.string.venue_profile_delete_confirm_action),
+            onConfirm = {
+                pendingDeleteProfile = false
+                host.deleteCurrentParcelVenueProfile()
+                justSaved = false
+            },
+            onDismiss = { pendingDeleteProfile = false },
+            confirmTestTag = "venue_profile_delete_confirm",
+            dismissTestTag = "venue_profile_delete_dismiss",
+        )
     }
 }
 
@@ -398,6 +417,7 @@ fun ParcelVenueQuickPrefsCard(
     val densityTokens = LocalLinkpointDensity.current
     val venueState by host.parcelVenueProfileState.collectAsStateWithLifecycle()
     val savedProfile = venueState.savedProfile
+    var pendingDeleteProfile by remember { mutableStateOf(false) }
     val currentParcel = venueState.currentLocation?.parcel
     val parcelLabel = currentParcel?.name?.takeIf { it.isNotBlank() }
         ?: savedProfile?.parcelName?.takeIf { it.isNotBlank() }
@@ -504,7 +524,7 @@ fun ParcelVenueQuickPrefsCard(
                         )
                     }
                     ThemedIconButton(
-                        onClick = host::deleteCurrentParcelVenueProfile,
+                        onClick = { pendingDeleteProfile = true },
                         minSize = 48.dp,
                         modifier = Modifier.testTag("quick_prefs_venue_delete_button"),
                     ) {
@@ -516,5 +536,20 @@ fun ParcelVenueQuickPrefsCard(
                 }
             }
         }
+    }
+
+    if (pendingDeleteProfile && savedProfile != null) {
+        ConfirmDestructiveDialog(
+            title = stringResource(FeatureSocialR.string.venue_profile_delete_confirm_title),
+            message = stringResource(FeatureSocialR.string.venue_profile_delete_confirm_message, parcelLabel),
+            confirmLabel = stringResource(FeatureSocialR.string.venue_profile_delete_confirm_action),
+            onConfirm = {
+                pendingDeleteProfile = false
+                host.deleteCurrentParcelVenueProfile()
+            },
+            onDismiss = { pendingDeleteProfile = false },
+            confirmTestTag = "quick_prefs_venue_delete_confirm",
+            dismissTestTag = "quick_prefs_venue_delete_dismiss",
+        )
     }
 }

@@ -2,10 +2,16 @@ package app.linkpoint.core.scene
 
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.sin
 
 /** Resolve the primary mono camera pose in region space given the resident's avatar anchor. */
-internal fun CameraRig.resolveMonoImpl(avatarPos: Vec3, avatarEyeHeight: Float = 1.62f): CameraPose {
+internal fun CameraRig.resolveMonoImpl(
+    avatarPos: Vec3,
+    avatarEyeHeight: Float = 1.62f,
+    dtSeconds: Float = Float.NaN,
+    terrainHeightAt: ((Float, Float) -> Float?)? = null,
+): CameraPose {
     clampDistance()
     val seatedRot = activeSeatedRotation()
     val head = SeatedMouselookBasis.resolveHeadAnchor(avatarPos, avatarEyeHeight, seatedRot)
@@ -128,15 +134,30 @@ internal fun CameraRig.resolveMonoImpl(avatarPos: Vec3, avatarEyeHeight: Float =
             }
         }
     }
+    val damped = dampThirdPersonPose(pose, dtSeconds)
     val distanceClamped = if (mode == CameraMode.MOUSELOOK) {
-        pose
+        damped
     } else {
-        clampPoseToHeadDistanceLimits(pose, head)
+        clampPoseToHeadDistanceLimits(damped, head)
     }
-    val constrained = if (disableCameraConstraints) {
+    val terrainClamped = if (
+        disableCameraConstraints ||
+        mode == CameraMode.MOUSELOOK ||
+        mode == CameraMode.FLYCAM
+    ) {
         distanceClamped
     } else {
-        clampPoseToConstraint(distanceClamped)
+        clampPoseToTerrain(distanceClamped, terrainHeightAt)
+    }
+    val postTerrainDistanceClamped = if (terrainClamped !== distanceClamped && mode != CameraMode.MOUSELOOK) {
+        clampPoseToHeadDistanceLimits(terrainClamped, head)
+    } else {
+        terrainClamped
+    }
+    val constrained = if (disableCameraConstraints) {
+        postTerrainDistanceClamped
+    } else {
+        clampPoseToConstraint(postTerrainDistanceClamped)
     }
     val resolvedDistance = (constrained.eye - head).length()
     _resolvedEyeDistanceFlow.value = if (resolvedDistance.isFinite()) resolvedDistance else 0f
@@ -144,6 +165,86 @@ internal fun CameraRig.resolveMonoImpl(avatarPos: Vec3, avatarEyeHeight: Float =
     lastResolvedPose = rolled
     return rolled
 }
+
+/**
+ * Apply frame-rate independent exponential smoothing (`1 - exp(-dt / tau)`) to third-person
+ * camera eye and center positions across [CameraMode.ORBIT], [CameraMode.FOCUS], and
+ * [CameraMode.FREE_PAN]. Resets immediately on [CameraMode.MOUSELOOK]/[CameraMode.FLYCAM] or
+ * discontinuities exceeding [CameraRig.DAMPING_DISCONTINUITY_METERS].
+ */
+internal fun CameraRig.dampThirdPersonPose(target: CameraPose, dtSeconds: Float): CameraPose {
+    if (mode == CameraMode.MOUSELOOK || mode == CameraMode.FLYCAM) {
+        resetMotionDamping()
+        return target
+    }
+    if (dtSeconds.isNaN()) return target
+    if (!isFiniteVec3(target.eye) || !isFiniteVec3(target.center)) {
+        resetMotionDamping()
+        return target
+    }
+    val dt = if (dtSeconds.isFinite()) dtSeconds.coerceIn(0f, CameraRig.MAX_DAMPING_DT_SECONDS) else 0f
+    val eyeJump = (target.eye - dampedEye).length()
+    val centerJump = (target.center - dampedCenter).length()
+    val hasDiscontinuity = !dampingInitialized ||
+        !isFiniteVec3(dampedEye) ||
+        !isFiniteVec3(dampedCenter) ||
+        !eyeJump.isFinite() ||
+        !centerJump.isFinite() ||
+        eyeJump > CameraRig.DAMPING_DISCONTINUITY_METERS ||
+        centerJump > CameraRig.DAMPING_DISCONTINUITY_METERS
+    if (hasDiscontinuity) {
+        dampedEye = target.eye
+        dampedCenter = target.center
+        dampingInitialized = true
+        return target
+    }
+    val alpha = if (dt <= 0f) {
+        0f
+    } else {
+        (1.0 - exp((-dt / CameraRig.DEFAULT_DAMPING_TAU_SECONDS).toDouble())).toFloat().coerceIn(0f, 1f)
+    }
+    val nextEye = dampedEye + (target.eye - dampedEye) * alpha
+    val nextCenter = dampedCenter + (target.center - dampedCenter) * alpha
+    dampedEye = nextEye
+    dampedCenter = nextCenter
+    val safeCenter = if ((nextCenter - nextEye).length() < 1e-4f) {
+        val targetFwd = (target.center - target.eye).normalized(1e-6f, Vec3(1f, 0f, 0f))
+        nextEye + targetFwd
+    } else {
+        nextCenter
+    }
+    return if (nextEye == target.eye && safeCenter == target.center) {
+        target
+    } else {
+        target.copy(eye = nextEye, center = safeCenter)
+    }
+}
+
+/**
+ * Lift [pose.eye.z] to at least `terrainHeight + CameraRig.TERRAIN_MIN_CLEARANCE_METERS`
+ * (`0.5m`) when [terrainHeightAt] returns a loaded finite elevation, preserving a valid forward
+ * look vector if lifting moves `eye` onto `center`.
+ */
+internal fun CameraRig.clampPoseToTerrain(
+    pose: CameraPose,
+    terrainHeightAt: ((Float, Float) -> Float?)?,
+): CameraPose {
+    if (terrainHeightAt == null) return pose
+    val terrainZ = terrainHeightAt(pose.eye.x, pose.eye.y) ?: return pose
+    if (!terrainZ.isFinite()) return pose
+    val minEyeZ = terrainZ + CameraRig.TERRAIN_MIN_CLEARANCE_METERS
+    if (!minEyeZ.isFinite() || pose.eye.z >= minEyeZ) return pose
+    val origFwd = (pose.center - pose.eye).normalized(1e-6f, Vec3(1f, 0f, 0f))
+    val clampedEye = Vec3(pose.eye.x, pose.eye.y, minEyeZ)
+    val newCenter = if ((pose.center - clampedEye).length() < 1e-4f) {
+        clampedEye + origFwd
+    } else {
+        pose.center
+    }
+    return pose.copy(eye = clampedEye, center = newCenter)
+}
+
+private fun isFiniteVec3(v: Vec3): Boolean = v.x.isFinite() && v.y.isFinite() && v.z.isFinite()
 
 /**
  * Enforce active RLVa `@camdistmin` / `@camdistmax` bounds on the resolved world-space

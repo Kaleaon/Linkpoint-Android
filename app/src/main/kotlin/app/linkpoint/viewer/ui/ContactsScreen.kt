@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -63,23 +64,28 @@ import app.linkpoint.core.tools.Contacts
 import app.linkpoint.core.tools.LinkResult
 import app.linkpoint.core.tools.LinkService
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.RlvaPrivacyRedactor
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.HeadStyle
-import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ManualUuidDisclosure
 import app.linkpoint.viewer.ui.components.MovableFoldableHeaderList
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -88,15 +94,19 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointHeaderTitleSemantics
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
@@ -228,7 +238,7 @@ internal fun ContactsScreen(
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
             contentModifier = Modifier.testTag("contacts_screen_content"),
-            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner editor and LazyColumn own scroll insets
+            contentPadding = PaddingValues(),
         ) {
             val e = editing
             if (e != null) {
@@ -842,7 +852,7 @@ private fun ContactsDirectoryHeader(
                 .testTag("contacts_add_button"),
         ) {
             Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
             Text(stringResource(R.string.social_contacts_add_contact))
         }
     }
@@ -856,14 +866,90 @@ private fun AddContactDialog(
     onDismiss: () -> Unit,
     onSave: (Contact) -> Unit,
 ) {
+    val friends by host.session.friends.collectAsStateWithLifecycle()
+    val nearby by host.visibleNearby.collectAsStateWithLifecycle()
+    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+    val gridSearch by host.session.gridSearch.collectAsStateWithLifecycle()
+    val connectionState by host.session.state.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val privacyPolicy = remember(rlvaEnabled, rlvaRestrictions) {
+        RlvaPrivacyRedactor.resolve(rlvaEnabled, host.session.rlva)
+    }
+
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var nameInput by rememberSaveable { mutableStateOf("") }
     var uuidInput by rememberSaveable { mutableStateOf("") }
     var noteInput by rememberSaveable { mutableStateOf("") }
+    var showManualUuid by rememberSaveable { mutableStateOf(false) }
     var nameError by remember { mutableStateOf<String?>(null) }
     var uuidError by remember { mutableStateOf<String?>(null) }
 
     val emptyNameError = stringResource(R.string.social_contacts_add_error_empty_name)
     val invalidUuidError = stringResource(R.string.social_contacts_add_error_invalid_uuid)
+
+    LaunchedEffect(searchQuery, privacyPolicy.canShowNames, connectionState) {
+        if (privacyPolicy.hideNames || connectionState != ConnectionState.CONNECTED) return@LaunchedEffect
+        val trimmed = searchQuery.trim()
+        if (trimmed.length >= 2) {
+            delay(250)
+            try {
+                host.session.searchPeople(trimmed)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: IllegalStateException) {
+                // Session disconnected while debounce was pending; keep local suggestions.
+            }
+        }
+    }
+
+    val residentSourceLabels = residentSuggestionSourceLabels()
+    val trimmedSearch = searchQuery.trim()
+    val visibleCandidates =
+        remember(
+            trimmedSearch,
+            candidates,
+            gridSearch.people,
+            nearby,
+            friends,
+            knownNames,
+            host.session.selfId,
+            residentSourceLabels,
+            privacyPolicy,
+        ) {
+            if (privacyPolicy.hideNames) {
+                emptyList()
+            } else if (trimmedSearch.isEmpty()) {
+                candidates.take(8)
+            } else {
+                val merged = LinkedHashMap<UUID, AddContactCandidate>()
+                buildResidentSuggestions(
+                    query = trimmedSearch,
+                    directoryPeople = gridSearch.people,
+                    nearbyAvatars = nearby,
+                    friends = friends,
+                    knownNames = knownNames,
+                    selfId = host.session.selfId,
+                    sourceLabels = residentSourceLabels,
+                ).forEach { suggestion ->
+                    val redactedName = RlvaPrivacyRedactor.redactResidentName(suggestion.name, privacyPolicy)
+                    val _ = merged.putIfAbsent(
+                        suggestion.agentId,
+                        AddContactCandidate(
+                            id = suggestion.agentId,
+                            name = redactedName,
+                            sourceLabel = suggestion.source,
+                        ),
+                    )
+                }
+                candidates
+                    .filter { it.name.contains(trimmedSearch, ignoreCase = true) }
+                    .forEach { candidate ->
+                        val _ = merged.putIfAbsent(candidate.id, candidate)
+                    }
+                merged.values.take(12)
+            }
+        }
 
     ThemedDialog(
         title = stringResource(R.string.social_contacts_add_dialog_title),
@@ -927,104 +1013,125 @@ private fun AddContactDialog(
                 style = MaterialTheme.typography.bodySmall,
                 color = contentCs.onSurfaceVariant,
             )
-            if (candidates.isNotEmpty()) {
-                ThemedSectionTitle(
-                    title = stringResource(R.string.social_contacts_add_pick_section),
-                    fillMaxWidth = true,
+            if (privacyPolicy.hideNames) {
+                ThemedInlineStatusBanner(
+                    message = stringResource(R.string.social_contacts_add_rlva_hidden),
+                    tone = StatusBadgeTone.WARNING,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("add_contact_rlva_hidden_banner"),
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
-                    for (candidate in candidates.take(8)) {
-                        val isSelected = uuidInput.trim().equals(candidate.id.toString(), ignoreCase = true)
-                        ThemedSurface(
-                            onClick = {
-                                nameInput = candidate.name
-                                uuidInput = candidate.id.toString()
-                                nameError = null
-                                uuidError = null
-                            },
-                            role = ThemedSurfaceRole.CARD,
-                            containerColor = if (isSelected) contentCs.primaryContainer else contentCs.surfaceContainerLow,
-                            borderColor = if (isSelected) contentCs.primary else null,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .semantics { role = Role.Button }
-                                .testTagForPersonId("add_contact_candidate", candidate.id),
-                        ) {
-                            Row(
+            } else {
+                ThemedSearchTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    label = { Text(stringResource(R.string.social_contacts_add_search_label)) },
+                    placeholder = { Text(stringResource(R.string.social_contacts_add_search_placeholder)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Search,
+                            contentDescription = null,
+                        )
+                    },
+                    trailingIcon = if (searchQuery.isNotEmpty()) {
+                        {
+                            ThemedIconButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier
+                                    .defaultMinSize(48.dp, 48.dp)
+                                    .testTag("add_contact_search_clear"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.ClearInput,
+                                    contentDescription = stringResource(R.string.social_contacts_add_search_clear_cd),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("add_contact_search_input"),
+                )
+                if (visibleCandidates.isNotEmpty()) {
+                    ThemedSectionTitle(
+                        title = stringResource(R.string.social_contacts_add_pick_section),
+                        fillMaxWidth = true,
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
+                        for (candidate in visibleCandidates) {
+                            val isSelected = uuidInput.trim().equals(candidate.id.toString(), ignoreCase = true)
+                            ThemedSurface(
+                                onClick = {
+                                    nameInput = candidate.name
+                                    uuidInput = candidate.id.toString()
+                                    nameError = null
+                                    uuidError = null
+                                },
+                                role = ThemedSurfaceRole.CARD,
+                                containerColor = if (isSelected) contentCs.primaryContainer else contentCs.surfaceContainerLow,
+                                borderColor = if (isSelected) contentCs.primary else null,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .semantics { role = Role.Button }
+                                    .testTagForPersonId("add_contact_candidate", candidate.id),
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = candidate.name,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = candidate.sourceLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (isSelected) contentCs.onPrimaryContainer else contentCs.onSurfaceVariant,
-                                    )
-                                }
-                                if (isSelected) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Status.Confirm,
-                                        contentDescription = null,
-                                        tint = contentCs.onPrimaryContainer,
-                                        modifier = Modifier.size(18.dp),
-                                    )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            horizontal = LocalLinkpointDensity.current.screenPadding,
+                                            vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+                                        ),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = candidate.name,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = candidate.sourceLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (isSelected) contentCs.onPrimaryContainer else contentCs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Status.Confirm,
+                                            contentDescription = null,
+                                            tint = contentCs.onPrimaryContainer,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
+                } else if (trimmedSearch.isNotEmpty()) {
+                    ThemedInlineStatusBanner(
+                        message = stringResource(R.string.social_contacts_add_search_empty),
+                        tone = StatusBadgeTone.NEUTRAL,
+                        textStyle = MaterialTheme.typography.bodySmall,
+                        liveRegionMode = LiveRegionMode.Polite,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("add_contact_search_empty_status"),
+                    )
                 }
-                ThemedSectionTitle(
-                    title = stringResource(R.string.social_contacts_add_manual_section),
-                    fillMaxWidth = true,
-                )
             }
-            ThemedTextField(
-                value = nameInput,
-                onValueChange = {
-                    nameInput = it
-                    nameError = null
-                },
-                label = { Text(stringResource(R.string.social_contacts_add_name_label)) },
-                singleLine = true,
-                isError = nameError != null,
-                errorMessage = nameError,
-                supportingText = {
-                    nameError?.let { Text(it, modifier = Modifier.linkpointPoliteStatus()) }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
-                    .testTag("add_contact_name_input"),
-            )
-            ThemedTextField(
-                value = uuidInput,
-                onValueChange = {
-                    uuidInput = it
-                    uuidError = null
-                },
-                label = { Text(stringResource(R.string.social_contacts_add_uuid_label)) },
-                singleLine = true,
-                isError = uuidError != null,
-                errorMessage = uuidError,
-                supportingText = {
-                    uuidError?.let { Text(it, modifier = Modifier.linkpointPoliteStatus()) }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
-                    .testTag("add_contact_uuid_input"),
-            )
             ThemedTextField(
                 value = noteInput,
                 onValueChange = { noteInput = it.take(Contacts.MAX_NOTE) },
@@ -1034,12 +1141,55 @@ private fun AddContactDialog(
                     .worldTextInputFocus(host.worldInput)
                     .testTag("add_contact_note_input"),
             )
+            ManualUuidDisclosure(
+                expanded = showManualUuid,
+                onExpandedChange = { showManualUuid = it },
+                hasError = nameError != null || uuidError != null,
+                toggleTestTag = "add_contact_manual_uuid_toggle",
+            ) {
+                ThemedTextField(
+                    value = nameInput,
+                    onValueChange = {
+                        nameInput = it
+                        nameError = null
+                    },
+                    label = { Text(stringResource(R.string.social_contacts_add_name_label)) },
+                    singleLine = true,
+                    isError = nameError != null,
+                    errorMessage = nameError,
+                    supportingText = {
+                        nameError?.let { Text(it, modifier = Modifier.linkpointPoliteStatus()) }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("add_contact_name_input"),
+                )
+                ThemedTextField(
+                    value = uuidInput,
+                    onValueChange = {
+                        uuidInput = it
+                        uuidError = null
+                    },
+                    label = { Text(stringResource(R.string.social_contacts_add_uuid_label)) },
+                    singleLine = true,
+                    isError = uuidError != null,
+                    errorMessage = uuidError,
+                    supportingText = {
+                        uuidError?.let { Text(it, modifier = Modifier.linkpointPoliteStatus()) }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("add_contact_uuid_input"),
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun ContactEditor(
+internal fun ContactEditor(
     c: Contact,
     onSave: (Contact) -> Unit,
     onCancel: () -> Unit,
@@ -1059,12 +1209,30 @@ private fun ContactEditor(
             .shellOverlayBottomPadding(),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
-        val contactTitleStyle = if (LocalLinkpointLook.current.look.head == HeadStyle.EDITORIAL) {
-            LayoutPacks.editorialMastheadTitleStyle(LocalLinkpointLayout.current, MaterialTheme.typography)
-        } else {
-            MaterialTheme.typography.titleLarge
+        val pack = LocalLinkpointLayout.current
+        val cs = MaterialTheme.colorScheme
+        val contactHeaderStyle = LookResolver.resolveScreenHeaderStyle(
+            layout = pack,
+            colorScheme = cs,
+            typography = MaterialTheme.typography,
+            accentColor = cs.primary,
+            extra = LocalLinkpoint.current,
+            highContrast = LocalLinkpointLook.current.highContrast,
+        )
+        val formattedContactName = contactHeaderStyle.formatTitle(c.name)
+        Text(
+            text = formattedContactName,
+            style = contactHeaderStyle.titleStyle,
+            modifier = Modifier.linkpointHeaderTitleSemantics(
+                rawTitle = c.name,
+                formattedTitle = formattedContactName,
+            ),
+        )
+        if (pack.look.head == HeadStyle.RULE) {
+            ArtDecoRuleHeaderDivider(
+                modifier = Modifier.testTag("contact_detail_art_deco_divider"),
+            )
         }
-        Text(c.name, style = contactTitleStyle)
         ThemedTextField(
             value = note,
             onValueChange = { note = it.take(Contacts.MAX_NOTE) },

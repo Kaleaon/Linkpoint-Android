@@ -27,6 +27,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.RegionHealthBadge
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
@@ -297,7 +298,7 @@ fun PlacesLandmarkCardHeader(
                     health = regionHealth,
                     testTag = "places_landmark_health_${item.id}",
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
             }
             if (reorderMode && onMoveUp != null && onMoveDown != null) {
                 ThemedIconButton(

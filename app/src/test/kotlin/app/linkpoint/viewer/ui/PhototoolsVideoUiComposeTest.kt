@@ -1,26 +1,58 @@
 package app.linkpoint.viewer.ui
 
 import android.net.Uri
+import android.view.KeyEvent
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.OnBackPressedDispatcherOwner
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleRegistry
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.env.SkyHyperlapsePreset
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraRail
 import app.linkpoint.core.scene.CameraRailDirection
 import app.linkpoint.core.scene.CameraRailPreset
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.TimelapseConfig
+import app.linkpoint.core.scene.VideoCaptureMode
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.SavedVideoClip
 import app.linkpoint.viewer.world.VideoAudioMode
@@ -28,13 +60,17 @@ import app.linkpoint.viewer.world.VideoRecordingSnapshot
 import app.linkpoint.viewer.world.VideoRecordingState
 import app.linkpoint.viewer.world.VideoResolution
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PhototoolsVideoUiComposeTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -95,7 +131,7 @@ class PhototoolsVideoUiComposeTest {
         composeRule.onNodeWithTag("phototools_capture_2d").assertIsDisplayed()
 
         // Switch to Video mode and expand Video & Replay accordion
-        composeRule.onNodeWithTag("phototools_mode_video").performClick()
+        composeRule.onNodeWithTag("phototools_mode_video").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(PhototoolsCaptureMode.VIDEO, captureMode)
         composeRule.onNodeWithTag("phototools_accordion_capture_video").performScrollTo().performClick()
@@ -175,8 +211,8 @@ class PhototoolsVideoUiComposeTest {
         composeRule.onNodeWithTag("phototools_accordion_capture_video").performScrollTo().performClick()
         composeRule.waitForIdle()
         // Default is World Audio with World Audio caption
-        composeRule.onNodeWithTag("phototools_video_audio_world").assertIsDisplayed()
-        composeRule.onNodeWithTag("phototools_video_audio_mute").assertIsDisplayed()
+        composeRule.onNodeWithTag("phototools_video_audio_world").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("phototools_video_audio_mute").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("phototools_video_caption")
             .assertTextEquals("HUD-free H.264 MP4 · 30 fps max · World Audio")
 
@@ -440,5 +476,432 @@ class PhototoolsVideoUiComposeTest {
             )
         }
         assertEquals(CameraRail.MAX_SAVED_RAILS, host.cameraRails.value.size)
+    }
+
+    @Test
+    fun timelapseAndSkyHyperlapseModeSelectorsAndControlsWork() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        var videoCaptureMode by mutableStateOf(VideoCaptureMode.VIDEO)
+        var intervalMs by mutableStateOf(TimelapseConfig.DEFAULT_INTERVAL_MS)
+        var outputFps by mutableIntStateOf(TimelapseConfig.DEFAULT_OUTPUT_FPS)
+        var dimScreen by mutableStateOf(false)
+        var startPreset by mutableStateOf(SkyHyperlapsePreset.SUNSET)
+        var endPreset by mutableStateOf(SkyHyperlapsePreset.MIDNIGHT)
+        var durationSeconds by mutableIntStateOf(10)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                PhototoolsDrawer(
+                    host = host,
+                    cameraRig = null,
+                    captureMode = PhototoolsCaptureMode.VIDEO,
+                    videoRecordingSupported = true,
+                    videoCaptureMode = videoCaptureMode,
+                    onSelectVideoCaptureMode = { videoCaptureMode = it },
+                    selectedTimelapseIntervalMs = intervalMs,
+                    onSelectTimelapseIntervalMs = { intervalMs = it },
+                    selectedTimelapseOutputFps = outputFps,
+                    onSelectTimelapseOutputFps = { outputFps = it },
+                    dimScreenDuringTimelapse = dimScreen,
+                    onToggleDimScreenDuringTimelapse = { dimScreen = it },
+                    skyHyperlapseStartPreset = startPreset,
+                    onSelectSkyHyperlapseStartPreset = { startPreset = it },
+                    skyHyperlapseEndPreset = endPreset,
+                    onSelectSkyHyperlapseEndPreset = { endPreset = it },
+                    skyHyperlapseDurationSeconds = durationSeconds,
+                    onSelectSkyHyperlapseDurationSeconds = { durationSeconds = it },
+                )
+            }
+        }
+
+        // Expand Video & Replay accordion
+        composeRule.onNodeWithTag("phototools_accordion_capture_video").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // Switch to Time-lapse mode via capture bar selector
+        composeRule.onNodeWithTag("phototools_video_mode_timelapse").performClick()
+        composeRule.waitForIdle()
+        assertEquals(VideoCaptureMode.TIMELAPSE, videoCaptureMode)
+
+        // Instant Replay chip is hidden in Time-lapse mode
+        composeRule.onNodeWithTag("phototools_video_replay_toggle").assertDoesNotExist()
+
+        // Select 5s interval, 24 fps, and toggle dim-screen switch
+        composeRule.onNodeWithTag("phototools_timelapse_interval_5000ms").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(5_000L, intervalMs)
+
+        composeRule.onNodeWithTag("phototools_timelapse_fps_24").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(24, outputFps)
+
+        composeRule.onNodeWithTag("phototools_timelapse_dim_screen_switch").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertTrue(dimScreen)
+
+        // Switch to Sky Hyperlapse mode -> duration and start/end sky preset chips appear
+        composeRule.onNodeWithTag("phototools_video_mode_sky_hyperlapse").performClick()
+        composeRule.waitForIdle()
+        assertEquals(VideoCaptureMode.SKY_HYPERLAPSE, videoCaptureMode)
+
+        composeRule.onNodeWithTag("phototools_hyperlapse_duration_15s").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(15, durationSeconds)
+
+        composeRule.onNodeWithTag("phototools_hyperlapse_start_dawn").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(SkyHyperlapsePreset.DAWN, startPreset)
+
+        composeRule.onNodeWithTag("phototools_hyperlapse_end_golden_hour").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(SkyHyperlapsePreset.GOLDEN_HOUR, endPreset)
+    }
+
+    @Test
+    fun rlvaEnvironmentLockDisablesSkyHyperlapseWhileKeepingTimelapseAvailable() {
+        var mode by mutableStateOf(VideoCaptureMode.SKY_HYPERLAPSE)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                androidx.compose.foundation.layout.Column {
+                    PhototoolsVideoCaptureBarRow(
+                        videoRecordingSupported = true,
+                        videoRecordingState = VideoRecordingSnapshot(),
+                        videoRecordingStateFlow = null,
+                        onStartVideoRecording = {},
+                        onStopVideoRecording = {},
+                        onArmReplayBuffer = {},
+                        onDisarmReplayBuffer = {},
+                        onSaveReplayClip = {},
+                        onHideHud = {},
+                        videoCaptureMode = mode,
+                        onSelectVideoCaptureMode = { mode = it },
+                        envLockedByRlva = true,
+                    )
+                    PhototoolsVideoSettingsSection(
+                        videoRecordingSupported = true,
+                        videoRecordingState = VideoRecordingSnapshot(),
+                        videoRecordingStateFlow = null,
+                        allowedVideoResolutions = listOf(VideoResolution.HD_720P),
+                        effectiveVideoResolution = VideoResolution.HD_720P,
+                        onSelectVideoResolution = {},
+                        selectedVideoAudioMode = VideoAudioMode.MUTE,
+                        onSelectVideoAudioMode = {},
+                        selectedReplayWindowSeconds = 15,
+                        onSelectReplayWindowSeconds = {},
+                        onShareVideoClip = {},
+                        videoCaptureMode = mode,
+                        envLockedByRlva = true,
+                    )
+                }
+            }
+        }
+
+        // Sky Hyperlapse chip and record button are disabled under RLVa @setenv=n, with clear notice
+        composeRule.onNodeWithTag("phototools_video_mode_sky_hyperlapse").assertIsNotEnabled()
+        composeRule.onNodeWithTag("phototools_video_record_toggle").assertIsNotEnabled()
+        composeRule.onNodeWithTag("phototools_sky_hyperlapse_rlva_locked").assertIsDisplayed()
+        composeRule.onNodeWithTag("phototools_hyperlapse_start_dawn").assertIsNotEnabled()
+
+        // Plain Time-lapse remains enabled and selectable
+        composeRule.onNodeWithTag("phototools_video_mode_timelapse").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals(VideoCaptureMode.TIMELAPSE, mode)
+        composeRule.onNodeWithTag("phototools_video_record_toggle").assertIsEnabled()
+        composeRule.onNodeWithTag("phototools_timelapse_interval_2000ms").assertIsEnabled()
+    }
+
+    @Test
+    fun timelapseDimScreenOverlayDisplaysStatsAndHandlesWakeAndStop() {
+        var wakeClicks = 0
+        var stopClicks = 0
+        val recordingSnapshot = VideoRecordingSnapshot(
+            state = VideoRecordingState.RECORDING,
+            elapsedMs = 65_000L,
+            encodedFrames = 30,
+            captureMode = VideoCaptureMode.SKY_HYPERLAPSE,
+            timelapseIntervalMs = 2_000L,
+            timelapseOutputFps = 30,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                TimelapseDimScreenOverlay(
+                    videoRecordingState = recordingSnapshot,
+                    onWakeScreen = { wakeClicks++ },
+                    onStopCapture = { stopClicks++ },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("timelapse_dim_screen_overlay").assertIsDisplayed()
+        composeRule.onNodeWithTag("timelapse_dim_overlay_elapsed").assertTextEquals("Elapsed: 01:05")
+        composeRule.onNodeWithTag("timelapse_dim_overlay_frames").assertTextEquals("Frames: 30")
+        composeRule.onNodeWithTag("timelapse_dim_overlay_output_duration").assertTextEquals("Est. output: 00:01")
+
+        composeRule.onNodeWithTag("timelapse_dim_overlay_wake").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, wakeClicks)
+
+        composeRule.onNodeWithTag("timelapse_dim_overlay_stop").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, stopClicks)
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land", fontScale = 2.0f)
+    fun timelapseDimScreenOverlayHonorsLocalShellOverlayInsetsAndKeepsButtonsClickableAt640x360dp2x() {
+        var wakeClicks = 0
+        var stopClicks = 0
+        val insetStart = 28.dp
+        val insetTop = 24.dp
+        val insetEnd = 28.dp
+        val insetBottom = 32.dp
+        val recordingSnapshot = VideoRecordingSnapshot(
+            state = VideoRecordingState.RECORDING,
+            elapsedMs = 125_000L,
+            encodedFrames = 60,
+            timelapseTargetFrames = 120,
+            captureMode = VideoCaptureMode.SKY_HYPERLAPSE,
+            timelapseIntervalMs = 2_000L,
+            timelapseOutputFps = 30,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(
+                    LocalShellOverlayInsets provides PaddingValues(
+                        start = insetStart,
+                        top = insetTop,
+                        end = insetEnd,
+                        bottom = insetBottom,
+                    ),
+                ) {
+                    TimelapseDimScreenOverlay(
+                        videoRecordingState = recordingSnapshot,
+                        onWakeScreen = { wakeClicks++ },
+                        onStopCapture = { stopClicks++ },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onNodeWithTag("timelapse_dim_screen_overlay")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val cardBounds = composeRule.onNodeWithTag("timelapse_dim_overlay_card")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected card left (${cardBounds.left}) >= root left + insetStart (${rootBounds.left + insetStart})",
+            cardBounds.left >= rootBounds.left + insetStart - 1.dp,
+        )
+        assertTrue(
+            "Expected card top (${cardBounds.top}) >= root top + insetTop (${rootBounds.top + insetTop})",
+            cardBounds.top >= rootBounds.top + insetTop - 1.dp,
+        )
+        assertTrue(
+            "Expected card right (${cardBounds.right}) <= root right - insetEnd (${rootBounds.right - insetEnd})",
+            cardBounds.right <= rootBounds.right - insetEnd + 1.dp,
+        )
+        assertTrue(
+            "Expected card bottom (${cardBounds.bottom}) <= root bottom - insetBottom (${rootBounds.bottom - insetBottom})",
+            cardBounds.bottom <= rootBounds.bottom - insetBottom + 1.dp,
+        )
+
+        val wakeNode = composeRule.onNodeWithTag("timelapse_dim_overlay_wake")
+        wakeNode.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        val stopNode = composeRule.onNodeWithTag("timelapse_dim_overlay_stop")
+        stopNode.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, wakeClicks)
+        assertEquals(1, stopClicks)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp", fontScale = 2.0f)
+    fun timelapseDimScreenOverlayClearsPolishedBottomDockAtCompactHeight2x() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        val polishedPack = LayoutPacks.ALL.first { it.navChrome == NavChrome.BOTTOM_DOCK }
+        var wakeClicks = 0
+        var stopClicks = 0
+        val recordingSnapshot = VideoRecordingSnapshot(
+            state = VideoRecordingState.RECORDING,
+            elapsedMs = 125_000L,
+            encodedFrames = 60,
+            timelapseTargetFrames = 120,
+            captureMode = VideoCaptureMode.SKY_HYPERLAPSE,
+            timelapseIntervalMs = 2_000L,
+            timelapseOutputFps = 30,
+        )
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                LinkpointNavChromeShell(
+                    navChrome = NavChrome.BOTTOM_DOCK,
+                    state = ShellChromeState(
+                        title = "World",
+                        subtitle = "Ahern · 128,128",
+                        balance = "L$1,250",
+                        isWide = false,
+                        viewportWidthDp = 320.dp,
+                        snack = snack,
+                        host = host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.WORLD,
+                        onSelectDestination = {},
+                        layout = LocalLinkpointLayout.current,
+                        look = LocalLinkpointLook.current,
+                        packGeometry = LpLayoutModel.geometryFor(polishedPack.key),
+                    ),
+                ) {
+                    TimelapseDimScreenOverlay(
+                        videoRecordingState = recordingSnapshot,
+                        onWakeScreen = { wakeClicks++ },
+                        onStopCapture = { stopClicks++ },
+                        shellOverlayInsets = LocalShellOverlayInsets.current,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dockBounds = composeRule.onNodeWithTag("shell_polished_dock")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        val wakeNode = composeRule.onNodeWithTag("timelapse_dim_overlay_wake")
+        val wakeBounds = wakeNode.performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Wake button bottom (${wakeBounds.bottom}) <= polished dock top (${dockBounds.top})",
+            wakeBounds.bottom <= dockBounds.top + 1.dp,
+        )
+        wakeNode.performClick()
+
+        val stopNode = composeRule.onNodeWithTag("timelapse_dim_overlay_stop")
+        val stopBounds = stopNode.performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Stop button bottom (${stopBounds.bottom}) <= polished dock top (${dockBounds.top})",
+            stopBounds.bottom <= dockBounds.top + 1.dp,
+        )
+        stopNode.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, wakeClicks)
+        assertEquals(1, stopClicks)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun timelapseDimScreenOverlayHandlesSoftKeysBackEscapeAndDpadFocusNavigation() {
+        val backOwner = object : OnBackPressedDispatcherOwner {
+            private val registry = LifecycleRegistry(this).apply {
+                currentState = Lifecycle.State.RESUMED
+            }
+            override val lifecycle: Lifecycle get() = registry
+            override val onBackPressedDispatcher: OnBackPressedDispatcher = OnBackPressedDispatcher()
+        }
+        val softKeyHost = SoftKeyHost()
+        var inputModeManager: InputModeManager? = null
+        var showOverlay by mutableStateOf(false)
+        var parentRightInvocations = 0
+        var wakeClicks = 0
+        var stopClicks = 0
+        val recordingSnapshot = VideoRecordingSnapshot(
+            state = VideoRecordingState.RECORDING,
+            elapsedMs = 45_000L,
+            encodedFrames = 22,
+            captureMode = VideoCaptureMode.TIMELAPSE,
+            timelapseIntervalMs = 2_000L,
+            timelapseOutputFps = 30,
+        )
+
+        composeRule.setContent {
+            inputModeManager = LocalInputModeManager.current
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(
+                    LocalOnBackPressedDispatcherOwner provides backOwner,
+                    LocalSoftKeyRegistry provides softKeyHost,
+                ) {
+                    RegisterSoftKeys(
+                        left = SoftKeyAction("HUD") {},
+                        center = SoftKeyAction("Select", legendOnly = true),
+                        right = SoftKeyAction("Back") { parentRightInvocations++ },
+                    )
+                    if (showOverlay) {
+                        TimelapseDimScreenOverlay(
+                            videoRecordingState = recordingSnapshot,
+                            onWakeScreen = { wakeClicks++ },
+                            onStopCapture = { stopClicks++ },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread {
+            val _ = inputModeManager?.requestInputMode(InputMode.Keyboard)
+            showOverlay = true
+        }
+        composeRule.waitForIdle()
+
+        // Soft key bar exposes legend-only Select + Wake Screen right action above underlying SCREEN soft keys
+        val activeSoftKeys = softKeyHost.activeEntry.value
+        assertNull(activeSoftKeys?.left)
+        assertEquals("Select", activeSoftKeys?.center?.label)
+        assertTrue(activeSoftKeys?.center?.legendOnly == true)
+        assertEquals("Wake Screen", activeSoftKeys?.right?.label)
+        assertEquals(SoftKeyPriority.TOP_OVERLAY, activeSoftKeys?.priority)
+
+        // Initial focus lands on the Wake Screen chip
+        val wakeNode = composeRule.onNodeWithTag("timelapse_dim_overlay_wake")
+        val stopNode = composeRule.onNodeWithTag("timelapse_dim_overlay_stop")
+        val _ = wakeNode.assertIsFocused()
+
+        // D-pad center on initial focus invokes Wake Screen
+        val _ = wakeNode.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        assertEquals(1, wakeClicks)
+
+        // Right Soft Key invokes Wake Screen without invoking underlying SCREEN right soft key
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        }
+        composeRule.waitForIdle()
+        assertEquals(2, wakeClicks)
+        assertEquals(0, parentRightInvocations)
+
+        // Hardware Back invokes Wake Screen
+        composeRule.runOnUiThread {
+            backOwner.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertEquals(3, wakeClicks)
+
+        // Hardware keyboard Escape invokes Wake Screen
+        val _ = wakeNode.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertEquals(4, wakeClicks)
+
+        // D-pad navigation moves focus from Wake Screen to Stop Capture and D-pad center invokes Stop
+        val _ = wakeNode.performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        val _ = stopNode.assertIsFocused()
+        val _ = stopNode.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        assertEquals(1, stopClicks)
     }
 }

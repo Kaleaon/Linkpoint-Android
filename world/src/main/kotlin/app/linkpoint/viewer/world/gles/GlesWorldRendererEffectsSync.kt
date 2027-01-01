@@ -338,6 +338,8 @@ internal fun GlesWorldRenderer.syncWaterPrims(nowMs: Long) {
         eye = lastCameraPose.eye,
         drawDistanceMeters = effectiveDrawDistanceMeters(),
         lodFactor = effectiveLodFactor(),
+        fovDegrees = effectiveLodFovDegrees(),
+        maxFovZoomMultiplier = resolveFovZoomPolicy().maxZoomMultiplier,
         deviceTier = deviceTier,
         budgetTier = currentBudget.tier,
         batterySaver = effectiveBatterySaver,
@@ -429,6 +431,7 @@ internal fun GlesWorldRenderer.stepParticles(dt: Float) {
         griefGuard = griefGuard,
         wind = SharedParticleStepCoordinator.resolveParticleWind(latestWeatherFrame),
         mutedParticleIds = resolveMutedParticleIds(session.muteList.value),
+        previewOverride = particlePreviewOverride,
     )
     if (particleBatches.isNotEmpty) {
         sharedPool.pumpAsyncStreams(textureFetcher)
@@ -497,7 +500,7 @@ internal fun GlesWorldRenderer.syncRetainedDrawCacheRenderFlags() {
         lastSecondaryMapsAllowed = currentSecondaryMapsAllowed
         retainedDrawCache.invalidate()
     }
-    val currentPbrMaterialsEnabled = pbrMaterialsEnabled
+    val currentPbrMaterialsEnabled = effectivePbrMaterialsEnabled()
     if (currentPbrMaterialsEnabled != lastPbrMaterialsEnabled) {
         lastPbrMaterialsEnabled = currentPbrMaterialsEnabled
         retainedDrawCache.invalidate()

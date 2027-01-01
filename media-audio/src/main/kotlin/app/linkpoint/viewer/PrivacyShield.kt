@@ -30,9 +30,10 @@ data class PrivacyShieldState(
     val manualEnabled: Boolean = false,
     val screenRecordingActive: Boolean = false,
     val screenshotNoticeVisible: Boolean = false,
+    val guestHandoffActive: Boolean = false,
 ) {
     val isActive: Boolean
-        get() = manualEnabled || screenRecordingActive
+        get() = manualEnabled || screenRecordingActive || guestHandoffActive
 
     /**
      * Effective visibility of projected 3D object hover text without mutating the user's saved
@@ -277,6 +278,7 @@ object PrivacyShieldPolicy {
                 NotificationOfferSubtype.LURE,
                 NotificationOfferSubtype.TELEPORT_REQUEST,
                 NotificationOfferSubtype.FRIEND,
+                NotificationOfferSubtype.CALLING_CARD,
                 -> cleanResident
 
                 NotificationOfferSubtype.GROUP_INVITATION,
@@ -358,6 +360,7 @@ object PrivacyShieldPolicy {
                 NotificationOfferSubtype.TELEPORT_REQUEST -> return teleportRequestFallback
 
                 NotificationOfferSubtype.FRIEND,
+                NotificationOfferSubtype.CALLING_CARD,
                 NotificationOfferSubtype.INVENTORY,
                 NotificationOfferSubtype.GROUP_INVITATION,
                 NotificationOfferSubtype.CONFERENCE_INVITATION,
@@ -585,12 +588,15 @@ object PrivacyShieldPolicy {
         NO_OP,
         DISABLED_MANUAL,
         SHOW_RECORDING_LOCKED_NOTICE,
+        SHOW_GUEST_HANDOFF_LOCKED_NOTICE,
     }
 
     /**
      * Resolves a tap on the top-bar active Privacy Shield pill.
      *
      * - When [state] is inactive, returns [HeaderTapOutcome.NO_OP].
+     * - When [PrivacyShieldState.guestHandoffActive] is true, keeps protection active without
+     *   mutating saved manual preferences and returns [HeaderTapOutcome.SHOW_GUEST_HANDOFF_LOCKED_NOTICE].
      * - When [PrivacyShieldState.screenRecordingActive] is true, keeps protection active without
      *   mutating saved manual preferences and returns [HeaderTapOutcome.SHOW_RECORDING_LOCKED_NOTICE].
      * - Otherwise invokes [onDisableManual] and returns [HeaderTapOutcome.DISABLED_MANUAL].
@@ -600,6 +606,8 @@ object PrivacyShieldPolicy {
         onDisableManual: () -> Unit,
     ): HeaderTapOutcome = when {
         !state.isActive -> HeaderTapOutcome.NO_OP
+
+        state.guestHandoffActive -> HeaderTapOutcome.SHOW_GUEST_HANDOFF_LOCKED_NOTICE
 
         state.screenRecordingActive -> HeaderTapOutcome.SHOW_RECORDING_LOCKED_NOTICE
 
@@ -658,6 +666,9 @@ class PrivacyShieldController(
         get() = _state.value.isActive
 
     fun setManualEnabled(enabled: Boolean) {
+        if (!enabled && _state.value.guestHandoffActive) {
+            return
+        }
         persistManualEnabled(enabled)
         var updated = _state.value
         _state.update { current ->
@@ -668,6 +679,31 @@ class PrivacyShieldController(
             updated
         }
         onStateChanged(updated)
+    }
+
+    /**
+     * Forces Privacy Shield active while biometric-locked Guest Handoff Mode is active without
+     * mutating persisted [PrivacyShieldState.manualEnabled].
+     */
+    fun setGuestHandoffActive(active: Boolean) {
+        var changed = false
+        var updated = _state.value
+        _state.update { current ->
+            if (current.guestHandoffActive == active) {
+                changed = false
+                updated = current
+                return@update current
+            }
+            changed = true
+            updated = current.copy(
+                guestHandoffActive = active,
+                screenshotNoticeVisible = if (active) false else current.screenshotNoticeVisible,
+            )
+            updated
+        }
+        if (changed) {
+            onStateChanged(updated)
+        }
     }
 
     fun toggleManualEnabled(): Boolean {

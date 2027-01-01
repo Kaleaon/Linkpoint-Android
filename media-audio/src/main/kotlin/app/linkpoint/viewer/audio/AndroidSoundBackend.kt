@@ -83,6 +83,7 @@ class AndroidSoundBackend private constructor(
         fun play(sampleId: Int, left: Float, right: Float, loop: Boolean): Int
         fun setVolume(streamId: Int, left: Float, right: Float)
         fun setRate(streamId: Int, rate: Float) = Unit
+        fun setLoop(streamId: Int, loop: Boolean) = Unit
         fun stop(streamId: Int)
         fun release()
     }
@@ -344,7 +345,7 @@ class AndroidSoundBackend private constructor(
     internal class Chan(
         val id: Int,
         val soundId: UUID,
-        val loop: Boolean,
+        var loop: Boolean,
         var left: Float,
         var right: Float,
         val nonSpatial: Boolean = false,
@@ -449,11 +450,21 @@ class AndroidSoundBackend private constructor(
     /** Called (on any thread) when a one-shot has finished, so the scene can free the channel. */
     @Volatile var onFinished: (Int) -> Unit = {}
 
+    /** Called (on any thread) when a looping channel wraps from the end of its buffer back to the start. */
+    @Volatile var onLoopWrapped: (Int) -> Unit = {}
+
+    override fun setOnLoopWrapped(listener: (Int) -> Unit): Boolean {
+        onLoopWrapped = listener
+        return binauralEnabled || spatialAudioEngine.maxVoices > 0
+    }
+
     init {
         spatialAudioEngine.setOnVoiceFinished { onSpatialVoiceFinished(it) }
+        spatialAudioEngine.setOnVoiceLoopWrapped { onSpatialVoiceLoopWrapped(it) }
         spatializerMonitor.setOnActiveChanged { onSpatializerActiveChanged(it) }
         if (binauralEnabled && mixer != null) {
             mixer.onChannelFinished = { onBinauralChannelFinished(it) }
+            mixer.onChannelLoopWrapped = { onBinauralChannelLoopWrapped(it) }
         }
     }
 
@@ -760,6 +771,60 @@ class AndroidSoundBackend private constructor(
         }
     }
 
+    override fun setLoop(channel: Int, loop: Boolean): Boolean {
+        var binauralActive = false
+        var spatialActive = false
+        var stream = 0
+        var player: PlayerHandle? = null
+        var soundId: UUID? = null
+        var finishToSchedule: Runnable? = null
+        var finishToCancel: Runnable? = null
+        val found = synchronized(lock) {
+            if (released || suspended) return false
+            val c = channels[channel] ?: return false
+            c.loop = loop
+            binauralActive = c.binauralActive
+            spatialActive = c.spatialActive
+            stream = c.stream
+            player = c.mediaPlayer
+            soundId = c.soundId
+            if (stream != 0) {
+                if (!loop) {
+                    if (c.finish == null) {
+                        val finish = createPoolFinishRunnable(channel, c)
+                        c.finish = finish
+                        finishToSchedule = finish
+                    }
+                } else {
+                    finishToCancel = c.finish
+                    c.finish = null
+                }
+            }
+            true
+        }
+        if (!found) return false
+
+        if (binauralActive) {
+            val _ = mixer?.setSourceLoop(channel, loop)
+        }
+        if (spatialActive) {
+            val _ = spatialAudioEngine.setVoiceLoop(channel, loop)
+        }
+        if (stream != 0) {
+            pool?.let { activePool -> val _ = runCatching { activePool.setLoop(stream, loop) } }
+        }
+        finishToCancel?.let { callbackScheduler.removeCallbacks(it) }
+        val scheduledFinish = finishToSchedule
+        val finishSoundId = soundId
+        if (scheduledFinish != null && finishSoundId != null) {
+            callbackScheduler.postDelayed(scheduledFinish, poolFinishDelayMs(finishSoundId))
+        }
+        player?.let { mp ->
+            val _ = runCatching { mp.setLooping(loop) }
+        }
+        return true
+    }
+
     override fun stop(channel: Int) {
         val detached = DetachedResources()
         synchronized(lock) {
@@ -960,19 +1025,37 @@ class AndroidSoundBackend private constructor(
         for (req in longRequests) scheduleLongStage(req)
     }
 
+    private fun poolFinishDelayMs(soundId: UUID): Long = (sounds.peek(soundId)?.info?.durationMs?.takeIf { it > 0L } ?: 3_000L) + 150L
+
+    private fun createPoolFinishRunnable(channel: Int, chan: Chan): Runnable = Runnable {
+        val finished = synchronized(lock) {
+            if (channels[channel] === chan) {
+                channels.remove(channel)
+                chan.finish = null
+                chan.stream = 0
+                true
+            } else {
+                false
+            }
+        }
+        if (finished) onFinished(channel)
+    }
+
     internal fun startPoolChannelUnlocked(req: PoolPlayRequest) {
         val left: Float
         val right: Float
+        val initialLoop: Boolean
         synchronized(lock) {
             if (released || suspended || channels[req.channel] !== req.chan) return
             if (req.chan.stream != 0 || req.chan.longReserved || req.chan.mediaPlayer != null) return
             left = req.chan.left
             right = req.chan.right
+            initialLoop = req.chan.loop
         }
 
         val activePool = pool
         val stream = if (activePool != null) {
-            runCatching { activePool.play(req.sampleId, left, right, req.chan.loop) }.getOrDefault(0)
+            runCatching { activePool.play(req.sampleId, left, right, initialLoop) }.getOrDefault(0)
         } else {
             0
         }
@@ -995,33 +1078,13 @@ class AndroidSoundBackend private constructor(
             return
         }
 
-        val finishDelayMs = if (!req.chan.loop) {
-            (sounds.peek(req.chan.soundId)?.info?.durationMs?.takeIf { it > 0L } ?: 3_000L) + 150L
-        } else {
-            0L
-        }
-        val finishRunnable = if (!req.chan.loop) {
-            Runnable {
-                val finished = synchronized(lock) {
-                    if (channels[req.channel] === req.chan) {
-                        channels.remove(req.channel)
-                        req.chan.finish = null
-                        req.chan.stream = 0
-                        true
-                    } else {
-                        false
-                    }
-                }
-                if (finished) onFinished(req.channel)
-            }
-        } else {
-            null
-        }
-
         var stopOrphanStream = false
         var updatedLeft = left
         var updatedRight = right
         var volumeChanged = false
+        var updatedLoop = initialLoop
+        var loopChanged = false
+        var finishRunnable: Runnable? = null
         var initialRate = 1f
         synchronized(lock) {
             if (released || suspended || channels[req.channel] !== req.chan) {
@@ -1033,6 +1096,10 @@ class AndroidSoundBackend private constructor(
                     updatedRight = req.chan.right
                     volumeChanged = true
                 }
+                if (req.chan.loop != initialLoop) {
+                    updatedLoop = req.chan.loop
+                    loopChanged = true
+                }
                 if (!req.chan.nonSpatial) {
                     val posePitch = req.chan.pose?.pitchRatio
                     if (posePitch != null && posePitch.isFinite()) {
@@ -1042,8 +1109,10 @@ class AndroidSoundBackend private constructor(
                         )
                     }
                 }
-                if (finishRunnable != null) {
-                    req.chan.finish = finishRunnable
+                if (!req.chan.loop) {
+                    val finish = createPoolFinishRunnable(req.channel, req.chan)
+                    req.chan.finish = finish
+                    finishRunnable = finish
                 }
             }
         }
@@ -1055,11 +1124,14 @@ class AndroidSoundBackend private constructor(
         if (volumeChanged) {
             activePool?.let { val _ = runCatching { it.setVolume(stream, updatedLeft, updatedRight) } }
         }
+        if (loopChanged) {
+            activePool?.let { val _ = runCatching { it.setLoop(stream, updatedLoop) } }
+        }
         if (initialRate != 1f) {
             activePool?.let { val _ = runCatching { it.setRate(stream, initialRate) } }
         }
-        if (finishRunnable != null) {
-            callbackScheduler.postDelayed(finishRunnable, finishDelayMs)
+        finishRunnable?.let { finish ->
+            callbackScheduler.postDelayed(finish, poolFinishDelayMs(req.chan.soundId))
         }
     }
 
@@ -1222,10 +1294,12 @@ class AndroidSoundBackend private constructor(
         val factory = playerFactory ?: return
         val left: Float
         val right: Float
+        val initialLoop: Boolean
         synchronized(lock) {
             if (released || suspended || gridGeneration != expectedGeneration || channels[channel] !== c) return
             left = c.left
             right = c.right
+            initialLoop = c.loop
         }
 
         var mp: PlayerHandle? = null
@@ -1233,11 +1307,12 @@ class AndroidSoundBackend private constructor(
             val player = factory()
             mp = player
             player.setDataSource(file.absolutePath)
-            player.setLooping(c.loop)
+            player.setLooping(initialLoop)
             player.setVolume(left, right)
             player.setOnPreparedListener {
                 var curLeft = 0f
                 var curRight = 0f
+                var curLoop = initialLoop
                 val detached = DetachedResources()
                 val shouldStart = synchronized(lock) {
                     if (released || suspended || channels[channel] !== c || c.mediaPlayer !== player) {
@@ -1246,6 +1321,7 @@ class AndroidSoundBackend private constructor(
                     } else {
                         curLeft = c.left
                         curRight = c.right
+                        curLoop = c.loop
                         true
                     }
                 }
@@ -1254,6 +1330,7 @@ class AndroidSoundBackend private constructor(
                     return@setOnPreparedListener
                 }
                 runCatching {
+                    player.setLooping(curLoop)
                     player.setVolume(curLeft, curRight)
                     player.start()
                 }.onFailure {
@@ -1267,15 +1344,15 @@ class AndroidSoundBackend private constructor(
                 }
             }
             player.setOnCompletionListener {
-                if (!c.loop) {
-                    val finishedChannels = ArrayList<Int>(1)
-                    val detached = DetachedResources()
-                    synchronized(lock) {
+                val finishedChannels = ArrayList<Int>(1)
+                val detached = DetachedResources()
+                synchronized(lock) {
+                    if (!c.loop) {
                         finishNowLocked(channel, c, finishedChannels, detached)
                     }
-                    cleanupDetached(detached)
-                    for (ch in finishedChannels) onFinished(ch)
                 }
+                cleanupDetached(detached)
+                for (ch in finishedChannels) onFinished(ch)
             }
             player.setOnErrorListener { what, extra ->
                 Log.w(TAG, "Long-sound MediaPlayer error $what/$extra for ${c.soundId}")

@@ -1,11 +1,45 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.economy.LandPreflightClient
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.parcel.ParcelPropertiesRequestIntent
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.util.UUID
+
+/**
+ * Run the XML-RPC `buyLandPrep` preflight against the active grid's `<helperUri>landtool.php`.
+ * Returns [LandPreflightState.NotApplicable] when the grid publishes no `helperUri` (e.g. OpenSim
+ * or local grids).
+ */
+internal suspend fun ViewerSession.preflightLandPurchaseImpl(
+    billableArea: Int,
+    currencyBuy: Int = 0,
+    language: String = "en",
+    grid: Grid? = null,
+): LandPreflightState {
+    val effectiveGrid = grid ?: currentGrid ?: currentGridKey.takeIf { it.isNotBlank() }?.let { Grid.byKey(it) }
+    val helperUri = effectiveGrid?.helperUri.orEmpty()
+    if (helperUri.isBlank()) {
+        return LandPreflightState.NotApplicable
+    }
+    if (_state.value != ConnectionState.CONNECTED || secureSessionId == Messages.NULL_UUID) {
+        return LandPreflightState.Error("Not connected to a simulator.")
+    }
+    return LandPreflightClient.preflight(
+        http = http,
+        helperUri = helperUri,
+        allowCleartext = effectiveGrid?.allowCleartextCaps ?: false,
+        endpointPolicy = endpointPolicy,
+        agentId = agentId,
+        secureSessionId = secureSessionId,
+        language = language,
+        billableArea = billableArea,
+        currencyBuy = currencyBuy,
+    )
+}
 
 /**
  * Validate and transmit a confirmed land purchase (`ParcelBuy`, Low 213) for personal or group
@@ -18,6 +52,8 @@ internal fun ViewerSession.buyCurrentParcelImpl(
     groupId: UUID? = null,
     covenantLoaded: Boolean = false,
     covenantAccepted: Boolean = false,
+    preflightState: LandPreflightState = LandPreflightState.NotApplicable,
+    tierIncreaseAccepted: Boolean = false,
 ): ParcelPurchaseSubmissionResult {
     val rlvaDecision = worldInteractionRlvaGate.requireRlvaLandPurchaseAllowed()
     if (rlvaDecision is WorldInteractionRlvaGate.Decision.Blocked) {
@@ -42,6 +78,8 @@ internal fun ViewerSession.buyCurrentParcelImpl(
         covenantId = _estateCovenant.value?.covenantId,
         covenantLoaded = covenantLoaded,
         covenantAccepted = covenantAccepted,
+        preflightState = preflightState,
+        tierIncreaseAccepted = tierIncreaseAccepted,
     )
     if (validation !is ParcelPurchaseValidationResult.Valid) {
         return ParcelPurchaseSubmissionResult.Rejected(validation)
@@ -81,7 +119,7 @@ internal fun ViewerSession.buyCurrentParcelImpl(
         ),
     )
     circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
-    system("Sent parcel purchase request for \"$parcelLabel\" (L$ ${validation.price})")
+    system(SystemChatReason.SentParcelPurchaseRequest(parcelLabel, validation.price))
     return ParcelPurchaseSubmissionResult.Sent(notice)
 }
 
@@ -128,7 +166,7 @@ internal fun ViewerSession.buyParcelPassImpl(): ParcelPurchaseSubmissionResult {
     _paymentNotices.update { (listOf(notice) + it).take(MAX_PAYMENT_NOTICES) }
     circuit!!.send(Messages.parcelBuyPass(agentId, sessionId, parcel.localId))
     circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
-    system("Bought parcel access pass for \"$parcelLabel\" (L$ ${validation.price})")
+    system(SystemChatReason.BoughtParcelAccessPass(parcelLabel, validation.price))
     return ParcelPurchaseSubmissionResult.Sent(notice)
 }
 
@@ -137,7 +175,7 @@ internal fun ViewerSession.reclaimCurrentParcelImpl() {
     val cur = _parcel.value ?: return
     if (cur.localId < 0) return
     circuit!!.send(Messages.parcelReclaim(agentId, sessionId, cur.localId))
-    system("Sent parcel reclaim request")
+    system(SystemChatReason.SentParcelReclaimRequest)
 }
 
 /** Permanently abandon/release the current owned parcel via `ParcelRelease` (Low 212). */
@@ -146,7 +184,7 @@ internal fun ViewerSession.abandonCurrentParcelImpl(): Boolean {
     val cur = _parcel.value ?: return false
     if (cur.localId < 0 || !canReleaseParcel(cur)) return false
     circuit!!.send(Messages.parcelRelease(agentId, sessionId, cur.localId))
-    system("Sent parcel release request for \"${cur.name.ifBlank { "Parcel" }}\"")
+    system(SystemChatReason.SentParcelReleaseRequest(cur.name.takeIf { it.isNotBlank() }))
     return true
 }
 
@@ -155,7 +193,7 @@ internal fun ViewerSession.deedCurrentParcelToGroupImpl(groupId: UUID) {
     val cur = _parcel.value ?: return
     if (cur.localId < 0) return
     circuit!!.send(Messages.parcelDeedToGroup(agentId, sessionId, groupId, cur.localId))
-    system("Deeded parcel to group")
+    system(SystemChatReason.DeededParcelToGroup)
 }
 
 /** Request parcel properties for a 4m-aligned region rectangle (`ParcelPropertiesRequest`, Medium 11). */
@@ -229,8 +267,14 @@ internal fun ViewerSession.divideParcelImpl(
         ),
     )
     system(
-        "Sent parcel subdivide request (${bounds.west.toInt()}..${bounds.east.toInt()}m, " +
-            "${bounds.south.toInt()}..${bounds.north.toInt()}m, ${bounds.areaSqm} m²)",
+        SystemChatReason.SentParcelBoundaryRequest(
+            isSubdivide = true,
+            west = bounds.west.toInt(),
+            east = bounds.east.toInt(),
+            south = bounds.south.toInt(),
+            north = bounds.north.toInt(),
+            areaSqm = bounds.areaSqm,
+        ),
     )
     return ParcelBoundaryOpResult.Sent(bounds)
 }
@@ -279,8 +323,14 @@ internal fun ViewerSession.joinParcelImpl(
         ),
     )
     system(
-        "Sent parcel join request (${bounds.west.toInt()}..${bounds.east.toInt()}m, " +
-            "${bounds.south.toInt()}..${bounds.north.toInt()}m, ${bounds.areaSqm} m²)",
+        SystemChatReason.SentParcelBoundaryRequest(
+            isSubdivide = false,
+            west = bounds.west.toInt(),
+            east = bounds.east.toInt(),
+            south = bounds.south.toInt(),
+            north = bounds.north.toInt(),
+            areaSqm = bounds.areaSqm,
+        ),
     )
     return ParcelBoundaryOpResult.Sent(bounds)
 }

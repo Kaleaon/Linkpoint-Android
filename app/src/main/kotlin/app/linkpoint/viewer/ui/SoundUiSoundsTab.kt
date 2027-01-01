@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -54,27 +52,33 @@ import app.linkpoint.viewer.audio.UiSoundUuidValidationResult
 import app.linkpoint.viewer.audio.UiSoundUuidValidator
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ManualUuidDisclosure
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
-import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
+import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
-import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
-import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveUiAudioProfile
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -84,47 +88,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
-
-internal enum class SoundScreenTab(
-    @param:StringRes val labelRes: Int,
-    val subViewId: String,
-) {
-    MIXER(R.string.sound_tab_mixer, "mixer"),
-    UI_SOUNDS(R.string.sound_tab_ui_sounds, "ui_sounds"),
-    ALERTS(R.string.sound_tab_alerts, "alerts"),
-    ;
-
-    companion object {
-        fun fromSubViewId(id: String?): SoundScreenTab = entries.firstOrNull { it.subViewId == id } ?: MIXER
-    }
-}
-
-@Composable
-internal fun SoundScreenTabStrip(
-    selectedTab: SoundScreenTab,
-    onSelectTab: (SoundScreenTab) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val density = LocalLinkpointDensity.current
-    ResponsiveReadingChromeContainer(modifier = modifier) {
-        ThemedSegmentedSelector(
-            options = SoundScreenTab.entries.map { tab ->
-                ThemedSegmentedOption(
-                    value = tab,
-                    label = stringResource(tab.labelRes),
-                    testTag = "sound_screen_tab_${tab.name.lowercase()}",
-                )
-            },
-            selectedValue = selectedTab,
-            onSelect = onSelectTab,
-            role = Role.Tab,
-            compact = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = density.screenPadding, vertical = density.compactSpacing),
-        )
-    }
-}
+import kotlin.math.roundToInt
 
 @StringRes
 internal fun UiSoundEffect.labelRes(): Int = when (this) {
@@ -209,6 +173,255 @@ internal fun SoundUiSoundsTabContent(
         maxWidth = 760.dp,
         applyShellOverlayBottomPadding = true,
     ) {
+        item(key = "local_ui_sounds") {
+            val activePack = LocalLinkpointLayout.current
+            val activeProfile = resolveUiAudioProfile(
+                navChrome = activePack.navChrome,
+                packThemeEnabled = cfg.uiPackAudioThemeEnabled,
+            )
+            val packThemeSummary = if (cfg.uiPackAudioThemeEnabled) {
+                stringResource(
+                    R.string.sound_ui_pack_theme_summary,
+                    stringResource(activeProfile.labelRes),
+                    activePack.name,
+                )
+            } else {
+                stringResource(R.string.sound_ui_pack_theme_summary_neutral)
+            }
+            ThemedToolPanel(
+                title = stringResource(R.string.sound_ui_panel_title),
+                subtitle = if (cfg.uiSoundsOn) {
+                    stringResource(R.string.sound_ui_panel_subtitle_on, (cfg.uiSoundsVolume * 100).roundToInt())
+                } else {
+                    stringResource(R.string.sound_ui_panel_subtitle_off)
+                },
+            ) {
+                ThemedSwitchRow(
+                    title = stringResource(R.string.sound_ui_chimes_title),
+                    summary = stringResource(R.string.sound_ui_chimes_summary),
+                    checked = cfg.uiSoundsOn,
+                    onCheckedChange = { on -> host.setAudio { it.copy(uiSoundsOn = on) } },
+                    modifier = Modifier.testTag("sound_ui_switch"),
+                )
+                ThemedLabeledSlider(
+                    label = stringResource(R.string.sound_ui_chimes_volume_label),
+                    value = cfg.uiSoundsVolume,
+                    onValueChange = { v -> host.setAudio { it.copy(uiSoundsVolume = v) } },
+                    enabled = cfg.uiSoundsOn,
+                    unit = SliderValueUnit.PERCENT,
+                    sliderModifier = Modifier.testTag("sound_ui_slider"),
+                )
+                ThemedHorizontalDivider()
+                ThemedSectionTitle(stringResource(R.string.sound_ui_categories_section))
+                ThemedSwitchRow(
+                    title = stringResource(R.string.sound_ui_category_chat_title),
+                    summary = stringResource(R.string.sound_ui_category_chat_summary),
+                    checked = cfg.chatSoundsOn,
+                    enabled = cfg.effectiveUiOn,
+                    onCheckedChange = { on -> host.setAudio { it.withCategoryEnabled(UiSoundCategory.CHAT, on) } },
+                    modifier = Modifier.testTag("sound_category_chat"),
+                )
+                ThemedSwitchRow(
+                    title = stringResource(R.string.sound_ui_category_im_groups_title),
+                    summary = stringResource(R.string.sound_ui_category_im_groups_summary),
+                    checked = cfg.imAndGroupSoundsOn,
+                    enabled = cfg.effectiveUiOn,
+                    onCheckedChange = { on -> host.setAudio { it.withCategoryEnabled(UiSoundCategory.IM_AND_GROUPS, on) } },
+                    modifier = Modifier.testTag("sound_category_im_groups"),
+                )
+                ThemedSwitchRow(
+                    title = stringResource(R.string.sound_ui_category_inventory_title),
+                    summary = stringResource(R.string.sound_ui_category_inventory_summary),
+                    checked = cfg.inventoryAndCommerceSoundsOn,
+                    enabled = cfg.effectiveUiOn,
+                    onCheckedChange = { on ->
+                        host.setAudio { it.withCategoryEnabled(UiSoundCategory.INVENTORY_AND_COMMERCE, on) }
+                    },
+                    modifier = Modifier.testTag("sound_category_inventory_commerce"),
+                )
+                ThemedSwitchRow(
+                    title = stringResource(R.string.sound_ui_category_world_title),
+                    summary = stringResource(R.string.sound_ui_category_world_summary),
+                    checked = cfg.worldEventSoundsOn,
+                    enabled = cfg.effectiveUiOn,
+                    onCheckedChange = { on -> host.setAudio { it.withCategoryEnabled(UiSoundCategory.WORLD_EVENTS, on) } },
+                    modifier = Modifier.testTag("sound_category_world_events"),
+                )
+                ThemedSwitchRow(
+                    title = stringResource(R.string.sound_ui_category_camera_title),
+                    summary = stringResource(R.string.sound_ui_category_camera_summary),
+                    checked = cfg.cameraAndUiSoundsOn,
+                    enabled = cfg.effectiveUiOn,
+                    onCheckedChange = { on -> host.setAudio { it.withCategoryEnabled(UiSoundCategory.CAMERA_AND_UI, on) } },
+                    modifier = Modifier.testTag("sound_category_camera_ui"),
+                )
+                ThemedHorizontalDivider()
+                ThemedSwitchRow(
+                    title = stringResource(R.string.sound_ui_interaction_cues_title),
+                    summary = stringResource(R.string.sound_ui_interaction_cues_summary),
+                    checked = cfg.uiInteractionSoundsOn,
+                    enabled = cfg.effectiveUiOn,
+                    onCheckedChange = { on -> host.setAudio { it.copy(uiInteractionSoundsOn = on) } },
+                    modifier = Modifier.testTag("sound_ui_interaction_switch"),
+                )
+                ThemedSwitchRow(
+                    title = stringResource(R.string.sound_ui_pack_theme_title),
+                    summary = packThemeSummary,
+                    checked = cfg.uiPackAudioThemeEnabled,
+                    enabled = cfg.effectiveUiInteractionOn,
+                    onCheckedChange = { on -> host.setAudio { it.copy(uiPackAudioThemeEnabled = on) } },
+                    modifier = Modifier.testTag("sound_ui_pack_theme_switch"),
+                )
+                ThemedHorizontalDivider()
+                ThemedSectionTitle(stringResource(R.string.sound_ui_preview_section))
+                val silentToneLabel = stringResource(R.string.sound_notif_tone_silent)
+                val parentMutedLabel = stringResource(R.string.sound_ui_source_parent_muted)
+                val eventMutedLabel = stringResource(R.string.sound_ui_source_muted)
+                val chatPreviewState = UiSoundRowEffectiveState.resolve(
+                    effect = UiSoundEffect.CHAT_MESSAGE,
+                    settings = cfg,
+                    notificationToneUris = notificationToneUris,
+                )
+                val imPreviewState = UiSoundRowEffectiveState.resolve(
+                    effect = UiSoundEffect.IM_RECEIVED,
+                    settings = cfg,
+                    notificationToneUris = notificationToneUris,
+                )
+                val offerPreviewState = UiSoundRowEffectiveState.resolve(
+                    effect = UiSoundEffect.OFFER_RECEIVED,
+                    settings = cfg,
+                    notificationToneUris = notificationToneUris,
+                )
+                val paymentPreviewState = UiSoundRowEffectiveState.resolve(
+                    effect = UiSoundEffect.MONEY_INCREASE,
+                    settings = cfg,
+                    notificationToneUris = notificationToneUris,
+                )
+                val teleportPreviewState = UiSoundRowEffectiveState.resolve(
+                    effect = UiSoundEffect.TELEPORT,
+                    settings = cfg,
+                    notificationToneUris = notificationToneUris,
+                )
+                val shutterPreviewState = UiSoundRowEffectiveState.resolve(
+                    effect = UiSoundEffect.SNAPSHOT_SHUTTER,
+                    settings = cfg,
+                    notificationToneUris = notificationToneUris,
+                )
+                fun previewChipStateDescription(state: UiSoundRowEffectiveState): String? = when (state.source) {
+                    UiSoundEffectiveSource.SILENT_NOTIFICATION_TONE -> silentToneLabel
+                    UiSoundEffectiveSource.PARENT_MUTED -> parentMutedLabel
+                    UiSoundEffectiveSource.EVENT_MUTED -> eventMutedLabel
+                    else -> null
+                }
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    ThemedChip(
+                        label = stringResource(R.string.sound_ui_preview_chat),
+                        icon = if (chatPreviewState.canPreview) LinkpointIcons.Media.Play else LinkpointIcons.Media.VolumeMuted,
+                        onClick = {
+                            host.stopNotificationTonePreview()
+                            host.uiSounds.playPreview(UiSoundEffect.CHAT_MESSAGE)
+                        },
+                        enabled = chatPreviewState.canPreview,
+                        stateDescription = previewChipStateDescription(chatPreviewState),
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("sound_test_chat"),
+                    )
+                    ThemedChip(
+                        label = stringResource(R.string.sound_ui_preview_im),
+                        icon = if (imPreviewState.canPreview) LinkpointIcons.Media.Play else LinkpointIcons.Media.VolumeMuted,
+                        onClick = {
+                            host.stopNotificationTonePreview()
+                            host.uiSounds.playPreview(UiSoundEffect.IM_RECEIVED)
+                        },
+                        enabled = imPreviewState.canPreview,
+                        stateDescription = previewChipStateDescription(imPreviewState),
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("sound_test_im"),
+                    )
+                    ThemedChip(
+                        label = stringResource(R.string.sound_ui_preview_offer),
+                        icon = if (offerPreviewState.canPreview) LinkpointIcons.Media.Play else LinkpointIcons.Media.VolumeMuted,
+                        onClick = {
+                            host.stopNotificationTonePreview()
+                            host.uiSounds.playPreview(UiSoundEffect.OFFER_RECEIVED)
+                        },
+                        enabled = offerPreviewState.canPreview,
+                        stateDescription = previewChipStateDescription(offerPreviewState),
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("sound_test_offer"),
+                    )
+                    ThemedChip(
+                        label = stringResource(R.string.sound_ui_preview_payment),
+                        icon = if (paymentPreviewState.canPreview) LinkpointIcons.Media.Play else LinkpointIcons.Media.VolumeMuted,
+                        onClick = {
+                            host.stopNotificationTonePreview()
+                            host.uiSounds.playPreview(UiSoundEffect.MONEY_INCREASE)
+                        },
+                        enabled = paymentPreviewState.canPreview,
+                        stateDescription = previewChipStateDescription(paymentPreviewState),
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("sound_test_payment"),
+                    )
+                    ThemedChip(
+                        label = stringResource(R.string.sound_ui_preview_teleport),
+                        icon = if (teleportPreviewState.canPreview) LinkpointIcons.Media.Play else LinkpointIcons.Media.VolumeMuted,
+                        onClick = {
+                            host.stopNotificationTonePreview()
+                            host.uiSounds.playPreview(UiSoundEffect.TELEPORT)
+                        },
+                        enabled = teleportPreviewState.canPreview,
+                        stateDescription = previewChipStateDescription(teleportPreviewState),
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("sound_test_tp"),
+                    )
+                    ThemedChip(
+                        label = stringResource(R.string.sound_ui_preview_shutter),
+                        icon = if (shutterPreviewState.canPreview) LinkpointIcons.Media.Play else LinkpointIcons.Media.VolumeMuted,
+                        onClick = {
+                            host.stopNotificationTonePreview()
+                            host.uiSounds.playPreview(UiSoundEffect.SNAPSHOT_SHUTTER)
+                        },
+                        enabled = shutterPreviewState.canPreview,
+                        stateDescription = previewChipStateDescription(shutterPreviewState),
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("sound_test_shutter"),
+                    )
+                    ThemedChip(
+                        label = stringResource(R.string.sound_preview_tab_drawer_cue),
+                        onClick = {
+                            host.stopNotificationTonePreview()
+                            host.uiSounds.playInteraction(
+                                sound = UiInteractionSound.DRAWER_OPEN,
+                                navChrome = activePack.navChrome,
+                                userInitiated = true,
+                            )
+                        },
+                        enabled = cfg.effectiveUiInteractionOn,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("sound_test_tab_drawer"),
+                    )
+                    ThemedChip(
+                        label = stringResource(R.string.sound_preview_pack_switch_cue),
+                        onClick = {
+                            host.stopNotificationTonePreview()
+                            host.uiSounds.playInteraction(
+                                sound = UiInteractionSound.LAYOUT_SWITCH,
+                                navChrome = activePack.navChrome,
+                                userInitiated = true,
+                            )
+                        },
+                        enabled = cfg.effectiveUiInteractionOn,
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("sound_test_pack_switch"),
+                    )
+                }
+            }
+        }
+
         item(key = "money_threshold_card") {
             MoneyThresholdCard(
                 threshold = cfg.moneyChangeSoundThreshold,
@@ -304,7 +517,7 @@ internal fun SoundUiSoundsTabContent(
                         }
                     },
                     onCopyUuid = { uuidText ->
-                        val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        val clipboard = ctx.getSystemService(ClipboardManager::class.java)
                         clipboard?.setPrimaryClip(ClipData.newPlainText(ctx.getString(effect.labelRes()), uuidText))
                     },
                 )
@@ -420,6 +633,7 @@ private fun UiSoundEventCard(
     var uuidDraft by remember(effect, customUuid) {
         mutableStateOf(customUuid?.toString().orEmpty())
     }
+    var showManualUuid by remember(effect) { mutableStateOf(false) }
     val validation = remember(uuidDraft) { UiSoundUuidValidator.validateInput(uuidDraft) }
     val errorText = when (validation) {
         is UiSoundUuidValidationResult.InvalidFormat -> stringResource(R.string.sound_ui_uuid_error_malformed)
@@ -476,6 +690,7 @@ private fun UiSoundEventCard(
                         )
                         .themedAudioClickable(
                             role = Role.Button,
+                            sound = if (!expanded) UiInteractionSound.TOGGLE_ON else UiInteractionSound.TOGGLE_OFF,
                             onClick = onToggleExpand,
                         )
                         .testTag("sound_ui_event_header_$tagSuffix"),
@@ -534,51 +749,6 @@ private fun UiSoundEventCard(
 
             if (expanded) {
                 ThemedHorizontalDivider()
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    ThemedTextField(
-                        value = uuidDraft,
-                        onValueChange = { next ->
-                            uuidDraft = next
-                            when (val result = UiSoundUuidValidator.validateInput(next)) {
-                                UiSoundUuidValidationResult.Empty -> onCommitUuid(null)
-
-                                is UiSoundUuidValidationResult.Valid -> onCommitUuid(result.uuid)
-
-                                is UiSoundUuidValidationResult.InvalidFormat,
-                                is UiSoundUuidValidationResult.SentinelUuid,
-                                -> Unit
-                            }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("sound_ui_event_uuid_$tagSuffix"),
-                        label = { Text(stringResource(R.string.sound_ui_uuid_field_label)) },
-                        placeholder = { Text(stringResource(R.string.sound_ui_uuid_field_placeholder)) },
-                        textStyle = MaterialTheme.typography.bodySmall.copy(
-                            fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                        ),
-                        singleLine = true,
-                        isError = errorText != null,
-                        errorMessage = errorText,
-                    )
-                    val copyableUuid = (validation as? UiSoundUuidValidationResult.Valid)?.uuid?.toString()
-                    ThemedIconButton(
-                        onClick = { if (copyableUuid != null) onCopyUuid(copyableUuid) },
-                        enabled = copyableUuid != null,
-                        modifier = Modifier
-                            .defaultMinSize(48.dp, 48.dp)
-                            .testTag("sound_ui_event_copy_$tagSuffix"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Copy,
-                            contentDescription = stringResource(R.string.sound_ui_copy_uuid_cd),
-                        )
-                    }
-                }
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
@@ -587,7 +757,9 @@ private fun UiSoundEventCard(
                     ThemedButton(
                         onClick = onPickFromInventory,
                         variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier.testTag("sound_ui_event_pick_$tagSuffix"),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("sound_ui_event_pick_$tagSuffix"),
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.Inventory.Folder,
@@ -602,7 +774,9 @@ private fun UiSoundEventCard(
                         enabled = effectiveState.canPreview,
                         variant = ThemedButtonVariant.TONAL,
                         playInteractionSound = false,
-                        modifier = Modifier.testTag("sound_ui_event_expanded_preview_$tagSuffix"),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("sound_ui_event_expanded_preview_$tagSuffix"),
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.Media.Play,
@@ -619,7 +793,9 @@ private fun UiSoundEventCard(
                         },
                         enabled = customUuid != null || !effectiveState.perEventEnabled || uuidDraft.isNotBlank(),
                         variant = ThemedButtonVariant.TEXT,
-                        modifier = Modifier.testTag("sound_ui_event_reset_$tagSuffix"),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("sound_ui_event_reset_$tagSuffix"),
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.Action.ResetUndo,
@@ -630,6 +806,58 @@ private fun UiSoundEventCard(
                         Text(stringResource(R.string.sound_ui_reset_button))
                     }
                 }
+                ManualUuidDisclosure(
+                    expanded = showManualUuid,
+                    onExpandedChange = { showManualUuid = it },
+                    hasError = errorText != null,
+                    toggleTestTag = "sound_ui_event_manual_uuid_toggle_$tagSuffix",
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        ThemedTextField(
+                            value = uuidDraft,
+                            onValueChange = { next ->
+                                uuidDraft = next
+                                when (val result = UiSoundUuidValidator.validateInput(next)) {
+                                    UiSoundUuidValidationResult.Empty -> onCommitUuid(null)
+
+                                    is UiSoundUuidValidationResult.Valid -> onCommitUuid(result.uuid)
+
+                                    is UiSoundUuidValidationResult.InvalidFormat,
+                                    is UiSoundUuidValidationResult.SentinelUuid,
+                                    -> Unit
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("sound_ui_event_uuid_$tagSuffix"),
+                            label = { Text(stringResource(R.string.sound_ui_uuid_field_label)) },
+                            placeholder = { Text(stringResource(R.string.sound_ui_uuid_field_placeholder)) },
+                            textStyle = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                            ),
+                            singleLine = true,
+                            isError = errorText != null,
+                            errorMessage = errorText,
+                        )
+                        val copyableUuid = (validation as? UiSoundUuidValidationResult.Valid)?.uuid?.toString()
+                        ThemedIconButton(
+                            onClick = { if (copyableUuid != null) onCopyUuid(copyableUuid) },
+                            enabled = copyableUuid != null,
+                            modifier = Modifier
+                                .defaultMinSize(48.dp, 48.dp)
+                                .testTag("sound_ui_event_copy_$tagSuffix"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Copy,
+                                contentDescription = stringResource(R.string.sound_ui_copy_uuid_cd),
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -638,9 +866,11 @@ private fun UiSoundEventCard(
 @Composable
 internal fun UiSoundInventoryPickerDialog(
     host: ViewerHost,
-    effect: UiSoundEffect,
+    effect: UiSoundEffect? = null,
     onSelectSound: (UUID) -> Unit,
     onDismiss: () -> Unit,
+    subtitleOverride: String? = null,
+    onSelectSoundWithName: ((UUID, String) -> Unit)? = null,
     filterDispatcher: CoroutineDispatcher = Dispatchers.Default,
     onFetchFolders: suspend (List<UUID>) -> Unit = { folderIds ->
         val _ = host.session.fetchInventoryFoldersBatch(folderIds, requireAllRequested = false)
@@ -649,8 +879,9 @@ internal fun UiSoundInventoryPickerDialog(
     ThemedDialog(
         onDismissRequest = onDismiss,
         title = stringResource(R.string.sound_ui_picker_title),
-        subtitle = stringResource(effect.labelRes()),
+        subtitle = subtitleOverride ?: effect?.let { stringResource(it.labelRes()) },
         scrollableBody = false,
+        compactBodyHeaderReserve = 96.dp,
         closeTestTag = "sound_ui_picker_close",
         dismissButton = {
             ThemedButton(
@@ -669,6 +900,7 @@ internal fun UiSoundInventoryPickerDialog(
                 UiSoundInventoryPickerUnlockedContent(
                     host = host,
                     onSelectSound = onSelectSound,
+                    onSelectSoundWithName = onSelectSoundWithName,
                     filterDispatcher = filterDispatcher,
                     onFetchFolders = onFetchFolders,
                 )
@@ -681,6 +913,7 @@ internal fun UiSoundInventoryPickerDialog(
 private fun UiSoundInventoryPickerUnlockedContent(
     host: ViewerHost,
     onSelectSound: (UUID) -> Unit,
+    onSelectSoundWithName: ((UUID, String) -> Unit)?,
     filterDispatcher: CoroutineDispatcher,
     onFetchFolders: suspend (List<UUID>) -> Unit,
 ) {
@@ -850,6 +1083,7 @@ private fun UiSoundInventoryPickerUnlockedContent(
                                 ThemedButton(
                                     onClick = {
                                         host.inventorySoundPreview.stop()
+                                        onSelectSoundWithName?.invoke(assetId, item.name)
                                         onSelectSound(assetId)
                                     },
                                     variant = ThemedButtonVariant.TONAL,

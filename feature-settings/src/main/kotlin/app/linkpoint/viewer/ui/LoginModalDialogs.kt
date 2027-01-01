@@ -4,6 +4,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.res.stringResource
 import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.ProbedGridInfo
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -30,6 +31,7 @@ fun LoginModalDialogs(
     onAddGrid: suspend (String, String) -> Unit,
     onAddGridWithTransport: (suspend (String, String, Boolean, Boolean) -> Unit)? = null,
     onAddGridWithTlsPin: (suspend (String, String, Boolean, Boolean, String?) -> Unit)? = null,
+    onProbeCustomGrid: (suspend (String, Boolean, Boolean, String?) -> ProbedGridInfo)? = null,
     editingCustomGrid: Grid? = null,
     onDismissEditGrid: () -> Unit = {},
     onUpdateCustomGrid: (suspend (String, String, String, Boolean, Boolean) -> Unit)? = null,
@@ -42,6 +44,11 @@ fun LoginModalDialogs(
     savedAccounts: List<SavedAccountProfile>,
     onConfirmDeleteCustomGrid: (String) -> Unit,
     onDismissDeleteCustomGrid: () -> Unit,
+    showJoinAccountSheet: Boolean = false,
+    joinAccountGrid: Grid = Grid.AGNI,
+    joinAccountRegisterUrl: String? = null,
+    onDismissJoinAccountSheet: () -> Unit = {},
+    onJoinAccountComplete: (username: String, password: String) -> Unit = { _, _ -> },
 ) {
     if (
         LoginCrashPromptLogic.shouldShowPostCrashPopup(
@@ -59,6 +66,16 @@ fun LoginModalDialogs(
 
     if (showLanguagePicker) {
         LanguagePickerSheet(host = host, onDismiss = onDismissLanguagePicker)
+    }
+
+    if (showJoinAccountSheet && joinAccountRegisterUrl != null) {
+        JoinAccountSheet(
+            host = host,
+            grid = joinAccountGrid,
+            registerUrl = joinAccountRegisterUrl,
+            onDismiss = onDismissJoinAccountSheet,
+            onJoinComplete = onJoinAccountComplete,
+        )
     }
 
     if (editingCustomGrid != null) {
@@ -79,6 +96,19 @@ fun LoginModalDialogs(
             onAddGrid = onAddGrid,
             onAddGridWithTransport = onAddGridWithTransport,
             onAddGridWithTlsPin = onAddGridWithTlsPin,
+            onProbeGridInfo = { rawUri, allowCleartextCaps, allowInsecureTls, tlsFingerprintSha256 ->
+                val probe = onProbeCustomGrid
+                if (probe != null) {
+                    probe(rawUri, allowCleartextCaps, allowInsecureTls, tlsFingerprintSha256)
+                } else {
+                    host.probeCustomGridInfo(
+                        rawUri = rawUri,
+                        allowCleartextCaps = allowCleartextCaps,
+                        allowInsecureTls = allowInsecureTls,
+                        tlsFingerprintSha256 = tlsFingerprintSha256,
+                    )
+                }
+            },
         )
     }
 

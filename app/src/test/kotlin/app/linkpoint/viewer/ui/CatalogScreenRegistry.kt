@@ -238,7 +238,7 @@ object CatalogScreenRegistry {
             tier = "core",
             composableName = "RadarScreen",
             primaryRootTag = "radar_search_input",
-            primaryControlTags = listOf("radar_filter_all"),
+            primaryControlTags = listOf("radar_filter_toggle"),
             splitDestination = NavDestination.RADAR,
             setup = { app ->
                 seedConnectedSessionBaseline(app)
@@ -346,7 +346,7 @@ object CatalogScreenRegistry {
         ),
         CatalogScreenEntry(
             id = "teleport",
-            displayName = "Teleport",
+            displayName = "Places",
             tier = "secondary",
             composableName = "PlacesDrawer",
             primaryRootTag = "places_drawer",
@@ -385,7 +385,7 @@ object CatalogScreenRegistry {
             tier = "secondary",
             composableName = "RadarScreen",
             primaryRootTag = "radar_search_input",
-            primaryControlTags = listOf("radar_object_filter_all"),
+            primaryControlTags = listOf("radar_filter_toggle"),
             splitDestination = NavDestination.OBJECTS,
             consolidationNote = "Consolidated ObjectsScreen into RadarScreen (object mode) and AreaSearchPanel per MoreNavigationAndConsolidationTest.",
             setup = { app ->

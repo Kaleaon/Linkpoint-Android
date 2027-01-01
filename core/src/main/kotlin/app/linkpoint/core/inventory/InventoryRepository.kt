@@ -287,6 +287,7 @@ class InventoryRepository(
         mutationGate.requireDeleteFolderAllowed(folderId)
         return withFallback(
             operation = AisOperation.DELETE_FOLDER,
+            onResourceError = { e -> if (e.statusCode == 404) true else throw e },
             aisCall = { it.deleteFolder(folderId) },
             udpCall = {
                 udpDataSource.deleteFolder(folderId).also { deleted ->
@@ -718,6 +719,7 @@ class InventoryRepository(
         val batchSize = (aisClient as? AisClient)?.maxLinksPerBatch ?: AisClient.MAX_LINKS_PER_BATCH
         val chunks = links.chunked(batchSize)
         val createdIds = ArrayList<String?>(links.size)
+        val entryUsedAis = ArrayList<Boolean>(links.size)
         val knownCommittedIds = HashSet<UUID>()
         val mergedVersions = LinkedHashMap<String, Int>()
         var usedUdp = false
@@ -727,11 +729,11 @@ class InventoryRepository(
             if (fallbackRemainingToUdp) {
                 usedUdp = true
                 try {
-                    createLinkChunkOverUdp(folderId, chunk, createdIds)
+                    createLinkChunkOverUdp(folderId, chunk, createdIds, entryUsedAis)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
-                    throwCreateLinksError(e, createdIds, mergedVersions, usedUdp = true, totalSize = links.size)
+                    throwCreateLinksError(e, createdIds, entryUsedAis, mergedVersions, usedUdp = true, totalSize = links.size)
                 }
                 continue
             }
@@ -741,11 +743,11 @@ class InventoryRepository(
                 usedUdp = true
                 fallbackRemainingToUdp = true
                 try {
-                    createLinkChunkOverUdp(folderId, chunk, createdIds)
+                    createLinkChunkOverUdp(folderId, chunk, createdIds, entryUsedAis)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
-                    throwCreateLinksError(e, createdIds, mergedVersions, usedUdp = true, totalSize = links.size)
+                    throwCreateLinksError(e, createdIds, entryUsedAis, mergedVersions, usedUdp = true, totalSize = links.size)
                 }
                 continue
             }
@@ -755,6 +757,7 @@ class InventoryRepository(
                 val chunkResult = aisCreateChunk(permit.ais, chunk)
                 recordAisSuccess(permit.isProbe)
                 createdIds.addAll(chunkResult.value)
+                repeat(chunkResult.value.size) { entryUsedAis += true }
                 recordCommittedUuidIds(chunkResult.value, knownCommittedIds)
                 mergeCategoryVersions(mergedVersions, chunkResult.updatedCategoryVersions)
             } catch (e: CancellationException) {
@@ -767,11 +770,11 @@ class InventoryRepository(
                         usedUdp = true
                         fallbackRemainingToUdp = true
                         try {
-                            createLinkChunkOverUdp(folderId, chunk, createdIds)
+                            createLinkChunkOverUdp(folderId, chunk, createdIds, entryUsedAis)
                         } catch (udpErr: CancellationException) {
                             throw udpErr
                         } catch (udpErr: Throwable) {
-                            throwCreateLinksError(udpErr, createdIds, mergedVersions, usedUdp = true, totalSize = links.size)
+                            throwCreateLinksError(udpErr, createdIds, entryUsedAis, mergedVersions, usedUdp = true, totalSize = links.size)
                         }
                     }
 
@@ -780,11 +783,11 @@ class InventoryRepository(
                         usedUdp = true
                         fallbackRemainingToUdp = true
                         try {
-                            createLinkChunkOverUdp(folderId, chunk, createdIds)
+                            createLinkChunkOverUdp(folderId, chunk, createdIds, entryUsedAis)
                         } catch (udpErr: CancellationException) {
                             throw udpErr
                         } catch (udpErr: Throwable) {
-                            throwCreateLinksError(udpErr, createdIds, mergedVersions, usedUdp = true, totalSize = links.size)
+                            throwCreateLinksError(udpErr, createdIds, entryUsedAis, mergedVersions, usedUdp = true, totalSize = links.size)
                         }
                     }
 
@@ -795,7 +798,7 @@ class InventoryRepository(
                         } catch (ce: CancellationException) {
                             throw ce
                         } catch (reconcileErr: Throwable) {
-                            throwCreateLinksError(reconcileErr, createdIds, mergedVersions, usedUdp = usedUdp, totalSize = links.size)
+                            throwCreateLinksError(reconcileErr, createdIds, entryUsedAis, mergedVersions, usedUdp = usedUdp, totalSize = links.size)
                         }
                         val matchedIds = matchNewlyCreatedLinks(
                             folderId = folderId,
@@ -809,6 +812,7 @@ class InventoryRepository(
                             val committedId = matchedIds[index]
                             if (committedId != null) {
                                 createdIds += committedId.toString()
+                                entryUsedAis += true
                                 knownCommittedIds += committedId
                             } else {
                                 usedUdp = true
@@ -824,11 +828,12 @@ class InventoryRepository(
                                     )
                                     onUdpFolderMutated?.invoke(folderId)
                                     createdIds += linkId
+                                    entryUsedAis += false
                                     recordCommittedUuidIds(listOf(linkId), knownCommittedIds)
                                 } catch (udpErr: CancellationException) {
                                     throw udpErr
                                 } catch (udpErr: Throwable) {
-                                    throwCreateLinksError(udpErr, createdIds, mergedVersions, usedUdp = true, totalSize = links.size)
+                                    throwCreateLinksError(udpErr, createdIds, entryUsedAis, mergedVersions, usedUdp = true, totalSize = links.size)
                                 }
                             }
                         }
@@ -846,6 +851,7 @@ class InventoryRepository(
                                     throwCreateLinksError(
                                         reconcileErr,
                                         createdIds,
+                                        entryUsedAis,
                                         mergedVersions,
                                         usedUdp = usedUdp,
                                         totalSize = links.size,
@@ -876,6 +882,7 @@ class InventoryRepository(
                                 val committedId = matchedIds[index]
                                 if (committedId != null) {
                                     createdIds += committedId.toString()
+                                    entryUsedAis += true
                                     knownCommittedIds += committedId
                                 } else {
                                     udpAttemptedInChunk = true
@@ -895,6 +902,7 @@ class InventoryRepository(
                                             udpConfirmedAny = true
                                         }
                                         createdIds += linkId
+                                        entryUsedAis += false
                                         recordCommittedUuidIds(listOf(linkId), knownCommittedIds)
                                     } catch (udpErr: CancellationException) {
                                         if (!e.afterTransientFault) {
@@ -911,6 +919,7 @@ class InventoryRepository(
                                         throwCreateLinksError(
                                             udpErr,
                                             createdIds,
+                                            entryUsedAis,
                                             mergedVersions,
                                             usedUdp = true,
                                             totalSize = links.size,
@@ -932,13 +941,13 @@ class InventoryRepository(
                             }
                         } else {
                             recordReachableNonFault(permit.isProbe)
-                            throwCreateLinksError(e, createdIds, mergedVersions, usedUdp = usedUdp, totalSize = links.size)
+                            throwCreateLinksError(e, createdIds, entryUsedAis, mergedVersions, usedUdp = usedUdp, totalSize = links.size)
                         }
                     }
 
                     AisErrorKind.PROPAGATE -> {
                         recordPropagatedError(e, permit.isProbe)
-                        throwCreateLinksError(e, createdIds, mergedVersions, usedUdp = usedUdp, totalSize = links.size)
+                        throwCreateLinksError(e, createdIds, entryUsedAis, mergedVersions, usedUdp = usedUdp, totalSize = links.size)
                     }
                 }
             }
@@ -948,6 +957,7 @@ class InventoryRepository(
             value = createdIds,
             categoryVersions = mergedVersions,
             usedAis = !usedUdp,
+            entryUsedAis = entryUsedAis,
         )
     }
 
@@ -1379,6 +1389,7 @@ class InventoryRepository(
         folderId: String,
         chunk: List<AisLinkRequest>,
         createdIds: MutableList<String?>,
+        entryUsedAis: MutableList<Boolean>,
     ) {
         for (req in chunk) {
             val linkId = udpDataSource.linkItem(
@@ -1390,7 +1401,8 @@ class InventoryRepository(
                 description = req.description,
             )
             onUdpFolderMutated?.invoke(folderId)
-            createdIds.add(linkId)
+            createdIds += linkId
+            entryUsedAis += false
         }
     }
 
@@ -1409,6 +1421,7 @@ class InventoryRepository(
     private fun throwCreateLinksError(
         error: Throwable,
         createdIds: List<String?>,
+        entryUsedAis: List<Boolean>,
         mergedVersions: Map<String, Int>,
         usedUdp: Boolean,
         totalSize: Int,
@@ -1420,6 +1433,7 @@ class InventoryRepository(
                     value = createdIds.toList(),
                     categoryVersions = LinkedHashMap(mergedVersions),
                     usedAis = !usedUdp,
+                    entryUsedAis = entryUsedAis.toList(),
                 ),
                 firstError = error,
                 failedIndices = failedIndices,

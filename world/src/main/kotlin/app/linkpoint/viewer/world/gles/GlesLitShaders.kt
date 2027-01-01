@@ -532,6 +532,8 @@ internal object GlesLitShaders {
                 uniform ${d.highp} vec3 uCameraPos;
                 uniform sampler2D uTex;
                 uniform float uTexFlipY;
+                uniform vec4 uKhrBaseXform;
+                uniform vec2 uKhrBaseRot;
                 uniform vec4 uColor;
                 uniform float uAlphaCutoff;
                 uniform float uGlow;
@@ -542,8 +544,13 @@ internal object GlesLitShaders {
                 ${acesFilmSnippet("                ")}
                 ${pointLightAttenuationSnippet("                ")}
                 ${applyWaterFogSnippet(d.highp, "                ", linearSpace = false)}
+                vec2 khrUv(vec2 uv, vec4 xform, vec2 rot) {
+                    vec2 kuv = uv * xform.zw;
+                    return vec2(kuv.x * rot.x + kuv.y * rot.y, -kuv.x * rot.y + kuv.y * rot.x) + xform.xy;
+                }
                 void main() {
-                    vec2 sampleUv = vec2(vUv.x, mix(vUv.y, 1.0 - vUv.y, uTexFlipY));
+                    vec2 baseUv = khrUv(vUv, uKhrBaseXform, uKhrBaseRot);
+                    vec2 sampleUv = vec2(baseUv.x, mix(baseUv.y, 1.0 - baseUv.y, uTexFlipY));
                     vec4 tex = ${d.texFn}(uTex, sampleUv);
                     vec4 base = tex * uColor;
                     if (uAlphaCutoff > 0.0 && base.a < uAlphaCutoff) discard;
@@ -1196,7 +1203,7 @@ internal object GlesLitShaders {
             ${spotProjectorPbrHelperSnippet("            ", includeClearcoatSheen = !constrained, includeSubsurface = !constrained)}
 
             void main() {
-                vec2 baseUv = (uPbrParams.z > 0.5) ? khrUv(vUv, uKhrBaseXform, uKhrBaseRot) : vUv;
+                vec2 baseUv = khrUv(vUv, uKhrBaseXform, uKhrBaseRot);
                 vec2 baseSampleUv = vec2(baseUv.x, mix(baseUv.y, 1.0 - baseUv.y, uTexFlipY));
                 vec4 tex = ${d.texFn}(uTex, baseSampleUv);
                 vec4 base = tex * $colorVar;

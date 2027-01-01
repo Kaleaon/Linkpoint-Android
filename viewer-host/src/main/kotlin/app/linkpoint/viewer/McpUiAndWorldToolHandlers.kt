@@ -20,6 +20,8 @@ import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.data.savedPassword
 import app.linkpoint.viewer.data.tosAccepted
 import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.net.CellularDataSaverPreset
+import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.RenderEngineBackend
 import kotlinx.coroutines.CancellationException
@@ -354,6 +356,28 @@ internal fun McpSessionBridgeImpl.configureViewerSettings(arguments: JsonObject)
     arguments.argBoolean("spokenReadoutEnabled")?.let { v ->
         host.setSpokenReadoutEnabled(v)
         applied += "spokenReadoutEnabled=$v"
+    }
+    arguments.argBoolean("pocketModeEnabled")?.let { v ->
+        host.setPocketModeEnabled(v)
+        applied += "pocketModeEnabled=$v"
+    }
+    arguments.argNonBlank("frameRateCap")?.let { raw ->
+        val cap = FrameRateCap.entries.firstOrNull { it.key.equals(raw, ignoreCase = true) }
+            ?: return McpExecutionResult(
+                isError = true,
+                text = "Unknown frameRateCap '$raw'. Use auto, 24, 30, 45, or 60.",
+            )
+        host.setFrameRateCap(cap)
+        applied += "frameRateCap=${cap.key}"
+    }
+    arguments.argNonBlank("cellularDataSaverPreset")?.let { raw ->
+        val preset = CellularDataSaverPreset.entries.firstOrNull { it.key.equals(raw, ignoreCase = true) }
+            ?: return McpExecutionResult(
+                isError = true,
+                text = "Unknown cellularDataSaverPreset '$raw'. Use balanced, strict, or ultra.",
+            )
+        host.setCellularDataSaverPreset(preset)
+        applied += "cellularDataSaverPreset=${preset.key}"
     }
 
     if (applied.isEmpty()) {
@@ -780,8 +804,14 @@ internal suspend fun McpSessionBridgeImpl.setEepEnvironmentTool(arguments: JsonO
 
     return when (mode) {
         "shared", "region" -> {
-            host.auroraWeather.useSharedEnvironment()
-            McpExecutionResult(text = "Reverted to shared parcel/region EEP environment.")
+            if (host.auroraWeather.useSharedEnvironment()) {
+                McpExecutionResult(text = "Reverted to shared parcel/region EEP environment.")
+            } else {
+                McpExecutionResult(
+                    isError = true,
+                    text = "EEP environment change blocked by active RLVa @setenv restriction.",
+                )
+            }
         }
 
         "inventory" -> {
@@ -822,8 +852,14 @@ internal suspend fun McpSessionBridgeImpl.setEepEnvironmentTool(arguments: JsonO
         else -> {
             val skyName = presetArg.ifEmpty { "Midday" }
             if (skyName.equals("region", ignoreCase = true) || skyName.equals("shared", ignoreCase = true)) {
-                host.auroraWeather.useSharedEnvironment()
-                return McpExecutionResult(text = "Reverted to shared parcel/region EEP environment.")
+                return if (host.auroraWeather.useSharedEnvironment()) {
+                    McpExecutionResult(text = "Reverted to shared parcel/region EEP environment.")
+                } else {
+                    McpExecutionResult(
+                        isError = true,
+                        text = "EEP environment change blocked by active RLVa @setenv restriction.",
+                    )
+                }
             }
             val (azDeg, elDeg) = when (skyName.lowercase()) {
                 "sunrise" -> 90f to 8f

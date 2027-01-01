@@ -49,6 +49,17 @@ import java.net.UnknownServiceException
 
 enum class StreamStatus { IDLE, PREPARING, PLAYING, PAUSED, ERROR }
 
+internal data class LocalizedStreamMessage(
+    val key: MediaAudioStringKey,
+    val formatArgs: List<Any> = emptyList(),
+) {
+    fun resolve(context: Context): String = if (formatArgs.isEmpty()) {
+        MediaAudioHostBridge.getString(context, key)
+    } else {
+        MediaAudioHostBridge.getString(context, key, *formatArgs.toTypedArray())
+    }
+}
+
 data class StreamMeta(
     val nowPlaying: String? = null,
     val station: String? = null,
@@ -131,6 +142,9 @@ internal class StreamPlayer(
         get() = currentVolume
     private var status = StreamStatus.IDLE
     private var meta = StreamMeta()
+
+    @Volatile
+    private var lastMessageSpec: LocalizedStreamMessage? = null
     private var resolveJob: Job? = null
     private var reconnectJob: Job? = null
     private var reconnectAttempt = 0
@@ -190,11 +204,15 @@ internal class StreamPlayer(
             p.volume = currentVolume
             p.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             p.playWhenReady = play
-            if (!play && status == StreamStatus.PLAYING) {
+            if (!play && (status == StreamStatus.PLAYING || status == StreamStatus.PREPARING)) {
                 emit(StreamStatus.PAUSED, null, meta)
             }
         } else if (cleanUrl != null && play && resolveJob?.isActive != true) {
             startResolution(cleanUrl)
+        } else if (!play && status == StreamStatus.PREPARING) {
+            resolveJob?.cancel()
+            resolveJob = null
+            emit(StreamStatus.PAUSED, null, meta)
         }
     }
 
@@ -243,6 +261,8 @@ internal class StreamPlayer(
         stopInternal(clearUrl = true)
     }
 
+    internal fun resolveCurrentMessage(localeContext: Context = context): String? = lastMessageSpec?.resolve(localeContext)
+
     private fun stopInternal(clearUrl: Boolean) {
         resolveJob?.cancel()
         resolveJob = null
@@ -250,6 +270,7 @@ internal class StreamPlayer(
         reconnectJob = null
         reconnectAttempt = 0
         pendingSeekMs = null
+        lastMessageSpec = null
         val previousPlayer = player
         player = null
         if (previousPlayer != null) {
@@ -269,31 +290,31 @@ internal class StreamPlayer(
 
     private fun startResolution(rawUrl: String) {
         if (!StreamUrlResolver.isPlayableHttpUrl(rawUrl)) {
-            emit(StreamStatus.ERROR, MediaAudioHostBridge.getString(context, MediaAudioStringKey.WORLD_SOUND_STREAM_UNSUPPORTED_URL), StreamMeta())
+            emitLocalized(StreamStatus.ERROR, MediaAudioStringKey.WORLD_SOUND_STREAM_UNSUPPORTED_URL, m = StreamMeta())
             return
         }
         when (domainFilterEvaluator?.invoke(rawUrl)) {
             MediaDomainEvaluation.INVALID_HOST -> {
-                emit(StreamStatus.ERROR, MediaAudioHostBridge.getString(context, MediaAudioStringKey.WORLD_SOUND_STREAM_BLOCKED_NON_PUBLIC), StreamMeta())
+                emitLocalized(StreamStatus.ERROR, MediaAudioStringKey.WORLD_SOUND_STREAM_BLOCKED_NON_PUBLIC, m = StreamMeta())
                 return
             }
 
             MediaDomainEvaluation.BLOCKED -> {
                 val host = MediaDomainPolicy.extractNormalizedHost(rawUrl) ?: rawUrl
-                emit(StreamStatus.IDLE, MediaAudioHostBridge.getString(context, MediaAudioStringKey.WORLD_SOUND_MEDIA_FILTER_BLOCKED_STATUS, host), StreamMeta())
+                emitLocalized(StreamStatus.IDLE, MediaAudioStringKey.WORLD_SOUND_MEDIA_FILTER_BLOCKED_STATUS, host, m = StreamMeta())
                 return
             }
 
             MediaDomainEvaluation.PROMPT_REQUIRED -> {
                 val host = MediaDomainPolicy.extractNormalizedHost(rawUrl) ?: rawUrl
                 onDomainPromptRequired?.invoke(rawUrl)
-                emit(StreamStatus.IDLE, MediaAudioHostBridge.getString(context, MediaAudioStringKey.WORLD_SOUND_MEDIA_FILTER_PENDING_STATUS, host), StreamMeta())
+                emitLocalized(StreamStatus.IDLE, MediaAudioStringKey.WORLD_SOUND_MEDIA_FILTER_PENDING_STATUS, host, m = StreamMeta())
                 return
             }
 
             MediaDomainEvaluation.ALLOWED, null -> Unit
         }
-        emit(StreamStatus.PREPARING, MediaAudioHostBridge.getString(context, MediaAudioStringKey.WORLD_SOUND_STREAM_RESOLVING), StreamMeta())
+        emitLocalized(StreamStatus.PREPARING, MediaAudioStringKey.WORLD_SOUND_STREAM_RESOLVING, m = StreamMeta())
         resolveJob?.cancel()
         resolveJob = scope.launch(ioDispatcher) {
             val resolved = resolvePlaylistIfNeeded(rawUrl)
@@ -319,27 +340,35 @@ internal class StreamPlayer(
                     is ProbeOutcome.DomainBlocked -> {
                         candidates = emptyList()
                         candidateIndex = 0
-                        emit(
+                        emitLocalized(
                             StreamStatus.IDLE,
-                            MediaAudioHostBridge.getString(context, MediaAudioStringKey.WORLD_SOUND_MEDIA_FILTER_BLOCKED_STATUS, probe.domain),
-                            StreamMeta(),
+                            MediaAudioStringKey.WORLD_SOUND_MEDIA_FILTER_BLOCKED_STATUS,
+                            probe.domain,
+                            m = StreamMeta(),
                         )
                     }
 
                     is ProbeOutcome.DomainPromptRequired -> {
                         candidates = emptyList()
                         candidateIndex = 0
-                        emit(
+                        emitLocalized(
                             StreamStatus.IDLE,
-                            MediaAudioHostBridge.getString(context, MediaAudioStringKey.WORLD_SOUND_MEDIA_FILTER_PENDING_STATUS, probe.domain),
-                            StreamMeta(),
+                            MediaAudioStringKey.WORLD_SOUND_MEDIA_FILTER_PENDING_STATUS,
+                            probe.domain,
+                            m = StreamMeta(),
                         )
                     }
 
                     is ProbeOutcome.Failed -> {
                         candidates = emptyList()
                         candidateIndex = 0
-                        emit(StreamStatus.ERROR, probe.message, StreamMeta(resolvedUrl = rawUrl))
+                        val failedMeta = StreamMeta(resolvedUrl = rawUrl)
+                        if (probe.messageSpec != null) {
+                            emitLocalized(StreamStatus.ERROR, probe.messageSpec, failedMeta)
+                        } else {
+                            lastMessageSpec = null
+                            emit(StreamStatus.ERROR, probe.message, failedMeta)
+                        }
                     }
                 }
             }
@@ -357,7 +386,10 @@ internal class StreamPlayer(
 
         data class DomainPromptRequired(val domain: String) : ProbeOutcome()
 
-        data class Failed(val message: String) : ProbeOutcome()
+        data class Failed(
+            val message: String,
+            val messageSpec: LocalizedStreamMessage? = null,
+        ) : ProbeOutcome()
     }
 
     /**
@@ -545,20 +577,20 @@ internal class StreamPlayer(
             return ProbeOutcome.DomainBlocked(domainBlockedHost)
         }
 
-        val errMsg = when (val code = lastHttpFailure) {
-            404, 410 -> MediaAudioHostBridge.getString(context, MediaAudioStringKey.WORLD_SOUND_STREAM_OFFLINE_HTTP, code)
+        val errSpec = when (val code = lastHttpFailure) {
+            404, 410 -> LocalizedStreamMessage(MediaAudioStringKey.WORLD_SOUND_STREAM_OFFLINE_HTTP, listOf(code))
 
-            401, 403 -> MediaAudioHostBridge.getString(context, MediaAudioStringKey.WORLD_SOUND_STREAM_ACCESS_DENIED_HTTP, code)
+            401, 403 -> LocalizedStreamMessage(MediaAudioStringKey.WORLD_SOUND_STREAM_ACCESS_DENIED_HTTP, listOf(code))
 
             null -> when {
-                sawBlockedTarget -> MediaAudioHostBridge.getString(context, MediaAudioStringKey.WORLD_SOUND_STREAM_BLOCKED_NON_PUBLIC)
-                sawCleartextBlocked -> MediaAudioHostBridge.getString(context, MediaAudioStringKey.WORLD_SOUND_STREAM_BLOCKED_POLICY)
-                else -> MediaAudioHostBridge.getString(context, MediaAudioStringKey.WORLD_SOUND_STREAM_NO_PLAYABLE_URL)
+                sawBlockedTarget -> LocalizedStreamMessage(MediaAudioStringKey.WORLD_SOUND_STREAM_BLOCKED_NON_PUBLIC)
+                sawCleartextBlocked -> LocalizedStreamMessage(MediaAudioStringKey.WORLD_SOUND_STREAM_BLOCKED_POLICY)
+                else -> LocalizedStreamMessage(MediaAudioStringKey.WORLD_SOUND_STREAM_NO_PLAYABLE_URL)
             }
 
-            else -> MediaAudioHostBridge.getString(context, MediaAudioStringKey.WORLD_SOUND_STREAM_UNAVAILABLE_HTTP, code)
+            else -> LocalizedStreamMessage(MediaAudioStringKey.WORLD_SOUND_STREAM_UNAVAILABLE_HTTP, listOf(code))
         }
-        return ProbeOutcome.Failed(errMsg)
+        return ProbeOutcome.Failed(errSpec.resolve(context), errSpec)
     }
 
     private fun resolvePlaylistIfNeeded(rawUrl: String): ResolvedStream {
@@ -606,7 +638,7 @@ internal class StreamPlayer(
 
     private fun openCurrentCandidate() {
         val url = candidates.getOrNull(candidateIndex) ?: run {
-            emit(StreamStatus.ERROR, MediaAudioHostBridge.getString(context, MediaAudioStringKey.WORLD_SOUND_STREAM_NO_PLAYABLE_URL), meta)
+            emitLocalized(StreamStatus.ERROR, MediaAudioStringKey.WORLD_SOUND_STREAM_NO_PLAYABLE_URL, m = meta)
             return
         }
         val previousPlayer = player
@@ -726,26 +758,23 @@ internal class StreamPlayer(
                 }
                 // 2. Never retry permanent policy or HTTP errors (cleartext blocked, 404/410/403).
                 if (isCleartextBlocked(error)) {
-                    emit(StreamStatus.ERROR, MediaAudioHostBridge.getString(context, MediaAudioStringKey.WORLD_SOUND_STREAM_BLOCKED_POLICY), meta)
+                    emitLocalized(StreamStatus.ERROR, MediaAudioStringKey.WORLD_SOUND_STREAM_BLOCKED_POLICY, m = meta)
                     return
                 }
                 if (httpCode != null && StreamUrlResolver.isPermanentHttpFailure(httpCode)) {
-                    emit(StreamStatus.ERROR, MediaAudioHostBridge.getString(context, MediaAudioStringKey.WORLD_SOUND_STREAM_OFFLINE_HTTP, httpCode), meta)
+                    emitLocalized(StreamStatus.ERROR, MediaAudioStringKey.WORLD_SOUND_STREAM_OFFLINE_HTTP, httpCode, m = meta)
                     return
                 }
                 // 3. Retry transient network drops with exponential backoff.
                 if (wantPlaying && reconnectAttempt < MAX_RECONNECT_ATTEMPTS) {
                     reconnectAttempt++
                     val backoffMs = 1_500L * reconnectAttempt
-                    emit(
+                    emitLocalized(
                         StreamStatus.PREPARING,
-                        MediaAudioHostBridge.getString(
-                            context,
-                            MediaAudioStringKey.WORLD_SOUND_STREAM_RECONNECTING,
-                            reconnectAttempt,
-                            MAX_RECONNECT_ATTEMPTS,
-                        ),
-                        meta,
+                        MediaAudioStringKey.WORLD_SOUND_STREAM_RECONNECTING,
+                        reconnectAttempt,
+                        MAX_RECONNECT_ATTEMPTS,
+                        m = meta,
                     )
                     reconnectJob?.cancel()
                     reconnectJob = scope.launch(mainDispatcher) {
@@ -758,7 +787,7 @@ internal class StreamPlayer(
                     return
                 }
                 val detail = if (httpCode != null) "HTTP $httpCode" else error.errorCodeName
-                emit(StreamStatus.ERROR, MediaAudioHostBridge.getString(context, MediaAudioStringKey.WORLD_SOUND_STREAM_ERROR_DETAIL, detail), meta)
+                emitLocalized(StreamStatus.ERROR, MediaAudioStringKey.WORLD_SOUND_STREAM_ERROR_DETAIL, detail, m = meta)
             }
         })
 
@@ -828,7 +857,29 @@ internal class StreamPlayer(
         return src.buffer.clone().readUtf8(minOf(src.buffer.size, maxBytes))
     }
 
+    private fun emitLocalized(
+        s: StreamStatus,
+        spec: LocalizedStreamMessage,
+        m: StreamMeta = meta,
+    ) {
+        lastMessageSpec = spec
+        status = s
+        onChange(s, spec.resolve(context), m)
+    }
+
+    private fun emitLocalized(
+        s: StreamStatus,
+        key: MediaAudioStringKey,
+        vararg formatArgs: Any,
+        m: StreamMeta = meta,
+    ) {
+        emitLocalized(s, LocalizedStreamMessage(key, formatArgs.toList()), m)
+    }
+
     private fun emit(s: StreamStatus, message: String?, m: StreamMeta) {
+        if (message == null) {
+            lastMessageSpec = null
+        }
         status = s
         onChange(s, message, m)
     }

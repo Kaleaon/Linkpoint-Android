@@ -29,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,9 +48,14 @@ import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.host.ViewerHostPluralKey
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.resolveHeadStyleTitleCasing
+import app.linkpoint.viewer.theme.resolveHeadStyleTitleTypography
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
+import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -63,8 +67,11 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLinearProgressIndicator
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
+import app.linkpoint.viewer.ui.components.linkpointHeaderTitleSemantics
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -127,6 +134,7 @@ fun OfflineBuildStudioInspectorPane(
     onShowLinearArray: () -> Unit,
     onShowColladaExportDialog: () -> Unit,
     openQueueOutboxDialog: () -> Unit,
+    onOpenFloorplanEditor: () -> Unit = {},
     onRequestOpenPfs: (Boolean) -> Unit,
     onRequestSavePfs: () -> Unit,
     onRequestRecoverPfs: (Boolean) -> Unit,
@@ -247,6 +255,7 @@ fun OfflineBuildStudioInspectorPane(
             defaultCreationPermissions = defaultCreationPermissions,
             onUpdateDefaultCreationPermissions = onUpdateDefaultCreationPermissions,
             openQueueOutboxDialog = openQueueOutboxDialog,
+            onOpenFloorplanEditor = onOpenFloorplanEditor,
             onOpenAssetPicker = onOpenAssetPicker,
             onStartFaceDropper = onStartFaceDropper,
             onUpdateArrayGhostPreview = onUpdateArrayGhostPreview,
@@ -314,13 +323,21 @@ private fun OfflineBuildStudioHeaderCard(
                         modifier = Modifier.size(20.dp),
                     )
                     Column {
+                        val pack = LocalLinkpointLayout.current
+                        val rawTitle = stringResource(BuildStudioR.string.offline_build_studio_title)
+                        val titleStyle = resolveHeadStyleTitleTypography(pack, MaterialTheme.typography)
+                        val formattedTitle = resolveHeadStyleTitleCasing(pack).format(rawTitle)
                         Text(
-                            text = stringResource(BuildStudioR.string.offline_build_studio_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            text = formattedTitle,
+                            style = titleStyle,
+                            fontWeight = titleStyle.fontWeight ?: FontWeight.SemiBold,
                             color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.linkpointHeaderTitleSemantics(
+                                rawTitle = rawTitle,
+                                formattedTitle = formattedTitle,
+                            ),
                         )
                         Text(
                             text = stringResource(BuildStudioR.string.offline_build_studio_subtitle),
@@ -367,6 +384,12 @@ private fun OfflineBuildStudioHeaderCard(
                     redoTestTag = "offline_build_redo_button",
                     undoContentDescription = undoRedoUi.undoContentDesc,
                     redoContentDescription = undoRedoUi.redoContentDesc,
+                )
+            }
+
+            if (LocalLinkpointLayout.current.look.head == HeadStyle.RULE) {
+                ArtDecoRuleHeaderDivider(
+                    modifier = Modifier.testTag("offline_build_studio_art_deco_divider"),
                 )
             }
 
@@ -1112,14 +1135,8 @@ private fun OfflineBuildStudioSubTabBar(
     onActiveTabChange: (BuildStudioTab) -> Unit,
     runGuardedAction: (() -> Unit) -> Unit,
 ) {
-    ThemedFlowActionRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .selectableGroup()
-            .testTag("offline_build_subtabs"),
-        horizontalSpacing = 8.dp,
-    ) {
-        for (tab in BuildStudioTab.entries) {
+    ThemedSegmentedSelector(
+        options = BuildStudioTab.entries.map { tab ->
             val tabLabel = when (tab) {
                 BuildStudioTab.CREATE -> stringResource(BuildStudioR.string.world_build_studio_tab_create)
                 BuildStudioTab.OBJECT -> stringResource(BuildStudioR.string.world_build_studio_tab_object)
@@ -1128,20 +1145,22 @@ private fun OfflineBuildStudioSubTabBar(
                 BuildStudioTab.TEXTURE -> viewerStringResource("world_build_studio_tab_texture", "Texture")
                 BuildStudioTab.CONTENTS -> viewerStringResource("world_build_studio_tab_contents", "Contents")
                 BuildStudioTab.FEATURES -> stringResource(BuildStudioR.string.world_build_studio_tab_features)
+                BuildStudioTab.PARTICLES -> stringResource(BuildStudioR.string.world_build_studio_tab_particles)
                 BuildStudioTab.ALIGN -> stringResource(BuildStudioR.string.world_build_studio_tab_align)
                 BuildStudioTab.ARRAY -> stringResource(BuildStudioR.string.world_build_studio_tab_array)
             }
-            ThemedChip(
+            ThemedSegmentedOption(
+                value = tab,
                 label = tabLabel,
-                selected = activeTab == tab,
-                role = Role.Tab,
-                onClick = { if (tab != activeTab) runGuardedAction { onActiveTabChange(tab) } },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("offline_build_tab_${tab.name.lowercase()}"),
+                testTag = "offline_build_tab_${tab.name.lowercase()}",
             )
-        }
-    }
+        },
+        selectedValue = activeTab,
+        onSelect = { tab -> if (tab != activeTab) runGuardedAction { onActiveTabChange(tab) } },
+        scrollable = true,
+        compact = true,
+        rowTestTag = "offline_build_subtabs",
+    )
 }
 
 @Composable
@@ -1174,6 +1193,7 @@ private fun OfflineBuildStudioActiveTabSection(
     defaultCreationPermissions: DefaultCreationPermissions,
     onUpdateDefaultCreationPermissions: ((DefaultCreationPermissions) -> DefaultCreationPermissions) -> Unit,
     openQueueOutboxDialog: () -> Unit,
+    onOpenFloorplanEditor: () -> Unit,
     onOpenAssetPicker: (Int, String, Long, Int, OfflineAssetPickerSlot) -> Unit,
     onStartFaceDropper: () -> Unit,
     onUpdateArrayGhostPreview: (app.linkpoint.core.scene.ProceduralArrayGhostPreview?) -> Unit,
@@ -1235,6 +1255,7 @@ private fun OfflineBuildStudioActiveTabSection(
                 }
             },
             onOpenRezStudioPlan = openQueueOutboxDialog,
+            onOpenFloorplanEditor = onOpenFloorplanEditor,
             canQueueOfflineBuild = !isProjectBusy && hasSelectedAccount,
             gridSettings = state.gridSettings,
             onUpdateGridSettings = { transform ->
@@ -1421,6 +1442,25 @@ private fun OfflineBuildStudioActiveTabSection(
                         selectedPrim.localId,
                         state.selectedFaceIndex,
                         OfflineAssetPickerSlot.LIGHT_PROJECTOR,
+                    )
+                },
+                onStatus = setStatus,
+            )
+        }
+
+        BuildStudioTab.PARTICLES -> if (selectedPrim != null) {
+            BuildStudioParticlesTab(
+                backend = backend,
+                selectedObject = selectedPrim,
+                inspectInfo = state.inspectInfoFor(selectedPrim.localId),
+                assetDisplayNames = assetDisplayNames,
+                onOpenAssetPicker = { assetType, title, _ ->
+                    onOpenAssetPicker(
+                        assetType,
+                        title,
+                        selectedPrim.localId,
+                        state.selectedFaceIndex,
+                        OfflineAssetPickerSlot.PARTICLE_TEXTURE,
                     )
                 },
                 onStatus = setStatus,

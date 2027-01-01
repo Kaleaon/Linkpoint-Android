@@ -1,5 +1,6 @@
 package app.linkpoint.core.model
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -35,6 +36,7 @@ enum class NotificationOfferSubtype {
     LURE,
     TELEPORT_REQUEST,
     FRIEND,
+    CALLING_CARD,
     INVENTORY,
     GROUP_INVITATION,
     CONFERENCE_INVITATION,
@@ -48,6 +50,235 @@ enum class NotificationStatus {
     RESOLVED,
     DISMISSED,
     EXPIRED,
+}
+
+/**
+ * Typed localization payload for [NotificationRecord] so UI layers can render titles, subtitles,
+ * and system templates in the active locale while keeping `:core` pure-JVM and preserving
+ * verbatim server-authored or resident-authored prose.
+ */
+@Serializable
+sealed interface NotificationPayload {
+    @Serializable
+    @SerialName("simulator_alert")
+    data class SimulatorAlert(
+        val senderIsObject: Boolean = false,
+        val senderName: String? = null,
+        val message: String,
+    ) : NotificationPayload
+
+    @Serializable
+    @SerialName("region_restart")
+    data class RegionRestart(
+        val regionName: String? = null,
+        val countdownText: String? = null,
+        val senderName: String? = null,
+        val serverMessage: String? = null,
+    ) : NotificationPayload
+
+    @Serializable
+    @SerialName("web_link")
+    data class WebLink(
+        val objectName: String? = null,
+        val message: String = "",
+    ) : NotificationPayload
+
+    @Serializable
+    @SerialName("script_permission")
+    data class ScriptPermission(
+        val objectName: String? = null,
+        val ownerName: String? = null,
+        val questions: Int = 0,
+        val isDebitRequest: Boolean = false,
+        val requiresCaution: Boolean = false,
+        val permissionLabels: List<String> = emptyList(),
+    ) : NotificationPayload
+
+    @Serializable
+    @SerialName("experience_permission")
+    data class ExperiencePermission(
+        val title: String,
+        val ownerName: String? = null,
+        val objectName: String? = null,
+        val description: String? = null,
+    ) : NotificationPayload
+
+    @Serializable
+    @SerialName("script_dialog")
+    data class ScriptDialog(
+        val objectName: String? = null,
+        val ownerName: String? = null,
+        val message: String? = null,
+    ) : NotificationPayload
+
+    @Serializable
+    @SerialName("offer_lure")
+    data class LureOffer(
+        val fromName: String? = null,
+        val message: String? = null,
+    ) : NotificationPayload
+
+    @Serializable
+    @SerialName("offer_teleport_request")
+    data class TeleportRequestOffer(
+        val fromName: String? = null,
+        val message: String? = null,
+    ) : NotificationPayload
+
+    @Serializable
+    @SerialName("offer_friend")
+    data class FriendOffer(
+        val fromName: String? = null,
+        val message: String? = null,
+    ) : NotificationPayload
+
+    @Serializable
+    @SerialName("offer_calling_card")
+    data class CallingCardOffer(
+        val fromName: String? = null,
+        val message: String? = null,
+    ) : NotificationPayload
+
+    @Serializable
+    @SerialName("offer_inventory")
+    data class InventoryOffer(
+        val fromName: String? = null,
+        val itemName: String? = null,
+        val assetType: Int = -1,
+        val isTaskOffer: Boolean = false,
+    ) : NotificationPayload
+
+    @Serializable
+    @SerialName("offer_group_invitation")
+    data class GroupInvitationOffer(
+        val groupName: String? = null,
+        val inviterName: String? = null,
+        val membershipFee: Int = 0,
+    ) : NotificationPayload
+
+    @Serializable
+    @SerialName("offer_conference_invitation")
+    data class ConferenceInvitationOffer(
+        val sessionName: String? = null,
+        val inviterName: String? = null,
+        val message: String? = null,
+    ) : NotificationPayload
+
+    @Serializable
+    @SerialName("missed_voice_call")
+    data class MissedVoiceCall(
+        val isGroupCall: Boolean,
+        val sessionName: String? = null,
+        val callerName: String? = null,
+    ) : NotificationPayload
+
+    @Serializable
+    @SerialName("group_notice")
+    data class GroupNotice(
+        val subject: String? = null,
+        val groupName: String? = null,
+        val senderName: String? = null,
+        val body: String = "",
+    ) : NotificationPayload
+}
+
+/**
+ * Typed resolution badge reason for resolved, dismissed, or expired [NotificationRecord] entries
+ * so history badges re-localize when the user changes language.
+ */
+@Serializable
+sealed interface NotificationResolutionReason {
+    @Serializable
+    @SerialName("dismissed")
+    data object Dismissed : NotificationResolutionReason
+
+    @Serializable
+    @SerialName("opened")
+    data object Opened : NotificationResolutionReason
+
+    @Serializable
+    @SerialName("restart_cancelled")
+    data object RestartCancelled : NotificationResolutionReason
+
+    @Serializable
+    @SerialName("restart_superseded")
+    data object RestartSuperseded : NotificationResolutionReason
+
+    @Serializable
+    @SerialName("left_restarting_region")
+    data object LeftRestartingRegion : NotificationResolutionReason
+
+    @Serializable
+    @SerialName("session_disconnected")
+    data object SessionDisconnected : NotificationResolutionReason
+
+    @Serializable
+    @SerialName("expired_previous_session")
+    data object ExpiredPreviousSession : NotificationResolutionReason
+
+    @Serializable
+    @SerialName("expired_logged_out")
+    data object ExpiredLoggedOut : NotificationResolutionReason
+
+    @Serializable
+    @SerialName("expired_left_region")
+    data object ExpiredLeftRegion : NotificationResolutionReason
+
+    @Serializable
+    @SerialName("expired_superseded_dialog")
+    data object ExpiredSupersededDialog : NotificationResolutionReason
+
+    @Serializable
+    @SerialName("dialog_selected")
+    data class DialogSelected(val label: String) : NotificationResolutionReason
+
+    @Serializable
+    @SerialName("dialog_replied")
+    data object DialogReplied : NotificationResolutionReason
+
+    @Serializable
+    @SerialName("granted")
+    data object Granted : NotificationResolutionReason
+
+    @Serializable
+    @SerialName("denied")
+    data object Denied : NotificationResolutionReason
+
+    @Serializable
+    @SerialName("ignored")
+    data object Ignored : NotificationResolutionReason
+
+    @Serializable
+    @SerialName("allowed")
+    data object Allowed : NotificationResolutionReason
+
+    @Serializable
+    @SerialName("blocked")
+    data object Blocked : NotificationResolutionReason
+
+    @Serializable
+    @SerialName("forgot")
+    data object Forgot : NotificationResolutionReason
+
+    @Serializable
+    @SerialName("accepted")
+    data object Accepted : NotificationResolutionReason
+
+    @Serializable
+    @SerialName("declined")
+    data object Declined : NotificationResolutionReason
+
+    @Serializable
+    @SerialName("joined")
+    data object Joined : NotificationResolutionReason
+
+    @Serializable
+    @SerialName("saved_to_inventory")
+    data object SavedToInventory : NotificationResolutionReason
+
+    @Serializable
+    @SerialName("closed")
+    data object Closed : NotificationResolutionReason
 }
 
 /**
@@ -98,6 +329,10 @@ data class NotificationRecord(
     val attachmentTypeLabel: String? = null,
     /** Raw attachment asset type code for [NotificationKind.GROUP_NOTICE] entries, so the UI can localize the type label; null on records persisted before this field existed. */
     val attachmentAssetType: Int? = null,
+    /** Optional typed localization payload so UI layers can render in the active locale; null on legacy persisted records. */
+    val payload: NotificationPayload? = null,
+    /** Optional typed resolution reason so resolved/dismissed/expired badges re-localize across locale switches; null on legacy persisted records. */
+    val resolutionReason: NotificationResolutionReason? = null,
 ) {
     val isActive: Boolean get() = status == NotificationStatus.UNREAD || status == NotificationStatus.READ
     val isHistory: Boolean get() = !isActive

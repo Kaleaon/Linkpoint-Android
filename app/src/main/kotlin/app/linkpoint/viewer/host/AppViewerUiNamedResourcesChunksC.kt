@@ -76,6 +76,7 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "settings_nav_layout_status_bottom_bar_and_rail" -> R.string.settings_nav_layout_status_bottom_bar_and_rail
     "settings_nav_layout_status_bottom_bar_only" -> R.string.settings_nav_layout_status_bottom_bar_only
     "settings_nav_layout_status_compact_bar" -> R.string.settings_nav_layout_status_compact_bar
+    "settings_nav_layout_status_compact_bar_only" -> R.string.settings_nav_layout_status_compact_bar_only
     "settings_nav_layout_status_dual_bars_and_rail" -> R.string.settings_nav_layout_status_dual_bars_and_rail
     "settings_nav_layout_status_dual_bars_only" -> R.string.settings_nav_layout_status_dual_bars_only
     "settings_nav_layout_status_more_hub" -> R.string.settings_nav_layout_status_more_hub
@@ -85,6 +86,7 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "settings_nav_layout_status_protected" -> R.string.settings_nav_layout_status_protected
     "settings_nav_layout_status_rail_only" -> R.string.settings_nav_layout_status_rail_only
     "settings_nav_layout_status_saved_compact_bar" -> R.string.settings_nav_layout_status_saved_compact_bar
+    "settings_nav_layout_status_saved_compact_bar_only" -> R.string.settings_nav_layout_status_saved_compact_bar_only
     "settings_nav_layout_status_saved_more_hub" -> R.string.settings_nav_layout_status_saved_more_hub
     "settings_nav_layout_status_saved_wide_rail" -> R.string.settings_nav_layout_status_saved_wide_rail
     "settings_nav_layout_status_swap_source" -> R.string.settings_nav_layout_status_swap_source
@@ -127,6 +129,7 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "settings_security_threshold_preset_amount" -> R.string.settings_security_threshold_preset_amount
     "settings_security_unavailable_notice" -> R.string.settings_security_unavailable_notice
     "settings_settings_theme_style_tagline_daylight" -> R.string.settings_settings_theme_style_tagline_daylight
+    "settings_settings_theme_style_tagline_modern_dark" -> R.string.settings_settings_theme_style_tagline_modern_dark
     "settings_settings_theme_style_v" -> R.string.settings_settings_theme_style_v
     "settings_theme_pack_compact_name" -> R.string.settings_theme_pack_compact_name
     "settings_theme_pack_cyberpunk_name" -> R.string.settings_theme_pack_cyberpunk_name
@@ -189,6 +192,11 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "shell_bug_report_status_error" -> R.string.shell_bug_report_status_error
     "shell_bug_report_viewer" -> R.string.shell_bug_report_viewer
     "shell_chrome_close_named_cd" -> R.string.shell_chrome_close_named_cd
+    "shell_crt_status_off_cd" -> R.string.shell_crt_status_off_cd
+    "shell_crt_status_on_cd" -> R.string.shell_crt_status_on_cd
+    "shell_crt_status_paused_a11y_cd" -> R.string.shell_crt_status_paused_a11y_cd
+    "shell_crt_status_paused_power_cd" -> R.string.shell_crt_status_paused_power_cd
+    "shell_crt_status_suppressed_viewport_cd" -> R.string.shell_crt_status_suppressed_viewport_cd
     "shell_desktop_nearby_chat_placeholder" -> R.string.shell_desktop_nearby_chat_placeholder
     "shell_dest_oar_import_open_failed" -> R.string.shell_dest_oar_import_open_failed
     "shell_dest_oar_open_failed" -> R.string.shell_dest_oar_open_failed
@@ -223,6 +231,7 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "shell_login_connecting" -> R.string.shell_login_connecting
     "shell_login_crt_off" -> R.string.shell_login_crt_off
     "shell_login_crt_on" -> R.string.shell_login_crt_on
+    "shell_login_crt_paused" -> R.string.shell_login_crt_paused
     "shell_login_custom_region_or_slurl" -> R.string.shell_login_custom_region_or_slurl
     "shell_login_delete_active_custom_grid_error" -> R.string.shell_login_delete_active_custom_grid_error
     "shell_login_destination" -> R.string.shell_login_destination

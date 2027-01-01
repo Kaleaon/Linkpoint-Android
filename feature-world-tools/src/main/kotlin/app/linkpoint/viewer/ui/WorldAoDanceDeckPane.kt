@@ -37,10 +37,12 @@ import app.linkpoint.viewer.audio.BeatClockSource
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -49,9 +51,10 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSingleSelectChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import java.util.UUID
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
@@ -233,8 +236,7 @@ fun AoDanceDeckPane(
                         Text(transportLabel)
                     }
                     if (beatClock.source == BeatClockSource.MANUAL_TAP) {
-                        ThemedChip(
-                            selected = false,
+                        ThemedActionChip(
                             onClick = onClearManualTempo,
                             label = { Text(stringResource(FeatureWorldToolsR.string.world_ao_dance_auto_tempo)) },
                             modifier = Modifier
@@ -245,26 +247,24 @@ fun AoDanceDeckPane(
                 }
 
                 // Selectable Beat Interval Chips (4, 8, 16, 32 Beats)
-                ThemedFlowActionRow(horizontalSpacing = tokens.compactSpacing) {
-                    for (interval in DanceBarInterval.entries) {
-                        ThemedChip(
-                            selected = danceDeck.barInterval == interval,
-                            onClick = { onSelectBarInterval(interval) },
-                            label = {
-                                Text(
-                                    pluralStringResource(
-                                        FeatureWorldToolsR.plurals.world_ao_dance_beats_chip,
-                                        interval.beats,
-                                        interval.beats,
-                                    ),
-                                )
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("ao_dance_interval_${interval.beats}"),
+                ThemedSingleSelectChipGroup(
+                    options = DanceBarInterval.entries,
+                    isSelected = { danceDeck.barInterval == it },
+                    onSelect = onSelectBarInterval,
+                    optionLabel = { interval ->
+                        Text(
+                            pluralStringResource(
+                                FeatureWorldToolsR.plurals.world_ao_dance_beats_chip,
+                                interval.beats,
+                                interval.beats,
+                            ),
                         )
-                    }
-                }
+                    },
+                    optionModifier = { interval ->
+                        Modifier.testTag("ao_dance_interval_${interval.beats}")
+                    },
+                    horizontalSpacing = tokens.compactSpacing,
+                )
             }
         }
 
@@ -460,11 +460,12 @@ fun AoDanceDeckPane(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(
+                                .themedAudioClickable(
+                                    drawBorder = false,
                                     role = Role.Button,
                                     onClickLabel = stringResource(FeatureWorldToolsR.string.world_ao_play_anim_cd, dance.name),
                                 ) { onPlayDanceNow(dance.assetId) }
-                                .padding(start = tokens.listSpacing, end = 2.dp, top = 4.dp, bottom = 4.dp)
+                                .padding(start = tokens.listSpacing, end = 2.dp, top = LocalLinkpointDensity.current.microSpacing, bottom = LocalLinkpointDensity.current.microSpacing)
                                 .testTag("ao_dance_play_${dance.assetId}"),
                             horizontalSpacing = tokens.compactSpacing,
                             verticalSpacing = 2.dp,
@@ -581,7 +582,7 @@ private fun DanceSyncParticipantPill(participant: DanceSyncParticipant) {
     ) {
         val contentCs = MaterialTheme.colorScheme
         Row(
-            modifier = Modifier.padding(horizontal = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {

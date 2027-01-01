@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.image.TextureBlockCompressor
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureOps
 import app.linkpoint.core.image.TexturePixelFormat
@@ -43,6 +45,13 @@ fun isDisallowedSplitSpecularTextureId(id: UUID): Boolean = (id.mostSignificantB
 /** True when either source id in this key is disallowed; see [isDisallowedSplitSpecularTextureId]. */
 fun SplitSpecularKey.hasDisallowedTextureId(): Boolean = isDisallowedSplitSpecularTextureId(specularTextureId) ||
     isDisallowedSplitSpecularTextureId(specularColorTextureId)
+
+/** True when this split-specular entry depends on [sourceId] in either texture slot. */
+fun SplitSpecularKey.referencesSourceTexture(sourceId: UUID): Boolean = specularTextureId == sourceId || specularColorTextureId == sourceId
+
+/** True when either source texture in this key is a synthetic Local Texture UUID. */
+fun SplitSpecularKey.referencesLocalTexture(): Boolean = LocalTextureRegistry.isLocalTextureId(specularTextureId) ||
+    LocalTextureRegistry.isLocalTextureId(specularColorTextureId)
 
 /**
  * Output of [packSplitSpecularRgba]: a bottom-up `RGBA8` [TextureData] whose RGB channels come from
@@ -208,6 +217,8 @@ fun packSplitSpecularRgba(
     alphaTransform: TextureTransform = TextureTransform(),
     maxDimension: Int = 1024,
     generateMipChain: Boolean = true,
+    targetPixelFormat: TexturePixelFormat = TexturePixelFormat.RGBA8,
+    blockCompressor: TextureBlockCompressor? = null,
 ): PackedSpecularResult? {
     if (colorData.pixelFormat != TexturePixelFormat.RGBA8 || alphaData.pixelFormat != TexturePixelFormat.RGBA8) {
         return null
@@ -304,15 +315,36 @@ fun packSplitSpecularRgba(
         }
     }
 
-    val levels = if (generateMipChain) {
-        TextureOps.buildSrgbMipChain(outRgba, outW, outH)
+    val compressedLevels = if (generateMipChain && blockCompressor != null && isSupportedSyntheticPbrCompressedFormat(targetPixelFormat)) {
+        val topDown = flipBottomUpRgbaToTopDown(outRgba, outW, outH)
+        compressSyntheticPbrMipChain(
+            rgbaTopDown = topDown,
+            width = outW,
+            height = outH,
+            targetFormat = targetPixelFormat,
+            usage = TextureUsage.SRGB_COLOR,
+            blockCompressor = blockCompressor,
+        )
     } else {
-        listOf(outRgba)
+        null
     }
-    var totalBytes = 0L
-    for (level in levels) {
-        totalBytes += level.size.toLong()
+    val levels: List<ByteArray>
+    val outputPixelFormat: TexturePixelFormat
+    val outputIsTopDown: Boolean
+    if (compressedLevels != null) {
+        levels = compressedLevels
+        outputPixelFormat = targetPixelFormat
+        outputIsTopDown = true
+    } else {
+        levels = if (generateMipChain) {
+            TextureOps.buildSrgbMipChain(outRgba, outW, outH)
+        } else {
+            listOf(outRgba)
+        }
+        outputPixelFormat = TexturePixelFormat.RGBA8
+        outputIsTopDown = false
     }
+    val totalBytes = computeMipChainBytes(levels)
     val packedData = TextureData(
         width = outW,
         height = outH,
@@ -321,9 +353,9 @@ fun packSplitSpecularRgba(
         isFullyTransparent = false,
         isPreviewMip = false,
         targetMaxDimension = max(outW, outH),
-        pixelFormat = TexturePixelFormat.RGBA8,
+        pixelFormat = outputPixelFormat,
         usage = TextureUsage.SRGB_COLOR,
-        isTopDown = false,
+        isTopDown = outputIsTopDown,
     )
     return PackedSpecularResult(
         data = packedData,
@@ -435,7 +467,13 @@ class SplitSpecularPackCache(
     ownsScope: Boolean = true,
     initialMaxConcurrentWorkers: Int = SharedTextureStreamer.workerCountForDeviceTier(DeviceTier.STANDARD),
     workerPermitLimiter: SplitPackWorkerPermitLimiter = SplitPackWorkerPermitLimiter(initialMaxConcurrentWorkers),
+    targetPixelFormat: TexturePixelFormat = TexturePixelFormat.RGBA8,
+    blockCompressor: TextureBlockCompressor? = null,
 ) {
+    private val compressionLock = Any()
+    private var activeTargetPixelFormat: TexturePixelFormat = targetPixelFormat
+    private var activeBlockCompressor: TextureBlockCompressor? = blockCompressor
+
     private val delegate = AsyncSplitPackCache<SplitSpecularKey, PackedSpecularResult>(
         maxEntries = maxEntries,
         maxBytes = maxBytes,
@@ -481,14 +519,60 @@ class SplitSpecularPackCache(
             targetMaxDimension = k.targetMaxDimension,
             fetchUncompressed = fetchUncompressed,
         ) ?: return@getOrEnqueue null
+        val (targetFormat, compressor) = synchronized(compressionLock) {
+            activeTargetPixelFormat to activeBlockCompressor
+        }
         packSplitSpecularRgba(
             colorData = colorData,
             alphaData = alphaData,
             colorTransform = k.specularColorTextureTransform,
             alphaTransform = k.specularTextureTransform,
             maxDimension = k.targetMaxDimension,
+            targetPixelFormat = targetFormat,
+            blockCompressor = compressor,
         )
     }
+
+    /**
+     * Configures background block compression for newly packed split-specular textures. Clears
+     * cached entries and cancels stale in-flight jobs whenever the effective output pixel format
+     * changes (e.g. across Filament <-> OpenGL ES backend swaps).
+     */
+    fun configureCompression(
+        targetPixelFormat: TexturePixelFormat,
+        blockCompressor: TextureBlockCompressor?,
+    ) {
+        val shouldClear = synchronized(compressionLock) {
+            val previousEffective = resolveEffectiveSyntheticPbrTargetFormat(
+                targetFormat = activeTargetPixelFormat,
+                blockCompressor = activeBlockCompressor,
+                fallbackUncompressedFormat = TexturePixelFormat.RGBA8,
+            )
+            val nextEffective = resolveEffectiveSyntheticPbrTargetFormat(
+                targetFormat = targetPixelFormat,
+                blockCompressor = blockCompressor,
+                fallbackUncompressedFormat = TexturePixelFormat.RGBA8,
+            )
+            activeTargetPixelFormat = targetPixelFormat
+            activeBlockCompressor = blockCompressor
+            previousEffective != nextEffective
+        }
+        if (shouldClear) {
+            clear()
+        }
+    }
+
+    /**
+     * Evicts all cached split-specular results (and cancels any matching in-flight pack jobs)
+     * whose [SplitSpecularKey] references [sourceId] in either texture slot.
+     */
+    fun evictBySourceTextureId(sourceId: UUID): Int = delegate.evictWhere { it.referencesSourceTexture(sourceId) }
+
+    /**
+     * Evicts all cached split-specular results (and cancels any matching in-flight pack jobs)
+     * referencing any synthetic Local Texture UUID.
+     */
+    fun evictLocalTextures(): Int = delegate.evictWhere { it.referencesLocalTexture() }
 
     /** Updates entry and byte limits and immediately evicts eldest entries exceeding the new budget. */
     fun resize(newMaxEntries: Int, newMaxBytes: Long) {

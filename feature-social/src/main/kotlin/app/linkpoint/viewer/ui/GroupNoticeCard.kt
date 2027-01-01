@@ -21,7 +21,6 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.tools.Ics
-import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.DocumentAudioDocument
 import app.linkpoint.viewer.audio.DocumentAudioPlaybackStatus
@@ -36,12 +35,14 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ReaderTypographyScopedBody
 import app.linkpoint.viewer.ui.components.ReaderTypographyToggle
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -81,8 +82,10 @@ fun GroupNoticeCard(
     val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(ViewerResourceBridge.stringResByName("shell_reconnecting_action_unavailable", "Reconnecting to simulator. Please wait until connected."))
-    var isExportingIcs by remember(notice.id) { mutableStateOf(false) }
-    var exportError by remember(notice.id) { mutableStateOf<String?>(null) }
+    val calendarExportState = rememberCalendarExportState(
+        key = notice.id,
+        scope = exportScope,
+    )
     val activeLocale = LocalConfiguration.current.locales.get(0)
         ?: LocaleFormatters.defaultLocale()
     val formattedTime = remember(notice.timestampMs, activeLocale) {
@@ -252,11 +255,11 @@ fun GroupNoticeCard(
                     exportScope = exportScope,
                 )
             }
-
             if (notice.hasAttachment) {
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     useDefaultBorder = false,
+                    allowBorderlessInBrutalist = false,
                     shape = LocalLinkpointLook.current.tileShape,
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -462,9 +465,7 @@ fun GroupNoticeCard(
                     }
                 }
                 val onExportIcs: () -> Unit = {
-                    if (!isExportingIcs) {
-                        isExportingIcs = true
-                        exportError = null
+                    if (!calendarExportState.isExporting) {
                         val icsLabels = EventCalendarIntents.icsLabels(ctx)
                         val event = Ics.fromGroupNotice(
                             notice = notice,
@@ -473,20 +474,7 @@ fun GroupNoticeCard(
                         )
                         val icsContent = Ics.build(event, labels = icsLabels)
                         val fileName = Ics.fileName(event.summary)
-                        exportScope.launch {
-                            try {
-                                val result = shareCalendarIcs(ctx, fileName, icsContent)
-                                val _ =
-                                    result.onFailure {
-                                        val msg = LocalizedContextProvider.wrap(ctx)
-                                            .getString(ViewerResourceBridge.stringResByName("event_error_share_failed", "Unable to share calendar event on this device."))
-                                        exportError = msg
-                                        hostSnack?.showSnackbar(msg)
-                                    }
-                            } finally {
-                                isExportingIcs = false
-                            }
-                        }
+                        calendarExportState.exportIcs(fileName, icsContent)
                     }
                 }
                 if (isEventLike) {
@@ -498,10 +486,9 @@ fun GroupNoticeCard(
                                 gridScope = activeGridScope,
                                 context = ctx,
                             )
-                            exportScope.launch {
-                                val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, draft)
-                            }
+                            calendarExportState.exportDraft(draft)
                         },
+                        enabled = !calendarExportState.isExporting,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("notice_save_calendar_${notice.id}"),
@@ -544,7 +531,7 @@ fun GroupNoticeCard(
                     }
                     ThemedButton(
                         onClick = onExportIcs,
-                        enabled = !isExportingIcs,
+                        enabled = !calendarExportState.isExporting,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("notice_export_ics_${notice.id}"),
@@ -557,7 +544,7 @@ fun GroupNoticeCard(
                 } else {
                     ThemedButton(
                         onClick = onExportIcs,
-                        enabled = !isExportingIcs,
+                        enabled = !calendarExportState.isExporting,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("notice_export_ics_${notice.id}"),
@@ -569,15 +556,11 @@ fun GroupNoticeCard(
                     }
                 }
             }
-            exportError?.let { err ->
-                ThemedInlineStatusBanner(
-                    message = err,
-                    tone = StatusBadgeTone.ERROR,
-                    textStyle = MaterialTheme.typography.bodySmall,
-                    liveRegionMode = LiveRegionMode.Assertive,
-                    modifier = Modifier.testTag("notice_export_ics_error_${notice.id}"),
-                )
-            }
+            CalendarExportErrorBanner(
+                state = calendarExportState,
+                modifier = Modifier.testTag("notice_export_ics_error_${notice.id}"),
+                retryButtonTestTag = "notice_export_retry_${notice.id}",
+            )
 
             noticeReminderDraft?.let { draft ->
                 val readyKitSources = rememberReadyKitPickerSources(host)
@@ -628,5 +611,38 @@ fun GroupNoticeCard(
                 )
             }
         }
+    }
+}
+
+/**
+ * Adaptive `content-reader-sheet` entrypoint hosting [GroupNoticeCard] inside [ThemedBottomSheet]
+ * with [AdaptiveSheetArchetype.CONTENT_READER] for focused reading and attachment claims.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GroupNoticeReaderSheet(
+    notice: GroupNotice,
+    host: ViewerHost,
+    exportScope: CoroutineScope,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    showGroupName: Boolean = true,
+) {
+    ThemedBottomSheet(
+        onDismissRequest = onDismiss,
+        title = notice.subject.ifBlank { notice.groupName },
+        onClose = onDismiss,
+        closeTestTag = "group_notice_reader_close_button",
+        enableReaderTypographyToggle = true,
+        scrollableBody = true,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        modifier = modifier.testTag("group_notice_reader_sheet"),
+    ) {
+        GroupNoticeCard(
+            notice = notice,
+            host = host,
+            exportScope = exportScope,
+            showGroupName = showGroupName,
+        )
     }
 }

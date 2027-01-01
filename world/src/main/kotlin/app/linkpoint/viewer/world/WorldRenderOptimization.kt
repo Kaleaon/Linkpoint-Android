@@ -10,6 +10,7 @@ import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.core.scene.FilamentShadowType
 import app.linkpoint.core.scene.FilamentTaaBoxType
 import app.linkpoint.core.scene.FilamentTaaQualityPlan
 import app.linkpoint.core.scene.LegacyAlphaMode
@@ -145,12 +146,12 @@ object WorldRenderOptimization {
     const val MIN_DRAW_DISTANCE_METERS = RenderSettingBounds.MIN_DRAW_DISTANCE_METERS
     const val MAX_DRAW_DISTANCE_METERS = RenderSettingBounds.MAX_DRAW_DISTANCE_METERS
     const val DEFAULT_DRAW_DISTANCE_METERS = RenderSettingBounds.DEFAULT_DRAW_DISTANCE_METERS
-    const val MIN_EFFECTIVE_DRAW_DISTANCE_FLOOR_METERS = 64f
+    const val MIN_EFFECTIVE_DRAW_DISTANCE_FLOOR_METERS = RenderSettingBounds.MIN_EFFECTIVE_DRAW_DISTANCE_FLOOR_METERS
 
     const val MIN_DRAWN_OBJECTS = RenderSettingBounds.MIN_DRAWN_OBJECTS
     const val MAX_DRAWN_OBJECTS = RenderSettingBounds.MAX_DRAWN_OBJECTS
     const val DEFAULT_DRAWN_OBJECTS = RenderSettingBounds.DEFAULT_DRAWN_OBJECTS
-    const val MIN_EFFECTIVE_DRAWN_OBJECTS_FLOOR = 150
+    const val MIN_EFFECTIVE_DRAWN_OBJECTS_FLOOR = RenderSettingBounds.MIN_EFFECTIVE_DRAWN_OBJECTS_FLOOR
 
     const val MIN_LOD_FACTOR = RenderSettingBounds.MIN_LOD_FACTOR
     const val MAX_LOD_FACTOR = RenderSettingBounds.MAX_LOD_FACTOR
@@ -331,6 +332,7 @@ object WorldRenderOptimization {
         val capOptionalPostFx: Boolean = false,
         val upscalingQuality: FilamentQualityLevel = if (highQualityUpscaling) FilamentQualityLevel.ULTRA else FilamentQualityLevel.LOW,
         val upscalingSharpness: Float = if (highQualityUpscaling) DEFAULT_FSR_SHARPNESS else 0f,
+        val homogeneousScaling: Boolean = true,
     )
 
     /**
@@ -517,6 +519,37 @@ object WorldRenderOptimization {
     ): Boolean = resolveEffectiveViewSsrEnabledImpl(profileSsrEnabled = profileSsrEnabled, usesLowTierLitMaterials = usesLowTierLitMaterials)
 
     /**
+     * Enforce that Filament `View.shadowType` stays [FilamentShadowType.PCF] whenever shadows are
+     * unsupported or low-tier lit material bundles (`prim_lit_low`, `prim_lit_low_instanced`,
+     * `prim_lit_mask_low`, `prim_lit_mask_low_instanced`, `terrain_low`) are active on
+     * [DeviceTier.CONSTRAINED], since those bundles filter out `vsm` variants.
+     */
+    fun resolveEffectiveViewShadowType(
+        planShadowType: FilamentShadowType,
+        shadowsSupported: Boolean,
+        usesLowTierLitMaterials: Boolean,
+    ): FilamentShadowType = resolveEffectiveViewShadowTypeImpl(
+        planShadowType = planShadowType,
+        shadowsSupported = shadowsSupported,
+        usesLowTierLitMaterials = usesLowTierLitMaterials,
+    )
+
+    /**
+     * Enforce that Filament `View.motionVectorsOptions.enabled` stays `false` whenever temporal
+     * effects are suspended or low-tier lit material bundles are active on
+     * [DeviceTier.CONSTRAINED], since those bundles filter out `motionVectors` variants.
+     */
+    fun resolveEffectiveViewMotionVectorsEnabled(
+        taaMotionVectorsEnabled: Boolean,
+        usesLowTierLitMaterials: Boolean,
+        temporalSuspended: Boolean = false,
+    ): Boolean = resolveEffectiveViewMotionVectorsEnabledImpl(
+        taaMotionVectorsEnabled = taaMotionVectorsEnabled,
+        usesLowTierLitMaterials = usesLowTierLitMaterials,
+        temporalSuspended = temporalSuspended,
+    )
+
+    /**
      * Resolve a single consistent Filament view dithering mode shared between `syncGlow()` and
      * `syncQualityPostOptions()` so a constrained or throttled `NONE` setting is never overwritten
      * back to `TEMPORAL`. The current shared view policy is a hard cap, not a fallback for a missing grading profile.
@@ -576,7 +609,12 @@ object WorldRenderOptimization {
     fun resolveEffectiveDrawDistanceMeters(
         userDrawDistanceMeters: Float,
         drawDistanceScale: Float,
-    ): Float = resolveEffectiveDrawDistanceMetersImpl(userDrawDistanceMeters = userDrawDistanceMeters, drawDistanceScale = drawDistanceScale)
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+    ): Float = resolveEffectiveDrawDistanceMetersImpl(
+        userDrawDistanceMeters = userDrawDistanceMeters,
+        drawDistanceScale = drawDistanceScale,
+        deviceTier = deviceTier,
+    )
 
     /**
      * Resolve the far plane for frustum culling, avatar skinning ceilings, and projected world
@@ -602,7 +640,12 @@ object WorldRenderOptimization {
     fun resolveEffectiveMaxDrawnObjects(
         userMaxDrawnObjects: Int,
         drawnObjectsScale: Float,
-    ): Int = resolveEffectiveMaxDrawnObjectsImpl(userMaxDrawnObjects = userMaxDrawnObjects, drawnObjectsScale = drawnObjectsScale)
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+    ): Int = resolveEffectiveMaxDrawnObjectsImpl(
+        userMaxDrawnObjects = userMaxDrawnObjects,
+        drawnObjectsScale = drawnObjectsScale,
+        deviceTier = deviceTier,
+    )
 
     /**
      * Resolve the active runtime Avatar Rendering Cost (ARC) ceiling from the user's configured
@@ -653,7 +696,12 @@ object WorldRenderOptimization {
     fun resolveEffectiveLodFactor(
         userLodFactor: Float,
         lodScaleMultiplier: Float,
-    ): Float = resolveEffectiveLodFactorImpl(userLodFactor = userLodFactor, lodScaleMultiplier = lodScaleMultiplier)
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+    ): Float = resolveEffectiveLodFactorImpl(
+        userLodFactor = userLodFactor,
+        lodScaleMultiplier = lodScaleMultiplier,
+        deviceTier = deviceTier,
+    )
 
     /**
      * Decide whether an object should cast shadows into the sun/projector shadow maps.
@@ -813,10 +861,12 @@ object WorldRenderOptimization {
         snapshot: GraphicsQualitySnapshot,
         scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
         excludeAntiAliasing: Boolean = false,
+        maxAllowedTextureDimension: Int? = null,
     ): GraphicsPreset? = GraphicsPresetMatching.matchingPreset(
         snapshot,
         scope = scope,
         excludeAntiAliasing = excludeAntiAliasing,
+        maxAllowedTextureDimension = maxAllowedTextureDimension,
     )
 
     /**
@@ -827,10 +877,12 @@ object WorldRenderOptimization {
     fun matchingWorldPreset(
         snapshot: GraphicsQualitySnapshot,
         activeBackend: RenderEngineBackend = RenderEngineBackend.FILAMENT,
+        maxAllowedTextureDimension: Int? = null,
     ): GraphicsPreset? = matchingPreset(
         snapshot,
         scope = GraphicsPresetApplyScope.WORLD_ONLY,
         excludeAntiAliasing = activeBackend == RenderEngineBackend.OPENGL_ES,
+        maxAllowedTextureDimension = maxAllowedTextureDimension,
     )
 
     /**
@@ -840,10 +892,12 @@ object WorldRenderOptimization {
         snapshot: GraphicsQualitySnapshot,
         scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
         excludeAntiAliasing: Boolean = false,
+        maxAllowedTextureDimension: Int? = null,
     ): Int = GraphicsPresetMatching.nearestPresetLevel(
         snapshot,
         scope = scope,
         excludeAntiAliasing = excludeAntiAliasing,
+        maxAllowedTextureDimension = maxAllowedTextureDimension,
     )
 
     /**
@@ -972,6 +1026,10 @@ object WorldRenderOptimization {
     const val SHADER_PATH_PRIM_LIT_EXT_FL2_MASK = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK
     const val SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND
     const val SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND_2PASS = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS
+    const val SHADER_PATH_PRIM_LIT_EXT_FL3 = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3
+    const val SHADER_PATH_PRIM_LIT_EXT_FL3_MASK = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_MASK
+    const val SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_BLEND
+    const val SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND_2PASS = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_BLEND_2PASS
     const val SHADER_PATH_AVATAR_SKIN_SSS = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS
     const val SHADER_PATH_AVATAR_SKIN_SSS_MASK = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK
 
@@ -1041,7 +1099,7 @@ object WorldRenderOptimization {
      */
     fun shouldForceSyncOnOptionalMaterialAttach(materialName: String): Boolean = shouldForceSyncOnOptionalMaterialAttachImpl(materialName)
 
-    /** Resolve the effective lit shader label across extended PBR FL2/projector/probe/anisotropy variants. */
+    /** Resolve the effective lit shader label across extended PBR FL3/FL2/projector/probe/anisotropy variants. */
     fun selectLitExtShaderPath(
         baseShaderPath: String,
         hasExtendedTexture: Boolean,
@@ -1057,6 +1115,10 @@ object WorldRenderOptimization {
         hasLocalProbe: Boolean = false,
         extFl2MaterialReady: Boolean = false,
         extFl2TwoPassMaterialReady: Boolean = extFl2MaterialReady,
+        supportsFeatureLevel3: Boolean = false,
+        hasProjectorShadows: Boolean = false,
+        extFl3MaterialReady: Boolean = false,
+        extFl3TwoPassMaterialReady: Boolean = extFl3MaterialReady,
     ): String = selectLitExtShaderPathImpl(
         baseShaderPath = baseShaderPath,
         hasExtendedTexture = hasExtendedTexture,
@@ -1072,6 +1134,10 @@ object WorldRenderOptimization {
         hasLocalProbe = hasLocalProbe,
         extFl2MaterialReady = extFl2MaterialReady,
         extFl2TwoPassMaterialReady = extFl2TwoPassMaterialReady,
+        supportsFeatureLevel3 = supportsFeatureLevel3,
+        hasProjectorShadows = hasProjectorShadows,
+        extFl3MaterialReady = extFl3MaterialReady,
+        extFl3TwoPassMaterialReady = extFl3TwoPassMaterialReady,
     )
 
     /**
@@ -1320,6 +1386,8 @@ object WorldRenderOptimization {
         shaderPath == SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK ||
         shaderPath == SHADER_PATH_PRIM_LIT_EXT_FL2 ||
         shaderPath == SHADER_PATH_PRIM_LIT_EXT_FL2_MASK ||
+        shaderPath == SHADER_PATH_PRIM_LIT_EXT_FL3 ||
+        shaderPath == SHADER_PATH_PRIM_LIT_EXT_FL3_MASK ||
         shaderPath == "prim_lit_jelly" ||
         shaderPath == "prim_lit_fallback" ||
         shaderPath == "uninitialized"

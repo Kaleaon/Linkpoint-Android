@@ -238,11 +238,12 @@ internal fun BoxScope.WorldMapTileBadges(
 
         ThemedSurface(
             role = ThemedSurfaceRole.BADGE,
-            shape = look.chipShape,
+            shape = look.tileShape,
             containerColor = scrimColor,
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(microSpacing),
+                .padding(microSpacing)
+                .testTag("map_tile_badge_${gx}_$gy"),
         ) {
             // Stack name over the status pill: in a Row the name was the only
             // weighted child beside the unweighted pill inside a fixed-112px
@@ -271,7 +272,7 @@ internal fun BoxScope.WorldMapTileBadges(
                             width = statusPillBorder.width,
                             shape = look.chipShape,
                         )
-                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 1.dp)
                         .testTag("map_tile_status_${gx}_$gy"),
                 ) {
                     Box(

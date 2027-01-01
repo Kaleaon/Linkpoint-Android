@@ -307,7 +307,7 @@ class EepPhotoLightingUiRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         host.setRlvaEnabled(false)
-        host.session.clearFixedEnvironment()
+        val _ = host.session.clearFixedEnvironment()
 
         val sunsetUri = writeSunsetTestPng(app)
         val registryOwner = fakePhotoPickerRegistryOwner { sunsetUri }
@@ -345,6 +345,7 @@ class EepPhotoLightingUiRobolectricTest {
             matchedSample.sky.blueHorizon[0] > matchedSample.sky.blueHorizon[2] + 0.3,
         )
 
+        val _ = composeRule.onNodeWithTag("eep_footer_overflow_button").performClick()
         val _ = composeRule.onNodeWithTag("eep_revert_local").performClick()
         composeRule.waitForIdle()
         assertEquals("Region", host.phototoolsSkyState.value.activePreset)

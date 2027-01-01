@@ -377,6 +377,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                     referenceId = scriptDialogRefId(replaced),
                     status = NotificationStatus.EXPIRED,
                     resolutionSummary = SCRIPT_DIALOG_SUPERSEDED_SUMMARY,
+                    resolutionReason = NotificationResolutionReason.ExpiredSupersededDialog,
                 )
             }
             recordScriptDialogNotification(queuedDialog)
@@ -511,12 +512,18 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                     )
             }
             if (m.position.size >= 3) {
-                _agentPosition.value = Vec3(m.position[0], m.position[1], m.position[2])
+                val pos = Vec3(m.position[0], m.position[1], m.position[2])
+                _agentPosition.value = pos
+                updateRegionBorderMonitor(pos)
             }
             refreshSwimmingState()
             AgentUpdateCoordinator.lookAtToYaw(m.lookAt)?.let(::applySessionBodyYaw)
             agentUpdateCoordinator.clearCameraPose()
             seedCurrentRegionMapBlock()
+            if (pendingFlyAfterTeleportArrival) {
+                pendingFlyAfterTeleportArrival = false
+                engageFlightOnTeleportArrivalIfAllowed()
+            }
             sendAgentUpdate()
             val selfId = agentIdBacking
             val sid = sessionIdBacking
@@ -678,13 +685,16 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             lastTeleportProgressMessage = ""
             AgentUpdateCoordinator.lookAtToYaw(m.lookAt)?.let(::applySessionBodyYaw)
             agentUpdateCoordinator.clearCameraPose()
+            pendingFlyAfterTeleportArrival = false
             resetNavigationAndSitState(clearFlight = true, clearSeatedState = true)
             advanceSimulatorAnimationEpoch()
             val newPos = if (m.position.size >= 3) Vec3(m.position[0], m.position[1], m.position[2]) else null
             refreshSwimmingState(agentZ = newPos?.z ?: _agentPosition.value?.z)
             if (newPos != null) {
                 _agentPosition.value = newPos
+                updateRegionBorderMonitor(newPos)
             }
+            engageFlightOnTeleportArrivalIfAllowed()
             syncSimulatorAlwaysRun()
             sendAgentUpdate()
             if (_teleportSession.value != null) {
@@ -812,7 +822,10 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             }
         } catch (_: IllegalArgumentException) { /* a damaged layer packet: keep what we have */ }
 
-        is Incoming.AvatarProperties -> profileWaits.remove(m.avatarId)?.complete(m)
+        is Incoming.AvatarProperties -> {
+            profileWaits.remove(m.avatarId)?.complete(m)
+            onAvatarPropertiesReceived(m)
+        }
 
         is Incoming.UserInfoReply -> {
             if (m.agentId == Messages.NULL_UUID || m.agentId == selfId) {
@@ -949,7 +962,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                 }
                 localOneShotAnimationCoordinator.onLocalAnimationsUpdated(
                     sequencedAnims,
-                    sourcesUnambiguous = m.animationSourcesComplete && m.animationSources.isEmpty() &&
+                    packetValid = m.animationSourcesComplete &&
                         (m.animationSequences.isNotEmpty() || m.animations.isEmpty()),
                     packetCurrent = { sourceCircuit != null && circuit === sourceCircuit },
                 )
@@ -1027,7 +1040,15 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
 
         is Incoming.AttachedSound -> {
             if (isMuted(m.objectId, propertyFlag = MuteFlags.OBJECT_SOUNDS) || isMuted(m.ownerId, propertyFlag = MuteFlags.OBJECT_SOUNDS)) return
-            _soundEvents.tryEmit(app.linkpoint.core.audio.SoundEvent.Attached(m.soundId, m.objectId, m.gain.coerceIn(0f, 1f), m.flags))
+            _soundEvents.tryEmit(
+                app.linkpoint.core.audio.SoundEvent.Attached(
+                    soundId = m.soundId,
+                    objectId = m.objectId,
+                    gain = m.gain.coerceIn(0f, 1f),
+                    flags = m.flags,
+                    ownerId = m.ownerId.takeUnless { it == Messages.NULL_UUID },
+                ),
+            )
         }
 
         is Incoming.AttachedSoundGainChange -> {
@@ -1430,7 +1451,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                     circuit?.send(Messages.agentDataUpdateRequest(selfId, sid))
                 }
                 val label = groupNames[m.groupId] ?: _groupProfiles.value[m.groupId]?.name ?: "group"
-                system("Joined $label")
+                system(SystemChatReason.JoinedGroup(label))
             } else {
                 _notices.tryEmit(ViewerNotice.Error("Could not join group", typedReason = SessionNoticeReason.GroupJoinFailed))
             }
@@ -1482,7 +1503,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                 if (_activeGroupId.value == m.groupId) _activeGroupId.value = null
                 // Publish group removal last so observers awaiting _groups never see stale dependent caches.
                 _groups.update { list -> list.filterNot { it.id == m.groupId } }
-                system("Left group")
+                system(SystemChatReason.LeftGroup)
             } else {
                 _notices.tryEmit(ViewerNotice.Error("Could not leave group", typedReason = SessionNoticeReason.GroupLeaveFailed))
             }
@@ -1495,7 +1516,60 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
             pruneFriendLocations(listOf(exId))
             _trackedFriendLocation.update { tracked -> if (tracked?.friendId == exId) null else tracked }
             _friends.update { list -> list.filterNot { it.id == exId } }
-            system("Friendship with $exName ended")
+            system(SystemChatReason.FriendshipEnded(exName))
+        }
+
+        is Incoming.OfferCallingCard -> {
+            val senderId = m.sourceId
+            if (senderId == Messages.NULL_UUID || senderId == agentId) return
+            val resolvedName = names[senderId]
+                ?: _friends.value.firstOrNull { it.id == senderId }?.name
+                ?: _nearby.value.firstOrNull { it.id == senderId }?.name
+            val senderName = resolvedName?.takeIf { it.isNotBlank() } ?: "Resident"
+            if (resolvedName.isNullOrBlank()) {
+                requestNames(listOf(senderId))
+            }
+            val exemptLinden = MuteListCodec.isLinden(senderName)
+            val muted = !exemptLinden && isMuted(senderId, senderName)
+            val busy = !exemptLinden && _doNotDisturb.value
+            if (muted || busy) {
+                circuit?.send(Messages.declineCallingCard(agentId, sessionId, m.transactionId))
+                return
+            }
+            val offer = PendingOffer.CallingCard(
+                id = m.transactionId,
+                fromName = senderName,
+                text = "$senderName is offering you their calling card.",
+                fromId = senderId,
+            )
+            var added = false
+            _offers.update { list ->
+                if (list.any { it.id == offer.id }) {
+                    list
+                } else {
+                    added = true
+                    list + offer
+                }
+            }
+            if (added) {
+                recordOfferNotification(offer)
+            }
+        }
+
+        is Incoming.AcceptCallingCard -> {
+            val accepterName = names[m.agentId]
+                ?: _friends.value.firstOrNull { it.id == m.agentId }?.name
+                ?: _nearby.value.firstOrNull { it.id == m.agentId }?.name
+                ?: "Resident"
+            system(SystemChatReason.CallingCardOfferAccepted(accepterName))
+        }
+
+        is Incoming.DeclineCallingCard -> {
+            val declinerName = names[m.agentId]
+                ?: _friends.value.firstOrNull { it.id == m.agentId }?.name
+                ?: _nearby.value.firstOrNull { it.id == m.agentId }?.name
+                ?: "Resident"
+            system(SystemChatReason.CallingCardOfferDeclined(declinerName))
         }
 
         is Incoming.ChangeUserRights -> {
@@ -1622,13 +1696,13 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
         is Incoming.DeRezAck -> {
             val pending = pendingDeRezFolders.remove(m.transactionId)
             if (!m.success) {
-                val actionLabel = when (pending?.destFolderType) {
-                    14 -> "move object to Trash"
-                    16 -> "return object"
-                    6 -> "take object"
-                    else -> "derez object"
+                val actionKind = when (pending?.destFolderType) {
+                    14 -> DeRezActionKind.MOVE_TO_TRASH
+                    16 -> DeRezActionKind.RETURN_OBJECT
+                    6 -> DeRezActionKind.TAKE_OBJECT
+                    else -> DeRezActionKind.DEREZ_OBJECT
                 }
-                system("Could not $actionLabel: simulator rejected the request.")
+                system(SystemChatReason.DeRezRejected(actionKind))
             } else if (pending?.refreshLocalFolder != false) {
                 val folderType = pending?.destFolderType ?: 6
                 val target = pending?.destFolderId

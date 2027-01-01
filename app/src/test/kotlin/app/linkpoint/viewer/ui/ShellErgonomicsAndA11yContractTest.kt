@@ -138,10 +138,44 @@ class ShellErgonomicsAndA11yContractTest {
             compactRailWidth in SHELL_PACK_RAIL_MIN_WIDTH..72.dp && compactRailWidth < lcarsRailWidth,
         )
 
-        // Art Deco rule_rail calibrates its rail base width to 104dp without altering dockRailWidthDp (280dp).
+        // Art Deco rule_rail calibrates its rail base width to 104dp without altering dockRailWidthDp (280dp),
+        // and expands to 132dp on wide non-world tablets (>= 1024dp) while keeping 104dp in world mode.
         val ruleRailGeometry = LpLayoutModel.geometryFor("rule_rail")
         assertEquals(280, ruleRailGeometry.dockRailWidthDp)
+        assertEquals(132, LpLayoutModel.wideTabletRailWidthDp("rule_rail"))
         assertEquals(104.dp, resolvePackRailBaseWidth(ruleRailGeometry))
+        assertEquals(
+            104.dp,
+            resolvePackRailBaseWidthForViewport(
+                packGeometry = ruleRailGeometry,
+                viewportWidthDp = 840.dp,
+                preferSlimWorldRail = false,
+            ),
+        )
+        assertEquals(
+            132.dp,
+            resolvePackRailBaseWidthForViewport(
+                packGeometry = ruleRailGeometry,
+                viewportWidthDp = 1024.dp,
+                preferSlimWorldRail = false,
+            ),
+        )
+        assertEquals(
+            132.dp,
+            resolvePackRailBaseWidthForViewport(
+                packGeometry = ruleRailGeometry,
+                viewportWidthDp = 1280.dp,
+                preferSlimWorldRail = false,
+            ),
+        )
+        assertEquals(
+            104.dp,
+            resolvePackRailBaseWidthForViewport(
+                packGeometry = ruleRailGeometry,
+                viewportWidthDp = 1280.dp,
+                preferSlimWorldRail = true,
+            ),
+        )
 
         // Standard phone viewports (360-430dp) preserve 104dp at default font scale, while extra-narrow
         // split-screen windows (< 320dp) clamp gracefully to 35% of window width (floored at 68dp).
@@ -514,11 +548,44 @@ class ShellErgonomicsAndA11yContractTest {
             liquidLook.cardElevation,
             resolveShellChromeElevation(
                 shadowPolicy = liquidLook.shadowPolicy,
-                cardElevation = liquidLook.cardElevation,
+                cardElevation = liquidLook.chromeShadowElevation,
                 surfaceTreatment = liquidLook.surfaceTreatment,
                 glassEnabled = false,
             ),
         )
+
+        // Art Deco (RULE_RAIL): inline CardStyle.RULE cards stay at 0dp while opaque chrome/overlays stay elevated.
+        val artDecoPack = LayoutPacks.RULE_RAIL
+        val artDecoCs = buildLinkpointColorScheme(palette, artDecoPack)
+        val artDecoExtra = buildLinkpointExtraColors(palette, artDecoPack)
+        val artDecoLook = LookResolver.resolve(artDecoPack, artDecoCs, artDecoExtra)
+        assertEquals(0.dp, artDecoLook.cardElevation)
+        assertTrue(artDecoLook.chromeShadowElevation > 0.dp)
+        assertTrue(artDecoLook.overlayShadowElevation > 0.dp)
+        assertEquals(
+            artDecoLook.chromeShadowElevation,
+            resolveShellChromeElevation(
+                shadowPolicy = artDecoLook.shadowPolicy,
+                cardElevation = artDecoLook.chromeShadowElevation,
+                surfaceTreatment = artDecoLook.surfaceTreatment,
+                glassEnabled = true,
+            ),
+        )
+
+        // Flat overlay packs (TERMINAL, SWISS) and high-contrast SKEUOMORPH keep 0dp chrome/overlay elevation.
+        for (flatPack in listOf(LayoutPacks.TERMINAL, LayoutPacks.SWISS)) {
+            val flatCs = buildLinkpointColorScheme(palette, flatPack)
+            val flatExtra = buildLinkpointExtraColors(palette, flatPack)
+            val flatLook = LookResolver.resolve(flatPack, flatCs, flatExtra)
+            assertEquals("${flatPack.key} chromeShadowElevation must be 0.dp", 0.dp, flatLook.chromeShadowElevation)
+            assertEquals("${flatPack.key} overlayShadowElevation must be 0.dp", 0.dp, flatLook.overlayShadowElevation)
+        }
+        val skeuoCs = buildLinkpointColorScheme(palette, LayoutPacks.SKEUOMORPH)
+        val skeuoExtra = buildLinkpointExtraColors(palette, LayoutPacks.SKEUOMORPH)
+        val skeuoHcLook = LookResolver.resolve(LayoutPacks.SKEUOMORPH, skeuoCs, skeuoExtra, highContrast = true)
+        assertEquals(0.dp, skeuoHcLook.cardElevation)
+        assertEquals(0.dp, skeuoHcLook.chromeShadowElevation)
+        assertEquals(0.dp, skeuoHcLook.overlayShadowElevation)
     }
 
     @Test
@@ -1173,8 +1240,9 @@ class ShellErgonomicsAndA11yContractTest {
                 "glassEnabled = glassEnabled" in frutigerBody,
         )
         assertTrue(
-            "ParcelAudioBar.kt must pass look.surfaceTreatment and glassEnabled to resolveShellChromeElevation",
-            "surfaceTreatment = look.surfaceTreatment" in audioBarSrc &&
+            "ParcelAudioBar.kt must pass look.chromeShadowElevation, look.surfaceTreatment, and glassEnabled to resolveShellChromeElevation",
+            "cardElevation = look.chromeShadowElevation" in audioBarSrc &&
+                "surfaceTreatment = look.surfaceTreatment" in audioBarSrc &&
                 "glassEnabled = glassEnabled" in audioBarSrc,
         )
 
@@ -1708,6 +1776,53 @@ class ShellErgonomicsAndA11yContractTest {
                 val ratio = ColorContrast.contrastRatio(chevronTint, cs.surfaceContainerHigh.copy(alpha = 1f))
                 assertTrue(
                     "${palette.key} (highContrast=$highContrast): Winamp compact dock overflow chevron must satisfy >= $expectedFloor against cs.surfaceContainerHigh, got $ratio",
+                    ratio >= expectedFloor,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun m3ExpressiveShell_passesMatchingOverflowFadeColorAndEnforcesWcagChevronContrast() {
+        val m3Src = uiFile("M3ExpressiveShell.kt")
+        val m3Body = sliceFunction(m3Src, "internal fun M3ExpressiveShell(")
+
+        val dockNavBarMatch = Regex(
+            """shell_m3_expressive_dock[\s\S]*?AdaptiveCompactNavBar\s*\([\s\S]*?overflowFadeColor\s*=\s*cs\.surfaceContainerHigh\b""",
+        ).find(m3Body)
+        assertTrue(
+            "M3ExpressiveShell shell_m3_expressive_dock AdaptiveCompactNavBar must pass overflowFadeColor = cs.surfaceContainerHigh",
+            dockNavBarMatch != null,
+        )
+
+        val darkPalette = Palettes.byKey("material_design_dark")
+        val darkCs = buildLinkpointColorScheme(darkPalette, LayoutPacks.M3_EXPRESSIVE)
+        assertTrue(
+            "material_design_dark surfaceContainerHigh must differ from surface so matching overflowFadeColor prevents a dark chevron patch",
+            darkCs.surfaceContainerHigh != darkCs.surface,
+        )
+
+        assertEquals(64, Palettes.ALL.size)
+        for (palette in Palettes.ALL) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.M3_EXPRESSIVE, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, LayoutPacks.M3_EXPRESSIVE, highContrast = highContrast)
+                val look = LookResolver.resolve(LayoutPacks.M3_EXPRESSIVE, cs, extra, highContrast = highContrast)
+                val expectedFloor = if (highContrast) {
+                    LookResolver.HIGH_CONTRAST_CHROME_FLOOR
+                } else {
+                    ColorContrast.WCAG_AA_CHROME
+                }
+                val chevronTint = resolveAdaptiveNavOverflowChevronTint(
+                    colorScheme = cs,
+                    look = look,
+                    surfaceTreatment = look.surfaceTreatment,
+                    fadeColor = cs.surfaceContainerHigh,
+                    glassEnabled = true,
+                )
+                val ratio = ColorContrast.contrastRatio(chevronTint, cs.surfaceContainerHigh.copy(alpha = 1f))
+                assertTrue(
+                    "${palette.key} (highContrast=$highContrast): M3 Expressive compact dock overflow chevron must satisfy >= $expectedFloor against cs.surfaceContainerHigh, got $ratio",
                     ratio >= expectedFloor,
                 )
             }

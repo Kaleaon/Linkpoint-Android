@@ -69,6 +69,7 @@ import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableReflowRowOrColumn
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -831,26 +832,32 @@ private fun CacheBudgetAndLocationControls(
         }
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(
-            stringResource(
-                FeatureSettingsR.string.settings_cache_settings_max_total_limit,
-                AssetCacheManager.formatMbBudget(sliderMb),
-            ),
-            style = MaterialTheme.typography.labelMedium,
-        )
-        Text(
-            stringResource(
-                FeatureSettingsR.string.settings_cache_settings_free_space,
-                AssetCacheManager.formatBytes(overview.freeDiskBytes),
-            ),
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant,
-        )
-    }
+    ThemedAdaptiveKeyValueRow(
+        labelWeight = 0.55f,
+        valueWeight = 0.45f,
+        stackWidthThreshold = 260.dp,
+        label = { labelModifier ->
+            Text(
+                stringResource(
+                    FeatureSettingsR.string.settings_cache_settings_max_total_limit,
+                    AssetCacheManager.formatMbBudget(sliderMb),
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                modifier = labelModifier,
+            )
+        },
+        value = { valueModifier ->
+            Text(
+                stringResource(
+                    FeatureSettingsR.string.settings_cache_settings_free_space,
+                    AssetCacheManager.formatBytes(overview.freeDiskBytes),
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = valueModifier,
+            )
+        },
+    )
     if (overview.freeDiskBytes in 1 until totalLimitBytes) {
         Text(
             stringResource(FeatureSettingsR.string.settings_cache_settings_note_configured_cap_exceeds_current),
@@ -1040,8 +1047,30 @@ private fun CacheCachedGridsPanel(
     isCacheBusy: Boolean,
     onRequestClearGrid: (GridCacheSummary) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val customGrids by host.customGrids.collectAsStateWithLifecycle()
+    val gridLabels = remember(overview.gridEntries, customGrids) {
+        overview.gridEntries.associate { entry ->
+            entry.gridKey to host.resolveGridDisplayLabel(entry.gridKey)
+        }
+    }
+    CacheCachedGridsPanelContent(
+        overview = overview,
+        storageAccent = storageAccent,
+        isCacheBusy = isCacheBusy,
+        resolveGridDisplayLabel = { gridKey -> gridLabels[gridKey] ?: gridKey },
+        onRequestClearGrid = onRequestClearGrid,
+    )
+}
+
+@Composable
+internal fun CacheCachedGridsPanelContent(
+    overview: CacheOverview,
+    storageAccent: Color,
+    isCacheBusy: Boolean,
+    resolveGridDisplayLabel: (String) -> String,
+    onRequestClearGrid: (GridCacheSummary) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
     val gridCount = overview.gridEntries.size
     val totalGridBytes = overview.gridEntries.sumOf { it.bytesUsed.coerceAtLeast(0L) }
     val totalReclaimableGridBytes = overview.gridEntries.sumOf { it.reclaimableBytes.coerceAtLeast(0L) }
@@ -1062,9 +1091,7 @@ private fun CacheCachedGridsPanel(
             if (idx > 0) {
                 ThemedHorizontalDivider()
             }
-            val gridLabel = remember(entry.gridKey, customGrids) {
-                host.resolveGridDisplayLabel(entry.gridKey)
-            }
+            val gridLabel = resolveGridDisplayLabel(entry.gridKey)
             val shareRatio = computeCachedGridShareRatio(
                 reclaimableBytes = entry.reclaimableBytes,
                 totalReclaimableBytes = totalReclaimableGridBytes,
@@ -1079,7 +1106,7 @@ private fun CacheCachedGridsPanel(
                 gridLabel = gridLabel,
                 shareRatio = shareRatio,
                 barColor = barColor,
-                clearEnabled = !isCacheBusy,
+                clearEnabled = !isCacheBusy && entry.reclaimableBytes > 0L,
                 onRequestClearGrid = { onRequestClearGrid(entry) },
                 rowTestTag = "settings_cache_grid_row_${entry.gridKey}",
                 activeBadgeTestTag = "settings_cache_grid_active_badge_${entry.gridKey}",

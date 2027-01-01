@@ -12,6 +12,9 @@ import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.MapItemInfo
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
+import app.linkpoint.core.tools.ContiguousRoute
+import app.linkpoint.core.tools.ExplorationContinents
+import app.linkpoint.core.tools.ExplorationProgressSummary
 import app.linkpoint.core.tools.LandmarkAssetParser
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.PairingPayloadCodec
@@ -19,6 +22,7 @@ import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.VisitedRegionRecord
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -50,6 +54,13 @@ internal fun MapInspectorTabsSection(
     syncSelectedCoords: (Float, Float, Float) -> Unit,
     activeMapItemTypes: List<Int>,
     sel: MapTapResult.OnlineRegion?,
+    visitedRegions: Map<Pair<Int, Int>, VisitedRegionRecord> = emptyMap(),
+    explorationSummary: ExplorationProgressSummary = ExplorationContinents.summarize(emptyMap()),
+    activeRoute: ContiguousRoute? = null,
+    suppressExplorationOverlays: Boolean = false,
+    onPlanRoute: ((WorldMapSimInfoSnapshot) -> Unit)? = null,
+    onClearRoute: (() -> Unit)? = null,
+    onOpenPassport: (() -> Unit)? = null,
 ) {
     with(uiState) {
         // Inspector Tabs: Sim Info | Landmarks
@@ -87,6 +98,16 @@ internal fun MapInspectorTabsSection(
                 overlayLayers = overlayLayers,
                 activeBeacon = activeBeacon,
                 mapDestinationBeacon = mapDestinationBeacon,
+                visitedRegions = visitedRegions,
+                continentProgressForRegion = { gx, gy ->
+                    ExplorationContinents.continentFor(gx, gy)?.let { explorationSummary.progressFor(it) }
+                },
+                activeRoute = activeRoute,
+                isPlanningRoute = isPlanningRoute,
+                suppressExplorationOverlays = suppressExplorationOverlays,
+                onPlanRoute = onPlanRoute,
+                onClearRoute = onClearRoute,
+                onOpenPassport = onOpenPassport,
                 onTeleport = { simInfoSnapshot ->
                     val label = "${simInfoSnapshot.regionName} (${simInfoSnapshot.localX.toInt()}, ${simInfoSnapshot.localY.toInt()}, ${simInfoSnapshot.localZ.toInt()})"
                     if (runConnectedSessionAction(
@@ -264,7 +285,7 @@ internal fun MapInspectorTabsSection(
                 canMutateLandmark = { lm: ResolvedLandmark ->
                     val currentInventory = host.session.inventory.value
                     val item = currentInventory.findLandmarkItem(lm.itemId)
-                    isConnected && !isMutatingLandmark && item != null &&
+                    isConnected && !landmarkDialogs.isMutatingLandmark && item != null &&
                         PlacesUiLogic.canMutateLandmark(item, currentInventory)
                 },
                 onShareSlurl = { lm: ResolvedLandmark ->
@@ -281,7 +302,7 @@ internal fun MapInspectorTabsSection(
                     }
                     val immediate = PlacesUiLogic.formatLandmarkSlurl(enriched, fallbackItem = null)
                     if (immediate != null) {
-                        landmarkQrToShare = immediate
+                        landmarkDialogs.qrLocationToShare = immediate
                     } else {
                         scope.launch {
                             val assetData = lm.assetId?.let { id ->
@@ -314,7 +335,7 @@ internal fun MapInspectorTabsSection(
                                 PlacesUiLogic.formatLandmarkSlurl(enriched, fallbackItem = invItem)
                             }
                             if (resolvedPair != null) {
-                                landmarkQrToShare = resolvedPair
+                                landmarkDialogs.qrLocationToShare = resolvedPair
                             } else {
                                 snack.showSnackbar(landmarkUnresolvedMsg)
                             }
@@ -327,7 +348,7 @@ internal fun MapInspectorTabsSection(
                     if (item == null || !PlacesUiLogic.canMutateLandmark(item, currentInventory)) {
                         scope.launch { snack.showSnackbar(landmarkReadOnlyMsg) }
                     } else {
-                        landmarkToEdit = item to PlacesUiLogic.resolveEditableLandmarkTarget(item, currentInventory)
+                        landmarkDialogs.landmarkToEdit = item to PlacesUiLogic.resolveEditableLandmarkTarget(item, currentInventory)
                     }
                 },
                 onDeleteLandmark = { lm: ResolvedLandmark ->
@@ -336,7 +357,7 @@ internal fun MapInspectorTabsSection(
                     if (item == null || !PlacesUiLogic.canMutateLandmark(item, currentInventory)) {
                         scope.launch { snack.showSnackbar(landmarkReadOnlyMsg) }
                     } else {
-                        landmarkToDelete = item to PlacesUiLogic.resolveEditableLandmarkTarget(item, currentInventory)
+                        landmarkDialogs.landmarkToDelete = item to PlacesUiLogic.resolveEditableLandmarkTarget(item, currentInventory)
                     }
                 },
             )

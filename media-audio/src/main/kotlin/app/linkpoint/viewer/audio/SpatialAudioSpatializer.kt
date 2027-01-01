@@ -381,6 +381,8 @@ interface SpatialAudioEngine {
 
     fun setOnVoiceFinished(listener: (Int) -> Unit)
 
+    fun setOnVoiceLoopWrapped(listener: (Int) -> Unit) = Unit
+
     fun startVoice(
         channel: Int,
         soundId: UUID,
@@ -393,6 +395,8 @@ interface SpatialAudioEngine {
         channel: Int,
         spatial: ChannelSpatialState,
     )
+
+    fun setVoiceLoop(channel: Int, loop: Boolean): Boolean = false
 
     fun stopVoice(channel: Int)
 
@@ -427,6 +431,8 @@ class NoOpSpatialAudioEngine : SpatialAudioEngine {
         channel: Int,
         spatial: ChannelSpatialState,
     ) = Unit
+
+    override fun setVoiceLoop(channel: Int, loop: Boolean): Boolean = false
 
     override fun stopVoice(channel: Int) = Unit
 
@@ -497,7 +503,7 @@ class AndroidSpatialAudioEngine(
         val channel: Int,
         val soundId: UUID,
         val pcm: ShortArray,
-        val loop: Boolean,
+        @Volatile var loop: Boolean,
         var framePos: Int = 0,
         @Volatile var gains: FloatArray = FloatArray(Spatial51Panning.CHANNEL_COUNT),
     )
@@ -518,11 +524,19 @@ class AndroidSpatialAudioEngine(
     private val mixSnapshot = ArrayList<ActiveVoice>(maxVoices.coerceAtLeast(1))
     private val mixFinishedVoices = ArrayList<ActiveVoice>(4)
     private val mixFinishedChannels = ArrayList<Int>(4)
+    private val mixWrappedVoices = ArrayList<ActiveVoice>(4)
+    private val mixWrappedChannels = ArrayList<Int>(4)
 
     @Volatile private var onVoiceFinished: (Int) -> Unit = {}
 
+    @Volatile private var onVoiceLoopWrapped: (Int) -> Unit = {}
+
     override fun setOnVoiceFinished(listener: (Int) -> Unit) {
         onVoiceFinished = listener
+    }
+
+    override fun setOnVoiceLoopWrapped(listener: (Int) -> Unit) {
+        onVoiceLoopWrapped = listener
     }
 
     override fun startVoice(
@@ -576,6 +590,12 @@ class AndroidSpatialAudioEngine(
             val v = voices[channel] ?: return
             v.gains = nextGains
         }
+    }
+
+    override fun setVoiceLoop(channel: Int, loop: Boolean): Boolean = synchronized(lock) {
+        val v = voices[channel] ?: return false
+        v.loop = loop
+        true
     }
 
     override fun stopVoice(channel: Int) {
@@ -796,6 +816,7 @@ class AndroidSpatialAudioEngine(
         }
         mixFloat.fill(0f, 0, MIX_BUFFER_SAMPLES)
         mixFinishedChannels.clear()
+        mixWrappedChannels.clear()
 
         val hasActive =
             synchronized(lock) {
@@ -819,6 +840,7 @@ class AndroidSpatialAudioEngine(
         var releasedDuringCommit = false
         try {
             mixFinishedVoices.clear()
+            mixWrappedVoices.clear()
             for (voiceIndex in 0 until mixSnapshot.size) {
                 val v = mixSnapshot[voiceIndex]
                 val gains = v.gains
@@ -832,10 +854,12 @@ class AndroidSpatialAudioEngine(
                 val pcm = v.pcm
                 val len = pcm.size
                 var done = false
+                var wrapped = false
                 for (f in 0 until MIX_FRAMES) {
                     if (pos >= len) {
                         if (v.loop) {
                             pos = 0
+                            wrapped = true
                         } else {
                             done = true
                             break
@@ -856,10 +880,12 @@ class AndroidSpatialAudioEngine(
                 v.framePos = pos
                 if (done) {
                     mixFinishedVoices += v
+                } else if (wrapped) {
+                    mixWrappedVoices += v
                 }
             }
 
-            if (mixFinishedVoices.isNotEmpty()) {
+            if (mixFinishedVoices.isNotEmpty() || mixWrappedVoices.isNotEmpty()) {
                 synchronized(lock) {
                     if (released) {
                         releasedDuringCommit = true
@@ -871,22 +897,34 @@ class AndroidSpatialAudioEngine(
                                 mixFinishedChannels += v.channel
                             }
                         }
+                        for (i in 0 until mixWrappedVoices.size) {
+                            val v = mixWrappedVoices[i]
+                            if (voices[v.channel] === v && v.loop) {
+                                mixWrappedChannels += v.channel
+                            }
+                        }
                     }
                 }
             }
         } finally {
             mixSnapshot.clear()
             mixFinishedVoices.clear()
+            mixWrappedVoices.clear()
         }
 
         if (releasedDuringCommit) {
             mixFinishedChannels.clear()
+            mixWrappedChannels.clear()
             return MixBlockResult.RELEASED
         }
         for (i in 0 until mixFinishedChannels.size) {
             onVoiceFinished(mixFinishedChannels[i])
         }
         mixFinishedChannels.clear()
+        for (i in 0 until mixWrappedChannels.size) {
+            onVoiceLoopWrapped(mixWrappedChannels[i])
+        }
+        mixWrappedChannels.clear()
         return MixBlockResult.ACTIVE
     }
 

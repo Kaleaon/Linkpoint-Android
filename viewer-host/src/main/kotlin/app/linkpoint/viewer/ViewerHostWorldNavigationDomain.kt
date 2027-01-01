@@ -84,6 +84,7 @@ interface ViewerHostWorldNavigationDomain {
     val backgroundWorldTeardownActive: StateFlow<Boolean>
     val parcelBudgetFocusLocalId: StateFlow<Long?>
     fun setParcelBudgetFocusLocalId(localId: Long?)
+    fun clearParcelBudgetFocusLocalId()
     val telemetryVerbosity: MutableStateFlow<app.linkpoint.viewer.data.TelemetryVerbosity>
     val parcelBeatHub: app.linkpoint.viewer.audio.ParcelBeatHub
     val compactDensityEnabled: MutableStateFlow<Boolean>
@@ -217,11 +218,6 @@ interface ViewerHostWorldNavigationDomain {
     fun saveFavoriteLandmarkOrder(orderedIds: List<UUID>)
     fun moveFavoriteLandmark(itemId: UUID, delta: Int): Boolean
     fun currentHostSlurl(): String
-    fun offerBatchTeleport(
-        recipientIds: Collection<UUID>,
-        message: String = "Join me",
-        onComplete: ((sentCount: Int) -> Unit)? = null,
-    )
     fun startTeleportRally(
         title: String,
         onlineTargets: List<Pair<UUID, String>>,
@@ -235,6 +231,13 @@ interface ViewerHostWorldNavigationDomain {
     fun announceCurrentTrackNow(): Boolean
     fun pushPerformanceBookmarkToParcel(bookmark: StreamBookmark): Boolean
     fun removeSavedAccount(profile: SavedAccountProfile, alsoClearPassword: Boolean = true)
+    fun updateSavedAccountIdentity(
+        profile: SavedAccountProfile,
+        accentColorKey: String? = profile.accentColorKey,
+        roleBadge: String? = profile.roleBadge,
+        notificationToneUri: String? = profile.notificationToneUri,
+        useDistinctNotificationGroup: Boolean = profile.useDistinctNotificationGroup,
+    )
     fun queueOfflineStudioBuildSync(
         projectId: String,
         projectName: String,
@@ -606,6 +609,10 @@ internal class ViewerHostWorldNavigationDomainImpl(
         }
     }
 
+    override fun clearParcelBudgetFocusLocalId() {
+        _parcelBudgetFocusLocalId.value = null
+    }
+
     /** Controls whether World 3D HUD overlays render plain-language labels or raw technical telemetry. */
     override val telemetryVerbosity = MutableStateFlow(prefs.telemetryVerbosity)
 
@@ -756,6 +763,7 @@ internal class ViewerHostWorldNavigationDomainImpl(
     /** Launch a teleport on [scope] so dismissing a modal (e.g. Picks / Classifieds) does not cancel it. */
     override fun teleportToLocation(regionName: String, x: Float, y: Float, z: Float) {
         with(host) {
+            if (isGuestHandoffActive) return
             if (session.state.value != ConnectionState.CONNECTED) return
             val target = regionName.trim()
             if (target.isEmpty()) return
@@ -768,6 +776,7 @@ internal class ViewerHostWorldNavigationDomainImpl(
     /** Launch a teleport to a saved recent location entry from the searchable dropdown. */
     override fun teleportToHistoryLocation(entry: TeleportHistoryEntry) {
         with(host) {
+            if (isGuestHandoffActive) return
             if (session.state.value != ConnectionState.CONNECTED) return
             scope.launch {
                 val _ = runCatching {
@@ -782,6 +791,7 @@ internal class ViewerHostWorldNavigationDomainImpl(
     /** Resolve [parcelId] via `ParcelInfoRequest` and teleport to it on [scope] when connected. */
     override fun teleportToParcel(parcelId: UUID) {
         with(host) {
+            if (isGuestHandoffActive) return
             if (session.state.value != ConnectionState.CONNECTED) return
             scope.launch {
                 try {
@@ -1400,14 +1410,6 @@ internal class ViewerHostWorldNavigationDomainImpl(
         teleportRallyController.currentHostSlurl()
     }
 
-    override fun offerBatchTeleport(
-        recipientIds: Collection<UUID>,
-        message: String,
-        onComplete: ((sentCount: Int) -> Unit)?,
-    ) = with(host) {
-        teleportRallyController.offerBatchTeleport(recipientIds, message, onComplete)
-    }
-
     override fun startTeleportRally(
         title: String,
         onlineTargets: List<Pair<UUID, String>>,
@@ -1437,6 +1439,22 @@ internal class ViewerHostWorldNavigationDomainImpl(
 
     override fun removeSavedAccount(profile: SavedAccountProfile, alsoClearPassword: Boolean) = with(host) {
         removeSavedAccountImpl(profile, alsoClearPassword)
+    }
+
+    override fun updateSavedAccountIdentity(
+        profile: SavedAccountProfile,
+        accentColorKey: String?,
+        roleBadge: String?,
+        notificationToneUri: String?,
+        useDistinctNotificationGroup: Boolean,
+    ) = with(host) {
+        updateSavedAccountIdentityImpl(
+            profile = profile,
+            accentColorKey = accentColorKey,
+            roleBadge = roleBadge,
+            notificationToneUri = notificationToneUri,
+            useDistinctNotificationGroup = useDistinctNotificationGroup,
+        )
     }
 
     override fun queueOfflineStudioBuildSync(

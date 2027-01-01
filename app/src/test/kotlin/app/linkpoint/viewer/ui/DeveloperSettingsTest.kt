@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.content.SharedPreferences
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SettingsBackupCodec
@@ -108,24 +109,8 @@ private class InMemorySharedPreferences : SharedPreferences {
 
 class DeveloperSettingsTest {
 
-    private fun resolveAppFile(relativePath: String): File {
-        val modules = listOf(
-            "app",
-            "viewer-ui-components",
-            "viewer-host-ui",
-            "feature-settings",
-            "feature-build-studio",
-            "viewer-host",
-            "viewer-ui-state",
-            "viewer-theme",
-            "viewer-data",
-            "media-audio",
-        )
-        val candidates = listOf(File(relativePath)) + modules.flatMap { module ->
-            listOf(File("$module/$relativePath"), File("../$module/$relativePath"))
-        }
-        return candidates.firstOrNull { it.exists() } ?: File("app/$relativePath")
-    }
+    private fun resolveAppFile(relativePath: String): File =
+        KotlinPackageSourceLookup.resolveAppSourceFile(relativePath)
 
     private fun readAppSources(vararg relativePaths: String): String = relativePaths.joinToString("\n") {
         resolveAppFile(it).readText()

@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import app.linkpoint.core.ViewerSession
-import app.linkpoint.core.model.BuyObjectResult
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.scene.AssetBlacklistType
@@ -10,7 +9,6 @@ import app.linkpoint.core.scene.CameraFocusTarget
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.util.UUID
 
 /** Outcome of a shared object inspector action for inline status reporting. */
@@ -163,67 +161,6 @@ object ObjectInspectorActions {
             )
         } else {
             null
-        }
-    }
-
-    suspend fun buyObject(
-        session: ViewerSession,
-        context: Context,
-        localId: Long,
-        fullId: UUID?,
-        displayName: String,
-        saleType: Int,
-        salePrice: Int,
-        disconnectedMsg: String,
-    ): ObjectInspectorActionOutcome {
-        if (session.state.value != ConnectionState.CONNECTED) {
-            return ObjectInspectorActionOutcome(message = disconnectedMsg, isError = true)
-        }
-        return try {
-            when (
-                val result = session.buyObjectAsync(
-                    localId = localId,
-                    saleType = saleType,
-                    salePrice = salePrice,
-                    objectName = displayName,
-                    objectId = fullId,
-                )
-            ) {
-                is BuyObjectResult.Sent -> ObjectInspectorActionOutcome(
-                    message = context.getString(
-                        ViewerResourceBridge.stringResByName("commerce_area_search_bulk_status_purchased", "Purchased %1\$s for %2\$s"),
-                        displayName,
-                        LocaleFormatters.formatLinden(salePrice),
-                    ),
-                    isError = false,
-                )
-
-                is BuyObjectResult.InsufficientBalance -> ObjectInspectorActionOutcome(
-                    message = context.getString(
-                        ViewerResourceBridge.stringResByName("commerce_object_buy_insufficient_balance", "Insufficient balance: you need %1\$s but have %2\$s."),
-                        LocaleFormatters.formatLinden(result.price),
-                        LocaleFormatters.formatLinden(result.balance),
-                    ),
-                    isError = true,
-                )
-
-                is BuyObjectResult.InvalidSale -> ObjectInspectorActionOutcome(
-                    message = result.formatLocalized(context),
-                    isError = true,
-                )
-
-                is BuyObjectResult.BlockedByRlva -> ObjectInspectorActionOutcome(
-                    message = result.typedReason.formatLocalized(context),
-                    isError = true,
-                )
-
-                BuyObjectResult.Disconnected -> ObjectInspectorActionOutcome(
-                    message = disconnectedMsg,
-                    isError = true,
-                )
-            }
-        } catch (_: IllegalStateException) {
-            ObjectInspectorActionOutcome(message = disconnectedMsg, isError = true)
         }
     }
 }

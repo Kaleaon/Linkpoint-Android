@@ -165,6 +165,14 @@ internal object GlesTerrainAndWaterShaders {
             vec2 khrGrad(vec2 g, vec4 xform) {
                 return vec2(xform.x * g.x + xform.y * g.y, xform.z * g.x + xform.w * g.y);
             }
+            vec4 sampleTerrainArray(sampler2DArray texArray, vec2 uv, float layer, vec2 ddx, vec2 ddy) {
+                return textureGrad(
+                    texArray,
+                    vec3(uv.x, 1.0 - uv.y, layer),
+                    vec2(ddx.x, -ddx.y),
+                    vec2(ddy.x, -ddy.y)
+                );
+            }
             vec3 safeNormalize(vec3 v, vec3 fallback) {
                 float lenSq = dot(v, v);
                 return lenSq > 1e-8 ? v * inversesqrt(lenSq) : fallback;
@@ -214,9 +222,10 @@ internal object GlesTerrainAndWaterShaders {
                 vec3 baseColorFactor
             ) {
                 if (!useTriplanar) {
-                    vec3 cXY = textureGrad(
+                    vec3 cXY = sampleTerrainArray(
                         uDetailArray,
-                        vec3(khrUv(uvXY, xform, offset), layer),
+                        khrUv(uvXY, xform, offset),
+                        layer,
                         khrGrad(ddxXY, xform),
                         khrGrad(ddyXY, xform)
                     ).rgb;
@@ -227,9 +236,10 @@ internal object GlesTerrainAndWaterShaders {
                 }
                 vec3 accum = vec3(0.0);
                 if (triW.z > 0.0) {
-                    vec3 cXY = textureGrad(
+                    vec3 cXY = sampleTerrainArray(
                         uDetailArray,
-                        vec3(khrUv(uvXY, xform, offset), layer),
+                        khrUv(uvXY, xform, offset),
+                        layer,
                         khrGrad(ddxXY, xform),
                         khrGrad(ddyXY, xform)
                     ).rgb;
@@ -239,9 +249,10 @@ internal object GlesTerrainAndWaterShaders {
                     accum += cXY * triW.z;
                 }
                 if (triW.y > 0.0) {
-                    vec3 cXZ = textureGrad(
+                    vec3 cXZ = sampleTerrainArray(
                         uDetailArray,
-                        vec3(khrUv(uvXZ, xform, offset), layer),
+                        khrUv(uvXZ, xform, offset),
+                        layer,
                         khrGrad(ddxXZ, xform),
                         khrGrad(ddyXZ, xform)
                     ).rgb;
@@ -251,9 +262,10 @@ internal object GlesTerrainAndWaterShaders {
                     accum += cXZ * triW.y;
                 }
                 if (triW.x > 0.0) {
-                    vec3 cYZ = textureGrad(
+                    vec3 cYZ = sampleTerrainArray(
                         uDetailArray,
-                        vec3(khrUv(uvYZ, xform, offset), layer),
+                        khrUv(uvYZ, xform, offset),
+                        layer,
                         khrGrad(ddxYZ, xform),
                         khrGrad(ddyYZ, xform)
                     ).rgb;
@@ -286,9 +298,10 @@ internal object GlesTerrainAndWaterShaders {
                     return emissiveFactor;
                 }
                 if (!useTriplanar) {
-                    vec3 eXY = textureGrad(
+                    vec3 eXY = sampleTerrainArray(
                         uEmissiveArray,
-                        vec3(khrUv(uvXY, xform, offset), layer),
+                        khrUv(uvXY, xform, offset),
+                        layer,
                         khrGrad(ddxXY, xform),
                         khrGrad(ddyXY, xform)
                     ).rgb;
@@ -299,9 +312,10 @@ internal object GlesTerrainAndWaterShaders {
                 }
                 vec3 accum = vec3(0.0);
                 if (triW.z > 0.0) {
-                    vec3 eXY = textureGrad(
+                    vec3 eXY = sampleTerrainArray(
                         uEmissiveArray,
-                        vec3(khrUv(uvXY, xform, offset), layer),
+                        khrUv(uvXY, xform, offset),
+                        layer,
                         khrGrad(ddxXY, xform),
                         khrGrad(ddyXY, xform)
                     ).rgb;
@@ -311,9 +325,10 @@ internal object GlesTerrainAndWaterShaders {
                     accum += eXY * triW.z;
                 }
                 if (triW.y > 0.0) {
-                    vec3 eXZ = textureGrad(
+                    vec3 eXZ = sampleTerrainArray(
                         uEmissiveArray,
-                        vec3(khrUv(uvXZ, xform, offset), layer),
+                        khrUv(uvXZ, xform, offset),
+                        layer,
                         khrGrad(ddxXZ, xform),
                         khrGrad(ddyXZ, xform)
                     ).rgb;
@@ -323,9 +338,10 @@ internal object GlesTerrainAndWaterShaders {
                     accum += eXZ * triW.y;
                 }
                 if (triW.x > 0.0) {
-                    vec3 eYZ = textureGrad(
+                    vec3 eYZ = sampleTerrainArray(
                         uEmissiveArray,
-                        vec3(khrUv(uvYZ, xform, offset), layer),
+                        khrUv(uvYZ, xform, offset),
+                        layer,
                         khrGrad(ddxYZ, xform),
                         khrGrad(ddyYZ, xform)
                     ).rgb;
@@ -348,7 +364,7 @@ internal object GlesTerrainAndWaterShaders {
                 vec2 nuv = khrUv(uv, xform, offset);
                 vec2 nddx = khrGrad(ddx, xform);
                 vec2 nddy = khrGrad(ddy, xform);
-                vec3 n = textureGrad(uNormalArray, vec3(nuv, layer), nddx, nddy).rgb * 2.0 - 1.0;
+                vec3 n = sampleTerrainArray(uNormalArray, nuv, layer, nddx, nddy).rgb * 2.0 - 1.0;
                 n.xy *= normalScale;
                 return safeNormalize(n, vec3(0.0, 0.0, 1.0));
             }
@@ -421,7 +437,7 @@ internal object GlesTerrainAndWaterShaders {
                     vec2 mruv = khrUv(uv, mrXform, mrOffset);
                     vec2 mrddx = khrGrad(ddx, mrXform);
                     vec2 mrddy = khrGrad(ddy, mrXform);
-                    vec4 mr = textureGrad(uMrArray, vec3(mruv, layer), mrddx, mrddy);
+                    vec4 mr = sampleTerrainArray(uMrArray, mruv, layer, mrddx, mrddy);
                     roughness = mr.g * roughFactor;
                     metallic = mr.b * metalFactor;
                     packedOcc = mr.r;
@@ -431,7 +447,7 @@ internal object GlesTerrainAndWaterShaders {
                     vec2 occuv = khrUv(uv, occXform, occOffset);
                     vec2 occddx = khrGrad(ddx, occXform);
                     vec2 occddy = khrGrad(ddy, occXform);
-                    float occ = textureGrad(uMrArray, vec3(occuv, layer), occddx, occddy).a;
+                    float occ = sampleTerrainArray(uMrArray, occuv, layer, occddx, occddy).a;
                     ao = mix(1.0, occ, occStrength);
                 } else if (useOcc > 0.5 && useMr > 0.5) {
                     ao = mix(1.0, packedOcc, occStrength);
@@ -900,8 +916,9 @@ internal object GlesTerrainAndWaterShaders {
             if (isEs3) {
                 indentBlock(
                     """
-                    float wx = sin(p.x * 5.2 + uTime * 1.4) * 0.055 + cos(p.y * 4.1 - uTime * 1.1) * 0.045;
-                    float wy = cos(p.y * 5.7 + uTime * 1.2) * 0.055 + sin(p.x * 3.7 + uTime * 0.9) * 0.045;
+                    float turbScale = 1.0 + uTurbulence;
+                    float wx = (sin(p.x * 5.2 + waveTime * 1.4) * 0.055 + cos(p.y * 4.1 - waveTime * 1.1) * 0.045) * turbScale;
+                    float wy = (cos(p.y * 5.7 + waveTime * 1.2) * 0.055 + sin(p.x * 3.7 + waveTime * 0.9) * 0.045) * turbScale;
                     n = normalize(vec3(wx, wy, 1.0));
                     """,
                     "                        ",
@@ -909,8 +926,9 @@ internal object GlesTerrainAndWaterShaders {
             } else {
                 indentBlock(
                     """
-                    float wx = sin(p.x * 5.2 + uTime * 1.4) * 0.055;
-                    float wy = cos(p.y * 5.7 + uTime * 1.2) * 0.055;
+                    float turbScale = 1.0 + uTurbulence;
+                    float wx = sin(p.x * 5.2 + waveTime * 1.4) * 0.055 * turbScale;
+                    float wy = cos(p.y * 5.7 + waveTime * 1.2) * 0.055 * turbScale;
                     n = normalize(vec3(wx, wy, 1.0));
                     """,
                     "                        ",
@@ -918,9 +936,25 @@ internal object GlesTerrainAndWaterShaders {
             }
         val specExpr =
             if (isEs3) {
-                "float spec = pow(max(dot(n, halfVec), 0.0), 96.0) * 0.95;"
+                indentBlock(
+                    """
+                    float waterRough = clamp(uPlanarReflectionParams.x, 0.03137, 1.0);
+                    float specExp = mix(104.0, 8.0, waterRough);
+                    float specStrength = mix(1.0, 0.25, waterRough);
+                    float spec = pow(max(dot(n, halfVec), 0.0), specExp) * specStrength;
+                    """,
+                    "                        ",
+                )
             } else {
-                "float spec = pow(max(dot(n, halfVec), 0.0), 64.0) * 0.85;"
+                indentBlock(
+                    """
+                    float waterRough = clamp(uWaterRoughness, 0.03137, 1.0);
+                    float specExp = mix(68.0, 8.0, waterRough);
+                    float specStrength = mix(0.90, 0.25, waterRough);
+                    float spec = pow(max(dot(n, halfVec), 0.0), specExp) * specStrength;
+                    """,
+                    "                        ",
+                )
             }
         val es3UniformDecls =
             if (isEs3) {
@@ -941,7 +975,7 @@ internal object GlesTerrainAndWaterShaders {
                     "                ",
                 )
             } else {
-                ""
+                "uniform float uWaterRoughness;"
             }
         val displacerHelper =
             indentBlock(
@@ -1055,7 +1089,7 @@ internal object GlesTerrainAndWaterShaders {
                     """
                     vec3 skyLin = (uLinearOutput > 0.5) ? max(uSkyColor, vec3(0.0)) : srgbToLinear(uSkyColor);
                     vec3 sunLin = (uLinearOutput > 0.5) ? max(uSunColor, vec3(0.0)) : srgbToLinear(uSunColor);
-                    vec3 reflDir = reflect(-viewDir, n);
+                    vec3 reflDir = reflect(-viewDir, nRefl);
                     float skyElev = clamp(reflDir.z, 0.0, 1.0);
                     float sunShadow = sampleShadowPcf(vWorldPos, vec3(0.0, 0.0, 1.0), max(lDir.z, 0.0));
                     float sunHalo = pow(max(dot(reflDir, lDir), 0.0), 24.0) * 0.35 * sunShadow;
@@ -1069,7 +1103,7 @@ internal object GlesTerrainAndWaterShaders {
                             highp vec2 planarNdc = planarClip.xy / planarClip.w;
                             highp vec2 planarBaseUv = planarNdc * 0.5 + vec2(0.5);
                             if (planarBaseUv.x >= 0.0 && planarBaseUv.x <= 1.0 && planarBaseUv.y >= 0.0 && planarBaseUv.y <= 1.0) {
-                                vec2 reflUv = clamp(planarBaseUv + (mat3(uViewMatrix) * vec3(n.xy, 0.0)).xy * 0.038, vec2(0.002), vec2(0.998));
+                                vec2 reflUv = clamp(planarBaseUv + (mat3(uViewMatrix) * vec3(nRefl.xy, 0.0)).xy * 0.038, vec2(0.002), vec2(0.998));
                                 float planarLod = clamp(uPlanarReflectionParams.x, 0.0, 1.0) * max(uPlanarReflectionParams.y, 0.0);
                                 vec3 planarRaw = textureLod(uPlanarReflectionMap, reflUv, planarLod).rgb;
                                 vec3 planarLin = (uLinearOutput > 0.5) ? max(planarRaw, vec3(0.0)) : srgbToLinear(planarRaw);
@@ -1124,7 +1158,7 @@ internal object GlesTerrainAndWaterShaders {
                             shoreFade = smoothstep(0.0, 0.75, columnDepth);
                             float foamDepthBand = 1.0 - smoothstep(0.02, max(uPlanarReflectionParams.z, 0.05), columnDepth);
                             if (foamDepthBand > 0.001 && uPlanarReflectionParams.w > 0.001) {
-                                float foamTime = uTime * 0.5;
+                                float foamTime = waveTime * 0.5;
                                 vec2 fUv1 = vWorldPos.xy * 1.15 + uWaveDirs.xy * foamTime * 0.35 + n.xy * 1.4;
                                 vec2 fUv2 = vWorldPos.xy * 2.45 - uWaveDirs.zw * foamTime * 0.48 - n.xy * 0.9;
                                 float ripple1 = sin(fUv1.x * 3.1 + sin(fUv1.y * 2.7)) * 0.5 + 0.5;
@@ -1164,7 +1198,7 @@ internal object GlesTerrainAndWaterShaders {
             } else {
                 indentBlock(
                     """
-                    vec3 reflDir = reflect(-viewDir, n);
+                    vec3 reflDir = reflect(-viewDir, nRefl);
                     float skyElev = clamp(reflDir.z, 0.0, 1.0);
                     float sunHalo = pow(max(dot(reflDir, lDir), 0.0), 20.0) * 0.30;
                     vec3 analyticSky = mix(uSkyColor, uZenithColor, pow(skyElev, 0.55)) + uSunColor * sunHalo;
@@ -1308,6 +1342,9 @@ internal object GlesTerrainAndWaterShaders {
                 uniform vec3 uLightColor;
                 uniform vec2 uFresnelParams;
                 uniform vec4 uWaveDirs;
+                uniform float uDynamicWaves;
+                uniform vec3 uWaveletNormalScale;
+                uniform float uTurbulence;
                 uniform vec4 uUnderwaterParams;
                 uniform vec4 uUnderwaterOptics;
                 uniform float uDisplacerCount;
@@ -1338,16 +1375,17 @@ internal object GlesTerrainAndWaterShaders {
                     if (uUnderwaterParams.x > 0.5) {
                         $underwaterBody
                     } else {
+                        ${d.highp} float waveTime = uTime * uDynamicWaves;
                         ${d.highp} vec2 p = vWorldPos.xy * 0.085;
-                        ${d.highp} vec2 uv1 = p + uWaveDirs.xy * (uTime * 0.08);
-                        ${d.highp} vec2 uv2 = p * 1.45 + uWaveDirs.zw * (uTime * 0.06);
+                        ${d.highp} vec2 uv1 = p + uWaveDirs.xy * (waveTime * 0.08);
+                        ${d.highp} vec2 uv2 = p * 1.45 + uWaveDirs.zw * (waveTime * 0.06);
                         vec3 n;
                         if (uUseNormalMap > 0.5) {
                             ${d.highp} vec2 nuv1 = vec2(uv1.x, mix(uv1.y, 1.0 - uv1.y, uNormalMapFlipY));
                             ${d.highp} vec2 nuv2 = vec2(uv2.x, mix(uv2.y, 1.0 - uv2.y, uNormalMapFlipY));
                             vec3 n1 = ${d.texFn}(uNormalMap, nuv1).xyz * 2.0 - 1.0;
                             vec3 n2 = ${d.texFn}(uNormalMap, nuv2).xyz * 2.0 - 1.0;
-                            n = normalize(vec3((n1.xy + n2.xy) * 0.35, 1.0));
+                            n = normalize(vec3((n1.xy + n2.xy * (1.0 + uTurbulence)) * 0.35, 1.0));
                         } else {
                             $proceduralWaves
                         }
@@ -1364,6 +1402,7 @@ internal object GlesTerrainAndWaterShaders {
                             n = normalize(vec3(n.xy + wakeSlope, n.z));
                         }
                         n = normalize(vec3(n.xy - vWaveSlope, n.z));
+                        vec3 nRefl = normalize(n * max(uWaveletNormalScale, vec3(0.0001)));
                         float ndv = clamp(abs(dot(n, viewDir)), 0.0, 1.0);
                         float fresnel = clamp(uFresnelParams.y + uFresnelParams.x * pow(1.0 - ndv, 4.0), 0.06, 0.95);
                         vec3 halfVec = normalize(lDir + viewDir);

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.gles
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.viewer.world.AntiAliasingMode
@@ -371,25 +372,79 @@ class GlesAntiAliasingPipelineTest {
     }
 
     @Test
-    fun `EGL config policy keeps ES 3_0 single-sample and probes MSAA with fallback on ES 2_0`() {
-        val es3Candidates = GlesEglConfigPolicy.buildConfigCandidates(preferEs3 = true)
-        assertEquals(2, es3Candidates.size)
-        assertTrue(es3Candidates.all { it.msaaSamples == 0 })
+    fun `ES 2_0 window MSAA gate allows MSAA only for MSAA_4X on non-constrained devices without battery saver`() {
+        for (tier in DeviceTier.entries) {
+            for (mode in AntiAliasingMode.entries) {
+                for (batterySaver in listOf(false, true)) {
+                    val expected = mode == AntiAliasingMode.MSAA_4X &&
+                        tier != DeviceTier.CONSTRAINED &&
+                        !batterySaver
+                    assertEquals(
+                        "mode=$mode tier=$tier batterySaver=$batterySaver",
+                        expected,
+                        GlesAntiAliasingPolicy.shouldAllowEs2WindowMsaa(
+                            requestedMode = mode,
+                            deviceTier = tier,
+                            batterySaverEnabled = batterySaver,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `EGL config policy keeps ES 3_0 single-sample and gates ES 2_0 MSAA probing on allowEs2WindowMsaa`() {
+        for (allowMsaa in listOf(false, true)) {
+            val es3Candidates = GlesEglConfigPolicy.buildConfigCandidates(
+                preferEs3 = true,
+                allowEs2WindowMsaa = allowMsaa,
+            )
+            assertEquals(2, es3Candidates.size)
+            assertEquals(listOf(0, 0), es3Candidates.map { it.msaaSamples })
+            assertEquals(listOf(24, 16), es3Candidates.map { it.depthBits })
+            assertTrue(
+                es3Candidates.none { candidate ->
+                    candidate.attribs.any {
+                        it == GlesEglConfigPolicy.EGL_SAMPLE_BUFFERS || it == GlesEglConfigPolicy.EGL_SAMPLES
+                    }
+                },
+            )
+        }
+
+        val es2DefaultCandidates = GlesEglConfigPolicy.buildConfigCandidates(preferEs3 = false)
+        assertEquals(2, es2DefaultCandidates.size)
+        assertEquals(listOf(0, 0), es2DefaultCandidates.map { it.msaaSamples })
+        assertEquals(listOf(24, 16), es2DefaultCandidates.map { it.depthBits })
         assertTrue(
-            es3Candidates.none { candidate ->
+            es2DefaultCandidates.none { candidate ->
                 candidate.attribs.any {
                     it == GlesEglConfigPolicy.EGL_SAMPLE_BUFFERS || it == GlesEglConfigPolicy.EGL_SAMPLES
                 }
             },
         )
 
-        val es2Candidates = GlesEglConfigPolicy.buildConfigCandidates(preferEs3 = false)
-        assertEquals(6, es2Candidates.size)
-        assertEquals(listOf(4, 4, 2, 2, 0, 0), es2Candidates.map { it.msaaSamples })
-        assertTrue(es2Candidates.first().attribs.contains(GlesEglConfigPolicy.EGL_SAMPLE_BUFFERS))
-        assertTrue(es2Candidates.first().attribs.contains(GlesEglConfigPolicy.EGL_SAMPLES))
-        assertFalse(es2Candidates.last().attribs.contains(GlesEglConfigPolicy.EGL_SAMPLE_BUFFERS))
-        assertFalse(es2Candidates.last().attribs.contains(GlesEglConfigPolicy.EGL_SAMPLES))
+        val es2SingleSampleCandidates = GlesEglConfigPolicy.buildConfigCandidates(
+            preferEs3 = false,
+            allowEs2WindowMsaa = false,
+        )
+        assertEquals(es2DefaultCandidates, es2SingleSampleCandidates)
+
+        val es2MsaaCandidates = GlesEglConfigPolicy.buildConfigCandidates(
+            preferEs3 = false,
+            allowEs2WindowMsaa = true,
+        )
+        assertEquals(6, es2MsaaCandidates.size)
+        assertEquals(listOf(4, 4, 2, 2, 0, 0), es2MsaaCandidates.map { it.msaaSamples })
+        assertEquals(listOf(24, 16, 24, 16, 24, 16), es2MsaaCandidates.map { it.depthBits })
+        for (candidate in es2MsaaCandidates.take(4)) {
+            assertTrue(candidate.attribs.contains(GlesEglConfigPolicy.EGL_SAMPLE_BUFFERS))
+            assertTrue(candidate.attribs.contains(GlesEglConfigPolicy.EGL_SAMPLES))
+        }
+        for (candidate in es2MsaaCandidates.drop(4)) {
+            assertFalse(candidate.attribs.contains(GlesEglConfigPolicy.EGL_SAMPLE_BUFFERS))
+            assertFalse(candidate.attribs.contains(GlesEglConfigPolicy.EGL_SAMPLES))
+        }
     }
 
     @Test
@@ -466,5 +521,602 @@ class GlesAntiAliasingPipelineTest {
                 assertFalse(frag.contains("#version 300 es"))
             }
         }
+    }
+
+    @Test
+    fun `ES 2_0 MSAA reconciliation detects mismatches on ES 2_0 only and stabilizes on hardware fallback`() {
+        // ES 3.0 never recreates the EGL context for window MSAA policy changes.
+        for (allowMsaa in listOf(false, true)) {
+            for (samples in listOf(0, 2, 4)) {
+                for (fallback in listOf(false, true)) {
+                    assertFalse(
+                        "ES 3.0 must never rebuild (allow=$allowMsaa samples=$samples fallback=$fallback)",
+                        GlesAntiAliasingPolicy.shouldReinitializeEs2ContextForWindowMsaa(
+                            isEs3 = true,
+                            allowEs2WindowMsaa = allowMsaa,
+                            eglConfigSamples = samples,
+                            es2WindowMsaaHardwareFallback = fallback,
+                        ),
+                    )
+                }
+            }
+        }
+
+        // ES 2.0 mismatch detection when hardware fallback is not active.
+        assertTrue(
+            GlesAntiAliasingPolicy.shouldReinitializeEs2ContextForWindowMsaa(
+                isEs3 = false,
+                allowEs2WindowMsaa = true,
+                eglConfigSamples = 0,
+                es2WindowMsaaHardwareFallback = false,
+            ),
+        )
+        assertFalse(
+            GlesAntiAliasingPolicy.shouldReinitializeEs2ContextForWindowMsaa(
+                isEs3 = false,
+                allowEs2WindowMsaa = true,
+                eglConfigSamples = 4,
+                es2WindowMsaaHardwareFallback = false,
+            ),
+        )
+        assertFalse(
+            GlesAntiAliasingPolicy.shouldReinitializeEs2ContextForWindowMsaa(
+                isEs3 = false,
+                allowEs2WindowMsaa = true,
+                eglConfigSamples = 2,
+                es2WindowMsaaHardwareFallback = false,
+            ),
+        )
+        assertTrue(
+            GlesAntiAliasingPolicy.shouldReinitializeEs2ContextForWindowMsaa(
+                isEs3 = false,
+                allowEs2WindowMsaa = false,
+                eglConfigSamples = 4,
+                es2WindowMsaaHardwareFallback = false,
+            ),
+        )
+        assertTrue(
+            GlesAntiAliasingPolicy.shouldReinitializeEs2ContextForWindowMsaa(
+                isEs3 = false,
+                allowEs2WindowMsaa = false,
+                eglConfigSamples = 2,
+                es2WindowMsaaHardwareFallback = false,
+            ),
+        )
+        assertFalse(
+            GlesAntiAliasingPolicy.shouldReinitializeEs2ContextForWindowMsaa(
+                isEs3 = false,
+                allowEs2WindowMsaa = false,
+                eglConfigSamples = 0,
+                es2WindowMsaaHardwareFallback = false,
+            ),
+        )
+
+        // ES 2.0 driver zero-sample fallback stability: do not loop while MSAA stays requested.
+        assertFalse(
+            GlesAntiAliasingPolicy.shouldReinitializeEs2ContextForWindowMsaa(
+                isEs3 = false,
+                allowEs2WindowMsaa = true,
+                eglConfigSamples = 0,
+                es2WindowMsaaHardwareFallback = true,
+            ),
+        )
+        assertFalse(
+            GlesAntiAliasingPolicy.shouldReinitializeEs2ContextForWindowMsaa(
+                isEs3 = false,
+                allowEs2WindowMsaa = false,
+                eglConfigSamples = 0,
+                es2WindowMsaaHardwareFallback = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `ES 2_0 hardware fallback flag is set only when ES 2_0 MSAA probe falls back below min samples`() {
+        assertFalse(
+            GlesAntiAliasingPolicy.isEs2WindowMsaaHardwareFallback(
+                preferEs3 = true,
+                allowEs2WindowMsaa = true,
+                chosenSamples = 0,
+            ),
+        )
+        assertFalse(
+            GlesAntiAliasingPolicy.isEs2WindowMsaaHardwareFallback(
+                preferEs3 = false,
+                allowEs2WindowMsaa = false,
+                chosenSamples = 0,
+            ),
+        )
+        assertFalse(
+            GlesAntiAliasingPolicy.isEs2WindowMsaaHardwareFallback(
+                preferEs3 = false,
+                allowEs2WindowMsaa = true,
+                chosenSamples = 4,
+            ),
+        )
+        assertFalse(
+            GlesAntiAliasingPolicy.isEs2WindowMsaaHardwareFallback(
+                preferEs3 = false,
+                allowEs2WindowMsaa = true,
+                chosenSamples = 2,
+            ),
+        )
+        assertTrue(
+            GlesAntiAliasingPolicy.isEs2WindowMsaaHardwareFallback(
+                preferEs3 = false,
+                allowEs2WindowMsaa = true,
+                chosenSamples = 0,
+            ),
+        )
+        assertTrue(
+            GlesAntiAliasingPolicy.isEs2WindowMsaaHardwareFallback(
+                preferEs3 = false,
+                allowEs2WindowMsaa = true,
+                chosenSamples = 1,
+            ),
+        )
+    }
+
+    @Test
+    fun `ES 2_0 runtime mode, battery saver, and device tier transitions trigger single controlled rebuilds`() {
+        var eglSamples = 4
+        var hardwareFallback = false
+        var rebuildCount = 0
+
+        fun reconcile(
+            mode: AntiAliasingMode,
+            tier: DeviceTier = DeviceTier.STANDARD,
+            batterySaver: Boolean = false,
+            driverSupportsMsaa: Boolean = true,
+        ): Boolean = GlesAntiAliasingPolicy.reconcileEs2WindowMsaa(
+            isInitialized = true,
+            isEs3 = false,
+            requestedMode = mode,
+            deviceTier = tier,
+            batterySaverEnabled = batterySaver,
+            eglConfigSamples = eglSamples,
+            es2WindowMsaaHardwareFallback = hardwareFallback,
+            onRebuild = { allowMsaa ->
+                rebuildCount++
+                eglSamples = if (allowMsaa && driverSupportsMsaa) 4 else 0
+                hardwareFallback = GlesAntiAliasingPolicy.isEs2WindowMsaaHardwareFallback(
+                    preferEs3 = false,
+                    allowEs2WindowMsaa = allowMsaa,
+                    chosenSamples = eglSamples,
+                )
+            },
+        )
+
+        // Persisted MSAA_4X seeded before initial attach matches 4x config with zero rebuilds.
+        assertFalse(reconcile(mode = AntiAliasingMode.MSAA_4X))
+        assertEquals(0, rebuildCount)
+        assertEquals(
+            GlesEffectiveAntiAliasing.ES2_EGL_MSAA,
+            GlesAntiAliasingPolicy.resolve(
+                requestedMode = AntiAliasingMode.MSAA_4X,
+                isEs3 = false,
+                maxSamples = 0,
+                allowOptionalPost = true,
+                es2EglMsaaSamples = eglSamples,
+            ).effectiveMode,
+        )
+
+        // Toggle MSAA_4X -> NONE triggers exactly one rebuild to 0 samples.
+        assertTrue(reconcile(mode = AntiAliasingMode.NONE))
+        assertEquals(1, rebuildCount)
+        assertEquals(0, eglSamples)
+        assertFalse(reconcile(mode = AntiAliasingMode.NONE))
+        assertEquals(1, rebuildCount)
+        assertEquals(
+            GlesEffectiveAntiAliasing.NONE,
+            GlesAntiAliasingPolicy.resolve(
+                requestedMode = AntiAliasingMode.NONE,
+                isEs3 = false,
+                maxSamples = 0,
+                allowOptionalPost = true,
+                es2EglMsaaSamples = eglSamples,
+            ).effectiveMode,
+        )
+
+        // Toggle NONE -> MSAA_4X triggers exactly one rebuild back to 4x samples.
+        assertTrue(reconcile(mode = AntiAliasingMode.MSAA_4X))
+        assertEquals(2, rebuildCount)
+        assertEquals(4, eglSamples)
+
+        // Enabling Battery Saver tears down 4x MSAA to 0 samples in one rebuild.
+        assertTrue(reconcile(mode = AntiAliasingMode.MSAA_4X, batterySaver = true))
+        assertEquals(3, rebuildCount)
+        assertEquals(0, eglSamples)
+        assertFalse(reconcile(mode = AntiAliasingMode.MSAA_4X, batterySaver = true))
+        assertEquals(3, rebuildCount)
+        assertEquals(
+            GlesEffectiveAntiAliasing.NONE,
+            GlesAntiAliasingPolicy.resolve(
+                requestedMode = AntiAliasingMode.MSAA_4X,
+                isEs3 = false,
+                maxSamples = 0,
+                allowOptionalPost = false,
+                es2EglMsaaSamples = eglSamples,
+            ).effectiveMode,
+        )
+
+        // Disabling Battery Saver restores 4x MSAA in one rebuild.
+        assertTrue(reconcile(mode = AntiAliasingMode.MSAA_4X, batterySaver = false))
+        assertEquals(4, rebuildCount)
+        assertEquals(4, eglSamples)
+
+        // Entering DeviceTier.CONSTRAINED tears down 4x MSAA to 0 samples in one rebuild.
+        assertTrue(reconcile(mode = AntiAliasingMode.MSAA_4X, tier = DeviceTier.CONSTRAINED))
+        assertEquals(5, rebuildCount)
+        assertEquals(0, eglSamples)
+        assertFalse(reconcile(mode = AntiAliasingMode.MSAA_4X, tier = DeviceTier.CONSTRAINED))
+        assertEquals(5, rebuildCount)
+        assertEquals(
+            GlesEffectiveAntiAliasing.NONE,
+            GlesAntiAliasingPolicy.resolve(
+                requestedMode = AntiAliasingMode.MSAA_4X,
+                isEs3 = false,
+                maxSamples = 0,
+                allowOptionalPost = false,
+                es2EglMsaaSamples = eglSamples,
+            ).effectiveMode,
+        )
+
+        // Leaving CONSTRAINED on a driver without ES 2.0 MSAA configs probes once and stabilizes.
+        assertTrue(
+            reconcile(
+                mode = AntiAliasingMode.MSAA_4X,
+                tier = DeviceTier.STANDARD,
+                driverSupportsMsaa = false,
+            ),
+        )
+        assertEquals(6, rebuildCount)
+        assertEquals(0, eglSamples)
+        assertTrue(hardwareFallback)
+        assertFalse(
+            reconcile(
+                mode = AntiAliasingMode.MSAA_4X,
+                tier = DeviceTier.STANDARD,
+                driverSupportsMsaa = false,
+            ),
+        )
+        assertEquals(6, rebuildCount)
+        assertEquals(
+            GlesEffectiveAntiAliasing.NONE,
+            GlesAntiAliasingPolicy.resolve(
+                requestedMode = AntiAliasingMode.MSAA_4X,
+                isEs3 = false,
+                maxSamples = 0,
+                allowOptionalPost = true,
+                es2EglMsaaSamples = eglSamples,
+            ).effectiveMode,
+        )
+    }
+
+    @Test
+    fun `ES 3_0 runtime transitions never trigger EGL context rebuilds`() {
+        var rebuildCount = 0
+        for (mode in AntiAliasingMode.entries) {
+            for (tier in DeviceTier.entries) {
+                for (batterySaver in listOf(false, true)) {
+                    assertFalse(
+                        GlesAntiAliasingPolicy.reconcileEs2WindowMsaa(
+                            isInitialized = true,
+                            isEs3 = true,
+                            requestedMode = mode,
+                            deviceTier = tier,
+                            batterySaverEnabled = batterySaver,
+                            eglConfigSamples = 0,
+                            es2WindowMsaaHardwareFallback = false,
+                            onRebuild = { rebuildCount++ },
+                        ),
+                    )
+                }
+            }
+        }
+        assertEquals(0, rebuildCount)
+    }
+
+    @Test
+    fun `per-format MSAA probe resolves zero float samples on standard ES 3_0 and preserves RGBA8 MSAA`() {
+        val probedFormats = mutableListOf<Int>()
+        val caps = GlesMsaaCapsPolicy.resolveCaps(
+            glMajorVersion = 3,
+            globalMaxSamples = 4,
+            queryFormatMaxSamples = { internalFormat ->
+                probedFormats.add(internalFormat)
+                GlesMsaaCapsPolicy.resolveFormatMaxSamples(
+                    globalMaxSamples = 4,
+                    drainErrors = { true },
+                    queryNumSampleCounts = {
+                        when (internalFormat) {
+                            GlesOffscreenFormatPolicy.GL_RGBA8 -> 2
+                            else -> 0
+                        }
+                    },
+                    querySamples = { bufSize ->
+                        assertEquals(2, bufSize)
+                        intArrayOf(4, 2)
+                    },
+                    getError = { 0 },
+                )
+            },
+        )
+        assertEquals(
+            listOf(
+                GlesOffscreenFormatPolicy.GL_RGBA8,
+                GlesOffscreenFormatPolicy.GL_R11F_G11F_B10F,
+                GlesOffscreenFormatPolicy.GL_RGBA16F,
+            ),
+            probedFormats,
+        )
+        assertEquals(4, caps.maxRgba8Samples)
+        assertEquals(0, caps.maxR11fG11fB10fSamples)
+        assertEquals(0, caps.maxRgba16fSamples)
+        assertEquals(0, caps.maxHdrSamples)
+        assertEquals(4, caps.maxSamplesForFormat(GlesOffscreenFormatPolicy.GL_RGBA8))
+        assertEquals(0, caps.maxSamplesForFormat(GlesOffscreenFormatPolicy.GL_R11F_G11F_B10F))
+        assertEquals(0, caps.maxSamplesForFormat(GlesOffscreenFormatPolicy.GL_RGBA16F))
+    }
+
+    @Test
+    fun `per-format MSAA probe supports HDR float MSAA and clamps to global maxSamples`() {
+        val caps = GlesMsaaCapsPolicy.resolveCaps(
+            glMajorVersion = 3,
+            globalMaxSamples = 4,
+            queryFormatMaxSamples = { internalFormat ->
+                GlesMsaaCapsPolicy.resolveFormatMaxSamples(
+                    globalMaxSamples = 4,
+                    drainErrors = { true },
+                    queryNumSampleCounts = {
+                        when (internalFormat) {
+                            GlesOffscreenFormatPolicy.GL_RGBA8 -> 3
+                            GlesOffscreenFormatPolicy.GL_R11F_G11F_B10F -> 1
+                            GlesOffscreenFormatPolicy.GL_RGBA16F -> 2
+                            else -> 0
+                        }
+                    },
+                    querySamples = {
+                        when (internalFormat) {
+                            GlesOffscreenFormatPolicy.GL_RGBA8 -> intArrayOf(8, 4, 2)
+                            GlesOffscreenFormatPolicy.GL_R11F_G11F_B10F -> intArrayOf(2)
+                            GlesOffscreenFormatPolicy.GL_RGBA16F -> intArrayOf(4, 2)
+                            else -> IntArray(0)
+                        }
+                    },
+                    getError = { 0 },
+                )
+            },
+        )
+        assertEquals(4, caps.maxRgba8Samples)
+        assertEquals(2, caps.maxR11fG11fB10fSamples)
+        assertEquals(4, caps.maxRgba16fSamples)
+        assertEquals(4, caps.maxHdrSamples)
+
+        // ES 2.0 skips glGetInternalformativ probing completely.
+        var es2Queried = false
+        val es2Caps = GlesMsaaCapsPolicy.resolveCaps(
+            glMajorVersion = 2,
+            globalMaxSamples = 4,
+            queryFormatMaxSamples = {
+                es2Queried = true
+                4
+            },
+        )
+        assertFalse(es2Queried)
+        assertEquals(GlesFormatMsaaCaps(), es2Caps)
+    }
+
+    @Test
+    fun `per-format MSAA probe drains GL errors and treats failing formats as zero samples`() {
+        var drainCount = 0
+        var errorOnNumCounts = 0x0500 // GL_INVALID_ENUM
+        val numCountErrorSamples = GlesMsaaCapsPolicy.resolveFormatMaxSamples(
+            globalMaxSamples = 4,
+            drainErrors = {
+                drainCount++
+                true
+            },
+            queryNumSampleCounts = { 2 },
+            querySamples = { intArrayOf(4, 2) },
+            getError = {
+                val err = errorOnNumCounts
+                errorOnNumCounts = 0
+                err
+            },
+        )
+        assertEquals(0, numCountErrorSamples)
+        assertEquals(2, drainCount)
+
+        var samplesDrainCount = 0
+        var callIndex = 0
+        val samplesQueryError = GlesMsaaCapsPolicy.resolveFormatMaxSamples(
+            globalMaxSamples = 4,
+            drainErrors = {
+                samplesDrainCount++
+                true
+            },
+            queryNumSampleCounts = { 2 },
+            querySamples = { intArrayOf(4, 2) },
+            getError = {
+                callIndex++
+                if (callIndex == 2) 0x0502 else 0 // GL_INVALID_OPERATION on GL_SAMPLES
+            },
+        )
+        assertEquals(0, samplesQueryError)
+        assertEquals(2, samplesDrainCount)
+    }
+
+    @Test
+    fun `policy selects FXAA on frame one for unsupported HDR MSAA and recovers RGBA8 MSAA when HDR disables`() {
+        // Frame 1 with HDR active on standard ES 3.0 (RGBA8=4x, HDR float=0x): immediately selects FXAA.
+        val hdrFrameOne = GlesAntiAliasingPolicy.resolve(
+            requestedMode = AntiAliasingMode.MSAA_4X,
+            isEs3 = true,
+            maxSamples = 4,
+            preferHdrColorTarget = true,
+            maxHdrSamples = 0,
+            hdrMsaaUnsupported = false,
+            msaaUnsupported = false,
+        )
+        assertEquals(GlesEffectiveAntiAliasing.FXAA, hdrFrameOne.effectiveMode)
+        assertTrue(hdrFrameOne.useFxaa)
+        assertFalse(hdrFrameOne.useMsaaFbo)
+        assertEquals(0, hdrFrameOne.msaaSamples)
+        assertTrue(hdrFrameOne.requiresOffscreenScene)
+
+        // When HDR is supported at 2x or 4x, HDR frame uses hardware MSAA clamped to maxHdrSamples.
+        val hdrSupported2x = GlesAntiAliasingPolicy.resolve(
+            requestedMode = AntiAliasingMode.MSAA_4X,
+            isEs3 = true,
+            maxSamples = 4,
+            preferHdrColorTarget = true,
+            maxHdrSamples = 2,
+            hdrMsaaUnsupported = false,
+            msaaUnsupported = false,
+        )
+        assertEquals(GlesEffectiveAntiAliasing.MSAA, hdrSupported2x.effectiveMode)
+        assertTrue(hdrSupported2x.useMsaaFbo)
+        assertEquals(2, hdrSupported2x.msaaSamples)
+
+        // Runtime HDR MSAA failure latches hdrMsaaUnsupported: HDR frames fall back to FXAA.
+        val hdrLatched = GlesAntiAliasingPolicy.resolve(
+            requestedMode = AntiAliasingMode.MSAA_4X,
+            isEs3 = true,
+            maxSamples = 4,
+            preferHdrColorTarget = true,
+            maxHdrSamples = 4,
+            hdrMsaaUnsupported = true,
+            msaaUnsupported = false,
+        )
+        assertEquals(GlesEffectiveAntiAliasing.FXAA, hdrLatched.effectiveMode)
+        assertTrue(hdrLatched.useFxaa)
+        assertFalse(hdrLatched.useMsaaFbo)
+
+        // Once HDR post-processing disables, GL_RGBA8 hardware 4x MSAA recovers despite hdrMsaaUnsupported.
+        val sdrRecovered = GlesAntiAliasingPolicy.resolve(
+            requestedMode = AntiAliasingMode.MSAA_4X,
+            isEs3 = true,
+            maxSamples = 4,
+            preferHdrColorTarget = false,
+            maxHdrSamples = 0,
+            hdrMsaaUnsupported = true,
+            msaaUnsupported = false,
+        )
+        assertEquals(GlesEffectiveAntiAliasing.MSAA, sdrRecovered.effectiveMode)
+        assertFalse(sdrRecovered.useFxaa)
+        assertTrue(sdrRecovered.useMsaaFbo)
+        assertEquals(4, sdrRecovered.msaaSamples)
+
+        // Global msaaUnsupported still forces FXAA even on non-HDR GL_RGBA8.
+        val sdrLatched = GlesAntiAliasingPolicy.resolve(
+            requestedMode = AntiAliasingMode.MSAA_4X,
+            isEs3 = true,
+            maxSamples = 4,
+            preferHdrColorTarget = false,
+            maxHdrSamples = 0,
+            hdrMsaaUnsupported = false,
+            msaaUnsupported = true,
+        )
+        assertEquals(GlesEffectiveAntiAliasing.FXAA, sdrLatched.effectiveMode)
+        assertTrue(sdrLatched.useFxaa)
+        assertFalse(sdrLatched.useMsaaFbo)
+    }
+
+    @Test
+    fun `allocation plan scopes hdrMsaaUnsupported to HDR targets and preserves RGBA8 MSAA`() {
+        val hdrPlan = GlesPostBloomPass.resolveAllocationPlan(
+            isEs3 = true,
+            fboBroken = false,
+            sceneWidth = 1080,
+            sceneHeight = 1920,
+            wantOffscreenScene = true,
+            wantBloom = true,
+            wantDofDepth = false,
+            preferHdrColorTarget = true,
+            wantMsaaSamples = 4,
+            msaaUnsupported = false,
+            hdrMsaaUnsupported = true,
+            wantFxaaLdrTarget = true,
+        )
+        assertFalse(hdrPlan.allocateMsaaFbo)
+        assertEquals(0, hdrPlan.msaaSamples)
+        assertTrue(hdrPlan.allocateSceneFbo)
+        assertTrue(hdrPlan.allocateFxaaLdrFbo)
+
+        val sdrPlan = GlesPostBloomPass.resolveAllocationPlan(
+            isEs3 = true,
+            fboBroken = false,
+            sceneWidth = 1080,
+            sceneHeight = 1920,
+            wantOffscreenScene = true,
+            wantBloom = false,
+            wantDofDepth = false,
+            preferHdrColorTarget = false,
+            wantMsaaSamples = 4,
+            msaaUnsupported = false,
+            hdrMsaaUnsupported = true,
+            needSceneResolveTarget = false,
+        )
+        assertTrue(sdrPlan.allocateMsaaFbo)
+        assertEquals(4, sdrPlan.msaaSamples)
+        assertFalse(sdrPlan.allocateSceneFbo)
+    }
+
+    @Test
+    fun `HDR color target candidates prioritize MSAA-capable float format to match sceneMsaaFbo`() {
+        val rgba16fOnlyMsaa = GlesFormatMsaaCaps(
+            maxRgba8Samples = 4,
+            maxR11fG11fB10fSamples = 0,
+            maxRgba16fSamples = 4,
+        )
+        assertEquals(
+            listOf(
+                GlesOffscreenFormatPolicy.SPEC_RGBA16F,
+                GlesOffscreenFormatPolicy.SPEC_R11F_G11F_B10F,
+                GlesOffscreenFormatPolicy.SPEC_RGBA8,
+            ),
+            GlesOffscreenFormatPolicy.colorTargetCandidates(
+                isEs3 = true,
+                requireHdr = true,
+                wantMsaaSamples = 4,
+                msaaFormatCaps = rgba16fOnlyMsaa,
+            ),
+        )
+
+        // When MSAA is not requested, standard bandwidth-saving R11F_G11F_B10F preference is preserved.
+        assertEquals(
+            listOf(
+                GlesOffscreenFormatPolicy.SPEC_R11F_G11F_B10F,
+                GlesOffscreenFormatPolicy.SPEC_RGBA16F,
+                GlesOffscreenFormatPolicy.SPEC_RGBA8,
+            ),
+            GlesOffscreenFormatPolicy.colorTargetCandidates(
+                isEs3 = true,
+                requireHdr = true,
+                wantMsaaSamples = 0,
+                msaaFormatCaps = rgba16fOnlyMsaa,
+            ),
+        )
+
+        // When both HDR formats support 4x MSAA, R11F_G11F_B10F stays first.
+        val bothHdrMsaa = GlesFormatMsaaCaps(
+            maxRgba8Samples = 4,
+            maxR11fG11fB10fSamples = 4,
+            maxRgba16fSamples = 4,
+        )
+        assertEquals(
+            listOf(
+                GlesOffscreenFormatPolicy.SPEC_R11F_G11F_B10F,
+                GlesOffscreenFormatPolicy.SPEC_RGBA16F,
+                GlesOffscreenFormatPolicy.SPEC_RGBA8,
+            ),
+            GlesOffscreenFormatPolicy.colorTargetCandidates(
+                isEs3 = true,
+                requireHdr = true,
+                wantMsaaSamples = 4,
+                msaaFormatCaps = bothHdrMsaa,
+            ),
+        )
     }
 }

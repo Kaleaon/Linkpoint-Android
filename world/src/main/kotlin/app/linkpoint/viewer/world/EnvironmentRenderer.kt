@@ -724,6 +724,7 @@ class EnvironmentRenderer(
         camera: FloatArray,
         timeSeconds: Float,
         lighting: Lighting,
+        cloudsPaused: Boolean = false,
     ): Boolean {
         if (!frameState.hasSample) return false
         lastRegionWaterHeight = waterHeight
@@ -756,6 +757,7 @@ class EnvironmentRenderer(
                 lighting.fogDensity = modifiedFogDensity
                 lighting.waterHeight = resolvedWaterHeight
             },
+            cloudsPaused = cloudsPaused,
         )
     }
 
@@ -800,7 +802,15 @@ class EnvironmentRenderer(
     }
 
     /** Apply a new environment sample. [waterHeight] is the region's water level, [camera] the eye position. */
-    fun update(s: EnvSample, waterHeight: Float, camera: FloatArray, timeSeconds: Float, pixelAngle: Float, lighting: Lighting) {
+    fun update(
+        s: EnvSample,
+        waterHeight: Float,
+        camera: FloatArray,
+        timeSeconds: Float,
+        pixelAngle: Float,
+        lighting: Lighting,
+        cloudsPaused: Boolean = false,
+    ) {
         setAtmosphereUniforms(skyMi, s)
         val sky = s.sky
         val st = s.state
@@ -848,6 +858,7 @@ class EnvironmentRenderer(
             onUpdateCloudScroll = { x, y, z ->
                 cloudMi.setParameter("uCloudPosDensity1", x, y, z)
             },
+            cloudsPaused = cloudsPaused,
         )
         val d2 = f3(c.cloudPosDensity2)
         cloudMi.setParameter("uCloudPosDensity2", d2[0], d2[1], d2[2])

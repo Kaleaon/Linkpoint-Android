@@ -510,6 +510,12 @@ data class FramePerformanceTelemetry(
     val drawCalls: Int = 0,
     val triangleCount: Int = 0,
     val kTris: Float = triangleCount / 1000f,
+    val mainPassDrawCalls: Int = drawCalls.coerceAtLeast(0),
+    val mainPassTriangleCount: Int = triangleCount.coerceAtLeast(0),
+    val offscreenDrawCalls: Int = 0,
+    val offscreenTriangleCount: Int = 0,
+    /** Explicit draw-load measurement scope (e.g., `culled_exact` for GLES, `culled_cpu_estimate` for Filament). */
+    val drawTelemetryScope: String? = null,
     val textureMemoryMb: Int = 0,
     val geometryMemoryMb: Int = 0,
     val shadowBufferMemoryMb: Int = 0,
@@ -541,6 +547,8 @@ data class FramePerformanceTelemetry(
         const val GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME: String = "filament_swapchain_completion_wall_time"
         const val GPU_SOURCE_FILAMENT_SWAP_PHASE_WALL_FALLBACK: String = "filament_swap_phase_wall_fallback"
         const val GPU_SOURCE_GLES_EXT_TIMER_QUERY_GPU_ELAPSED: String = "gles_ext_timer_query_gpu_elapsed"
+        const val DRAW_SCOPE_CULLED_EXACT: String = "culled_exact"
+        const val DRAW_SCOPE_CULLED_CPU_ESTIMATE: String = "culled_cpu_estimate"
     }
 }
 
@@ -670,6 +678,10 @@ data class AssetFetcherTelemetry(
     val httpFetchLastMs: Float = 0f,
     val httpBytesIn: Long = 0L,
     val httpInKbps: Float = 0f,
+    val rangeRequests: Long = 0L,
+    val partialCacheHits: Long = 0L,
+    val continuationFetches: Long = 0L,
+    val fullBodyFallbacks: Long = 0L,
 ) {
     /** Fraction of lookups resolved from in-memory cache in `[0f, 1f]`, or `null` when unmeasured. */
     val ramHitRate: Float?

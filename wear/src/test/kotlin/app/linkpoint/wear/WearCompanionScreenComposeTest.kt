@@ -6,26 +6,42 @@ import android.os.Bundle
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.core.text.BidiFormatter
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.wear.WearCameraCaptureState
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearCommand
+import app.linkpoint.core.wear.WearGestureItem
+import app.linkpoint.core.wear.WearGesturesSnapshot
 import app.linkpoint.core.wear.WearImPreview
 import app.linkpoint.core.wear.WearImUnreadSnapshot
+import app.linkpoint.core.wear.WearLocalChatMessage
+import app.linkpoint.core.wear.WearLocalChatSnapshot
+import app.linkpoint.core.wear.WearLocalChatType
 import app.linkpoint.core.wear.WearNearbyAvatar
 import app.linkpoint.core.wear.WearOfferKind
 import app.linkpoint.core.wear.WearOffersSnapshot
@@ -42,7 +58,9 @@ import app.linkpoint.wear.ui.WearCompanionScreen
 import app.linkpoint.wear.ui.WearCompanionTestTags
 import app.linkpoint.wear.ui.WearDestination
 import app.linkpoint.wear.ui.buildImReplyRemoteInputIntent
+import app.linkpoint.wear.ui.buildLocalChatRemoteInputIntent
 import app.linkpoint.wear.ui.extractImReplyText
+import app.linkpoint.wear.ui.extractLocalChatText
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -51,9 +69,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WearCompanionScreenComposeTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -316,7 +336,9 @@ class WearCompanionScreenComposeTest {
             updatedAtMs = 6_000L,
         )
 
+        var backDispatcher: OnBackPressedDispatcher? = null
         composeRule.setContent {
+            backDispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             WearCompanionScreen(
                 snapshot = snapshot,
                 nearbyRadar = radar,
@@ -335,14 +357,49 @@ class WearCompanionScreenComposeTest {
         composeRule.onNodeWithText("Alice Resident").assertIsDisplayed()
         composeRule.onNodeWithText("5 m").assertIsDisplayed()
 
-        composeRule.onNode(hasScrollAction())
-            .performScrollToNode(hasTestTag(WearCompanionTestTags.BACK_CHIP))
-        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).performClick()
+        composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(WearCompanionTestTags.CONTROLS_LIST).assertIsDisplayed()
         composeRule.onNode(hasScrollAction())
             .performScrollToNode(hasTestTag(WearCompanionTestTags.REGION_CARD))
         composeRule.onNodeWithTag(WearCompanionTestTags.REGION_CARD).assertIsDisplayed()
+    }
+
+    @Test
+    fun `radar renders hidden distance fallback and distinct rows for redacted avatars`() {
+        val snapshot = WearPresenceSnapshot(
+            connected = true,
+            regionName = null,
+            onlineFriendsCount = 0,
+        )
+        val radar = WearRadarSnapshot(
+            connected = true,
+            avatars = listOf(
+                WearNearbyAvatar(id = "redacted-avatar-1", displayName = "Resident", distanceMeters = null),
+                WearNearbyAvatar(id = "redacted-avatar-2", displayName = "Resident", distanceMeters = null),
+            ),
+            totalCount = 2,
+            updatedAtMs = 7_000L,
+        )
+
+        composeRule.setContent {
+            WearCompanionScreen(
+                snapshot = snapshot,
+                nearbyRadar = radar,
+                initialDestination = WearDestination.RADAR,
+                onCommand = { WearCommandResult.Sent },
+            )
+        }
+
+        composeRule.onNodeWithTag(WearCompanionTestTags.RADAR_LIST).assertIsDisplayed()
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag("${WearCompanionTestTags.RADAR_ITEM_PREFIX}redacted-avatar-1"))
+        composeRule.onNodeWithTag("${WearCompanionTestTags.RADAR_ITEM_PREFIX}redacted-avatar-1").assertIsDisplayed()
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag("${WearCompanionTestTags.RADAR_ITEM_PREFIX}redacted-avatar-2"))
+        composeRule.onNodeWithTag("${WearCompanionTestTags.RADAR_ITEM_PREFIX}redacted-avatar-2").assertIsDisplayed()
+        assertEquals(2, composeRule.onAllNodes(hasText("—")).fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodes(hasText(" m", substring = true)).fetchSemanticsNodes().size)
     }
 
     @Test
@@ -539,7 +596,7 @@ class WearCompanionScreenComposeTest {
 
         // Accepting a Lure opens confirmation dialog before sending RespondToOffer.
         composeRule.onNode(hasScrollAction())
-            .performScrollToNode(hasTestTag("${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}$lureId"))
+            .performScrollToKey("offer_actions_$lureId")
         composeRule.onNodeWithTag("${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}$lureId").performClick()
         assertTrue(commands.isEmpty())
         composeRule.onNodeWithTag(WearCompanionTestTags.OFFER_CONFIRM_DIALOG).assertIsDisplayed()
@@ -549,7 +606,7 @@ class WearCompanionScreenComposeTest {
 
         // Accepting a paid Group Invitation opens confirmation dialog showing fee before sending.
         composeRule.onNode(hasScrollAction())
-            .performScrollToNode(hasTestTag("${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}$paidGroupId"))
+            .performScrollToKey("offer_actions_$paidGroupId")
         composeRule.onNodeWithTag("${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}$paidGroupId").performClick()
         assertEquals(1, commands.size)
         composeRule.onNodeWithTag(WearCompanionTestTags.OFFER_CONFIRM_DIALOG).assertIsDisplayed()
@@ -558,7 +615,7 @@ class WearCompanionScreenComposeTest {
 
         // Declining an inventory offer dispatches directly without confirmation dialog.
         composeRule.onNode(hasScrollAction())
-            .performScrollToNode(hasTestTag("${WearCompanionTestTags.OFFER_DECLINE_PREFIX}$invId"))
+            .performScrollToKey("offer_actions_$invId")
         composeRule.onNodeWithTag("${WearCompanionTestTags.OFFER_DECLINE_PREFIX}$invId").performClick()
         composeRule.waitForIdle()
         assertEquals(WearCommand.RespondToOffer(offerId = invId, accept = false), commands.last())
@@ -641,7 +698,7 @@ class WearCompanionScreenComposeTest {
         composeRule.onNodeWithTag(WearCompanionTestTags.OFFERS_OFFLINE_TEXT).assertIsDisplayed()
 
         composeRule.onNode(hasScrollAction())
-            .performScrollToNode(hasTestTag("${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}$offerId"))
+            .performScrollToKey("offer_actions_$offerId")
         composeRule.onNodeWithTag("${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}$offerId").assertIsNotEnabled()
         composeRule.onNodeWithTag("${WearCompanionTestTags.OFFER_DECLINE_PREFIX}$offerId").assertIsNotEnabled()
     }
@@ -842,7 +899,7 @@ class WearCompanionScreenComposeTest {
         }
 
         composeRule.onNode(hasScrollAction())
-            .performScrollToNode(hasTestTag("${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}$lureId"))
+            .performScrollToKey("offer_actions_$lureId")
         composeRule.onNodeWithTag("${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}$lureId").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(WearCompanionTestTags.OFFER_CONFIRM_DIALOG).assertIsDisplayed()
@@ -877,7 +934,9 @@ class WearCompanionScreenComposeTest {
             updatedAtMs = 5_000L,
         )
 
+        var backDispatcher: OnBackPressedDispatcher? = null
         restorationTester.setContent {
+            backDispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             WearCompanionScreen(
                 snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern", unreadImCount = 2),
                 unreadIms = unreadIms,
@@ -906,17 +965,13 @@ class WearCompanionScreenComposeTest {
             .performScrollToNode(hasTestTag(WearCompanionTestTags.IM_DICTATE_CHIP))
         composeRule.onNodeWithTag(WearCompanionTestTags.IM_DICTATE_CHIP).assertIsDisplayed()
 
-        // BACK_CHIP pops back to IM list, then back to OVERVIEW.
-        composeRule.onNode(hasScrollAction())
-            .performScrollToNode(hasTestTag(WearCompanionTestTags.BACK_CHIP))
-        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).performClick()
+        // System back / swipe-to-dismiss pops back to IM list, then back to OVERVIEW.
+        composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
         composeRule.waitForIdle()
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(threadTag))
         composeRule.onNodeWithTag(threadTag).assertIsDisplayed()
 
-        composeRule.onNode(hasScrollAction())
-            .performScrollToNode(hasTestTag(WearCompanionTestTags.BACK_CHIP))
-        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).performClick()
+        composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(WearCompanionTestTags.CONTROLS_LIST).assertIsDisplayed()
     }
@@ -924,8 +979,10 @@ class WearCompanionScreenComposeTest {
     @Test
     fun `initialDestination does not re-navigate after returning to overview and restoring state`() {
         val restorationTester = StateRestorationTester(composeRule)
+        var backDispatcher: OnBackPressedDispatcher? = null
 
         restorationTester.setContent {
+            backDispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             WearCompanionScreen(
                 snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern"),
                 initialDestination = WearDestination.ROUTINES,
@@ -934,14 +991,360 @@ class WearCompanionScreenComposeTest {
         }
 
         composeRule.onNodeWithTag(WearCompanionTestTags.ROUTINES_LIST).assertIsDisplayed()
-        composeRule.onNode(hasScrollAction())
-            .performScrollToNode(hasTestTag(WearCompanionTestTags.BACK_CHIP))
-        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).performClick()
+        composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(WearCompanionTestTags.CONTROLS_LIST).assertIsDisplayed()
 
         restorationTester.emulateSavedInstanceStateRestore()
 
         composeRule.onNodeWithTag(WearCompanionTestTags.CONTROLS_LIST).assertIsDisplayed()
+    }
+
+    @Test
+    fun `local chat screen renders nearby feed, toggles say or whisper, sends quick reply, and opens emotes`() {
+        val commands = mutableListOf<WearCommand>()
+        val localChat = WearLocalChatSnapshot(
+            connected = true,
+            messages = listOf(
+                WearLocalChatMessage(
+                    id = 1L,
+                    senderName = "Maya Chen",
+                    text = "Meet by the pier!",
+                    timestampMs = 2_000L,
+                    chatType = WearLocalChatType.SAY,
+                ),
+                WearLocalChatMessage(
+                    id = 2L,
+                    senderName = "Liam Vance",
+                    text = "psst secret",
+                    timestampMs = 1_000L,
+                    chatType = WearLocalChatType.WHISPER,
+                ),
+            ),
+            updatedAtMs = 2_000L,
+        )
+
+        composeRule.setContent {
+            WearCompanionScreen(
+                snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern"),
+                localChat = localChat,
+                onCommand = { command ->
+                    commands += command
+                    WearCommandResult.Sent
+                },
+            )
+        }
+
+        // Navigate from Overview to Local Chat.
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.NAV_LOCAL_CHAT_CHIP))
+        composeRule.onNodeWithTag(WearCompanionTestTags.NAV_LOCAL_CHAT_CHIP).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(WearCompanionTestTags.LOCAL_CHAT_LIST).assertIsDisplayed()
+
+        // Toggle Say -> Whisper mode.
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.LOCAL_CHAT_MODE_CHIP))
+        composeRule.onNodeWithText("Mode: Say").assertIsDisplayed()
+        composeRule.onNodeWithTag(WearCompanionTestTags.LOCAL_CHAT_MODE_CHIP).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Mode: Whisper").assertIsDisplayed()
+
+        // Nearby message is rendered.
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag("${WearCompanionTestTags.LOCAL_CHAT_MESSAGE_PREFIX}1"))
+        composeRule.onNodeWithText("Meet by the pier!").assertIsDisplayed()
+
+        // Quick reply sends SendLocalChat with current WHISPER mode.
+        val quickTag = "${WearCompanionTestTags.LOCAL_CHAT_QUICK_PREFIX}0"
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(quickTag))
+        composeRule.onNodeWithTag(quickTag).performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            WearCommand.SendLocalChat(message = "Hi everyone!", chatType = WearLocalChatType.WHISPER),
+            commands.last(),
+        )
+
+        // Emotes pill navigates to Emotes screen.
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.LOCAL_CHAT_EMOTES_CHIP))
+        composeRule.onNodeWithTag(WearCompanionTestTags.LOCAL_CHAT_EMOTES_CHIP).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(WearCompanionTestTags.EMOTES_LIST).assertIsDisplayed()
+
+        // Verify RemoteInput intent helper for Local Chat.
+        val intent = buildLocalChatRemoteInputIntent("Say in local chat")
+        assertEquals("android.support.wearable.input.action.REMOTE_INPUT", intent.action)
+        val resultIntent = Intent()
+        val bundle = Bundle().apply { putCharSequence("linkpoint_wear_local_chat", "Hello everyone!") }
+        RemoteInput.addResultsToIntent(
+            arrayOf(RemoteInput.Builder("linkpoint_wear_local_chat").build()),
+            resultIntent,
+            bundle,
+        )
+        assertEquals("Hello everyone!", extractLocalChatText(resultIntent))
+    }
+
+    @Test
+    fun `emotes screen triggers synced gesture, built-in slash-me emote, and toggles off-wrist away`() {
+        val commands = mutableListOf<WearCommand>()
+        val toggleValues = mutableListOf<Boolean>()
+        val gestureId = "12345678-1234-1234-1234-1234567890ab"
+        val gestures = WearGesturesSnapshot(
+            connected = true,
+            gestures = listOf(
+                WearGestureItem(itemId = gestureId, name = "Applause", trigger = "/clap"),
+            ),
+        )
+
+        composeRule.setContent {
+            WearCompanionScreen(
+                snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern"),
+                activeGestures = gestures,
+                offWristAwayEnabled = false,
+                offWristSensorAvailable = true,
+                onToggleOffWristAway = { toggleValues += it },
+                initialDestination = WearDestination.EMOTES,
+                onCommand = { command ->
+                    commands += command
+                    WearCommandResult.Sent
+                },
+            )
+        }
+
+        // Synced gesture dispatches TriggerGesture.
+        val gestureTag = "${WearCompanionTestTags.EMOTE_GESTURE_PREFIX}$gestureId"
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(gestureTag))
+        composeRule.onNodeWithTag(gestureTag).performClick()
+        composeRule.waitForIdle()
+        assertEquals(WearCommand.TriggerGesture(itemId = gestureId), commands.last())
+
+        // Built-in /me emote dispatches SendLocalChat.
+        val builtinTag = "${WearCompanionTestTags.EMOTE_BUILTIN_PREFIX}wave"
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(builtinTag))
+        composeRule.onNodeWithTag(builtinTag).performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            WearCommand.SendLocalChat(message = "/me waves", chatType = WearLocalChatType.SAY),
+            commands.last(),
+        )
+
+        // Off-wrist Away pill toggles state.
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.EMOTES_AUTO_AWAY_PILL))
+        composeRule.onNodeWithTag(WearCompanionTestTags.EMOTES_AUTO_AWAY_PILL)
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(true), toggleValues)
+    }
+
+    @Test
+    fun `overview disables off-wrist away chip when hardware sensor is unavailable`() {
+        composeRule.setContent {
+            WearCompanionScreen(
+                snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern"),
+                offWristAwayEnabled = false,
+                offWristSensorAvailable = false,
+                onCommand = { WearCommandResult.Sent },
+            )
+        }
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.OFF_WRIST_AWAY_CHIP))
+        composeRule.onNodeWithTag(WearCompanionTestTags.OFF_WRIST_AWAY_CHIP)
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+    }
+
+    @Test
+    fun `round 227dp offers screen places accept and decline side by side with 48dp touch targets at default scale`() {
+        val offers = WearOffersSnapshot(
+            connected = true,
+            offers = listOf(
+                WearPendingOfferItem(
+                    id = "offer-round-geo",
+                    kind = WearOfferKind.LURE,
+                    fromName = "Alice Resident",
+                    messagePreview = "Join me at Ahern",
+                ),
+            ),
+            totalCount = 1,
+        )
+
+        composeRule.setContent {
+            WearCompanionScreen(
+                snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern"),
+                pendingOffers = offers,
+                initialDestination = WearDestination.OFFERS,
+                onCommand = { WearCommandResult.Sent },
+            )
+        }
+
+        val acceptTag = "${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}offer-round-geo"
+        val declineTag = "${WearCompanionTestTags.OFFER_DECLINE_PREFIX}offer-round-geo"
+        composeRule.onNode(hasScrollAction()).performScrollToKey("offer_actions_offer-round-geo")
+
+        val acceptNode = composeRule.onNodeWithTag(acceptTag).assertIsDisplayed()
+        val declineNode = composeRule.onNodeWithTag(declineTag).assertIsDisplayed()
+        val acceptBounds = acceptNode.getUnclippedBoundsInRoot()
+        val declineBounds = declineNode.getUnclippedBoundsInRoot()
+
+        assertWearBoundsWithinViewportWidth(acceptBounds, maxViewportWidthDp = 227f, label = "round accept")
+        assertWearBoundsWithinViewportWidth(declineBounds, maxViewportWidthDp = 227f, label = "round decline")
+        assertWearMinimumTouchTarget(acceptNode, label = "round accept")
+        assertWearMinimumTouchTarget(declineNode, label = "round decline")
+        assertWearBoundsNoOverlap(acceptBounds, declineBounds, firstLabel = "round accept", secondLabel = "round decline")
+        assertTrue(
+            "Expected side-by-side layout at default font scale on 227dp round viewport, " +
+                "but accept=$acceptBounds decline=$declineBounds",
+            declineBounds.left >= acceptBounds.right - 0.5.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w210dp-h210dp-notround")
+    fun `square 210dp offers screen renders side by side at default scale without overlap or clipping`() {
+        val offers = WearOffersSnapshot(
+            connected = true,
+            offers = listOf(
+                WearPendingOfferItem(
+                    id = "offer-square-default",
+                    kind = WearOfferKind.FRIEND,
+                    fromName = "Bob Builder",
+                    messagePreview = "Friend request",
+                ),
+            ),
+            totalCount = 1,
+        )
+
+        composeRule.setContent {
+            WearCompanionScreen(
+                snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern"),
+                pendingOffers = offers,
+                initialDestination = WearDestination.OFFERS,
+                onCommand = { WearCommandResult.Sent },
+            )
+        }
+
+        val acceptTag = "${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}offer-square-default"
+        val declineTag = "${WearCompanionTestTags.OFFER_DECLINE_PREFIX}offer-square-default"
+        composeRule.onNode(hasScrollAction()).performScrollToKey("offer_actions_offer-square-default")
+
+        val acceptNode = composeRule.onNodeWithTag(acceptTag).assertIsDisplayed()
+        val declineNode = composeRule.onNodeWithTag(declineTag).assertIsDisplayed()
+        val acceptBounds = acceptNode.getUnclippedBoundsInRoot()
+        val declineBounds = declineNode.getUnclippedBoundsInRoot()
+
+        assertWearBoundsWithinViewportWidth(acceptBounds, maxViewportWidthDp = 210f, label = "square accept")
+        assertWearBoundsWithinViewportWidth(declineBounds, maxViewportWidthDp = 210f, label = "square decline")
+        assertWearMinimumTouchTarget(acceptNode, label = "square accept")
+        assertWearMinimumTouchTarget(declineNode, label = "square decline")
+        assertWearBoundsNoOverlap(acceptBounds, declineBounds, firstLabel = "square accept", secondLabel = "square decline")
+        assertTrue(
+            "Expected side-by-side layout at default font scale on 210dp square viewport, " +
+                "but accept=$acceptBounds decline=$declineBounds",
+            declineBounds.left >= acceptBounds.right - 0.5.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w210dp-h210dp-notround")
+    fun `square 210dp offers screen stacks accept and decline vertically at 200 percent font scale`() {
+        val offers = WearOffersSnapshot(
+            connected = true,
+            offers = listOf(
+                WearPendingOfferItem(
+                    id = "offer-square-2x",
+                    kind = WearOfferKind.GROUP_INVITE,
+                    fromName = "Second Life Builders Guild",
+                    messagePreview = "Join our community",
+                    membershipFee = 50,
+                ),
+            ),
+            totalCount = 1,
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                WearCompanionScreen(
+                    snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern"),
+                    pendingOffers = offers,
+                    initialDestination = WearDestination.OFFERS,
+                    onCommand = { WearCommandResult.Sent },
+                )
+            }
+        }
+
+        val acceptTag = "${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}offer-square-2x"
+        val declineTag = "${WearCompanionTestTags.OFFER_DECLINE_PREFIX}offer-square-2x"
+        composeRule.onNode(hasScrollAction()).performScrollToKey("offer_actions_offer-square-2x")
+
+        val acceptNode = composeRule.onNodeWithTag(acceptTag).assertIsDisplayed()
+        val declineNode = composeRule.onNodeWithTag(declineTag).assertIsDisplayed()
+        val acceptBounds = acceptNode.getUnclippedBoundsInRoot()
+        val declineBounds = declineNode.getUnclippedBoundsInRoot()
+
+        assertWearBoundsWithinViewportWidth(acceptBounds, maxViewportWidthDp = 210f, label = "square 2x accept")
+        assertWearBoundsWithinViewportWidth(declineBounds, maxViewportWidthDp = 210f, label = "square 2x decline")
+        assertWearMinimumTouchTarget(acceptNode, label = "square 2x accept")
+        assertWearMinimumTouchTarget(declineNode, label = "square 2x decline")
+        assertWearBoundsNoOverlap(acceptBounds, declineBounds, firstLabel = "square 2x accept", secondLabel = "square 2x decline")
+        assertTrue(
+            "Expected vertical stacking at fontScale = 2.0f on 210dp square viewport, " +
+                "but accept=$acceptBounds decline=$declineBounds",
+            declineBounds.top >= acceptBounds.bottom - 0.5.dp,
+        )
+    }
+
+    private fun assertWearBoundsWithinViewportWidth(
+        bounds: DpRect,
+        maxViewportWidthDp: Float,
+        label: String,
+    ) {
+        assertTrue(
+            "Expected $label left (${bounds.left}) >= 0.dp",
+            bounds.left >= (-0.5).dp,
+        )
+        assertTrue(
+            "Expected $label right (${bounds.right}) <= $maxViewportWidthDp.dp",
+            bounds.right <= (maxViewportWidthDp + 0.5f).dp,
+        )
+    }
+
+    private fun assertWearMinimumTouchTarget(
+        node: SemanticsNodeInteraction,
+        label: String,
+    ) {
+        val semanticsNode = node.fetchSemanticsNode()
+        val touchBoundsPx = semanticsNode.touchBoundsInRoot
+        val density = semanticsNode.layoutInfo.density
+        val touchHeight = with(density) { touchBoundsPx.height.toDp() }
+        val touchWidth = with(density) { touchBoundsPx.width.toDp() }
+        assertTrue(
+            "Expected $label touch target height ($touchHeight) >= 48.dp",
+            touchHeight >= 47.5.dp,
+        )
+        assertTrue(
+            "Expected $label touch target width ($touchWidth) >= 48.dp",
+            touchWidth >= 47.5.dp,
+        )
+    }
+
+    private fun assertWearBoundsNoOverlap(
+        first: DpRect,
+        second: DpRect,
+        firstLabel: String,
+        secondLabel: String,
+    ) {
+        val horizontalOverlap = first.left < second.right - 0.5.dp && second.left < first.right - 0.5.dp
+        val verticalOverlap = first.top < second.bottom - 0.5.dp && second.top < first.bottom - 0.5.dp
+        assertTrue(
+            "Expected $firstLabel ($first) and $secondLabel ($second) not to overlap",
+            !(horizontalOverlap && verticalOverlap),
+        )
     }
 }

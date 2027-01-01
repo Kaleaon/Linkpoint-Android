@@ -205,6 +205,13 @@ private fun StudioPlanCompatibilityWarning.toSpec(): LocalizedPluralSpec = when 
             affectedPrimCount,
             listOf(affectedPrimCount),
         )
+
+    StudioPlanCompatibilityWarningKind.FOLIAGE_UNSUPPORTED_PROPERTIES ->
+        LocalizedPluralSpec(
+            UiComponentsR.plurals.world_build_rez_studio_plan_compat_foliage_unsupported_props,
+            affectedPrimCount,
+            listOf(affectedPrimCount),
+        )
 }
 
 fun StudioPlanCompatibilityWarning.formatLocalized(context: Context): String = toSpec().resolve(context)

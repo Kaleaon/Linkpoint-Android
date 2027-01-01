@@ -34,6 +34,49 @@ interface VisualSnapshotSuiteSpec {
             VisualSnapshotTestSupport.invariantConfigNameForSnapshot(it)
         }
 
+    /**
+     * Snapshot filenames in this suite that explicitly enforce
+     * [VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS] (0.2% perceptual diff threshold),
+     * including sub-1440dp desktop workspace/floater captures.
+     */
+    val strictDesktopSnapshotFileNames: Set<String>
+        get() = emptySet()
+
+    /**
+     * Returns [VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS] if [fileName] is registered in
+     * [strictDesktopSnapshotFileNames], or `null` to defer to viewport-width defaults.
+     */
+    fun strictDesktopRoborazziOptionsOrNull(fileName: String): RoborazziOptions? = if (fileName in strictDesktopSnapshotFileNames) {
+        VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS
+    } else {
+        null
+    }
+
+    /**
+     * Resolves the effective [RoborazziOptions.CompareOptions] for [fileName] at [viewportWidthDp],
+     * applying [VisualSnapshotTestSupport.DESKTOP_COMPARE_OPTIONS] for any snapshot in
+     * [strictDesktopSnapshotFileNames] or any viewport `>= 1440dp` wide.
+     */
+    fun compareOptionsForSnapshot(
+        fileName: String,
+        viewportWidthDp: Float = 0f,
+    ): RoborazziOptions.CompareOptions = if (fileName in strictDesktopSnapshotFileNames) {
+        VisualSnapshotTestSupport.DESKTOP_COMPARE_OPTIONS
+    } else {
+        VisualSnapshotTestSupport.defaultCompareOptionsForViewport(viewportWidthDp)
+    }
+
+    /**
+     * Resolves the effective [RoborazziOptions] for [fileName] at [viewportWidthDp], applying
+     * [VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS] for any snapshot in
+     * [strictDesktopSnapshotFileNames] or any viewport `>= 1440dp` wide.
+     */
+    fun roborazziOptionsForSnapshot(
+        fileName: String,
+        viewportWidthDp: Float = 0f,
+    ): RoborazziOptions = strictDesktopRoborazziOptionsOrNull(fileName)
+        ?: VisualSnapshotTestSupport.defaultSnapshotOptionsForViewport(viewportWidthDp)
+
     /** Returns true if [fileName] belongs to this suite's filename namespace. */
     fun ownsSnapshotFile(fileName: String): Boolean = fileName in expectedSnapshotFileNames
 }
@@ -113,6 +156,35 @@ object VisualSnapshotTestSupport {
     const val DESKTOP_SNAPSHOT_MIN_WIDTH_DP: Float = 1440f
     const val DEFAULT_CHANGE_THRESHOLD: Float = 0.01f
     const val DESKTOP_CHANGE_THRESHOLD: Float = 0.002f
+    const val ROBORAZZI_RECORD_SYSTEM_PROPERTY: String = "roborazzi.test.record"
+
+    fun isRoborazziRecordMode(): Boolean = System.getProperty(ROBORAZZI_RECORD_SYSTEM_PROPERTY).equals("true", ignoreCase = true)
+
+    /**
+     * Enforces [evaluation] during normal/verify runs, or logs a warning to `System.err` when
+     * Roborazzi is running in record mode (`roborazzi.test.record=true`) so
+     * `:app:recordRoborazziDebug` can finish capturing golden PNGs while still surfacing layout
+     * invariant regressions for follow-up.
+     */
+    fun enforceLayoutInvariantEvaluation(
+        evaluation: LayoutInvariantBaselineEvaluation,
+        collectFailures: MutableList<String>? = null,
+    ) {
+        if (evaluation.isClean) return
+        val report = evaluation.formatFailureReport()
+        if (isRoborazziRecordMode()) {
+            System.err.println(
+                "[VisualSnapshotTestSupport] WARNING: layout invariant baseline violations detected during " +
+                    "Roborazzi record mode ($ROBORAZZI_RECORD_SYSTEM_PROPERTY=true); continuing snapshot capture.\n$report",
+            )
+            return
+        }
+        if (collectFailures != null) {
+            collectFailures += report
+        } else {
+            assertTrue(report, false)
+        }
+    }
 
     val DEFAULT_COMPARE_OPTIONS: RoborazziOptions.CompareOptions = RoborazziOptions.CompareOptions(
         changeThreshold = DEFAULT_CHANGE_THRESHOLD,
@@ -263,16 +335,10 @@ object VisualSnapshotTestSupport {
             observedViolations = violations,
             baselineEntries = baselineEntries,
         )
-        if (collectFailures != null) {
-            if (!evaluation.isClean) {
-                collectFailures += evaluation.formatFailureReport()
-            }
-        } else {
-            assertTrue(
-                evaluation.formatFailureReport(),
-                evaluation.isClean,
-            )
-        }
+        enforceLayoutInvariantEvaluation(
+            evaluation = evaluation,
+            collectFailures = collectFailures,
+        )
     }
 
     /**
@@ -287,7 +353,7 @@ object VisualSnapshotTestSupport {
         filePath: String? = null,
         file: File? = null,
         captureSnapshot: Boolean = true,
-        roborazziOptions: RoborazziOptions = DEFAULT_SNAPSHOT_OPTIONS,
+        roborazziOptions: RoborazziOptions = defaultSnapshotOptionsForViewport(config.viewportWidthDp),
         collectFailures: MutableList<String>? = null,
     ): List<LayoutInvariantViolation> {
         if (entry.id == "cache") {

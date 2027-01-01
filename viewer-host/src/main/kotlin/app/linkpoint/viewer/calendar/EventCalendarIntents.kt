@@ -16,14 +16,35 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.core.tools.ViewerUriAction
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.data.RentLeaseRecord
+import app.linkpoint.viewer.data.TenantLeaseRecord
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.shareCalendarIcs
+import kotlinx.coroutines.CancellationException
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
+
+/**
+ * Typed result of attempting to export a [CalendarEventDraft] to the user's native Android
+ * Calendar app or via the `.ics` share fallback.
+ */
+sealed interface CalendarExportOutcome {
+    /** True when either the native calendar editor launched or the `.ics` fallback succeeded. */
+    val isSuccess: Boolean
+        get() = this !is FallbackShareFailed
+
+    /** Native Android calendar editor launched via `Intent.ACTION_INSERT`. */
+    data object LaunchedNativeCalendar : CalendarExportOutcome
+
+    /** No native calendar activity launched; `.ics` fallback share chooser succeeded. */
+    data object SharedFallbackIcs : CalendarExportOutcome
+
+    /** Both native calendar launch and `.ics` fallback failed. */
+    data class FallbackShareFailed(val cause: Throwable) : CalendarExportOutcome
+}
 
 /**
  * Normalized event payload used for both native Android Calendar insertion
@@ -44,6 +65,8 @@ data class CalendarEventDraft(
     val webSlurl: String,
     val rawLocation: String = "",
     val gridScope: String = "",
+    val gridEventId: Long? = null,
+    val syncState: EventReminderSyncState = EventReminderSyncState.LOCAL_ONLY,
 ) {
     /** Human-readable region and coordinate label for calendar `EVENT_LOCATION` and UI cards. */
     fun locationLabel(): String = when {
@@ -200,6 +223,20 @@ object EventCalendarIntents {
         return if (scope.isNotEmpty()) "lease_${scope}_$cleanId" else "lease_$cleanId"
     }
 
+    /** Builds a grid-scoped reminder series ID for a landlord [TenantLeaseRecord] renewal deadline. */
+    fun tenantLeaseRenewalSeriesId(leaseId: String, gridScope: String = ""): String {
+        val scope = normalizeGridScope(gridScope)
+        val cleanId = leaseId.trim()
+        return if (scope.isNotEmpty()) "tenant_renewal_${scope}_$cleanId" else "tenant_renewal_$cleanId"
+    }
+
+    /** Builds a grid-scoped reminder series ID for a landlord [TenantLeaseRecord] grace-period expiry. */
+    fun tenantLeaseGraceSeriesId(leaseId: String, gridScope: String = ""): String {
+        val scope = normalizeGridScope(gridScope)
+        val cleanId = leaseId.trim()
+        return if (scope.isNotEmpty()) "tenant_grace_${scope}_$cleanId" else "tenant_grace_$cleanId"
+    }
+
     private fun extractFirstLocationDestination(text: String): SlurlDestination? = SlurlParser.extractInlineLinks(text).firstNotNullOfOrNull { link ->
         when (val action = link.action) {
             is ViewerUriAction.Teleport -> action.destination
@@ -286,6 +323,7 @@ object EventCalendarIntents {
             slurl = slurl,
             webSlurl = webSlurl,
             gridScope = normalizedScope,
+            gridEventId = info.eventId.takeIf { it > 0L },
         )
     }
 
@@ -468,6 +506,119 @@ object EventCalendarIntents {
         )
     }
 
+    /**
+     * Builds a [CalendarEventDraft] for a landlord's [TenantLeaseRecord] paid-through renewal
+     * reminder scheduled through the Land Watchdog alarm pipeline.
+     */
+    fun fromTenantLeaseRenewal(
+        lease: TenantLeaseRecord,
+        gridScope: String = lease.gridScope,
+        context: Context? = null,
+    ): CalendarEventDraft = buildTenantLeaseDraft(
+        lease = lease,
+        seriesId = tenantLeaseRenewalSeriesId(lease.id, gridScope),
+        titlePrefix = "Tenant Renewal Due",
+        startTimeUtcMs = lease.paidThroughUtcMs,
+        gridScope = gridScope,
+        context = context,
+    )
+
+    /**
+     * Builds a [CalendarEventDraft] for a landlord's [TenantLeaseRecord] grace-period expiry
+     * reminder scheduled through the Land Watchdog alarm pipeline.
+     */
+    fun fromTenantLeaseGraceExpiry(
+        lease: TenantLeaseRecord,
+        gridScope: String = lease.gridScope,
+        context: Context? = null,
+    ): CalendarEventDraft = buildTenantLeaseDraft(
+        lease = lease,
+        seriesId = tenantLeaseGraceSeriesId(lease.id, gridScope),
+        titlePrefix = "Grace Period Ends",
+        startTimeUtcMs = lease.graceExpiryUtcMs,
+        gridScope = gridScope,
+        context = context,
+    )
+
+    private fun buildTenantLeaseDraft(
+        lease: TenantLeaseRecord,
+        seriesId: String,
+        titlePrefix: String,
+        startTimeUtcMs: Long,
+        gridScope: String,
+        context: Context?,
+    ): CalendarEventDraft {
+        val localized = context?.let(LocalizedContextProvider::wrap)
+        val locale = localized?.let(::resolveLocale) ?: Locale.getDefault()
+        val parsedDest = lease.slurl.takeIf { it.isNotBlank() }?.let { SlurlParser.parse(it) }
+        val region = lease.regionName.trim().ifBlank { parsedDest?.region?.trim().orEmpty() }
+        val gridHost = parsedDest?.gridHost
+        val x = if (lease.regionName.isNotBlank()) lease.localX else (parsedDest?.x ?: lease.localX)
+        val y = if (lease.regionName.isNotBlank()) lease.localY else (parsedDest?.y ?: lease.localY)
+        val z = if (lease.regionName.isNotBlank()) lease.localZ else (parsedDest?.z ?: lease.localZ)
+        val appSlurl = lease.slurl.trim().ifBlank {
+            if (region.isNotBlank()) formatAppSlurl(region, x, y, z, gridHost) else ""
+        }
+        val webSlurl = if (region.isNotBlank()) formatWebSlurl(region, x, y, z, gridHost) else ""
+        val normalizedScope = normalizeGridScope(gridScope)
+        val description = buildString {
+            val details = buildList {
+                if (lease.parcelName.isNotBlank()) {
+                    val parcel = lease.parcelName.trim()
+                    add(
+                        localized?.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_CALENDAR_RENT_META_PARCEL), parcel)
+                            ?: "Parcel: $parcel",
+                    )
+                }
+                if (lease.rentAmountLinden > 0) {
+                    val formattedRent = LocaleFormatters.formatLinden(
+                        amount = lease.rentAmountLinden,
+                        template = "L$%s",
+                        locale = locale,
+                    )
+                    add(
+                        localized?.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_CALENDAR_RENT_META_RENT), formattedRent)
+                            ?: "Rent: $formattedRent",
+                    )
+                }
+                val cycleDays = lease.billingCycleDays.coerceAtLeast(1)
+                add(
+                    localized?.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.EVENT_CALENDAR_RENT_META_CYCLE), cycleDays)
+                        ?: "Cycle: ${cycleDays}d",
+                )
+            }
+            if (details.isNotEmpty()) {
+                append(details.joinToString(" · "))
+            }
+            if (lease.notes.isNotBlank()) {
+                if (isNotEmpty()) append("\n\n")
+                append(lease.notes.trim())
+            }
+        }
+        val tenantLabel = lease.displayTenantName()
+        val parcelLabel = lease.parcelName.trim().ifBlank { region }
+        val title = if (parcelLabel.isNotBlank()) {
+            "$titlePrefix: $tenantLabel ($parcelLabel)"
+        } else {
+            "$titlePrefix: $tenantLabel"
+        }
+        return CalendarEventDraft(
+            id = seriesId,
+            title = title,
+            description = description,
+            startTimeUtcMs = startTimeUtcMs,
+            endTimeUtcMs = startTimeUtcMs + 30L * MS_PER_MINUTE,
+            regionName = region,
+            localX = x.coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY),
+            localY = y.coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY),
+            localZ = z.coerceIn(SlurlParser.MIN_Z, SlurlParser.MAX_Z),
+            slurl = appSlurl,
+            webSlurl = webSlurl,
+            rawLocation = lease.slurl.ifBlank { lease.parcelName },
+            gridScope = normalizedScope,
+        )
+    }
+
     /** Builds a [CalendarEventDraft] from a persisted [ScheduledEventReminder]. */
     fun fromReminder(reminder: ScheduledEventReminder): CalendarEventDraft {
         val gridHost = reminder.slurl.takeIf { it.isNotBlank() }?.let { SlurlParser.parseUrl(it)?.gridHost }
@@ -490,6 +641,8 @@ object EventCalendarIntents {
             webSlurl = webSlurl,
             rawLocation = reminder.rawLocation,
             gridScope = reminder.gridScope,
+            gridEventId = reminder.gridEventId,
+            syncState = reminder.syncState,
         )
     }
 
@@ -514,13 +667,14 @@ object EventCalendarIntents {
      * Launches the user's native calendar editor prefilled with [draft]. If no installed calendar
      * app resolves `Intent.ACTION_INSERT` (or launching fails), falls back to [fallbackIcs].
      *
-     * @return `true` if a native calendar activity was launched, `false` if `.ics` fallback ran.
+     * @return a [CalendarExportOutcome] distinguishing native calendar launch, `.ics` fallback
+     *   success, and `.ics` fallback failure with its [Throwable] cause.
      */
     suspend fun openNativeCalendarOrFallbackIcs(
         context: Context,
         draft: CalendarEventDraft,
         fallbackIcs: suspend (Context, String, String) -> Result<Unit> = ::shareCalendarIcs,
-    ): Boolean {
+    ): CalendarExportOutcome {
         val intent = buildCalendarInsertIntent(draft).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val resolved = intent.resolveActivity(context.packageManager)
         if (resolved != null) {
@@ -530,13 +684,18 @@ object EventCalendarIntents {
             } catch (_: ActivityNotFoundException) {
                 false
             }
-            if (launched) return true
+            if (launched) return CalendarExportOutcome.LaunchedNativeCalendar
         }
         val ics = Ics.build(
             e = draft.toIcsEvent(context = context),
             labels = icsLabels(context),
         )
-        val _ = fallbackIcs(context, Ics.fileName(draft.title), ics)
-        return false
+        return fallbackIcs(context, Ics.fileName(draft.title), ics).fold(
+            onSuccess = { CalendarExportOutcome.SharedFallbackIcs },
+            onFailure = { error ->
+                if (error is CancellationException) throw error
+                CalendarExportOutcome.FallbackShareFailed(error)
+            },
+        )
     }
 }

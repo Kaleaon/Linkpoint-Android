@@ -36,9 +36,11 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -56,6 +58,19 @@ class CompactNavOverflowMeasurementRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    private var previousAnimatorDurationScale: Float? = null
+
+    @Before
+    fun enableOsReducedMotionForIdle() {
+        previousAnimatorDurationScale = ReducedMotionTestHarness.enableOsReducedMotion()
+    }
+
+    @After
+    fun restoreAnimatorDurationScale() {
+        ReducedMotionTestHarness.restoreOsReducedMotion(previousAnimatorDurationScale)
+        previousAnimatorDurationScale = null
+    }
 
     private val longCustomCompactItems = listOf(
         NavDestination.WORLD,
@@ -185,6 +200,50 @@ class CompactNavOverflowMeasurementRobolectricTest {
 
         assertFalse("Expected 5 tabs to fit 360dp without leading control", withoutLeading)
         assertTrue("Expected 96dp leading reserved width to trigger overflow scroll", withLeading)
+    }
+
+    @Test
+    fun rememberCompactNavBarNeedsOverflowScroll_trailingReservedWidthTriggersScroll() {
+        RuntimeEnvironment.setFontScale(1.0f)
+        var withoutTrailing = true
+        var withTrailing = false
+        val items = listOf(
+            NavDestination.WORLD,
+            NavDestination.CHAT,
+            NavDestination.GROUPS,
+            NavDestination.MAP,
+            NavDestination.MUTE_LIST,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                val style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+                withoutTrailing = rememberCompactNavBarNeedsOverflowScroll(
+                    items = items,
+                    labelStyle = style,
+                    casing = ShellTabLabelCasing.DEFAULT,
+                    barHorizontalPadding = 4.dp,
+                    interTabSpacing = 4.dp,
+                    tabHorizontalPadding = 2.dp,
+                    availableWidthDp = 360.dp,
+                    trailingReservedWidthDp = 0.dp,
+                )
+                withTrailing = rememberCompactNavBarNeedsOverflowScroll(
+                    items = items,
+                    labelStyle = style,
+                    casing = ShellTabLabelCasing.DEFAULT,
+                    barHorizontalPadding = 4.dp,
+                    interTabSpacing = 4.dp,
+                    tabHorizontalPadding = 2.dp,
+                    availableWidthDp = 360.dp,
+                    trailingReservedWidthDp = 88.dp,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertFalse("Expected 5 tabs to fit 360dp without trailing clock tray", withoutTrailing)
+        assertTrue("Expected 88dp trailing reserved width to trigger overflow scroll", withTrailing)
     }
 
     @Test
@@ -519,11 +578,12 @@ class CompactNavOverflowMeasurementRobolectricTest {
         RuntimeEnvironment.setQualifiers("w360dp-h800dp")
         RuntimeEnvironment.setFontScale(1.0f)
         // Swap Inventory for Groups so all six labels fit within the 360dp equal-slot text budget;
-        // verifies LiquidGlassShell and ClassicMacAquaShell stay non-scrollable at 360dp while
-        // PolishedGlassShell (58dp capsule -> 15dp endcap insets -> 47.67dp slots < 48dp) scrolls
-        // at 360dp to preserve 48dp touch targets.
+        // verifies PolishedGlassShell (bottom-anchored 18dp dock, 8dp outer margins, 6dp inner
+        // padding -> 52dp slots), LiquidGlassShell, and ClassicMacAquaShell all stay non-scrollable
+        // at 360dp while preserving 48dp minimum touch targets.
         val fittingSixItems = NavDestination.resolveCompactItems(groupsReplacedSlot = NavDestination.INVENTORY)
         val shells = listOf(
+            NavChrome.BOTTOM_DOCK to "shell_polished_dock",
             NavChrome.LIQUID_GLASS to "shell_liquid_glass_dock",
             NavChrome.MAC_AQUA to "shell_mac_aqua_dock",
         )

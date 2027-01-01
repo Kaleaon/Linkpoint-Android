@@ -243,6 +243,7 @@ fun RlvaAuditSheet(
         },
         accentColor = if (restrictions.isNotEmpty()) cs.tertiary else cs.primary,
         onClose = onClose,
+        scrollableBody = !enabled,
         embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("rlva_audit_sheet"),
         footer = if (enabled) {
@@ -414,6 +415,7 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
                 rlva.maxSitDistanceMeters()?.let { dist ->
                     add(stringResource(UiComponentsR.string.social_rlva_guard_sit_max, LocaleFormatters.formatMeters(dist)))
                 }
+                if (rlva.requiresStandTeleport()) add(stringResource(UiComponentsR.string.social_rlva_flag_stand_tp_active))
                 if (!rlva.canOpenInventory()) add(stringResource(UiComponentsR.string.social_rlva_flag_inventory_locked))
                 if (!rlva.canViewTexture()) add(stringResource(UiComponentsR.string.social_rlva_flag_viewtexture_locked))
                 if (!rlva.canShare()) add(stringResource(UiComponentsR.string.social_rlva_flag_share_locked))
@@ -426,18 +428,88 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
                 if (restrictions.any { !it.isException && it.behaviour.equals("sharedunwear", ignoreCase = true) }) {
                     add(stringResource(UiComponentsR.string.social_rlva_flag_sharedunwear_locked))
                 }
+                if (rlva.hasAnySelfDetachLock() ||
+                    restrictions.any {
+                        !it.isException &&
+                            (it.behaviour.equals("detach", ignoreCase = true) || it.behaviour.equals("detachall", ignoreCase = true))
+                    }
+                ) {
+                    add(stringResource(UiComponentsR.string.social_rlva_flag_detach_locked))
+                }
+                if (!rlva.canRemoveAttach() ||
+                    restrictions.any { !it.isException && it.behaviour.equals("remattach", ignoreCase = true) }
+                ) {
+                    add(stringResource(UiComponentsR.string.social_rlva_flag_remattach_locked))
+                }
+                if (!rlva.canAddAttach() ||
+                    restrictions.any { !it.isException && it.behaviour.equals("addattach", ignoreCase = true) }
+                ) {
+                    add(stringResource(UiComponentsR.string.social_rlva_flag_addattach_locked))
+                }
+                if (!rlva.canAddOutfit() ||
+                    restrictions.any { !it.isException && it.behaviour.equals("addoutfit", ignoreCase = true) }
+                ) {
+                    add(stringResource(UiComponentsR.string.social_rlva_flag_addoutfit_locked))
+                }
+                if (!rlva.canRemoveOutfit() ||
+                    restrictions.any { !it.isException && it.behaviour.equals("remoutfit", ignoreCase = true) }
+                ) {
+                    add(stringResource(UiComponentsR.string.social_rlva_flag_remoutfit_locked))
+                }
                 if (!rlva.canViewNote()) add(stringResource(ViewerResourceBridge.stringResByName("social_rlva_flag_viewnote_locked", "Notecards locked")))
                 if (!rlva.canViewScript()) add(stringResource(ViewerResourceBridge.stringResByName("social_rlva_flag_viewscript_locked", "Scripts locked")))
                 if (!rlva.canOpenWorldMap()) add(stringResource(UiComponentsR.string.social_rlva_flag_world_map_locked))
                 if (!rlva.canShowMinimap()) add(stringResource(UiComponentsR.string.social_rlva_flag_minimap_hidden))
-                if (!rlva.canShowNames()) add(stringResource(UiComponentsR.string.social_rlva_flag_names_hidden))
+                if (!rlva.canShowNames()) {
+                    add(stringResource(UiComponentsR.string.social_rlva_flag_names_hidden))
+                } else if (!rlva.canShowNametags()) {
+                    add(stringResource(UiComponentsR.string.social_rlva_flag_nametags_hidden))
+                }
                 if (!rlva.canShowNearby()) add(stringResource(ViewerResourceBridge.stringResByName("social_rlva_flag_nearby_hidden", "Nearby hidden")))
                 if (!rlva.canShowLocation()) add(stringResource(UiComponentsR.string.social_rlva_flag_location_hidden))
                 if (!rlva.canShowHud()) add(stringResource(UiComponentsR.string.social_rlva_flag_huds_hidden))
+                if (!rlva.canSendChat()) add(stringResource(UiComponentsR.string.social_rlva_flag_chat_send_locked))
+                if (!rlva.canReceiveChat()) add(stringResource(UiComponentsR.string.social_rlva_flag_chat_receive_locked))
+                if (!rlva.canSendIm()) add(stringResource(UiComponentsR.string.social_rlva_flag_im_send_locked))
+                if (!rlva.canReceiveIm()) add(stringResource(UiComponentsR.string.social_rlva_flag_im_receive_locked))
+                if (!rlva.canStartIm()) add(stringResource(UiComponentsR.string.social_rlva_flag_im_start_locked))
+                if (!rlva.canEmote()) add(stringResource(UiComponentsR.string.social_rlva_flag_emote_locked))
+                if (!rlva.canReceiveEmote()) add(stringResource(UiComponentsR.string.social_rlva_flag_emote_receive_locked))
+                if (!rlva.canSendGesture()) add(stringResource(UiComponentsR.string.social_rlva_flag_gesture_locked))
+                if (!rlva.canShout()) add(stringResource(UiComponentsR.string.social_rlva_flag_chat_shout_locked))
+                if (!rlva.canNormalChat()) add(stringResource(UiComponentsR.string.social_rlva_flag_chat_normal_locked))
+                if (!rlva.canWhisper()) add(stringResource(UiComponentsR.string.social_rlva_flag_chat_whisper_locked))
+                if (rlva.redirectChatChannels().isNotEmpty()) add(stringResource(UiComponentsR.string.social_rlva_flag_chat_redirected))
+                if (rlva.redirectEmoteChannels().isNotEmpty()) add(stringResource(UiComponentsR.string.social_rlva_flag_emote_redirected))
                 if (!rlva.canTouchHud()) add(stringResource(UiComponentsR.string.social_rlva_flag_hud_touch_locked))
-                if (!rlva.canInteract()) add(stringResource(UiComponentsR.string.social_rlva_flag_interact_locked))
+                if (!rlva.canInteract()) {
+                    add(stringResource(UiComponentsR.string.social_rlva_flag_interact_locked))
+                } else {
+                    if (!rlva.canTouchWorld()) add(stringResource(UiComponentsR.string.social_rlva_flag_touch_world_locked))
+                    if (!rlva.canTouchAttach()) {
+                        add(stringResource(UiComponentsR.string.social_rlva_flag_touch_attach_locked))
+                    } else {
+                        if (!rlva.canTouchAttachSelf()) add(stringResource(UiComponentsR.string.social_rlva_flag_touch_attach_self_locked))
+                        if (!rlva.canTouchAttachOther()) add(stringResource(UiComponentsR.string.social_rlva_flag_touch_attach_other_locked))
+                    }
+                    if (restrictions.any {
+                            !it.isException &&
+                                (it.behaviour.equals("touchthis", ignoreCase = true) || it.behaviour.equals("touchme", ignoreCase = true))
+                        }
+                    ) {
+                        add(stringResource(UiComponentsR.string.social_rlva_flag_touch_object_locked))
+                    }
+                }
                 if (!rlva.canRez()) add(stringResource(UiComponentsR.string.social_rlva_flag_rez_locked))
-                if (!rlva.canEdit()) add(stringResource(UiComponentsR.string.social_rlva_flag_edit_locked))
+                if (!rlva.canEdit()) {
+                    add(stringResource(UiComponentsR.string.social_rlva_flag_edit_locked))
+                } else {
+                    if (!rlva.canEditWorld()) add(stringResource(UiComponentsR.string.social_rlva_flag_edit_world_locked))
+                    if (!rlva.canEditAttach()) add(stringResource(UiComponentsR.string.social_rlva_flag_edit_attach_locked))
+                    if (restrictions.any { !it.isException && it.behaviour.equals("editobj", ignoreCase = true) }) {
+                        add(stringResource(UiComponentsR.string.social_rlva_flag_edit_object_locked))
+                    }
+                }
                 if (!rlva.canPay()) add(stringResource(UiComponentsR.string.social_rlva_flag_pay_locked))
                 if (!rlva.canBuy()) add(stringResource(UiComponentsR.string.social_rlva_flag_buy_locked))
                 val worldHoverBlocked = !rlva.canShowHoverTextWorld()
@@ -452,6 +524,9 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
                     objectHoverBlocked -> add(stringResource(UiComponentsR.string.social_rlva_flag_hovertext_hidden))
                 }
                 if (!rlva.canAcceptTeleportLure()) add(stringResource(UiComponentsR.string.social_rlva_flag_tp_lures_blocked))
+                if (!rlva.canAcceptTeleportRequest()) add(stringResource(UiComponentsR.string.social_rlva_flag_tp_requests_blocked))
+                if (!rlva.canTeleportLandmark()) add(stringResource(UiComponentsR.string.social_rlva_flag_tp_landmark_locked))
+                if (!rlva.canTeleportLocation()) add(stringResource(UiComponentsR.string.social_rlva_flag_tp_location_locked))
                 if (!rlva.canSetEnvironment()) add(stringResource(UiComponentsR.string.social_rlva_flag_env_locked))
                 if (!rlva.canSetGroup()) add(stringResource(ViewerResourceBridge.stringResByName("social_rlva_flag_setgroup_locked", "Group locked")))
                 rlva.maxTouchDistanceMeters()?.let { dist ->
@@ -463,8 +538,37 @@ private fun LazyListScope.rlvaActiveLocksTabItems(
                 rlva.maxCameraDistanceMeters()?.let { cap ->
                     add(stringResource(UiComponentsR.string.social_rlva_guard_cam_max, LocaleFormatters.formatMeters(cap)))
                 }
+                rlva.minCameraZoomFactor()?.let { zoom ->
+                    add(stringResource(UiComponentsR.string.social_rlva_guard_cam_zoom_min, LocaleFormatters.formatMultiplier(zoom)))
+                }
+                rlva.maxCameraZoomFactor()?.let { zoom ->
+                    add(stringResource(UiComponentsR.string.social_rlva_guard_cam_zoom_max, LocaleFormatters.formatMultiplier(zoom)))
+                }
+                rlva.minCameraFovRadians()?.let { rad ->
+                    add(
+                        stringResource(
+                            UiComponentsR.string.social_rlva_guard_cam_fov_min,
+                            LocaleFormatters.formatDecimal(Math.toDegrees(rad.toDouble()), decimals = 0),
+                        ),
+                    )
+                }
+                rlva.maxCameraFovRadians()?.let { rad ->
+                    add(
+                        stringResource(
+                            UiComponentsR.string.social_rlva_guard_cam_fov_max,
+                            LocaleFormatters.formatDecimal(Math.toDegrees(rad.toDouble()), decimals = 0),
+                        ),
+                    )
+                }
+                rlva.maxAvatarVisibleDistanceMeters()?.let { dist ->
+                    add(stringResource(UiComponentsR.string.social_rlva_guard_cam_av_dist, LocaleFormatters.formatMeters(dist)))
+                }
+                if (rlva.cameraTextureOverride() != null) add(stringResource(UiComponentsR.string.social_rlva_flag_cam_textures_locked))
                 if (!rlva.canUnlockCamera()) add(stringResource(UiComponentsR.string.social_rlva_flag_camera_locked))
                 if (rlva.visionSphereState().active) add(stringResource(UiComponentsR.string.social_rlva_flag_vision_sphere))
+                if (isEmpty() && restrictions.any { !it.isException }) {
+                    add(stringResource(UiComponentsR.string.social_rlva_flag_restriction_active))
+                }
             }
             if (activeFlags.isNotEmpty()) {
                 Row(
@@ -895,7 +999,7 @@ fun LovenseConsentBanner(
         accentColor = cs.tertiary,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
             .testTag("lovense_consent_banner"),
     ) {
         Text(
@@ -1035,7 +1139,7 @@ fun LovenseControlSheetContent(
         subtitle = subtitleText,
         accentColor = if (status.panicStopped || status.isActiveOutput) cs.error else cs.primary,
         onClose = onClose,
-        scrollableBody = embeddedInSheet,
+        scrollableBody = embeddedInSheet || !config.enabled,
         embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("lovense_control_sheet"),
         footer = if (config.enabled) {

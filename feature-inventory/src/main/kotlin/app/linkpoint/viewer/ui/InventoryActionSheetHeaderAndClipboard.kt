@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -84,6 +85,15 @@ fun InventoryActionSheetHeader(
                 )
             }
             val context = LocalContext.current
+            val friends by host.session.friends.collectAsStateWithLifecycle()
+            val callingCardFriendOnline = remember(target, inv, friends) {
+                if (target !is InventoryTarget.Item) {
+                    null
+                } else {
+                    val recipientId = InventoryActionLogic.callingCardRecipientId(inv, target.item)
+                    recipientId?.let { id -> friends.firstOrNull { it.id == id }?.online }
+                }
+            }
             val meta = when (target) {
                 is InventoryTarget.Folder -> {
                     val breadcrumb = inv.folderBreadcrumb(target.folder.id)
@@ -103,21 +113,59 @@ fun InventoryActionSheetHeader(
                     val wt = wornWearableType ?: inv.resolveWearableType(target.item)
                     val typeLabel = InventoryActionLogic.assetTypeLabel(inv, target.item, context)
                     val permLabel = InventoryActionLogic.permissionSummary(resolvedItem)
-                    if (wt != null) {
+                    if (callingCardFriendOnline != null) {
+                        val statusLabel = stringResource(
+                            if (callingCardFriendOnline) {
+                                FeatureInventoryR.string.inventory_calling_card_status_online
+                            } else {
+                                FeatureInventoryR.string.inventory_calling_card_status_offline
+                            },
+                        )
+                        "$typeLabel · $statusLabel"
+                    } else if (wt != null) {
                         "$typeLabel · ${stringResource(wt.labelRes())} · $permLabel"
                     } else {
                         "$typeLabel · $permLabel"
                     }
                 }
             }
-            Text(
-                text = meta,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("inventory_sheet_header_meta"),
-            )
+            if (callingCardFriendOnline != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    modifier = Modifier.testTag("inventory_sheet_calling_card_status"),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .background(
+                                color = if (callingCardFriendOnline) {
+                                    MaterialTheme.colorScheme.secondary
+                                } else {
+                                    MaterialTheme.colorScheme.outline
+                                },
+                                shape = LocalLinkpointLook.current.hudStatusIndicatorShape,
+                            ),
+                    )
+                    Text(
+                        text = meta,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("inventory_sheet_header_meta"),
+                    )
+                }
+            } else {
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("inventory_sheet_header_meta"),
+                )
+            }
             if (wornWearableType != null) {
                 InventoryActionSheetWornBadge(stringResource(wornWearableType.labelRes()))
             }
@@ -289,6 +337,7 @@ private fun InventoryActionSheetHeaderThumbnail(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
         shape = LocalLinkpointLook.current.tileShape,
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.CutCornerShape
@@ -11,15 +12,28 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -28,6 +42,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.AccountAccentColor
 import app.linkpoint.viewer.theme.CYBERPUNK_CHAMFER_CUT_SIZE
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
@@ -55,6 +70,7 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.rememberChromeSurfaceFrame
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberResolvedAccountAccentColor
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceFramingSpec
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
@@ -113,6 +129,51 @@ internal fun shouldShowChatComposerTopDivider(
     barChrome: ChromeSurfaceFramingSpec,
 ): Boolean = barChrome.surfaceBorder == null && !barChrome.frameOwnsOuterBorder
 
+/**
+ * Returns `true` when [keyEvent] is an unmodified hardware `Enter` or `NumPadEnter` key-down and
+ * no IME composing span is active, so multiline [Composer] sends instead of inserting a newline.
+ */
+internal fun shouldSendOnChatComposerHardwareEnter(
+    keyEvent: KeyEvent,
+    hasActiveComposition: Boolean,
+): Boolean = keyEvent.type == KeyEventType.KeyDown &&
+    (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter) &&
+    !keyEvent.isShiftPressed &&
+    !keyEvent.isCtrlPressed &&
+    !keyEvent.isAltPressed &&
+    !keyEvent.isMetaPressed &&
+    !hasActiveComposition
+
+/**
+ * Returns `true` when [keyEvent] is `Shift+Enter` or `Shift+NumPadEnter` key-down with no other
+ * modifiers and no active IME composition, so multiline [Composer] inserts a newline.
+ */
+internal fun shouldInsertNewlineOnChatComposerHardwareEnter(
+    keyEvent: KeyEvent,
+    hasActiveComposition: Boolean,
+): Boolean = keyEvent.type == KeyEventType.KeyDown &&
+    (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter) &&
+    keyEvent.isShiftPressed &&
+    !keyEvent.isCtrlPressed &&
+    !keyEvent.isAltPressed &&
+    !keyEvent.isMetaPressed &&
+    !hasActiveComposition
+
+internal fun insertChatComposerNewlineAtSelection(value: TextFieldValue): TextFieldValue {
+    val start = value.selection.min.coerceIn(0, value.text.length)
+    val end = value.selection.max.coerceIn(start, value.text.length)
+    val updatedText = buildString(value.text.length - (end - start) + 1) {
+        append(value.text, 0, start)
+        append('\n')
+        append(value.text, end, value.text.length)
+    }
+    return value.copy(
+        text = updatedText,
+        selection = TextRange(start + 1),
+        composition = null,
+    )
+}
+
 @Composable
 internal fun Composer(
     host: ViewerHost,
@@ -147,6 +208,11 @@ internal fun Composer(
     val performUiAudio = LocalUiAudioFeedback.current
     val autoSendDictatedChat by host.autoSendDictatedChat.collectAsStateWithLifecycle()
     val recentEmojiShortcodes by host.recentEmojiShortcodes.collectAsStateWithLifecycle()
+    val composerAccountIdentity = rememberComposerAccountIdentity(host)
+    val showSendingAsBadge = composerAccountIdentity.showSendingAsBadge
+    val activeAccountName = composerAccountIdentity.activeAccountName
+    val activeAccountAccentPreset = composerAccountIdentity.accentPreset
+    val activeAccountRoleBadge = composerAccountIdentity.roleBadge
     var emojiPickerOpen by rememberSaveable(dictationKey) { mutableStateOf(false) }
     val autoReplace = rememberChatAutoReplaceController(
         host = host,
@@ -325,6 +391,10 @@ internal fun Composer(
         modifier = composerBarModifier,
     ) {
         val contentCs = MaterialTheme.colorScheme
+        val activeAccountAccentColor = rememberResolvedAccountAccentColor(
+            accent = activeAccountAccentPreset,
+            surfaceColor = composerContainerColor,
+        )
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -332,7 +402,7 @@ internal fun Composer(
             if (shouldShowChatComposerTopDivider(barChrome)) {
                 ThemedHorizontalDivider(
                     modifier = Modifier.testTag("chat_composer_top_divider"),
-                    color = barChrome.dividerColor ?: Color.Unspecified,
+                    color = if (showSendingAsBadge) activeAccountAccentColor else (barChrome.dividerColor ?: Color.Unspecified),
                 )
             }
             Column(
@@ -347,7 +417,7 @@ internal fun Composer(
                 ChatAutoReplaceUndoBanner(
                     edit = autoReplace.pendingUndo,
                     onUndo = autoReplace.onUndo,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                 )
                 smartReplyBanner?.invoke()
                 previewBanner?.invoke()
@@ -359,7 +429,7 @@ internal fun Composer(
                 }
                 ChatComposerAssistStrip(
                     controller = composerAssist,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                 )
                 val isListening = dictationState is DictationState.Listening
                 val dictateStateLabel = if (isListening) {
@@ -394,7 +464,7 @@ internal fun Composer(
                             label = emojiPickerLabel,
                             icon = LinkpointIcons.Comms.EmojiGesture,
                             selected = emojiPickerOpen,
-                            iconTint = if (emojiPickerOpen) contentCs.primary else contentCs.onSurfaceVariant,
+                            iconTint = if (emojiPickerOpen) null else contentCs.onSurfaceVariant,
                             onClick = { emojiPickerOpen = !emojiPickerOpen },
                             testTag = "chat_composer_emoji_toggle",
                         ),
@@ -425,7 +495,7 @@ internal fun Composer(
                                 label = replyTranslateLabel,
                                 icon = LinkpointIcons.System.Locale,
                                 selected = replyTranslateEnabled,
-                                iconTint = if (replyTranslateEnabled) contentCs.primary else contentCs.onSurfaceVariant,
+                                iconTint = if (replyTranslateEnabled) null else contentCs.onSurfaceVariant,
                                 onClick = onToggleReplyTranslate,
                                 testTag = "chat_composer_translate_toggle",
                             ),
@@ -437,7 +507,7 @@ internal fun Composer(
                                 label = roleplayToggleLabel,
                                 icon = LinkpointIcons.System.EffectsSparkle,
                                 selected = roleplayStripExpanded,
-                                iconTint = if (roleplayStripExpanded) contentCs.primary else contentCs.onSurfaceVariant,
+                                iconTint = if (roleplayStripExpanded) null else contentCs.onSurfaceVariant,
                                 onClick = onToggleRoleplayStrip,
                                 testTag = "chat_composer_roleplay_toggle",
                             ),
@@ -449,7 +519,7 @@ internal fun Composer(
                                 label = replyTemplatesToggleLabel,
                                 icon = LinkpointIcons.Comms.Reply,
                                 selected = replyTemplatesStripExpanded,
-                                iconTint = if (replyTemplatesStripExpanded) contentCs.primary else contentCs.onSurfaceVariant,
+                                iconTint = if (replyTemplatesStripExpanded) null else contentCs.onSurfaceVariant,
                                 onClick = onToggleReplyTemplatesStrip,
                                 testTag = "chat_composer_reply_templates_toggle",
                             ),
@@ -458,8 +528,16 @@ internal fun Composer(
                 }
                 val composerHorizontalPadding = LocalLinkpointDensity.current.textButtonHorizontalPadding
                 val composerHorizontalSpacing = 6.dp
+                if (showSendingAsBadge && activeAccountName.isNotBlank()) {
+                    ChatComposerSendingAsBadge(
+                        activeAccountName = activeAccountName,
+                        roleBadge = activeAccountRoleBadge,
+                        accentColor = activeAccountAccentColor,
+                        horizontalPadding = composerHorizontalPadding,
+                    )
+                }
                 AdaptiveComposerInputBar(
-                    contentPadding = PaddingValues(horizontal = composerHorizontalPadding, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = composerHorizontalPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                     horizontalSpacing = composerHorizontalSpacing,
                     compactWidthThreshold = maxOf(
                         680.dp,
@@ -528,10 +606,35 @@ internal fun Composer(
                                 .weight(1f)
                                 .defaultMinSize(minWidth = 48.dp)
                                 .onPreviewKeyEvent { keyEvent ->
-                                    composerAssist.handlePreviewKeyEvent(
-                                        keyEvent = keyEvent,
-                                        performUiAudio = performUiAudio,
-                                    )
+                                    if (
+                                        composerAssist.handlePreviewKeyEvent(
+                                            keyEvent = keyEvent,
+                                            performUiAudio = performUiAudio,
+                                        )
+                                    ) {
+                                        true
+                                    } else if (
+                                        shouldSendOnChatComposerHardwareEnter(
+                                            keyEvent = keyEvent,
+                                            hasActiveComposition = autoReplace.fieldValue.composition != null,
+                                        )
+                                    ) {
+                                        val currentText = autoReplace.fieldValue.text
+                                        if (currentText.isNotBlank()) sendWithText(currentText)
+                                        true
+                                    } else if (
+                                        shouldInsertNewlineOnChatComposerHardwareEnter(
+                                            keyEvent = keyEvent,
+                                            hasActiveComposition = autoReplace.fieldValue.composition != null,
+                                        )
+                                    ) {
+                                        composerAssist.onFieldValueChange(
+                                            insertChatComposerNewlineAtSelection(autoReplace.fieldValue),
+                                        )
+                                        true
+                                    } else {
+                                        false
+                                    }
                                 }
                                 .onFocusChanged {
                                     isFocused = it.isFocused
@@ -563,6 +666,83 @@ internal fun Composer(
             recentShortcodes = recentEmojiShortcodes,
             onSelectEmoji = composerAssist.onInsertEmoji,
             onDismiss = { emojiPickerOpen = false },
+        )
+    }
+}
+
+private data class ComposerAccountIdentity(
+    val showSendingAsBadge: Boolean,
+    val activeAccountName: String,
+    val accentPreset: AccountAccentColor,
+    val roleBadge: String?,
+)
+
+@Composable
+private fun rememberComposerAccountIdentity(host: ViewerHost): ComposerAccountIdentity {
+    val savedAccounts by host.savedAccounts.collectAsStateWithLifecycle()
+    val companionAlts by host.companionAlts.collectAsStateWithLifecycle()
+    val activeAccountName = host.activeAccountLabel()
+    val activeAccountProfile = remember(savedAccounts, host.prefs.gridKey, activeAccountName) {
+        savedAccounts.firstOrNull { account ->
+            account.gridKey == host.prefs.gridKey &&
+                account.residentName.equals(activeAccountName, ignoreCase = true)
+        }
+    }
+    val accentPreset = remember(activeAccountProfile, host.prefs.gridKey, activeAccountName) {
+        activeAccountProfile?.resolvedAccentColor()
+            ?: AccountAccentColor.defaultForIdentity(host.prefs.gridKey, activeAccountName.ifBlank { "default" })
+    }
+    return ComposerAccountIdentity(
+        showSendingAsBadge = savedAccounts.size > 1 || companionAlts.isNotEmpty(),
+        activeAccountName = activeAccountName,
+        accentPreset = accentPreset,
+        roleBadge = activeAccountProfile?.sanitizedRoleBadge(),
+    )
+}
+
+@Composable
+private fun ChatComposerSendingAsBadge(
+    activeAccountName: String,
+    roleBadge: String?,
+    accentColor: Color,
+    horizontalPadding: Dp,
+) {
+    val look = LocalLinkpointLook.current
+    val sendingAsText = if (roleBadge != null) {
+        stringResource(
+            R.string.chat_composer_sending_as_with_role,
+            activeAccountName,
+            roleBadge,
+        )
+    } else {
+        stringResource(R.string.chat_composer_sending_as, activeAccountName)
+    }
+    val badgeDotShape = look.badgeShape
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = horizontalPadding,
+                end = horizontalPadding,
+                top = LocalLinkpointDensity.current.microSpacing,
+            )
+            .semantics(mergeDescendants = true) {}
+            .testTag("chat_composer_sending_as_badge"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(badgeDotShape)
+                .background(accentColor, badgeDotShape),
+        )
+        Text(
+            text = sendingAsText,
+            style = MaterialTheme.typography.labelSmall,
+            color = accentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

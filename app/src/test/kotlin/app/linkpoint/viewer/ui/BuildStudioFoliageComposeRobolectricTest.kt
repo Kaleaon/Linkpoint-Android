@@ -1,18 +1,29 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.PCode
@@ -70,15 +81,27 @@ class BuildStudioFoliageComposeRobolectricTest {
             }
         }
 
-        // Verify 48dp minimum touch targets and default Oak selection
+        val _ = composeRule.onNodeWithTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.CREATE_FOLIAGE))
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        // Verify 48dp minimum touch targets, radio group semantics, and default Oak selection
+        val hasSelectableGroupAncestor = hasAnyAncestor(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup),
+        )
         val _ = composeRule.onNodeWithTag("build_foliage_mode_tree")
             .performScrollTo()
             .assertHeightIsAtLeast(48.dp)
             .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+            .assert(hasSelectableGroupAncestor)
         val _ = composeRule.onNodeWithTag("build_foliage_mode_grass")
             .performScrollTo()
             .assertHeightIsAtLeast(48.dp)
             .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+            .assert(hasSelectableGroupAncestor)
         val _ = composeRule.onNodeWithTag("build_foliage_species_dropdown")
             .performScrollTo()
             .assertHeightIsAtLeast(48.dp)
@@ -162,6 +185,11 @@ class BuildStudioFoliageComposeRobolectricTest {
             }
         }
 
+        val _ = composeRule.onNodeWithTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.CREATE_FOLIAGE))
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
         val _ = composeRule.onNodeWithTag("build_rez_tree").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("build_rez_foliage_random").performScrollTo().assertIsNotEnabled()
 
@@ -241,5 +269,65 @@ class BuildStudioFoliageComposeRobolectricTest {
 
         composeRule.onNodeWithTag("build_prim_preset_box").assertDoesNotExist()
         composeRule.onNodeWithTag("build_apply_shape").assertDoesNotExist()
+    }
+
+    @Test
+    fun foliageModeRadioChipsStayUnclippedAndAccessibleAt200PercentFontScale() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        val selection = FoliageRezzerSelectionState()
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = 1f, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.width(320.dp)) {
+                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                            BuildStudioFoliageSection(
+                                backend = backend,
+                                canRez = true,
+                                selection = selection,
+                                onStatus = { _, _ -> },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val hasSelectableGroupAncestor = hasAnyAncestor(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup),
+        )
+        val treeBounds = composeRule.onNodeWithTag("build_foliage_mode_tree")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+            .assert(hasSelectableGroupAncestor)
+            .getUnclippedBoundsInRoot()
+        val grassBounds = composeRule.onNodeWithTag("build_foliage_mode_grass")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+            .assert(hasSelectableGroupAncestor)
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected Tree chip width > 0 at 200% font scale, got $treeBounds",
+            treeBounds.right > treeBounds.left,
+        )
+        assertTrue(
+            "Expected Grass chip width > 0 at 200% font scale, got $grassBounds",
+            grassBounds.right > grassBounds.left,
+        )
+        val sideBySide = grassBounds.left >= treeBounds.right - 1.dp
+        val stacked = grassBounds.top >= treeBounds.bottom - 1.dp
+        assertTrue(
+            "Expected Tree and Grass chips not to overlap at 200% font scale (tree=$treeBounds, grass=$grassBounds)",
+            sideBySide || stacked,
+        )
     }
 }

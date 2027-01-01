@@ -54,7 +54,7 @@ object SharedEffectsBudgetResolver {
     const val DEFAULT_LIGHT_FAR_CLIP_METERS = 256f
     const val DEFAULT_WEATHER_SHELTER_CHECK_INTERVAL_NS = 350_000_000L
     const val DEFAULT_CATEGORY_BEACON_REFRESH_INTERVAL_NS = 250_000_000L
-    const val MIN_LOCAL_LIGHTS = 1
+    const val MIN_LOCAL_LIGHTS = RenderSettingBounds.MIN_ACTIVE_LOCAL_LIGHTS
     const val MIN_CATEGORY_BEACONS = 4
     const val MIN_VISIBLE_WORLD_LABELS = 8
     const val MIN_VISIBLE_SCRIPT_ERROR_BADGES = 4
@@ -70,7 +70,7 @@ object SharedEffectsBudgetResolver {
     const val CONSTRAINED_HARD_THROTTLE_MAX_FLEXI_UPDATES = 4
     private const val BALANCED_FLEXI_DISTANCE_SCALE = 0.75f
     private const val CONSERVE_FLEXI_DISTANCE_SCALE = 0.5f
-    private const val CONSERVE_LOCAL_LIGHT_SCALE = 0.25f
+    private const val CONSERVE_LOCAL_LIGHT_SCALE = RenderSettingBounds.HARD_THROTTLE_LOCAL_LIGHT_SCALE
     private const val CONSERVE_MAX_PARTICLES = 384
     private const val CONSERVE_PARTICLE_STEP_DIVISOR = 3
     private const val CONSERVE_WEATHER_SHELTER_INTERVAL_SCALE = 4.0f
@@ -195,6 +195,7 @@ object SharedEffectsBudgetResolver {
         val effectiveDrawDistance = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
             userDrawDistanceMeters = clampedDrawDistance,
             drawDistanceScale = governorBudget.drawDistanceScale,
+            deviceTier = deviceTier,
         )
         val maxLightRangeMeters = effectiveDrawDistance
             .coerceAtMost(clampedDrawDistance)

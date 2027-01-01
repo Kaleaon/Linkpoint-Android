@@ -4,8 +4,30 @@ import app.linkpoint.core.diagnostics.TextureConsoleEntry
 import app.linkpoint.core.diagnostics.TextureConsoleSnapshot
 import app.linkpoint.core.diagnostics.TextureConsoleStreamState
 import app.linkpoint.core.diagnostics.consoleSortRank
+import java.util.PriorityQueue
 import java.util.UUID
 import kotlin.math.sqrt
+
+/**
+ * Ranks entries by resident GPU bytes descending, actionable stream state ascending,
+ * priority tier ascending, and canonical lowercase hex UUID ascending without allocating
+ * [UUID.toString] strings.
+ */
+private val CONSOLE_ENTRY_COMPARATOR = Comparator<TextureConsoleEntry> { a, b ->
+    val bytesCmp = b.residentGpuBytes.compareTo(a.residentGpuBytes)
+    if (bytesCmp != 0) return@Comparator bytesCmp
+
+    val stateCmp = a.streamState.consoleSortRank().compareTo(b.streamState.consoleSortRank())
+    if (stateCmp != 0) return@Comparator stateCmp
+
+    val tierCmp = a.priorityTier.compareTo(b.priorityTier)
+    if (tierCmp != 0) return@Comparator tierCmp
+
+    val msbCmp = java.lang.Long.compareUnsigned(a.id.mostSignificantBits, b.id.mostSignificantBits)
+    if (msbCmp != 0) return@Comparator msbCmp
+
+    java.lang.Long.compareUnsigned(a.id.leastSignificantBits, b.id.leastSignificantBits)
+}
 
 /**
  * Merges lock-free snapshots from [SharedTextureCacheCoordinator] and [SharedTextureStreamer]
@@ -30,69 +52,96 @@ fun buildTextureConsoleSnapshot(
         tracksById[track.id] = track
     }
 
-    val allIds = LinkedHashSet<UUID>(residentSnapshots.size + tracksById.size)
-    for (id in residentSnapshots.keys) {
-        val _ = allIds.add(id)
-    }
-    for (id in tracksById.keys) {
-        val _ = allIds.add(id)
+    val maxPossibleEntries = residentSnapshots.size.toLong() + tracksById.size.toLong()
+    val mayTruncate = maxPossibleEntries > safeLimit.toLong()
+    val collected = if (mayTruncate) null else ArrayList<TextureConsoleEntry>(maxPossibleEntries.toInt())
+    val topK = if (mayTruncate) {
+        PriorityQueue<TextureConsoleEntry>(
+            minOf(safeLimit.toLong() + 1L, maxPossibleEntries).toInt(),
+            CONSOLE_ENTRY_COMPARATOR.reversed(),
+        )
+    } else {
+        null
     }
 
     var totalResidentGpuBytes = 0L
-    val merged = ArrayList<TextureConsoleEntry>(allIds.size)
-    for (id in allIds) {
-        val resident = residentSnapshots[id]
-        val track = tracksById[id]
-        val residentBytes = resident?.residentGpuBytes ?: 0L
-        totalResidentGpuBytes += residentBytes
+    var totalTrackedCount = 0
 
-        val isPreviewMip = resident?.isPreviewMip ?: (track?.isPreviewMip == true)
-        val streamState = resolveConsoleStreamState(resident, track)
-        val width = resident?.width ?: 0
-        val height = resident?.height ?: 0
-        val targetMaxDimension = maxOf(
-            resident?.targetMaxDimension ?: 0,
-            track?.targetMaxDimension ?: 0,
-            maxOf(width, height),
-        )
-        val distanceMeters = track?.distanceSq?.takeIf { it.isFinite() && it >= 0f }?.let { sqrt(it) }
-        val priorityTier = track?.priorityTier ?: TextureConsoleEntry.UNKNOWN_PRIORITY_TIER
-
-        merged.add(
-            TextureConsoleEntry(
-                id = id,
-                width = width,
-                height = height,
-                targetMaxDimension = targetMaxDimension,
-                streamState = streamState,
-                priorityTier = priorityTier,
-                distanceMeters = distanceMeters,
-                isPreviewMip = isPreviewMip,
-                residentGpuBytes = residentBytes,
-            ),
-        )
+    fun recordEntry(entry: TextureConsoleEntry) {
+        totalTrackedCount++
+        if (topK != null) {
+            if (topK.size < safeLimit) {
+                val _ = topK.add(entry)
+            } else {
+                val worst = topK.peek()
+                if (worst != null && CONSOLE_ENTRY_COMPARATOR.compare(entry, worst) < 0) {
+                    val _ = topK.poll()
+                    val _ = topK.add(entry)
+                }
+            }
+        } else {
+            val _ = collected!!.add(entry)
+        }
     }
 
-    val truncated = merged.size > safeLimit
-    val bounded = if (truncated) {
-        merged
-            .sortedWith(
-                compareByDescending<TextureConsoleEntry> { it.residentGpuBytes }
-                    .thenBy { it.streamState.consoleSortRank() }
-                    .thenBy { it.priorityTier }
-                    .thenBy { it.id.toString() },
-            )
-            .take(safeLimit)
+    for ((id, resident) in residentSnapshots) {
+        totalResidentGpuBytes += resident.residentGpuBytes
+        recordEntry(buildConsoleEntry(id = id, resident = resident, track = tracksById[id]))
+    }
+    for ((id, track) in tracksById) {
+        if (id in residentSnapshots) continue
+        recordEntry(buildConsoleEntry(id = id, resident = null, track = track))
+    }
+
+    val truncated = totalTrackedCount > safeLimit
+    val bounded = if (topK != null) {
+        ArrayList<TextureConsoleEntry>(topK.size).apply {
+            val _ = addAll(topK)
+            if (truncated) {
+                sortWith(CONSOLE_ENTRY_COMPARATOR)
+            }
+        }
     } else {
-        merged
+        collected!!
     }
 
     return TextureConsoleSnapshot(
         entries = bounded,
         totalResidentCount = residentSnapshots.size,
-        totalTrackedCount = merged.size,
+        totalTrackedCount = totalTrackedCount,
         totalResidentGpuBytes = totalResidentGpuBytes,
         truncated = truncated,
+    )
+}
+
+private fun buildConsoleEntry(
+    id: UUID,
+    resident: ResidentTextureSnapshot?,
+    track: TextureStreamTrackSnapshot?,
+): TextureConsoleEntry {
+    val residentBytes = resident?.residentGpuBytes ?: 0L
+    val isPreviewMip = resident?.isPreviewMip ?: (track?.isPreviewMip == true)
+    val streamState = resolveConsoleStreamState(resident, track)
+    val width = resident?.width ?: 0
+    val height = resident?.height ?: 0
+    val targetMaxDimension = maxOf(
+        resident?.targetMaxDimension ?: 0,
+        track?.targetMaxDimension ?: 0,
+        maxOf(width, height),
+    )
+    val distanceMeters = track?.distanceSq?.takeIf { it.isFinite() && it >= 0f }?.let { sqrt(it) }
+    val priorityTier = track?.priorityTier ?: TextureConsoleEntry.UNKNOWN_PRIORITY_TIER
+
+    return TextureConsoleEntry(
+        id = id,
+        width = width,
+        height = height,
+        targetMaxDimension = targetMaxDimension,
+        streamState = streamState,
+        priorityTier = priorityTier,
+        distanceMeters = distanceMeters,
+        isPreviewMip = isPreviewMip,
+        residentGpuBytes = residentBytes,
     )
 }
 

@@ -60,6 +60,7 @@ import app.linkpoint.viewer.layout.LpPanelState
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -71,6 +72,8 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.UnifiedSoundSection
+import app.linkpoint.viewer.ui.components.UnifiedSoundSheetContent
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import kotlinx.coroutines.CancellationException
@@ -741,6 +744,13 @@ internal fun DesktopOverlayModalContainer(
 ) {
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val modalShadowElevation = resolveShellChromeElevation(
+        shadowPolicy = look.overlayShadowPolicy,
+        cardElevation = look.overlayShadowElevation,
+        surfaceTreatment = look.surfaceTreatment,
+        glassEnabled = glassEnabled,
+    )
     val modalSafeInsets = safeAreaChromeInsets().union(WindowInsets.ime)
     Box(
         modifier = modifier
@@ -752,12 +762,13 @@ internal fun DesktopOverlayModalContainer(
         contentAlignment = Alignment.Center,
     ) {
         ThemedSurface(
-            role = ThemedSurfaceRole.PANEL,
+            role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
             shape = look.panelShape,
             containerColor = look.panelSurface,
             contentColor = cs.onSurface,
             borderColor = look.controlBorder,
-            shadowElevation = look.cardElevation,
+            shadowElevation = modalShadowElevation,
+            showTacticalChevronNotches = true,
             modifier = Modifier
                 .widthIn(min = 420.dp, max = 960.dp)
                 .heightIn(max = 760.dp)
@@ -1099,9 +1110,11 @@ private fun DesktopFloaterSystemAndToolsContent(
 
         DesktopFloaterContentTarget.GRID_CONSOLE -> GridConsoleScreen(host)
 
-        DesktopFloaterContentTarget.VOICE -> VoiceControlsSheet(
+        DesktopFloaterContentTarget.VOICE -> UnifiedSoundSheetContent(
             host = host,
-            embeddedInFloater = true,
+            onClose = {},
+            initialSection = UnifiedSoundSection.VOICE,
+            modifier = Modifier.fillMaxSize().padding(LocalLinkpointDensity.current.listSpacing),
         )
 
         else -> {

@@ -165,7 +165,7 @@ internal fun InventoryBulkPermissionsSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding)
-                    .padding(top = 4.dp, bottom = LocalLinkpointDensity.current.cardPadding),
+                    .padding(top = LocalLinkpointDensity.current.microSpacing, bottom = LocalLinkpointDensity.current.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Text(
@@ -186,7 +186,7 @@ internal fun InventoryBulkPermissionsSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .compactChromeAdaptiveVerticalScroll(columnScope = this, fill = false)
-                    .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding, vertical = 4.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
             ) {
                 if (loadingSubtrees) {

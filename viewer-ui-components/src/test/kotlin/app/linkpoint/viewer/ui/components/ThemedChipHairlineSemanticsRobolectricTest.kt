@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
@@ -458,6 +459,66 @@ class ThemedChipHairlineSemanticsRobolectricTest {
         )
     }
 
+    @Test
+    fun swissHudHairlineChipForwardsCustomAccentAndHighContrastUnderline() {
+        var localHighContrast by mutableStateOf(false)
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+        val customAccent = Color(0xFFD93025)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("material_design_light"),
+                layout = LayoutPacks.SWISS,
+                highContrastOverride = false,
+            ) {
+                capturedLook = LocalLinkpointLook.current
+                CompositionLocalProvider(LocalHighContrastEnabled provides localHighContrast) {
+                    Column {
+                        ThemedHudChip(
+                            label = "Default Accent",
+                            selected = true,
+                            role = Role.Tab,
+                            onClick = {},
+                            modifier = Modifier.testTag("swiss_hud_hairline_default"),
+                        )
+                        ThemedHudChip(
+                            label = "Custom Accent",
+                            selected = true,
+                            role = Role.Tab,
+                            accent = customAccent,
+                            onClick = {},
+                            modifier = Modifier.testTag("swiss_hud_hairline_custom"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val look = requireNotNull(capturedLook)
+        assertFalse("Swiss Grid must use hairline chips", look.chipsEnabled)
+        assertFalse("Base look must stay standard contrast to exercise LocalHighContrastEnabled", look.highContrast)
+
+        val stdDefaultTokens = collectHairlineUnderlineTokens("swiss_hud_hairline_default").single()
+        assertEquals(look.chipActiveContainer, stdDefaultTokens.underlineColor)
+        assertEquals(2.dp, stdDefaultTokens.underlineWidth)
+
+        val stdCustomTokens = collectHairlineUnderlineTokens("swiss_hud_hairline_custom").single()
+        assertEquals(customAccent, stdCustomTokens.underlineColor)
+        assertEquals(2.dp, stdCustomTokens.underlineWidth)
+
+        composeRule.runOnUiThread { localHighContrast = true }
+        composeRule.waitForIdle()
+
+        val hcDefaultTokens = collectHairlineUnderlineTokens("swiss_hud_hairline_default").single()
+        assertEquals(look.chipActiveContainer, hcDefaultTokens.underlineColor)
+        assertEquals(3.dp, hcDefaultTokens.underlineWidth)
+
+        val hcCustomTokens = collectHairlineUnderlineTokens("swiss_hud_hairline_custom").single()
+        assertEquals(customAccent, hcCustomTokens.underlineColor)
+        assertEquals(3.dp, hcCustomTokens.underlineWidth)
+    }
+
     private data class CapturedBackground(
         val color: Color,
         val shape: Shape?,
@@ -526,6 +587,18 @@ class ThemedChipHairlineSemanticsRobolectricTest {
     }
 
     private fun countModifierElementsBySimpleName(tag: String, simpleName: String): Int = collectSubtreeModifierInfos(tag).count { it.modifier.javaClass.simpleName == simpleName }
+
+    private fun collectHairlineUnderlineTokens(tag: String): List<HairlineChipTabTokens> = collectSubtreeModifierInfos(tag).mapNotNull { info ->
+        val mod = info.modifier
+        if (mod.javaClass.simpleName != "DrawBehindElement") return@mapNotNull null
+        val onDrawField = mod.javaClass.declaredFields.firstOrNull { it.name == "onDraw" } ?: return@mapNotNull null
+        onDrawField.isAccessible = true
+        val lambda = onDrawField.get(mod) ?: return@mapNotNull null
+        lambda.javaClass.declaredFields.firstNotNullOfOrNull { field ->
+            field.isAccessible = true
+            field.get(lambda) as? HairlineChipTabTokens
+        }
+    }
 
     private fun countInteractiveOverlayDraws(tag: String): Int = collectSubtreeModifierInfos(tag).count { info ->
         val mod = info.modifier

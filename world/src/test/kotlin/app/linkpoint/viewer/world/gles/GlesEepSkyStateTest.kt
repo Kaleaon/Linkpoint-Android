@@ -1,10 +1,13 @@
 package app.linkpoint.viewer.world.gles
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.env.SkyState
+import app.linkpoint.viewer.world.CloudShadingTier
+import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -344,5 +347,317 @@ class GlesEepSkyStateTest {
         assertTrue("ES2 SKY_CLOUDS must wrap cloud UVs with fract()", cloudsEs2.contains("HIGHP vec2 wuv = fract(uv);"))
         assertTrue("ES3 SKY_CLOUDS must use 2-octave self-shadowing", cloudsEs3.contains("cloudNoise(uv3).x") && cloudsEs3.contains("cloudNoise(uv2).x"))
         assertFalse("ES2 SKY_CLOUDS must use reduced-tap path without disturbance taps", cloudsEs2.contains("disturbance"))
+    }
+
+    @Test
+    fun `update propagates per-slot isTopDown flags and resets them on clear or context loss`() {
+        val state = GlesEepSkyState()
+        val sample = buildSample()
+        val resident = mapOf(
+            (sunIdA to TextureColorSpace.SRGB) to GlesResolvedSkyTexture(101, isSrgb = true, isTopDown = true),
+            (sunIdB to TextureColorSpace.SRGB) to GlesResolvedSkyTexture(102, isSrgb = false, isTopDown = false),
+            (moonId to TextureColorSpace.SRGB) to GlesResolvedSkyTexture(103, isSrgb = true, isTopDown = true),
+            (rainbowId to TextureColorSpace.SRGB) to GlesResolvedSkyTexture(104, isSrgb = true, isTopDown = true),
+            (haloId to TextureColorSpace.SRGB) to GlesResolvedSkyTexture(105, isSrgb = false, isTopDown = true),
+            (cloudIdA to TextureColorSpace.LINEAR) to GlesResolvedSkyTexture(106, isSrgb = false, isTopDown = true),
+            (cloudIdB to TextureColorSpace.LINEAR) to GlesResolvedSkyTexture(107, isSrgb = false, isTopDown = false),
+        )
+
+        state.update(
+            sample = sample,
+            timeSeconds = 5f,
+            fetchTexture = { id, cs -> resident[id to cs] },
+        )
+
+        assertTrue(state.sunTextureFlipY)
+        assertFalse(state.sunTextureNextFlipY)
+        assertTrue(state.moonTextureFlipY)
+        assertTrue(state.rainbowTextureFlipY)
+        assertTrue(state.haloTextureFlipY)
+        assertTrue(state.cloudNoiseFlipY)
+        assertFalse(state.cloudNoiseNextFlipY)
+
+        state.clearForContextLost()
+
+        assertFalse(state.sunTextureFlipY)
+        assertFalse(state.sunTextureNextFlipY)
+        assertFalse(state.moonTextureFlipY)
+        assertFalse(state.rainbowTextureFlipY)
+        assertFalse(state.haloTextureFlipY)
+        assertFalse(state.cloudNoiseFlipY)
+        assertFalse(state.cloudNoiseNextFlipY)
+        assertEquals(GlesEepSkyState.USE_FLAG_DISABLED, state.useSunTexture, 0f)
+        assertEquals(GlesEepSkyState.USE_FLAG_DISABLED, state.useSunTextureNext, 0f)
+    }
+
+    @Test
+    fun `mixed hardware and software sRGB sun crossfade tracks independent slot flags`() {
+        val state = GlesEepSkyState()
+        val sample = buildSample(skyBlend = 0.5)
+
+        val hwToSw = mapOf(
+            (sunIdA to TextureColorSpace.SRGB) to GlesResolvedSkyTexture(201, isSrgb = true, isTopDown = true),
+            (sunIdB to TextureColorSpace.SRGB) to GlesResolvedSkyTexture(202, isSrgb = false, isTopDown = true),
+        )
+        state.update(
+            sample = sample,
+            timeSeconds = 1f,
+            fetchTexture = { id, cs -> hwToSw[id to cs] },
+        )
+        assertEquals(GlesEepSkyState.USE_FLAG_HARDWARE_SRGB, state.useSunTexture, 0f)
+        assertEquals(GlesEepSkyState.USE_FLAG_SHADER_SRGB_DECODE, state.useSunTextureNext, 0f)
+
+        // Promoting sunNext to hardware-sRGB updates only useSunTextureNext while preserving sunTextureFlipY.
+        state.onBeforeDestroyTexture(
+            oldGlId = 202,
+            replacementGlId = 212,
+            replacementIsSrgb = true,
+            replacementFlipY = false,
+        )
+        assertEquals(212, state.sunTextureNextGlId)
+        assertEquals(GlesEepSkyState.USE_FLAG_HARDWARE_SRGB, state.useSunTexture, 0f)
+        assertEquals(GlesEepSkyState.USE_FLAG_HARDWARE_SRGB, state.useSunTextureNext, 0f)
+        assertTrue(state.sunTextureFlipY)
+        assertFalse(state.sunTextureNextFlipY)
+
+        // Reverse direction: software-sRGB current blended with hardware-sRGB next.
+        val swToHw = mapOf(
+            (sunIdA to TextureColorSpace.SRGB) to GlesResolvedSkyTexture(203, isSrgb = false, isTopDown = false),
+            (sunIdB to TextureColorSpace.SRGB) to GlesResolvedSkyTexture(204, isSrgb = true, isTopDown = true),
+        )
+        state.update(
+            sample = sample,
+            timeSeconds = 2f,
+            fetchTexture = { id, cs -> swToHw[id to cs] },
+        )
+        assertEquals(GlesEepSkyState.USE_FLAG_SHADER_SRGB_DECODE, state.useSunTexture, 0f)
+        assertEquals(GlesEepSkyState.USE_FLAG_HARDWARE_SRGB, state.useSunTextureNext, 0f)
+        assertFalse(state.sunTextureFlipY)
+        assertTrue(state.sunTextureNextFlipY)
+    }
+
+    @Test
+    fun `onBeforeDestroyTexture updates replacementFlipY and resets or copies flip flags on eviction`() {
+        val state = GlesEepSkyState()
+        val sample = buildSample(skyBlend = 0.4)
+        val resident = mapOf(
+            (sunIdA to TextureColorSpace.SRGB) to GlesResolvedSkyTexture(301, isSrgb = true, isTopDown = true),
+            (sunIdB to TextureColorSpace.SRGB) to GlesResolvedSkyTexture(302, isSrgb = false, isTopDown = false),
+            (moonId to TextureColorSpace.SRGB) to GlesResolvedSkyTexture(303, isSrgb = false, isTopDown = false),
+            (rainbowId to TextureColorSpace.SRGB) to GlesResolvedSkyTexture(304, isSrgb = false, isTopDown = false),
+            (haloId to TextureColorSpace.SRGB) to GlesResolvedSkyTexture(305, isSrgb = false, isTopDown = false),
+            (cloudIdA to TextureColorSpace.LINEAR) to GlesResolvedSkyTexture(306, isSrgb = false, isTopDown = true),
+            (cloudIdB to TextureColorSpace.LINEAR) to GlesResolvedSkyTexture(307, isSrgb = false, isTopDown = false),
+        )
+        state.update(
+            sample = sample,
+            timeSeconds = 1f,
+            fetchTexture = { id, cs -> resident[id to cs] },
+        )
+
+        // Promotion of moon, rainbow, halo, and cloudNoiseNext updates each slot's flipY.
+        state.onBeforeDestroyTexture(oldGlId = 303, replacementGlId = 403, replacementIsSrgb = true, replacementFlipY = true)
+        state.onBeforeDestroyTexture(oldGlId = 304, replacementGlId = 404, replacementIsSrgb = true, replacementFlipY = true)
+        state.onBeforeDestroyTexture(oldGlId = 305, replacementGlId = 405, replacementIsSrgb = true, replacementFlipY = true)
+        state.onBeforeDestroyTexture(oldGlId = 307, replacementGlId = 407, replacementIsSrgb = false, replacementFlipY = true)
+        assertTrue(state.moonTextureFlipY)
+        assertTrue(state.rainbowTextureFlipY)
+        assertTrue(state.haloTextureFlipY)
+        assertTrue(state.cloudNoiseNextFlipY)
+
+        // Evicting sunNext falls back to current sun, copying flipY and sRGB flag.
+        state.onBeforeDestroyTexture(oldGlId = 302, replacementGlId = null)
+        assertEquals(301, state.sunTextureNextGlId)
+        assertEquals(0f, state.sunBlend, 0f)
+        assertTrue(state.sunTextureNextFlipY)
+        assertEquals(GlesEepSkyState.USE_FLAG_HARDWARE_SRGB, state.useSunTextureNext, 0f)
+
+        // Evicting current sun clears both sun slots and resets flipY and use flags.
+        state.onBeforeDestroyTexture(oldGlId = 301, replacementGlId = null)
+        assertEquals(0, state.sunTextureGlId)
+        assertEquals(0, state.sunTextureNextGlId)
+        assertFalse(state.sunTextureFlipY)
+        assertFalse(state.sunTextureNextFlipY)
+        assertEquals(GlesEepSkyState.USE_FLAG_DISABLED, state.useSunTexture, 0f)
+        assertEquals(GlesEepSkyState.USE_FLAG_DISABLED, state.useSunTextureNext, 0f)
+
+        // Evicting moon, rainbow, and halo resets their flipY flags to false.
+        state.onBeforeDestroyTexture(oldGlId = 403, replacementGlId = null)
+        state.onBeforeDestroyTexture(oldGlId = 404, replacementGlId = null)
+        state.onBeforeDestroyTexture(oldGlId = 405, replacementGlId = null)
+        assertFalse(state.moonTextureFlipY)
+        assertFalse(state.rainbowTextureFlipY)
+        assertFalse(state.haloTextureFlipY)
+
+        // Evicting cloudNoiseNext falls back to cloudNoise and copies cloudNoiseFlipY.
+        state.onBeforeDestroyTexture(oldGlId = 407, replacementGlId = null)
+        assertEquals(306, state.cloudNoiseNextGlId)
+        assertEquals(0f, state.cloudBlendFactor, 0f)
+        assertTrue(state.cloudNoiseNextFlipY)
+
+        // Evicting cloudNoise clears both cloud slots and resets flipY flags.
+        state.onBeforeDestroyTexture(oldGlId = 306, replacementGlId = null)
+        assertFalse(state.shouldDrawClouds)
+        assertFalse(state.cloudNoiseFlipY)
+        assertFalse(state.cloudNoiseNextFlipY)
+    }
+
+    @Test
+    fun `SKY and SKY_CLOUDS shaders apply per-slot V-flip and decode sun slots before mix`() {
+        for (useEs3 in listOf(false, true)) {
+            val label = if (useEs3) "ES3" else "ES2"
+            val skyFs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.SKY, useEs3 = useEs3).fragmentSource
+            val cloudsFs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.SKY_CLOUDS, useEs3 = useEs3).fragmentSource
+
+            assertTrue("$label SKY must flip uSunTexture V", skyFs.contains("mix(sunUV.y, 1.0 - sunUV.y, uSunFlipY)"))
+            assertTrue("$label SKY must flip uSunTextureNext V", skyFs.contains("mix(sunUV.y, 1.0 - sunUV.y, uSunNextFlipY)"))
+            assertTrue("$label SKY must flip uMoonTexture V", skyFs.contains("mix(moonUV.y, 1.0 - moonUV.y, uMoonFlipY)"))
+            assertTrue("$label SKY must flip uRainbowTexture V", skyFs.contains("rcoord = mix(rcoord, 1.0 - rcoord, uRainbowFlipY);"))
+            assertTrue("$label SKY must flip uHaloTexture V", skyFs.contains("hv = mix(hv, 1.0 - hv, uHaloFlipY);"))
+
+            val sunDecodeIdx = skyFs.indexOf("if (uUseSunTexture > 1.5)")
+            val sunNextDecodeIdx = skyFs.indexOf("if (uUseSunTextureNext > 1.5)")
+            val sunMixIdx = skyFs.indexOf("sunTex = mix(sunTex, sunTexNext, uSunBlend);")
+            assertTrue("$label SKY must decode uSunTexture before mix", sunDecodeIdx in 0 until sunMixIdx)
+            assertTrue("$label SKY must decode uSunTextureNext before mix", sunNextDecodeIdx in 0 until sunMixIdx)
+
+            if (useEs3) {
+                assertTrue(
+                    "ES3 SKY_CLOUDS must flip uCloudNoise V",
+                    cloudsFs.contains("mix(uv.y, 1.0 - uv.y, uCloudNoiseFlipY)"),
+                )
+                assertTrue(
+                    "ES3 SKY_CLOUDS must flip uCloudNoiseNext V",
+                    cloudsFs.contains("mix(uv.y, 1.0 - uv.y, uCloudNoiseNextFlipY)"),
+                )
+            } else {
+                val fractIdx = cloudsFs.indexOf("HIGHP vec2 wuv = fract(uv);")
+                val flipAIdx = cloudsFs.indexOf("mix(wuv.y, 1.0 - wuv.y, uCloudNoiseFlipY)")
+                val flipBIdx = cloudsFs.indexOf("mix(wuv.y, 1.0 - wuv.y, uCloudNoiseNextFlipY)")
+                assertTrue("ES2 SKY_CLOUDS must wrap with fract() before flipping uCloudNoise", fractIdx in 0 until flipAIdx)
+                assertTrue("ES2 SKY_CLOUDS must wrap with fract() before flipping uCloudNoiseNext", fractIdx in 0 until flipBIdx)
+            }
+        }
+    }
+
+    @Test
+    fun `resolveGlesCloudShadingTier gates volumetric clouds on tier, power, thermal, overload, preset toggle, and pass type`() {
+        assertEquals(
+            CloudShadingTier.VOLUMETRIC_CIRRUS,
+            resolveGlesCloudShadingTier(
+                presetLevel = GraphicsPreset.HIGH.level,
+                deviceTier = DeviceTier.STANDARD,
+                volumetricCloudsEnabled = true,
+                es3Pipeline = true,
+            ),
+        )
+        assertEquals(
+            CloudShadingTier.VOLUMETRIC_CIRRUS,
+            resolveGlesCloudShadingTier(
+                presetLevel = GraphicsPreset.ULTRA.level,
+                deviceTier = DeviceTier.HIGH_END,
+                volumetricCloudsEnabled = true,
+                es3Pipeline = true,
+            ),
+        )
+
+        // Fallback to LEGACY_SINGLE_TAP under every constrained, throttled, disabled, or offscreen gate.
+        assertEquals(
+            CloudShadingTier.LEGACY_SINGLE_TAP,
+            resolveGlesCloudShadingTier(
+                presetLevel = GraphicsPreset.ULTRA.level,
+                deviceTier = DeviceTier.CONSTRAINED,
+                volumetricCloudsEnabled = true,
+                es3Pipeline = true,
+            ),
+        )
+        assertEquals(
+            CloudShadingTier.LEGACY_SINGLE_TAP,
+            resolveGlesCloudShadingTier(
+                presetLevel = GraphicsPreset.ULTRA.level,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = true,
+                volumetricCloudsEnabled = true,
+                es3Pipeline = true,
+            ),
+        )
+        assertEquals(
+            CloudShadingTier.LEGACY_SINGLE_TAP,
+            resolveGlesCloudShadingTier(
+                presetLevel = GraphicsPreset.ULTRA.level,
+                deviceTier = DeviceTier.HIGH_END,
+                thermalThrottling = true,
+                volumetricCloudsEnabled = true,
+                es3Pipeline = true,
+            ),
+        )
+        assertEquals(
+            CloudShadingTier.LEGACY_SINGLE_TAP,
+            resolveGlesCloudShadingTier(
+                presetLevel = GraphicsPreset.ULTRA.level,
+                deviceTier = DeviceTier.HIGH_END,
+                gpuOverloaded = true,
+                volumetricCloudsEnabled = true,
+                es3Pipeline = true,
+            ),
+        )
+        assertEquals(
+            CloudShadingTier.LEGACY_SINGLE_TAP,
+            resolveGlesCloudShadingTier(
+                presetLevel = GraphicsPreset.ULTRA.level,
+                deviceTier = DeviceTier.HIGH_END,
+                allowOptionalPostFx = false,
+                volumetricCloudsEnabled = true,
+                es3Pipeline = true,
+            ),
+        )
+        assertEquals(
+            CloudShadingTier.LEGACY_SINGLE_TAP,
+            resolveGlesCloudShadingTier(
+                presetLevel = GraphicsPreset.ULTRA.level,
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingSupported = false,
+                volumetricCloudsEnabled = true,
+                es3Pipeline = true,
+            ),
+        )
+        assertEquals(
+            CloudShadingTier.LEGACY_SINGLE_TAP,
+            resolveGlesCloudShadingTier(
+                presetLevel = GraphicsPreset.ULTRA.level,
+                deviceTier = DeviceTier.HIGH_END,
+                volumetricCloudsEnabled = false,
+                es3Pipeline = true,
+            ),
+        )
+        assertEquals(
+            CloudShadingTier.LEGACY_SINGLE_TAP,
+            resolveGlesCloudShadingTier(
+                presetLevel = GraphicsPreset.ULTRA.level,
+                deviceTier = DeviceTier.HIGH_END,
+                volumetricCloudsEnabled = true,
+                es3Pipeline = false,
+            ),
+        )
+        assertEquals(
+            CloudShadingTier.LEGACY_SINGLE_TAP,
+            resolveGlesCloudShadingTier(
+                presetLevel = GraphicsPreset.ULTRA.level,
+                deviceTier = DeviceTier.HIGH_END,
+                volumetricCloudsEnabled = true,
+                es3Pipeline = true,
+                pictureInPictureMode = true,
+            ),
+        )
+        assertEquals(
+            CloudShadingTier.LEGACY_SINGLE_TAP,
+            resolveGlesCloudShadingTier(
+                presetLevel = GraphicsPreset.ULTRA.level,
+                deviceTier = DeviceTier.HIGH_END,
+                volumetricCloudsEnabled = true,
+                es3Pipeline = true,
+                isOffscreenReflectionPass = true,
+            ),
+        )
     }
 }

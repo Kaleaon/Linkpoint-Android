@@ -91,4 +91,75 @@ class ScreenSubViewRegistryTest {
         assertEquals(false, registry.radarTwoPaneActive.value)
         assertEquals(false, registry.friendsTwoPaneActive.value)
     }
+
+    @Test
+    fun activeWidthPoliciesTrackOverridesCaseInsensitivelyAndClearOnClearOrReset() = runTest {
+        val registry = ScreenSubViewRegistry()
+        val chatEmissions = mutableListOf<SubViewBarWidthPolicy?>()
+        val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            registry.activeWidthPolicyFlow("chat").collect { chatEmissions.add(it) }
+        }
+
+        assertEquals(listOf<SubViewBarWidthPolicy?>(null), chatEmissions)
+        assertEquals(null, registry.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_CHAT))
+        assertEquals(emptyMap<String, SubViewBarWidthPolicy>(), registry.activeWidthPolicies.value)
+
+        // Setting an unrelated screen must not emit to the CHAT collector.
+        registry.setActiveWidthPolicy("outfits", SubViewBarWidthPolicy.WIDE_GRID)
+        assertEquals(SubViewBarWidthPolicy.WIDE_GRID, registry.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_OUTFITS))
+        assertEquals(listOf<SubViewBarWidthPolicy?>(null), chatEmissions)
+
+        // Setting CHAT emits once and deduplicates identical updates.
+        registry.setActiveWidthPolicy(ScreenSubViewRegistry.SCREEN_CHAT, SubViewBarWidthPolicy.FULL_WORKSPACE)
+        registry.setActiveWidthPolicy("chat", SubViewBarWidthPolicy.FULL_WORKSPACE)
+        assertEquals(SubViewBarWidthPolicy.FULL_WORKSPACE, registry.activeWidthPolicy("chat"))
+        assertEquals(
+            listOf(null, SubViewBarWidthPolicy.FULL_WORKSPACE),
+            chatEmissions,
+        )
+
+        // Clearing CHAT removes only CHAT and deduplicates repeat clears.
+        registry.clearActiveWidthPolicy("chat")
+        registry.clearActiveWidthPolicy(ScreenSubViewRegistry.SCREEN_CHAT)
+        assertEquals(null, registry.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_CHAT))
+        assertEquals(SubViewBarWidthPolicy.WIDE_GRID, registry.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_OUTFITS))
+        assertEquals(
+            listOf(null, SubViewBarWidthPolicy.FULL_WORKSPACE, null),
+            chatEmissions,
+        )
+
+        // Reset clears all remaining screen overrides.
+        registry.setActiveWidthPolicy(ScreenSubViewRegistry.SCREEN_CHAT, SubViewBarWidthPolicy.READING)
+        registry.reset()
+        assertEquals(emptyMap<String, SubViewBarWidthPolicy>(), registry.activeWidthPolicies.value)
+        assertEquals(null, registry.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_OUTFITS))
+        assertEquals(null, registry.activeWidthPolicy(ScreenSubViewRegistry.SCREEN_CHAT))
+        assertEquals(
+            listOf(null, SubViewBarWidthPolicy.FULL_WORKSPACE, null, SubViewBarWidthPolicy.READING, null),
+            chatEmissions,
+        )
+
+        job.cancel()
+    }
+
+    @Test
+    fun soundScreenRegistersMixerUiSoundsAndAlertsAsLiveShellConsumer() {
+        val registry = ScreenSubViewRegistry()
+
+        assertEquals(
+            listOf("mixer", "ui_sounds", "alerts"),
+            registry.entriesFor(ScreenSubViewRegistry.SCREEN_SOUND).map { it.id },
+        )
+        assertEquals("mixer", registry.activeSubView(ScreenSubViewRegistry.SCREEN_SOUND))
+        assertEquals(true, ScreenSubViewRegistry.hasLiveShellConsumer(ScreenSubViewRegistry.SCREEN_SOUND))
+
+        registry.select(ScreenSubViewRegistry.SCREEN_SOUND, "ui_sounds")
+        assertEquals("ui_sounds", registry.activeSubView(ScreenSubViewRegistry.SCREEN_SOUND))
+
+        registry.select(ScreenSubViewRegistry.SCREEN_SOUND, "alerts")
+        assertEquals("alerts", registry.activeSubView(ScreenSubViewRegistry.SCREEN_SOUND))
+
+        registry.reset()
+        assertEquals("mixer", registry.activeSubView(ScreenSubViewRegistry.SCREEN_SOUND))
+    }
 }

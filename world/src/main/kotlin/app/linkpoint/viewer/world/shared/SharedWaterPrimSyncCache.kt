@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.env.Water
+import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshLod
 import app.linkpoint.core.scene.PrimMesh
@@ -249,6 +250,8 @@ class SharedWaterPrimSyncCache(
         batterySaver: Boolean,
         resolveAssetFaces: (SimObject, Float) -> List<MeshFace>?,
         force: Boolean = false,
+        fovDegrees: Float = CameraRig.DEFAULT_FOV_DEGREES,
+        maxFovZoomMultiplier: Float = MeshLod.MAX_FOV_ZOOM_MULTIPLIER,
     ): ReconcileResult {
         // Evict sculpt/mesh cache entries immediately when new assets finish decoding so memory
         // stays bounded and newly decoded assets appear on the very next sync.
@@ -354,7 +357,13 @@ class SharedWaterPrimSyncCache(
             val sculptKind = sculpt?.kind ?: SculptKind.NONE
             val distance = kotlin.math.sqrt(distSq.toDouble()).toFloat()
             val assetLod = if (sculptKind == SculptKind.MESH) {
-                MeshLod.selectLodName(distance, SharedWorldPickingSupport.meshRadius(obj), lodFactor)
+                MeshLod.selectLodName(
+                    distance = distance,
+                    radius = SharedWorldPickingSupport.meshRadius(obj),
+                    lodFactor = lodFactor,
+                    fovDegrees = fovDegrees,
+                    maxFovZoomMultiplier = maxFovZoomMultiplier,
+                )
             } else {
                 null
             }

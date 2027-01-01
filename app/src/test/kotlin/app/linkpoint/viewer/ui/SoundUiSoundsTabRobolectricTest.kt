@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -31,6 +32,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AudioSettings
@@ -42,6 +44,8 @@ import app.linkpoint.viewer.setLindenSalesMinThreshold
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -83,10 +87,14 @@ class SoundUiSoundsTabRobolectricTest {
         composeRule.waitForIdle()
 
         // Switch from Mixer to UI Sounds tab
-        val _ = composeRule.onNodeWithTag("sound_screen_tab_ui_sounds").performClick()
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SOUND, "ui_sounds")
         composeRule.waitForIdle()
 
+        val list = composeRule.onNodeWithTag("sound_ui_sounds_list")
+
         // Verify L$ payment sound threshold card and stepper
+        val _ = list.performScrollToNode(hasTestTag("sound_ui_money_threshold_card"))
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("sound_ui_money_threshold_card").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("sound_ui_money_threshold_value").assertTextContains("10", substring = true)
 
@@ -99,11 +107,20 @@ class SoundUiSoundsTabRobolectricTest {
         assertEquals(10, app.host.audioSettings.value.moneyChangeSoundThreshold)
 
         // Filter to Money received (which is expanded by default)
+        val _ = list.performScrollToNode(hasTestTag("sound_ui_sounds_search"))
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("sound_ui_sounds_search").performTextInput("Money received")
         composeRule.waitForIdle()
 
-        val list = composeRule.onNodeWithTag("sound_ui_sounds_list")
         val _ = list.performScrollToNode(hasTestTag("sound_ui_event_card_money_increase"))
+        composeRule.waitForIdle()
+
+        // Pick from Inventory is shown immediately while manual UUID is hidden behind disclosure.
+        val _ = composeRule.onNodeWithTag("sound_ui_event_pick_money_increase").assertIsDisplayed()
+        composeRule.onNodeWithTag("sound_ui_event_uuid_money_increase").assertDoesNotExist()
+
+        // Expand manual UUID disclosure to test validation and persistence.
+        val _ = composeRule.onNodeWithTag("sound_ui_event_manual_uuid_toggle_money_increase").performClick()
         composeRule.waitForIdle()
 
         // Malformed UUID must NOT be persisted
@@ -158,7 +175,7 @@ class SoundUiSoundsTabRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("sound_screen_tab_ui_sounds").performClick()
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SOUND, "ui_sounds")
         composeRule.waitForIdle()
 
         val list = composeRule.onNodeWithTag("sound_ui_sounds_list")
@@ -208,7 +225,7 @@ class SoundUiSoundsTabRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            val _ = composeRule.onNodeWithTag("sound_screen_tab_ui_sounds").performClick()
+            app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SOUND, "ui_sounds")
             composeRule.waitForIdle()
 
             val list = composeRule.onNodeWithTag("sound_ui_sounds_list")
@@ -261,7 +278,7 @@ class SoundUiSoundsTabRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            val _ = composeRule.onNodeWithTag("sound_screen_tab_ui_sounds").performClick()
+            app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SOUND, "ui_sounds")
             composeRule.waitForIdle()
 
             val list = composeRule.onNodeWithTag("sound_ui_sounds_list")
@@ -431,10 +448,13 @@ class SoundUiSoundsTabRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            val _ = composeRule.onNodeWithTag("sound_screen_tab_ui_sounds").performClick()
+            app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SOUND, "ui_sounds")
             composeRule.waitForIdle()
 
             // Threshold set via setLindenSalesMinThreshold is immediately reflected in MoneyThresholdCard.
+            val _ = composeRule.onNodeWithTag("sound_ui_sounds_list")
+                .performScrollToNode(hasTestTag("sound_ui_money_threshold_card"))
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("sound_ui_money_threshold_value").assertTextContains("50", substring = true)
             assertEquals(50, app.host.audioSettings.value.moneyChangeSoundThreshold)
 
@@ -506,9 +526,8 @@ class SoundUiSoundsTabRobolectricTest {
             assertTrue(UiSoundEffect.HEALTH_REDUCTION.name in app.host.prefs.uiSoundMutedEventNames)
 
             // SoundUiSoundsTab immediately shows HEALTH_REDUCTION switched off with preview disabled
+            app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SOUND, "ui_sounds")
             showCombatSheet = false
-            composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("sound_screen_tab_ui_sounds").performClick()
             composeRule.waitForIdle()
             val list = composeRule.onNodeWithTag("sound_ui_sounds_list")
             val _ = list.performScrollToNode(hasTestTag("sound_ui_event_card_health_reduction"))
@@ -566,7 +585,7 @@ class SoundUiSoundsTabRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            val _ = composeRule.onNodeWithTag("sound_screen_tab_ui_sounds").performClick()
+            app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SOUND, "ui_sounds")
             composeRule.waitForIdle()
 
             val list = composeRule.onNodeWithTag("sound_ui_sounds_list")
@@ -667,9 +686,12 @@ class SoundUiSoundsTabRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            val _ = composeRule.onNodeWithTag("sound_screen_tab_ui_sounds").performClick()
+            app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SOUND, "ui_sounds")
             composeRule.waitForIdle()
 
+            val _ = composeRule.onNodeWithTag("sound_ui_sounds_list")
+                .performScrollToNode(hasTestTag("sound_ui_money_threshold_card"))
+            composeRule.waitForIdle()
             val thresholdNode = composeRule.onNodeWithTag("sound_ui_money_threshold_value")
                 .assertIsDisplayed()
                 .fetchSemanticsNode()
@@ -700,6 +722,55 @@ class SoundUiSoundsTabRobolectricTest {
             assertEquals(
                 LiveRegionMode.Polite,
                 emptyNode.config.getOrNull(SemanticsProperties.LiveRegion),
+            )
+        } finally {
+            app.host.setAudio { originalSettings }
+        }
+    }
+
+    @Test
+    fun uiSoundEventCardHeaderEmitsDirectionalToggleAudioOnExpandAndCollapse() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val originalSettings = app.host.audioSettings.value
+        val emittedSounds = mutableListOf<UiInteractionSound>()
+
+        try {
+            app.host.setAudio {
+                it.copy(
+                    uiSoundsOn = true,
+                    mutedUiSoundEffects = emptySet(),
+                    customUiSoundUuids = emptyMap(),
+                )
+            }
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    CompositionLocalProvider(LocalUiAudioFeedback provides { emittedSounds += it }) {
+                        SoundScreen(host = app.host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SOUND, "ui_sounds")
+            composeRule.waitForIdle()
+            emittedSounds.clear()
+
+            val list = composeRule.onNodeWithTag("sound_ui_sounds_list")
+            val _ = list.performScrollToNode(hasTestTag("sound_ui_event_card_im_received"))
+            composeRule.waitForIdle()
+
+            // IM_RECEIVED starts collapsed; expanding it emits TOGGLE_ON.
+            val _ = composeRule.onNodeWithTag("sound_ui_event_header_im_received").performClick()
+            composeRule.waitForIdle()
+            assertEquals(listOf(UiInteractionSound.TOGGLE_ON), emittedSounds)
+
+            // Collapsing IM_RECEIVED back emits TOGGLE_OFF.
+            val _ = composeRule.onNodeWithTag("sound_ui_event_header_im_received").performClick()
+            composeRule.waitForIdle()
+            assertEquals(
+                listOf(UiInteractionSound.TOGGLE_ON, UiInteractionSound.TOGGLE_OFF),
+                emittedSounds,
             )
         } finally {
             app.host.setAudio { originalSettings }

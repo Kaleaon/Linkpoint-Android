@@ -181,4 +181,63 @@ class RenderTierPolicyMaterialEligibilityTest {
         assertEquals(64, RenderTierPolicy.forTier(DeviceTier.STANDARD).skyCubemapSize)
         assertEquals(64, RenderTierPolicy.forTier(DeviceTier.HIGH_END).skyCubemapSize)
     }
+
+    @Test
+    fun `allowExtendedPbr is false on CONSTRAINED and true on STANDARD and HIGH_END matching MATERIAL_PRIM_LIT_EXT shaders`() {
+        val extMaterials = listOf(
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_MASK,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_BLEND_2PASS,
+        )
+        val constrained = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
+        assertFalse(constrained.allowExtendedPbr)
+        for (name in extMaterials) {
+            assertFalse("CONSTRAINED must disable $name", constrained.isMaterialEnabled(name))
+        }
+
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val policy = RenderTierPolicy.forTier(tier)
+            assertTrue("$tier must enable allowExtendedPbr", policy.allowExtendedPbr)
+            for (name in extMaterials) {
+                assertTrue("$tier must enable $name", policy.isMaterialEnabled(name))
+            }
+        }
+    }
+
+    @Test
+    fun `FL2 refractive materials are gated on allowScreenSpaceRefraction across device tiers`() {
+        val fl2RefractMaterials = listOf(
+            RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_FL2,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN_FL2,
+        )
+        val constrained = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
+        assertFalse(constrained.allowScreenSpaceRefraction)
+        for (name in fl2RefractMaterials) {
+            assertFalse("CONSTRAINED must disable $name", constrained.isMaterialEnabled(name))
+        }
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val policy = RenderTierPolicy.forTier(tier)
+            assertTrue(policy.allowScreenSpaceRefraction)
+            for (name in fl2RefractMaterials) {
+                assertTrue("$tier must enable $name", policy.isMaterialEnabled(name))
+            }
+        }
+    }
 }

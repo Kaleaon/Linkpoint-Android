@@ -32,13 +32,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -55,19 +53,13 @@ import app.linkpoint.viewer.data.SafDocumentReadResult
 import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.theme.HeadStyle
-import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalModalTransitionAudioActive
-import app.linkpoint.viewer.ui.components.LocalPanelSpineHeaderHeightReporter
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
-import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -75,10 +67,10 @@ import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
-import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedScreenHeader
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -218,11 +210,8 @@ fun AutoReplaceSettingsScreen(
         }
     }
 
-    val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
-    val isEditorialHeader = look.look.head == HeadStyle.EDITORIAL ||
-        layout.navChrome == NavChrome.BOTTOM_EDITORIAL
 
     PredictiveBackContentHost(
         enabled = true,
@@ -237,72 +226,21 @@ fun AutoReplaceSettingsScreen(
             containerColor = cs.surface,
             contentWindowInsets = if (embeddedInModal) WindowInsets(0) else safeAreaChromeInsets(),
             topBar = {
-                val reportHeaderHeight = LocalPanelSpineHeaderHeightReporter.current
-                ThemedSurface(
-                    role = ThemedSurfaceRole.PANEL,
-                    containerColor = if (isEditorialHeader) cs.surface else cs.surfaceContainer,
-                    useDefaultBorder = false,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(
-                            if (reportHeaderHeight != null) {
-                                Modifier.onSizeChanged { reportHeaderHeight(it.height) }
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .testTag("auto_replace_top_bar"),
-                ) {
-                    val contentCs = MaterialTheme.colorScheme
-                    ResponsiveReadingChromeContainer {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .then(if (embeddedInModal) Modifier else Modifier.safeTopBarPadding())
-                                    .defaultMinSize(minHeight = 64.dp)
-                                    .padding(horizontal = densityTokens.listSpacing)
-                                    .testTag("auto_replace_top_bar_content"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                            ) {
-                                ThemedIconButton(
-                                    onClick = onBack,
-                                    playInteractionSound = !LocalModalTransitionAudioActive.current,
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = densityTokens.minTouchTarget, minHeight = densityTokens.minTouchTarget)
-                                        .testTag("auto_replace_back_button"),
-                                ) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Nav.Back,
-                                        contentDescription = stringResource(FeatureSettingsR.string.settings_auto_replace_back_cd),
-                                    )
-                                }
-                                val topBarTitleStyle = if (isEditorialHeader) {
-                                    LayoutPacks.editorialMastheadTitleStyle(layout, MaterialTheme.typography)
-                                } else {
-                                    MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                                }
-                                Text(
-                                    text = viewerStringResource("settings_auto_replace_screen_title", "Auto-Replace Settings"),
-                                    style = topBarTitleStyle,
-                                    color = contentCs.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.semantics { heading() },
-                                )
-                            }
-                            if (isEditorialHeader) {
-                                ThemedHorizontalDivider(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("auto_replace_editorial_divider"),
-                                    style = ThemedDividerStyle.DOUBLE_EDITORIAL,
-                                )
-                            }
-                        }
-                    }
-                }
+                ThemedScreenHeader(
+                    title = viewerStringResource("settings_auto_replace_screen_title", "Auto-Replace Settings"),
+                    onBack = onBack,
+                    backContentDescription = stringResource(FeatureSettingsR.string.settings_auto_replace_back_cd),
+                    backButtonTestTag = "auto_replace_back_button",
+                    playBackInteractionSound = !LocalModalTransitionAudioActive.current,
+                    modifier = Modifier.testTag("auto_replace_top_bar"),
+                    contentModifier = Modifier.testTag("auto_replace_top_bar_content"),
+                    editorialDividerTestTag = "auto_replace_editorial_divider",
+                    minHeight = 64.dp,
+                    applySafeTopBarPadding = !embeddedInModal,
+                    wrapInReadingMeasure = true,
+                    reportPanelSpineHeaderHeight = true,
+                    compactOnNarrowOrLargeFont = false,
+                )
             },
         ) { innerPadding ->
             ResponsiveLazyColumn(
@@ -822,7 +760,7 @@ private fun AutoReplaceDeleteListDialog(
 ) {
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(FeatureSettingsR.string.settings_auto_replace_delete_list_title)) },
+        title = stringResource(FeatureSettingsR.string.settings_auto_replace_delete_list_title),
         text = {
             Text(
                 stringResource(
@@ -867,7 +805,7 @@ private fun NewAutoReplaceListDialog(
 
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(FeatureSettingsR.string.settings_auto_replace_new_list_dialog_title)) },
+        title = stringResource(FeatureSettingsR.string.settings_auto_replace_new_list_dialog_title),
         text = {
             ThemedTextField(
                 value = name,
@@ -930,17 +868,13 @@ private fun AutoReplaceEntryEditorDialog(
 
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        title = {
-            Text(
-                stringResource(
-                    if (request.originalKeyword == null) {
-                        FeatureSettingsR.string.settings_auto_replace_add_entry_dialog_title
-                    } else {
-                        FeatureSettingsR.string.settings_auto_replace_edit_entry_dialog_title
-                    },
-                ),
-            )
-        },
+        title = stringResource(
+            if (request.originalKeyword == null) {
+                FeatureSettingsR.string.settings_auto_replace_add_entry_dialog_title
+            } else {
+                FeatureSettingsR.string.settings_auto_replace_edit_entry_dialog_title
+            },
+        ),
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),

@@ -20,6 +20,8 @@ val isImportBuild = isImportBuild(project)
 val rootProjectDir = isolated.rootProject.projectDirectory
 val hasCoreTestFixtures =
     !isImportBuild && rootProjectDir.dir("core/src/testFixtures").asFile.isDirectory
+val hasViewerDataTestFixtures =
+    !isImportBuild && layout.projectDirectory.dir("src/testFixtures").asFile.isDirectory
 val hasViewerDataTestSources =
     !isImportBuild && layout.projectDirectory.dir("src/test").asFile.isDirectory
 val hasViewerDataBenchmarkTestSources =
@@ -28,6 +30,10 @@ val hasAnyViewerDataUnitTestSources = hasViewerDataTestSources || hasViewerDataB
 
 android {
     namespace = "app.linkpoint.viewer.data"
+
+    testFixtures {
+        enable = hasViewerDataTestFixtures
+    }
 
     sourceSets {
         if (hasViewerDataBenchmarkTestSources) {
@@ -48,7 +54,6 @@ dependencies {
     implementation(project(":core"))
     implementation(project(":viewer-contracts"))
     implementation(libs.androidx.core)
-    implementation(libs.androidx.tracing)
     implementation(libs.androidx.webkit)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
@@ -59,6 +64,11 @@ dependencies {
     implementation(libs.media3.database)
     implementation(libs.media3.datasource)
     implementation(libs.media3.datasource.okhttp)
+    if (hasViewerDataTestFixtures) {
+        if (hasCoreTestFixtures) {
+            testFixturesImplementation(testFixtures(project(":core")))
+        }
+    }
     if (hasAnyViewerDataUnitTestSources) {
         testImplementation(libs.junit)
         testImplementation(libs.kotlinx.coroutines.test)

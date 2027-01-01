@@ -7,8 +7,10 @@ import app.linkpoint.core.ViewerSession.Companion.FT_LANDMARK
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
+import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.ResolvedLandmark
+import app.linkpoint.core.util.LocaleCollation
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.serialization.json.put
@@ -130,7 +132,7 @@ internal fun ViewerSession.setHomeHereImpl(): Boolean {
             lookAt = lookAt,
         ),
     )
-    system("Home location set to $simName (${px.toInt()}, ${py.toInt()}, ${pz.toInt()})")
+    system(SystemChatReason.HomeLocationSet(simName, px.toInt(), py.toInt(), pz.toInt()))
     return true
 }
 
@@ -275,7 +277,7 @@ internal fun ViewerSession.createLandmarkHereImpl(
             ),
         )
     }
-    system(if (favItem != null) "Created landmark \"$lmName\" and pinned to Favorites" else "Created landmark \"$lmName\"")
+    system(SystemChatReason.CreatedLandmark(lmName, pinnedToFavorites = favItem != null))
     val resolvedEntry = ResolvedLandmark(
         itemId = txId,
         assetId = txId,
@@ -290,6 +292,7 @@ internal fun ViewerSession.createLandmarkHereImpl(
         localY = py.toFloat(),
         localZ = pz.toFloat(),
         status = ResolvedLandmark.Status.RESOLVED,
+        regionId = cur.regionId,
     )
     synchronized(resolvedLandmarksLock) {
         val current = _resolvedLandmarks.value
@@ -323,8 +326,13 @@ internal fun ViewerSession.rebuildAggregatedNearby(detectTransitions: Boolean = 
     val meX: Double? = meFromCoarse?.get(0)?.toDouble() ?: mePos?.x?.toDouble()
     val meY: Double? = meFromCoarse?.get(1)?.toDouble() ?: mePos?.y?.toDouble()
     val meZ: Double? = meFromCoarse?.let { (it[2] * 4).toDouble() } ?: mePos?.z?.toDouble()
+    val typingSet = _typingPeers.value
+    val parcelFootprint = _parcel.value?.budgetFootprint
+    val overlayGrid = _parcelOverlay.value
+    val prevFirstSeen = _nearby.value.associate { it.id to it.firstSeenMs }
 
     val missing = ArrayList<UUID>()
+    val missingAge = ArrayList<UUID>()
     val out = ArrayList<NearbyAvatar>()
     val seenIds = HashSet<UUID>()
 
@@ -343,9 +351,41 @@ internal fun ViewerSession.rebuildAggregatedNearby(detectTransitions: Boolean = 
             } else {
                 null
             }
-            val _ = out.add(NearbyAvatar(id, names[id], loc[0], loc[1], z, dist, regionHandle = rootHandle))
+            val anims = scene.avatarAppearance(id)?.animations.orEmpty()
+            val seatedOnPrim = (scene.findByFullId(id)?.parentId ?: 0L) != 0L
+            val isSitting = seatedOnPrim || AvatarAnimations.isSitting(anims)
+            val isTyping = id in typingSet || AvatarAnimations.TYPE_ANIM_ID in anims
+            val isOnSameParcel = isOnSameParcelAsSelf(
+                targetX = loc[0],
+                targetY = loc[1],
+                targetZ = z,
+                meX = meX,
+                meY = meY,
+                parcelFootprint = parcelFootprint,
+                overlayGrid = overlayGrid,
+            )
+            val cachedAge = avatarAgeDaysCache[id]
+            val _ = out.add(
+                NearbyAvatar(
+                    id = id,
+                    name = names[id],
+                    x = loc[0],
+                    y = loc[1],
+                    z = z,
+                    distance = dist,
+                    regionHandle = rootHandle,
+                    firstSeenMs = radarPresenceTracker.firstSeenMs(id) ?: prevFirstSeen[id],
+                    ageDays = cachedAge,
+                    isSitting = isSitting,
+                    isTyping = isTyping,
+                    isOnSameParcel = isOnSameParcel,
+                ),
+            )
             if (!names.containsKey(id)) {
                 val _ = missing.add(id)
+            }
+            if (cachedAge == null) {
+                val _ = missingAge.add(id)
             }
         }
     }
@@ -369,17 +409,39 @@ internal fun ViewerSession.rebuildAggregatedNearby(detectTransitions: Boolean = 
                 } else {
                     null
                 }
-                val _ = out.add(NearbyAvatar(id, names[id], rx, ry, rz, dist, regionHandle = entry.handle))
+                val anims = scene.avatarAppearance(id)?.animations.orEmpty()
+                val seatedOnPrim = (scene.findByFullId(id)?.parentId ?: 0L) != 0L
+                val isSitting = seatedOnPrim || AvatarAnimations.isSitting(anims)
+                val isTyping = id in typingSet || AvatarAnimations.TYPE_ANIM_ID in anims
+                val cachedAge = avatarAgeDaysCache[id]
+                val _ = out.add(
+                    NearbyAvatar(
+                        id = id,
+                        name = names[id],
+                        x = rx,
+                        y = ry,
+                        z = rz,
+                        distance = dist,
+                        regionHandle = entry.handle,
+                        firstSeenMs = radarPresenceTracker.firstSeenMs(id) ?: prevFirstSeen[id],
+                        ageDays = cachedAge,
+                        isSitting = isSitting,
+                        isTyping = isTyping,
+                        isOnSameParcel = false,
+                    ),
+                )
                 if (!names.containsKey(id)) {
                     val _ = missing.add(id)
+                }
+                if (cachedAge == null) {
+                    val _ = missingAge.add(id)
                 }
             }
         }
     }
 
-    val sorted = out.sortedBy { it.distance ?: Double.MAX_VALUE }
-    _nearby.value = sorted
     val nowMs = clock()
+    var sorted = out.sortedBy { it.distance ?: Double.MAX_VALUE }
     var recentSnapshot = recentPeopleTracker.recordNearby(
         nearby = sorted,
         timestampMs = nowMs,
@@ -392,8 +454,36 @@ internal fun ViewerSession.rebuildAggregatedNearby(detectTransitions: Boolean = 
             drawDistanceMeters = configuredDrawDistanceMeters.toDouble(),
             timestampMs = nowMs,
         )
+        val firstSeenMap = radarPresenceTracker.firstSeenSnapshot()
+        if (firstSeenMap.isNotEmpty()) {
+            sorted = sorted.map { av ->
+                val trackedFirstSeen = firstSeenMap[av.id]
+                if (trackedFirstSeen != null && av.firstSeenMs != trackedFirstSeen) {
+                    av.copy(firstSeenMs = trackedFirstSeen)
+                } else {
+                    av
+                }
+            }
+        }
         for (event in transitions) {
             val _ = _radarPresenceEvents.tryEmit(event)
+        }
+        if (youngAvatarAlertEnabled) {
+            val maxDays = youngAvatarAlertMaxDays
+            for (av in sorted) {
+                val age = av.ageDays ?: continue
+                val alert = radarPresenceTracker.evaluateYoungAvatarAlert(
+                    avatarId = av.id,
+                    ageDays = age,
+                    maxDays = maxDays,
+                    enabled = true,
+                    timestampMs = nowMs,
+                    displayName = av.name ?: names[av.id],
+                )
+                if (alert != null) {
+                    val _ = _radarPresenceEvents.tryEmit(alert)
+                }
+            }
         }
         recentPeopleTracker.recordRadarPresenceEvents(
             events = transitions,
@@ -403,8 +493,189 @@ internal fun ViewerSession.rebuildAggregatedNearby(detectTransitions: Boolean = 
     } else {
         radarPresenceTracker.updateKnownNames { id -> names[id] }
     }
+    _nearby.value = sorted
     recentSnapshot?.let { _recentPeople.value = it }
     requestNames(missing)
+    enqueueRadarAvatarAgeLookups(missingAge)
+}
+
+private const val RADAR_AGE_LOOKUP_INTERVAL_MS = 250L
+
+internal fun ViewerSession.setYoungAvatarAlertConfigImpl(enabled: Boolean, maxDays: Int) {
+    youngAvatarAlertEnabled = enabled
+    youngAvatarAlertMaxDays = maxDays.coerceAtLeast(0)
+}
+
+internal fun ViewerSession.onAvatarPropertiesReceived(m: Incoming.AvatarProperties) {
+    val nowMs = clock()
+    val ageDays = RadarAvatarAgeParser.parseAgeDays(m.bornOn, nowMs) ?: return
+    avatarAgeDaysCache[m.avatarId] = ageDays
+    _nearby.updateIfChanged { av ->
+        if (av.id == m.avatarId && av.ageDays != ageDays) av.copy(ageDays = ageDays) else av
+    }
+    if (youngAvatarAlertEnabled) {
+        val alert = radarPresenceTracker.evaluateYoungAvatarAlert(
+            avatarId = m.avatarId,
+            ageDays = ageDays,
+            maxDays = youngAvatarAlertMaxDays,
+            enabled = true,
+            timestampMs = nowMs,
+            displayName = names[m.avatarId],
+        )
+        if (alert != null) {
+            val _ = _radarPresenceEvents.tryEmit(alert)
+        }
+    }
+}
+
+internal fun ViewerSession.enqueueRadarAvatarAgeLookups(avatarIds: List<UUID>) {
+    if (avatarIds.isEmpty()) return
+    if (_state.value != ConnectionState.CONNECTED) return
+    if (circuit == null || agentIdBacking == null || sessionIdBacking == null) return
+    var shouldLaunch = false
+    synchronized(avatarAgeRequestLock) {
+        for (id in avatarIds) {
+            if (avatarAgeDaysCache.containsKey(id)) continue
+            if (avatarAgeRequestedIds.add(id)) {
+                avatarAgePendingQueue.addLast(id)
+            }
+        }
+        if (avatarAgePendingQueue.isNotEmpty() && avatarAgeRequestJob?.isActive != true) {
+            shouldLaunch = true
+            avatarAgeRequestJob = scope.launch {
+                drainRadarAvatarAgeLookupQueue()
+            }
+        }
+    }
+    if (!shouldLaunch) return
+}
+
+private suspend fun ViewerSession.drainRadarAvatarAgeLookupQueue() {
+    while (true) {
+        val nextId = synchronized(avatarAgeRequestLock) {
+            if (avatarAgePendingQueue.isEmpty()) {
+                avatarAgeRequestJob = null
+                null
+            } else {
+                avatarAgePendingQueue.removeFirst()
+            }
+        } ?: return
+
+        if (avatarAgeDaysCache.containsKey(nextId)) continue
+        if (_state.value != ConnectionState.CONNECTED) {
+            synchronized(avatarAgeRequestLock) {
+                avatarAgePendingQueue.clear()
+                avatarAgeRequestJob = null
+            }
+            return
+        }
+        val activeCircuit = circuit ?: return
+        val aid = agentIdBacking ?: return
+        val sid = sessionIdBacking ?: return
+        try {
+            activeCircuit.send(Messages.avatarPropertiesRequest(aid, sid, nextId))
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            // Best-effort background age lookup; never disrupt simulator circuit.
+        }
+        delay(RADAR_AGE_LOOKUP_INTERVAL_MS)
+    }
+}
+
+internal fun ViewerSession.cancelAndClearRadarAvatarAgeState() {
+    val jobToCancel: Job?
+    synchronized(avatarAgeRequestLock) {
+        jobToCancel = avatarAgeRequestJob
+        avatarAgeRequestJob = null
+        avatarAgePendingQueue.clear()
+    }
+    jobToCancel?.cancel()
+    avatarAgeRequestedIds.clear()
+    avatarAgeDaysCache.clear()
+}
+
+private fun isOnSameParcelAsSelf(
+    targetX: Int,
+    targetY: Int,
+    targetZ: Int,
+    meX: Double?,
+    meY: Double?,
+    parcelFootprint: ParcelBudgetFootprint?,
+    overlayGrid: ParcelOverlayGrid,
+): Boolean {
+    if (parcelFootprint != null) {
+        return parcelFootprint.contains(Vec3(targetX.toFloat(), targetY.toFloat(), targetZ.toFloat()))
+    }
+    if (!overlayGrid.hasAnyData || meX == null || meY == null) return false
+    val selfGx = (meX / 4.0).toInt()
+    val selfGy = (meY / 4.0).toInt()
+    val targetGx = targetX / 4
+    val targetGy = targetY / 4
+    if (selfGx !in 0 until ParcelOverlayGrid.GRID_SIZE || selfGy !in 0 until ParcelOverlayGrid.GRID_SIZE) return false
+    if (targetGx !in 0 until ParcelOverlayGrid.GRID_SIZE || targetGy !in 0 until ParcelOverlayGrid.GRID_SIZE) return false
+    if (selfGx == targetGx && selfGy == targetGy) return true
+    return areParcelOverlayCellsConnected(overlayGrid, selfGx, selfGy, targetGx, targetGy)
+}
+
+private fun areParcelOverlayCellsConnected(
+    grid: ParcelOverlayGrid,
+    startX: Int,
+    startY: Int,
+    targetX: Int,
+    targetY: Int,
+): Boolean {
+    val size = ParcelOverlayGrid.GRID_SIZE
+    val visited = BooleanArray(ParcelOverlayGrid.TOTAL_CELLS)
+    val queue = IntArray(ParcelOverlayGrid.TOTAL_CELLS)
+    var head = 0
+    var tail = 0
+    val startIdx = startY * size + startX
+    val targetIdx = targetY * size + targetX
+    visited[startIdx] = true
+    queue[tail++] = startIdx
+    while (head < tail) {
+        val idx = queue[head++]
+        val x = idx % size
+        val y = idx / size
+        // Move West: allowed if current cell has no west border.
+        if (x > 0 && !grid.hasWestBorder(x, y)) {
+            val next = idx - 1
+            if (next == targetIdx) return true
+            if (!visited[next]) {
+                visited[next] = true
+                queue[tail++] = next
+            }
+        }
+        // Move East: allowed if eastern neighbor has no west border.
+        if (x + 1 < size && !grid.hasWestBorder(x + 1, y)) {
+            val next = idx + 1
+            if (next == targetIdx) return true
+            if (!visited[next]) {
+                visited[next] = true
+                queue[tail++] = next
+            }
+        }
+        // Move South: allowed if current cell has no south border.
+        if (y > 0 && !grid.hasSouthBorder(x, y)) {
+            val next = idx - size
+            if (next == targetIdx) return true
+            if (!visited[next]) {
+                visited[next] = true
+                queue[tail++] = next
+            }
+        }
+        // Move North: allowed if northern neighbor has no south border.
+        if (y + 1 < size && !grid.hasSouthBorder(x, y + 1)) {
+            val next = idx + size
+            if (next == targetIdx) return true
+            if (!visited[next]) {
+                visited[next] = true
+                queue[tail++] = next
+            }
+        }
+    }
+    return false
 }
 
 /** Update the active display name format preference and immediately recompute [knownNames]. */
@@ -690,7 +961,7 @@ internal fun ViewerSession.applyAgentGroupList(list: List<GroupInfo>) {
     val merged = list.map { g ->
         val resolved = g.name.ifBlank { groupNames[g.id] ?: "—" }
         g.copy(name = resolved)
-    }.distinctBy { it.id }.sortedBy { it.name.lowercase() }
+    }.distinctBy { it.id }.sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
     _groups.value = merged
     landHoldingsController.onGroupsUpdated(merged)
     if (nameUpdates.isNotEmpty()) applyGroupNames(nameUpdates)
@@ -700,7 +971,8 @@ internal fun ViewerSession.applyGroupNames(updates: Map<UUID, String>) {
     groupNames.putAll(updates)
     _knownGroupNames.value = groupNames.toMap()
     _groups.update { list ->
-        list.map { g -> updates[g.id]?.let { g.copy(name = it) } ?: g }.sortedBy { it.name.lowercase() }
+        list.map { g -> updates[g.id]?.let { g.copy(name = it) } ?: g }
+            .sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
     }
     landHoldingsController.onGroupsUpdated(_groups.value)
     _offers.update { list ->
