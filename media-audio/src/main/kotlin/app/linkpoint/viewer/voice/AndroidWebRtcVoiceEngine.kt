@@ -211,7 +211,7 @@ class AndroidWebRtcVoiceEngine internal constructor(
 
     /** Marks whether Android Telecom currently owns communication audio focus and device routing. */
     fun setTelecomManaged(managed: Boolean) {
-        audioLeaseManager.controller.setTelecomManaged(managed)
+        audioLeaseManager.setTelecomManaged(managed)
     }
 
     /** Registers the Telecom endpoint-selection delegate used while Telecom owns call routing. */
@@ -240,7 +240,7 @@ class AndroidWebRtcVoiceEngine internal constructor(
      * peers cleanly detach/reattach microphone capture and mute/unmute speaker output.
      */
     fun onTelecomHoldChanged(held: Boolean) {
-        audioLeaseManager.controller.onTelecomHoldChanged(held)
+        audioLeaseManager.onTelecomHoldChanged(held)
     }
 
     internal fun setSpeakerMute(muted: Boolean) {
@@ -957,6 +957,18 @@ internal class VoiceAudioLeaseManager internal constructor(
             updateSpeakerMute(!controller.isAcquired || controller.isFocusMuted)
         }
         return token
+    }
+
+    fun setTelecomManaged(managed: Boolean) {
+        synchronized(controllerLock) {
+            controller.setTelecomManaged(managed)
+        }
+    }
+
+    fun onTelecomHoldChanged(held: Boolean) {
+        synchronized(controllerLock) {
+            controller.onTelecomHoldChanged(held)
+        }
     }
 
     fun releaseAll() {

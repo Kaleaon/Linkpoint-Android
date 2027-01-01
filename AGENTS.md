@@ -1,5 +1,24 @@
 # Agent notes for `Linkpoint-Android`
 
+## No rules/settings changes by Stitch or PRs (Joe, Dec 31, 2026 — HARD RULE)
+
+Stitch Loop tasks, automated PRs, and agents must NOT change repository
+rules or merge-blocking settings. Specifically forbidden without Joe's
+explicit direct order naming that change:
+
+- Re-adding code-owner review (`require_code_owner_review`) anywhere.
+- Re-adding required status checks to any ruleset or branch protection.
+- Re-adding a Sensitive Path Gate or token-parity gate (both removed by
+  Joe's order; do not resurrect under a new name).
+- Editing `.github/rulesets/*.json`, ruleset apply/drift scripts, branch
+  protection, or repo settings to restore any of the above, or adding new
+  merge-blocking checks/settings of the same kind.
+
+CI workflows keep running informationally; fixing failing tests/code is
+welcome, making checks merge-blocking again is not. If a task seems to
+require a rules/settings change, stop and report it for Joe's call instead
+of opening a PR that does it.
+
 Native Android port of Linkpoint (Kotlin, Compose, Filament).
 
 Read `README.md` first: it lists what is implemented, what is

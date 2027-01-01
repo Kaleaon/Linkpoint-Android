@@ -344,6 +344,10 @@ class ViewerSession private constructor(
 
     internal val _state = worldState._state
 
+    internal val _subscribedEventNotifications = worldState._subscribedEventNotifications
+
+    internal val _eventNotificationsSupported = worldState._eventNotificationsSupported
+
     internal val _telehubState = worldState._telehubState
 
     internal val objectPropertiesBacking = worldState.objectPropertiesBacking

@@ -76,6 +76,7 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "settings_nav_layout_status_bottom_bar_and_rail" -> R.string.settings_nav_layout_status_bottom_bar_and_rail
     "settings_nav_layout_status_bottom_bar_only" -> R.string.settings_nav_layout_status_bottom_bar_only
     "settings_nav_layout_status_compact_bar" -> R.string.settings_nav_layout_status_compact_bar
+    "settings_nav_layout_status_compact_bar_only" -> R.string.settings_nav_layout_status_compact_bar_only
     "settings_nav_layout_status_dual_bars_and_rail" -> R.string.settings_nav_layout_status_dual_bars_and_rail
     "settings_nav_layout_status_dual_bars_only" -> R.string.settings_nav_layout_status_dual_bars_only
     "settings_nav_layout_status_more_hub" -> R.string.settings_nav_layout_status_more_hub
@@ -85,6 +86,7 @@ internal fun resolveStringResChunk14(name: String): Int = when (name) {
     "settings_nav_layout_status_protected" -> R.string.settings_nav_layout_status_protected
     "settings_nav_layout_status_rail_only" -> R.string.settings_nav_layout_status_rail_only
     "settings_nav_layout_status_saved_compact_bar" -> R.string.settings_nav_layout_status_saved_compact_bar
+    "settings_nav_layout_status_saved_compact_bar_only" -> R.string.settings_nav_layout_status_saved_compact_bar_only
     "settings_nav_layout_status_saved_more_hub" -> R.string.settings_nav_layout_status_saved_more_hub
     "settings_nav_layout_status_saved_wide_rail" -> R.string.settings_nav_layout_status_saved_wide_rail
     "settings_nav_layout_status_swap_source" -> R.string.settings_nav_layout_status_swap_source

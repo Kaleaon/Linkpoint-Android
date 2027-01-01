@@ -5,6 +5,7 @@ import app.linkpoint.core.scene.AlignAxis
 import app.linkpoint.core.scene.AvatarPose
 import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.IkLimb
 import app.linkpoint.core.scene.LIGHT_MAX_RADIUS
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.PoseBoneGroup
@@ -76,6 +77,13 @@ sealed interface GizmoHandleId {
 
     /** A draggable tape-measure endpoint pin (Point A or Point B) in Measure mode. */
     data class MeasurePin(val pin: MeasurePinId) : GizmoHandleId
+
+    /** A draggable 3D IK limb end-effector handle (wrist or ankle) in Avatar Poser IK mode. */
+    data class IkEffector(
+        val limb: IkLimb,
+        val boneName: String,
+        val displayName: String,
+    ) : GizmoHandleId
 }
 
 /** Screen-space projection of one X/Y/Z axis handle (linear stem or rotation arc). */
@@ -100,6 +108,19 @@ data class ProjectedJointPin(
     val depth: Float,
     val selected: Boolean,
     val hasOverride: Boolean,
+)
+
+/** Screen-space projection of one draggable 2-bone IK limb end-effector handle (wrist/ankle). */
+data class ProjectedIkEffector(
+    val limb: IkLimb,
+    val boneName: String,
+    val displayName: String,
+    val worldPoint: Vec3,
+    val screenX: Float,
+    val screenY: Float,
+    val depth: Float,
+    val selected: Boolean,
+    val grounded: Boolean,
 )
 
 /** Screen-space projection of a pinned tape-measure endpoint (Point A or Point B). */
@@ -261,6 +282,8 @@ data class ProjectedGizmoState(
     val worldHandleLengthMeters: Float = 1f,
     val handles: List<ProjectedAxisHandle> = emptyList(),
     val jointPins: List<ProjectedJointPin> = emptyList(),
+    val ikEffectors: List<ProjectedIkEffector> = emptyList(),
+    val poserIkMode: Boolean = false,
     val hoveredHandle: GizmoHandleId? = null,
     val activeHandle: GizmoHandleId? = null,
     val deltaLabel: String? = null,
@@ -922,8 +945,11 @@ object ViewportGizmoProjector {
         hoveredHandle: GizmoHandleId? = null,
         activeHandle: GizmoHandleId? = null,
         deltaLabel: String? = null,
+        ikMode: Boolean = false,
+        groundedFeet: Set<IkLimb> = emptySet(),
     ): ProjectedGizmoState {
         val pins = ArrayList<ProjectedJointPin>(boneGroup.joints.size)
+        val effectors = if (ikMode) ArrayList<ProjectedIkEffector>(IkLimb.entries.size) else emptyList()
         var selectedWorldPos: Vec3? = null
         var selectedWorldRot: Quat = avatarWorldRot
         var selectedScreen: WorldLabelProjector.ScreenPoint? = null
@@ -961,7 +987,38 @@ object ViewportGizmoProjector {
             }
         }
 
-        if (pins.isEmpty() && selectedScreen == null) {
+        if (ikMode && effectors is ArrayList<ProjectedIkEffector>) {
+            for (limb in IkLimb.entries) {
+                val localPos = avatarPose.jointPosition(limb.effectorBone)
+                val worldPos = avatarWorldPos + avatarWorldRot.rotate(localPos)
+                val screen = WorldLabelProjector.projectWorldPoint(
+                    worldPoint = worldPos,
+                    pose = pose,
+                    fovDegrees = fovDegrees,
+                    nearPlane = nearPlane,
+                    farPlane = farPlane,
+                    width = width,
+                    height = height,
+                    viewportOffsetX = viewportOffsetX,
+                    viewportWidth = viewportWidth,
+                ) ?: continue
+                effectors += ProjectedIkEffector(
+                    limb = limb,
+                    boneName = limb.effectorBone,
+                    displayName = limb.displayName,
+                    worldPoint = worldPos,
+                    screenX = screen.x,
+                    screenY = screen.y,
+                    depth = screen.depth,
+                    selected = selectedBoneName == limb.effectorBone ||
+                        selectedBoneName == limb.midBone ||
+                        selectedBoneName == limb.upperBone,
+                    grounded = limb in groundedFeet,
+                )
+            }
+        }
+
+        if (pins.isEmpty() && effectors.isEmpty() && selectedScreen == null) {
             return ProjectedGizmoState.INACTIVE
         }
 
@@ -974,7 +1031,7 @@ object ViewportGizmoProjector {
             viewportHeight = height,
             targetScreenPx = POSER_ROTATE_RADIUS_DP * safeDensity,
         )
-        val handles = if (selectedScreen != null) {
+        val handles = if (selectedScreen != null && !ikMode) {
             buildAxisHandles(
                 pivotWorld = pivotWorld,
                 originScreen = selectedScreen,
@@ -994,8 +1051,8 @@ object ViewportGizmoProjector {
             emptyList()
         }
 
-        val pivotScreenX = selectedScreen?.x ?: pins.firstOrNull()?.screenX ?: 0f
-        val pivotScreenY = selectedScreen?.y ?: pins.firstOrNull()?.screenY ?: 0f
+        val pivotScreenX = selectedScreen?.x ?: effectors.firstOrNull()?.screenX ?: pins.firstOrNull()?.screenX ?: 0f
+        val pivotScreenY = selectedScreen?.y ?: effectors.firstOrNull()?.screenY ?: pins.firstOrNull()?.screenY ?: 0f
 
         return ProjectedGizmoState(
             active = true,
@@ -1010,6 +1067,8 @@ object ViewportGizmoProjector {
             worldHandleLengthMeters = worldLen,
             handles = handles,
             jointPins = pins,
+            ikEffectors = effectors,
+            poserIkMode = ikMode,
             hoveredHandle = hoveredHandle,
             activeHandle = activeHandle,
             deltaLabel = deltaLabel,
@@ -1046,6 +1105,18 @@ object ViewportGizmoProjector {
         if (!state.active || hitRadiusPx <= 0f) return null
         var bestHandle: GizmoHandleId? = null
         var bestDist = hitRadiusPx
+
+        // In Poser IK mode, prioritize draggable 3D IK end-effector handles (wrists/ankles).
+        for (effector in state.ikEffectors) {
+            val d = hypot((xPx - effector.screenX).toDouble(), (yPx - effector.screenY).toDouble()).toFloat()
+            if (d <= bestDist) {
+                bestDist = d
+                bestHandle = GizmoHandleId.IkEffector(effector.limb, effector.boneName, effector.displayName)
+            }
+        }
+        if (bestHandle is GizmoHandleId.IkEffector) {
+            return bestHandle
+        }
 
         // In Poser mode, allow tapping another joint pin cleanly even if it sits near a rotation arc.
         for (pin in state.jointPins) {

@@ -440,7 +440,7 @@ internal class AccountInventory(
                 val targetFolderId = if (item.parentFolderId in folders) item.parentFolderId else importRootId
                 val invItem = LocalGridIarCodec.toInventoryItem(item, ownerId = ownerId).copy(
                     parentId = targetFolderId,
-                )
+                ).withRecomputedCrc32()
                 items[item.id] = invItem
                 mergedItems += invItem
                 updatedParentIds += targetFolderId

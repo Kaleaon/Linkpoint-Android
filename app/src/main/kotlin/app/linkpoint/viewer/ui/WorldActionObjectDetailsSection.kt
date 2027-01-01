@@ -11,7 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.scene.ObjectCostData
 import app.linkpoint.core.scene.ObjectMediaPlayback
@@ -31,8 +30,6 @@ internal fun WorldActionObjectDetailsSection(
     liveObj: SimObject,
     targetId: UUID?,
     props: ObjectInspectInfo?,
-    propsMap: Map<UUID, ObjectInspectInfo>,
-    knownNames: Map<UUID, String>,
     ownerId: UUID?,
     ownerName: String,
     creatorId: UUID?,
@@ -112,32 +109,62 @@ internal fun WorldActionObjectDetailsSection(
                 ResourceLoadState.Error(e.toUserFacingError(ctx))
             }
         }
+        val linksetMembers = remember(obj.localId, liveObj, hit.isAvatar) {
+            if (hit.isAvatar || liveObj.isAvatar) {
+                emptyList()
+            } else {
+                session.scene.linksetMembers(liveObj)
+            }
+        }
+        val linksetObjectIds = remember(targetId, linksetMembers) {
+            collectInspectedObjectIds(targetId = targetId, linksetMembers = linksetMembers)
+        }
+        val linksetPropsMap by rememberScopedMapState(session.objectProperties, linksetObjectIds)
+        val linksetNameIds = remember(linksetObjectIds, ownerId, creatorId, linksetMembers, linksetPropsMap) {
+            collectInspectedNameIds(
+                inspectedObjectIds = linksetObjectIds,
+                ownerId = ownerId,
+                creatorId = creatorId,
+                linksetMembers = linksetMembers,
+                propsMap = linksetPropsMap,
+                propsLookup = { localId, fullId -> session.objectPropertiesFor(localId, fullId) },
+            )
+        }
+        val linksetGroupIds = remember(props?.groupId, linksetMembers, linksetPropsMap) {
+            collectInspectedGroupIds(
+                groupId = props?.groupId,
+                linksetMembers = linksetMembers,
+                propsMap = linksetPropsMap,
+                propsLookup = { localId, fullId -> session.objectPropertiesFor(localId, fullId) },
+            )
+        }
+        val linksetKnownNames by rememberScopedMapState(session.knownNames, linksetNameIds)
+        val knownGroupNames by rememberScopedMapState(session.knownGroupNames, linksetGroupIds)
         val creatorName =
             creatorId?.let { id ->
                 if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) {
                     "—"
                 } else {
-                    knownNames[id]?.takeIf { it.isNotBlank() } ?: "—"
+                    linksetKnownNames[id]?.takeIf { it.isNotBlank() } ?: "—"
                 }
             } ?: "—"
         val loadedLandImpact = (detailsCostState as? ResourceLoadState.Loaded)?.data?.landImpact
         val viewInArCallback: (() -> Unit)? = if (!hit.isAvatar && onViewInAr != null) {
             {
                 val resolvedTitle = props?.name?.takeIf { it.isNotBlank() }
-                    ?: targetId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
+                    ?: targetId?.let { linksetKnownNames[it] }?.takeIf { it.isNotBlank() }
                     ?: ctx.getString(R.string.world_unnamed_object)
                 onViewInAr(hit, resolvedTitle, loadedLandImpact)
             }
         } else {
             null
         }
-        val knownGroupNames by session.knownGroupNames.collectAsStateWithLifecycle()
         val linksetParts = rememberLinksetInspectorParts(
             session = session,
             liveObj = liveObj,
             isAvatar = hit.isAvatar,
-            propsMap = propsMap,
-            knownNames = knownNames,
+            propsMap = linksetPropsMap,
+            knownNames = linksetKnownNames,
             knownGroupNames = knownGroupNames,
             unnamedLabel = unnamedObjectLabel,
         )

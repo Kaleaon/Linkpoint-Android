@@ -22,6 +22,7 @@ import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import app.linkpoint.viewer.ui.resolveDesktopCameraHudShadowElevation
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -2189,5 +2190,140 @@ class ThemedModalChromeContractTest {
             6.dp,
             resolveDesktopCameraHudShadowElevation(skeuoPack.cameraHud, flatOverlayChrome = skeuoLook.flatOverlayChrome),
         )
+    }
+
+    @Test
+    fun chromeSurfaceDecorationPolicyDowngradesFrostedInHostAndPreservesNonFrostedPacksAcrossAll21Packs() {
+        val palette = Palettes.ALL.first()
+        for (pack in LayoutPacks.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, scheme, extra)
+            val insetFill = resolveFrostedInsetContainerColor(colorScheme = scheme, isLight = extra.isLight)
+            val insetBorder = resolveNestedFrostedChromeInsetBorder(
+                look = look,
+                colorScheme = scheme,
+                isLight = extra.isLight,
+                insetColor = insetFill,
+            )
+            val standaloneKind = resolveChromeSurfaceDecorationKind(pack = pack, glassEnabled = true, highContrast = false, inFrostedHost = false)
+            val nestedKind = resolveChromeSurfaceDecorationKind(pack = pack, glassEnabled = true, highContrast = false, inFrostedHost = true)
+
+            if (LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED) {
+                assertEquals("${pack.key} standalone must be FROSTED", ChromeSurfaceDecorationKind.FROSTED, standaloneKind)
+                assertEquals("${pack.key} nested must downgrade to STANDARD", ChromeSurfaceDecorationKind.STANDARD, nestedKind)
+                assertTrue("${pack.key} standalone must use shader backdrop", chromeSurfaceUsesShaderBackdrop(pack = pack, inFrostedHost = false))
+                assertFalse("${pack.key} nested must skip shader backdrop", chromeSurfaceUsesShaderBackdrop(pack = pack, inFrostedHost = true))
+                assertEquals(
+                    "${pack.key} standalone container color must be Transparent",
+                    Color.Transparent,
+                    resolveChromeSurfaceContainerColor(pack = pack, fallbackContainerColor = insetFill, inFrostedHost = false),
+                )
+                assertEquals(
+                    "${pack.key} nested container color must return translucent inset fill",
+                    insetFill,
+                    resolveChromeSurfaceContainerColor(pack = pack, fallbackContainerColor = insetFill, inFrostedHost = true),
+                )
+                assertNull(
+                    "${pack.key} standalone border must be null (shader owns rim)",
+                    resolveChromeSurfaceBorder(pack = pack, border = insetBorder, inFrostedHost = false),
+                )
+                assertEquals(
+                    "${pack.key} nested border must be restored",
+                    insetBorder,
+                    resolveChromeSurfaceBorder(pack = pack, border = insetBorder, inFrostedHost = true),
+                )
+                val nestedHudBorder = resolveHudSurfaceBorderPolicy(
+                    pack = pack,
+                    styleBorder = null,
+                    fallbackBorder = insetBorder,
+                    inFrostedHost = true,
+                )
+                assertEquals("${pack.key} nested HUD surface border must use fallback inset border", insetBorder, nestedHudBorder.surfaceBorder)
+                assertNull("${pack.key} nested HUD surface rimBorderColor must be null", nestedHudBorder.rimBorderColor)
+            } else {
+                assertEquals("${pack.key} non-frosted decoration kind must be invariant to inFrostedHost", standaloneKind, nestedKind)
+                assertEquals(
+                    "${pack.key} non-frosted shader backdrop must be invariant to inFrostedHost",
+                    chromeSurfaceUsesShaderBackdrop(pack = pack, inFrostedHost = false),
+                    chromeSurfaceUsesShaderBackdrop(pack = pack, inFrostedHost = true),
+                )
+                assertEquals(
+                    "${pack.key} non-frosted container color must be invariant to inFrostedHost",
+                    resolveChromeSurfaceContainerColor(pack = pack, fallbackContainerColor = look.panelSurface, inFrostedHost = false),
+                    resolveChromeSurfaceContainerColor(pack = pack, fallbackContainerColor = look.panelSurface, inFrostedHost = true),
+                )
+                assertEquals(
+                    "${pack.key} non-frosted border must be invariant to inFrostedHost",
+                    resolveChromeSurfaceBorder(pack = pack, border = look.panelBorder, inFrostedHost = false),
+                    resolveChromeSurfaceBorder(pack = pack, border = look.panelBorder, inFrostedHost = true),
+                )
+                assertEquals(
+                    "${pack.key} non-frosted HUD border policy must be invariant to inFrostedHost",
+                    resolveHudSurfaceBorderPolicy(pack = pack, styleBorder = look.panelBorder, fallbackBorder = insetBorder, inFrostedHost = false),
+                    resolveHudSurfaceBorderPolicy(pack = pack, styleBorder = look.panelBorder, fallbackBorder = insetBorder, inFrostedHost = true),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun modalWindowOptOutPreservesFrostedBackdropAcrossAll64PalettesAndFourFrostedPacks() {
+        val frostedPacks = listOf(
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+        )
+        val typography = Typography()
+        assertEquals(64, Palettes.ALL.size)
+
+        for (palette in Palettes.ALL) {
+            for (pack in frostedPacks) {
+                val tag = "${palette.key}/${pack.key}"
+                val scheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, scheme, extra, palette.effects)
+                val modal = modalChromeTokens(
+                    pack = pack,
+                    accentColor = scheme.primary,
+                    colorScheme = scheme,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = look,
+                    glassEnabled = true,
+                )
+
+                // Independent modal window boundary (inFrostedHost = false) keeps frosted glass active
+                assertEquals(
+                    "$tag modal window opt-out must stay FROSTED",
+                    ChromeSurfaceDecorationKind.FROSTED,
+                    resolveChromeSurfaceDecorationKind(pack = pack, glassEnabled = true, highContrast = false, inFrostedHost = false),
+                )
+                assertEquals("$tag modal surfaceColor must remain Transparent for shader backdrop", Color.Transparent, modal.surfaceColor)
+                assertNull("$tag modal outer border must remain null while shader owns rim", modal.border)
+
+                // Nested chrome inside that modal window (inFrostedHost = true) downgrades with contrast-verified border
+                val insetFill = resolveFrostedInsetContainerColor(colorScheme = scheme, isLight = extra.isLight)
+                val insetBorder = resolveNestedFrostedChromeInsetBorder(
+                    look = look,
+                    colorScheme = scheme,
+                    isLight = extra.isLight,
+                    insetColor = insetFill,
+                )
+                val insetEnvelope = resolveNestedFrostedInsetEnvelope(
+                    look = look,
+                    colorScheme = scheme,
+                    isLight = extra.isLight,
+                    insetColor = insetFill,
+                )
+                val borderColor = (insetBorder.brush as SolidColor).value
+                val worstChromeContrast = insetEnvelope.minOf { ColorContrast.contrastRatio(borderColor, it) }
+                assertTrue(
+                    "$tag nested modal chrome inset border must meet 3.0:1 contrast (worst=%.2f)".format(worstChromeContrast),
+                    worstChromeContrast >= ColorContrast.WCAG_AA_CHROME - 0.01,
+                )
+            }
+        }
     }
 }

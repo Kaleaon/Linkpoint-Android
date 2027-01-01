@@ -259,10 +259,21 @@ class FriendCardActionsAndLocationComposeRobolectricTest {
             }
         }
 
-        // Same-region online friend shows <RegionName> <x, y, z>
-        val _ = composeRule.onNodeWithTag("friends_list").performScrollToNode(hasTestTag("friend_row_pay_$nyxId"))
+        // Same-region online friend shows <RegionName> <x, y, z>, primary IM visible, permissions/secondary actions collapsed
+        val _ = composeRule.onNodeWithTag("friends_list").performScrollToNode(hasTestTag("friend_row_disclosure_toggle_$nyxId"))
         val _ = composeRule.onNodeWithTag("friend_row_location_$nyxId", useUnmergedTree = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithText("Da Boom <128, 128, 26>", useUnmergedTree = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("friend_row_im_$nyxId").assertIsDisplayed()
+        composeRule.onNodeWithTag("friend_row_permissions_$nyxId").assertDoesNotExist()
+        composeRule.onNodeWithTag("friend_row_actions_$nyxId").assertDoesNotExist()
+        val nyxToggle = composeRule.onNodeWithTag("friend_row_disclosure_toggle_$nyxId")
+        assertTrue(
+            "Friend disclosure toggle height must be >= 48.dp",
+            nyxToggle.getUnclippedBoundsInRoot().height >= 48.dp,
+        )
+        val _ = nyxToggle.performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("friends_list").performScrollToNode(hasTestTag("friend_row_pay_$nyxId"))
 
         // Permission strip is above divider, and divider is above the 4-button action footer
         val permBounds = composeRule.onNodeWithTag("friend_row_permissions_$nyxId", useUnmergedTree = true).getUnclippedBoundsInRoot()
@@ -323,6 +334,10 @@ class FriendCardActionsAndLocationComposeRobolectricTest {
         // Offline friend omits location row, keeps Profile & Pay L$ enabled, disables Offer TP when disconnected
         val _ = composeRule.onNodeWithTag("friends_list").performScrollToNode(hasTestTag("friend_row_$sableId"))
         composeRule.onNodeWithTag("friend_row_location_$sableId").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("friends_list").performScrollToNode(hasTestTag("friend_row_disclosure_toggle_$sableId"))
+        val _ = composeRule.onNodeWithTag("friend_row_disclosure_toggle_$sableId").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("friends_list").performScrollToNode(hasTestTag("friend_row_pay_$sableId"))
         val _ = composeRule.onNodeWithTag("friend_row_profile_$sableId").assertIsEnabled()
         val _ = composeRule.onNodeWithTag("friend_row_pay_$sableId").assertIsEnabled()
         val _ = composeRule.onNodeWithTag("friend_row_offer_tp_$sableId").assertIsNotEnabled()
