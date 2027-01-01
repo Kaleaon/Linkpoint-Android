@@ -102,8 +102,8 @@
     <string name="commerce_linden_payment_keypad_tap_hint">Toque para abrir o teclado L$</string>
     <string name="commerce_linden_payment_keypad_title">Valor personalizado em L$</string>
     <string name="commerce_linden_payment_keypad_trigger_cd">Abrir teclado de valor em L$</string>
-    <string name="commerce_linden_payment_modal_asset">Activo</string>
-    <string name="commerce_linden_payment_modal_asset_type">Tipo de Activo</string>
+    <string name="commerce_linden_payment_modal_asset">Ativo</string>
+    <string name="commerce_linden_payment_modal_asset_type">Tipo de Ativo</string>
     <string name="commerce_linden_payment_modal_asset_types">Tipos de ativo</string>
     <string name="commerce_linden_payment_modal_asset_upload_subtitle">Envio de %1$s</string>
     <string name="commerce_linden_payment_modal_back">Para trás</string>

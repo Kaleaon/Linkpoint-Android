@@ -378,10 +378,10 @@ class DrainDynamicRunsTest(unittest.TestCase):
         schedule_entries = on_cfg.get("schedule") or []
         self.assertTrue(
             any(
-                isinstance(entry, dict) and entry.get("cron") == "*/15 * * * *"
+                isinstance(entry, dict) and entry.get("cron") == "5 * * * *"
                 for entry in schedule_entries
             ),
-            f"Expected 15-minute schedule cron in drain-dynamic-runs.yml (got {schedule_entries!r})",
+            f"Expected staggered hourly (:05) schedule cron in drain-dynamic-runs.yml (got {schedule_entries!r})",
         )
 
         inputs = (on_cfg.get("workflow_dispatch") or {}).get("inputs") or {}
@@ -395,7 +395,10 @@ class DrainDynamicRunsTest(unittest.TestCase):
 
         self.assertEqual(wf.get("permissions"), {"contents": "read"})
         concurrency = wf.get("concurrency") or {}
-        self.assertTrue(str(concurrency.get("group") or "").strip())
+        concurrency_group = str(concurrency.get("group") or "").strip()
+        self.assertIn("github.event_name == 'schedule'", concurrency_group)
+        self.assertIn("format('drain-dynamic-runs-schedule-{0}', github.run_id)", concurrency_group)
+        self.assertIn("format('drain-dynamic-runs-{0}', github.workflow)", concurrency_group)
         self.assertIs(concurrency.get("cancel-in-progress"), False)
 
         jobs = wf.get("jobs") or {}
@@ -411,7 +414,29 @@ class DrainDynamicRunsTest(unittest.TestCase):
             uses = str(step.get("uses") or "").strip()
             if uses and not uses.startswith("./"):
                 self.assertRegex(uses, PINNED_ACTION_RE)
+        checkout_steps = [
+            step for step in steps if str(step.get("uses") or "").startswith("actions/checkout@")
+        ]
+        self.assertEqual(len(checkout_steps), 1)
+        checkout_with = checkout_steps[0].get("with") or {}
+        self.assertEqual(checkout_with.get("ref"), "${{ github.event.repository.default_branch }}")
+        self.assertIs(checkout_with.get("persist-credentials"), False)
+
+        guard_steps = [step for step in steps if step.get("id") == "scheduled-guard"]
+        self.assertEqual(len(guard_steps), 1, "Expected a scheduled-guard step in drain-dynamic-runs.yml")
+        guard_step = guard_steps[0]
+        self.assertEqual(guard_step.get("if"), "github.event_name == 'schedule'")
+        guard_env = guard_step.get("env") or {}
+        self.assertEqual(guard_env.get("WORKFLOW_FILE"), "drain-dynamic-runs.yml")
+        self.assertEqual(guard_env.get("CURRENT_RUN_ID"), "${{ github.run_id }}")
+        self.assertIn("guard_scheduled_run.py", str(guard_step.get("run") or ""))
+        self.assertNotIn("${{", str(guard_step.get("run") or ""))
+
         run_step = steps[-1]
+        self.assertIn(
+            "steps.scheduled-guard.outputs.should_run != 'false'",
+            str(run_step.get("if") or ""),
+        )
         run_env = run_step.get("env") or {}
         self.assertIn("DRY_RUN", run_env)
         self.assertIn("github.event_name == 'schedule'", str(run_env.get("DRY_RUN") or ""))

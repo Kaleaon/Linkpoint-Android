@@ -67,13 +67,15 @@ private fun NotificationCardTitleRow(
     isCautionCard: Boolean,
 ) {
     val cs = MaterialTheme.colorScheme
+    val displayTitle = localizedNotificationTitle(item)
+    val displayResolutionSummary = localizedNotificationResolutionSummary(item)
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = item.title,
+            text = displayTitle,
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
             color = if (isCautionCard && item.isActive) cs.onErrorContainer else cs.onSurface,
@@ -95,7 +97,7 @@ private fun NotificationCardTitleRow(
                 )
             }
         }
-        item.resolutionSummary?.let { summary ->
+        displayResolutionSummary?.let { summary ->
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 containerColor = cs.surfaceContainerLowest,

@@ -32,6 +32,7 @@ import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.data.QuickPrefsPinnedControl
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
@@ -1428,6 +1429,14 @@ object QuickPrefsCatalog {
             ),
         ),
         catalogEntry(
+            prefKey = "world_map_double_tap_teleport",
+            titleRes = R.string.world_map_double_tap_teleport_title,
+            control = simpleToggle(
+                read = { host -> host.worldMapDoubleTapTeleport.collectAsStateWithLifecycle().value },
+                write = { host, v -> host.setWorldMapDoubleTapTeleport(v) },
+            ),
+        ),
+        catalogEntry(
             prefKey = Prefs.KEY_HUD_ONE_HANDED_MODE,
             titleRes = R.string.hud_layout_one_handed_label,
             control = QuickPrefsControlSpec.SegmentedChoice(
@@ -1591,7 +1600,7 @@ internal fun PinnedQuickPrefsSection(
             trailing = {
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
                 ) {
                     val contentCs = MaterialTheme.colorScheme
                     Text(

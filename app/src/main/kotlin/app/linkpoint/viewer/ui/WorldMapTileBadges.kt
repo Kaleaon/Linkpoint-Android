@@ -271,7 +271,7 @@ internal fun BoxScope.WorldMapTileBadges(
                             width = statusPillBorder.width,
                             shape = look.chipShape,
                         )
-                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 1.dp)
                         .testTag("map_tile_status_${gx}_$gy"),
                 ) {
                     Box(

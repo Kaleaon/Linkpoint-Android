@@ -310,6 +310,7 @@ class ViewerHostSettingsBackupController(
         host.joystickHorizontalMode.value = prefs.joystickHorizontalMode
         host.thumbstickPlacement.value = prefs.thumbstickPlacement
         host.doubleTapLandAction.value = prefs.doubleTapLandAction
+        host.worldMapDoubleTapTeleport.value = prefs.worldMapDoubleTapTeleport
         val reloadedHudLayout = prefs.hudOverlayLayoutSettings
         host.hudOverlayLayoutSettings.value = reloadedHudLayout
         host.quickPrefsLayoutSettings.value = prefs.quickPrefsLayoutSettings
