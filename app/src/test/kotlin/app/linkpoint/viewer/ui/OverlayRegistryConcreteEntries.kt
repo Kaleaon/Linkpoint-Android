@@ -4783,5 +4783,39 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
+        // 187. IncidentEvidenceLockerSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "incident_evidence_locker_sheet",
+            displayName = "Incident Evidence Locker Sheet",
+            relativeFilePath = "IncidentEvidenceLockerSheet.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "incident_evidence_locker_sheet",
+            rendersAsDialog = true,
+            content = { host ->
+                IncidentEvidenceLockerSheet(
+                    host = host,
+                    onDismiss = {},
+                )
+            },
+        ),
+        // 188. InventoryGiftBundleComposerSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "inventory_gift_bundle_composer_sheet",
+            displayName = "Inventory Gift Bundle Composer Sheet",
+            relativeFilePath = "InventoryGiftBundleComposerSheet.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "inventory_gift_bundle_sheet",
+            rendersAsDialog = true,
+            content = { host ->
+                InventoryGiftBundleComposerSheet(
+                    targets = listOf(InventoryTarget.Item(OverlayFixtureFactory.sampleLandmarkItem())),
+                    inv = host.session.inventory.value,
+                    host = host,
+                    mutationGate = InventoryMutationGateState(isConnected = true, isBusy = false),
+                    onDismiss = {},
+                    onDeliverySuccess = { _, _ -> },
+                )
+            },
+        ),
     ) + OverlayRegistryEmbeddedEntries.ENTRIES
 }
