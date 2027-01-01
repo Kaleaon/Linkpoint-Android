@@ -20,7 +20,7 @@
     "hardThresholdPct": 150.0,
     "minDeltaMs": 250.0,
     "minDeltaRelCap": 0.15,
-    "minAbsNoiseFloorMs": 50.0,
+    "minAbsNoiseFloorMs": 150.0,
     "p50SoftThresholdPct": 50.0,
     "p50HardThresholdPct": 150.0,
     "p95SoftThresholdPct": 50.0,

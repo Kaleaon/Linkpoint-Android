@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "id": "linkpoint-navigation-taxonomy-v1",
   "description": "Shared navigation taxonomy contract governing primary wide-rail items (5 design, 12 Android), compact bottom tabs (5 design, 6 Android), compact Metro pivot sections (4), canonical More hub categories (3), and all 31 combined More hub destinations with explicit audited platform visibility flags (26 shared across Android, Apple, and design; 3 Android-only; 1 Android+Apple; Login is design-only) and zero overlap with wideRailIds.",
-  "sourceCommit": "a38cd4d073a87de4a88b343e044216b9b90a38c5",
-  "contentHash": "sha256:d3466f3d32598f01d83c3cb53b646abb67dc0acf2bd3d2dd1ee8c88c4d2c9971",
-  "sourceContentHash": "sha256:d3466f3d32598f01d83c3cb53b646abb67dc0acf2bd3d2dd1ee8c88c4d2c9971",
+  "sourceCommit": "431edaedf55365dc3923621a734b3defd9deec73",
+  "contentHash": "sha256:55a4f0a3732a259dec7175fdbb7a75d2ffe7e4b7e5b1efc4c55fa939cc022ca6",
+  "sourceContentHash": "sha256:55a4f0a3732a259dec7175fdbb7a75d2ffe7e4b7e5b1efc4c55fa939cc022ca6",
   "wideRailIds": [
     "Chat",
     "Friends",
@@ -306,7 +306,7 @@
     {
       "id": "PERFORMANCE_DECK",
       "label": "Performance Deck",
-      "category": "World and Assets",
+      "category": "System and Account",
       "platforms": [
         "android"
       ],

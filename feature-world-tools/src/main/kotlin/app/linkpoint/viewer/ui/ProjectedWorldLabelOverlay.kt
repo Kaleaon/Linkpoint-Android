@@ -972,6 +972,8 @@ private fun DrawScope.drawProjectedWorldLabels(
                 useFrostedGlass = frameStyle.useFrostedGlass,
                 useAquaPorcelain = frameStyle.useAquaPorcelain,
                 glassEnabled = glassEnabled,
+                aeroBaseColor = nameplateFill,
+                aeroBorderColor = baseBorderColor,
                 alphaScale = labelAlpha,
             )
             val textAreaLeft = left + padH + measured.voiceLeadingWidth

@@ -2620,7 +2620,7 @@
     <string name="settings_graphics_aa_summary">Suaviza as bordas irregulares usando FXAA, TAA temporal, ou 4x MSAA em Filament</string>
     <string name="settings_graphics_aa_summary_battery_saver">TAA e MSAA pararam enquanto Battery Saver está ativa.</string>
     <string name="settings_graphics_aa_summary_constrained">TAA e MSAA 4x ficam desativados em dispositivos limitados; Nenhum e FXAA continuam disponíveis</string>
-    <string name="settings_graphics_aa_summary_gles">Modos anti-aliasing requerem o motor Filament PBR</string>
+    <string name="settings_graphics_aa_summary_gles">OpenGL ES oferece suporte a FXAA e 4x MSAA (ES 2.0 oferece suporte a 4x MSAA); TAA exige Filament PBR</string>
     <string name="settings_graphics_aa_summary_thermal">TAA e MSAA pausados enquanto a proteção térmica estiver ativa</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">Pausado enquanto a Economia de bateria está ativa para proteger a bateria</string>
     <string name="settings_graphics_adaptive_exposure_summary_constrained">Desativado em dispositivos limitados enquanto efeitos posteriores opcionais estão bloqueados</string>
@@ -2640,8 +2640,12 @@
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">A classe do dispositivo, a proteção térmica ou a economia de bateria está desativando mapas PBR secundários em avatares.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">A escala dinâmica de resolução requer OpenGL ES 3.0+ (indisponível no OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">A iluminação dinâmica do céu baseada em imagem (IBL) requer OpenGL ES 3.0+ (indisponível no OpenGL ES 2.0)</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 ativo · Resolução dinâmica, projetores pontuais, Sky IBL e pós-processamento exigem ES 3.0+; antialiasing exige Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES ativo · Antialiasing exige Filament PBR</string>
+    <string name="settings_graphics_backend_gpu_skinning_active_filament">Avatares com rig e Animesh processados na GPU pelos materiais principais do Filament</string>
+    <string name="settings_graphics_backend_gpu_skinning_active_gles">Avatares com rig e Animesh processados na GPU por vertex shaders OpenGL ES 3.0+</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_driver">Indisponível neste driver gráfico ou renderizador por software — usando reserva de skinning na CPU</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_es2">O skinning por GPU exige OpenGL ES 3.0+ (usando skinning na CPU no OpenGL ES 2.0)</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 ativo · Resolução dinâmica, projetores pontuais, Sky IBL, FXAA e pós-processamento exigem ES 3.0+; 4x MSAA continua disponível</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES ativo · FXAA e 4x MSAA disponíveis; TAA exige Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">CSM direcional + sombras de contato + projetores spot</string>
     <string name="settings_graphics_backend_projectors_summary_gles">Sombras direcionais PCF de mapa único e projetores pontuais no OpenGL ES 3.0</string>
     <string name="settings_graphics_backend_status_line">GPU detectada: %1$s · Ativo: %2$s · %3$s</string>
@@ -2651,6 +2655,7 @@
     <string name="settings_graphics_backend_sun_moon_summary_filament">Mapas de sombra direcionais Sol/Lua PCF de 4 cascatas</string>
     <string name="settings_graphics_backend_sun_moon_summary_gles">Sombras direcionais Sol/Lua PCF de um mapa no OpenGL ES 3.0</string>
     <string name="settings_graphics_badge_constrained_tier">Nível limitado</string>
+    <string name="settings_graphics_badge_cpu_fallback">Reserva CPU</string>
     <string name="settings_graphics_badge_filament_only">Somente Filament</string>
     <string name="settings_graphics_badge_governor_balanced">Regulador: Equilibrado</string>
     <string name="settings_graphics_badge_governor_conserve">Regulador: Economia</string>

@@ -2428,7 +2428,7 @@
     <string name="settings_graphics_aa_summary">使用 FXAA 、 时用 TAA 或 Filament 上的 4x MSAA 的平滑相接边</string>
     <string name="settings_graphics_aa_summary_battery_saver">在电池保护程序启动时, TAA 和 MSAA 暂停</string>
     <string name="settings_graphics_aa_summary_constrained">受限设备已禁用 TAA 与 4x MSAA；无抗锯齿和 FXAA 仍可使用</string>
-    <string name="settings_graphics_aa_summary_gles">抗锯齿模式需要 Filament PBR 引擎</string>
+    <string name="settings_graphics_aa_summary_gles">OpenGL ES 支持 FXAA 和 4x MSAA（ES 2.0 支持 4x MSAA）；TAA 需要 Filament PBR</string>
     <string name="settings_graphics_aa_summary_thermal">温控保护生效期间已暂停 TAA 和 MSAA</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">省电模式开启时暂停以保护电池续航</string>
     <string name="settings_graphics_adaptive_exposure_summary_constrained">性能受限设备在可选后处理受限时禁用</string>
@@ -2448,8 +2448,12 @@
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">当前设备分级、温控保护或省电模式正在禁用化身次级 PBR 贴图。</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">动态分辨率缩放需要 OpenGL ES 3.0+（OpenGL ES 2.0 不可用）</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">动态天空基于图像的照明（IBL）需要 OpenGL ES 3.0+（OpenGL ES 2.0 不可用）</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 已启用 · 动态分辨率、聚光投影、天空 IBL 和后期特效需要 ES 3.0+；抗锯齿需要 Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES 已启用 · 抗锯齿需要 Filament PBR</string>
+    <string name="settings_graphics_backend_gpu_skinning_active_filament">骨骼化身与 Animesh 通过 Filament 核心材质在 GPU 上蒙皮</string>
+    <string name="settings_graphics_backend_gpu_skinning_active_gles">骨骼化身与 Animesh 通过 OpenGL ES 3.0+ 顶点着色器在 GPU 上蒙皮</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_driver">当前图形驱动或软件渲染器不支持 — 已回退至 CPU 顶点蒙皮</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_es2">硬件 GPU 蒙皮需要 OpenGL ES 3.0+（OpenGL ES 2.0 上使用 CPU 蒙皮）</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 已启用 · 动态分辨率、聚光投影、天空 IBL、FXAA 和后期特效需要 ES 3.0+；4x MSAA 仍可使用</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES 已启用 · 可使用 FXAA 和 4x MSAA；TAA 需要 Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">方向 CSM + 接触阴影 + 聚光投影</string>
     <string name="settings_graphics_backend_projectors_summary_gles">OpenGL ES 3.0 上的单贴图 PCF 方向光和聚光投影阴影</string>
     <string name="settings_graphics_backend_status_line">检测到的 GPU：%1$s · 已启用：%2$s · %3$s</string>
@@ -2459,6 +2463,7 @@
     <string name="settings_graphics_backend_sun_moon_summary_filament">4 级联 PCF 方向太阳/月亮阴影贴图</string>
     <string name="settings_graphics_backend_sun_moon_summary_gles">OpenGL ES 3.0 上的单贴图 PCF 方向太阳/月亮阴影</string>
     <string name="settings_graphics_badge_constrained_tier">受限档位</string>
+    <string name="settings_graphics_badge_cpu_fallback">CPU 回退</string>
     <string name="settings_graphics_badge_filament_only">仅限 Filament</string>
     <string name="settings_graphics_badge_governor_balanced">调控器：均衡</string>
     <string name="settings_graphics_badge_governor_conserve">调控器：节能</string>
