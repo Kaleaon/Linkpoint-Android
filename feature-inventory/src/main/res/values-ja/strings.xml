@@ -207,10 +207,10 @@
     <string name="inventory_landmark_edit_name_empty_error">ランドマーク名は空にできません</string>
     <string name="inventory_landmark_edit_notes_label">メモ</string>
     <string name="inventory_landmark_edit_saved_notice">ランドマークを更新しました。</string>
-    <string name="inventory_landmark_maturity_adult">Adult</string>
+    <string name="inventory_landmark_maturity_adult">アダルト</string>
     <string name="inventory_landmark_maturity_badge_cd">レーティング: %1$s</string>
-    <string name="inventory_landmark_maturity_general">General</string>
-    <string name="inventory_landmark_maturity_moderate">Moderate</string>
+    <string name="inventory_landmark_maturity_general">一般</string>
+    <string name="inventory_landmark_maturity_moderate">モデレート</string>
     <string name="inventory_landmark_owner_label">所有者</string>
     <string name="inventory_landmark_owner_profile_cd">%1$s のプロフィールを開く</string>
     <string name="inventory_landmark_parcel_loading">区画の詳細を読み込み中…</string>

@@ -212,7 +212,7 @@
     <string name="inventory_landmark_edit_name_empty_error">Der Name der Landmarke darf nicht leer sein</string>
     <string name="inventory_landmark_edit_notes_label">Notizen</string>
     <string name="inventory_landmark_edit_saved_notice">Landmarke aktualisiert.</string>
-    <string name="inventory_landmark_maturity_adult">Adult</string>
+    <string name="inventory_landmark_maturity_adult">Erwachsene</string>
     <string name="inventory_landmark_maturity_badge_cd">Altersfreigabe: %1$s</string>
     <string name="inventory_landmark_maturity_general">Allgemein</string>
     <string name="inventory_landmark_maturity_moderate">Moderat</string>
