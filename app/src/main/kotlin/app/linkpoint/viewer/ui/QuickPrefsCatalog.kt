@@ -75,6 +75,7 @@ data class QuickPrefsChoiceState(
     val enabled: Boolean = true,
     val summary: String? = null,
     val badgeLabel: String? = null,
+    val isOptionEnabled: ((String) -> Boolean)? = null,
 )
 
 /** Option metadata for a pinned segmented-choice control. */
@@ -560,6 +561,32 @@ object QuickPrefsCatalog {
                 rangeFormatter = { _, max, locale ->
                     "Auto–${LocaleFormatters.formatInteger(max.roundToInt(), locale)}"
                 },
+                readPolicyState = { host, rawValue, controlCap, budget, locale ->
+                    val effectsBudgetTier by host.effectsBudgetTier.collectAsStateWithLifecycle()
+                    val clampedTarget = RenderSettingBounds.clampMaxLocalLights(rawValue.roundToInt())
+                    val lightsState = controlCap.resolveLocalLightsControlState(
+                        effectsBudgetTier = effectsBudgetTier,
+                        userMaxLocalLights = clampedTarget,
+                        localLightScale = budget.localLightScale,
+                    )
+                    val targetLabel = when (clampedTarget) {
+                        RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO -> stringResource(R.string.settings_graphics_max_local_lights_auto)
+                        RenderSettingBounds.MAX_LOCAL_LIGHTS_OFF -> stringResource(R.string.settings_graphics_max_local_lights_off)
+                        else -> LocaleFormatters.formatInteger(clampedTarget, locale)
+                    }
+                    QuickPrefsControlPolicyState(
+                        effectiveValueLabel = if (lightsState.isCapped) {
+                            stringResource(
+                                R.string.settings_graphics_slider_effective_value,
+                                targetLabel,
+                                LocaleFormatters.formatInteger(lightsState.effectiveMaxLocalLights, locale),
+                            )
+                        } else {
+                            null
+                        },
+                        badgeLabel = lightsState.badgeKey?.localizedLabel(),
+                    )
+                },
             ),
         ),
         catalogEntry(
@@ -923,12 +950,19 @@ object QuickPrefsCatalog {
                     QuickPrefsChoiceOption(EffectsBudgetTier.ULTRA.key, R.string.settings_graphics_effects_budget_ultra),
                 ),
                 readState = { host ->
-                    val tier by host.effectsBudgetTier.collectAsStateWithLifecycle()
-                    val controlCap = rememberGraphicsControlCapabilities(host)
+                    val runtimePolicy = rememberGraphicsRuntimePolicyState(host)
+                    val effectsState = runtimePolicy.effectsBudget
+                    val controlCap = runtimePolicy.capabilities
                     QuickPrefsChoiceState(
-                        selectedId = tier.key,
-                        summary = stringResource(R.string.settings_graphics_effects_budget_summary),
-                        badgeLabel = controlCap.effectsBudgetBadgeKey?.localizedLabel(),
+                        selectedId = effectsState.effectiveTier.key,
+                        summary = effectsBudgetSummaryText(effectsState),
+                        badgeLabel = effectsState.badgeKey?.localizedLabel(),
+                        isOptionEnabled = { key ->
+                            EffectsBudgetTier.entries
+                                .firstOrNull { it.key == key }
+                                ?.let(controlCap::isEffectsBudgetTierEnabled)
+                                ?: true
+                        },
                     )
                 },
                 writeSelectedId = { host, key ->
@@ -1722,7 +1756,7 @@ internal fun PinnedQuickPrefsSection(
                             onSelect = { id -> spec.writeSelectedId(host, id) },
                             compact = true,
                             hideOnLcars = false,
-                            enabledProvider = { state.enabled },
+                            enabledProvider = { entry -> state.isOptionEnabled?.invoke(entry.id) ?: state.enabled },
                             testTagProvider = { entry -> "quick_prefs_pinned_${pinned.prefKey}_${entry.id}" },
                         )
                         state.summary?.let { summaryText ->

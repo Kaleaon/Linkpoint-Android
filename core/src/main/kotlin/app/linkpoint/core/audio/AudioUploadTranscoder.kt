@@ -48,7 +48,31 @@ object WavPcmParser {
         bytes[2] == 'g'.code.toByte() &&
         bytes[3] == 'S'.code.toByte()
 
-    fun parseAndNormalizeForSecondLife(wavBytes: ByteArray): WavPcmData {
+    fun parseAndNormalizeForSecondLife(wavBytes: ByteArray): WavPcmData = parseAndNormalize(
+        wavBytes = wavBytes,
+        maxDurationSec = SL_MAX_SOUND_DURATION_SEC,
+        durationToleranceSec = 0.05f,
+    )
+
+    /**
+     * Parse and normalize a RIFF WAVE (`.wav`) file to 44.1 kHz mono 16-bit PCM for editing in
+     * the on-device Sound Studio without rejecting clips over 30 seconds. Enforces a safe upper
+     * duration ceiling ([maxDurationSec], defaulting to [MicPcmCaptureBuffer.EXTENDED_MAX_DURATION_SEC]).
+     */
+    fun parseAndNormalizeForStudio(
+        wavBytes: ByteArray,
+        maxDurationSec: Float = MicPcmCaptureBuffer.EXTENDED_MAX_DURATION_SEC,
+    ): WavPcmData = parseAndNormalize(
+        wavBytes = wavBytes,
+        maxDurationSec = maxDurationSec,
+        durationToleranceSec = 0.05f,
+    )
+
+    private fun parseAndNormalize(
+        wavBytes: ByteArray,
+        maxDurationSec: Float,
+        durationToleranceSec: Float,
+    ): WavPcmData {
         require(wavBytes.size >= 44) { "WAV file is too small (${wavBytes.size} bytes)" }
         require(
             String(wavBytes, 0, 4, Charsets.US_ASCII) == "RIFF" &&
@@ -102,13 +126,22 @@ object WavPcmParser {
         require(frameCount > 0) { "WAV audio data chunk contains zero frames" }
 
         val durationSec = frameCount.toFloat() / sampleRate.toFloat()
-        require(durationSec <= SL_MAX_SOUND_DURATION_SEC + 0.05f) {
-            String.format(
-                Locale.US,
-                "Audio clip is %.2fs; Second Life limits sound uploads to %.0f seconds",
-                durationSec,
-                SL_MAX_SOUND_DURATION_SEC,
-            )
+        require(durationSec <= maxDurationSec + durationToleranceSec) {
+            if (maxDurationSec <= SL_MAX_SOUND_DURATION_SEC) {
+                String.format(
+                    Locale.US,
+                    "Audio clip is %.2fs; Second Life limits sound uploads to %.0f seconds",
+                    durationSec,
+                    maxDurationSec,
+                )
+            } else {
+                String.format(
+                    Locale.US,
+                    "Audio clip is %.2fs; Sound Studio supports clips up to %.0f seconds",
+                    durationSec,
+                    maxDurationSec,
+                )
+            }
         }
 
         // Decode to mono float [-1, 1]
