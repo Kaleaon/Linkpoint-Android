@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -45,6 +46,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -3870,6 +3872,124 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
             qualifiers = "w960dp-h640dp-land",
             isWide = true,
             posture = { _ -> WindowPostureState.FLAT },
+        )
+    }
+
+    @Test
+    fun compactHeightNarrowBookLiquidGlassSynchronizesPolicyLocalAndClampsFrameOneBars() {
+        val viewportWidthInt = 760
+        val viewportHeightInt = 460
+        RuntimeEnvironment.setQualifiers("w${viewportWidthInt}dp-h${viewportHeightInt}dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val hingeHalfWidthDp = 8f
+        val hingeLeftDp = viewportWidthInt / 2f - hingeHalfWidthDp
+        val hingeRightDp = viewportWidthInt / 2f + hingeHalfWidthDp
+        var capturedPolicy: ShellCompactHeightPolicy? = null
+        var capturedChromeMode: RenderedNavChromeMode? = null
+        var capturedFrameOneBookBarMaxWidthDp: Dp? = null
+
+        composeRule.setContent {
+            val density = LocalDensity.current
+            val bookPosture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = with(density) { hingeLeftDp.dp.roundToPx() },
+                    top = 0,
+                    right = with(density) { hingeRightDp.dp.roundToPx() },
+                    bottom = with(density) { viewportHeightInt.dp.roundToPx() },
+                ),
+            )
+            val staleBasePolicy = resolveShellCompactHeightPolicy(
+                isWide = false,
+                isCompactHeight = true,
+                windowWidthDp = viewportWidthInt.dp,
+                posture = bookPosture,
+            )
+            CompositionLocalProvider(
+                LocalWindowPosture provides bookPosture,
+                LocalShellCompactHeightPolicy provides staleBasePolicy,
+                LocalRenderedNavChromeMode provides RenderedNavChromeMode.COMPACT_BAR,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                    LiquidGlassShell(
+                        state = ShellChromeState(
+                            title = "Local Chat",
+                            subtitle = "Ahern",
+                            balance = "L$ 4,250",
+                            isWide = false,
+                            isCompactHeight = true,
+                            viewportWidthDp = viewportWidthInt.dp,
+                            splitMode = SplitCockpitMode.BOOK,
+                            isSplitCockpitOpen = true,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.CHAT,
+                            onSelectDestination = {},
+                            layout = LayoutPacks.LIQUID_GLASS,
+                        ),
+                    ) {
+                        capturedPolicy = LocalShellCompactHeightPolicy.current
+                        capturedChromeMode = LocalRenderedNavChromeMode.current
+                        val frameOneMaxWidth = rememberSubViewBarBookMaxWidthDp(
+                            useStartRail = LocalShellCompactHeightPolicy.current.useStartRail,
+                            leadingOffsetDp = null,
+                        )
+                        capturedFrameOneBookBarMaxWidthDp = frameOneMaxWidth
+                        var leadingOffsetDp by remember { mutableStateOf<Dp?>(null) }
+                        val trackedBookMaxWidth = rememberSubViewBarBookMaxWidthDp(
+                            useStartRail = LocalShellCompactHeightPolicy.current.useStartRail,
+                            leadingOffsetDp = leadingOffsetDp,
+                        )
+                        val startPadding = LocalShellOverlayInsets.current.calculateStartPadding(LayoutDirection.Ltr)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(start = startPadding)
+                                .trackLeadingWindowOffset { if (leadingOffsetDp != it) leadingOffsetDp = it },
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .then(trackedBookMaxWidth?.let { Modifier.widthIn(max = it) } ?: Modifier)
+                                    .fillMaxWidth()
+                                    .height(32.dp)
+                                    .testTag("frame_one_liquid_glass_book_bar"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val policy = capturedPolicy
+        assertTrue(
+            "LiquidGlassShell must synchronize LocalShellCompactHeightPolicy.useStartRail = true on compact-height 600-839dp book foldable, got $policy",
+            policy?.useStartRail == true && policy.hideBottomBar && !policy.mergeHeaderIntoRail,
+        )
+        assertEquals(RenderedNavChromeMode.START_RAIL, capturedChromeMode)
+
+        val frameOneMaxWidth = capturedFrameOneBookBarMaxWidthDp
+        assertTrue(
+            "Frame-one book bar max width ($frameOneMaxWidth) must subtract non-zero fallbackRailWidthDp and stay strictly below hingeLeft ($hingeLeftDp)",
+            frameOneMaxWidth != null && frameOneMaxWidth.value > 0f && frameOneMaxWidth.value < hingeLeftDp - 40f,
+        )
+
+        val railBounds = composeRule.onNodeWithTag("shell_liquid_glass_rail")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val barBounds = composeRule.onNodeWithTag("frame_one_liquid_glass_book_bar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Frame-one book bar ($barBounds) must start after rail (${railBounds.right}) and not cross vertical hinge ($hingeLeftDp)",
+            barBounds.left.value >= railBounds.right.value - 1f && barBounds.right.value <= hingeLeftDp + 1.5f,
         )
     }
 }

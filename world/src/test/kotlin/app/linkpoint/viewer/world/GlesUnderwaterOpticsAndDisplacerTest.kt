@@ -21,6 +21,8 @@ import app.linkpoint.viewer.world.gles.GlesMeshBuffer
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderCatalogTestFixtures
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
+import app.linkpoint.viewer.world.gles.GlesWaterPassStateTracker
+import app.linkpoint.viewer.world.gles.GlesWaterPassUniformSink
 import app.linkpoint.viewer.world.gles.GlesWaterPrimRenderer
 import app.linkpoint.viewer.world.gles.GlesWaterUniformPolicy
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
@@ -411,5 +413,242 @@ class GlesUnderwaterOpticsAndDisplacerTest {
         val primFlags = GlesWaterUniformPolicy.resolvePrimSurfaceFlags()
         assertEquals(0f, primFlags.useTerrainHeight, 1e-5f)
         assertEquals(0f, primFlags.useRippleMap, 1e-5f)
+    }
+
+    @Test
+    fun waterShaderDeclaresAndConsumesDynamicWavesTurbulenceWaveletNormalScaleAndRoughnessOnEs2AndEs3() {
+        val requiredBase = GlesShaderCatalogTestFixtures.requiredUniforms(GlesShaderProgramId.WATER)
+        for (uniform in listOf("uDynamicWaves", "uWaveletNormalScale", "uTurbulence")) {
+            assertTrue("WATER fixture must require $uniform", uniform in requiredBase)
+        }
+
+        for (useEs3 in listOf(true, false)) {
+            val label = if (useEs3) "ES 3.0" else "ES 2.0"
+            val fs = GlesShaderCatalog.shaderPair(GlesShaderProgramId.WATER, useEs3 = useEs3).fragmentSource
+
+            assertTrue("$label must declare uDynamicWaves", fs.contains("uniform float uDynamicWaves;"))
+            assertTrue("$label must declare uWaveletNormalScale", fs.contains("uniform vec3 uWaveletNormalScale;"))
+            assertTrue("$label must declare uTurbulence", fs.contains("uniform float uTurbulence;"))
+            assertTrue(
+                "$label must pass raw uTime to displacerCut",
+                fs.contains("displacerCut(vWorldPos.xy, uDisplacerRect0, uDisplacerWakes.x, uTime, wakeSlope)"),
+            )
+            assertTrue(
+                "$label must gate waveTime by uDynamicWaves",
+                fs.contains("float waveTime = uTime * uDynamicWaves;"),
+            )
+            assertTrue(
+                "$label must scroll uv1 using waveTime",
+                fs.contains("uWaveDirs.xy * (waveTime * 0.08)"),
+            )
+            assertTrue(
+                "$label must scroll uv2 using waveTime",
+                fs.contains("uWaveDirs.zw * (waveTime * 0.06)"),
+            )
+            assertTrue(
+                "$label must boost second wave layer by (1.0 + uTurbulence)",
+                fs.contains("n2.xy * (1.0 + uTurbulence)"),
+            )
+            assertTrue(
+                "$label must boost procedural wave slope by (1.0 + uTurbulence)",
+                fs.contains("float turbScale = 1.0 + uTurbulence;"),
+            )
+            assertTrue(
+                "$label must scale reflection normal by uWaveletNormalScale",
+                fs.contains("vec3 nRefl = normalize(n * max(uWaveletNormalScale, vec3(0.0001)));"),
+            )
+            assertTrue(
+                "$label must reflect viewDir using nRefl",
+                fs.contains("vec3 reflDir = reflect(-viewDir, nRefl);"),
+            )
+            if (useEs3) {
+                assertTrue(
+                    "ES 3.0 must modulate glint roughness from uPlanarReflectionParams.x",
+                    fs.contains("float waterRough = clamp(uPlanarReflectionParams.x, 0.03137, 1.0);"),
+                )
+                assertTrue(
+                    "ES 3.0 planar reflection UV must use nRefl.xy",
+                    fs.contains("vec3(nRefl.xy, 0.0)"),
+                )
+            } else {
+                assertTrue("ES 2.0 must declare uWaterRoughness", fs.contains("uniform float uWaterRoughness;"))
+                assertTrue(
+                    "ES 2.0 must modulate glint roughness from uWaterRoughness",
+                    fs.contains("float waterRough = clamp(uWaterRoughness, 0.03137, 1.0);"),
+                )
+                assertFalse("ES 2.0 must not use textureLod", fs.contains("textureLod("))
+            }
+        }
+    }
+
+    @Test
+    fun waterPassStateTrackerBindsSkipsRedundantBindsHandlesFallbacksAndRestoresRegionState() {
+        data class NormalBind(val glId: Int, val useNormalMap: Float, val flipY: Float)
+
+        val normalBinds = ArrayList<NormalBind>()
+        var lastTime = Float.NaN
+        var lastDynamicWaves = Float.NaN
+        var lastNormalScale = FloatArray(3)
+        var lastTurbulence = Float.NaN
+        var lastRoughness = Float.NaN
+        var lastPlanarMaxLod = Float.NaN
+
+        val sink = object : GlesWaterPassUniformSink {
+            override fun bindNormalMap(glId: Int, useNormalMap: Float, flipY: Float) {
+                normalBinds += NormalBind(glId, useNormalMap, flipY)
+            }
+
+            override fun setTime(timeSeconds: Float) {
+                lastTime = timeSeconds
+            }
+
+            override fun setDynamicWaves(dynamicWaves: Float) {
+                lastDynamicWaves = dynamicWaves
+            }
+
+            override fun setWaveletNormalScale(scale: FloatArray) {
+                lastNormalScale = scale.copyOf()
+            }
+
+            override fun setTurbulence(turbulence: Float) {
+                lastTurbulence = turbulence
+            }
+
+            override fun setRoughness(roughness: Float, planarMaxLod: Float) {
+                lastRoughness = roughness
+                lastPlanarMaxLod = planarMaxLod
+            }
+        }
+
+        val renderer = GlesWaterPrimRenderer(uploadFace = ::fakeUpload, destroyBuffer = {})
+        val id1 = UUID.randomUUID()
+        val id2 = UUID.randomUUID()
+        val id3 = UUID.randomUUID()
+        val sharedNormId = UUID.fromString("22222222-3333-4444-5555-666666666661")
+        renderer.sync(
+            entries = listOf(
+                makeBoxEntry(
+                    id = id1,
+                    pos = Vec3(100f, 100f, 25f),
+                    scale = Vec3(8f, 8f, 2f),
+                    settings = WaterPrim.parseDescription("m$sharedNormId n2.2,0.8,1.0 T0.75 l0.35 Y0 S1.5"),
+                    underwater = false,
+                ),
+                makeBoxEntry(
+                    id = id2,
+                    pos = Vec3(115f, 100f, 25f),
+                    scale = Vec3(8f, 8f, 2f),
+                    settings = WaterPrim.parseDescription("m$sharedNormId n1.0,1.0,1.0 T0.25 l0.20 Y1 S0.5"),
+                    underwater = false,
+                ),
+                makeBoxEntry(
+                    id = id3,
+                    pos = Vec3(130f, 100f, 25f),
+                    scale = Vec3(8f, 8f, 2f),
+                    settings = WaterPrim.parseDescription("T0.10 l0.05"),
+                    underwater = false,
+                ).let { e ->
+                    e.copy(plan = e.plan.copy(params = e.plan.params.copy(normalMapId = FaceAppearance.NULL_ID)))
+                },
+            ),
+            isEs3 = true,
+        )
+        val byId = renderer.activePrims.associateBy { it.objectId }
+        val prim1 = byId.getValue(id1)
+        val prim2 = byId.getValue(id2)
+        val prim3 = byId.getValue(id3)
+
+        val tracker = GlesWaterPassStateTracker()
+        val whiteGlId = 99
+        val regionNormGlId = 42
+        val primSharedGlId = 77
+        val regionScale = floatArrayOf(1.75f, 1.75f, 1.75f)
+        val regionRoughness = 0.08f
+        val regionMaxLod = 4.0f
+        val frameTime = 12.5f
+
+        // 1. Bind region ocean state.
+        tracker.bindRegion(
+            regionNormalGlId = regionNormGlId,
+            regionNormalFlipY = false,
+            fallbackWhiteGlId = whiteGlId,
+            timeSeconds = frameTime,
+            regionNormalScale = regionScale,
+            regionRoughness = regionRoughness,
+            regionPlanarMaxLod = regionMaxLod,
+            sink = sink,
+        )
+        assertEquals(listOf(NormalBind(regionNormGlId, 1f, 0f)), normalBinds)
+        assertEquals(frameTime, lastTime, 1e-5f)
+        assertEquals(1f, lastDynamicWaves, 1e-5f)
+        assertArrayEquals(regionScale, lastNormalScale, 1e-5f)
+        assertEquals(0f, lastTurbulence, 1e-5f)
+        assertEquals(regionRoughness, lastRoughness, 1e-5f)
+        assertEquals(regionMaxLod, lastPlanarMaxLod, 1e-5f)
+
+        // 2. Prim 1: dynamicWaves=false with timeScale=1.5 keeps uTime non-zero while uDynamicWaves=0.
+        tracker.applyPrim(
+            prim = prim1,
+            primNormalGlId = primSharedGlId,
+            primNormalFlipY = true,
+            fallbackWhiteGlId = whiteGlId,
+            timeSeconds = frameTime,
+            sink = sink,
+        )
+        assertEquals(2, normalBinds.size)
+        assertEquals(NormalBind(primSharedGlId, 1f, 1f), normalBinds.last())
+        assertEquals(frameTime * 1.5f, lastTime, 1e-5f)
+        assertEquals(0f, lastDynamicWaves, 1e-5f)
+        assertArrayEquals(floatArrayOf(2.2f, 0.8f, 1.0f), lastNormalScale, 1e-5f)
+        assertEquals(0.75f, lastTurbulence, 1e-5f)
+        assertEquals(prim1.roughness, lastRoughness, 1e-5f)
+        assertEquals(0f, lastPlanarMaxLod, 1e-5f)
+
+        // 3. Prim 2: shares primSharedGlId/flipY=true -> skips redundant normal map bind, updates wave uniforms.
+        tracker.applyPrim(
+            prim = prim2,
+            primNormalGlId = primSharedGlId,
+            primNormalFlipY = true,
+            fallbackWhiteGlId = whiteGlId,
+            timeSeconds = frameTime,
+            sink = sink,
+        )
+        assertEquals("Shared normal map binding must not rebind GL_TEXTURE0", 2, normalBinds.size)
+        assertEquals(frameTime * 0.5f, lastTime, 1e-5f)
+        assertEquals(1f, lastDynamicWaves, 1e-5f)
+        assertArrayEquals(floatArrayOf(1.0f, 1.0f, 1.0f), lastNormalScale, 1e-5f)
+        assertEquals(0.25f, lastTurbulence, 1e-5f)
+        assertEquals(prim2.roughness, lastRoughness, 1e-5f)
+
+        // 4. Prim 3: NULL_ID / uncached texture (glId=0) -> falls back to procedural waves without leaking region/prim1 texture.
+        tracker.applyPrim(
+            prim = prim3,
+            primNormalGlId = 0,
+            primNormalFlipY = false,
+            fallbackWhiteGlId = whiteGlId,
+            timeSeconds = frameTime,
+            sink = sink,
+        )
+        assertEquals(3, normalBinds.size)
+        assertEquals(NormalBind(whiteGlId, 0f, 0f), normalBinds.last())
+        assertEquals(0.10f, lastTurbulence, 1e-5f)
+        assertEquals(prim3.roughness, lastRoughness, 1e-5f)
+
+        // 5. Restore region defaults after the prim loop.
+        tracker.restoreRegion(
+            timeSeconds = frameTime,
+            regionNormalScale = regionScale,
+            regionRoughness = regionRoughness,
+            regionPlanarMaxLod = regionMaxLod,
+            sink = sink,
+        )
+        assertEquals(4, normalBinds.size)
+        assertEquals(NormalBind(regionNormGlId, 1f, 0f), normalBinds.last())
+        assertEquals(frameTime, lastTime, 1e-5f)
+        assertEquals(1f, lastDynamicWaves, 1e-5f)
+        assertArrayEquals(regionScale, lastNormalScale, 1e-5f)
+        assertEquals(0f, lastTurbulence, 1e-5f)
+        assertEquals(regionRoughness, lastRoughness, 1e-5f)
+        assertEquals(regionMaxLod, lastPlanarMaxLod, 1e-5f)
     }
 }
