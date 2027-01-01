@@ -177,6 +177,7 @@ internal fun shouldFoldBalanceIntoOverflow(
  */
 @Immutable
 internal data class HeaderActionSlotVisibility(
+    val showGuestHandoffPill: Boolean = true,
     val showPocketModePill: Boolean = true,
     val showPrivacyShieldPill: Boolean = true,
     val showSoundButton: Boolean = true,
@@ -351,7 +352,7 @@ internal fun HeaderActionIcons(
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides actionMinSize) {
         // Active safety status pills (only rendered while explicitly enabled)
         if (host != null) {
-            if (guestHandoffActive) {
+            if (guestHandoffActive && slotVisibility.showGuestHandoffPill) {
                 val unlockPromptTitle = stringResource(R.string.guest_handoff_unlock_prompt_title)
                 val unlockPromptSubtitle = stringResource(R.string.guest_handoff_unlock_prompt_subtitle)
                 val unlockCancelledMessage = stringResource(R.string.guest_handoff_unlock_cancelled)
