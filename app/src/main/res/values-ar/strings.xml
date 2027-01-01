@@ -9415,6 +9415,10 @@
     <string name="world_map_back">العودة</string>
     <string name="world_map_beacon_cleared">تم مسح المنارة</string>
     <string name="world_map_beacon_set_at">تم تعيين المنارة عند %1$s ⁦(%2$d، %3$d)⁩</string>
+    <string name="world_map_bearing_east">شرق</string>
+    <string name="world_map_bearing_north">شمال</string>
+    <string name="world_map_bearing_south">جنوب</string>
+    <string name="world_map_bearing_west">غرب</string>
     <string name="world_map_bookmark">علامة الكتاب</string>
     <string name="world_map_bookmark_dialog_title">حفظ معلم</string>
     <string name="world_map_bookmark_name_label">الاسم العلامة</string>
@@ -9488,6 +9492,7 @@
     <string name="world_map_legend_reset">إعادة تعيين</string>
     <string name="world_map_legend_title">وسيلة الإيضاح والطبقات</string>
     <string name="world_map_mini_north">ش</string>
+    <string name="world_map_mini_route_guidance_line">%1$s إلى %2$s · %3$s</string>
     <plurals name="world_map_mini_status">
         <item quantity="zero">الخريطة المصغرة · الشمال للأعلى · لا يوجد مقيمون بالجوار (%1$d)</item>
         <item quantity="one">الخريطة المصغرة · الشمال للأعلى · مقيم واحد (%1$d) بالجوار</item>
@@ -9505,6 +9510,19 @@
     <string name="world_map_pan_north_cd">تحريك شمالاً</string>
     <string name="world_map_pan_south_cd">تحريك جنوباً</string>
     <string name="world_map_pan_west_cd">تحريك غرباً</string>
+    <string name="world_map_passport_badge_percent">الجواز %1$d%%</string>
+    <string name="world_map_passport_button">الجواز</string>
+    <string name="world_map_passport_continent_bellisseria">بيليسيريا</string>
+    <string name="world_map_passport_continent_mainland">القارة الرئيسية</string>
+    <string name="world_map_passport_continent_progress">%1$s: ⁦%2$d / %3$d⁩ منطقة</string>
+    <string name="world_map_passport_continents_heading">تقدم القارات</string>
+    <string name="world_map_passport_open_cd">فتح جواز الاستكشاف</string>
+    <string name="world_map_passport_recent_trail_empty">لم يتم تسجيل مناطق مزارة بعد. استكشف المناطق لبناء جوازك.</string>
+    <string name="world_map_passport_recent_trail_heading">المسار الأخير</string>
+    <string name="world_map_passport_title">جواز الاستكشاف</string>
+    <string name="world_map_passport_total_visits_label">إجمالي الزيارات</string>
+    <string name="world_map_passport_trail_item_cd">%1$s، الشبكة %2$d، %3$d، تمت زيارتها %4$d مرات</string>
+    <string name="world_map_passport_unique_regions_label">مناطق فريدة</string>
     <string name="world_map_photo_memory_captured_at">تم الالتقاط في %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">نسخ SLURL</string>
     <string name="world_map_photo_memory_copy_style_card">نسخ بطاقة الإطلالة</string>
@@ -9551,6 +9569,33 @@
         <item quantity="other">%1$d مقيم</item>
     </plurals>
     <string name="world_map_reticle_cd">مؤشر تحديد الخريطة</string>
+    <string name="world_map_route_already_here">أنت موجود بالفعل في هذه المنطقة.</string>
+    <string name="world_map_route_clear">مسح المسار</string>
+    <plurals name="world_map_route_crossings_count">
+        <item quantity="zero">%1$d عبور</item>
+        <item quantity="one">عبور واحد (%1$d)</item>
+        <item quantity="two">عبوران (%1$d)</item>
+        <item quantity="few">%1$d عمليات عبور</item>
+        <item quantity="many">%1$d عملية عبور</item>
+        <item quantity="other">%1$d عبور</item>
+    </plurals>
+    <string name="world_map_route_guidance_summary">التالي: %1$s إلى %2$s · %3$s · %4$d م</string>
+    <string name="world_map_route_plan">تخطيط المسار</string>
+    <string name="world_map_route_planned_notice">مسار إلى %1$s: %2$s (%3$d م)</string>
+    <string name="world_map_route_planning">جارٍ تخطيط المسار…</string>
+    <plurals name="world_map_route_sims_left">
+        <item quantity="zero">تبقى %1$d منطقة</item>
+        <item quantity="one">تبقى منطقة واحدة (%1$d)</item>
+        <item quantity="two">تبقى منطقتان (%1$d)</item>
+        <item quantity="few">تبقى %1$d مناطق</item>
+        <item quantity="many">تبقى %1$d منطقة</item>
+        <item quantity="other">تبقى %1$d منطقة</item>
+    </plurals>
+    <string name="world_map_route_summary_line">المسار: %1$s · %2$d م</string>
+    <string name="world_map_route_unreachable_maturity">لا يوجد مسار متصل يتوافق مع إعداد النضج الخاص بك.</string>
+    <string name="world_map_route_unreachable_no_path">لا يوجد مسار متصل يربط بين هذه المناطق.</string>
+    <string name="world_map_route_unreachable_offline">المنطقة المقصودة غير متصلة حالياً.</string>
+    <string name="world_map_route_unreachable_too_far">الوجهة خارج نطاق البحث عن المسار المتصل.</string>
     <string name="world_map_same_region_altitude_hint">الارتفاع الحالي (%1$d م)</string>
     <string name="world_map_scan_qr_prompt">امسح رمز QR لـ SLurl لتعبئة وجهة على الخريطة.</string>
     <string name="world_map_scanned_slurl">SLurl الممسوح: %1$s</string>
@@ -9585,6 +9630,7 @@
     <string name="world_map_sim_status_offline">غير متصل</string>
     <string name="world_map_sim_status_online">متصل</string>
     <string name="world_map_sim_status_water">مياه</string>
+    <string name="world_map_sim_visited_count">تمت الزيارة %1$d مرة</string>
     <string name="world_map_sim_water_height">المياه %1$s</string>
     <string name="world_map_tab_landmarks">المعالم</string>
     <string name="world_map_tab_sim_info">معلومات المنطقة</string>

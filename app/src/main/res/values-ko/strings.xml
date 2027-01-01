@@ -7500,6 +7500,10 @@
     <string name="world_map_back">기타 제품</string>
     <string name="world_map_beacon_cleared">비콘 해제됨</string>
     <string name="world_map_beacon_set_at">%1$s (%2$d, %3$d)에 비콘 설정됨</string>
+    <string name="world_map_bearing_east">동쪽</string>
+    <string name="world_map_bearing_north">북쪽</string>
+    <string name="world_map_bearing_south">남쪽</string>
+    <string name="world_map_bearing_west">서쪽</string>
     <string name="world_map_bookmark">의논하기</string>
     <string name="world_map_bookmark_dialog_title">리뷰 쓰기</string>
     <string name="world_map_bookmark_name_label">Landmark 이름</string>
@@ -7573,6 +7577,7 @@
     <string name="world_map_legend_reset">초기화</string>
     <string name="world_map_legend_title">지도 범례 및 레이어</string>
     <string name="world_map_mini_north">₢ 킹</string>
+    <string name="world_map_mini_route_guidance_line">%1$s %2$s 방면 · %3$s</string>
     <plurals name="world_map_mini_status">
         <item quantity="other">Minimap · 북쪽 위 · %1$d 인근 주민</item>
     </plurals>
@@ -7585,6 +7590,19 @@
     <string name="world_map_pan_north_cd">북쪽으로 이동</string>
     <string name="world_map_pan_south_cd">남쪽으로 이동</string>
     <string name="world_map_pan_west_cd">서쪽으로 이동</string>
+    <string name="world_map_passport_badge_percent">여권 %1$d%%</string>
+    <string name="world_map_passport_button">여권</string>
+    <string name="world_map_passport_continent_bellisseria">벨리세리아</string>
+    <string name="world_map_passport_continent_mainland">메인랜드</string>
+    <string name="world_map_passport_continent_progress">%1$s: %2$d / %3$d 지역</string>
+    <string name="world_map_passport_continents_heading">대륙 진행률</string>
+    <string name="world_map_passport_open_cd">탐험 여권 열기</string>
+    <string name="world_map_passport_recent_trail_empty">아직 기록된 방문 지역이 없습니다. 여러 지역을 탐험해 여권을 채워 보세요.</string>
+    <string name="world_map_passport_recent_trail_heading">최근 이동 기록</string>
+    <string name="world_map_passport_title">탐험 여권</string>
+    <string name="world_map_passport_total_visits_label">총 방문 횟수</string>
+    <string name="world_map_passport_trail_item_cd">%1$s, 그리드 %2$d, %3$d, %4$d회 방문</string>
+    <string name="world_map_passport_unique_regions_label">고유 방문 지역</string>
     <string name="world_map_photo_memory_captured_at">촬영: %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">SLURL 복사</string>
     <string name="world_map_photo_memory_copy_style_card">스타일 카드 복사</string>
@@ -7616,6 +7634,23 @@
         <item quantity="other">주민 %1$d명</item>
     </plurals>
     <string name="world_map_reticle_cd">지도 선택 조준선</string>
+    <string name="world_map_route_already_here">이미 이 지역에 있습니다.</string>
+    <string name="world_map_route_clear">경로 지우기</string>
+    <plurals name="world_map_route_crossings_count">
+        <item quantity="other">경계 이동 %1$d회</item>
+    </plurals>
+    <string name="world_map_route_guidance_summary">다음: %1$s %2$s 방면 · %3$s · %4$d m</string>
+    <string name="world_map_route_plan">경로 계획</string>
+    <string name="world_map_route_planned_notice">%1$s 경로: %2$s (%3$d m)</string>
+    <string name="world_map_route_planning">경로 계획 중…</string>
+    <plurals name="world_map_route_sims_left">
+        <item quantity="other">%1$d개 지역 남음</item>
+    </plurals>
+    <string name="world_map_route_summary_line">경로: %1$s · %2$d m</string>
+    <string name="world_map_route_unreachable_maturity">연령 등급 설정에 맞는 연속 경로가 없습니다.</string>
+    <string name="world_map_route_unreachable_no_path">이 지역들을 연결하는 연속 경로가 없습니다.</string>
+    <string name="world_map_route_unreachable_offline">목적지 지역이 현재 오프라인입니다.</string>
+    <string name="world_map_route_unreachable_too_far">목적지가 연속 경로 탐색 범위 밖에 있습니다.</string>
     <string name="world_map_same_region_altitude_hint">현재 고도 (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">SLurl QR 코드를 스캔하여 지도 목적지를 입력하세요.</string>
     <string name="world_map_scanned_slurl">스캔된 SLurl: %1$s</string>
@@ -7650,6 +7685,7 @@
     <string name="world_map_sim_status_offline">오프라인</string>
     <string name="world_map_sim_status_online">온라인</string>
     <string name="world_map_sim_status_water">수역</string>
+    <string name="world_map_sim_visited_count">%1$d회 방문</string>
     <string name="world_map_sim_water_height">수면 %1$s</string>
     <string name="world_map_tab_landmarks">랜드마크</string>
     <string name="world_map_tab_sim_info">심 정보</string>

@@ -8649,6 +8649,10 @@
     <string name="world_map_back">Назад</string>
     <string name="world_map_beacon_cleared">Маяк снят</string>
     <string name="world_map_beacon_set_at">Маяк установлен в %1$s (%2$d, %3$d)</string>
+    <string name="world_map_bearing_east">Восток</string>
+    <string name="world_map_bearing_north">Север</string>
+    <string name="world_map_bearing_south">Юг</string>
+    <string name="world_map_bearing_west">Запад</string>
     <string name="world_map_bookmark">Закладка</string>
     <string name="world_map_bookmark_dialog_title">Сохранить закладку</string>
     <string name="world_map_bookmark_name_label">Название закладки</string>
@@ -8722,6 +8726,7 @@
     <string name="world_map_legend_reset">Сбросить</string>
     <string name="world_map_legend_title">Легенда и слои карты</string>
     <string name="world_map_mini_north">С</string>
+    <string name="world_map_mini_route_guidance_line">%1$s к %2$s · %3$s</string>
     <plurals name="world_map_mini_status">
         <item quantity="one">Мини-карта · Север вверху · %1$d житель рядом</item>
         <item quantity="few">Мини-карта · Север вверху · %1$d жителя рядом</item>
@@ -8737,6 +8742,19 @@
     <string name="world_map_pan_north_cd">Сдвинуть на север</string>
     <string name="world_map_pan_south_cd">Сдвинуть на юг</string>
     <string name="world_map_pan_west_cd">Сдвинуть на запад</string>
+    <string name="world_map_passport_badge_percent">Паспорт %1$d%%</string>
+    <string name="world_map_passport_button">Паспорт</string>
+    <string name="world_map_passport_continent_bellisseria">Беллиссерия</string>
+    <string name="world_map_passport_continent_mainland">Материк</string>
+    <string name="world_map_passport_continent_progress">%1$s: %2$d / %3$d регионов</string>
+    <string name="world_map_passport_continents_heading">Прогресс по континентам</string>
+    <string name="world_map_passport_open_cd">Открыть паспорт исследователя</string>
+    <string name="world_map_passport_recent_trail_empty">Посещённые регионы ещё не записаны. Исследуйте мир, чтобы заполнить паспорт.</string>
+    <string name="world_map_passport_recent_trail_heading">Недавний маршрут</string>
+    <string name="world_map_passport_title">Паспорт исследователя</string>
+    <string name="world_map_passport_total_visits_label">Всего посещений</string>
+    <string name="world_map_passport_trail_item_cd">%1$s, сетка %2$d, %3$d, посещений: %4$d</string>
+    <string name="world_map_passport_unique_regions_label">Уникальные регионы</string>
     <string name="world_map_photo_memory_captured_at">Снято: %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">Копировать SLURL</string>
     <string name="world_map_photo_memory_copy_style_card">Копировать список образа</string>
@@ -8777,6 +8795,29 @@
         <item quantity="other">%1$d жителя</item>
     </plurals>
     <string name="world_map_reticle_cd">Прицел выбора на карте</string>
+    <string name="world_map_route_already_here">Вы уже находитесь в этом регионе.</string>
+    <string name="world_map_route_clear">Сбросить маршрут</string>
+    <plurals name="world_map_route_crossings_count">
+        <item quantity="one">%1$d переход</item>
+        <item quantity="few">%1$d перехода</item>
+        <item quantity="many">%1$d переходов</item>
+        <item quantity="other">%1$d перехода</item>
+    </plurals>
+    <string name="world_map_route_guidance_summary">Далее: %1$s к %2$s · %3$s · %4$d м</string>
+    <string name="world_map_route_plan">Проложить маршрут</string>
+    <string name="world_map_route_planned_notice">Маршрут в %1$s: %2$s (%3$d м)</string>
+    <string name="world_map_route_planning">Построение маршрута…</string>
+    <plurals name="world_map_route_sims_left">
+        <item quantity="one">Остался %1$d регион</item>
+        <item quantity="few">Осталось %1$d региона</item>
+        <item quantity="many">Осталось %1$d регионов</item>
+        <item quantity="other">Осталось %1$d региона</item>
+    </plurals>
+    <string name="world_map_route_summary_line">Маршрут: %1$s · %2$d м</string>
+    <string name="world_map_route_unreachable_maturity">Нет непрерывного маршрута, подходящего под настройки рейтинга.</string>
+    <string name="world_map_route_unreachable_no_path">Между этими регионами нет непрерывного маршрута.</string>
+    <string name="world_map_route_unreachable_offline">Целевой регион сейчас не в сети.</string>
+    <string name="world_map_route_unreachable_too_far">Цель находится за пределами коридора поиска непрерывного маршрута.</string>
     <string name="world_map_same_region_altitude_hint">Текущая высота (%1$d м)</string>
     <string name="world_map_scan_qr_prompt">Отсканируйте QR-код SLurl, чтобы заполнить пункт назначения на карте.</string>
     <string name="world_map_scanned_slurl">Отсканированный SLurl: %1$s</string>
@@ -8811,6 +8852,7 @@
     <string name="world_map_sim_status_offline">Офлайн</string>
     <string name="world_map_sim_status_online">В сети</string>
     <string name="world_map_sim_status_water">Вода</string>
+    <string name="world_map_sim_visited_count">Посещено %1$d раз</string>
     <string name="world_map_sim_water_height">Вода %1$s</string>
     <string name="world_map_tab_landmarks">Закладки</string>
     <string name="world_map_tab_sim_info">Инфо сима</string>

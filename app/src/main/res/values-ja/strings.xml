@@ -7500,6 +7500,10 @@
     <string name="world_map_back">バックナンバー</string>
     <string name="world_map_beacon_cleared">ビーコンを解除しました</string>
     <string name="world_map_beacon_set_at">ビーコンを %1$s (%2$d, %3$d) に設定しました</string>
+    <string name="world_map_bearing_east">東</string>
+    <string name="world_map_bearing_north">北</string>
+    <string name="world_map_bearing_south">南</string>
+    <string name="world_map_bearing_west">西</string>
     <string name="world_map_bookmark">ブックマーク</string>
     <string name="world_map_bookmark_dialog_title">ランドマークの保存</string>
     <string name="world_map_bookmark_name_label">ランドマーク名</string>
@@ -7573,6 +7577,7 @@
     <string name="world_map_legend_reset">リセット</string>
     <string name="world_map_legend_title">マップ凡例とレイヤー</string>
     <string name="world_map_mini_north">北</string>
+    <string name="world_map_mini_route_guidance_line">%1$sへ %2$s · %3$s</string>
     <plurals name="world_map_mini_status">
         <item quantity="other">ミニマップ・北上・%1$d近くの住民</item>
     </plurals>
@@ -7585,6 +7590,19 @@
     <string name="world_map_pan_north_cd">北へ移動</string>
     <string name="world_map_pan_south_cd">南へ移動</string>
     <string name="world_map_pan_west_cd">西へ移動</string>
+    <string name="world_map_passport_badge_percent">パスポート %1$d%%</string>
+    <string name="world_map_passport_button">パスポート</string>
+    <string name="world_map_passport_continent_bellisseria">ベリセリア</string>
+    <string name="world_map_passport_continent_mainland">メインランド</string>
+    <string name="world_map_passport_continent_progress">%1$s: %2$d / %3$d リージョン</string>
+    <string name="world_map_passport_continents_heading">大陸の達成状況</string>
+    <string name="world_map_passport_open_cd">探索パスポートを開く</string>
+    <string name="world_map_passport_recent_trail_empty">訪問済みのリージョンはまだ記録されていません。探索してパスポートを充実させましょう。</string>
+    <string name="world_map_passport_recent_trail_heading">最近の軌跡</string>
+    <string name="world_map_passport_title">探索パスポート</string>
+    <string name="world_map_passport_total_visits_label">総訪問回数</string>
+    <string name="world_map_passport_trail_item_cd">%1$s、グリッド %2$d、%3$d、%4$d回訪問</string>
+    <string name="world_map_passport_unique_regions_label">訪問リージョン数</string>
     <string name="world_map_photo_memory_captured_at">撮影日時: %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">SLURLをコピー</string>
     <string name="world_map_photo_memory_copy_style_card">スタイルカードをコピー</string>
@@ -7616,6 +7634,23 @@
         <item quantity="other">住人%1$d人</item>
     </plurals>
     <string name="world_map_reticle_cd">マップ選択レティクル</string>
+    <string name="world_map_route_already_here">すでにこのリージョンにいます。</string>
+    <string name="world_map_route_clear">ルートを消去</string>
+    <plurals name="world_map_route_crossings_count">
+        <item quantity="other">%1$d回の境界通過</item>
+    </plurals>
+    <string name="world_map_route_guidance_summary">次: %1$sへ %2$s · %3$s · %4$d m</string>
+    <string name="world_map_route_plan">ルートを作成</string>
+    <string name="world_map_route_planned_notice">%1$sへのルート: %2$s（%3$d m）</string>
+    <string name="world_map_route_planning">ルートを作成中…</string>
+    <plurals name="world_map_route_sims_left">
+        <item quantity="other">残り%1$dリージョン</item>
+    </plurals>
+    <string name="world_map_route_summary_line">ルート: %1$s · %2$d m</string>
+    <string name="world_map_route_unreachable_maturity">レーティング設定に一致する連続ルートが見つかりません。</string>
+    <string name="world_map_route_unreachable_no_path">これらのリージョンを結ぶ連続ルートがありません。</string>
+    <string name="world_map_route_unreachable_offline">目的地リージョンは現在オフラインです。</string>
+    <string name="world_map_route_unreachable_too_far">目的地は連続ルート検索範囲外です。</string>
     <string name="world_map_same_region_altitude_hint">現在の高度 (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">SLurl の QR コードをスキャンしてマップの目的地を入力します。</string>
     <string name="world_map_scanned_slurl">スキャン済み SLurl: %1$s</string>
@@ -7650,6 +7685,7 @@
     <string name="world_map_sim_status_offline">オフライン</string>
     <string name="world_map_sim_status_online">オンライン</string>
     <string name="world_map_sim_status_water">水域</string>
+    <string name="world_map_sim_visited_count">%1$d回訪問</string>
     <string name="world_map_sim_water_height">水面 %1$s</string>
     <string name="world_map_tab_landmarks">ランドマーク</string>
     <string name="world_map_tab_sim_info">SIM情報</string>

@@ -8266,6 +8266,10 @@
     <string name="world_map_back">Atrás</string>
     <string name="world_map_beacon_cleared">Baliza borrada</string>
     <string name="world_map_beacon_set_at">Baliza fijada en %1$s (%2$d, %3$d)</string>
+    <string name="world_map_bearing_east">Este</string>
+    <string name="world_map_bearing_north">Norte</string>
+    <string name="world_map_bearing_south">Sur</string>
+    <string name="world_map_bearing_west">Oeste</string>
     <string name="world_map_bookmark">Marcador</string>
     <string name="world_map_bookmark_dialog_title">Guardar Landmark</string>
     <string name="world_map_bookmark_name_label">Nombre de la marca de tierra</string>
@@ -8339,6 +8343,7 @@
     <string name="world_map_legend_reset">Restablecer</string>
     <string name="world_map_legend_title">Leyenda y capas del mapa</string>
     <string name="world_map_mini_north">N</string>
+    <string name="world_map_mini_route_guidance_line">%1$s hacia %2$s · %3$s</string>
     <plurals name="world_map_mini_status">
         <item quantity="one">Minimap · Norte hasta · %1$d residente cercano</item>
         <item quantity="many">Minimap · Norte arriba · %1$d residentes cercanos</item>
@@ -8353,6 +8358,19 @@
     <string name="world_map_pan_north_cd">Desplazar al norte</string>
     <string name="world_map_pan_south_cd">Desplazar al sur</string>
     <string name="world_map_pan_west_cd">Desplazar al oeste</string>
+    <string name="world_map_passport_badge_percent">Pasaporte %1$d%%</string>
+    <string name="world_map_passport_button">Pasaporte</string>
+    <string name="world_map_passport_continent_bellisseria">Continente Bellisseria</string>
+    <string name="world_map_passport_continent_mainland">Continente principal</string>
+    <string name="world_map_passport_continent_progress">%1$s: %2$d / %3$d regiones</string>
+    <string name="world_map_passport_continents_heading">Progreso por continente</string>
+    <string name="world_map_passport_open_cd">Abrir pasaporte de exploración</string>
+    <string name="world_map_passport_recent_trail_empty">Aún no hay regiones visitadas registradas. Explora regiones para completar tu pasaporte.</string>
+    <string name="world_map_passport_recent_trail_heading">Recorrido reciente</string>
+    <string name="world_map_passport_title">Pasaporte de exploración</string>
+    <string name="world_map_passport_total_visits_label">Visitas totales</string>
+    <string name="world_map_passport_trail_item_cd">%1$s, cuadrícula %2$d, %3$d, visitada %4$d veces</string>
+    <string name="world_map_passport_unique_regions_label">Regiones únicas</string>
     <string name="world_map_photo_memory_captured_at">Capturada el %1$s</string>
     <string name="world_map_photo_memory_copy_slurl">Copiar SLURL</string>
     <string name="world_map_photo_memory_copy_style_card">Copiar ficha de estilo</string>
@@ -8390,6 +8408,27 @@
         <item quantity="other">%1$d residentes</item>
     </plurals>
     <string name="world_map_reticle_cd">Retícula de selección del mapa</string>
+    <string name="world_map_route_already_here">Ya estás en esta región.</string>
+    <string name="world_map_route_clear">Borrar ruta</string>
+    <plurals name="world_map_route_crossings_count">
+        <item quantity="one">%1$d cruce</item>
+        <item quantity="many">%1$d cruces</item>
+        <item quantity="other">%1$d cruces</item>
+    </plurals>
+    <string name="world_map_route_guidance_summary">Siguiente: %1$s hacia %2$s · %3$s · %4$d m</string>
+    <string name="world_map_route_plan">Planificar ruta</string>
+    <string name="world_map_route_planned_notice">Ruta a %1$s: %2$s (%3$d m)</string>
+    <string name="world_map_route_planning">Planificando ruta…</string>
+    <plurals name="world_map_route_sims_left">
+        <item quantity="one">Falta %1$d región</item>
+        <item quantity="many">Faltan %1$d regiones</item>
+        <item quantity="other">Faltan %1$d regiones</item>
+    </plurals>
+    <string name="world_map_route_summary_line">Ruta: %1$s · %2$d m</string>
+    <string name="world_map_route_unreachable_maturity">Ninguna ruta contigua cumple con tu ajuste de madurez.</string>
+    <string name="world_map_route_unreachable_no_path">Ninguna ruta contigua conecta estas regiones.</string>
+    <string name="world_map_route_unreachable_offline">La región de destino está desconectada actualmente.</string>
+    <string name="world_map_route_unreachable_too_far">El destino está fuera del corredor de búsqueda de rutas contiguas.</string>
     <string name="world_map_same_region_altitude_hint">Altitud actual (%1$d m)</string>
     <string name="world_map_scan_qr_prompt">Escanea un código QR de SLurl para rellenar un destino en el mapa.</string>
     <string name="world_map_scanned_slurl">SLurl escaneada: %1$s</string>
@@ -8424,6 +8463,7 @@
     <string name="world_map_sim_status_offline">Sin conexión</string>
     <string name="world_map_sim_status_online">En línea</string>
     <string name="world_map_sim_status_water">Agua</string>
+    <string name="world_map_sim_visited_count">Visitada %1$dx</string>
     <string name="world_map_sim_water_height">Agua %1$s</string>
     <string name="world_map_tab_landmarks">Hitos</string>
     <string name="world_map_tab_sim_info">Info de región</string>
