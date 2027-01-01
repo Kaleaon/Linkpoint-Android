@@ -1189,6 +1189,7 @@ internal fun GlesWorldRenderer.renderWaterPlanarReflectionPass(
                     allowAurora = false,
                     counters = offscreenFrameCounters,
                     cloudsProgram = if (env.hasActiveClouds) lib[GlesShaderProgramId.SKY_CLOUDS] else null,
+                    cloudsPaused = auroraSettings.cloudsPaused,
                 )
             }
             if (effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null) {

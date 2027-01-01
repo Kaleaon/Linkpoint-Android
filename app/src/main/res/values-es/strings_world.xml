@@ -2369,6 +2369,8 @@
     <string name="world_phototools_passthrough_unavailable_backend">Cámara en vivo requiere renderizado Filament por hardware con mezcla translúcida.</string>
     <string name="world_phototools_passthrough_unavailable_no_camera">No hay cámara disponible en este dispositivo para Cámara en vivo.</string>
     <string name="world_phototools_passthrough_unavailable_permission">Se requiere permiso de cámara para Cámara en vivo.</string>
+    <string name="world_phototools_pause_clouds_summary">Congela el movimiento de las nubes al encuadrar tomas</string>
+    <string name="world_phototools_pause_clouds_title">Pausar nubes</string>
     <string name="world_phototools_precipitation_intensity">Precipitación Intensidad</string>
     <string name="world_phototools_quality_aa_label">Antialiasing</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA y SSR se detienen mientras que el Guardabosques está activo.</string>
@@ -2393,6 +2395,7 @@
     <string name="world_phototools_section_camera_lens">Lente y soporte de cámara</string>
     <string name="world_phototools_section_capture_export">Capturar y exportar</string>
     <string name="world_phototools_section_eep_sky">Cielo e iluminación EEP</string>
+    <string name="world_phototools_section_water_preset">Ajuste de agua</string>
     <string name="world_phototools_shadows">Sombras</string>
     <string name="world_phototools_sky_aurora">Aurora celeste</string>
     <string name="world_phototools_sky_env_locked_rlva">Edición de cielo y entorno bloqueada por RLVa (@setenv=n)</string>
@@ -2441,6 +2444,13 @@
     <string name="world_phototools_vignette_roundness">Redondez</string>
     <string name="world_phototools_vignette_summary">Oscurecimiento fotográfico de bordes sin pase adicional</string>
     <string name="world_phototools_vignette_title">Viñeta de lente</string>
+    <string name="world_phototools_water_next_cd">Siguiente ajuste de agua</string>
+    <string name="world_phototools_water_preset_clear_tropical">Tropical claro</string>
+    <string name="world_phototools_water_preset_deep_ocean">Océano profundo</string>
+    <string name="world_phototools_water_preset_default">Predeterminado</string>
+    <string name="world_phototools_water_preset_glass_calm">Calma cristalina</string>
+    <string name="world_phototools_water_preset_murky">Turbio</string>
+    <string name="world_phototools_water_prev_cd">Ajuste de agua anterior</string>
     <string name="world_phototools_white_balance">Balance de blancos</string>
     <string name="world_phototools_wind_strength">Fuerza de viento</string>
     <string name="world_physics_range_label">Alcance de física</string>

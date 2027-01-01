@@ -2191,6 +2191,8 @@
     <string name="world_phototools_passthrough_unavailable_backend">Kamera-Passthrough erfordert Hardware-Filament-Rendering mit transparenter Mischung.</string>
     <string name="world_phototools_passthrough_unavailable_no_camera">Auf diesem Gerät ist keine Kamera für Kamera-Passthrough verfügbar.</string>
     <string name="world_phototools_passthrough_unavailable_permission">Kameraberechtigung ist für Kamera-Passthrough erforderlich.</string>
+    <string name="world_phototools_pause_clouds_summary">Wolkenbewegung beim Ausrichten der Aufnahme anhalten</string>
+    <string name="world_phototools_pause_clouds_title">Wolken pausieren</string>
     <string name="world_phototools_precipitation_intensity">Niederschlagsintensität</string>
     <string name="world_phototools_quality_aa_label">Kantenglättung</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA und SSR werden angehalten, während Battery Saver aktiv ist.</string>
@@ -2215,6 +2217,7 @@
     <string name="world_phototools_section_camera_lens">Kameraobjektiv &amp; Rig</string>
     <string name="world_phototools_section_capture_export">Aufnehmen &amp; Exportieren</string>
     <string name="world_phototools_section_eep_sky">EEP-Himmel &amp; Beleuchtung</string>
+    <string name="world_phototools_section_water_preset">Wasservoreinstellung</string>
     <string name="world_phototools_shadows">Tiefen</string>
     <string name="world_phototools_sky_aurora">Polarlicht</string>
     <string name="world_phototools_sky_env_locked_rlva">Sky &amp; Environment Edits gesperrt von RLVa (@setenv=n)</string>
@@ -2263,6 +2266,13 @@
     <string name="world_phototools_vignette_roundness">Rundung</string>
     <string name="world_phototools_vignette_summary">Fotografische Randabdunklung ohne Zusatzdurchgang</string>
     <string name="world_phototools_vignette_title">Objektivvignette</string>
+    <string name="world_phototools_water_next_cd">Nächste Wasservoreinstellung</string>
+    <string name="world_phototools_water_preset_clear_tropical">Klar Tropisch</string>
+    <string name="world_phototools_water_preset_deep_ocean">Tiefer Ozean</string>
+    <string name="world_phototools_water_preset_default">Standard</string>
+    <string name="world_phototools_water_preset_glass_calm">Spiegelglatt</string>
+    <string name="world_phototools_water_preset_murky">Trüb</string>
+    <string name="world_phototools_water_prev_cd">Vorherige Wasservoreinstellung</string>
     <string name="world_phototools_white_balance">Weißabgleich</string>
     <string name="world_phototools_wind_strength">Windstärke</string>
     <string name="world_physics_range_label">Physik-Reichweite</string>

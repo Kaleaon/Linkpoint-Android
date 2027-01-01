@@ -11,13 +11,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.env.PhototoolsWaterPresets
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.scene.LiveSplitWipeAvailability
 import app.linkpoint.viewer.ViewerHost
@@ -28,6 +31,9 @@ import app.linkpoint.viewer.world.CameraPassthroughState
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -100,6 +106,15 @@ class PhototoolsRlvaEnvironmentLockComposeTest {
         composeRule.waitForIdle()
 
         val gatedTags = listOf(
+            "phototools_water_prev",
+            "phototools_water_next",
+            "phototools_water_region",
+            "phototools_water_default",
+            "phototools_water_clear_tropical",
+            "phototools_water_glass_calm",
+            "phototools_water_deep_ocean",
+            "phototools_water_murky",
+            "phototools_pause_clouds",
             "phototools_aurora_preview",
             "phototools_god_rays_slider",
             "phototools_aurora_intensity",
@@ -126,6 +141,92 @@ class PhototoolsRlvaEnvironmentLockComposeTest {
         for (tag in gatedTags) {
             val _ = composeRule.onNodeWithTag(tag).performScrollTo().assertIsEnabled()
         }
+    }
+
+    @Test
+    fun waterPresetControlsPreserveWaterAcrossSkyChangesAndPauseCloudsToggles() {
+        val host = createHost()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val labels = rememberRenderBackendLabels()
+                val controlCap = resolveGraphicsControlCapabilities(
+                    status = RenderBackendStatus(
+                        requestedBackend = RenderEngineBackend.FILAMENT,
+                        activeBackend = RenderEngineBackend.FILAMENT,
+                    ),
+                    deviceTier = DeviceTier.STANDARD,
+                    batterySaverEnabled = false,
+                    labels = labels,
+                    thermalProtectionActive = false,
+                )
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    PhototoolsEnvironmentTabContent(
+                        host = host,
+                        controlCap = controlCap,
+                        envLockedByRlva = false,
+                        showMyEnvironments = false,
+                        onShowMyEnvironmentsChange = {},
+                        onOpenEepEditor = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Selecting a water preset updates state, label, and fixed environment water.
+        val _ = composeRule.onNodeWithTag("phototools_water_clear_tropical").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(PhototoolsWaterPresets.CLEAR_TROPICAL, host.phototoolsSkyState.value.activeWaterPreset)
+        val _ = composeRule.onNodeWithTag("phototools_water_active_label").assertTextEquals("Clear Tropical")
+        val clearTropical = PhototoolsWaterPresets.clearTropicalWater()
+        assertTrue(host.session.environment.value.isFixed)
+        val sampleAfterWater = host.session.environment.value.sample(0.0)
+        assertEquals(clearTropical.fogDensity, sampleAfterWater.water.fogDensity, 1e-6)
+
+        // Next/previous steppers step cyclically through the water presets.
+        val _ = composeRule.onNodeWithTag("phototools_water_next").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(PhototoolsWaterPresets.GLASS_CALM, host.phototoolsSkyState.value.activeWaterPreset)
+        val _ = composeRule.onNodeWithTag("phototools_water_active_label").assertTextEquals("Glass Calm")
+
+        val _ = composeRule.onNodeWithTag("phototools_water_prev").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(PhototoolsWaterPresets.CLEAR_TROPICAL, host.phototoolsSkyState.value.activeWaterPreset)
+
+        // Switching sky preset preserves the active Clear Tropical water instead of resetting to Env.DEFAULT_WATER.
+        val _ = composeRule.onNodeWithTag("phototools_eep_golden_hour").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals("Golden Hour", host.phototoolsSkyState.value.activePreset)
+        assertEquals(PhototoolsWaterPresets.CLEAR_TROPICAL, host.phototoolsSkyState.value.activeWaterPreset)
+        assertTrue(host.session.environment.value.isFixed)
+        val sampleAfterSky = host.session.environment.value.sample(0.0)
+        assertEquals(clearTropical.fogDensity, sampleAfterSky.water.fogDensity, 1e-6)
+        assertEquals(clearTropical.fogColor[1], sampleAfterSky.water.fogColor[1], 1e-6)
+
+        // Returning sky to Region while water is still Clear Tropical keeps the water override active.
+        val _ = composeRule.onNodeWithTag("phototools_eep_region").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals("Region", host.phototoolsSkyState.value.activePreset)
+        assertTrue(host.session.environment.value.isFixed)
+        assertEquals(clearTropical.fogDensity, host.session.environment.value.sample(0.0).water.fogDensity, 1e-6)
+
+        // Returning water to Region when sky is also Region clears the fixed environment so day cycles resume.
+        val _ = composeRule.onNodeWithTag("phototools_water_region").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(PhototoolsWaterPresets.REGION, host.phototoolsSkyState.value.activeWaterPreset)
+        assertFalse(host.session.environment.value.isFixed)
+
+        // Pause Clouds switch toggles auroraSettings.cloudsPaused.
+        assertFalse(host.auroraSettings.value.cloudsPaused)
+        val _ = composeRule.onNodeWithTag("phototools_pause_clouds").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.auroraSettings.value.cloudsPaused)
+
+        val _ = composeRule.onNodeWithTag("phototools_pause_clouds").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertFalse(host.auroraSettings.value.cloudsPaused)
     }
 
     @Test

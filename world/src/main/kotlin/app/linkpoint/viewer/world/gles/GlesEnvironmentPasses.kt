@@ -707,12 +707,14 @@ class GlesEnvironmentPasses(
         camera: FloatArray,
         lighting: Lighting,
         timeSeconds: Float = Float.NaN,
+        cloudsPaused: Boolean = false,
     ) = updateEnvironmentImpl(
         sample = sample,
         waterHeight = waterHeight,
         camera = camera,
         lighting = lighting,
         timeSeconds = timeSeconds,
+        cloudsPaused = cloudsPaused,
     )
 
     internal fun updateTerrain(
@@ -817,6 +819,7 @@ class GlesEnvironmentPasses(
         allowAurora: Boolean = true,
         counters: GlesFrameCounters? = null,
         cloudsProgram: GlesProgram? = null,
+        cloudsPaused: Boolean = false,
     ) = drawSkyImpl(
         program = program,
         viewRotProj = viewRotProj,
@@ -826,6 +829,7 @@ class GlesEnvironmentPasses(
         allowAurora = allowAurora,
         counters = counters,
         cloudsProgram = cloudsProgram,
+        cloudsPaused = cloudsPaused,
     )
 
     fun drawSkyClouds(

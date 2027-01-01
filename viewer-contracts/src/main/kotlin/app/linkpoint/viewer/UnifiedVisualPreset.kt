@@ -545,6 +545,7 @@ object PhototoolsSkyStateCodec {
             put("sunAzimuthDeg", clean.sunAzimuthDeg.toDouble())
             put("sunElevationDeg", clean.sunElevationDeg.toDouble())
             clean.activeAssetId?.let { put("activeAssetId", it.toString()) }
+            put("activeWaterPreset", clean.activeWaterPreset)
         }.toString()
     }
 
@@ -562,6 +563,7 @@ object PhototoolsSkyStateCodec {
                 activeAssetId = obj.stringOrNull("activeAssetId")?.let { rawId ->
                     runCatching { UUID.fromString(rawId.trim()) }.getOrNull()
                 },
+                activeWaterPreset = obj.stringOrNull("activeWaterPreset").orEmpty().ifBlank { "Region" },
             ),
         )
     }
@@ -575,6 +577,7 @@ object PhototoolsSkyStateCodec {
             .finiteOr(UnifiedSkySnapshot.DEFAULT_SUN_ELEVATION_DEG)
             .coerceIn(UnifiedSkySnapshot.MIN_SUN_ELEVATION_DEG, UnifiedSkySnapshot.MAX_SUN_ELEVATION_DEG),
         activeAssetId = state.activeAssetId,
+        activeWaterPreset = state.activeWaterPreset.trim().take(UnifiedSkySnapshot.MAX_SKY_PRESET_NAME_LENGTH).ifEmpty { "Region" },
     )
 }
 
