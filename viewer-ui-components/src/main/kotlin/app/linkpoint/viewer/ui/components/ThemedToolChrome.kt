@@ -386,13 +386,14 @@ fun ThemedToolPanel(
     } else {
         modifier.semantics { paneTitle = title }
     }
-    // The caller [modifier] must land on the outermost layout node (the
-    // HingeSafeModalFrame below), not on the inner surface: parent-data and
-    // sizing modifiers (Row/Column weight, align, widthIn caps) buried inside
-    // the frame's Box are invisible to the panel's actual parent. That burial
-    // (cd63466112) made the login splash panel unweighted in the wide-split
-    // Row, so it consumed the full row width and collapsed the form pane to
-    // 0dp. The surface itself only fills the frame the caller sized.
+    // On unconstrained flat postures (fillWindowWhenUnconstrained = false),
+    // HingeSafeModalFrame applies [baseSurfaceModifier] to its outermost Box so
+    // parent-data modifiers (Row/Column weight, align) remain visible to the
+    // panel's parent (e.g. LoginScreen wide-split Row). On hinge-constrained
+    // BOOK/TABLETOP postures, HingeSafeModalFrame keeps its outer measurement
+    // host at fillMaxSize() and applies [baseSurfaceModifier] inside the
+    // resolved safe pane so caller sizing modifiers constrain the panel surface
+    // without shrinking the hinge-safe host.
     val surfaceModifier = Modifier
         .fillMaxWidth()
         .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
@@ -980,11 +981,16 @@ fun PanelChromeHeader(
     ) {
         val effectiveFontScale = currentEffectiveFontScale()
         val effectiveHeaderWidth = clampedMaxMeasure?.let { maxWidth.coerceAtMost(it) } ?: maxWidth
+        val hingeSafeMetrics = LocalHingeSafeModalPaneMetrics.current
         val useCompactTwoRowHeader = shouldUseCompactTwoRowPanelHeader(
             maxWidth = effectiveHeaderWidth,
             hasHeaderActions = headerActions != null,
             fontScale = effectiveFontScale,
-        )
+        ) || (
+            headerActions != null &&
+                hingeSafeMetrics?.isConstrained == true &&
+                effectiveHeaderWidth < 460.dp
+            )
         val headerPrimaryContent: @Composable RowScope.(Boolean) -> Unit = { includeInlineActions ->
             if (leadingHeaderContent != null) {
                 CompositionLocalProvider(LocalContentColor provides style.titleColor) {

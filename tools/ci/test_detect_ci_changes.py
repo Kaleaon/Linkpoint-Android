@@ -3442,6 +3442,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
 
         fast_wave_needs = [
             "ci-helper-tests",
+            "core-and-mockgrid",
             "android-spotless",
             "app-compile-debug",
             "app-checks",

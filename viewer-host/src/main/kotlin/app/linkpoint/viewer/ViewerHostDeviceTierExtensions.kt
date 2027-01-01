@@ -10,6 +10,7 @@ import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.data.environmentAcousticsEnabled
 import app.linkpoint.viewer.data.maxTextureDimension
 import app.linkpoint.viewer.data.saveSavedGraphicsPresets
@@ -56,6 +57,17 @@ internal fun ViewerHost.applyRuntimeDeviceTierStoreAndControllerLimits(
     notecardDraftStore.updateLimits(
         maxDraftsPerAccount = nextDefaults.notecardDraftMaxDraftsPerAccount,
         maxTotalBytes = nextDefaults.notecardDraftMaxBytes,
+    )
+    scriptRevisionStore.updateLimits(
+        maxRevisionsPerScript = nextDefaults.scriptRevisionMaxRevisionsPerScript,
+        maxTotalBytes = nextDefaults.scriptRevisionMaxBytes,
+    )
+    merchantReplyTemplateStore.updateLimits(
+        maxTotalBytes = nextDefaults.merchantReplyTemplateMaxBytes,
+    )
+    SafPendingActionStore.updateMaxTotalBytes(
+        maxTotalBytes = nextDefaults.safPendingActionMaxBytes,
+        cacheDir = app.cacheDir,
     )
     studioBuildSyncManifestStore.updateLimits(
         maxTotalBytes = nextDefaults.studioBuildSyncManifestMaxBytes,

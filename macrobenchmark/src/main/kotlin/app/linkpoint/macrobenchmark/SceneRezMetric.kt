@@ -23,6 +23,7 @@ import androidx.benchmark.perfetto.PerfettoTraceProcessor
  */
 @OptIn(ExperimentalMetricApi::class, ExperimentalPerfettoTraceProcessorApi::class)
 internal class SceneRezMetric(
+    private val requireFullConvergence: Boolean = true,
     private val convergenceSnapshotProvider: () -> RegionRezConvergenceSnapshot? = { null },
 ) : TraceMetric() {
 
@@ -66,6 +67,7 @@ internal class SceneRezMetric(
             slices = slices,
             traceStartTs = traceStartTs,
             convergenceSnapshot = snapshot,
+            requireFullConvergence = requireFullConvergence,
         )
         lastResult = result
         Log.i(
@@ -135,6 +137,7 @@ internal class SceneRezMetric(
             slices: List<ResilientFrameTimingMetric.TraceSlice>,
             traceStartTs: Long?,
             convergenceSnapshot: RegionRezConvergenceSnapshot?,
+            requireFullConvergence: Boolean = true,
         ): SceneRezResult {
             val launchPrefix = "launching: $pkg"
             val launchAnchorTs = slices
@@ -197,6 +200,11 @@ internal class SceneRezMetric(
                 }
 
                 snapRez100Ms != null -> snapRez100Ms.coerceAtLeast(MIN_POSITIVE_MS)
+
+                !requireFullConvergence -> {
+                    maxOf(timeToFirst3DFrameMs, snapRez90Ms ?: timeToFirst3DFrameMs)
+                        .coerceAtLeast(MIN_POSITIVE_MS)
+                }
 
                 else -> error(
                     "Incomplete 100% scene rez convergence for $pkg: observed neither " +

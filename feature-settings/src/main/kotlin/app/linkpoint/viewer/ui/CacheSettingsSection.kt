@@ -69,6 +69,7 @@ import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableReflowRowOrColumn
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -831,26 +832,32 @@ private fun CacheBudgetAndLocationControls(
         }
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(
-            stringResource(
-                FeatureSettingsR.string.settings_cache_settings_max_total_limit,
-                AssetCacheManager.formatMbBudget(sliderMb),
-            ),
-            style = MaterialTheme.typography.labelMedium,
-        )
-        Text(
-            stringResource(
-                FeatureSettingsR.string.settings_cache_settings_free_space,
-                AssetCacheManager.formatBytes(overview.freeDiskBytes),
-            ),
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant,
-        )
-    }
+    ThemedAdaptiveKeyValueRow(
+        labelWeight = 0.55f,
+        valueWeight = 0.45f,
+        stackWidthThreshold = 260.dp,
+        label = { labelModifier ->
+            Text(
+                stringResource(
+                    FeatureSettingsR.string.settings_cache_settings_max_total_limit,
+                    AssetCacheManager.formatMbBudget(sliderMb),
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                modifier = labelModifier,
+            )
+        },
+        value = { valueModifier ->
+            Text(
+                stringResource(
+                    FeatureSettingsR.string.settings_cache_settings_free_space,
+                    AssetCacheManager.formatBytes(overview.freeDiskBytes),
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = valueModifier,
+            )
+        },
+    )
     if (overview.freeDiskBytes in 1 until totalLimitBytes) {
         Text(
             stringResource(FeatureSettingsR.string.settings_cache_settings_note_configured_cap_exceeds_current),

@@ -3,6 +3,7 @@ package app.linkpoint.viewer.data
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
+import app.linkpoint.core.cache.PurgeResult
 import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.io.FileNotFoundException
@@ -28,6 +29,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 object SafPendingActionStore {
     const val STAGE_DIR_NAME: String = "saf_pending_actions"
     const val DEFAULT_TTL_MS: Long = 6L * 60L * 60L * 1000L
+    const val DEFAULT_MAX_TOTAL_BYTES: Long = 32L * 1024L * 1024L
     private const val TOKEN_PREFIX: String = "saf_"
     private const val PAYLOAD_EXTENSION: String = ".bin"
     private const val TEMP_EXTENSION: String = ".tmp"
@@ -37,6 +39,29 @@ object SafPendingActionStore {
     private val activeTokens = HashSet<String>()
     private val inFlightTokens = HashSet<String>()
     private val startupSweepDone = AtomicBoolean(false)
+
+    @Volatile
+    private var effectiveMaxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES
+
+    val maxTotalBytes: Long get() = effectiveMaxTotalBytes
+
+    /**
+     * Updates the global staging byte cap in place. When [cacheDir] is provided, immediately
+     * evicts oldest inactive files in `cacheDir/saf_pending_actions/` to fit within the new cap
+     * while preserving all [activeTokens] and [inFlightTokens].
+     */
+    fun updateMaxTotalBytes(
+        maxTotalBytes: Long,
+        cacheDir: File? = null,
+    ) {
+        val clamped = maxTotalBytes.coerceAtLeast(0L)
+        synchronized(stageLock) {
+            effectiveMaxTotalBytes = clamped
+            if (cacheDir != null) {
+                val _ = enforceMaxTotalBytesLocked(cacheDir)
+            }
+        }
+    }
 
     /** Dedicated managed staging directory under `cacheDir/saf_pending_actions/`. */
     fun stageDir(cacheDir: File): File = File(cacheDir, STAGE_DIR_NAME)
@@ -96,6 +121,7 @@ object SafPendingActionStore {
             }
             synchronized(stageLock) {
                 val _ = activeTokens.add(token)
+                val _ = enforceMaxTotalBytesLocked(cacheDir)
             }
             return token
         } catch (t: Throwable) {
@@ -220,6 +246,30 @@ object SafPendingActionStore {
     }
 
     /**
+     * Returns total bytes currently occupied by all staged files under
+     * `cacheDir/saf_pending_actions/`.
+     */
+    fun stagedBytesUsed(cacheDir: File): Long = synchronized(stageLock) {
+        val dir = stageDir(cacheDir)
+        if (!dir.isDirectory) return@synchronized 0L
+        dir.listFiles()?.asSequence()?.filter { it.isFile }?.sumOf { it.length().coerceAtLeast(0L) } ?: 0L
+    }
+
+    /**
+     * Reclaims up to [bytesToFree] bytes oldest-first from inactive files under
+     * `cacheDir/saf_pending_actions/`, preserving any file whose token is in [activeTokens] or
+     * [inFlightTokens].
+     *
+     * Callers must run this on `Dispatchers.IO`.
+     */
+    fun reclaimStaleBytes(
+        cacheDir: File,
+        bytesToFree: Long,
+    ): PurgeResult = synchronized(stageLock) {
+        reclaimInactiveBytesLocked(cacheDir, bytesToFree)
+    }
+
+    /**
      * Sweeps expired staged files older than [maxAgeMs] from `cacheDir/saf_pending_actions/`,
      * skipping any token registered as active or currently being written.
      *
@@ -265,8 +315,52 @@ object SafPendingActionStore {
         synchronized(stageLock) {
             activeTokens.clear()
             inFlightTokens.clear()
+            effectiveMaxTotalBytes = DEFAULT_MAX_TOTAL_BYTES
         }
         startupSweepDone.set(false)
+    }
+
+    private fun enforceMaxTotalBytesLocked(cacheDir: File): PurgeResult {
+        val cap = effectiveMaxTotalBytes
+        if (cap <= 0L) return PurgeResult()
+        val dir = stageDir(cacheDir)
+        if (!dir.isDirectory) return PurgeResult()
+        val files = dir.listFiles() ?: return PurgeResult()
+        val totalBytes = files.asSequence().filter { it.isFile }.sumOf { it.length().coerceAtLeast(0L) }
+        val overflow = (totalBytes - cap).coerceAtLeast(0L)
+        if (overflow <= 0L) return PurgeResult()
+        return reclaimInactiveBytesLocked(cacheDir, overflow)
+    }
+
+    private fun reclaimInactiveBytesLocked(
+        cacheDir: File,
+        bytesToFree: Long,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val dir = stageDir(cacheDir)
+        if (!dir.isDirectory) return PurgeResult()
+        val files = dir.listFiles() ?: return PurgeResult()
+        val candidates = ArrayList<File>()
+        for (file in files) {
+            if (!file.isFile) continue
+            val token = extractTokenFromFileName(file.name)
+            if (token != null && (token in activeTokens || token in inFlightTokens)) {
+                continue
+            }
+            val _ = candidates.add(file)
+        }
+        candidates.sortWith(compareBy<File> { it.lastModified() }.thenBy { it.name })
+        var filesRemoved = 0
+        var bytesFreed = 0L
+        for (file in candidates) {
+            if (bytesFreed >= bytesToFree) break
+            val size = file.length().coerceAtLeast(0L)
+            if (runCatching { file.delete() }.getOrDefault(false)) {
+                filesRemoved += 1
+                bytesFreed += size
+            }
+        }
+        return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
     }
 
     private fun extractTokenFromFileName(fileName: String): String? = when {

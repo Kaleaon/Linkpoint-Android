@@ -534,7 +534,7 @@ private fun HudToolbarAvailableActionTile(
                     text = label,
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

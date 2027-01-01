@@ -80,6 +80,7 @@ import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.SegmentedMeter
+import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -676,22 +677,27 @@ internal fun SoundRadarQuickMutePopover(
             applyReadingMeasure = false,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = loudnessLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                    Text(
-                        text = activityLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isMuted) cs.error else cs.primary,
-                    )
-                }
+                ThemedAdaptiveKeyValueRow(
+                    labelWeight = 0.5f,
+                    valueWeight = 0.5f,
+                    rowVerticalAlignment = Alignment.CenterVertically,
+                    label = { labelModifier ->
+                        Text(
+                            text = loudnessLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = labelModifier,
+                        )
+                    },
+                    value = { valueModifier ->
+                        Text(
+                            text = activityLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isMuted) cs.error else cs.primary,
+                            modifier = valueModifier,
+                        )
+                    },
+                )
                 SegmentedMeter(
                     value = if (isMuted) 0f else blip.intensity.coerceIn(0f, 1f) * 100f,
                     min = 0f,

@@ -129,6 +129,29 @@ object BenchmarkReporter {
     }
 
     /**
+     * Convenience helper that measures per-pass current-thread heap allocations using
+     * [BenchmarkAllocationHelper], records the byte deltas with `unit = "bytes"`, and optionally
+     * fails the test if any pass exceeds [maxAllowedBytes].
+     */
+    fun recordAllocations(
+        suite: String,
+        metric: String,
+        sampleCount: Int = BenchmarkAllocationHelper.DEFAULT_SAMPLE_COUNT,
+        warmupPasses: Int = 0,
+        maxAllowedBytes: Long? = null,
+        passRunner: BenchmarkAllocationHelper.AllocationPass,
+    ) {
+        val _ = BenchmarkAllocationHelper.measureAndRecord(
+            suite = suite,
+            metric = metric,
+            sampleCount = sampleCount,
+            warmupPasses = warmupPasses,
+            maxAllowedBytes = maxAllowedBytes,
+            passRunner = passRunner,
+        )
+    }
+
+    /**
      * Records a single aggregate measurement (such as a ratio, CPU percentage, or single-pass
      * wall-clock latency).
      */

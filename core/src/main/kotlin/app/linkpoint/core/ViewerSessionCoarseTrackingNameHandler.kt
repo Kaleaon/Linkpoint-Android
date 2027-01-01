@@ -350,7 +350,8 @@ internal fun ViewerSession.rebuildAggregatedNearby(detectTransitions: Boolean = 
                 null
             }
             val anims = scene.avatarAppearance(id)?.animations.orEmpty()
-            val isSitting = AvatarAnimations.isGroundSitting(anims) || AvatarAnimations.PRIM_SIT_ID in anims
+            val seatedOnPrim = (scene.findByFullId(id)?.parentId ?: 0L) != 0L
+            val isSitting = seatedOnPrim || AvatarAnimations.isSitting(anims)
             val isTyping = id in typingSet || AvatarAnimations.TYPE_ANIM_ID in anims
             val isOnSameParcel = isOnSameParcelAsSelf(
                 targetX = loc[0],
@@ -407,7 +408,8 @@ internal fun ViewerSession.rebuildAggregatedNearby(detectTransitions: Boolean = 
                     null
                 }
                 val anims = scene.avatarAppearance(id)?.animations.orEmpty()
-                val isSitting = AvatarAnimations.isGroundSitting(anims) || AvatarAnimations.PRIM_SIT_ID in anims
+                val seatedOnPrim = (scene.findByFullId(id)?.parentId ?: 0L) != 0L
+                val isSitting = seatedOnPrim || AvatarAnimations.isSitting(anims)
                 val isTyping = id in typingSet || AvatarAnimations.TYPE_ANIM_ID in anims
                 val cachedAge = avatarAgeDaysCache[id]
                 val _ = out.add(

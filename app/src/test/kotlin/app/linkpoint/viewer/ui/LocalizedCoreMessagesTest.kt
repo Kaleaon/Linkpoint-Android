@@ -1300,8 +1300,9 @@ class LocalizedCoreMessagesTest {
             ),
             AccountMaturityError.UnsupportedCapabilities,
             AccountMaturityError.HttpRejected(503),
-            AccountMaturityError.UpdateFailed(),
-            AccountMaturityError.UpdateFailed("Timeout"),
+            AccountMaturityError.Timeout,
+            AccountMaturityError.NetworkUnavailable,
+            AccountMaturityError.UpdateFailed,
         )
         val lovenseErrors = listOf(
             LovenseError.Disabled,
@@ -1328,7 +1329,8 @@ class LocalizedCoreMessagesTest {
             assertFalse("Unformatted placeholder in $err -> $rendered", rendered.contains("%2$"))
         }
         assertTrue(enMaturity.getValue(AccountMaturityError.HttpRejected(503)).contains("503"))
-        assertTrue(enMaturity.getValue(AccountMaturityError.UpdateFailed("Timeout")).contains("Timeout"))
+        assertTrue(enMaturity.getValue(AccountMaturityError.Timeout).contains("timed out", ignoreCase = true))
+        assertTrue(enMaturity.getValue(AccountMaturityError.NetworkUnavailable).contains("internet", ignoreCase = true))
 
         for ((err, rendered) in enLovense) {
             assertTrue("Expected non-blank EN lovense error for $err", rendered.isNotBlank())
