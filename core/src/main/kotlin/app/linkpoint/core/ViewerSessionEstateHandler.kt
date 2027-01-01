@@ -21,6 +21,7 @@ internal fun ViewerSession.returnEstateObjectsInternal(
     othersLandOnly: Boolean,
     allEstateRegions: Boolean,
 ) {
+    if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return
     requireConnected()
     var flags = SimWideDeletesFlags.ALWAYS_RETURN_OBJECTS
     if (scriptedOnly) flags = flags or SimWideDeletesFlags.SCRIPTED_ONLY

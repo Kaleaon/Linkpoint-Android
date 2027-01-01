@@ -6,9 +6,12 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.audio.MediaDomainEvaluation
 import app.linkpoint.core.model.ParcelMedia
 import app.linkpoint.core.scene.ObjectMediaPlayback
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -19,6 +22,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.nio.ByteBuffer
 import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(RobolectricTestRunner::class)
 class Media3ParcelVideoPlayerBackendRobolectricTest {
@@ -36,6 +41,8 @@ class Media3ParcelVideoPlayerBackendRobolectricTest {
         var prepared: Boolean = false
         var released: Boolean = false
         var seekMs: Long? = null
+        val detachSurfaceThread = AtomicReference<Thread?>(null)
+        val releaseThread = AtomicReference<Thread?>(null)
 
         override fun setVolume(volume: Float) {
             currentVolume = volume
@@ -47,6 +54,9 @@ class Media3ParcelVideoPlayerBackendRobolectricTest {
 
         override fun setVideoSurface(surface: Surface?) {
             surfaceHistory += surface
+            if (surface == null) {
+                detachSurfaceThread.set(Thread.currentThread())
+            }
             events += if (surface == null) "player.setVideoSurface(null)" else "player.setVideoSurface(surface)"
         }
 
@@ -77,6 +87,7 @@ class Media3ParcelVideoPlayerBackendRobolectricTest {
 
         override fun release() {
             released = true
+            releaseThread.set(Thread.currentThread())
             events += "player.release"
         }
     }
@@ -90,6 +101,7 @@ class Media3ParcelVideoPlayerBackendRobolectricTest {
         val resizeCalls = mutableListOf<Pair<Int, Int>>()
         var releaseCount: Int = 0
         var nextCaptureResult: ParcelVideoFrameCaptureResult = ParcelVideoFrameCaptureResult.NoNewFrame
+        val lastCaptureThreadName = AtomicReference<String?>(null)
         var createdSurface: Surface? = null
         private var createdSurfaceTexture: SurfaceTexture? = null
 
@@ -110,7 +122,10 @@ class Media3ParcelVideoPlayerBackendRobolectricTest {
             return resizeSucceeds
         }
 
-        override fun captureLatestFrame(): ParcelVideoFrameCaptureResult = nextCaptureResult
+        override fun captureLatestFrame(): ParcelVideoFrameCaptureResult {
+            lastCaptureThreadName.set(Thread.currentThread().name)
+            return nextCaptureResult
+        }
 
         override fun release() {
             releaseCount++
@@ -284,10 +299,10 @@ class Media3ParcelVideoPlayerBackendRobolectricTest {
             onError = { errors += it },
         )
 
-        // NoNewFrame returns null without incrementing errors or logging
+        // NoNewFrame returns NoFrame without incrementing errors or logging
         bridge.nextCaptureResult = ParcelVideoFrameCaptureResult.NoNewFrame
-        assertNull(backend.captureFrame())
-        assertNull(backend.captureFrame())
+        assertEquals(ParcelVideoCaptureOutcome.NoFrame, backend.captureFrame())
+        assertEquals(ParcelVideoCaptureOutcome.NoFrame, backend.captureFrame())
         assertTrue(warnings.isEmpty())
         assertTrue(errors.isEmpty())
 
@@ -296,32 +311,37 @@ class Media3ParcelVideoPlayerBackendRobolectricTest {
             code = "EGL_SWAP_BUFFERS_FAILED",
             detail = "swap failed",
         )
-        assertNull(backend.captureFrame())
-        assertNull(backend.captureFrame())
+        assertEquals(ParcelVideoCaptureOutcome.NoFrame, backend.captureFrame())
+        assertEquals(ParcelVideoCaptureOutcome.NoFrame, backend.captureFrame())
         assertEquals(2, warnings.size)
         assertTrue(errors.isEmpty())
 
         // A valid frame resets the consecutive failure counter
         val expectedFrame = sampleFrame()
         bridge.nextCaptureResult = ParcelVideoFrameCaptureResult.Frame(expectedFrame)
-        assertSame(expectedFrame, backend.captureFrame())
+        val frameOutcome = backend.captureFrame()
+        assertTrue(frameOutcome is ParcelVideoCaptureOutcome.Frame)
+        assertSame(expectedFrame, (frameOutcome as ParcelVideoCaptureOutcome.Frame).frame)
         assertTrue(errors.isEmpty())
 
-        // Three consecutive failures escalate once to onError
+        // Three consecutive failures escalate once as a returned Error outcome without invoking onError callback
         bridge.nextCaptureResult = ParcelVideoFrameCaptureResult.Error(
             code = "IMAGE_READER_ACQUIRE_FAILED",
             detail = "format mismatch",
             cause = UnsupportedOperationException("format mismatch"),
         )
-        assertNull(backend.captureFrame())
-        assertNull(backend.captureFrame())
+        assertEquals(ParcelVideoCaptureOutcome.NoFrame, backend.captureFrame())
+        assertEquals(ParcelVideoCaptureOutcome.NoFrame, backend.captureFrame())
         assertTrue(errors.isEmpty())
-        assertNull(backend.captureFrame())
-        assertEquals(listOf("VIDEO_FRAME_CAPTURE_FAILED:IMAGE_READER_ACQUIRE_FAILED"), errors)
+        assertEquals(
+            ParcelVideoCaptureOutcome.Error("VIDEO_FRAME_CAPTURE_FAILED:IMAGE_READER_ACQUIRE_FAILED"),
+            backend.captureFrame(),
+        )
+        assertTrue(errors.isEmpty())
 
-        // Further consecutive failures log but do not spam onError again
-        assertNull(backend.captureFrame())
-        assertEquals(1, errors.size)
+        // Further consecutive failures log but do not spam Error outcomes again
+        assertEquals(ParcelVideoCaptureOutcome.NoFrame, backend.captureFrame())
+        assertTrue(errors.isEmpty())
         assertEquals(6, warnings.size)
 
         backend.release()
@@ -404,6 +424,88 @@ class Media3ParcelVideoPlayerBackendRobolectricTest {
         assertEquals("VIDEO_FRAME_CAPTURE_FAILED:EGL_CAPTURE_TIMEOUT", bridgeStore.state.value.errorMessage)
 
         controller.dispose()
+    }
+
+    @Test
+    fun `pollAndSubmitFrameOffMain escalates Media3 capture failures and releases ExoPlayer on caller thread`() {
+        val executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "Media3CaptureErrorWorker").apply { isDaemon = true }
+        }
+        val dispatcher = executor.asCoroutineDispatcher()
+        try {
+            val events = mutableListOf<String>()
+            val bridge = FakeOesBridge(events)
+            val player = FakePlayerHandle(events)
+            var triggerPlaybackState: ((ParcelVideoBackendState) -> Unit)? = null
+            val bridgeStore = ParcelVideoBridgeStore()
+            var nowMs = 1_000L
+
+            val controller = ParcelVideoPlaybackController(
+                submitFrame = { _, _, _ -> true },
+                requestEviction = {},
+                evaluateMediaDomain = { _, _ -> MediaDomainEvaluation.ALLOWED },
+                backendFactory = {
+                    Media3ParcelVideoPlayerBackend(
+                        playerFactory = { _, onState, _ ->
+                            triggerPlaybackState = onState
+                            player
+                        },
+                        bridgeFactory = { bridge },
+                        maxConsecutiveCaptureFailures = 2,
+                        logWarning = { _, _ -> },
+                    )
+                },
+                bridgeStore = bridgeStore,
+                maxMediaDimensionProvider = { 512 },
+                autoPlayEnabledProvider = { true },
+                clockMs = { nowMs },
+            )
+
+            controller.onParcelMediaChanged(
+                ParcelMedia(
+                    url = "https://cinema.example.org/stream.mp4",
+                    mediaId = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000101"),
+                    autoScale = true,
+                    type = "video/mp4",
+                    description = "Live",
+                    width = 0,
+                    height = 0,
+                    loop = false,
+                ),
+            )
+            triggerPlaybackState?.invoke(ParcelVideoBackendState.READY)
+            assertEquals(ParcelVideoStatus.PLAYING, bridgeStore.state.value.status)
+
+            val callerThread = Thread.currentThread()
+            bridge.nextCaptureResult = ParcelVideoFrameCaptureResult.Error(
+                code = "EGL_CAPTURE_TIMEOUT",
+                detail = "timed out",
+            )
+
+            runBlocking {
+                assertFalse(controller.pollAndSubmitFrameOffMain(captureDispatcher = dispatcher, nowMs = nowMs))
+                assertEquals(ParcelVideoStatus.PLAYING, bridgeStore.state.value.status)
+
+                nowMs += controller.currentFrameIntervalMs()
+                assertFalse(controller.pollAndSubmitFrameOffMain(captureDispatcher = dispatcher, nowMs = nowMs))
+            }
+
+            assertNotEquals(callerThread.name, bridge.lastCaptureThreadName.get())
+            assertTrue(
+                "Expected capture on Media3CaptureErrorWorker, got ${bridge.lastCaptureThreadName.get()}",
+                bridge.lastCaptureThreadName.get()?.startsWith("Media3CaptureErrorWorker") == true,
+            )
+            assertTrue(player.released)
+            assertSame(callerThread, player.detachSurfaceThread.get())
+            assertSame(callerThread, player.releaseThread.get())
+            assertEquals(ParcelVideoStatus.ERROR, bridgeStore.state.value.status)
+            assertEquals("VIDEO_FRAME_CAPTURE_FAILED:EGL_CAPTURE_TIMEOUT", bridgeStore.state.value.errorMessage)
+
+            controller.dispose()
+        } finally {
+            dispatcher.close()
+            executor.shutdownNow()
+        }
     }
 
     @Test

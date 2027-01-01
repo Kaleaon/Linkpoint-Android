@@ -178,6 +178,7 @@ internal class SafUriGrantReleaser(
 
     private fun hasToneReference(cleanUri: String): Boolean {
         if (host.notificationToneUris.value.values.any { it?.trim() == cleanUri }) return true
+        if (host.savedAccounts.value.any { it.notificationToneUri?.trim() == cleanUri }) return true
         if (host.incomingVoiceCallRingtoneUri.value?.trim() == cleanUri) return true
         if (host.missedVoiceCallToneUri.value?.trim() == cleanUri) return true
         if (host.appUpdatesToneUri.value?.trim() == cleanUri) return true
