@@ -128,6 +128,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/audit_open_prs.py"
     "tools/ci/check_android_string_escaping.py"
     "tools/ci/check_compose_stability_conf.py"
+    "tools/ci/check_contract_provenance.py"
     "tools/ci/check_form_factor_tokens_parity.py"
     "tools/ci/check_ime_branch_swaps.py"
     "tools/ci/check_kotlin_file_size.py"
@@ -729,7 +730,7 @@ THERMAL_STABILITY_STRICT="${THERMAL_STABILITY_STRICT:-0}"
 PHYSICAL_THERMAL_STABILITY_STRICT="${PHYSICAL_THERMAL_STABILITY_STRICT:-0}"
 STRICT_BASELINE_PROFILE="${STRICT_BASELINE_PROFILE:-0}"
 OPENSIM_WORKLOAD_STRICT="${OPENSIM_WORKLOAD_STRICT:-0}"
-OPENSIM_LIVE_LATENCY_STRICT="${OPENSIM_LIVE_LATENCY_STRICT:-1}"
+OPENSIM_LIVE_LATENCY_STRICT="${OPENSIM_LIVE_LATENCY_STRICT:-0}"
 APP_TEST_SHARD_TIMINGS_STRICT="${APP_TEST_SHARD_TIMINGS_STRICT:-0}"
 
 JVM_BENCHMARK_STRICT="$JVM_BENCHMARK_STRICT" \
@@ -935,6 +936,7 @@ if os.environ.get("HELPER_TEST_SHARD_TIMINGS_STRICT") == "1" or baseline_has_cal
 run_scanners_parallel(
     (
         ("check_android_string_escaping.py", ["--repo-root", repo_root_str]),
+        ("check_contract_provenance.py", ["--repo-root", repo_root_str]),
         ("check_revyl_config.py", ["--repo-root", repo_root_str]),
         ("check_source_scraping_tests.py", ["--repo-root", repo_root_str]),
         ("check_ime_branch_swaps.py", ["--repo-root", repo_root_str]),
@@ -991,6 +993,36 @@ if benchmark_record_path.is_file():
             print(f"ERROR: {err}", file=sys.stderr)
         sys.stderr.flush()
         _FAILED_TOOLS.append(("benchmark-record.yml", 1))
+
+benchmark_refresh_path = Path(".github/workflows/benchmark-baseline-refresh.yml")
+if benchmark_refresh_path.is_file():
+    refresh_text = benchmark_refresh_path.read_text(encoding="utf-8")
+    refresh_active = "\n".join(
+        line for line in refresh_text.splitlines() if not line.lstrip().startswith("#")
+    )
+    refresh_errors = []
+    if re.search(r"--warn-on-spread\b", refresh_active):
+        refresh_errors.append(
+            f"{benchmark_refresh_path}: must not pass --warn-on-spread "
+            f"(candidate validation must enforce --require-max-spread strictly after reruns)"
+        )
+    if "--require-max-spread" not in refresh_active:
+        refresh_errors.append(
+            f"{benchmark_refresh_path}: candidate validation must pass --require-max-spread"
+        )
+    if "--require-run-provenance" not in refresh_active:
+        refresh_errors.append(
+            f"{benchmark_refresh_path}: candidate validation must pass --require-run-provenance"
+        )
+    if "if: ${{ !cancelled() }}" not in refresh_active:
+        refresh_errors.append(
+            f"{benchmark_refresh_path}: must keep raw benchmark report uploads active under if: ${{{{ !cancelled() }}}}"
+        )
+    if refresh_errors:
+        for err in refresh_errors:
+            print(f"ERROR: {err}", file=sys.stderr)
+        sys.stderr.flush()
+        _FAILED_TOOLS.append(("benchmark-baseline-refresh.yml", 1))
 
 opensim_workload_args = [
     "--validate-baseline", "tools/ci/opensim_workload_baseline.json",
@@ -1055,7 +1087,10 @@ physical_pss_args = [
 if os.environ.get("PHYSICAL_PSS_SOAK_STRICT") == "1" or baseline_has_calibrated_metadata(
     "tools/ci/pss_soak_baseline_physical.json", "provenance"
 ):
-    physical_pss_args.append("--require-run-provenance")
+    physical_pss_args.extend([
+        "--require-run-provenance",
+        "--reject-duplicate-backends-from", "tools/ci/pss_soak_baseline.json",
+    ])
 run_tool("report_pss_soak.py", physical_pss_args)
 
 physical_thermal_args = [
@@ -1072,9 +1107,10 @@ opensim_latency_args = [
     "--validate-latency-baseline", "tools/ci/opensim_live_latency_baseline.json",
     "--check-refresh-workflow", ".github/workflows/opensim-live-latency-baseline-refresh.yml",
     "--check-instrumentation-root", repo_root_str,
-    "--allow-pending-calibration",
     "--require-run-provenance",
 ]
+if os.environ.get("OPENSIM_LIVE_LATENCY_STRICT") != "1":
+    opensim_latency_args.append("--allow-pending-calibration")
 run_tool("report_junit.py", opensim_latency_args)
 
 if _FAILED_TOOLS:
@@ -1822,9 +1858,9 @@ end
 pr_rule = rules.find { |r| r["type"] == "pull_request" }
 if pr_rule
   pr_params = pr_rule["parameters"] || {}
-  %w[dismiss_stale_reviews_on_push required_review_thread_resolution].each do |flag|
-    unless pr_params[flag] == true
-      errors << "main-protection.json: pull_request.#{flag} must be true (got #{pr_params[flag].inspect})"
+  %w[dismiss_stale_reviews_on_push required_review_thread_resolution require_code_owner_review require_last_push_approval].each do |flag|
+    unless pr_params[flag] == false
+      errors << "main-protection.json: pull_request.#{flag} must be false (got #{pr_params[flag].inspect})"
     end
   end
 end

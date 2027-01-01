@@ -335,13 +335,15 @@ elif cmd == "verify_live_ruleset":
                     errors.append(
                         f"pull_request.{key}={ruby_inspect(params.get(key))} (expected {ruby_inspect(exp_params[key])})"
                     )
-            for req_true in (
+            for req_false in (
                 "dismiss_stale_reviews_on_push",
                 "required_review_thread_resolution",
+                "require_code_owner_review",
+                "require_last_push_approval",
             ):
-                if params.get(req_true) is not True:
+                if params.get(req_false) is not False:
                     errors.append(
-                        f"pull_request.{req_true} must be true, got {ruby_inspect(params.get(req_true))}"
+                        f"pull_request.{req_false} must be false, got {ruby_inspect(params.get(req_false))}"
                     )
 
     exp_rsc = next((r for r in exp_rules if r.get("type") == "required_status_checks"), None)

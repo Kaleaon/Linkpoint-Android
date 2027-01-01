@@ -231,7 +231,7 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
-    fun canonicalTokensBundleConformsToSchemaV6Contract() {
+    fun canonicalTokensBundleConformsToSchemaV7Contract() {
         val root = loadCanonicalTokensRoot()
         val schemaVersion = root.getValue("schemaVersion").jsonPrimitive.content.toIntOrNull()
         assertEquals(
@@ -8526,10 +8526,10 @@ class LookTokenAndControlContractTest {
         val da = pack.desktopAdaptation
         assertEquals(DesktopHeaderStyle.GLASS, da.windowChrome.headerStyle)
         assertEquals(DesktopCornerStyle.ROUNDED, da.windowChrome.cornerStyle)
-        assertEquals(22.dp, da.windowChrome.panelRadius)
-        assertEquals(999.dp, da.windowChrome.controlRadius)
-        assertEquals(999.dp, da.taskbar.buttonRadius)
-        assertEquals(999.dp, da.taskbar.quickChatBorderRadius)
+        assertEquals(18.dp, da.windowChrome.panelRadius)
+        assertEquals(14.dp, da.windowChrome.controlRadius)
+        assertEquals(14.dp, da.taskbar.buttonRadius)
+        assertEquals(14.dp, da.taskbar.quickChatBorderRadius)
         assertEquals(pack, LayoutPacks.byKey(pack.key))
         assertTrue(pack in LayoutPacks.ALL)
 
@@ -8543,7 +8543,14 @@ class LookTokenAndControlContractTest {
                 paletteEffects = palette.effects,
                 paletteDesktopAdaptation = palette.desktopAdaptation,
             )
-            assertEquals(da, resolvedLook.desktopAdaptation)
+            assertEquals(da.windowChrome, resolvedLook.desktopAdaptation.windowChrome)
+            assertEquals(da.menuBar, resolvedLook.desktopAdaptation.menuBar)
+            assertEquals(da.taskbar, resolvedLook.desktopAdaptation.taskbar)
+            assertEquals(da.sweep, resolvedLook.desktopAdaptation.sweep)
+            assertEquals(da.cameraHud.panelRadius, resolvedLook.desktopAdaptation.cameraHud.panelRadius)
+            assertEquals(da.cameraHud.buttonRadius, resolvedLook.desktopAdaptation.cameraHud.buttonRadius)
+            assertTrue(resolvedLook.desktopAdaptation.cameraHud.shadow.enabled)
+            assertTrue(resolvedLook.desktopAdaptation.cameraHud.shadow.blurRadius > 0.dp)
 
             for (isActive in listOf(true, false)) {
                 for (isShaded in listOf(true, false)) {

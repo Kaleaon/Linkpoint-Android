@@ -187,6 +187,14 @@
     <string name="inventory_action_sheet_close_cd">%1$s schließen</string>
     <string name="inventory_action_tags_and_label">Tags &amp; Farblabel</string>
     <string name="inventory_action_tags_and_label_subtitle">Lokale Tags oder Farblabel hinzufügen</string>
+    <string name="inventory_calling_card_conference_chat">Konferenzchat</string>
+    <string name="inventory_calling_card_conference_chat_desc">Konferenzchat mit Visitenkarten in diesem Ordner starten</string>
+    <string name="inventory_calling_card_offer_teleport">Teleport anbieten</string>
+    <string name="inventory_calling_card_request_teleport">Teleport anfordern</string>
+    <string name="inventory_calling_card_send_im">IM senden</string>
+    <string name="inventory_calling_card_status_offline">Offline</string>
+    <string name="inventory_calling_card_status_online">Online</string>
+    <string name="inventory_calling_card_view_profile">Profil anzeigen</string>
     <string name="inventory_copy_to_suitcase">In Mein Koffer kopieren</string>
     <string name="inventory_empty_marketplace">Keine Marketplace-Einträge gefunden.</string>
     <string name="inventory_favorite_wearable_add">Zu bevorzugten Kleidungsstücken hinzufügen</string>

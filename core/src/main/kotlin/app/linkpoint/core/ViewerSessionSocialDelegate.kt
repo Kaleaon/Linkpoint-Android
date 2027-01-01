@@ -124,6 +124,10 @@ internal class ViewerSessionSocialDelegate(
         if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.SOCIAL_MUTATION)) return@with
         sendFriendRequestImpl(toId, message)
     }
+    override fun offerCallingCard(toId: UUID) = with(session) {
+        if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.SOCIAL_MUTATION)) return@with
+        offerCallingCardImpl(toId)
+    }
     override fun removeFriend(friendId: UUID) = with(session) {
         if (isBlockedByGuestHandoff(GuestHandoffBlockedAction.SOCIAL_MUTATION)) return@with
         removeFriendImpl(friendId)

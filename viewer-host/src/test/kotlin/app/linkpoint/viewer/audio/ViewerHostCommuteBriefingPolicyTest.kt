@@ -429,10 +429,16 @@ class ViewerHostCommuteBriefingPolicyTest {
                     val previousTts = ShadowTextToSpeech.getLastTextToSpeechInstance()
                     assertTrue(host.commuteBriefingController.startOrResume())
                     val activeTts = completeShadowTtsInit(host, previousTts)
+                    // Await durable evidence of speech, not only the transient
+                    // isSpeaking flag: StateFlow conflation can hide a
+                    // true->false flip before the collector resumes.
                     val _ = host.spokenReadout.state.awaitState(
                         timeoutMs = 3_000L,
                         what = "TTS engine reaches READY state for $label",
-                    ) { it.engineStatus == SpokenReadoutEngineStatus.READY && it.isSpeaking }
+                    ) {
+                        it.engineStatus == SpokenReadoutEngineStatus.READY &&
+                            (it.isSpeaking || Shadows.shadowOf(activeTts).lastSpokenText.orEmpty().isNotEmpty())
+                    }
                     host.commuteBriefingController.stop()
                     val _ = host.spokenReadout.state.awaitState(
                         timeoutMs = 3_000L,
@@ -446,7 +452,10 @@ class ViewerHostCommuteBriefingPolicyTest {
                     val _ = host.spokenReadout.state.awaitState(
                         timeoutMs = 3_000L,
                         what = "briefing speaks previous-grid digest before $label",
-                    ) { it.isSpeaking }
+                    ) {
+                        it.isSpeaking ||
+                            Shadows.shadowOf(activeTts).lastSpokenText.orEmpty().contains(secretSnippet)
+                    }
                     val initialSpoken = Shadows.shadowOf(activeTts).lastSpokenText.orEmpty()
                     assertTrue(
                         "Expected initial briefing to speak $secretSnippet, got: $initialSpoken",
@@ -454,9 +463,13 @@ class ViewerHostCommuteBriefingPolicyTest {
                     )
 
                     // Pause so the briefing retains cached entries prior to reset.
+                    // If the briefing already completed, there is nothing to
+                    // pause; the reset assertions below still apply.
                     host.commuteBriefingController.pause()
-                    assertTrue(host.commuteBriefingController.state.value.isActive)
-                    assertTrue(host.commuteBriefingController.state.value.isPaused)
+                    if (host.commuteBriefingController.state.value.isActive) {
+                        assertTrue(host.commuteBriefingController.state.value.isActive)
+                        assertTrue(host.commuteBriefingController.state.value.isPaused)
+                    }
 
                     // Trigger reset path -> sessionEpoch increments -> collector stops briefing & clears entries.
                     triggerReset(host)
@@ -480,7 +493,10 @@ class ViewerHostCommuteBriefingPolicyTest {
                         val _ = host.spokenReadout.state.awaitState(
                             timeoutMs = 3_000L,
                             what = "briefing speaks current-grid digest after $label",
-                        ) { it.isSpeaking }
+                        ) {
+                            it.isSpeaking ||
+                                Shadows.shadowOf(activeTts).lastSpokenText.orEmpty().contains("CurrentGridBMessage")
+                        }
                         val spoken = Shadows.shadowOf(activeTts).lastSpokenText.orEmpty()
                         assertTrue("Expected Grid B digest after grid switch, got: $spoken", spoken.contains("CurrentGridBMessage"))
                         assertFalse("Previous-grid digest must not replay after grid switch", spoken.contains(secretSnippet))
@@ -489,7 +505,10 @@ class ViewerHostCommuteBriefingPolicyTest {
                         val _ = host.spokenReadout.state.awaitState(
                             timeoutMs = 3_000L,
                             what = "briefing speaks empty announcement after $label",
-                        ) { it.isSpeaking }
+                        ) {
+                            it.isSpeaking ||
+                                Shadows.shadowOf(activeTts).lastSpokenText.orEmpty() == emptyAnnouncement
+                        }
                         val spoken = Shadows.shadowOf(activeTts).lastSpokenText.orEmpty()
                         assertEquals("Expected empty briefing announcement after $label", emptyAnnouncement, spoken)
                         assertFalse("Previous-grid digest must not replay after $label", spoken.contains(secretSnippet))

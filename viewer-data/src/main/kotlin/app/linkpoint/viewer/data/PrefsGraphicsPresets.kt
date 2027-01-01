@@ -206,6 +206,11 @@ var Prefs.lodFactor: Float
         )
     }
 
+/** Mirror of Second Life's `IgnoreFOVZoomForLODs` (false = scale mesh LOD by camera FOV zoom). */
+var Prefs.ignoreFovZoomForLods: Boolean
+    get() = sp.getBoolean("ignore_fov_zoom_for_lods", false)
+    set(v) = editPrefs { putBoolean("ignore_fov_zoom_for_lods", v) }
+
 /** Avatar body physics detail factor (`RenderAvatarPhysicsLODFactor`, 0.0f..1.0f). */
 var Prefs.avatarPhysicsDetail: Float
     get() = app.linkpoint.viewer.world.RenderSettingBounds.clampAvatarPhysicsDetail(
