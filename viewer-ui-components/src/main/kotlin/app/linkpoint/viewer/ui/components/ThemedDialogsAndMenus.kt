@@ -72,7 +72,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
-import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
@@ -243,8 +242,6 @@ fun ThemedAlertDialog(
  * Consumes WCAG 2.2 AA contrast-verified [ResolvedLook] panel tokens so popup menus match
  * sharp, beveled, framed, tonal, and translucent layout packs instead of default Material 3 chrome.
  */
-private val DEFAULT_ELEVATED_DROPDOWN_SHADOW = 4.dp
-
 data class ThemedDropdownContainerStyle(
     val shape: Shape,
     val containerColor: Color,
@@ -256,11 +253,7 @@ data class ThemedDropdownContainerStyle(
 )
 
 fun resolveThemedDropdownContainerStyle(look: ResolvedLook): ThemedDropdownContainerStyle {
-    val shadowElevation = if (look.overlayShadowPolicy == ShadowPolicy.ELEVATED) {
-        if (look.cardElevation > 0.dp) look.cardElevation else DEFAULT_ELEVATED_DROPDOWN_SHADOW
-    } else {
-        0.dp
-    }
+    val shadowElevation = look.overlayShadowElevation
     val border = if (LookResolver.toolPanelChromeFor(look.navChrome).frameOwnsOuterBorder) {
         null
     } else {

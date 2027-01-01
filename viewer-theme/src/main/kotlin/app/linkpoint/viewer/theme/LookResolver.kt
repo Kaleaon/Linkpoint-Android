@@ -1338,6 +1338,8 @@ object LookResolver {
         val shadowPolicy = surfaceTokens.shadowPolicy
         val elevatedChrome = surfaceTokens.elevatedChrome
         val cardShadowElevation = surfaceTokens.cardShadowElevation
+        val chromeShadowElevation = surfaceTokens.chromeShadowElevation
+        val overlayShadowElevation = surfaceTokens.overlayShadowElevation
         val flatOverlayChrome = surfaceTokens.flatOverlayChrome
         val cardTonalElevation = surfaceTokens.cardTonalElevation
         val (headerFg, headerBg) = headerColorsFor(
@@ -1657,6 +1659,8 @@ object LookResolver {
             cardBottomRuleWidth = cardBottomRuleWidth,
             cardTonalElevation = cardTonalElevation,
             cardShadowElevation = cardShadowElevation,
+            chromeShadowElevation = chromeShadowElevation,
+            overlayShadowElevation = overlayShadowElevation,
             shadowPolicy = shadowPolicy,
             elevatedChrome = elevatedChrome,
             flatOverlayChrome = flatOverlayChrome,

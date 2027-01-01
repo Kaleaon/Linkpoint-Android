@@ -432,7 +432,7 @@ internal fun RuleAndRailShell(
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
     val chromeBorder = state.look.panelBorder
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
-    val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
+    val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.chromeShadowElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
     val effectiveFontScale = currentEffectiveFontScale()
     val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)

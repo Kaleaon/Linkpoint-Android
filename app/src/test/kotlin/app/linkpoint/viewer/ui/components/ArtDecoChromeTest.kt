@@ -1312,11 +1312,35 @@ class ArtDecoChromeTest {
                     "${palette.key}/${frameOwnedPack.key} dropdown must suppress flat outer border",
                     dropdownStyle.border,
                 )
+                assertTrue(
+                    "${palette.key}/${frameOwnedPack.key} chromeShadowElevation must be > 0.dp",
+                    look.chromeShadowElevation > 0.dp,
+                )
+                assertTrue(
+                    "${palette.key}/${frameOwnedPack.key} overlayShadowElevation must be > 0.dp",
+                    look.overlayShadowElevation > 0.dp,
+                )
+                assertEquals(
+                    "${palette.key}/${frameOwnedPack.key} dropdown shadow must match overlayShadowElevation",
+                    look.overlayShadowElevation,
+                    dropdownStyle.shadowElevation,
+                )
+                if (frameOwnedPack == LayoutPacks.RULE_RAIL) {
+                    assertEquals(
+                        "${palette.key}/RULE_RAIL inline cardElevation must remain 0.dp",
+                        0.dp,
+                        look.cardElevation,
+                    )
+                }
 
                 val snackbarStyle = resolveLinkpointSnackbarStyle(look, cs, frameOwnedPack)
                 assertNull(
                     "${palette.key}/${frameOwnedPack.key} snackbar must suppress flat outer border",
                     snackbarStyle.border,
+                )
+                assertTrue(
+                    "${palette.key}/${frameOwnedPack.key} snackbar elevation must be >= 6.dp",
+                    snackbarStyle.elevation >= 6.dp,
                 )
             }
 
