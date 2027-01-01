@@ -78,7 +78,7 @@ feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioArrayUi.
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioBulkContentPermissionsSheet.kt::BuildStudioBulkContentPermissionsSheet 506
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioFeaturesTab.kt::BuildStudioFeaturesTab 971
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioObjectTab.kt::BuildStudioObjectTab 605
-feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioParticlesTab.kt::BuildStudioParticlesTab 803
+feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioParticlesTab.kt::BuildStudioParticlesTab 789
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioPbrSection.kt::BuildStudioPbrSection 802
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioShapeTab.kt::BuildStudioShapeTab 674
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheetState.kt::rememberBuildStudioSheetState 647
@@ -86,8 +86,8 @@ feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioUvCanvas
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/CameraTextureCaptureDialog.kt::CameraTextureCaptureDialog 921
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/LocalMeshManagerSheet.kt::LocalMeshManagerSheet 845
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/ObjectBackupExportDialog.kt::ObjectBackupExportDialog 511
-feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioScreen.kt::OfflineBuildStudioScreen 651
-feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioViewport.kt::OfflineBuildStudioViewport 514
+feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioScreen.kt::OfflineBuildStudioScreen 649
+feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioViewport.kt::OfflineBuildStudioViewport 512
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/ViewportGizmoOverlay.kt::ViewportGizmoOverlay 792
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt::AppearanceEditorTab 831
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt::BodyShapeStudioContent 859

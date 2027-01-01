@@ -716,6 +716,7 @@ internal fun OfflineBuildStudioRenderer.scheduleCachedTextureLoads() {
         deviceTier = deviceTier,
         allowLit = litMaterialSupported,
         allowLitRefraction = allowLitRefraction,
+        particlePreviewOverride = particlePreviewOverride,
     )
     activeRequiredUsages = requiredUsages
     activeRequiredColorSpaces = LinkedHashMap<UUID, Set<TextureColorSpace>>(requiredUsages.size).apply {
@@ -739,6 +740,7 @@ internal fun OfflineBuildStudioRenderer.scheduleCachedTextureLoads() {
             )
         },
         onBeforeDestroyTexture = { tex ->
+            particleDelegate.onBeforeDestroyTexture(tex)
             materials?.onBeforeDestroyTexture(tex, null)
         },
         destroyTexture = { tex ->
@@ -767,6 +769,7 @@ internal fun OfflineBuildStudioRenderer.scheduleCachedTextureLoads() {
             )
         },
         onBeforeDestroyTexture = { tex ->
+            particleDelegate.onBeforeDestroyTexture(tex)
             materials?.onBeforeDestroyTexture(tex, null)
         },
         destroyTexture = { tex ->
