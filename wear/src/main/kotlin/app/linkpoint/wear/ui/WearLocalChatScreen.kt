@@ -66,7 +66,6 @@ internal fun WearLocalChatScreen(
     modifier: Modifier = Modifier,
 ) {
     val norm = localChatSnapshot.normalized()
-    val effectiveConnected = isConnected && norm.connected
     val canSend = isConnected && !isSending
     var chatType by rememberSaveable { mutableStateOf(WearLocalChatType.SAY) }
     var dictateUnavailable by remember { mutableStateOf(false) }
@@ -149,191 +148,191 @@ internal fun WearLocalChatScreen(
                         .testTag(WearCompanionTestTags.LOCAL_CHAT_OFFLINE_TEXT),
                 )
             }
-        } else {
+        }
+
+        item {
+            val prompt = if (chatType == WearLocalChatType.WHISPER) {
+                stringResource(R.string.wear_local_chat_dictate_prompt_whisper)
+            } else {
+                stringResource(R.string.wear_local_chat_dictate_prompt_say)
+            }
+            WearAudioButton(
+                onClick = {
+                    dictateUnavailable = false
+                    val launched = runCatching {
+                        remoteInputLauncher.launch(buildLocalChatRemoteInputIntent(prompt))
+                    }.isSuccess
+                    if (!launched) {
+                        dictateUnavailable = true
+                    }
+                },
+                enabled = canSend,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.primaryContainer,
+                    contentColor = palette.onPrimaryContainer,
+                    secondaryContentColor = palette.onPrimaryContainer,
+                ),
+                transformation = SurfaceTransformation(transformationSpec),
+                label = {
+                    Text(
+                        text = stringResource(R.string.wear_local_chat_dictate),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .transformedHeight(this, transformationSpec)
+                    .testTag(WearCompanionTestTags.LOCAL_CHAT_DICTATE_CHIP),
+            )
+        }
+
+        item {
+            val modeLabel = if (chatType == WearLocalChatType.WHISPER) {
+                stringResource(R.string.wear_local_chat_mode_whisper)
+            } else {
+                stringResource(R.string.wear_local_chat_mode_say)
+            }
+            WearAudioCompactButton(
+                onClick = {
+                    chatType = if (chatType == WearLocalChatType.SAY) {
+                        WearLocalChatType.WHISPER
+                    } else {
+                        WearLocalChatType.SAY
+                    }
+                },
+                enabled = canSend,
+                colors = ButtonDefaults.filledTonalButtonColors(),
+                transformation = SurfaceTransformation(transformationSpec),
+                label = {
+                    Text(
+                        text = modeLabel,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .transformedHeight(this, transformationSpec)
+                    .testTag(WearCompanionTestTags.LOCAL_CHAT_MODE_CHIP),
+            )
+        }
+
+        if (dictateUnavailable) {
             item {
-                val prompt = if (chatType == WearLocalChatType.WHISPER) {
-                    stringResource(R.string.wear_local_chat_dictate_prompt_whisper)
-                } else {
-                    stringResource(R.string.wear_local_chat_dictate_prompt_say)
-                }
-                WearAudioButton(
-                    onClick = {
-                        dictateUnavailable = false
-                        val launched = runCatching {
-                            remoteInputLauncher.launch(buildLocalChatRemoteInputIntent(prompt))
-                        }.isSuccess
-                        if (!launched) {
-                            dictateUnavailable = true
-                        }
-                    },
-                    enabled = canSend,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = palette.primaryContainer,
-                        contentColor = palette.onPrimaryContainer,
-                        secondaryContentColor = palette.onPrimaryContainer,
-                    ),
-                    transformation = SurfaceTransformation(transformationSpec),
-                    label = {
-                        Text(
-                            text = stringResource(R.string.wear_local_chat_dictate),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
+                Text(
+                    text = stringResource(R.string.wear_im_dictate_unavailable),
+                    color = palette.error,
+                    textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .transformedHeight(this, transformationSpec)
-                        .testTag(WearCompanionTestTags.LOCAL_CHAT_DICTATE_CHIP),
+                        .semantics { liveRegion = LiveRegionMode.Assertive }
+                        .testTag(WearCompanionTestTags.LOCAL_CHAT_DICTATE_UNAVAILABLE_TEXT),
                 )
             }
+        }
 
+        if (norm.messages.isEmpty()) {
             item {
-                val modeLabel = if (chatType == WearLocalChatType.WHISPER) {
-                    stringResource(R.string.wear_local_chat_mode_whisper)
+                Text(
+                    text = stringResource(R.string.wear_local_chat_empty),
+                    color = palette.textSecondary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(WearCompanionTestTags.LOCAL_CHAT_EMPTY_TEXT),
+                )
+            }
+        } else {
+            itemsIndexed(norm.messages, key = { _, msg -> msg.id }) { index, msg ->
+                val senderColor = if (msg.outgoing || index % 2 == 1) {
+                    palette.secondary
                 } else {
-                    stringResource(R.string.wear_local_chat_mode_say)
+                    palette.primary
                 }
-                WearAudioCompactButton(
-                    onClick = {
-                        chatType = if (chatType == WearLocalChatType.SAY) {
-                            WearLocalChatType.WHISPER
-                        } else {
-                            WearLocalChatType.SAY
-                        }
-                    },
-                    enabled = canSend,
-                    colors = ButtonDefaults.filledTonalButtonColors(),
+                WearInfoCard(
+                    containerColor = palette.cardSurface,
+                    contentColor = palette.textPrimary,
+                    titleColor = senderColor,
+                    timeColor = palette.textSecondary,
                     transformation = SurfaceTransformation(transformationSpec),
-                    label = {
+                    title = {
                         Text(
-                            text = modeLabel,
+                            text = isolateWearDynamicName(msg.senderName),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .transformedHeight(this, transformationSpec)
-                        .testTag(WearCompanionTestTags.LOCAL_CHAT_MODE_CHIP),
-                )
-            }
-
-            if (dictateUnavailable) {
-                item {
-                    Text(
-                        text = stringResource(R.string.wear_im_dictate_unavailable),
-                        color = palette.error,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .semantics { liveRegion = LiveRegionMode.Assertive }
-                            .testTag(WearCompanionTestTags.LOCAL_CHAT_DICTATE_UNAVAILABLE_TEXT),
-                    )
-                }
-            }
-
-            if (!effectiveConnected || norm.messages.isEmpty()) {
-                item {
-                    Text(
-                        text = stringResource(R.string.wear_local_chat_empty),
-                        color = palette.textSecondary,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag(WearCompanionTestTags.LOCAL_CHAT_EMPTY_TEXT),
-                    )
-                }
-            } else {
-                itemsIndexed(norm.messages, key = { _, msg -> msg.id }) { index, msg ->
-                    val senderColor = if (msg.outgoing || index % 2 == 1) {
-                        palette.secondary
-                    } else {
-                        palette.primary
-                    }
-                    WearInfoCard(
-                        containerColor = palette.cardSurface,
-                        contentColor = palette.textPrimary,
-                        titleColor = senderColor,
-                        timeColor = palette.textSecondary,
-                        transformation = SurfaceTransformation(transformationSpec),
-                        title = {
+                    time = if (msg.chatType == WearLocalChatType.WHISPER) {
+                        {
                             Text(
-                                text = isolateWearDynamicName(msg.senderName),
+                                text = stringResource(R.string.wear_local_chat_whisper_badge),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                        },
-                        time = if (msg.chatType == WearLocalChatType.WHISPER) {
-                            {
-                                Text(
-                                    text = stringResource(R.string.wear_local_chat_whisper_badge),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .transformedHeight(this, transformationSpec)
-                            .testTag("${WearCompanionTestTags.LOCAL_CHAT_MESSAGE_PREFIX}${msg.id}"),
-                    ) {
-                        Text(
-                            text = msg.text,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                        }
+                    } else {
+                        null
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .transformedHeight(this, transformationSpec)
+                        .testTag("${WearCompanionTestTags.LOCAL_CHAT_MESSAGE_PREFIX}${msg.id}"),
+                ) {
+                    Text(
+                        text = msg.text,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
+        }
 
-            itemsIndexed(quickReplies) { index, replyText ->
-                WearAudioButton(
-                    onClick = {
-                        onSendLocalChat(
-                            WearCommand.SendLocalChat(
-                                message = replyText,
-                                chatType = chatType,
-                            ),
-                        )
-                    },
-                    enabled = canSend,
-                    colors = ButtonDefaults.filledTonalButtonColors(),
-                    transformation = SurfaceTransformation(transformationSpec),
-                    label = {
-                        Text(
-                            text = replyText,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .transformedHeight(this, transformationSpec)
-                        .testTag("${WearCompanionTestTags.LOCAL_CHAT_QUICK_PREFIX}$index"),
-                )
-            }
+        itemsIndexed(quickReplies) { index, replyText ->
+            WearAudioButton(
+                onClick = {
+                    onSendLocalChat(
+                        WearCommand.SendLocalChat(
+                            message = replyText,
+                            chatType = chatType,
+                        ),
+                    )
+                },
+                enabled = canSend,
+                colors = ButtonDefaults.filledTonalButtonColors(),
+                transformation = SurfaceTransformation(transformationSpec),
+                label = {
+                    Text(
+                        text = replyText,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .transformedHeight(this, transformationSpec)
+                    .testTag("${WearCompanionTestTags.LOCAL_CHAT_QUICK_PREFIX}$index"),
+            )
+        }
 
-            item {
-                WearAudioCompactButton(
-                    onClick = onOpenEmotes,
-                    colors = ButtonDefaults.filledTonalButtonColors(),
-                    transformation = SurfaceTransformation(transformationSpec),
-                    audioCue = null,
-                    label = {
-                        Text(
-                            text = stringResource(R.string.wear_nav_emotes),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .transformedHeight(this, transformationSpec)
-                        .testTag(WearCompanionTestTags.LOCAL_CHAT_EMOTES_CHIP),
-                )
-            }
+        item(key = WearCompanionTestTags.LOCAL_CHAT_EMOTES_CHIP) {
+            WearAudioCompactButton(
+                onClick = onOpenEmotes,
+                colors = ButtonDefaults.filledTonalButtonColors(),
+                transformation = SurfaceTransformation(transformationSpec),
+                audioCue = null,
+                label = {
+                    Text(
+                        text = stringResource(R.string.wear_nav_emotes),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .transformedHeight(this, transformationSpec)
+                    .testTag(WearCompanionTestTags.LOCAL_CHAT_EMOTES_CHIP),
+            )
         }
     }
 }

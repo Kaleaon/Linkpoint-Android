@@ -9,7 +9,7 @@
 #
 # Format: <repo-relative-path>::<function_name> <max_lines>
 app/src/main/kotlin/app/linkpoint/viewer/host/AppViewerHostResources.kt::resolveStringRes 1305
-app/src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsCatalog.kt::buildCatalogEntries 1450
+app/src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsCatalog.kt::buildCatalogEntries 1387
 build-logic/src/main/kotlin/app/linkpoint/buildlogic/SkinContractsVerifier.kt::runSelfTests 611
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionCapabilitiesAndEventsHandler.kt::startCaps 573
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionLegacyBakeTransferHandler.kt::performLegacyBake 555
@@ -22,17 +22,17 @@ core/src/main/kotlin/app/linkpoint/core/scene/OxpImportCoordinator.kt::importArc
 core/src/main/kotlin/app/linkpoint/core/scene/StudioPlanRezFinalizationPhaseRunner.kt::run 518
 core/src/main/kotlin/app/linkpoint/core/sim/LocalGridUdpDispatcher.kt::handlePacket 715
 core/src/main/kotlin/app/linkpoint/core/tools/RlvaCommandDispatcher.kt::processCommandHelper 510
-feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/ProjectedWorldLabelOverlay.kt::drawProjectedWorldLabels 844
+feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/ProjectedWorldLabelOverlay.kt::drawProjectedWorldLabels 816
 viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostCacheWiring.kt::createViewerHostAssetCacheManager 687
 viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostPresenceNotificationCollectors.kt::wirePresenceAndNotificationCollectors 693
-viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LookFloaterChromeResolver.kt::resolveFloaterChromeInternal 754
-viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LookResolver.kt::resolve 635
-viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControlStateModels.kt::resolve 518
-viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/LocalizedCoreMessages.kt::toSpec 649
+viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LookFloaterChromeResolver.kt::resolveFloaterChromeInternal 738
+viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/LookResolver.kt::resolve 632
+viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControlStateModels.kt::resolve 509
+viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/LocalizedCoreMessages.kt::toSpec 635
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/LocalizedSystemChatMessages.kt::formatLocalized 1015
 world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererFrameLoopDelegate.kt::doFrame 602
 world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncBuild.kt::prepareStaticInstanceCandidate 562
-world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncFrameUpdate.kt::updateImpl 668
+world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncFrameUpdate.kt::updateImpl 633
 world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncMaterials.kt::instanceForWithLabelImpl 584
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesDrawListTextures.kt::applyUploadedTexturesToDrawItems 521
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererDrawBuckets.kt::bindBucketItemMaterial 630
