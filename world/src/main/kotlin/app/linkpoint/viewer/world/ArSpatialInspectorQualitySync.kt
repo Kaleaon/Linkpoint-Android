@@ -52,6 +52,7 @@ internal fun ArSpatialInspectorRenderer.drainPendingDeviceTier() {
     }
     textureLoadQueue.retainAttempted(textureBudgetController.attemptedTextureIds)
     subjectGeometryDirty = true
+    scheduleExtendedPbrMaterialAttachment()
     if (upgraded && swapChainCoordinator.windowSwapChain != null && started && !paused) {
         enqueueSubjectTextures()
     }

@@ -31,7 +31,6 @@ import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
 import com.google.android.filament.SwapChain
 import com.google.android.filament.Texture
-import com.google.android.filament.ToneMapper
 import com.google.android.filament.View
 import com.google.android.filament.Viewport
 import kotlinx.coroutines.CoroutineScope
@@ -304,9 +303,7 @@ class OfflineDressingRoomRenderer(
             isPostProcessingEnabled = postProcessingSupported
             isScreenSpaceRefractionEnabled = renderProfile.screenSpaceRefractionEnabled
             if (postProcessingSupported) {
-                colorGrading = ColorGrading.Builder()
-                    .toneMapper(ToneMapper.ACES())
-                    .build(engine)
+                colorGrading = buildStudioColorGrading(engine)
                 this.colorGrading = this@OfflineDressingRoomRenderer.colorGrading
             }
         }

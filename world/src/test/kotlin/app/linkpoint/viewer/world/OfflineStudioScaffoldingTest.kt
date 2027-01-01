@@ -378,4 +378,11 @@ class OfflineStudioScaffoldingTest {
         assertFalse(throttledBase.screenSpaceRefractionEnabled)
         assertEquals(WorldRenderOptimization.MIN_ANISOTROPY_LEVEL, throttledBase.anisotropyLevel, 0.001f)
     }
+
+    @Test
+    fun resolveStudioColorGradingSpecEnablesGamutMapping() {
+        val spec = resolveStudioColorGradingSpec()
+        assertTrue(spec.gamutMapping)
+        assertEquals(StudioColorGradingSpec(gamutMapping = true), spec)
+    }
 }
