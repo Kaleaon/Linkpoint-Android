@@ -1244,6 +1244,7 @@ object LookResolver {
         val glossHighlight = surfaceTokens.glossHighlight
         val glossCardSurface = surfaceTokens.glossCardSurface
         val frostedCardEnvelope = surfaceTokens.frostedCardEnvelope
+        val aquaPorcelainCardEnvelope = surfaceTokens.aquaPorcelainCardEnvelope
         val cardContentColor = surfaceTokens.cardContentColor
         val rawBorderColor = surfaceTokens.rawBorderColor
         val cardBorder = surfaceTokens.cardBorder
@@ -1699,6 +1700,7 @@ object LookResolver {
             floaterChromeStates = floaterChromeStates,
             glossCardSurface = glossCardSurface,
             frostedCardEnvelope = frostedCardEnvelope,
+            aquaPorcelainCardEnvelope = aquaPorcelainCardEnvelope,
             macAquaPinstripeForeground = macAquaPinstripeForeground,
             macAquaPinstripeSecondaryForeground = macAquaPinstripeSecondaryForeground,
         )

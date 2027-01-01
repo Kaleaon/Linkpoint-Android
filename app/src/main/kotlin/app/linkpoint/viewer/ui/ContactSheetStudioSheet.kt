@@ -576,7 +576,7 @@ fun ContactSheetStudioSheet(
                             }
                             if (quoted != null) {
                                 uploadState = SnapshotUploadState.Uploading
-                                inlineStatus = null
+                                inlineStatus = ctx.getString(R.string.phototools_action_uploading)
                                 inlineStatusIsError = false
                                 activeUploadJob = scope.launch {
                                     val result = confirmSnapshotUpload(
@@ -615,7 +615,7 @@ fun ContactSheetStudioSheet(
                                 }
                             } else {
                                 uploadState = SnapshotUploadState.EncodingAndQuoting
-                                inlineStatus = null
+                                inlineStatus = ctx.getString(R.string.snapshot_preview_quoting)
                                 inlineStatusIsError = false
                                 activeUploadJob = scope.launch {
                                     val maxEdge = ContactSheetComposer.resolveMaxSheetLongEdgePx(
@@ -677,10 +677,22 @@ fun ContactSheetStudioSheet(
                                             },
                                         )
                                         uploadState = result
-                                        if (result is SnapshotUploadState.Failed) {
-                                            performHaptic(HapticEffect.REJECT)
-                                            inlineStatus = result.message
-                                            inlineStatusIsError = true
+                                        when (result) {
+                                            is SnapshotUploadState.Quoted -> {
+                                                inlineStatus = ctx.getString(
+                                                    R.string.contact_sheet_action_confirm_upload_sl,
+                                                    result.quote.uploadPrice,
+                                                )
+                                                inlineStatusIsError = false
+                                            }
+
+                                            is SnapshotUploadState.Failed -> {
+                                                performHaptic(HapticEffect.REJECT)
+                                                inlineStatus = result.message
+                                                inlineStatusIsError = true
+                                            }
+
+                                            else -> Unit
                                         }
                                     } finally {
                                         if (!composed.isRecycled) {

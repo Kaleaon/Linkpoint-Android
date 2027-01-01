@@ -390,6 +390,15 @@ object Msg {
     val AcceptFriendship = low(297)
     val DeclineFriendship = low(298)
     val TerminateFriendship = low(300)
+
+    /** OfferCallingCard: Low 301, NotTrusted, Unencoded (message_template.msg). */
+    val OfferCallingCard = low(301)
+
+    /** AcceptCallingCard: Low 302, NotTrusted, Unencoded (message_template.msg). */
+    val AcceptCallingCard = low(302)
+
+    /** DeclineCallingCard: Low 303, NotTrusted, Unencoded (message_template.msg). */
+    val DeclineCallingCard = low(303)
     val RezScript = low(304)
     val CreateInventoryItem = low(305)
 

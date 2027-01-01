@@ -740,6 +740,9 @@ internal fun GlesWorldRenderer.executeDoFrame(frameTimeNanos: Long) {
             if (firstFrameGate.onBackendFrameCompleted()) {
                 app.linkpoint.viewer.world.shared.WorldFrameTrace.first3DFrame {}
             }
+            if (regionFirstFrameGate.onBackendFrameCompleted()) {
+                app.linkpoint.viewer.world.shared.WorldFrameTrace.regionFirst3DFrame {}
+            }
         }
 
         GlesEglStatus.CONTEXT_LOST -> {
@@ -1721,6 +1724,7 @@ internal fun GlesWorldRenderer.destroyImpl() {
     if (destroyed) return
     destroyed = true
     firstFrameGate.markDestroyed()
+    regionFirstFrameGate.markDestroyed()
     _studioLightThermalCapActive.value = false
     cubemapCapture.onLifecycleStoppedOrDestroyed()
     trimDispatcher.cancel()

@@ -66,6 +66,7 @@ internal fun GlesWorldRenderer.syncNeighborObjects(
     var mutated = false
     val maxCreatePerSync = (currentBudget.maxCreatePerSync / 2).coerceAtLeast(2)
     val effectiveLod = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier, deviceTier)
+    val lodFovDegrees = effectiveLodFovDegrees()
 
     for (candidate in candidates) {
         val key = candidate.key
@@ -74,7 +75,7 @@ internal fun GlesWorldRenderer.syncNeighborObjects(
         val rad = maxOf(abs(o.scale.x), abs(o.scale.y), abs(o.scale.z), 0.5f)
         val existing = neighborDrawn[key]
         val lod = if (!o.isAvatar && (o.pcode == PCode.PRIM || PCode.isFoliage(o.pcode))) {
-            MeshLod.selectLodName(dist, rad, effectiveLod, currentLod = existing?.meshLod)
+            MeshLod.selectLodName(dist, rad, effectiveLod, currentLod = existing?.meshLod, fovDegrees = lodFovDegrees)
         } else {
             null
         }

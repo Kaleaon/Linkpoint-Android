@@ -1206,6 +1206,9 @@
         <item quantity="other">[Santé de l\'avatar] %1$d animations arrêtées et %2$s révoqués</item>
     </plurals>
     <string name="core_syschat_bought_parcel_access_pass">Laissez-passer acheté pour la parcelle \"%1$s\" (%2$s)</string>
+    <string name="core_syschat_calling_card_accepted">%1$s a accepté votre carte de visite.</string>
+    <string name="core_syschat_calling_card_declined">%1$s a refusé votre carte de visite.</string>
+    <string name="core_syschat_calling_card_offered">Carte de visite proposée</string>
     <string name="core_syschat_canceled_parcel_sale">Vente annulée pour la parcelle \"%1$s\"</string>
     <string name="core_syschat_cof_sync_failed">Échec de la synchronisation du dossier Tenue actuelle pour \"%1$s\".</string>
     <string name="core_syschat_conference_closed">Conférence \"%1$s\" fermée</string>
