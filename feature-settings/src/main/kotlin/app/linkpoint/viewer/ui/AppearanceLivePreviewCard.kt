@@ -290,7 +290,6 @@ fun LiveDesignPreviewCard(
     )
     val effectiveCrtEnabled = crtStatus == CrtStatus.ON
     val effectiveGlassEnabled = glassEffectsEnabled && !glassPausedByPowerPolicy && !highContrast
-
     val useEditorialInkRules = previewCardUsesEditorialInkRules(previewLook.previewCardChrome, chrome)
     val useHairlineInnerFrame = previewCardUsesHairlineInnerFrame(previewLook.previewCardChrome, chrome)
     val cardColor = previewCardContainerColor(
@@ -433,6 +432,7 @@ fun LiveDesignPreviewCard(
             LocalLinkpointLook provides previewLook,
             LocalLinkpointLayout provides activeLayout,
             LocalFrostedBackdropHost provides false,
+            LocalAeroGlossHost provides false,
             LocalFrostedCompositeEnvelope provides emptyList(),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
