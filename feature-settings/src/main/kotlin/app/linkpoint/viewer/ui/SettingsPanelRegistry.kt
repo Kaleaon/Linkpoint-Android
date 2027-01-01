@@ -421,14 +421,6 @@ val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
-        key = SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY,
-        titleRes = ViewerResourceBridge.stringResByName("firebase_account_title", "Linkpoint account"),
-        keywordsRes = FeatureSettingsR.string.settings_search_keywords_firebase_account,
-        keywords = listOf("firebase", "account", "google", "email", "cloud"),
-        category = SettingsPanelCategory.ACCOUNT_SAFETY,
-        defaultExpanded = false,
-    ),
-    SettingsPanelDescriptor(
         key = SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY,
         titleRes = FeatureSettingsR.string.settings_backup_panel_title,
         keywordsRes = FeatureSettingsR.string.settings_search_keywords_backup_restore_reset,
