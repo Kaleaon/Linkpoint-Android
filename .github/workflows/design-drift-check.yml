@@ -6,8 +6,8 @@ on:
   pull_request:
     paths:
       - "app/src/main/design-tokens/**"
-      - "app/src/test/resources/navigation/declutter-contracts.v1.json"
       - "app/src/test/resources/navigation/navigation-taxonomy.v1.json"
+      - "app/src/test/resources/navigation/declutter-contracts.v1.json"
       - "app/src/test/resources/screen-catalog.json"
       - "tools/ci/sync_design_release.py"
       - ".github/workflows/design-drift-check.yml"
