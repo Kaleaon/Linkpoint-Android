@@ -511,7 +511,7 @@ fun OfflineGridScreen(
                                         gridLabel = gridLabel,
                                         shareRatio = shareRatio,
                                         barColor = barColor,
-                                        clearEnabled = host != null && !isCacheBusy,
+                                        clearEnabled = host != null && !isCacheBusy && entry.reclaimableBytes > 0L,
                                         onRequestClearGrid = { pendingClearGrid = entry },
                                         rowTestTag = "offline_grid_cached_grid_row_${entry.gridKey}",
                                         activeBadgeTestTag = "offline_grid_cached_grid_active_badge_${entry.gridKey}",

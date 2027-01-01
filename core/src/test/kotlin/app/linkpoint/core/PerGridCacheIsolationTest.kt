@@ -6,6 +6,9 @@ import app.linkpoint.core.cache.BackgroundAssetCacheEngine
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.CachingHttp
 import app.linkpoint.core.cache.DiskSpacePolicy
+import app.linkpoint.core.cache.ExternalStorageClearLifecycle
+import app.linkpoint.core.cache.ExternalStorageContributor
+import app.linkpoint.core.cache.ExternalStorageSnapshot
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeReason
 import app.linkpoint.core.cache.PurgeResult
@@ -1795,6 +1798,111 @@ class PerGridCacheIsolationTest {
             val _ = allowTexHttpFinish.complete(Unit)
             scope.cancel()
         }
+    }
+
+    @Test
+    fun overviewExcludesZeroByteInactiveGridsAndKeepsActiveAndPreservedOnlyGrids() {
+        val baseDir = File(tempRoot, "zero-byte-inactive-overview")
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val osgridKey = GridCacheKey.fromGrid(Grid.OSGRID)
+        val kitelyKey = GridCacheKey.fromGrid(Grid.KITELY)
+        val aditiKey = GridCacheKey.fromGrid(Grid.ADITI)
+        val localKey = GridCacheKey.fromGrid(Grid.LOCAL)
+
+        val reclaimableContributor = ExternalStorageContributor(
+            id = "test_reclaimable_webview",
+            reclaimer = { PurgeResult() },
+            snapshotProvider = {
+                ExternalStorageSnapshot(
+                    sharedBytes = 0L,
+                    perGridBytes = mapOf(
+                        agniKey to 0L,
+                        osgridKey to 0L,
+                        kitelyKey to -128L,
+                        aditiKey to 2048L,
+                    ),
+                )
+            },
+            clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
+        )
+        val preservedContributor = ExternalStorageContributor(
+            id = "test_preserved_chat",
+            reclaimer = { PurgeResult() },
+            snapshotProvider = {
+                ExternalStorageSnapshot(
+                    sharedBytes = 0L,
+                    perGridBytes = mapOf(
+                        localKey to 4096L,
+                        "empty_preserved_grid" to 0L,
+                    ),
+                )
+            },
+            clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+        )
+
+        val manager = AssetCacheManager(
+            initialRootDir = baseDir,
+            initialTotalLimitBytes = 32L * AssetCacheManager.BYTES_PER_MIB,
+            initialGridKey = agniKey,
+            externalStorageContributors = listOf(reclaimableContributor, preservedContributor),
+        )
+        // Create an empty inactive disk directory to ensure it is also excluded.
+        val _ = File(File(baseDir, AssetCacheManager.GRIDS_DIR_NAME), "empty_disk_grid").mkdirs()
+
+        val overview = manager.overview()
+        val entriesByKey = overview.gridEntries.associateBy { it.gridKey }
+
+        // Active grid stays visible even at 0 B.
+        val activeEntry = entriesByKey[agniKey]
+        assertNotNull("Active grid must always stay in gridEntries even at 0 B", activeEntry)
+        assertTrue(activeEntry!!.isActive)
+        assertEquals(0L, activeEntry.bytesUsed)
+        assertEquals(0L, activeEntry.reclaimableBytes)
+
+        // Zero-byte and negative inactive entries are excluded.
+        assertNull("0 B inactive contributor entry must be excluded", entriesByKey[osgridKey])
+        assertNull("Negative inactive contributor entry must be excluded", entriesByKey[kitelyKey])
+        assertNull("0 B preserved contributor entry must be excluded", entriesByKey["empty_preserved_grid"])
+        assertNull("Empty inactive disk directory must be excluded", entriesByKey["empty_disk_grid"])
+
+        // Populated reclaimable inactive grid and preserved-only inactive grid remain visible.
+        val aditiEntry = entriesByKey[aditiKey]
+        assertNotNull(aditiEntry)
+        assertFalse(aditiEntry!!.isActive)
+        assertEquals(2048L, aditiEntry.bytesUsed)
+        assertEquals(2048L, aditiEntry.reclaimableBytes)
+        assertEquals(0L, aditiEntry.preservedBytes)
+
+        val localEntry = entriesByKey[localKey]
+        assertNotNull("Preserved-only inactive grid must stay visible", localEntry)
+        assertFalse(localEntry!!.isActive)
+        assertEquals(4096L, localEntry.bytesUsed)
+        assertEquals(0L, localEntry.reclaimableBytes)
+        assertEquals(4096L, localEntry.preservedBytes)
+
+        assertEquals(3, overview.gridEntries.size)
+        assertEquals(2, overview.cachedGridCount)
+
+        // When only zero-byte inactive contributors exist, cachedGridCount stays at 1 (active grid only).
+        val zeroOnlyManager = AssetCacheManager(
+            initialRootDir = File(tempRoot, "zero-only-inactive-overview"),
+            initialTotalLimitBytes = 32L * AssetCacheManager.BYTES_PER_MIB,
+            initialGridKey = agniKey,
+            externalStorageContributors = listOf(
+                ExternalStorageContributor(
+                    id = "zero_only",
+                    reclaimer = { PurgeResult() },
+                    snapshotProvider = {
+                        ExternalStorageSnapshot(
+                            perGridBytes = mapOf(osgridKey to 0L, kitelyKey to 0L),
+                        )
+                    },
+                ),
+            ),
+        )
+        val zeroOnlyOverview = zeroOnlyManager.overview()
+        assertEquals(listOf(agniKey), zeroOnlyOverview.gridEntries.map { it.gridKey })
+        assertEquals(1, zeroOnlyOverview.cachedGridCount)
     }
 
     private fun makeLogin(sim: FakeSim, folders: List<InventoryFolder> = emptyList(), rootId: UUID? = null): LoginResult = LoginResult(
