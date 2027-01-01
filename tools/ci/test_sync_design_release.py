@@ -478,6 +478,13 @@ class DispatchDesignUpstreamWorkflowTest(unittest.TestCase):
         cls.on_block = cls.workflow.get("on", cls.workflow.get("true"))
         assert isinstance(cls.on_block, dict)
 
+    def _get_step_by_id(self, step_id: str) -> dict:
+        steps = self.workflow["jobs"]["dispatch-upstream"]["steps"]
+        for step in steps:
+            if isinstance(step, dict) and step.get("id") == step_id:
+                return step
+        self.fail(f"Could not locate step '{step_id}' in dispatch-design-upstream.yml")
+
     def _get_dispatch_step(self) -> dict:
         steps = self.workflow["jobs"]["dispatch-upstream"]["steps"]
         for step in steps:
@@ -526,11 +533,128 @@ class DispatchDesignUpstreamWorkflowTest(unittest.TestCase):
                 f"Watched path '{pattern}' in {DISPATCH_WORKFLOW_PATH.name} does not match any tracked file",
             )
 
-    def test_dispatch_step_fails_nonzero_when_token_is_empty(self) -> None:
+    def test_app_credential_validation_and_mint_step_configuration(self) -> None:
+        app_creds_step = self._get_step_by_id("app-creds")
+        self.assertEqual(app_creds_step.get("if"), "steps.echo.outputs.skip != 'true'")
+        creds_env = app_creds_step.get("env") or {}
+        self.assertEqual(
+            creds_env.get("DESIGN_SYNC_APP_ID"),
+            "${{ vars.DESIGN_SYNC_APP_ID || secrets.DESIGN_SYNC_APP_ID }}",
+        )
+        self.assertEqual(
+            creds_env.get("DESIGN_SYNC_APP_PRIVATE_KEY"),
+            "${{ secrets.DESIGN_SYNC_APP_PRIVATE_KEY }}",
+        )
+
+        app_token_step = self._get_step_by_id("app-token")
+        self.assertEqual(
+            app_token_step.get("if"),
+            "steps.echo.outputs.skip != 'true' && steps.app-creds.outputs.configured == 'true'",
+        )
+        self.assertEqual(
+            app_token_step.get("uses"),
+            "actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e",
+        )
+        token_with = app_token_step.get("with") or {}
+        self.assertEqual(
+            token_with.get("app-id"),
+            "${{ vars.DESIGN_SYNC_APP_ID || secrets.DESIGN_SYNC_APP_ID }}",
+        )
+        self.assertEqual(
+            token_with.get("private-key"),
+            "${{ secrets.DESIGN_SYNC_APP_PRIVATE_KEY }}",
+        )
+        self.assertEqual(token_with.get("owner"), "Kaleaon")
+        self.assertEqual(token_with.get("repositories"), "linkpoint-design")
+        self.assertEqual(token_with.get("permission-contents"), "write")
+
+        run_script = app_creds_step["run"]
+        # Both set -> configured=true
+        with tempfile.TemporaryDirectory() as tmp:
+            output_path = Path(tmp) / "github-output.txt"
+            env = os.environ.copy()
+            env.update(
+                {
+                    "DESIGN_SYNC_APP_ID": "123456",
+                    "DESIGN_SYNC_APP_PRIVATE_KEY": "-----BEGIN RSA PRIVATE KEY-----\ntest\n-----END RSA PRIVATE KEY-----",
+                    "GITHUB_OUTPUT": str(output_path),
+                }
+            )
+            proc = subprocess.run(
+                ["bash", "-c", run_script],
+                cwd=REPO_ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("configured=true", output_path.read_text(encoding="utf-8"))
+
+        # Neither set -> configured=false
+        with tempfile.TemporaryDirectory() as tmp:
+            output_path = Path(tmp) / "github-output.txt"
+            env = os.environ.copy()
+            env.update(
+                {
+                    "DESIGN_SYNC_APP_ID": "",
+                    "DESIGN_SYNC_APP_PRIVATE_KEY": "",
+                    "GITHUB_OUTPUT": str(output_path),
+                }
+            )
+            proc = subprocess.run(
+                ["bash", "-c", run_script],
+                cwd=REPO_ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("configured=false", output_path.read_text(encoding="utf-8"))
+
+        # Partial App config (either ID-only or key-only) must fail closed with exit 1
+        for app_id, app_key in (("123456", ""), ("", "fake-private-key")):
+            with tempfile.TemporaryDirectory() as tmp:
+                output_path = Path(tmp) / "github-output.txt"
+                summary_path = Path(tmp) / "step-summary.md"
+                env = os.environ.copy()
+                env.update(
+                    {
+                        "DESIGN_SYNC_APP_ID": app_id,
+                        "DESIGN_SYNC_APP_PRIVATE_KEY": app_key,
+                        "GITHUB_OUTPUT": str(output_path),
+                        "GITHUB_STEP_SUMMARY": str(summary_path),
+                    }
+                )
+                proc = subprocess.run(
+                    ["bash", "-c", run_script],
+                    cwd=REPO_ROOT,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(proc.returncode, 1, "Partial App config must fail closed with exit 1")
+                combined_output = proc.stdout + proc.stderr
+                self.assertIn("::error::", combined_output)
+                self.assertTrue(summary_path.is_file(), "GITHUB_STEP_SUMMARY must be written on partial App config")
+                summary_text = summary_path.read_text(encoding="utf-8")
+                self.assertIn("DESIGN_SYNC_APP_ID", summary_text)
+                self.assertIn("DESIGN_SYNC_APP_PRIVATE_KEY", summary_text)
+                self.assertIn("Kaleaon/linkpoint-design", summary_text)
+
+    def test_dispatch_step_warns_and_skips_on_push_when_credentials_unset(self) -> None:
         step = self._get_dispatch_step()
         run_script = step["run"]
         step_env = step.get("env") or {}
-        self.assertEqual(step_env.get("DISPATCH_TOKEN"), "${{ secrets.DESIGN_SYNC_DISPATCH_TOKEN }}")
+        self.assertEqual(step_env.get("APP_CONFIGURED"), "${{ steps.app-creds.outputs.configured }}")
+        self.assertEqual(step_env.get("APP_TOKEN"), "${{ steps.app-token.outputs.token }}")
+        self.assertEqual(
+            step_env.get("FALLBACK_DISPATCH_TOKEN"),
+            "${{ secrets.DESIGN_SYNC_DISPATCH_TOKEN }}",
+        )
+        self.assertEqual(step_env.get("EVENT_NAME"), "${{ github.event_name }}")
         self.assertEqual(step_env.get("COMMIT_SHA"), "${{ github.sha }}")
         self.assertEqual(step_env.get("INPUT_REF"), "${{ inputs.ref }}")
 
@@ -539,7 +663,10 @@ class DispatchDesignUpstreamWorkflowTest(unittest.TestCase):
             env = os.environ.copy()
             env.update(
                 {
-                    "DISPATCH_TOKEN": "",
+                    "APP_CONFIGURED": "false",
+                    "APP_TOKEN": "",
+                    "FALLBACK_DISPATCH_TOKEN": "",
+                    "EVENT_NAME": "push",
                     "COMMIT_SHA": "a" * 40,
                     "INPUT_REF": "",
                     "GITHUB_STEP_SUMMARY": str(summary_path),
@@ -553,16 +680,96 @@ class DispatchDesignUpstreamWorkflowTest(unittest.TestCase):
                 text=True,
                 check=False,
             )
-            self.assertNotEqual(proc.returncode, 0, "Empty DESIGN_SYNC_DISPATCH_TOKEN must exit non-zero")
+            self.assertEqual(proc.returncode, 0, "Unset credentials on push must warn and exit 0")
+            combined_output = proc.stdout + proc.stderr
+            self.assertIn("::warning::", combined_output)
+            self.assertNotIn("::error::", combined_output)
+            self.assertIn("DESIGN_SYNC_DISPATCH_TOKEN", combined_output)
+            self.assertIn("07:00 UTC", combined_output)
+            self.assertTrue(summary_path.is_file(), "GITHUB_STEP_SUMMARY must be written on warn-skip")
+            summary_text = summary_path.read_text(encoding="utf-8")
+            self.assertIn("DESIGN_SYNC_APP_ID", summary_text)
+            self.assertIn("DESIGN_SYNC_APP_PRIVATE_KEY", summary_text)
+            self.assertIn("DESIGN_SYNC_DISPATCH_TOKEN", summary_text)
+            self.assertIn("Kaleaon/linkpoint-design", summary_text)
+            self.assertIn("07:00 UTC", summary_text)
+
+    def test_dispatch_step_fails_fast_on_workflow_dispatch_when_credentials_unset(self) -> None:
+        step = self._get_dispatch_step()
+        run_script = step["run"]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            summary_path = Path(tmp) / "step-summary.md"
+            env = os.environ.copy()
+            env.update(
+                {
+                    "APP_CONFIGURED": "false",
+                    "APP_TOKEN": "",
+                    "FALLBACK_DISPATCH_TOKEN": "",
+                    "EVENT_NAME": "workflow_dispatch",
+                    "COMMIT_SHA": "a" * 40,
+                    "INPUT_REF": "",
+                    "GITHUB_STEP_SUMMARY": str(summary_path),
+                }
+            )
+            proc = subprocess.run(
+                ["bash", "-c", run_script],
+                cwd=REPO_ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 1, "Unset credentials on workflow_dispatch must exit 1")
             combined_output = proc.stdout + proc.stderr
             self.assertIn("::error::", combined_output)
             self.assertIn("DESIGN_SYNC_DISPATCH_TOKEN", combined_output)
             self.assertTrue(summary_path.is_file(), "GITHUB_STEP_SUMMARY must be written on missing token")
             summary_text = summary_path.read_text(encoding="utf-8")
+            self.assertIn("DESIGN_SYNC_APP_ID", summary_text)
+            self.assertIn("DESIGN_SYNC_APP_PRIVATE_KEY", summary_text)
             self.assertIn("DESIGN_SYNC_DISPATCH_TOKEN", summary_text)
             self.assertIn("Kaleaon/linkpoint-design", summary_text)
 
-    def test_dispatch_step_posts_android_contracts_updated_with_ref_and_source_repo(self) -> None:
+    def test_dispatch_step_fails_closed_when_app_configured_but_token_empty(self) -> None:
+        step = self._get_dispatch_step()
+        run_script = step["run"]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            summary_path = Path(tmp) / "step-summary.md"
+            env = os.environ.copy()
+            env.update(
+                {
+                    "APP_CONFIGURED": "true",
+                    "APP_TOKEN": "",
+                    "FALLBACK_DISPATCH_TOKEN": "ghp_should_not_be_used",
+                    "EVENT_NAME": "push",
+                    "COMMIT_SHA": "a" * 40,
+                    "INPUT_REF": "",
+                    "GITHUB_STEP_SUMMARY": str(summary_path),
+                }
+            )
+            proc = subprocess.run(
+                ["bash", "-c", run_script],
+                cwd=REPO_ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(
+                proc.returncode,
+                1,
+                "Configured App with empty minted token must fail closed without falling back to PAT",
+            )
+            combined_output = proc.stdout + proc.stderr
+            self.assertIn("::error::", combined_output)
+            self.assertTrue(summary_path.is_file())
+            summary_text = summary_path.read_text(encoding="utf-8")
+            self.assertIn("DESIGN_SYNC_APP_ID", summary_text)
+            self.assertIn("Kaleaon/linkpoint-design", summary_text)
+
+    def test_dispatch_step_prefers_app_token_posts_payload_and_fails_on_curl_error(self) -> None:
         step = self._get_dispatch_step()
         run_script = step["run"]
 
@@ -573,13 +780,20 @@ class DispatchDesignUpstreamWorkflowTest(unittest.TestCase):
             stub_curl.write_text(
                 "#!/usr/bin/env python3\n"
                 "import json, os, sys\n"
+                "if os.environ.get('CURL_FAIL_CODE'):\n"
+                "    sys.stderr.write('curl: (22) The requested URL returned error: 403\\n')\n"
+                "    sys.exit(int(os.environ['CURL_FAIL_CODE']))\n"
                 "args = sys.argv[1:]\n"
                 "payload = None\n"
                 "url = None\n"
+                "headers = []\n"
                 "i = 0\n"
                 "while i < len(args):\n"
                 "    if args[i] == '-d' and i + 1 < len(args):\n"
                 "        payload = json.loads(args[i + 1])\n"
+                "        i += 2\n"
+                "    elif args[i] == '-H' and i + 1 < len(args):\n"
+                "        headers.append(args[i + 1])\n"
                 "        i += 2\n"
                 "    elif args[i].startswith('https://'):\n"
                 "        url = args[i]\n"
@@ -587,7 +801,7 @@ class DispatchDesignUpstreamWorkflowTest(unittest.TestCase):
                 "    else:\n"
                 "        i += 1\n"
                 "with open(os.environ['CAPTURE_FILE'], 'w', encoding='utf-8') as fh:\n"
-                "    json.dump({'url': url, 'payload': payload}, fh)\n",
+                "    json.dump({'url': url, 'payload': payload, 'headers': headers}, fh)\n",
                 encoding="utf-8",
             )
             stub_curl.chmod(stub_curl.stat().st_mode | stat.S_IXUSR)
@@ -595,15 +809,21 @@ class DispatchDesignUpstreamWorkflowTest(unittest.TestCase):
             base_env = os.environ.copy()
             base_env["PATH"] = f"{tmp_path}:{base_env.get('PATH', '')}"
             base_env["CAPTURE_FILE"] = str(capture_file)
-            base_env["DISPATCH_TOKEN"] = "ghp_test_token_value"
+            base_env["EVENT_NAME"] = "push"
             base_env["COMMIT_SHA"] = "1" * 40
 
-            # Default push / empty workflow_dispatch ref falls back to COMMIT_SHA
-            env_default = dict(base_env, INPUT_REF="")
+            # App token takes precedence over fallback PAT
+            env_app = dict(
+                base_env,
+                APP_CONFIGURED="true",
+                APP_TOKEN="ghs_minted_app_token",
+                FALLBACK_DISPATCH_TOKEN="ghp_fallback_token",
+                INPUT_REF="",
+            )
             proc = subprocess.run(
                 ["bash", "-c", run_script],
                 cwd=REPO_ROOT,
-                env=env_default,
+                env=env_app,
                 capture_output=True,
                 text=True,
                 check=True,
@@ -614,6 +834,7 @@ class DispatchDesignUpstreamWorkflowTest(unittest.TestCase):
                 captured["url"],
                 "https://api.github.com/repos/Kaleaon/linkpoint-design/dispatches",
             )
+            self.assertIn("Authorization: Bearer ghs_minted_app_token", captured["headers"])
             self.assertEqual(captured["payload"]["event_type"], "android-contracts-updated")
             self.assertEqual(
                 captured["payload"]["client_payload"],
@@ -623,8 +844,15 @@ class DispatchDesignUpstreamWorkflowTest(unittest.TestCase):
                 },
             )
 
-            # Explicit workflow_dispatch ref overrides COMMIT_SHA
-            env_override = dict(base_env, INPUT_REF="  2" + "2" * 39 + "  ")
+            # Fallback PAT is used when App is unconfigured, and explicit INPUT_REF overrides COMMIT_SHA
+            env_override = dict(
+                base_env,
+                APP_CONFIGURED="false",
+                APP_TOKEN="",
+                FALLBACK_DISPATCH_TOKEN="ghp_test_token_value",
+                EVENT_NAME="workflow_dispatch",
+                INPUT_REF="  2" + "2" * 39 + "  ",
+            )
             subprocess.run(
                 ["bash", "-c", run_script],
                 cwd=REPO_ROOT,
@@ -634,6 +862,7 @@ class DispatchDesignUpstreamWorkflowTest(unittest.TestCase):
                 check=True,
             )
             captured_override = json.loads(capture_file.read_text(encoding="utf-8"))
+            self.assertIn("Authorization: Bearer ghp_test_token_value", captured_override["headers"])
             self.assertEqual(captured_override["payload"]["event_type"], "android-contracts-updated")
             self.assertEqual(
                 captured_override["payload"]["client_payload"],
@@ -642,6 +871,19 @@ class DispatchDesignUpstreamWorkflowTest(unittest.TestCase):
                     "ref": "2" * 40,
                 },
             )
+
+            # Genuine curl/API failure must still exit non-zero
+            env_curl_fail = dict(env_app, CURL_FAIL_CODE="22")
+            proc_fail = subprocess.run(
+                ["bash", "-c", run_script],
+                cwd=REPO_ROOT,
+                env=env_curl_fail,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc_fail.returncode, 22, "Non-2xx API failure from curl must exit non-zero")
+            self.assertIn("403", proc_fail.stderr)
 
 
 if __name__ == "__main__":
