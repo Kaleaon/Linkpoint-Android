@@ -22,7 +22,9 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
@@ -361,7 +363,7 @@ class WearAccessibilityComposeTest {
     }
 
     @Test
-    fun `outfits active card and radar rows expose non-interactive merged semantics`() {
+    fun `outfits active card is non-interactive and radar rows are interactive buttons with merged semantics`() {
         val activeId = "44444444-4444-4444-4444-444444444444"
         var destination by mutableStateOf(WearDestination.OUTFITS)
         var backDispatcher: OnBackPressedDispatcher? = null
@@ -406,7 +408,7 @@ class WearAccessibilityComposeTest {
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(radarItemTag))
         val radarNode = composeRule.onNodeWithTag(radarItemTag)
             .assertIsDisplayed()
-        radarNode.assertNonInteractiveReadOnlyContainer()
+        radarNode.assertHasClickAction().assertIsEnabled()
         val mergedTexts = radarNode.fetchSemanticsNode().config
             .getOrNull(SemanticsProperties.Text)
             .orEmpty()

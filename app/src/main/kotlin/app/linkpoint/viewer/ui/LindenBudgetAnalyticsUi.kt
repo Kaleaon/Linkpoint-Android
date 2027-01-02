@@ -36,6 +36,7 @@ import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -459,8 +460,7 @@ internal fun ReceiptCategoryOverrideSection(
             verticalSpacing = 6.dp,
         ) {
             if (notice.categoryOverride != null) {
-                ThemedChip(
-                    selected = false,
+                ThemedActionChip(
                     onClick = { onSelectCategory(null) },
                     label = { Text(stringResource(R.string.transactions_receipt_category_auto)) },
                     modifier = Modifier

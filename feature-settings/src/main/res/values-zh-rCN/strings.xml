@@ -441,6 +441,9 @@
     <string name="settings_backup_security_note">已保存的密码、MFA 设备哈希、MCP 令牌、设备 ID、服务条款标记以及安全控制项（生物识别、消费限额、RLVa 与 Lovense 信任设置、MCP 及错误上传端点）仅保留在本机，绝不会被导出、覆盖或重置。</string>
     <string name="settings_backup_select_all">全选</string>
     <string name="settings_backup_select_none">全不选</string>
+    <string name="settings_backup_size_unit_bytes">%1$s B</string>
+    <string name="settings_backup_size_unit_kb">%1$s KB</string>
+    <string name="settings_backup_size_unit_mb">%1$s MB</string>
     <string name="settings_backup_store_chat_social_summary">聊天记录、私聊、群组草稿</string>
     <string name="settings_backup_store_chat_social_title">聊天与社交记录</string>
     <string name="settings_backup_store_economy_summary">L$ 账本、租金与租户租约</string>
@@ -457,16 +460,22 @@
     <string name="settings_backup_vault_error_wrong_passphrase">无法解锁保险库：密码短语错误或压缩包已被修改。</string>
     <string name="settings_backup_vault_export_desc">保存前使用密码短语保护客户端设置和本地居民数据。</string>
     <string name="settings_backup_vault_export_title">导出加密保险库</string>
-    <string name="settings_backup_vault_file_count_summary">%1$d 个文件 · %2$s</string>
+    <plurals name="settings_backup_vault_file_count_summary">
+        <item quantity="other">%1$d 个文件 · %2$s</item>
+    </plurals>
     <string name="settings_backup_vault_passphrase_hint">至少 8 个字符。绝不会导出已保存的密码和设备密钥。</string>
     <string name="settings_backup_vault_passphrase_label">保险库密码短语</string>
     <string name="settings_backup_vault_passphrase_mismatch">两次输入的密码短语不一致。</string>
     <string name="settings_backup_vault_restore_desc">检查检测到的居民数据存储和客户端设置，然后选择要应用的内容。</string>
     <string name="settings_backup_vault_restore_stores_only_success">已成功恢复居民数据存储备份。</string>
-    <string name="settings_backup_vault_restore_success">已恢复 %1$d 项设置和 %2$d 个居民数据存储文件。</string>
+    <plurals name="settings_backup_vault_restore_success">
+        <item quantity="other">已恢复 %1$d 项设置和 %2$d 个居民数据存储文件。</item>
+    </plurals>
     <string name="settings_backup_vault_restore_title">恢复加密保险库</string>
     <string name="settings_backup_vault_save_button">保存保险库 (.lpvault)</string>
-    <string name="settings_backup_vault_settings_summary">客户端设置（已选 %1$d/%2$d 个类别 · %3$d 项）</string>
+    <plurals name="settings_backup_vault_settings_summary">
+        <item quantity="other">客户端设置（已选 %1$d/%2$d 个类别 · %3$d 项）</item>
+    </plurals>
     <string name="settings_backup_vault_stores_header">居民数据存储</string>
     <string name="settings_backup_vault_unlock_button">解锁保险库</string>
     <string name="settings_backup_vault_unlock_desc">输入保险库密码短语以检查并选择性恢复其内容。</string>
@@ -911,6 +920,7 @@
     <string name="settings_graphics_predictive_preload_summary_active">已开启 — 在物体进入视野前于扩展视锥中预加载低分辨率 Mipmap (32–128px)%1$s</string>
     <string name="settings_graphics_predictive_preload_summary_battery_saver">省电模式开启时已暂停以减少后台纹理上传</string>
     <string name="settings_graphics_predictive_preload_summary_constrained">在受限设备上已禁用，以将后台纹理上传控制在预算内</string>
+    <string name="settings_graphics_predictive_preload_summary_governor_conserve">帧率调控器处于节能模式期间已暂停以减少后台纹理上传</string>
     <string name="settings_graphics_predictive_preload_summary_off">已关闭 — 仅在物体进入当前视口后加载纹理</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">温控保护生效期间已暂停以减少后台纹理上传</string>
     <string name="settings_graphics_preserve_avatar_summary_off">预设滑块和选项将同时应用所有世界与虚拟形象设置。</string>
@@ -919,6 +929,13 @@
     <string name="settings_graphics_preset_high_ultra">超高</string>
     <string name="settings_graphics_preset_low_mid">中低</string>
     <string name="settings_graphics_preset_mid_high">中高</string>
+    <string name="settings_graphics_preset_scope_all">全部</string>
+    <string name="settings_graphics_preset_scope_avatar_only">仅虚拟形象</string>
+    <string name="settings_graphics_preset_scope_summary_all">预设滑块和选项将同时应用所有世界、负载优先级与虚拟形象设置。</string>
+    <string name="settings_graphics_preset_scope_summary_avatar_only">预设滑块和选项仅更新虚拟形象设置，保持世界画质和负载优先级不变。</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">预设滑块和选项仅更新世界画质和负载优先级，保留自定义虚拟形象设置。</string>
+    <string name="settings_graphics_preset_scope_title">预设应用范围</string>
+    <string name="settings_graphics_preset_scope_world_only">仅世界</string>
     <string name="settings_graphics_preset_texture_cap_notice">在此设备上，纹理仍会限制在 %1$dpx。</string>
     <string name="settings_graphics_preset_ultra">极致</string>
     <string name="settings_graphics_progressive_avatar_summary">优先于世界场景流式加载您的化身、附近居民及穿戴附件</string>
@@ -951,6 +968,7 @@
     <string name="settings_graphics_shadow_option_sun_moon_projectors">太阳 / 月亮 + 投影</string>
     <string name="settings_graphics_shadow_projectors_summary_battery_saver">省电模式开启时已暂停聚光投影阴影</string>
     <string name="settings_graphics_shadow_projectors_summary_constrained">为保护帧率，受限设备上已禁用聚光投影阴影</string>
+    <string name="settings_graphics_shadow_projectors_summary_governor_conserve">帧率调控器处于节能模式时将暂停聚光灯投影阴影</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">温控保护生效期间已暂停聚光投影阴影</string>
     <string name="settings_graphics_shadow_scale_cap_badge">%1$dpx 上限</string>
     <string name="settings_graphics_shadow_scale_label">阴影贴图分辨率缩放</string>
@@ -964,6 +982,7 @@
     <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">省电模式开启时将暂停日月阴影</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">为保护帧率，受限设备上已禁用 OpenGL ES 太阳/月亮阴影</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">在受限设备上日月阴影限制为 1 级级联以保护帧率</string>
+    <string name="settings_graphics_shadow_sun_moon_summary_governor_conserve">帧率调控器处于节能模式时将暂停日月阴影</string>
     <string name="settings_graphics_shadow_sun_moon_summary_thermal">温控保护生效时将暂停日月阴影</string>
     <string name="settings_graphics_shadows_title">阴影</string>
     <string name="settings_graphics_sky_aurora">夜间与暮光极光</string>
@@ -985,6 +1004,8 @@
     <string name="settings_graphics_telemetry_verbosity_title">遥测显示详略</string>
     <string name="settings_graphics_vram_budget_label">GPU 纹理显存（VRAM 预算）</string>
     <string name="settings_graphics_vram_budget_summary">使用 LRU 淘汰策略控制已解码的 GPU 纹理内存，保持移动端流畅运行</string>
+    <string name="settings_graphics_world_differs_from_saved_preset">世界设置与 %1$s 预设不同。</string>
+    <string name="settings_graphics_world_differs_from_tier">世界设置与 %1$s 档位不同。</string>
     <string name="settings_guest_handoff_screen_pinning_summary_off">仅将 Linkpoint 锁定在访客模式，不启用 Android 屏幕固定。</string>
     <string name="settings_guest_handoff_screen_pinning_summary_on">进入访客模式时启动 Android 屏幕固定，并在验证解锁后解除。</string>
     <string name="settings_guest_handoff_screen_pinning_title">访客模式下固定应用屏幕</string>
@@ -1241,7 +1262,6 @@
     <string name="settings_search_keywords_diagnostics">开发者 诊断 错误 报告 日志 崩溃 性能 监视器</string>
     <string name="settings_search_keywords_display_accessibility">显示 无障碍 密度 紧凑 大字体 浮动窗口 桌面 减少动态效果 字体大小</string>
     <string name="settings_search_keywords_display_name">显示名称 用户名 旧名称 虚拟化身 格式</string>
-    <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore 账号 邮箱 登录</string>
     <string name="settings_search_keywords_graphics">图形 画质 帧率 绘制距离 阴影 细节 省电 电池 显存 抗锯齿 化身 复杂度 替身 预设 温控 avatar complexity impostor preset thermal</string>
     <string name="settings_search_keywords_hud_overlay_layout">叠加层 布局 缩放 边距 安全区域</string>
     <string name="settings_search_keywords_keyword_alerts">关键词 提醒 聊天 高亮 提及 提示音 监控</string>

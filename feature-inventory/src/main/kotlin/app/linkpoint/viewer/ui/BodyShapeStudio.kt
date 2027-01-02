@@ -807,13 +807,13 @@ fun BodyShapeStudioContent(
                         },
                         count = sliders.size,
                         activeCount = modifiedCount,
-                        activeBadgeText = if (modifiedCount > 0) {
-                            stringResource(
-                                ViewerResourceBridge.stringResByName("world_poser_modified_badge_legend", "%1\$d modified"),
-                                modifiedCount,
+                        activeBadgeText = modifiedCount.takeIf { it > 0 }?.let { count ->
+                            val badgeRes = ViewerResourceBridge.pluralResByName(
+                                "world_poser_modified_badge_legend",
+                                "%1\$d modified",
+                                "%1\$d modified",
                             )
-                        } else {
-                            null
+                            pluralStringResource(badgeRes, count, count)
                         },
                         countBadgeTestTag = "shape_cat_count_$category",
                         activeBadgeTestTag = "shape_cat_modified_$category",

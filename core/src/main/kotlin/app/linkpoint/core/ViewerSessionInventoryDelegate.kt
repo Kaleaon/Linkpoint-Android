@@ -412,6 +412,10 @@ internal class ViewerSessionInventoryDelegate(
     override fun receivedItemsOrObjectsFolderId(): UUID = with(session) { receivedItemsOrObjectsFolderIdImpl() }
     override suspend fun renameInventoryFolderResult(folderId: UUID, newName: String): OutfitActionResult = with(session) { renameInventoryFolderResultImpl(folderId, newName) }
     override suspend fun deleteInventoryFolderResult(folderId: UUID): OutfitActionResult = with(session) { deleteInventoryFolderResultImpl(folderId) }
+    override suspend fun deleteInventoryFoldersResult(
+        folderIds: List<UUID>,
+        maxConcurrency: Int,
+    ): BulkInventoryResult = with(session) { deleteInventoryFoldersResultImpl(folderIds, maxConcurrency) }
     override suspend fun readNotecard(assetId: UUID): Pair<String, List<SlurlDestination>> = with(session) { readNotecardImpl(assetId) }
     override fun dropInventoryItemResult(itemId: UUID, attachmentPointName: String): OutfitActionResult = with(session) { dropInventoryItemResultImpl(itemId, attachmentPointName) }
     override fun rezInventoryItemResult(

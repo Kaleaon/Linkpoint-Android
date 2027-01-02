@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -278,6 +279,21 @@ fun WearAudioTitleCard(
     content: (@Composable () -> Unit)? = null,
 ) {
     val performClickAudio = rememberWearUiAudioFeedback()
+    val chrome = LocalWearChromeStyle.current
+    val palette = LocalWearStatusColors.current
+    val cardShape = if (chrome.isRuleRail) {
+        RoundedCornerShape(chrome.containerCornerRadius)
+    } else {
+        CardDefaults.shape
+    }
+    val cardBorder = if (chrome.isRuleRail) {
+        CardDefaults.outlinedCardBorder(
+            outlineColor = palette.outline,
+            borderWidth = chrome.hairlineWidth,
+        )
+    } else {
+        null
+    }
     // ui-audio-primitive: WearAudioTitleCard wraps interactive Wear Material3 TitleCard with click audio
     TitleCard(
         onClick = {
@@ -289,6 +305,8 @@ fun WearAudioTitleCard(
         title = title,
         modifier = modifier,
         enabled = enabled,
+        shape = cardShape,
+        border = cardBorder,
         subtitle = subtitle,
         time = time,
         colors = colors,

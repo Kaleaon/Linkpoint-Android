@@ -650,7 +650,7 @@ fun OutfitsWornSubView(
                             .defaultMinSize(minHeight = 48.dp)
                             .themedAudioClickable(
                                 role = Role.Button,
-                                shape = MaterialTheme.shapes.small,
+                                shape = LocalLinkpointLook.current.tileShape,
                                 onClickLabel = stringResource(if (diagnosticsExpanded) FeatureInventoryR.string.outfits_diagnostics_collapse_cd else FeatureInventoryR.string.outfits_diagnostics_expand_cd),
                             ) { diagnosticsExpanded = !diagnosticsExpanded }
                             .linkpointExpandableState(

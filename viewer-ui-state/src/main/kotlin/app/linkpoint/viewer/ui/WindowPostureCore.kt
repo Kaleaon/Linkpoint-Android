@@ -162,7 +162,8 @@ data class ModalSafePanePx(
 
 /**
  * Physical pixel window insets already covered by the opposite foldable pane and hinge gap
- * surrounding a constrained [ModalSafePanePx] inside [HingeSafeModalFrame].
+ * surrounding a constrained [ModalSafePanePx] inside [HingeSafeModalFrame] or
+ * [HingeSafeOverlayFrame].
  */
 data class HingeSafeConsumedInsetsPx(
     val leftPx: Int = 0,
@@ -752,6 +753,7 @@ fun HingeSplitGeometry.resolveForLayoutDirection(
  * [posture], [viewportWidthDp], [density], and [layoutDirection].
  *
  * Returns `null` when [posture] is not `BOOK`, when [viewportWidthDp] is `null` or non-positive,
+ * when [isBookSplitCollapsed] is `true` on a non-occluding hinge (`!posture.isOccluding`),
  * or when `posture.hingeBoundsPx` is `null` or does not divide the viewport into two usable panes
  * via [computeHingeSplitGeometry].
  */
@@ -761,8 +763,12 @@ fun resolveBookLeadingPaneWidthDp(
     density: Density,
     layoutDirection: LayoutDirection,
     containerOriginXPx: Float = 0f,
+    isBookSplitCollapsed: Boolean = false,
 ): Dp? {
     if (!posture.isBook || viewportWidthDp == null || viewportWidthDp <= 0.dp) {
+        return null
+    }
+    if (isBookSplitCollapsed && !posture.isOccluding) {
         return null
     }
     val bounds = posture.hingeBoundsPx ?: return null
@@ -1105,7 +1111,8 @@ fun resolveHingeSafeOverlayConsumedBottomInsetPx(
 /**
  * Pure, JVM-testable resolver computing the physical pixel window insets already covered on every
  * hinge-facing edge of a constrained [ModalSafePanePx] (opposite pane + hinge gap + any offset
- * between the host container edge and the outer window edge).
+ * between the host container edge and the outer window edge). Shared by [HingeSafeModalFrame] and
+ * [HingeSafeOverlayFrame].
  *
  * Returns [HingeSafeConsumedInsetsPx.ZERO] when [safePanePx] is unconstrained, and returns `0` for
  * every edge that still touches the host container boundary so outer system bar, cutout, and IME
