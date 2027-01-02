@@ -22,8 +22,10 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.StudioBuildConflictResolution
 import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
@@ -48,6 +50,7 @@ import java.io.File
 import java.nio.file.Files
 import java.security.KeyStoreException
 import java.util.UUID
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 @RunWith(RobolectricTestRunner::class)
 class OfflineStudioOutboxQueueComposeRobolectricTest {
@@ -482,5 +485,158 @@ class OfflineStudioOutboxQueueComposeRobolectricTest {
         assertTrue("Disconnected live Create tab must open Rez Studio Plan wizard", studioPlanOpened)
 
         composeRule.onNodeWithTag("build_import_oxp_linkset").assertDoesNotExist()
+    }
+
+    @Test
+    fun offlineBuildStudioQueueDialogBlocksOversizedLinksetOver255Prims() {
+        val aliceScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Alice Resident")
+        val state = OfflineBuildStudioState()
+        val oversizedPrims = buildList {
+            for (idx in 1..256) {
+                add(
+                    SimObject(
+                        localId = idx.toLong(),
+                        fullId = UUID(0L, idx.toLong()),
+                        parentId = if (idx == 1) 0L else 1L,
+                        position = Vec3(0f, 0f, 0f),
+                        scale = Vec3(0.5f, 0.5f, 0.5f),
+                    ),
+                )
+            }
+        }
+        state.replaceSceneObjects(
+            prims = oversizedPrims,
+            clearHistory = true,
+            notifyMutation = false,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(
+                    state = state,
+                    host = host,
+                    accountScope = aliceScope,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_build_queue_outbox_button")
+            .performScrollTo()
+            .performClick()
+
+        val _ = composeRule.onNodeWithTag("offline_studio_outbox_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("offline_studio_outbox_structural_blocker_0")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains(
+                app.getString(BuildStudioR.string.world_build_rez_studio_plan_blocker_linkset_limit, 256, 255),
+                substring = true,
+            )
+        val _ = composeRule.onNodeWithTag("offline_studio_outbox_confirm_button")
+            .assertIsNotEnabled()
+        assertTrue(host.offlineOutboxStore.loadItems(aliceScope).isEmpty())
+    }
+
+    @Test
+    fun offlineBuildStudioQueueDialogBlocksOverSpanLinksetOver54Meters() {
+        val aliceScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Alice Resident")
+        val state = OfflineBuildStudioState()
+        state.replaceSceneObjects(
+            prims = listOf(
+                SimObject(
+                    localId = 1L,
+                    fullId = UUID(0L, 1L),
+                    parentId = 0L,
+                    position = Vec3(128f, 128f, 25f),
+                    scale = Vec3(1f, 1f, 1f),
+                ),
+                SimObject(
+                    localId = 2L,
+                    fullId = UUID(0L, 2L),
+                    parentId = 1L,
+                    position = Vec3(60f, 0f, 0f),
+                    scale = Vec3(1f, 1f, 1f),
+                ),
+            ),
+            clearHistory = true,
+            notifyMutation = false,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(
+                    state = state,
+                    host = host,
+                    accountScope = aliceScope,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_build_queue_outbox_button")
+            .performScrollTo()
+            .performClick()
+
+        val _ = composeRule.onNodeWithTag("offline_studio_outbox_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("offline_studio_outbox_structural_blocker_0")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains(
+                app.getString(R.string.world_build_rez_studio_plan_blocker_linkset_distance, 60.0f, 54f),
+                substring = true,
+            )
+        val _ = composeRule.onNodeWithTag("offline_studio_outbox_confirm_button")
+            .assertIsNotEnabled()
+        assertTrue(host.offlineOutboxStore.loadItems(aliceScope).isEmpty())
+    }
+
+    @Test
+    fun offlineBuildStudioQueueDialogAllowsValidLinkedBuild() {
+        val aliceScope = host.prefs.canonicalAccountScope(Grid.AGNI.key, "Alice Resident")
+        val state = OfflineBuildStudioState()
+        state.replaceSceneObjects(
+            prims = listOf(
+                SimObject(
+                    localId = 1L,
+                    fullId = UUID(0L, 1L),
+                    parentId = 0L,
+                    position = Vec3(128f, 128f, 25f),
+                    scale = Vec3(1f, 1f, 1f),
+                ),
+                SimObject(
+                    localId = 2L,
+                    fullId = UUID(0L, 2L),
+                    parentId = 1L,
+                    position = Vec3(10f, 0f, 0f),
+                    scale = Vec3(1f, 1f, 1f),
+                ),
+            ),
+            clearHistory = true,
+            notifyMutation = false,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(
+                    state = state,
+                    host = host,
+                    accountScope = aliceScope,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_build_queue_outbox_button")
+            .performScrollTo()
+            .performClick()
+
+        val _ = composeRule.onNodeWithTag("offline_studio_outbox_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("offline_studio_outbox_structural_blocker_0").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("offline_studio_outbox_confirm_button")
+            .assertIsEnabled()
+            .performClick()
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            host.offlineOutboxStore.loadItems(aliceScope).size == 1
+        }
+        assertEquals(1, host.offlineOutboxStore.loadItems(aliceScope).size)
     }
 }
