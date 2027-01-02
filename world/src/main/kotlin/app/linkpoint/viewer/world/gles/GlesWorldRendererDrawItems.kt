@@ -325,43 +325,29 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                         localSortCenterZ = localSortCenterZ,
                         dynamicLocalSortCenter = dynamicSortCenter,
                     )
+                val shadowRadius =
+                    if ((d.isAnimesh || d.isRiggedAttachment) && !canDrawRigged) {
+                        radMeters + GLES_RIGGED_SHADOW_RADIUS_PADDING_METERS
+                    } else {
+                        radMeters
+                    }
                 val highlightItem =
-                    GlesDrawItem(
+                    buildHighlightFaceDrawItem(
                         localId = localId,
-                        mesh = buf,
-                        modelMatrix = d.tx,
-                        textureGlId = tex.whiteTextureId,
-                        colorR = 1.0f,
-                        colorG = 0.12f,
-                        colorB = 0.12f,
-                        colorA = 0.45f,
-                        repeatU = 1f,
-                        repeatV = 1f,
-                        offsetU = 0f,
-                        offsetV = 0f,
-                        cosRot = 1f,
-                        sinRot = 0f,
-                        alphaCutoff = 0f,
-                        glow = 0.15f,
-                        fullbright = true,
-                        isTransparent = true,
-                        isRigged = canDrawRigged,
-                        boneMatrices = if (canDrawRigged) faceBones else null,
-                        boneCount = if (canDrawRigged) faceBoneCount else 0,
-                        distSq = itemDistSq,
-                        skeletonGroupKey = if (canDrawRigged) (d.ownerAvatarLocalId ?: localId) else 0L,
-                        doubleSided = true,
-                        faceIndex = buf.faceIndex,
-                        worldBoundingRadius =
-                        if ((d.isAnimesh || d.isRiggedAttachment) && !canDrawRigged) {
-                            radMeters + GLES_RIGGED_SHADOW_RADIUS_PADDING_METERS
-                        } else {
-                            radMeters
-                        },
+                        buf = buf,
+                        d = d,
+                        whiteTextureId = tex.whiteTextureId,
+                        canDrawRigged = canDrawRigged,
+                        faceBones = faceBones,
+                        faceBoneCount = faceBoneCount,
+                        itemDistSq = itemDistSq,
+                        shadowRadius = shadowRadius,
                         localSortCenterX = localSortCenterX,
                         localSortCenterY = localSortCenterY,
                         localSortCenterZ = localSortCenterZ,
-                        dynamicLocalSortCenter = dynamicSortCenter,
+                        dynamicSortCenter = dynamicSortCenter,
+                        isRootRegion = isRootRegion,
+                        regionHandle = regionHandle,
                     )
                 d.appliedShaderPath[i] = "gles_highlight_transparent"
                 outItems += highlightItem

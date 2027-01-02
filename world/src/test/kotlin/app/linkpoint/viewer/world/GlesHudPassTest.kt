@@ -730,6 +730,8 @@ class GlesHudPassTest {
 
         var lastEmissiveGlTextureId = -1
         var lastGlTextureId = -1
+        val boundGlTextureIds = ArrayList<Int>()
+        val boundEmissiveGlTextureIds = ArrayList<Int>()
         var lastModelLoc = -1
         var lastTexFlipYLoc = -1
         var lastEmissiveFlipYLoc = -1
@@ -764,6 +766,8 @@ class GlesHudPassTest {
         fun resetCounts() {
             bindTextureCalls = 0
             bindEmissiveTextureCalls = 0
+            boundGlTextureIds.clear()
+            boundEmissiveGlTextureIds.clear()
             modelMatrixCalls = 0
             texFlipYCalls = 0
             emissiveFlipYCalls = 0
@@ -782,11 +786,13 @@ class GlesHudPassTest {
 
         override fun bindTexture2d(glTextureId: Int) {
             lastGlTextureId = glTextureId
+            val _ = boundGlTextureIds.add(glTextureId)
             bindTextureCalls++
         }
 
         override fun bindEmissiveTexture2d(glTextureId: Int) {
             lastEmissiveGlTextureId = glTextureId
+            val _ = boundEmissiveGlTextureIds.add(glTextureId)
             bindEmissiveTextureCalls++
         }
 
@@ -875,6 +881,7 @@ class GlesHudPassTest {
         val scope: CoroutineScope,
         val pool: SharedRenderResourcePool,
         val session: ViewerSession,
+        val textureFetcher: TextureFetcher,
         val textures: GlesTextureCache,
         val materials: MaterialFetcher,
         val ops: RecordingHudDrawOps,
@@ -896,6 +903,7 @@ class GlesHudPassTest {
         textureCapability: () -> String? = { null },
         createMediaTextureIdOverride: ((Int, Int, Int) -> Int)? = null,
         uploadMediaSubRectOverride: ((GlesTexture, app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame) -> Unit)? = null,
+        deleteOverride: (Int) -> Unit = { _ -> },
     ): HudPassHarness {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val pool = SharedRenderResourcePool()
@@ -920,7 +928,7 @@ class GlesHudPassTest {
                     targetMaxDimension = data.targetMaxDimension,
                 )
             },
-            deleteOverride = { _ -> },
+            deleteOverride = deleteOverride,
             createMediaTextureIdOverride = createMediaTextureIdOverride,
             uploadMediaSubRectOverride = uploadMediaSubRectOverride,
             clockNs = { 1_000_000L },
@@ -957,7 +965,7 @@ class GlesHudPassTest {
         )
         hudPass.setViewport(1080, 1920)
         val program = createResolvedHudProgram()
-        return HudPassHarness(scope, pool, session, textures, materials, ops, uploader, drawnMeshes, hudPass, program)
+        return HudPassHarness(scope, pool, session, texFetcher, textures, materials, ops, uploader, drawnMeshes, hudPass, program)
     }
 
     private fun putHudPrim(
@@ -3105,6 +3113,222 @@ class GlesHudPassTest {
         assertEquals(0f, uploadedModes.first { it.first == "mask-face" }.second, 0f)
         assertEquals(0f, uploadedModes.first { it.first == "mask-zero-cutoff" }.second, 0f)
         assertEquals(1f, uploadedModes.first { it.first == "blend-face" }.second, 0f)
+    }
+
+    @Test
+    fun midPlanTexturePromotionAndEvictionRebuildsReadOnlyWithoutBindingDeletedHandlesOrCachingStalePlan() {
+        val deletedGlIds = HashSet<Int>()
+        val harness = createHudPassHarness(
+            facesPerPrim = 1,
+            deleteOverride = { glId -> val _ = deletedGlIds.add(glId) },
+        )
+        try {
+            // Wire texture destruction callback just like GlesWorldRendererLifecycle.
+            // Also evict earlier-face tex0 when tex1 promotes mid-plan to verify that an already-captured
+            // handle from an earlier face in the same plan() call is scrubbed by the read-only fallback rebuild.
+            val tex0 = UUID.randomUUID()
+            val tex1 = UUID.randomUUID()
+            var evictedEarlierFace = false
+            harness.textures.onBeforeDestroyTexture = { destroyedId, _, _ ->
+                harness.hudPass.markTexturesDirty()
+                if (destroyedId == tex1 && !evictedEarlierFace) {
+                    evictedEarlierFace = true
+                    val _ = harness.textures.evictTexture(tex0)
+                }
+            }
+
+            val fullData32 = sampleRgbaTexture(size = 32)
+            val lowTargetData16 = sampleRgbaTexture(size = 16)
+
+            // Pre-warm tex0 (32px) and tex1 (16px) as resident textures.
+            harness.pool.putTexture(tex0, fullData32)
+            harness.pool.putTexture(tex1, lowTargetData16)
+            harness.textures.beginFrame()
+            val initialTex0 = harness.textures.get(tex0, highPriority = true)
+            assertNotNull(initialTex0)
+            val initialTex1 = harness.textures.get(tex1, highPriority = true)
+            assertNotNull(initialTex1)
+
+            // Place a higher-res 32px version of tex1 in the shared pool.
+            // Both tex0 and tex1 report isResidentFull == true, so pre-plan enqueue/drain is skipped;
+            // during plan(), tex0 resolves first (capturing initialTex0.glId), then tex1 promotes from 16px->32px,
+            // destroying initialTex1.glId and evicting initialTex0.glId synchronously mid-plan.
+            harness.pool.putTexture(tex1, fullData32)
+
+            putHudPrim(harness, 901L, tex0, AttachmentPoint.HUD_TOP_LEFT)
+            putHudPrim(harness, 902L, tex1, AttachmentPoint.HUD_BOTTOM_RIGHT)
+            val visibleIds = listOf(901L, 902L)
+            val sv = harness.session.scene.structuralVersion
+
+            // Frame 1: mid-plan promotion + eviction occurs.
+            harness.uploader.resetCounts()
+            val _ = harness.hudPass.syncAndDraw(
+                program = harness.program,
+                visibleHudIds = visibleIds,
+                transformFor = { HudLayoutTransform() },
+                elapsedSeconds = 0f,
+                structuralVersion = sv,
+                hudStateRevision = 1L,
+            )
+
+            assertTrue(
+                "Old low-res tex1 handle must have been deleted during mid-plan promotion",
+                initialTex1!!.glId in deletedGlIds,
+            )
+            assertTrue(
+                "Earlier-face tex0 handle must have been evicted during mid-plan promotion",
+                initialTex0!!.glId in deletedGlIds,
+            )
+            val promotedTex1 = harness.textures.peekResident(tex1)
+            assertNotNull("Promoted tex1 must be resident", promotedTex1)
+            assertFalse("Promoted tex1 handle must be live", promotedTex1!!.glId in deletedGlIds)
+
+            // Current frame must never bind any deleted GL handle; evicted tex0 falls back to whiteTextureId.
+            assertTrue(
+                "Current frame must bind textures for both HUD prims",
+                harness.uploader.boundGlTextureIds.isNotEmpty(),
+            )
+            for (boundId in harness.uploader.boundGlTextureIds) {
+                assertFalse("Current frame must never bind deleted GL handle $boundId", boundId in deletedGlIds)
+                assertTrue(
+                    "Bound handle $boundId must be live promoted tex1 or whiteTextureId",
+                    boundId == promotedTex1.glId || boundId == harness.textures.whiteTextureId,
+                )
+            }
+            assertTrue(
+                "Evicted tex0 face must fall back to whiteTextureId on current frame",
+                harness.textures.whiteTextureId in harness.uploader.boundGlTextureIds,
+            )
+            assertTrue(
+                "Promoted tex1 face must bind its live promoted handle on current frame",
+                promotedTex1.glId in harness.uploader.boundGlTextureIds,
+            )
+            assertEquals(1, harness.hudPass.planBuildCount)
+            assertEquals(0, harness.hudPass.planReuseCount)
+
+            // Advance frame so frame 2 can upload tex0 cleanly without further eviction.
+            harness.textures.beginFrame()
+            harness.uploader.resetCounts()
+
+            // Frame 2 (steady-state inputs): must NOT reuse cachedPlan because frame 1 was invalidated mid-plan.
+            val _ = harness.hudPass.syncAndDraw(
+                program = harness.program,
+                visibleHudIds = visibleIds,
+                transformFor = { HudLayoutTransform() },
+                elapsedSeconds = 0.016f,
+                structuralVersion = sv,
+                hudStateRevision = 1L,
+            )
+            assertEquals("Frame after mid-plan invalidation must rebuild plan", 2, harness.hudPass.planBuildCount)
+            assertEquals("Frame after mid-plan invalidation must not reuse stale plan", 0, harness.hudPass.planReuseCount)
+            for (boundId in harness.uploader.boundGlTextureIds) {
+                assertFalse("Clean rebuild frame must never bind deleted GL handle $boundId", boundId in deletedGlIds)
+            }
+
+            // Frame 3 (steady-state inputs): clean build in frame 2 restored cachedPlan reuse.
+            harness.uploader.resetCounts()
+            val _ = harness.hudPass.syncAndDraw(
+                program = harness.program,
+                visibleHudIds = visibleIds,
+                transformFor = { HudLayoutTransform() },
+                elapsedSeconds = 0.032f,
+                structuralVersion = sv,
+                hudStateRevision = 1L,
+            )
+            assertEquals("Steady-state frame after clean build must reuse cachedPlan", 2, harness.hudPass.planBuildCount)
+            assertEquals(1, harness.hudPass.planReuseCount)
+            for (boundId in harness.uploader.boundGlTextureIds) {
+                assertFalse("Reused plan must never bind deleted GL handle $boundId", boundId in deletedGlIds)
+            }
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun midPlanCapEvictionRebuildsReadOnlyAndRestoresCachingOnNextCleanFrame() {
+        val deletedGlIds = HashSet<Int>()
+        val harness = createHudPassHarness(
+            facesPerPrim = 1,
+            deleteOverride = { glId -> val _ = deletedGlIds.add(glId) },
+        )
+        try {
+            harness.textures.onBeforeDestroyTexture = { _, _, _ ->
+                harness.hudPass.markTexturesDirty()
+            }
+
+            val smallTexId = UUID.randomUUID()
+            val oversizedTexId = UUID.randomUUID()
+            harness.pool.putTexture(smallTexId, sampleRgbaTexture(size = 128))
+            harness.pool.putTexture(oversizedTexId, sampleRgbaTexture(size = 256))
+
+            harness.textures.beginFrame()
+            val smallTex = harness.textures.get(smallTexId, highPriority = true)
+            val oversizedTex = harness.textures.get(oversizedTexId, highPriority = true)
+            assertNotNull(smallTex)
+            assertNotNull(oversizedTex)
+
+            // Lower active texture dimension cap so oversizedTexId is evicted synchronously during plan().
+            harness.textureFetcher.updateMaxDimension(128)
+
+            putHudPrim(harness, 911L, smallTexId, AttachmentPoint.HUD_TOP_LEFT)
+            putHudPrim(harness, 912L, oversizedTexId, AttachmentPoint.HUD_BOTTOM_RIGHT)
+            val visibleIds = listOf(911L, 912L)
+            val sv = harness.session.scene.structuralVersion
+
+            // Frame 1: oversizedTexId is evicted inside plan().
+            harness.uploader.resetCounts()
+            val _ = harness.hudPass.syncAndDraw(
+                program = harness.program,
+                visibleHudIds = visibleIds,
+                transformFor = { HudLayoutTransform() },
+                elapsedSeconds = 0f,
+                structuralVersion = sv,
+                hudStateRevision = 1L,
+            )
+
+            assertTrue("Oversized texture handle must be deleted mid-plan", oversizedTex!!.glId in deletedGlIds)
+            assertFalse("Small texture handle must remain live", smallTex!!.glId in deletedGlIds)
+            for (boundId in harness.uploader.boundGlTextureIds) {
+                assertFalse("Current frame must never bind deleted GL handle $boundId", boundId in deletedGlIds)
+            }
+            assertTrue(smallTex.glId in harness.uploader.boundGlTextureIds)
+            assertTrue(harness.textures.whiteTextureId in harness.uploader.boundGlTextureIds)
+            assertEquals(1, harness.hudPass.planBuildCount)
+            assertEquals(0, harness.hudPass.planReuseCount)
+
+            // Frame 2: steady-state inputs must rebuild cleanly instead of reusing a stale plan.
+            harness.textures.beginFrame()
+            harness.uploader.resetCounts()
+            val _ = harness.hudPass.syncAndDraw(
+                program = harness.program,
+                visibleHudIds = visibleIds,
+                transformFor = { HudLayoutTransform() },
+                elapsedSeconds = 0.016f,
+                structuralVersion = sv,
+                hudStateRevision = 1L,
+            )
+            assertEquals(2, harness.hudPass.planBuildCount)
+            assertEquals(0, harness.hudPass.planReuseCount)
+            for (boundId in harness.uploader.boundGlTextureIds) {
+                assertFalse("Clean rebuild frame must never bind deleted GL handle $boundId", boundId in deletedGlIds)
+            }
+
+            // Frame 3: steady-state plan reuse is restored.
+            harness.uploader.resetCounts()
+            val _ = harness.hudPass.syncAndDraw(
+                program = harness.program,
+                visibleHudIds = visibleIds,
+                transformFor = { HudLayoutTransform() },
+                elapsedSeconds = 0.032f,
+                structuralVersion = sv,
+                hudStateRevision = 1L,
+            )
+            assertEquals(2, harness.hudPass.planBuildCount)
+            assertEquals(1, harness.hudPass.planReuseCount)
+        } finally {
+            harness.close()
+        }
     }
 
     @Test

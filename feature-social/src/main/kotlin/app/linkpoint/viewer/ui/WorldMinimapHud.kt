@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -10,10 +11,12 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -31,8 +34,12 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import app.linkpoint.feature.social.R as FeatureSocialR
 
@@ -172,6 +179,11 @@ fun BoxScope.WorldMinimapHud(
         pendingInspectionBaseRevision = -1L
         host.recenterMiniMap()
     }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val hostSnack = LocalSnackbarHostState.current
+    val fallbackSnack = remember { SnackbarHostState() }
+    val snack = hostSnack ?: fallbackSnack
     val miniMapWaypointLabel = stringResource(FeatureSocialR.string.world_minimap_waypoint_label)
     val residentFallbackLabel = stringResource(ViewerResourceBridge.stringResByName("world_minimap_resident_fallback", "Resident"))
     val trackedAvatarId = miniMapState.trackedAvatarId
@@ -224,7 +236,25 @@ fun BoxScope.WorldMinimapHud(
         avatarMarkColors = avatarMarkColors,
         onSetAvatarMarkColor = host::setAvatarMarkColor,
         onClearAvatarMarkColor = host::clearAvatarMarkColor,
-        onClearAllAvatarMarkColors = host::clearAllAvatarMarkColors,
+        onClearAllAvatarMarkColors = {
+            val previousMarks = host.avatarMarkColors.value
+            if (previousMarks.isNotEmpty()) {
+                host.clearAllAvatarMarkColors()
+                val clearedCount = previousMarks.size
+                val msg = context.resources.getQuantityString(
+                    FeatureSocialR.plurals.world_minimap_cleared_marks_undo,
+                    clearedCount,
+                    clearedCount,
+                )
+                val undoLabel = context.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))
+                scope.launch {
+                    val undone = showUndoSnackbar(snack, msg, undoLabel) {}
+                    if (undone) {
+                        host.restoreAvatarMarkColors(previousMarks)
+                    }
+                }
+            }
+        },
         chatRanges = chatRanges,
         parcelOverlay = parcelOverlay,
         sceneObjectsState = sceneObjectsState,
@@ -352,4 +382,10 @@ fun BoxScope.WorldMinimapHud(
                 .padding(top = topClearance, end = endPadding)
         },
     )
+    if (hostSnack == null) {
+        LinkpointSnackbarHost(
+            hostState = fallbackSnack,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
 }

@@ -86,9 +86,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
+import org.robolectric.annotation.GraphicsMode
 import kotlin.math.sqrt
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class GraphicsSettingsTierComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -126,7 +128,6 @@ class GraphicsSettingsTierComposeRobolectricTest {
     @Test
     fun graphicsSettingsDetectedTierUpdatesLiveWhenAsyncProbeReclassifiesToConstrained() {
         val host = createHostForTier("graphics_tier_live_reclassify", DeviceTier.STANDARD)
-
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("ink")) {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
@@ -134,7 +135,6 @@ class GraphicsSettingsTierComposeRobolectricTest {
                 }
             }
         }
-
         val tierNode = composeRule.onNodeWithTag("settings_graphics_detected_tier")
         val _ = tierNode.performScrollTo()
         val _ = tierNode.assertTextContains("Mid-Range", substring = true)

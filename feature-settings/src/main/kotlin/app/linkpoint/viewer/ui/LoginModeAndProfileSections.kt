@@ -251,6 +251,30 @@ fun LoginOfflineBrowseButton(
     }
 }
 
+@Composable
+fun LoginOfflineBuildStudioButton(
+    working: Boolean,
+    onOpenOfflineBuildStudio: () -> Unit,
+) {
+    ThemedButton(
+        onClick = onOpenOfflineBuildStudio,
+        enabled = !working,
+        variant = ThemedButtonVariant.OUTLINED,
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag("login_offline_build_studio_button"),
+    ) {
+        Icon(
+            imageVector = LinkpointIcons.World.BuildTools,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.listSpacing))
+        Text(stringResource(FeatureSettingsR.string.shell_login_offline_build_studio))
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ColumnScope.LoginSavedAccountsSection(

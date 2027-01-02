@@ -416,6 +416,7 @@ fun SettingsScreen(
                                             onToggleExpanded = togglePanel,
                                             collapseToggleTestTag = headerTag,
                                             buttonShape = buttonShape,
+                                            onOpenSoundUiSounds = onOpenSoundNotifications,
                                         )
                                     }
 
