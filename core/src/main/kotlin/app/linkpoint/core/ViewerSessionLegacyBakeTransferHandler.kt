@@ -771,12 +771,7 @@ internal suspend fun ViewerSession.performLegacyBake(
     val universalWearables = wearablesSnapshot[WearableType.UNIVERSAL].orEmpty()
     val hasUniversal = universalWearables.isNotEmpty()
     val textureFetchSemaphore = Semaphore(fetchConcurrency)
-    val maxCompositePermits = bakeDefaults.legacyBakeCompositeConcurrency.coerceAtLeast(1)
-    val compositePermits = if (maxCompositePermits == 1) {
-        1
-    } else {
-        Runtime.getRuntime().availableProcessors().coerceIn(1, maxCompositePermits)
-    }
+    val compositePermits = resolveLegacyBakeCompositePermits(bakeDefaults.legacyBakeCompositeConcurrency)
     val cpuCompositeSemaphore = Semaphore(compositePermits)
     val httpUploadSemaphore = Semaphore(bakeDefaults.legacyBakeUploadConcurrency.coerceAtLeast(1))
     val strictDecodeBound = bakeDefaults.legacyBakeStrictDecodeBound
@@ -978,11 +973,13 @@ internal suspend fun ViewerSession.performLegacyBake(
                                 legacyBakeCompositeHookForTest?.invoke(layer)
                                 when (
                                     val compositeOutcome = streamCompositeWearableLayer(
-                                        layer = layer,
-                                        wearables = wearablesSnapshot,
-                                        parsedCache = layerParsedWearables,
-                                        decodedTextures = layerDecodedTextures,
-                                        bakeSize = layerBakeSize,
+                                        layer,
+                                        wearablesSnapshot,
+                                        layerParsedWearables,
+                                        layerDecodedTextures,
+                                        layerBakeSize,
+                                        cpuCompositeSemaphore,
+                                        compositePermits,
                                     )
                                 ) {
                                     StreamedLayerCompositeOutcome.Failed -> null
@@ -1140,14 +1137,23 @@ private fun ViewerSession.hasValidTextureForLayer(
     return if (hasFetchFailure) LayerTexturePresence.FETCH_FAILED else LayerTexturePresence.NO_TEXTURE
 }
 
+private const val ROW_BAND_PARALLEL_MIN_SIZE = AvatarLayerCompositor.MAX_BAKE_SIZE
+
+private fun resolveLegacyBakeCompositePermits(configuredConcurrency: Int): Int {
+    val maxPermits = configuredConcurrency.coerceAtLeast(1)
+    return if (maxPermits == 1) 1 else Runtime.getRuntime().availableProcessors().coerceIn(1, maxPermits)
+}
+
 private suspend fun ViewerSession.streamCompositeWearableLayer(
     layer: BakedTextureLayer,
     wearables: Map<WearableType, List<WornWearable>>,
     parsedCache: Map<UUID, LLWearable?>,
     decodedTextures: Map<UUID, J2kImage?>,
     bakeSize: Int,
+    cpuCompositeSemaphore: Semaphore,
+    maxBandWorkers: Int,
 ): StreamedLayerCompositeOutcome {
-    var compositor: AvatarLayerCompositor.StreamingCompositor? = null
+    val inputs = ArrayList<AvatarLayerCompositor.LayerInput>()
 
     for (wType in layer.contributingWearables) {
         val slotsForWearable = layer.textureSlotsFor(wType)
@@ -1163,9 +1169,7 @@ private suspend fun ViewerSession.streamCompositeWearableLayer(
                 if (AvatarTextureSlots.isUnsetTexture(texId)) continue
                 if (AvatarTextureSlots.isInvisibleTexture(texId)) {
                     if (slotEntry.isAlphaMask) {
-                        val activeCompositor = compositor
-                            ?: AvatarLayerCompositor.startStreaming(layer, bakeSize).also { compositor = it }
-                        activeCompositor.blend(
+                        inputs += AvatarLayerCompositor.LayerInput(
                             image = ZERO_ALPHA_MASK_IMAGE,
                             isAlphaMask = true,
                         )
@@ -1173,10 +1177,7 @@ private suspend fun ViewerSession.streamCompositeWearableLayer(
                     continue
                 }
                 val decoded = decodedTextures[texId] ?: return StreamedLayerCompositeOutcome.Failed
-                currentCoroutineContext().ensureActive()
-                val activeCompositor = compositor
-                    ?: AvatarLayerCompositor.startStreaming(layer, bakeSize).also { compositor = it }
-                activeCompositor.blend(
+                inputs += AvatarLayerCompositor.LayerInput(
                     image = decoded,
                     isAlphaMask = slotEntry.isAlphaMask,
                     tintR = tintR,
@@ -1186,9 +1187,69 @@ private suspend fun ViewerSession.streamCompositeWearableLayer(
             }
         }
     }
-    val activeCompositor = compositor ?: return StreamedLayerCompositeOutcome.Empty
+    if (inputs.isEmpty()) return StreamedLayerCompositeOutcome.Empty
     currentCoroutineContext().ensureActive()
-    return StreamedLayerCompositeOutcome.Baked(activeCompositor.finish())
+
+    val compositor = AvatarLayerCompositor.startStreaming(layer, bakeSize)
+    val preparedBlends = ArrayList<AvatarLayerCompositor.PreparedLayerBlend>(inputs.size)
+    for (input in inputs) {
+        compositor.prepareBlend(
+            image = input.image,
+            isAlphaMask = input.isAlphaMask,
+            tintR = input.tintR,
+            tintG = input.tintG,
+            tintB = input.tintB,
+        )?.let { preparedBlends += it }
+    }
+    compositor.recordBlended(inputs.size)
+
+    // Opportunistically borrow idle permits from cpuCompositeSemaphore via non-blocking
+    // tryAcquire() so large 1024x1024 canvases parallelize across row bands without risking
+    // deadlock or exceeding DeviceTier concurrency limits.
+    var extraPermits = 0
+    if (compositor.size >= ROW_BAND_PARALLEL_MIN_SIZE && maxBandWorkers > 1) {
+        while (extraPermits < maxBandWorkers - 1 && cpuCompositeSemaphore.tryAcquire()) {
+            extraPermits++
+        }
+    }
+    try {
+        val workerCount = 1 + extraPermits
+        val outRgba = compositor.ensureRgbaBuffer()
+        val canvasSize = compositor.size
+        if (workerCount == 1) {
+            for (prepared in preparedBlends) {
+                currentCoroutineContext().ensureActive()
+                compositor.blendPreparedRows(prepared, 0, canvasSize)
+            }
+            compositor.materializeRgbaRows(outRgba, 0, canvasSize)
+        } else {
+            coroutineScope {
+                for (band in 0 until workerCount - 1) {
+                    val startRow = (band * canvasSize) / workerCount
+                    val endRow = ((band + 1) * canvasSize) / workerCount
+                    val _ = launch(Dispatchers.Default) {
+                        for (prepared in preparedBlends) {
+                            currentCoroutineContext().ensureActive()
+                            compositor.blendPreparedRows(prepared, startRow, endRow)
+                        }
+                        compositor.materializeRgbaRows(outRgba, startRow, endRow)
+                    }
+                }
+                val lastStart = ((workerCount - 1) * canvasSize) / workerCount
+                for (prepared in preparedBlends) {
+                    currentCoroutineContext().ensureActive()
+                    compositor.blendPreparedRows(prepared, lastStart, canvasSize)
+                }
+                compositor.materializeRgbaRows(outRgba, lastStart, canvasSize)
+            }
+        }
+        compositor.markRgbaMaterialized()
+    } finally {
+        repeat(extraPermits) { cpuCompositeSemaphore.release() }
+    }
+
+    currentCoroutineContext().ensureActive()
+    return StreamedLayerCompositeOutcome.Baked(compositor.finish())
 }
 
 internal suspend fun ViewerSession.fetchWearableAssetInternal(
