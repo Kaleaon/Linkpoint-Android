@@ -274,4 +274,66 @@ class CreativeStudioOverlayArchetypeContractTest {
         assertEquals(ADAPTIVE_DIALOG_STANDARD_MAX_WIDTH_DP, phone.maxWidth)
         assertFalse(phone.twoColumn)
     }
+
+    @Test
+    fun pressReadingMeasureRespectsCreativeStudioAndExplicitOptOut() {
+        val pressMeasure = LayoutPacks.PRESS.look.measure
+        assertEquals(520.dp, pressMeasure)
+
+        // CREATIVE_STUDIO expands to 720.dp on tablet and 860.dp on desktop under Press.
+        val tabletStudio = resolveAdaptiveDialogSpec(
+            windowWidthDp = 800.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 900.dp,
+        )
+        assertEquals(
+            ADAPTIVE_DIALOG_STUDIO_TABLET_MAX_WIDTH_DP,
+            resolveThemedDialogBaseMaxWidth(
+                adaptiveDialogSpec = tabletStudio,
+                lookMeasure = pressMeasure,
+            ),
+        )
+        assertTrue(tabletStudio.twoColumn)
+
+        val desktopStudio = resolveAdaptiveDialogSpec(
+            windowWidthDp = 1280.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+        )
+        assertEquals(
+            ADAPTIVE_DIALOG_STUDIO_DESKTOP_MAX_WIDTH_DP,
+            resolveThemedDialogBaseMaxWidth(
+                adaptiveDialogSpec = desktopStudio,
+                lookMeasure = pressMeasure,
+            ),
+        )
+        assertTrue(desktopStudio.twoColumn)
+
+        // Explicit maxWidth = 540.dp with applyReadingMeasure = false (e.g. ReportAbuseDialog) is not clamped to 520.dp.
+        val standardSpec = resolveAdaptiveDialogSpec(
+            windowWidthDp = 1280.dp,
+            archetype = AdaptiveDialogArchetype.STANDARD,
+            windowHeightDp = 800.dp,
+        )
+        assertEquals(
+            540.dp,
+            resolveThemedDialogBaseMaxWidth(
+                adaptiveDialogSpec = standardSpec,
+                maxWidth = 540.dp,
+                applyReadingMeasure = false,
+                lookMeasure = pressMeasure,
+            ),
+        )
+
+        // Default STANDARD dialog with maxWidth = 540.dp still clamps to Press's 520.dp reading measure.
+        assertEquals(
+            520.dp,
+            resolveThemedDialogBaseMaxWidth(
+                adaptiveDialogSpec = standardSpec,
+                maxWidth = 540.dp,
+                applyReadingMeasure = null,
+                lookMeasure = pressMeasure,
+            ),
+        )
+    }
 }

@@ -57,10 +57,13 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocalAdaptiveDialogSpec
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -269,6 +272,7 @@ fun LocalTexturePickerSheet(
             }
         },
         canDismiss = !isImporting,
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         compactBodyHeaderReserve = 160.dp,
         scrollableBody = false,
         dismissButton = {
@@ -289,6 +293,9 @@ fun LocalTexturePickerSheet(
         val contentCs = MaterialTheme.colorScheme
         val density = LocalLinkpointLook.current.densityTokens
         val hostUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+        val adaptiveTwoColumn = LocalAdaptiveDialogSpec.current.twoColumn
+        val controlsScrollState = rememberScrollState()
+        val stackedScrollState = rememberScrollState()
         BoxWithConstraints(
             modifier = if (hostUnifiedScroll) {
                 Modifier.fillMaxWidth()
@@ -300,31 +307,49 @@ fun LocalTexturePickerSheet(
         ) {
             val availableMaxHeight = maxHeight
             val useUnifiedScroll = !hostUnifiedScroll && constraints.hasBoundedHeight && availableMaxHeight < COMPACT_HEIGHT_MIN_DP.dp
-            val containerModifier = if (useUnifiedScroll) {
-                Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-            } else {
-                Modifier.fillMaxWidth()
-            }
-            Column(
-                modifier = containerModifier.testTag("local_texture_picker_sheet"),
+            val twoColumn = adaptiveTwoColumn && !hostUnifiedScroll && !useUnifiedScroll
+            MovableTwoPaneContainer(
+                useTwoPane = twoColumn,
+                layoutKey = Triple(twoColumn, hostUnifiedScroll, useUnifiedScroll),
+                modifier = Modifier.testTag("local_texture_picker_sheet"),
+                twoPaneModifier = Modifier.fillMaxWidth(),
+                stackedModifier = if (useUnifiedScroll) {
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(stackedScrollState)
+                } else {
+                    Modifier.fillMaxWidth()
+                },
+                primaryTwoPaneModifier = {
+                    Modifier
+                        .weight(0.85f)
+                        .verticalScroll(controlsScrollState)
+                },
+                secondaryTwoPaneModifier = {
+                    Modifier.weight(1.15f)
+                },
+                primaryStackedModifier = { Modifier.fillMaxWidth() },
+                secondaryStackedModifier = {
+                    if (useUnifiedScroll || hostUnifiedScroll) {
+                        Modifier.fillMaxWidth()
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                    }
+                },
+                horizontalArrangement = Arrangement.spacedBy(density.sectionSpacing),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                Text(
-                    text = stringResource(BuildStudioR.string.world_build_studio_local_texture_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = contentCs.onSurfaceVariant,
-                )
-
-                ThemedFlowActionRow(
-                    horizontalSpacing = density.listSpacing,
-                    verticalSpacing = 6.dp,
-                ) {
-                    ThemedButton(
-                        enabled = !isImporting,
-                        onClick = {
-                            if (isImporting) return@ThemedButton
+                primaryContent = { paneModifier ->
+                    LocalTexturePickerControlsPane(
+                        modifier = paneModifier,
+                        isImporting = isImporting,
+                        cameraCaptureFocusRequester = cameraCaptureFocusRequester,
+                        statusError = statusError,
+                        statusNotice = statusNotice,
+                        pendingRemoval = pendingRemoval,
+                        onPickPhoto = {
+                            if (isImporting) return@LocalTexturePickerControlsPane
                             statusNotice = null
                             val _ = photoPicker.safeLaunch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
@@ -332,18 +357,8 @@ fun LocalTexturePickerSheet(
                                 statusError = ctx.getString(ViewerResourceBridge.stringResByName("picker_photo_unavailable", "No photo picker app is available on this device."))
                             }
                         },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("local_texture_pick_photo_btn"),
-                    ) {
-                        Icon(LinkpointIcons.Media.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                        Text(stringResource(BuildStudioR.string.world_build_studio_local_texture_pick_photo))
-                    }
-                    ThemedButton(
-                        enabled = !isImporting,
-                        onClick = {
-                            if (isImporting) return@ThemedButton
+                        onCaptureCamera = {
+                            if (isImporting) return@LocalTexturePickerControlsPane
                             statusError = null
                             statusNotice = null
                             if (!hasCameraHardware(ctx)) {
@@ -352,156 +367,89 @@ fun LocalTexturePickerSheet(
                                 cameraPermissionRequester.request()
                             }
                         },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .focusRequester(cameraCaptureFocusRequester)
-                            .testTag("local_texture_capture_camera_btn"),
-                    ) {
-                        Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                        Text(stringResource(BuildStudioR.string.world_build_studio_local_texture_capture_camera))
-                    }
-                    ThemedButton(
-                        enabled = !isImporting,
-                        onClick = {
-                            if (isImporting) return@ThemedButton
+                        onOpenSketchpad = {
+                            if (isImporting) return@LocalTexturePickerControlsPane
                             statusError = null
                             statusNotice = null
                             sketchpadInitialEntryId = null
                             showSketchpadDialog = true
                         },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("local_texture_sketchpad_btn"),
-                    ) {
-                        Icon(LinkpointIcons.Action.Brush, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                        Text(stringResource(BuildStudioR.string.world_build_studio_local_texture_sketchpad))
-                    }
-                }
-
-                if (isImporting) {
-                    LinkpointLoadingState(
-                        layout = LinkpointLoadingLayout.Inline,
-                        label = stringResource(BuildStudioR.string.world_build_studio_local_texture_importing),
-                        modifier = Modifier.fillMaxWidth().testTag("local_texture_import_progress"),
+                        onUndoPendingRemoval = { undoPendingRemoval() },
                     )
-                }
-
-                statusError?.let { err ->
-                    Text(
-                        text = err,
-                        color = contentCs.error,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier
-                            .linkpointAssertiveAlert()
-                            .testTag("local_texture_picker_error"),
-                    )
-                }
-
-                statusNotice?.let { notice ->
-                    Text(
-                        text = notice,
-                        color = contentCs.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier
-                            .linkpointPoliteStatus()
-                            .testTag("local_texture_picker_status"),
-                    )
-                }
-
-                pendingRemoval?.let { removedEntry ->
-                    ThemedInlineStatusBanner(
-                        message = stringResource(
-                            BuildStudioR.string.world_build_studio_local_texture_removed_pending,
-                            removedEntry.displayName,
-                        ),
-                        tone = StatusBadgeTone.NEUTRAL,
-                        icon = null,
-                        liveRegionMode = null,
-                        modifier = Modifier.testTag("local_texture_undo_banner"),
-                        trailingAction = {
-                            ThemedButton(
-                                onClick = { undoPendingRemoval() },
-                                variant = ThemedButtonVariant.TEXT,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("local_texture_undo_btn"),
-                            ) {
-                                Text(text = stringResource(BuildStudioR.string.world_build_studio_local_texture_undo))
-                            }
-                        },
-                    )
-                }
-
-                if (visibleEntries.isEmpty()) {
-                    Text(
-                        text = stringResource(BuildStudioR.string.world_build_studio_local_texture_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = contentCs.onSurfaceVariant,
-                        modifier = Modifier
-                            .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
-                            .linkpointPoliteStatus()
-                            .testTag("local_texture_picker_empty"),
-                    )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(
-                                if (useUnifiedScroll || hostUnifiedScroll) {
-                                    Modifier
-                                } else {
-                                    Modifier.weight(1f, fill = false)
-                                },
-                            )
-                            .viewportBoundedHeightIn(
-                                availableMaxHeight = availableMaxHeight,
-                                maxHeight = 380.dp,
-                            ),
+                },
+                secondaryContent = { paneModifier ->
+                    Column(
+                        modifier = paneModifier.testTag("local_texture_picker_previews_pane"),
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
-                        items(visibleEntries.reversed(), key = { it.id }) { entry ->
-                            LocalTextureEntryRow(
-                                entry = entry,
-                                textureStore = textureStore,
-                                onApply = {
-                                    applyAndMaybeDismiss(entry)
-                                },
-                                onEditSketch = if (dependencies.sketchpadSupport != null) {
-                                    {
-                                        statusError = null
-                                        statusNotice = null
-                                        sketchpadInitialEntryId = entry.id
-                                        showSketchpadDialog = true
-                                    }
-                                } else {
-                                    null
-                                },
-                                onUpload = if (onPromoteToUpload != null) {
-                                    {
-                                        flushPendingRemoval()
-                                        onDismiss()
-                                        onPromoteToUpload(entry.id)
-                                    }
-                                } else {
-                                    null
-                                },
-                                onRemove = {
-                                    scheduleRemoval(entry)
-                                    statusError = null
-                                    statusNotice = ctx.getString(
-                                        ViewerResourceBridge.stringResByName("world_build_studio_local_texture_removed_status", "Removed Local Texture \"%1\$s\"."),
-                                        entry.displayName,
-                                    )
-                                },
+                        if (visibleEntries.isEmpty()) {
+                            Text(
+                                text = stringResource(BuildStudioR.string.world_build_studio_local_texture_empty),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = contentCs.onSurfaceVariant,
+                                modifier = Modifier
+                                    .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
+                                    .linkpointPoliteStatus()
+                                    .testTag("local_texture_picker_empty"),
                             )
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(
+                                        if (twoColumn || useUnifiedScroll || hostUnifiedScroll) {
+                                            Modifier
+                                        } else {
+                                            Modifier.weight(1f, fill = false)
+                                        },
+                                    )
+                                    .viewportBoundedHeightIn(
+                                        availableMaxHeight = availableMaxHeight,
+                                        maxHeight = if (twoColumn) 520.dp else 380.dp,
+                                    ),
+                                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                            ) {
+                                items(visibleEntries.reversed(), key = { it.id }) { entry ->
+                                    LocalTextureEntryRow(
+                                        entry = entry,
+                                        textureStore = textureStore,
+                                        onApply = {
+                                            applyAndMaybeDismiss(entry)
+                                        },
+                                        onEditSketch = if (dependencies.sketchpadSupport != null) {
+                                            {
+                                                statusError = null
+                                                statusNotice = null
+                                                sketchpadInitialEntryId = entry.id
+                                                showSketchpadDialog = true
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                        onUpload = if (onPromoteToUpload != null) {
+                                            {
+                                                flushPendingRemoval()
+                                                onDismiss()
+                                                onPromoteToUpload(entry.id)
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                        onRemove = {
+                                            scheduleRemoval(entry)
+                                            statusError = null
+                                            statusNotice = ctx.getString(
+                                                ViewerResourceBridge.stringResByName("world_build_studio_local_texture_removed_status", "Removed Local Texture \"%1\$s\"."),
+                                                entry.displayName,
+                                            )
+                                        },
+                                    )
+                                }
+                            }
                         }
                     }
-                }
-            }
+                },
+            )
         }
     }
 
@@ -579,6 +527,129 @@ fun LocalTexturePickerSheet(
             onEvictLocalTextureIds = sketchpadSupport.onEvictLocalTextureIds,
             hotReloadLocalTexture = sketchpadSupport.onHotReloadLocalTexture,
         )
+    }
+}
+
+@Composable
+private fun LocalTexturePickerControlsPane(
+    modifier: Modifier,
+    isImporting: Boolean,
+    cameraCaptureFocusRequester: FocusRequester,
+    statusError: String?,
+    statusNotice: String?,
+    pendingRemoval: LocalTextureEntry?,
+    onPickPhoto: () -> Unit,
+    onCaptureCamera: () -> Unit,
+    onOpenSketchpad: () -> Unit,
+    onUndoPendingRemoval: () -> Unit,
+) {
+    val contentCs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    Column(
+        modifier = modifier.testTag("local_texture_picker_controls_pane"),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+    ) {
+        Text(
+            text = stringResource(BuildStudioR.string.world_build_studio_local_texture_subtitle),
+            style = MaterialTheme.typography.bodySmall,
+            color = contentCs.onSurfaceVariant,
+        )
+
+        ThemedFlowActionRow(
+            horizontalSpacing = density.listSpacing,
+            verticalSpacing = 6.dp,
+        ) {
+            ThemedButton(
+                enabled = !isImporting,
+                onClick = onPickPhoto,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("local_texture_pick_photo_btn"),
+            ) {
+                Icon(LinkpointIcons.Media.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                Text(stringResource(BuildStudioR.string.world_build_studio_local_texture_pick_photo))
+            }
+            ThemedButton(
+                enabled = !isImporting,
+                onClick = onCaptureCamera,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .focusRequester(cameraCaptureFocusRequester)
+                    .testTag("local_texture_capture_camera_btn"),
+            ) {
+                Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                Text(stringResource(BuildStudioR.string.world_build_studio_local_texture_capture_camera))
+            }
+            ThemedButton(
+                enabled = !isImporting,
+                onClick = onOpenSketchpad,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("local_texture_sketchpad_btn"),
+            ) {
+                Icon(LinkpointIcons.Action.Brush, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                Text(stringResource(BuildStudioR.string.world_build_studio_local_texture_sketchpad))
+            }
+        }
+
+        if (isImporting) {
+            LinkpointLoadingState(
+                layout = LinkpointLoadingLayout.Inline,
+                label = stringResource(BuildStudioR.string.world_build_studio_local_texture_importing),
+                modifier = Modifier.fillMaxWidth().testTag("local_texture_import_progress"),
+            )
+        }
+
+        statusError?.let { err ->
+            Text(
+                text = err,
+                color = contentCs.error,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier
+                    .linkpointAssertiveAlert()
+                    .testTag("local_texture_picker_error"),
+            )
+        }
+
+        statusNotice?.let { notice ->
+            Text(
+                text = notice,
+                color = contentCs.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier
+                    .linkpointPoliteStatus()
+                    .testTag("local_texture_picker_status"),
+            )
+        }
+
+        pendingRemoval?.let { removedEntry ->
+            ThemedInlineStatusBanner(
+                message = stringResource(
+                    BuildStudioR.string.world_build_studio_local_texture_removed_pending,
+                    removedEntry.displayName,
+                ),
+                tone = StatusBadgeTone.NEUTRAL,
+                icon = null,
+                liveRegionMode = null,
+                modifier = Modifier.testTag("local_texture_undo_banner"),
+                trailingAction = {
+                    ThemedButton(
+                        onClick = onUndoPendingRemoval,
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("local_texture_undo_btn"),
+                    ) {
+                        Text(text = stringResource(BuildStudioR.string.world_build_studio_local_texture_undo))
+                    }
+                },
+            )
+        }
     }
 }
 

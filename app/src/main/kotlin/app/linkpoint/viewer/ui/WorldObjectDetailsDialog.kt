@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,7 +39,11 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
+import app.linkpoint.viewer.ui.components.LocalAdaptiveDialogSpec
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -419,7 +425,10 @@ fun ObjectDetailsDialog(
     ThemedDialog(
         title = displayName,
         onDismissRequest = onDismiss,
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+        scrollableBody = false,
         enableReaderTypographyToggle = true,
+        modifier = Modifier.testTag("world_object_details_dialog"),
         confirmButton = {
             ThemedButton(
                 onClick = onDismiss,
@@ -428,203 +437,248 @@ fun ObjectDetailsDialog(
             ) { Text(stringResource(R.string.world_build_studio_close)) }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-            val dialogLinksetParts = rememberLinksetInspectorParts(
-                session = session,
-                liveObj = liveObj,
-                isAvatar = hit.isAvatar,
-                propsMap = propsMap,
-                knownNames = knownNames,
-                knownGroupNames = knownGroupNames,
-                unnamedLabel = unnamedObjectLabel,
-            )
-            val dialogLinksetPropsLoader = rememberLinksetPartsPropertyLoader(
-                session = session,
-                isConnected = isConnected,
-                objectKey = obj.localId to targetId,
-            )
-            ObjectDetailsSummary(
-                hit = hit,
-                props = props,
-                ownerName = ownerName,
-                creatorName = creatorName,
-                mediaFace = dialogMediaFace,
-                mediaImpl = dialogMediaImpl,
-                costState = dialogCostState,
-                onRefreshCost = ::refreshDialogCost,
-                linksetParts = dialogLinksetParts,
-                onOpenProfile = { id, name -> host.openProfile(id, name) },
-                onRequestLinksetPartProperties = dialogLinksetPropsLoader,
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                val detailsContext = LocalContext.current
-                val rlvaLockedState = stringResource(R.string.world_rlva_locked_state)
-                val dialogTouchNotice = rlvaTouchBlockedNotice(touchReach)
-                val dialogTouchBlockedMaxMsg = dialogTouchNotice.maxDistanceMeters?.let { limit ->
-                    stringResource(dialogTouchNotice.resId, LocaleFormatters.formatMeters(limit))
-                } ?: stringResource(dialogTouchNotice.resId)
-                val dialogSitNotice = rlvaSitBlockedNotice(maxSitDist)
-                val dialogSitBlockedMaxMsg = dialogSitNotice.maxDistanceMeters?.let { limit ->
-                    stringResource(dialogSitNotice.resId, LocaleFormatters.formatMeters(limit))
-                } ?: stringResource(dialogSitNotice.resId)
-                ThemedButton(
-                    enabled = !touchBlockedByRlva,
-                    onClick = {
-                        if (touchBlockedByRlva) {
-                            feedback = dialogTouchBlockedMaxMsg
-                        } else if (runConnectedSessionAction(session, disconnectedMsg, { feedback = it }) {
-                                val _ = session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st, hit.normal, hit.binormal)
-                            }
-                        ) {
-                            feedback = detailsContext.getString(R.string.world_action_status_touched_object, displayName)
-                        }
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .semantics {
-                            if (touchBlockedByRlva) {
-                                stateDescription = rlvaLockedState
-                            }
-                        }
-                        .testTag("object_dialog_touch"),
+        val density = LocalLinkpointLook.current.densityTokens
+        val twoColumn = LocalAdaptiveDialogSpec.current.twoColumn
+        val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+        val summaryScrollState = rememberScrollState()
+        val actionsScrollState = rememberScrollState()
+        val singleColumnScrollState = rememberScrollState()
+        val dialogLinksetParts = rememberLinksetInspectorParts(
+            session = session,
+            liveObj = liveObj,
+            isAvatar = hit.isAvatar,
+            propsMap = propsMap,
+            knownNames = knownNames,
+            knownGroupNames = knownGroupNames,
+            unnamedLabel = unnamedObjectLabel,
+        )
+        val dialogLinksetPropsLoader = rememberLinksetPartsPropertyLoader(
+            session = session,
+            isConnected = isConnected,
+            objectKey = obj.localId to targetId,
+        )
+        MovableTwoPaneContainer(
+            useTwoPane = twoColumn,
+            layoutKey = Pair(twoColumn, isUnifiedScroll),
+            twoPaneModifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false),
+            stackedModifier = if (isUnifiedScroll) {
+                Modifier.fillMaxWidth()
+            } else {
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(singleColumnScrollState)
+            },
+            primaryTwoPaneModifier = {
+                Modifier
+                    .weight(1.35f)
+                    .verticalScroll(summaryScrollState)
+            },
+            secondaryTwoPaneModifier = {
+                Modifier
+                    .weight(0.65f)
+                    .verticalScroll(actionsScrollState)
+            },
+            horizontalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            primaryContent = { paneModifier ->
+                Column(
+                    modifier = paneModifier.testTag("object_dialog_summary_pane"),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
-                    Text(
-                        props?.touchName?.takeIf { it.isNotBlank() }
-                            ?: stringResource(R.string.world_area_search_action_touch),
+                    ObjectDetailsSummary(
+                        hit = hit,
+                        props = props,
+                        ownerName = ownerName,
+                        creatorName = creatorName,
+                        mediaFace = dialogMediaFace,
+                        mediaImpl = dialogMediaImpl,
+                        costState = dialogCostState,
+                        onRefreshCost = ::refreshDialogCost,
+                        linksetParts = dialogLinksetParts,
+                        onOpenProfile = { id, name -> host.openProfile(id, name) },
+                        onRequestLinksetPartProperties = dialogLinksetPropsLoader,
                     )
                 }
-
-                val dialogStandBlockedMsg = stringResource(R.string.world_action_stand_blocked_rlva)
-                if (isSeated) {
-                    ThemedButton(
-                        enabled = !unsitBlockedByRlva,
-                        onClick = {
-                            var ok = false
-                            if (runConnectedSessionAction(session, disconnectedMsg, { feedback = it }) {
-                                    ok = session.standUp()
-                                }
-                            ) {
-                                feedback = if (ok) dialogContext.getString(R.string.world_action_standing_up) else dialogStandBlockedMsg
-                            }
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .semantics {
-                                if (unsitBlockedByRlva) {
-                                    stateDescription = rlvaLockedState
-                                }
-                            }
-                            .testTag("object_dialog_stand"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) { Text(stringResource(R.string.world_world_action_stand)) }
-                }
-                if (targetId != null && canSitTarget) {
-                    ThemedButton(
-                        enabled = !sitBlockedByRlva,
-                        onClick = {
-                            if (sitBlockedByRlva) {
-                                feedback = when {
-                                    sitTooFarByRlva -> dialogSitBlockedMaxMsg
-                                    sitBlockedByUnsitRlva -> dialogStandBlockedMsg
-                                    else -> dialogContext.getString(R.string.world_action_sit_blocked_rlva)
-                                }
-                            } else {
-                                var ok = false
-                                if (runConnectedSessionAction(session, disconnectedMsg, { feedback = it }) {
-                                        val sitOffset = WorldPicker.localSitOffset(hit, session.scene)
-                                        ok = session.sitOn(targetId, sitOffset)
+            },
+            secondaryContent = { paneModifier ->
+                Column(
+                    modifier = paneModifier.testTag("object_dialog_actions_pane"),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        val detailsContext = LocalContext.current
+                        val rlvaLockedState = stringResource(R.string.world_rlva_locked_state)
+                        val dialogTouchNotice = rlvaTouchBlockedNotice(touchReach)
+                        val dialogTouchBlockedMaxMsg = dialogTouchNotice.maxDistanceMeters?.let { limit ->
+                            stringResource(dialogTouchNotice.resId, LocaleFormatters.formatMeters(limit))
+                        } ?: stringResource(dialogTouchNotice.resId)
+                        val dialogSitNotice = rlvaSitBlockedNotice(maxSitDist)
+                        val dialogSitBlockedMaxMsg = dialogSitNotice.maxDistanceMeters?.let { limit ->
+                            stringResource(dialogSitNotice.resId, LocaleFormatters.formatMeters(limit))
+                        } ?: stringResource(dialogSitNotice.resId)
+                        ThemedButton(
+                            enabled = !touchBlockedByRlva,
+                            onClick = {
+                                if (touchBlockedByRlva) {
+                                    feedback = dialogTouchBlockedMaxMsg
+                                } else if (runConnectedSessionAction(session, disconnectedMsg, { feedback = it }) {
+                                        val _ = session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st, hit.normal, hit.binormal)
                                     }
                                 ) {
-                                    feedback = if (ok) dialogContext.getString(R.string.world_action_sitting_on, displayName) else dialogContext.getString(R.string.world_action_sit_blocked_rlva)
+                                    feedback = detailsContext.getString(R.string.world_action_status_touched_object, displayName)
                                 }
-                            }
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .semantics {
-                                if (sitBlockedByRlva) {
-                                    stateDescription = rlvaLockedState
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .semantics {
+                                    if (touchBlockedByRlva) {
+                                        stateDescription = rlvaLockedState
+                                    }
                                 }
-                            }
-                            .testTag("object_dialog_sit"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) { Text(props?.sitName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_world_sit)) }
-                }
+                                .testTag("object_dialog_touch"),
+                        ) {
+                            Text(
+                                props?.touchName?.takeIf { it.isNotBlank() }
+                                    ?: stringResource(R.string.world_area_search_action_touch),
+                            )
+                        }
 
-                if (buyProps != null) {
-                    ThemedButton(
-                        enabled = commerceRlva.canBuy,
-                        onClick = { if (commerceRlva.canBuy) showBuySheet = true },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .semantics {
-                                if (commerceRlva.buyBlockedByRlva) {
-                                    stateDescription = commerceRlva.buyBlockedMessage ?: rlvaLockedState
-                                }
-                            }
-                            .testTag("object_dialog_buy"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) { Text(stringResource(R.string.world_action_buy_linden, buyProps.salePrice)) }
-                    WorldActionPinWishlistDialogButton(
-                        host,
-                        displayName,
-                        creatorName.takeUnless { it == "—" } ?: ownerName.takeUnless { it == "—" }.orEmpty(),
-                        buyProps.salePrice,
-                        hit.worldPoint.x,
-                        hit.worldPoint.y,
-                        hit.worldPoint.z,
-                        targetId?.toString(),
-                    ) { feedback = it }
-                }
+                        val dialogStandBlockedMsg = stringResource(R.string.world_action_stand_blocked_rlva)
+                        if (isSeated) {
+                            ThemedButton(
+                                enabled = !unsitBlockedByRlva,
+                                onClick = {
+                                    var ok = false
+                                    if (runConnectedSessionAction(session, disconnectedMsg, { feedback = it }) {
+                                            ok = session.standUp()
+                                        }
+                                    ) {
+                                        feedback = if (ok) dialogContext.getString(R.string.world_action_standing_up) else dialogStandBlockedMsg
+                                    }
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .semantics {
+                                        if (unsitBlockedByRlva) {
+                                            stateDescription = rlvaLockedState
+                                        }
+                                    }
+                                    .testTag("object_dialog_stand"),
+                                variant = ThemedButtonVariant.OUTLINED,
+                            ) { Text(stringResource(R.string.world_world_action_stand)) }
+                        }
+                        if (targetId != null && canSitTarget) {
+                            ThemedButton(
+                                enabled = !sitBlockedByRlva,
+                                onClick = {
+                                    if (sitBlockedByRlva) {
+                                        feedback = when {
+                                            sitTooFarByRlva -> dialogSitBlockedMaxMsg
+                                            sitBlockedByUnsitRlva -> dialogStandBlockedMsg
+                                            else -> dialogContext.getString(R.string.world_action_sit_blocked_rlva)
+                                        }
+                                    } else {
+                                        var ok = false
+                                        if (runConnectedSessionAction(session, disconnectedMsg, { feedback = it }) {
+                                                val sitOffset = WorldPicker.localSitOffset(hit, session.scene)
+                                                ok = session.sitOn(targetId, sitOffset)
+                                            }
+                                        ) {
+                                            feedback = if (ok) dialogContext.getString(R.string.world_action_sitting_on, displayName) else dialogContext.getString(R.string.world_action_sit_blocked_rlva)
+                                        }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .semantics {
+                                        if (sitBlockedByRlva) {
+                                            stateDescription = rlvaLockedState
+                                        }
+                                    }
+                                    .testTag("object_dialog_sit"),
+                                variant = ThemedButtonVariant.OUTLINED,
+                            ) { Text(props?.sitName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_world_sit)) }
+                        }
 
-                if (targetId != null) {
-                    ThemedButton(
-                        enabled = commerceRlva.canPay,
-                        onClick = {
-                            if (commerceRlva.canPay) {
-                                host.openPaymentModal(
-                                    PaymentTarget.InWorldObject(
-                                        id = targetId,
-                                        name = displayName,
-                                        localId = obj.localId,
-                                        ownerId = ownerId?.takeIf { it != UUID(0, 0) } ?: obj.ownerId,
-                                    ),
-                                )
-                            }
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .semantics {
-                                if (commerceRlva.payBlockedByRlva) {
-                                    stateDescription = commerceRlva.payBlockedMessage ?: rlvaLockedState
-                                }
-                            }
-                            .testTag("object_dialog_pay"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) { Text(stringResource(R.string.social_people_pay_l)) }
-                }
+                        if (buyProps != null) {
+                            ThemedButton(
+                                enabled = commerceRlva.canBuy,
+                                onClick = { if (commerceRlva.canBuy) showBuySheet = true },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .semantics {
+                                        if (commerceRlva.buyBlockedByRlva) {
+                                            stateDescription = commerceRlva.buyBlockedMessage ?: rlvaLockedState
+                                        }
+                                    }
+                                    .testTag("object_dialog_buy"),
+                                variant = ThemedButtonVariant.OUTLINED,
+                            ) { Text(stringResource(R.string.world_action_buy_linden, buyProps.salePrice)) }
+                            WorldActionPinWishlistDialogButton(
+                                host,
+                                displayName,
+                                creatorName.takeUnless { it == "—" } ?: ownerName.takeUnless { it == "—" }.orEmpty(),
+                                buyProps.salePrice,
+                                hit.worldPoint.x,
+                                hit.worldPoint.y,
+                                hit.worldPoint.z,
+                                targetId?.toString(),
+                            ) { feedback = it }
+                        }
 
-                ThemedButton(
-                    onClick = {
-                        host.setActiveBeacon(WorldBeacon(displayName, hit.worldPoint, obj.localId))
-                        feedback = detailsContext.getString(R.string.world_action_status_beacon_set)
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_beacon"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) { Text(stringResource(R.string.world_world_action_beacon)) }
-            }
-            feedback?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.linkpointPoliteStatus(),
-                )
-            }
-        }
+                        if (targetId != null) {
+                            ThemedButton(
+                                enabled = commerceRlva.canPay,
+                                onClick = {
+                                    if (commerceRlva.canPay) {
+                                        host.openPaymentModal(
+                                            PaymentTarget.InWorldObject(
+                                                id = targetId,
+                                                name = displayName,
+                                                localId = obj.localId,
+                                                ownerId = ownerId?.takeIf { it != UUID(0, 0) } ?: obj.ownerId,
+                                            ),
+                                        )
+                                    }
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .semantics {
+                                        if (commerceRlva.payBlockedByRlva) {
+                                            stateDescription = commerceRlva.payBlockedMessage ?: rlvaLockedState
+                                        }
+                                    }
+                                    .testTag("object_dialog_pay"),
+                                variant = ThemedButtonVariant.OUTLINED,
+                            ) { Text(stringResource(R.string.social_people_pay_l)) }
+                        }
+
+                        ThemedButton(
+                            onClick = {
+                                host.setActiveBeacon(WorldBeacon(displayName, hit.worldPoint, obj.localId))
+                                feedback = detailsContext.getString(R.string.world_action_status_beacon_set)
+                            },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_beacon"),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) { Text(stringResource(R.string.world_world_action_beacon)) }
+                    }
+                    feedback?.let {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.linkpointPoliteStatus(),
+                        )
+                    }
+                }
+            },
+        )
     }
 
     if (showBuySheet && buyProps != null && commerceRlva.canBuy) {
