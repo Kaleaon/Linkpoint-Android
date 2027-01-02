@@ -19,7 +19,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -74,7 +73,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
-import app.linkpoint.viewer.ui.components.pipBoyTelemetryColors
+import app.linkpoint.viewer.ui.components.rememberPipBoyTelemetryColors
 import app.linkpoint.viewer.ui.components.resolveCyberpunkFpsRatio
 import app.linkpoint.viewer.ui.components.resolvePipBoyFpsGaugeSegments
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
@@ -262,17 +261,15 @@ fun WorldPerformanceMonitorOverlay(
     } else {
         null
     }
-    val pipBoyColors = remember(isPipBoy, cs, fpsColor, look.viewportOverlaySurface, look.highContrast) {
-        if (isPipBoy) {
-            pipBoyTelemetryColors(
-                colorScheme = cs,
-                accentColor = fpsColor,
-                surfaceBackground = look.viewportOverlaySurface,
-                highContrast = look.highContrast,
-            )
-        } else {
-            null
-        }
+    val pipBoyColors = if (isPipBoy) {
+        rememberPipBoyTelemetryColors(
+            colorScheme = cs,
+            accentColor = fpsColor,
+            surfaceBackground = look.viewportOverlaySurface,
+            look = look,
+        )
+    } else {
+        null
     }
     val cyberpunkColors = if (isCyberpunk) {
         cyberpunkTacticalColors(

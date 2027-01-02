@@ -70,12 +70,12 @@ import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
+import app.linkpoint.viewer.theme.rememberEffectiveHighContrast
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.CyberpunkTelemetryHeaderRule
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -100,7 +100,8 @@ import app.linkpoint.viewer.ui.components.pipBoyTacticalPanelFrame
 import app.linkpoint.viewer.ui.components.rememberChromeArtDecoMetallicStyle
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
-import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
+import app.linkpoint.viewer.ui.components.rememberPipBoyBracketStrokeWidth
+import app.linkpoint.viewer.ui.components.rememberPipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedInteractiveState
@@ -222,7 +223,7 @@ fun WorldTouchCockpit(
     val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
     val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
     val isArtDeco = pack.navChrome == NavChrome.LEFT_RAIL
-    val effectiveHighContrast = LocalHighContrastEnabled.current || look.highContrast
+    val effectiveHighContrast = rememberEffectiveHighContrast(look)
     val stargateColors = if (isStargate) {
         stargateTacticalColors(
             colorScheme = cs,
@@ -234,10 +235,11 @@ fun WorldTouchCockpit(
         null
     }
     val pipBoyAccent = if (isPipBoy) {
-        resolvePipBoyTacticalAccentColor(
+        rememberPipBoyTacticalAccentColor(
             accentColor = cs.primary,
             surfaceBackground = cs.background,
-            highContrast = look.highContrast,
+            look = look,
+            highContrast = effectiveHighContrast,
         )
     } else {
         null
@@ -1005,15 +1007,22 @@ private fun TouchCockpitHeader(
     val isPipBoy = pack.navChrome == NavChrome.PIP_BOY
     val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
     val isArtDeco = pack.navChrome == NavChrome.LEFT_RAIL
+    val pipBoyEffectiveHighContrast = rememberEffectiveHighContrast(look)
     val pipBoyAccent = if (isPipBoy) {
-        resolvePipBoyTacticalAccentColor(
+        rememberPipBoyTacticalAccentColor(
             accentColor = cs.primary,
             surfaceBackground = look.viewportOverlaySurface,
-            highContrast = look.highContrast,
+            look = look,
+            highContrast = pipBoyEffectiveHighContrast,
         )
     } else {
         null
     }
+    val pipBoyBracketStrokeWidth = rememberPipBoyBracketStrokeWidth(
+        baseWidth = 1.5.dp,
+        look = look,
+        highContrast = pipBoyEffectiveHighContrast,
+    )
     val cyberpunkColors = if (isCyberpunk) {
         cyberpunkTacticalColors(
             colorScheme = cs,
@@ -1053,7 +1062,7 @@ private fun TouchCockpitHeader(
                         enabled = true,
                         color = pipBoyAccent,
                         armLength = 8.dp,
-                        strokeWidth = 1.5.dp,
+                        strokeWidth = pipBoyBracketStrokeWidth,
                     )
 
                     cyberpunkColors != null -> Modifier.cyberpunkTacticalFrame(
