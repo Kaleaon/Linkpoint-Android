@@ -59,13 +59,17 @@ CANONICAL_BUILD_CACHE_WRITERS = {
         "app-debug",
         ["app-debug-", "lib-debug-", "app-build-", "core-"],
     ),
+    "app-compile-release": (
+        "app-release",
+        ["app-release-", "app-build-", "app-debug-", "lib-debug-", "core-"],
+    ),
     "app-benchmark-dex-check": (
         "app-build",
         ["app-build-", "app-debug-", "lib-debug-", "core-"],
     ),
     "app-build": (
         "app-build",
-        ["app-build-", "app-debug-", "lib-debug-", "core-"],
+        ["app-build-", "app-release-", "app-debug-", "lib-debug-", "core-"],
     ),
     "wear-test-and-lint": (
         "wear-test",
@@ -111,12 +115,12 @@ EXPECTED_BUILD_CACHE_SPECS = {
         ["lib-debug-", "app-debug-", "app-build-", "core-"],
     ),
     "app-lint-release": (
-        "app-build",
-        ["app-build-", "app-debug-", "lib-debug-", "core-"],
+        "app-release",
+        ["app-release-", "app-build-", "app-debug-", "lib-debug-", "core-"],
     ),
     "lib-lint-release": (
-        "app-build",
-        ["app-build-", "app-debug-", "lib-debug-", "core-"],
+        "app-release",
+        ["app-release-", "app-build-", "app-debug-", "lib-debug-", "core-"],
     ),
     "app-instrumentation": (
         "app-debug",
@@ -193,6 +197,7 @@ EXPECTED_CONFIG_CACHE_SAVE_GATES = {
     "android-spotless": "steps.android-spotless.outputs.save_config_cache == 'true'",
     "lib-compile-debug": "steps.lib-compile-debug.outputs.save_config_cache == 'true'",
     "app-compile-debug": "steps.app-compile-debug.outputs.save_config_cache == 'true'",
+    "app-compile-release": "steps.app-compile-release.outputs.save_config_cache == 'true'",
     "app-checks": "steps.app-checks.outputs.save_config_cache == 'true'",
     "lib-unit-tests": "steps.lib-unit-tests.outputs.save_config_cache == 'true'",
     "app-benchmark-dex-check": "steps.app-benchmark-dex-check.outputs.save_config_cache == 'true'",
@@ -1851,7 +1856,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         downstream_jobs = [
             job_id for job_id in self._jobs if job_id not in {"detect-changes", "verify-gate"}
         ]
-        self.assertEqual(len(downstream_jobs), 20)
+        self.assertEqual(len(downstream_jobs), 21)
         for job_id in downstream_jobs:
             job = self._jobs[job_id]
             needs = job.get("needs", [])
@@ -2479,17 +2484,49 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertIn("--no-daemon", lib_lint_run)
         self.assertIn("--stacktrace", lib_lint_run)
 
+        compile_release_job = self._jobs["app-compile-release"]
+        self.assertEqual(compile_release_job.get("needs"), ["detect-changes"])
+        self.assertEqual(
+            compile_release_job.get("if"),
+            "github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true'",
+        )
+        compile_release_steps = compile_release_job["steps"]
+        compile_release_uses = [str(s.get("uses") or "") for s in compile_release_steps if isinstance(s, dict)]
+        self.assertNotIn("./.github/actions/setup-filament-matc", compile_release_uses)
+        self.assertNotIn("./.github/actions/setup-ccache", compile_release_uses)
+        compile_release_by_id = {
+            s.get("id"): (idx, s)
+            for idx, s in enumerate(compile_release_steps)
+            if isinstance(s, dict) and s.get("id")
+        }
+        self.assertIn("app-compile-release", compile_release_by_id)
+        _, compile_release_step = compile_release_by_id["app-compile-release"]
+        compile_release_run = str(compile_release_step.get("run") or "")
+        for module in library_modules:
+            self.assertIn(f"{module}:compileReleaseKotlin", compile_release_run)
+        self.assertIn(":app:compileReleaseKotlin", compile_release_run)
+        self.assertIn("-Plinkpoint.enableSpotless=false", compile_release_run)
+        self.assertIn("-Plinkpoint.skipNativeBuild=true", compile_release_run)
+        self.assertIn("-Plinkpoint.skipFilamentMaterials=true", compile_release_run)
+        self.assertIn("-Plinkpoint.maxConcurrentKotlinCompileModules=2", compile_release_run)
+        self.assertIn("--dependency-verification=strict", compile_release_run)
+        self.assertIn("--build-cache", compile_release_run)
+        self.assertIn("--no-daemon", compile_release_run)
+        self.assertIn("--stacktrace", compile_release_run)
+
         lint_release_job = self._jobs["app-lint-release"]
         self.assertEqual(
             lint_release_job.get("needs"),
             [
                 "detect-changes",
+                "app-compile-release",
             ],
         )
         self.assertEqual(
             lint_release_job.get("if"),
             (
                 "${{ !cancelled() && needs.detect-changes.result == 'success' && "
+                "needs.app-compile-release.result == 'success' && "
                 "github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}"
             ),
         )
@@ -2757,6 +2794,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         ]
         for expected_job in (
             ("reusable-verify.yml", "app-compile-debug"),
+            ("reusable-verify.yml", "app-compile-release"),
             ("reusable-verify.yml", "app-checks"),
             ("reusable-verify.yml", "lib-unit-tests"),
             ("reusable-verify.yml", "app-benchmark-dex-check"),
@@ -2947,6 +2985,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             return arrays
 
         skip_materials_jobs = (
+            ("reusable-verify.yml", "app-compile-release", True),
             ("reusable-verify.yml", "app-checks", True),
             ("reusable-verify.yml", "lib-unit-tests", True),
             ("reusable-verify.yml", "app-benchmark-dex-check", True),
@@ -6872,6 +6911,7 @@ fi
             "android-spotless": "success",
             "lib-compile-debug": "success",
             "app-compile-debug": "success",
+            "app-compile-release": "success",
             "app-checks": "success",
             "lib-unit-tests": "success",
             "app-benchmark-dex-check": "success",
@@ -6931,7 +6971,17 @@ fi
                 "verify-gate must still run on non-cancelled failure",
             )
 
-        # 2b. Pull requests keep app-build (assemble_apks=False) and app-lint-release disabled.
+        # 2b. Pull requests keep app-compile-release, app-build (assemble_apks=False), and app-lint-release disabled.
+        self.assertFalse(
+            _eval_gh_bool_expr(
+                str(self._jobs["app-compile-release"]["if"]),
+                event_name="pull_request",
+                assemble_apks=False,
+                needs_results=all_success,
+                detect_outputs=all_true_outputs,
+            ),
+            "app-compile-release must stay disabled on pull_request",
+        )
         self.assertFalse(
             _eval_gh_bool_expr(
                 str(self._jobs["app-build"]["if"]),
@@ -7482,12 +7532,17 @@ fi
                 self.assertIn(expected_gate, job_if)
                 self.assertNotIn("repo-guardrails", needs)
                 self.assertNotIn("needs.repo-guardrails", job_if)
-        for job_id in ("app-lint-release", "lib-lint-release", "app-build"):
+        for job_id, expected_needs in (
+            ("app-compile-release", ["detect-changes"]),
+            ("app-lint-release", ["detect-changes", "app-compile-release"]),
+            ("lib-lint-release", ["detect-changes", "app-compile-release"]),
+            ("app-build", ["detect-changes"]),
+        ):
             with self.subTest(stage1b_release_job=job_id):
                 job = self._jobs[job_id]
                 needs = job.get("needs") or []
                 job_if = str(job.get("if") or "")
-                self.assertEqual(needs, ["detect-changes"])
+                self.assertEqual(needs, expected_needs)
                 self.assertNotIn("core-and-mockgrid", needs)
                 self.assertNotIn("repo-guardrails", needs)
                 self.assertNotIn("needs.repo-guardrails", job_if)
