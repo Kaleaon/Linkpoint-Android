@@ -745,6 +745,85 @@ class GlesPipelineHygieneTest {
     }
 
     @Test
+    fun skyColorPolicyAttenuatesSceneLightAcrossHorizonTwilightHandoff() {
+        val baseSample = RegionEnvironment(cycle = null, dayLength = 14400.0, dayOffset = 0.0).sample(0.0)
+        val lightDiffuse = doubleArrayOf(0.40, 0.50, 0.80)
+        val sunDiffuse = doubleArrayOf(1.0, 0.85, 0.60)
+
+        fun stateAtSunZ(sunZ: Double): SkyState = SkyState(
+            sunDirection = doubleArrayOf(1.0, 0.0, sunZ),
+            moonDirection = doubleArrayOf(0.0, 0.3, 0.95),
+            sunUp = sunZ >= 0.0,
+            moonUp = true,
+            lightDirection = if (sunZ >= 0.0) doubleArrayOf(1.0, 0.0, sunZ) else doubleArrayOf(0.0, 0.3, 0.95),
+            lightDiffuse = lightDiffuse,
+            sunMoonGlowFactor = 0.5,
+            sunDiffuse = sunDiffuse,
+            sunAmbient = baseSample.state.sunAmbient,
+            moonDiffuse = lightDiffuse,
+            moonAmbient = baseSample.state.moonAmbient,
+        )
+
+        // Exact horizon (sunDirection[2] == 0.0) fades directional sceneLightColor to zero
+        // while keeping sunColor derived from unattenuated sunDiffuse.
+        val horizonState = stateAtSunZ(0.0)
+        val horizonSample = EnvSample(baseSample.sky, baseSample.water, horizonState, estimated = false)
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f), GlesSkyColorPolicy.resolveSceneLightColor(horizonState), 1e-6f)
+        val horizonOffscreen = GlesSkyColorPolicy.resolve(horizonSample, directToneMap = false)
+        val horizonDirect = GlesSkyColorPolicy.resolve(horizonSample, directToneMap = true)
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f), horizonOffscreen.sceneLightColor, 1e-6f)
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f), horizonDirect.sceneLightColor, 1e-6f)
+        assertArrayEquals(floatArrayOf(1.0f, 0.85f, 0.60f), horizonOffscreen.sunColor, 1e-5f)
+        val expectedMappedSun = Env.toneMapSky(sunDiffuse)
+        assertArrayEquals(
+            floatArrayOf(
+                expectedMappedSun[0].toFloat(),
+                expectedMappedSun[1].toFloat(),
+                expectedMappedSun[2].toFloat(),
+            ),
+            horizonDirect.sunColor,
+            1e-5f,
+        )
+
+        // Mid-twilight (|sunDirection[2]| == 0.04, half of HORIZON_TWILIGHT_BAND = 0.08) scales by 0.5f.
+        for (midZ in listOf(0.04, -0.04)) {
+            val midState = stateAtSunZ(midZ)
+            val midSample = EnvSample(baseSample.sky, baseSample.water, midState, estimated = false)
+            val expectedFactor = Env.horizonLightHandoffIntensityFactor(midZ).toFloat()
+            assertEquals(0.5f, expectedFactor, 1e-6f)
+            val expectedScaled = floatArrayOf(
+                lightDiffuse[0].toFloat() * expectedFactor,
+                lightDiffuse[1].toFloat() * expectedFactor,
+                lightDiffuse[2].toFloat() * expectedFactor,
+            )
+            assertArrayEquals(expectedScaled, GlesSkyColorPolicy.resolveSceneLightColor(midState), 1e-6f)
+            assertArrayEquals(expectedScaled, GlesSkyColorPolicy.resolve(midSample, directToneMap = false).sceneLightColor, 1e-6f)
+            assertArrayEquals(expectedScaled, GlesSkyColorPolicy.resolve(midSample, directToneMap = true).sceneLightColor, 1e-6f)
+        }
+
+        // Full day and full night (|sunDirection[2]| >= 0.08) preserve lightDiffuse identically.
+        val expectedIdentity = floatArrayOf(
+            lightDiffuse[0].toFloat(),
+            lightDiffuse[1].toFloat(),
+            lightDiffuse[2].toFloat(),
+        )
+        for (outsideBandZ in listOf(0.08, 0.6, -0.08, -0.5)) {
+            val state = stateAtSunZ(outsideBandZ)
+            val sample = EnvSample(baseSample.sky, baseSample.water, state, estimated = false)
+            assertArrayEquals(expectedIdentity, GlesSkyColorPolicy.resolveSceneLightColor(state), 1e-6f)
+            assertArrayEquals(expectedIdentity, GlesSkyColorPolicy.resolve(sample, directToneMap = false).sceneLightColor, 1e-6f)
+        }
+
+        // Non-finite sunDirection[2] falls back to factor 1f (unattenuated finite lightDiffuse).
+        for (nonFiniteZ in listOf(Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY)) {
+            val nonFiniteState = stateAtSunZ(nonFiniteZ)
+            val resolved = GlesSkyColorPolicy.resolveSceneLightColor(nonFiniteState)
+            assertTrue(resolved.all { it.isFinite() })
+            assertArrayEquals(expectedIdentity, resolved, 1e-6f)
+        }
+    }
+
+    @Test
     fun skyAndWaterSunColorSelectionAvoidsDoubleDecoding() {
         val baseSample = RegionEnvironment(cycle = null, dayLength = 14400.0, dayOffset = 0.0).sample(0.0)
         val sunDiffuse = doubleArrayOf(0.85, 0.65, 0.40)

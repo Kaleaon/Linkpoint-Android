@@ -3,15 +3,20 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.Density
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.theme.BackdropBlurController
 import app.linkpoint.viewer.theme.DeviceHardwareTier
@@ -267,5 +272,162 @@ class LiquidGlassBackdropBlurComposeRobolectricTest {
             ),
             0.001f,
         )
+    }
+
+    @Test
+    fun backdropBlurCachesRenderEffectAcrossUnrelatedRecompositionsAndReallocatesOnRadiusOrDensityChange() {
+        val allocatedRadii = mutableListOf<Float>()
+        backdropBlurRenderEffectFactoryForTesting = { radiusPx ->
+            allocatedRadii += radiusPx
+            BlurEffect(radiusX = radiusPx, radiusY = radiusPx)
+        }
+        try {
+            var showDialog by mutableStateOf(false)
+            var unrelatedTick by mutableIntStateOf(0)
+            var blurRadiusOverrideDp by mutableStateOf<Float?>(null)
+            var densityOverride by mutableStateOf(Density(2.0f))
+
+            composeRule.setContent {
+                CompositionLocalProvider(LocalDensity provides densityOverride) {
+                    LinkpointTheme(
+                        palette = Palettes.byKey("liquid_glass_dark"),
+                        layout = LayoutPacks.LIQUID_GLASS,
+                    ) {
+                        Box(Modifier.fillMaxSize()) {
+                            LiquidGlassBackdropBlurHost(
+                                modifier = Modifier.fillMaxSize(),
+                                blurRadiusOverrideDp = blurRadiusOverrideDp,
+                            ) {
+                                Text(
+                                    text = "Tick $unrelatedTick",
+                                    modifier = Modifier.testTag("recomposition_tick_label"),
+                                )
+                            }
+                            if (showDialog) {
+                                ThemedDialog(
+                                    title = "Caching Modal",
+                                    onDismissRequest = { showDialog = false },
+                                    playTransitionSound = false,
+                                ) {
+                                    Text("Modal Tick $unrelatedTick", modifier = Modifier.testTag("caching_modal_body"))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            composeRule.waitForIdle()
+            assertEquals("Inactive backdrop blur must not allocate a RenderEffect", emptyList<Float>(), allocatedRadii)
+
+            // Activate overlay -> allocates once at 18dp * 2.0 density = 36px
+            composeRule.runOnIdle { showDialog = true }
+            composeRule.waitForIdle()
+            assertEquals(listOf(36f), allocatedRadii)
+
+            // Repeated unrelated recompositions while overlay stays open must not reallocate
+            repeat(4) { step ->
+                composeRule.runOnIdle { unrelatedTick = step + 1 }
+                composeRule.waitForIdle()
+            }
+            assertEquals(
+                "Unrelated recompositions while overlay stays open must reuse cached RenderEffect",
+                listOf(36f),
+                allocatedRadii,
+            )
+
+            // Changing blurRadiusDp reallocates at 24dp * 2.0 density = 48px
+            composeRule.runOnIdle { blurRadiusOverrideDp = 24f }
+            composeRule.waitForIdle()
+            assertEquals(listOf(36f, 48f), allocatedRadii)
+
+            // Unrelated recomposition after radius change still reuses the updated cached RenderEffect
+            composeRule.runOnIdle { unrelatedTick += 1 }
+            composeRule.waitForIdle()
+            assertEquals(listOf(36f, 48f), allocatedRadii)
+
+            // Changing display density at runtime reallocates at 24dp * 3.0 density = 72px
+            composeRule.runOnIdle { densityOverride = Density(3.0f) }
+            composeRule.waitForIdle()
+            assertEquals(listOf(36f, 48f, 72f), allocatedRadii)
+
+            // Deactivating clears the cached effect; reopening allocates a fresh RenderEffect
+            composeRule.runOnIdle { showDialog = false }
+            composeRule.waitForIdle()
+            assertEquals(listOf(36f, 48f, 72f), allocatedRadii)
+
+            composeRule.runOnIdle { showDialog = true }
+            composeRule.waitForIdle()
+            assertEquals(listOf(36f, 48f, 72f, 72f), allocatedRadii)
+        } finally {
+            backdropBlurRenderEffectFactoryForTesting = null
+        }
+    }
+
+    @Test
+    fun backdropBlurPolicyGatingClearsCachedRenderEffectAndSkipsAllocation() {
+        val allocatedRadii = mutableListOf<Float>()
+        backdropBlurRenderEffectFactoryForTesting = { radiusPx ->
+            allocatedRadii += radiusPx
+            BlurEffect(radiusX = radiusPx, radiusY = radiusPx)
+        }
+        try {
+            var uiEffectsState by mutableStateOf(
+                UiEffectsPolicy.resolve(
+                    crtPreference = true,
+                    glassPreference = true,
+                    hardwareTier = DeviceHardwareTier.STANDARD,
+                    thermalThrottling = false,
+                ),
+            )
+
+            composeRule.setContent {
+                CompositionLocalProvider(LocalDensity provides Density(2.0f)) {
+                    LinkpointTheme(
+                        palette = Palettes.byKey("liquid_glass_dark"),
+                        layout = LayoutPacks.LIQUID_GLASS,
+                        glassEffectsEnabled = uiEffectsState.glassEffectsEnabled,
+                        uiEffectsState = uiEffectsState,
+                    ) {
+                        LiquidGlassBackdropBlurHost(
+                            modifier = Modifier.fillMaxSize(),
+                            active = true,
+                        ) {
+                            Text("Policy Gated Content", modifier = Modifier.testTag("policy_gated_content"))
+                        }
+                    }
+                }
+            }
+
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("policy_gated_content").assertIsDisplayed()
+            assertEquals(listOf(36f), allocatedRadii)
+
+            // Thermal throttling disables backdrop blur and clears cached effect
+            composeRule.runOnIdle {
+                uiEffectsState = UiEffectsPolicy.resolve(
+                    crtPreference = true,
+                    glassPreference = true,
+                    hardwareTier = DeviceHardwareTier.STANDARD,
+                    thermalThrottling = true,
+                )
+            }
+            composeRule.waitForIdle()
+            assertEquals(listOf(36f), allocatedRadii)
+
+            // Recovering from thermal throttling allocates a fresh RenderEffect
+            composeRule.runOnIdle {
+                uiEffectsState = UiEffectsPolicy.resolve(
+                    crtPreference = true,
+                    glassPreference = true,
+                    hardwareTier = DeviceHardwareTier.STANDARD,
+                    thermalThrottling = false,
+                )
+            }
+            composeRule.waitForIdle()
+            assertEquals(listOf(36f, 36f), allocatedRadii)
+        } finally {
+            backdropBlurRenderEffectFactoryForTesting = null
+        }
     }
 }
