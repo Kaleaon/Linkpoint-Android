@@ -531,6 +531,7 @@
     <string name="im_merchant_templates_new_heading">Новый шаблон ответа</string>
     <string name="im_merchant_templates_toggle_cd">Переключить шаблоны ответов продавца</string>
     <string name="im_merchant_templates_update_action">Сохранить изменения</string>
+    <string name="im_offline_recipient_banner">%1$s не в сети. Сообщения будут сохранены для последующей доставки (до 25 офлайн-сообщений).</string>
     <plurals name="inbound_share_batch_skipped_oversized">
         <item quantity="one">Пропущено %1$d изображение больше %2$d МБ.</item>
         <item quantity="few">Пропущено %1$d изображения больше %2$d МБ.</item>

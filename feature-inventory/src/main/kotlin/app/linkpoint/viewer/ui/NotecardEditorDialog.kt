@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
@@ -32,9 +34,13 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.searchHighlightColors
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocalAdaptiveDialogSpec
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.NotecardFindReplaceBar
 import app.linkpoint.viewer.ui.components.NotecardFindReplaceState
 import app.linkpoint.viewer.ui.components.NotecardSearchHeaderButton
@@ -481,6 +487,8 @@ fun NotecardEditorDialog(
                 showDiscardConfirm = true
             }
         },
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+        scrollableBody = false,
         headerActions = {
             NotecardSearchHeaderButton(
                 isOpen = findState.isOpen,
@@ -650,172 +658,120 @@ fun NotecardEditorDialog(
         },
     ) {
         val contentCs = MaterialTheme.colorScheme
+        val density = LocalLinkpointLook.current.densityTokens
+        val twoColumn = LocalAdaptiveDialogSpec.current.twoColumn
+        val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+        val hasMetadataPane = isCreate || !isTaskEdit || attachments.isNotEmpty()
+        val bodyScrollState = rememberScrollState()
+        val metadataScrollState = rememberScrollState()
+        val singleColumnScrollState = rememberScrollState()
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             if (!isConnected) {
                 SimulatorReconnectingBanner(
                     testTag = "notecard_editor_reconnecting_banner",
                 )
             }
-            if (isCreate) {
-                ThemedTextField(
-                    value = title,
-                    onValueChange = {
-                        userEditedSinceOpen = true
-                        title = it
-                    },
-                    label = { Text(stringResource(FeatureInventoryR.string.commerce_inventory_shopping_too_notecard_title)) },
-                    singleLine = true,
-                    enabled = !saving,
-                    modifier = Modifier
+            MovableTwoPaneContainer(
+                useTwoPane = twoColumn && hasMetadataPane,
+                layoutKey = Triple(twoColumn, hasMetadataPane, isUnifiedScroll),
+                twoPaneModifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
+                stackedModifier = if (isUnifiedScroll) {
+                    Modifier.fillMaxWidth()
+                } else {
+                    Modifier
                         .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("notecard_editor_title_input"),
-                )
-            }
-            if (!isTaskEdit || attachments.isNotEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("notecard_editor_attachments_section"),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                ) {
-                    ThemedSectionHeaderRow(
-                        title = stringResource(ViewerResourceBridge.stringResByName("notecard_embedded_items_header"), attachments.size),
-                        titleModifier = Modifier.testTag("notecard_editor_attachments_header"),
-                        trailingAction = if (!isTaskEdit) {
-                            {
-                                ThemedButton(
-                                    onClick = { showAttachPicker = true },
-                                    enabled = !saving,
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("notecard_editor_attach_button"),
-                                ) {
-                                    Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                                    Text(stringResource(FeatureInventoryR.string.notecard_editor_attach_item))
+                        .weight(1f, fill = false)
+                        .verticalScroll(singleColumnScrollState)
+                },
+                primaryTwoPaneModifier = {
+                    Modifier
+                        .weight(1.35f)
+                        .verticalScroll(bodyScrollState)
+                },
+                secondaryTwoPaneModifier = {
+                    Modifier
+                        .weight(0.65f)
+                        .verticalScroll(metadataScrollState)
+                },
+                horizontalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                primaryContent = { paneModifier ->
+                    Column(
+                        modifier = paneModifier.testTag("notecard_editor_body_pane"),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        NotecardEditorBodyAndFindSection(
+                            host = host,
+                            effectiveMode = effectiveMode,
+                            body = body,
+                            bodyFieldValue = bodyFieldValue,
+                            attachments = attachments,
+                            attachmentsChanged = attachmentsChanged,
+                            findState = findState,
+                            activeEditorMatchIndex = activeEditorMatchIndex,
+                            editorMatches = editorMatches,
+                            saving = saving,
+                            hostWindowHeightDp = hostWindowHeightDp,
+                            hostImeVisible = hostImeVisible,
+                            effectiveFontScale = effectiveFontScale,
+                            byteCount = byteCount,
+                            isOverLimit = isOverLimit,
+                            replaceOverflowBytes = replaceOverflowBytes,
+                            isDirty = isDirty,
+                            isCreate = isCreate,
+                            error = error,
+                            onReplaceOverflowBytesChange = { replaceOverflowBytes = it },
+                            onApplyBodyEdit = { nextValue, nextBody ->
+                                bodyFieldValue = nextValue
+                                if (nextBody != body) {
+                                    userEditedSinceOpen = true
+                                    body = nextBody
+                                    syncSessionCache(nextBody = nextBody)
                                 }
-                            }
-                        } else {
-                            null
-                        },
-                    )
-                    if (attachments.isNotEmpty()) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
-                        ) {
-                            attachments.forEachIndexed { index, embedded ->
-                                ThemedCard(
-                                    contentPadding = PaddingValues(
-                                        horizontal = resolveThemedCardHorizontalPadding(
-                                            look = LocalLinkpointLook.current,
-                                            defaultHorizontal = LocalLinkpointDensity.current.listSpacing,
-                                        ),
-                                        vertical = LocalLinkpointDensity.current.compactSpacing,
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("notecard_editor_attachment_row_$index"),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Icon(
-                                            imageVector = NotecardReaderLogic.iconForAssetType(embedded.assetType),
-                                            contentDescription = null,
-                                            tint = contentCs.onSurfaceVariant,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                                        ) {
-                                            Text(
-                                                text = embedded.name,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = contentCs.onSurface,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            Text(
-                                                text = stringResource(NotecardReaderLogic.typeLabelResForAssetType(embedded.assetType)),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = contentCs.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                        if (!isTaskEdit) {
-                                            ThemedButton(
-                                                onClick = {
-                                                    val wireBody = NotecardEditorLogic.resolveWireBody(
-                                                        mode = effectiveMode,
-                                                        editedBody = body,
-                                                        attachments = attachments,
-                                                        attachmentsChanged = attachmentsChanged,
-                                                    )
-                                                    val (updatedWireBody, updatedItems) = NotecardParser.removeEmbeddedItem(
-                                                        bodyText = wireBody,
-                                                        embeddedItems = attachments,
-                                                        removeIndex = index,
-                                                    )
-                                                    val nextBody = NotecardParser.encodeBodyForEditing(updatedWireBody, updatedItems)
-                                                    userEditedSinceOpen = true
-                                                    body = nextBody
-                                                    attachments = updatedItems
-                                                    attachmentsModified = true
-                                                    syncSessionCache(nextBody = nextBody, nextAttachments = updatedItems)
-                                                },
-                                                enabled = !saving,
-                                                variant = ThemedButtonVariant.TEXT,
-                                                modifier = Modifier
-                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                    .testTag("notecard_editor_remove_attachment_$index"),
-                                            ) {
-                                                Text(stringResource(FeatureInventoryR.string.notecard_editor_remove_item))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                            },
+                        )
                     }
-                }
-            }
-            NotecardEditorBodyAndFindSection(
-                host = host,
-                effectiveMode = effectiveMode,
-                body = body,
-                bodyFieldValue = bodyFieldValue,
-                attachments = attachments,
-                attachmentsChanged = attachmentsChanged,
-                findState = findState,
-                activeEditorMatchIndex = activeEditorMatchIndex,
-                editorMatches = editorMatches,
-                saving = saving,
-                hostWindowHeightDp = hostWindowHeightDp,
-                hostImeVisible = hostImeVisible,
-                effectiveFontScale = effectiveFontScale,
-                byteCount = byteCount,
-                isOverLimit = isOverLimit,
-                replaceOverflowBytes = replaceOverflowBytes,
-                isDirty = isDirty,
-                isCreate = isCreate,
-                error = error,
-                onReplaceOverflowBytesChange = { replaceOverflowBytes = it },
-                onApplyBodyEdit = { nextValue, nextBody ->
-                    bodyFieldValue = nextValue
-                    if (nextBody != body) {
-                        userEditedSinceOpen = true
-                        body = nextBody
-                        syncSessionCache(nextBody = nextBody)
+                },
+                secondaryContent = { paneModifier ->
+                    if (hasMetadataPane) {
+                        NotecardEditorMetadataPane(
+                            modifier = paneModifier,
+                            host = host,
+                            isCreate = isCreate,
+                            isTaskEdit = isTaskEdit,
+                            title = title,
+                            onTitleChange = {
+                                userEditedSinceOpen = true
+                                title = it
+                            },
+                            saving = saving,
+                            attachments = attachments,
+                            onShowAttachPicker = { showAttachPicker = true },
+                            onRemoveAttachment = { index ->
+                                val wireBody = NotecardEditorLogic.resolveWireBody(
+                                    mode = effectiveMode,
+                                    editedBody = body,
+                                    attachments = attachments,
+                                    attachmentsChanged = attachmentsChanged,
+                                )
+                                val (updatedWireBody, updatedItems) = NotecardParser.removeEmbeddedItem(
+                                    bodyText = wireBody,
+                                    embeddedItems = attachments,
+                                    removeIndex = index,
+                                )
+                                val nextBody = NotecardParser.encodeBodyForEditing(updatedWireBody, updatedItems)
+                                userEditedSinceOpen = true
+                                body = nextBody
+                                attachments = updatedItems
+                                attachmentsModified = true
+                                syncSessionCache(nextBody = nextBody, nextAttachments = updatedItems)
+                            },
+                        )
                     }
                 },
             )
@@ -852,6 +808,137 @@ fun NotecardEditorDialog(
         },
         onDismissDiscard = { showDiscardConfirm = false },
     )
+}
+
+@Composable
+private fun NotecardEditorMetadataPane(
+    modifier: Modifier,
+    host: ViewerHost,
+    isCreate: Boolean,
+    isTaskEdit: Boolean,
+    title: String,
+    onTitleChange: (String) -> Unit,
+    saving: Boolean,
+    attachments: List<NotecardEmbeddedItem>,
+    onShowAttachPicker: () -> Unit,
+    onRemoveAttachment: (Int) -> Unit,
+) {
+    val contentCs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    Column(
+        modifier = modifier.testTag("notecard_editor_metadata_pane"),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+    ) {
+        if (isCreate) {
+            ThemedTextField(
+                value = title,
+                onValueChange = onTitleChange,
+                label = { Text(stringResource(FeatureInventoryR.string.commerce_inventory_shopping_too_notecard_title)) },
+                singleLine = true,
+                enabled = !saving,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("notecard_editor_title_input"),
+            )
+        }
+        if (!isTaskEdit || attachments.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("notecard_editor_attachments_section"),
+                verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+            ) {
+                ThemedSectionHeaderRow(
+                    title = stringResource(ViewerResourceBridge.stringResByName("notecard_embedded_items_header"), attachments.size),
+                    titleModifier = Modifier.testTag("notecard_editor_attachments_header"),
+                    trailingAction = if (!isTaskEdit) {
+                        {
+                            ThemedButton(
+                                onClick = onShowAttachPicker,
+                                enabled = !saving,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("notecard_editor_attach_button"),
+                            ) {
+                                Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                                Text(stringResource(FeatureInventoryR.string.notecard_editor_attach_item))
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                )
+                if (attachments.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
+                    ) {
+                        attachments.forEachIndexed { index, embedded ->
+                            ThemedCard(
+                                contentPadding = PaddingValues(
+                                    horizontal = resolveThemedCardHorizontalPadding(
+                                        look = LocalLinkpointLook.current,
+                                        defaultHorizontal = LocalLinkpointDensity.current.listSpacing,
+                                    ),
+                                    vertical = LocalLinkpointDensity.current.compactSpacing,
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("notecard_editor_attachment_row_$index"),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        imageVector = NotecardReaderLogic.iconForAssetType(embedded.assetType),
+                                        contentDescription = null,
+                                        tint = contentCs.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                                    ) {
+                                        Text(
+                                            text = embedded.name,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = contentCs.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = stringResource(NotecardReaderLogic.typeLabelResForAssetType(embedded.assetType)),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = contentCs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    if (!isTaskEdit) {
+                                        ThemedButton(
+                                            onClick = { onRemoveAttachment(index) },
+                                            enabled = !saving,
+                                            variant = ThemedButtonVariant.TEXT,
+                                            modifier = Modifier
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                .testTag("notecard_editor_remove_attachment_$index"),
+                                        ) {
+                                            Text(stringResource(FeatureInventoryR.string.notecard_editor_remove_item))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

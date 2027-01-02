@@ -474,6 +474,7 @@
     <string name="im_merchant_templates_new_heading">新建回复模板</string>
     <string name="im_merchant_templates_toggle_cd">切换商家回复模板</string>
     <string name="im_merchant_templates_update_action">保存更改</string>
+    <string name="im_offline_recipient_banner">%1$s当前离线。消息将暂存以便稍后送达（最多 25 条离线消息）。</string>
     <plurals name="inbound_share_batch_skipped_oversized">
         <item quantity="other">已跳过 %1$d 张超过 %2$d MB 的图片。</item>
     </plurals>

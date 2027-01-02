@@ -40,6 +40,7 @@ class SharedWornHudTracker(
             fullId = o.fullId,
             widthMeters = widthMeters,
             heightMeters = heightMeters,
+            isTemporaryOnRez = o.isTemporaryOnRez,
         )
     }
 

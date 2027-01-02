@@ -977,6 +977,14 @@
     <string name="settings_parcel_admin_auto_return_confirmed">区画の自動返却タイマーを更新しました（シミュレーター確認済み）。</string>
     <string name="settings_parcel_admin_auto_return_invalid">0 または正の分数を入力してください。</string>
     <string name="settings_parcel_admin_avatar_privacy_title">アバターのプライバシー</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_everyone">この区画の全員がジェスチャーと装着物のサウンドを再生できます。</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_group">グループメンバーのみがジェスチャーと装着物のサウンドを再生できます。</string>
+    <string name="settings_parcel_admin_avatar_sounds_caption_off">この区画ではアバターのジェスチャーと装着物のサウンドがミュートされます。</string>
+    <string name="settings_parcel_admin_avatar_sounds_everyone">全員</string>
+    <string name="settings_parcel_admin_avatar_sounds_group">グループ</string>
+    <string name="settings_parcel_admin_avatar_sounds_off">オフ</string>
+    <string name="settings_parcel_admin_avatar_sounds_title">アバターサウンド</string>
+    <string name="settings_parcel_admin_avatar_sounds_unsupported">このリージョンは区画のアバターサウンド制限に対応していません。</string>
     <string name="settings_parcel_admin_ban_duration_always">無期限</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">手動で解除するまで永久に禁止します</string>
     <string name="settings_parcel_admin_ban_duration_expired">期限切れ</string>
