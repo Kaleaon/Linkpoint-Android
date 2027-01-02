@@ -100,7 +100,7 @@ feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsSavedSubView.kt
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsWornSubView.kt::OutfitsWornSubView 723
 feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryCommandBar.kt::PipBoyInventoryCommandBar 543
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AddCustomGridDialog.kt::AddCustomGridDialog 723
-feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AppearanceLivePreviewCard.kt::LiveDesignPreviewCard 538
+feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AppearanceLivePreviewCard.kt::LiveDesignPreviewCard 505
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AppearancePicker.kt::AppearanceBottomSheet 770
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AppearanceWireframePreview.kt::LayoutWireframePreview 754
 feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AvatarRenderSettingsScreen.kt::AvatarRenderSettingsScreen 519
